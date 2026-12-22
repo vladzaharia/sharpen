@@ -87,8 +87,8 @@
   /* A rink's name in the facts takes a finger, without moving the line. */
   .calendar-schedule .cal-place.rink-place-link {
     display: inline-block;
-    padding-block: 12px;
-    margin-block: -12px;
+    padding-block: 13px;
+    margin-block: -13px;
   }
 
   .calendar-schedule__notices {

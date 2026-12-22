@@ -143,7 +143,9 @@ async function only(dialog, ...names) {
 }
 async function apply(page) {
   const dialog = page.getByRole("dialog", { name: "Filter" });
-  await dialog.getByRole("button", { name: /^(Show \d+|Nothing to show)$/ }).click();
+  await dialog
+    .getByRole("button", { name: /^(Show \d+|Nothing to show)$/ })
+    .click();
   await dialog.waitFor({ state: "hidden" });
 }
 /** My plans and All events stand beside a wide page, and in the filter on a phone. */
@@ -169,7 +171,9 @@ async function expectDay(page, date, focus = false) {
   await page.waitForURL((url) => url.searchParams.get("day") === date);
   if (query(page).get("view") === "month")
     await page
-      .locator(`main [data-day="${date}"][aria-pressed=true]${focus ? ":focus" : ""}`)
+      .locator(
+        `main [data-day="${date}"][aria-pressed=true]${focus ? ":focus" : ""}`,
+      )
       .waitFor();
 }
 
@@ -272,15 +276,19 @@ async function agenda(browser, origin, output, width) {
   await shutLine(page);
 
   await mode(page, "All events");
-  await line(page, /Drop-In.*Skaters full/s).first().waitFor();
+  await line(page, /Drop-In.*Skaters full/s)
+    .first()
+    .waitFor();
   await shot(page, output, "all");
   let dialog = await filters(page);
   assert.deepEqual(
-    await dialog.getByRole("group").evaluateAll((nodes) =>
-      nodes
-        .map((node) => node.getAttribute("aria-label"))
-        .filter((label) => ["What", "Teams", "Rinks"].includes(label)),
-    ),
+    await dialog
+      .getByRole("group")
+      .evaluateAll((nodes) =>
+        nodes
+          .map((node) => node.getAttribute("aria-label"))
+          .filter((label) => ["What", "Teams", "Rinks"].includes(label)),
+      ),
     ["What", "Teams", "Rinks"],
   );
   await shot(page, output, "filters");
@@ -354,10 +362,9 @@ async function agenda(browser, origin, output, width) {
   await search.fill("kRa");
   await dialog.getByLabel(/^Kraken/).check();
   await search.clear();
-  const picked = dialog.getByRole("group", { name: "Rinks" }).getByRole(
-    "checkbox",
-    { checked: true },
-  );
+  const picked = dialog
+    .getByRole("group", { name: "Rinks" })
+    .getByRole("checkbox", { checked: true });
   assert.equal(await picked.count(), 2);
   await shot(page, output, "rinks");
   await button(dialog, "Clear").click();
@@ -365,7 +372,9 @@ async function agenda(browser, origin, output, width) {
   await dialog.getByLabel(/^Kraken/).check();
   await apply(page);
   assert.equal(query(page).get("rinks"), "r1");
-  await line(page, /Kraken/).first().waitFor();
+  await line(page, /Kraken/)
+    .first()
+    .waitFor();
   assert.equal(await line(page, /Drop-In.*Skaters full/s).count(), 0);
   dialog = await filters(page);
   await button(dialog, "Clear").click();
@@ -430,10 +439,7 @@ async function replies(browser, origin, output) {
   await line(page, /Owls.*Waitlist, 2nd/s).waitFor();
   let body = await openLine(page, /Owls/);
   await body.getByText("2nd on the goalie waitlist").waitFor();
-  assert.equal(
-    await button(body, "In").getAttribute("aria-pressed"),
-    "true",
-  );
+  assert.equal(await button(body, "In").getAttribute("aria-pressed"), "true");
   await button(body, "Maybe").click();
   await body.waitFor({ state: "detached" });
   const saved = state.actions.at(-1);
@@ -645,9 +651,7 @@ async function publicIce(browser, origin, output) {
   await shutDetails();
   await shot(page, output, "going");
   assert.match(
-    await body
-      .getByRole("link", { name: "Directions" })
-      .getAttribute("href"),
+    await body.getByRole("link", { name: "Directions" }).getAttribute("href"),
     /12620.*Renton/,
   );
   const renton = () => rinkLink(opened(page), "Sno-King Renton", "Small Ice");
@@ -698,10 +702,7 @@ async function publicIce(browser, origin, output) {
   assert.ok(await role("Skater").isDisabled());
   assert.ok(await role("Goalie").isEnabled());
   await shot(page, output, "skills");
-  await pinned(
-    rinkLink(body, "Sno-King Snoqualmie", "Rink A"),
-    "r1",
-  );
+  await pinned(rinkLink(body, "Sno-King Snoqualmie", "Rink A"), "r1");
   await closeGuide();
 
   body = await open(/^Stick and Puck 2:15/);
@@ -955,9 +956,14 @@ async function back(browser, origin) {
   await venue.waitFor();
   assert.deepEqual(Object.fromEntries(query(page)), selection);
   await days(page).locator(".rink-place-link:focus").waitFor();
-  await line(page, /Team dinner/).getByRole("button").focus();
+  await line(page, /Team dinner/)
+    .getByRole("button")
+    .focus();
   await page.reload({ waitUntil: "domcontentloaded" });
-  await days(page).getByRole("button", { name: /Team dinner/ }).and(page.locator(":focus")).waitFor();
+  await days(page)
+    .getByRole("button", { name: /Team dinner/ })
+    .and(page.locator(":focus"))
+    .waitFor();
   for (const from of ["browser", "link", "reload", "removed"]) {
     await settle(page);
     await match.evaluate((el) => el.scrollIntoView({ block: "center" }));
@@ -990,7 +996,8 @@ async function back(browser, origin) {
         .getByRole("button", { name: /Owls/, expanded: true })
         .waitFor();
       await page.waitForFunction(
-        () => document.activeElement && document.activeElement !== document.body,
+        () =>
+          document.activeElement && document.activeElement !== document.body,
       );
       await match.waitFor();
       assert.ok(
@@ -1042,11 +1049,7 @@ async function keyboard(browser, origin, output) {
       });
     await touch("touchStart", from, 0);
     for (let step = 1; step <= 6; step += 1)
-      await touch(
-        "touchMove",
-        from + ((to - from) * step) / 6,
-        (y * step) / 6,
-      );
+      await touch("touchMove", from + ((to - from) * step) / 6, (y * step) / 6);
     await touch("touchEnd");
   };
   await swipe(233, 55);
@@ -1090,7 +1093,10 @@ async function keyboard(browser, origin, output) {
   // In the month view the month itself is pulled.
   await swipe(235, 35, 5, page.locator("main [data-day][aria-pressed=true]"));
   await expectDay(page, "2027-01-19");
-  await page.getByRole("button", { name: /, go to date$/ }).first().click();
+  await page
+    .getByRole("button", { name: /, go to date$/ })
+    .first()
+    .click();
   await sheet(page).getByLabel("Date", { exact: true }).fill("2027-03-14");
   await button(sheet(page), "Go to date").click();
   await expectDay(page, "2027-03-14");
@@ -1173,7 +1179,9 @@ async function access(browser, origin, output) {
       await line(page, /Sharpening.*Slot 2/s).waitFor();
       await shot(page, output, "personal");
     } else if (ice) {
-      await line(page, /Drop-In/).first().waitFor();
+      await line(page, /Drop-In/)
+        .first()
+        .waitFor();
       assert.equal(query(page).get("mode"), "all");
       await shot(page, output, "no-team");
     } else {
@@ -1187,7 +1195,9 @@ async function access(browser, origin, output) {
       await only(dialog, "Drop-In");
       await apply(page);
       assert.equal(query(page).get("mode"), "all");
-      await line(page, /Drop-In/).first().click();
+      await line(page, /Drop-In/)
+        .first()
+        .click();
       await button(opened(page), "Goalie").click();
       await opened(page).waitFor({ state: "detached" });
     }
@@ -1253,15 +1263,24 @@ async function feeds(browser, origin, output) {
   await page.goto(`${playerUrl(origin, "/schedule")}&mode=all`, {
     waitUntil: "domcontentloaded",
   });
-  await line(page, /Drop-In/).first().waitFor();
+  await line(page, /Drop-In/)
+    .first()
+    .waitFor();
   // A pending feed is not yet an empty calendar.
-  assert.equal(await days(page).getByText(/No plans|Nothing on|No match/).count(), 0);
+  assert.equal(
+    await days(page)
+      .getByText(/No plans|Nothing on|No match/)
+      .count(),
+    0,
+  );
   first.resolve();
   await line(page, /Team dinner/).waitFor();
 
   state.scheduleFail = true;
   await visit("&mode=all&types=team,drop-in&teams=t1");
-  await line(page, /Drop-In/).first().waitFor();
+  await line(page, /Drop-In/)
+    .first()
+    .waitFor();
   await page.getByText("Couldn’t load that.").first().waitFor();
   assert.equal(query(page).get("teams"), "t1");
   await shot(page, output, "plans-unavailable");
@@ -1293,7 +1312,9 @@ async function feeds(browser, origin, output) {
   assert.equal(query(page).get("types"), "team,drop-in");
   state.iceFail = false;
   await button(page, "Try again").click();
-  await line(page, /Drop-In.*Kraken/s).first().waitFor();
+  await line(page, /Drop-In.*Kraken/s)
+    .first()
+    .waitFor();
 
   await visit();
   let dialog = await filters(page);
@@ -1301,7 +1322,9 @@ async function feeds(browser, origin, output) {
   await dialog.getByLabel(/^Kraken/).check();
   await apply(page);
   assert.equal(query(page).get("mode"), "all");
-  await line(page, /Kraken/).first().waitFor();
+  await line(page, /Kraken/)
+    .first()
+    .waitFor();
 
   state.scheduleNoIce = true;
   await visit("&types=drop-in&rinks=r1");
@@ -1313,7 +1336,9 @@ async function feeds(browser, origin, output) {
 
   state.scheduleNoIce = false;
   await visit("&view=month&day=2026-12-16");
-  await line(page, /Drop-In/).first().waitFor();
+  await line(page, /Drop-In/)
+    .first()
+    .waitFor();
   assert.equal(query(page).get("mode"), "all");
   await mode(page, "My plans");
   await days(page).getByText("Nothing on").waitFor();
