@@ -171,6 +171,49 @@ const orders = {
     await back();
     await at("Home");
   },
+  async "a filter set in the sheet stays behind a link out of it"({
+    page,
+    at,
+    open,
+    back,
+  }) {
+    await open("Filters");
+    await page.getByRole("button", { name: "Only Owls" }).click();
+    await at("Games?q=owls");
+    await page.getByRole("link", { name: "All players" }).click();
+    await at("Players");
+    await back();
+    await at("Games?q=owls");
+    await back();
+    await at("Home");
+  },
+  async "a skip link is one step, and Back closes a sheet after it"({
+    page,
+    at,
+    open,
+    shut,
+    loads,
+    back,
+  }) {
+    await page.getByLabel("Unsaved").check();
+    const before = await loads();
+    const skip = page.getByRole("link", { name: "Skip to content" });
+    await skip.click();
+    await skip.click();
+    await page.waitForTimeout(150);
+    await shut("Leave?");
+    assert.deepEqual(await loads(), [...before, "/games#main"]);
+    await open("Filters");
+    await back();
+    await shut("Filters");
+    assert.match(page.url(), /#main$/);
+    await page.getByLabel("Unsaved").uncheck();
+    await back();
+    await page.waitForTimeout(150);
+    await at("Games");
+    await back();
+    await at("Home");
+  },
   async "a reload opens nothing again"({ page, at, open, shut, back }) {
     await open("Filters");
     await page.getByRole("button", { name: "Clear all" }).click();
@@ -381,10 +424,17 @@ async function checkEdge(browser) {
     return page.evaluate(() => window.heard);
   };
   for (const x of [5, 385]) {
-    assert.deepEqual(await heard(x), ["pointerdown", "pointerup"]);
+    assert.deepEqual((await heard(x)).sort(), [
+      "pointerdown",
+      "pointerup",
+      "touchend",
+      "touchstart",
+    ]);
     assert.deepEqual(await heard(x, 195, 200), []);
   }
-  assert.ok((await heard(100, 150, 200)).includes("pointermove"));
+  const inside = await heard(100, 150, 200);
+  for (const type of ["pointermove", "touchstart", "touchmove", "touchend"])
+    assert.ok(inside.includes(type), type);
   console.log(
     "chromium: the outer strip starts no drag and lets a tap through",
   );

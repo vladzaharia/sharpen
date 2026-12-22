@@ -52,6 +52,10 @@ export type Browser = {
   /** Whether the browser drew the running `popstate` itself. */
   drawn(): boolean;
   now(): number;
+  /** The entry shown was written by somebody else, as a plain `#main` link does. */
+  stateless(): boolean;
+  /** Writes the state of the entry shown, and nothing else. */
+  stamp(state: HistoryState): void;
   wait(ms: number, then: () => void): () => void;
 };
 
@@ -71,6 +75,8 @@ type Step =
 
 /** A `go` without an answer must not hold up the next page for ever. */
 const LOST = 1000;
+/** For so long after that, its answer may still come. */
+const LATE = 3000;
 /** Somebody presses Back while a layer closes itself: two steps are under way for one wish. Where
  * `go` is not exact, the second lands right after the first, sooner than anybody presses twice. */
 const TOO_FAR = 60;
@@ -121,10 +127,14 @@ const ROUTER_STATE = new Set([
   "__TSR_index",
   "__hashScrollIntoViewOptions",
 ]);
-const hasOwnState = (state: HistoryState = {}) =>
-  Object.entries(state).some(
-    ([key, value]) => value !== undefined && !ROUTER_STATE.has(key),
+/** What the page itself put in its entry. */
+const ownState = (state: HistoryState = {}) =>
+  JSON.stringify(
+    Object.entries(state).filter(
+      ([key, value]) => value !== undefined && !ROUTER_STATE.has(key),
+    ),
   );
+const NO_STATE = ownState();
 
 /** A link to the page it stands on is no step, as in any browser. The router does not notice it
  * once addresses are rewritten, as they are for each app's own host. */
@@ -132,7 +142,20 @@ const isHere = (
   { path, state }: { path: string; state?: HistoryState },
   { location }: Spot,
 ) =>
-  path === location.href && !hasOwnState(state) && !hasOwnState(location.state);
+  path === location.href &&
+  ownState(state) === NO_STATE &&
+  ownState(location.state) === NO_STATE;
+
+/** Two entries of one page that differ in the `#` alone: nothing is left behind between them. */
+const isSameView = ({ location: to }: Spot, { location: from }: Spot) =>
+  to.pathname === from.pathname &&
+  to.search === from.search &&
+  ownState(to.state) === ownState(from.state);
+
+/** Whether the page can be written where the browser stands. An entry whose page holds an old
+ * address has to be left first, so that the page gets its new one. */
+const fits = (kind: "push" | "replace" | "again", { ids, ahead }: Spot) =>
+  !ids.length || (kind === "push" && ids.length === 1 && !ahead);
 
 /**
  * The router's history with one entry for each open layer. The router and every caller see
@@ -160,12 +183,16 @@ export function shellHistory(
   let arriving = true;
   let writing = false;
   let asking = false;
+  let questions = 0;
   let planned = false;
   let going:
     | { to: number; own: boolean; allowed: boolean; stop: () => void }
     | undefined;
   /** Until when a further step back is one too many. */
   let guarded = 0;
+  let writes = 0;
+  /** A step that was given up. If more was written since, its landing is undone. */
+  let late: { to: number; until: number; writes: number } | undefined;
 
   function write(
     kind: "push" | "replace",
@@ -173,6 +200,7 @@ export function shellHistory(
     state: HistoryState | undefined,
   ) {
     writing = true;
+    writes++;
     try {
       base[kind](path, state, { ignoreBlocker: true });
       // The router's history collects writes until the next microtask and would make one of two pushes.
@@ -206,6 +234,7 @@ export function shellHistory(
   function turn(action: Action, from: Spot) {
     open = [];
     arriving = true;
+    asking = false;
     visit++;
     tell(action, from);
   }
@@ -218,8 +247,13 @@ export function shellHistory(
       const from = at;
       at = spotOf(base.location);
       if (!isSamePage(at, from)) turn({ type: "GO", index: 0 }, from);
-      // The browser did not move. This entry becomes the page's own.
-      else if (own && at.ids.length) mark("replace", from, []);
+      // The browser did not move. The next page takes this entry, or it becomes the page's own.
+      else if (own && at.ids.length) {
+        const next = steps[0];
+        if (next?.kind !== "push" || !fits("push", at))
+          mark("replace", from, []);
+      }
+      late = { to, until: browser.now() + LATE, writes };
       proceed();
     });
     going = { to, own, allowed, stop };
@@ -237,6 +271,10 @@ export function shellHistory(
       return;
     }
     if (step.kind === "go") {
+      if (at.ahead && step.by < 0) {
+        steps.unshift(step);
+        return leap(at.index - layers, true);
+      }
       const to = at.index + step.by - (step.by < 0 ? layers : 0);
       // Forward, or out of the app: nothing may answer.
       if (step.by > 0 || to < 0) browser.go(to - at.index);
@@ -246,7 +284,7 @@ export function shellHistory(
     const { path, state } = step;
     const kind = step.kind === "push" && isHere(step, at) ? "again" : step.kind;
     const from = at;
-    if (!layers || (kind === "push" && layers === 1)) {
+    if (fits(kind, at)) {
       const push = kind === "push";
       write(push && !layers ? "push" : "replace", path, state);
       turn({ type: push ? "PUSH" : "REPLACE" }, from);
@@ -342,10 +380,13 @@ export function shellHistory(
     browser.go(at.index - target.index);
     if (asking) return;
     asking = true;
+    const question = ++questions;
+    const asked = visit;
     const { href, state } = target.location;
     void objected(target.location, action.type)
       .then((stay) => {
-        if (stay) return;
+        // An answer counts for the latest question, and on the page where it was asked.
+        if (stay || question !== questions || visit !== asked) return;
         // A layer that opened meanwhile has cut off what lay ahead.
         steps.push(
           target.index > at.index
@@ -355,8 +396,35 @@ export function shellHistory(
         proceed();
       })
       .finally(() => {
-        asking = false;
+        if (question === questions) asking = false;
       });
+  }
+
+  /** An entry without state gets a key and an index, or it would be another page at every look. */
+  function adopt(action: Action) {
+    const from = at;
+    const { page, ids, ahead } = from;
+    // The same link pressed twice writes over its own entry.
+    const same =
+      action.type === "REPLACE" || base.location.href === from.location.href;
+    const key = crypto.randomUUID();
+    writing = true;
+    try {
+      browser.stamp({
+        ...(action.type !== "PUSH" && from.location.state),
+        key,
+        __TSR_key: key,
+        __TSR_index: from.index + (same ? 0 : 1),
+        ...(same && { layers: { page, ids, ...(ahead && { ahead }) } }),
+      } as HistoryState);
+    } finally {
+      writing = false;
+    }
+    writes++;
+    at = spotOf(base.location);
+    if (!same || at.location.href !== from.location.href)
+      turn({ type: same ? "REPLACE" : "PUSH" }, from);
+    plan();
   }
 
   function land(action: Action) {
@@ -364,11 +432,17 @@ export function shellHistory(
     const spot = spotOf(base.location);
     const samePage = isSamePage(spot, from);
 
-    const floor = going?.own
-      ? going.to
-      : !going && browser.now() < guarded
+    const now = browser.now();
+    const tooLate =
+      late?.to === spot.index && now < late.until && writes !== late.writes;
+    const floor = going
+      ? going.own
+        ? going.to
+        : undefined
+      : tooLate || now < guarded
         ? from.index
         : undefined;
+    if (late?.to === spot.index) late = undefined;
     if (floor !== undefined && spot.index < floor) {
       guarded = 0;
       expect(floor, true);
@@ -391,10 +465,19 @@ export function shellHistory(
       // Our own step takes away entries of layers that are closed already, and may pass one that is not.
       for (const id of own ? [] : [...from.ids].reverse()) {
         if (spot.ids.includes(id) || !open.includes(id)) continue;
-        if (closes.get(id)?.() === false) break;
+        if (closes.get(id)?.() === false) {
+          // Its entry still lies ahead. A new one would come without a press, and browsers pass over the page under such an entry on Back.
+          leap(from.index - from.ids.length + from.ids.indexOf(id) + 1, true);
+          break;
+        }
         open = open.filter((other) => other !== id);
       }
-    } else if (blockers.length && !allowed && spot.index !== from.index) {
+    } else if (
+      blockers.length &&
+      !allowed &&
+      spot.index !== from.index &&
+      !isSameView(spot, from)
+    ) {
       return hold(spot, action);
     } else {
       at = spot;
@@ -404,7 +487,9 @@ export function shellHistory(
   }
 
   base.subscribe(({ action }) => {
-    if (!writing) land(action);
+    if (writing) return;
+    if (browser.stateless()) adopt(action);
+    else land(action);
   });
 
   return {
@@ -439,6 +524,11 @@ export function shellHistory(
       return () => {
         blockers = blockers.filter((other) => other !== blocker);
         release();
+        const left = blockers.length;
+        // `useBlocker` registers anew on many renders. Gone for good, it may never answer.
+        queueMicrotask(() => {
+          if (blockers.length <= left) asking = false;
+        });
       };
     },
     flush: base.flush,
@@ -493,6 +583,8 @@ export function browserHistory(): ShellHistory {
       : { go: (delta) => window.history.go(delta), exact: false }),
     drawn: () => drawn,
     now: () => performance.now(),
+    stateless: () => !window.history.state?.__TSR_key,
+    stamp: (state) => window.history.replaceState(state, ""),
     wait(ms, then) {
       const timer = setTimeout(then, ms);
       return () => clearTimeout(timer);

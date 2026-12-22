@@ -32,6 +32,16 @@ class FakeWindow {
     const to = this.index + delta;
     this.queue.push(() => to - this.index);
   }
+  /** A plain `#main` link: a new entry without state, or the same one again. */
+  follow(hash: string) {
+    const { pathname, search } = this.location;
+    const path = pathname + search + hash;
+    if (path !== this.entries[this.index]?.path) {
+      this.entries.length = ++this.index;
+    }
+    this.entries[this.index] = { path, state: null };
+    for (const listener of [...this.listeners]) listener();
+  }
   constructor() {
     const top = () => this.entries[this.index];
     Object.defineProperties(this.history, {
@@ -66,6 +76,8 @@ function start(win = new FakeWindow(), load = true, exact = false) {
     exact,
     drawn: () => win.drawn,
     now: () => time,
+    stateless: () => win.entries[win.index]?.state === null,
+    stamp: (state) => win.history.replaceState(state, ""),
     wait(_, then) {
       timers.add(then);
       return () => timers.delete(then);
@@ -208,15 +220,29 @@ describe("one layer", () => {
     expect(closed).toEqual(["sheet"]);
     expect(app.trail()[1]).toBe("[/game]");
   });
-  it("keeps its entry when it is busy and stays", async () => {
+  it("returns to its own entry when it is busy, and writes no new one", async () => {
     const app = await onGame();
     const close = vi.fn(() => false);
     app.history.openLayer(close);
     await app.settle();
-    app.press();
+    const pushed = vi.spyOn(app.win.entries, "push");
+    for (let times = 1; times < 4; times++) {
+      app.press();
+      await app.settle();
+      expect(close).toHaveBeenCalledTimes(times);
+      expect(app.trail()).toEqual(["/home", "/game", "[/game+]"]);
+    }
+    expect(pushed).not.toHaveBeenCalled();
+  });
+  it("holds a long step back at the layer that is busy", async () => {
+    const app = await onGame();
+    app.history.openLayer(() => false);
     await app.settle();
-    expect(close).toHaveBeenCalledOnce();
-    expect(app.trail()).toEqual(["/home", "/game", "[/game+]"]);
+    const { closed } = await app.open("menu");
+    app.win.history.go(-2);
+    await app.settle();
+    expect(closed).toEqual(["menu"]);
+    expect(app.trail()).toEqual(["/home", "/game", "[/game+]", "/game++"]);
   });
 });
 
@@ -325,6 +351,25 @@ describe("a page while a layer is open", () => {
     app.press();
     await app.settle();
     expect(app.loads.at(-1)).toBe("BACK /home");
+  });
+  it("keeps the filter set in a sheet when a link leads on from it", async () => {
+    const app = await onGame();
+    await app.open("filters");
+    app.history.replace("/game?q=owls", {});
+    app.history.push("/lineup", {});
+    await app.settle();
+    expect(app.trail()).toEqual(["/home", "/game?q=owls", "[/lineup]"]);
+    app.press();
+    await app.settle();
+    expect(app.loads.at(-1)).toBe("BACK /game?q=owls");
+  });
+  it("keeps that filter for Forward too", async () => {
+    const app = await onGame();
+    await app.open("filters");
+    app.history.replace("/game?q=owls", {});
+    app.history.back();
+    await app.settle();
+    expect(app.trail().slice(0, 2)).toEqual(["[/home]", "/game?q=owls"]);
   });
   it("counts pages, not layers, when a caller goes back", async () => {
     const app = await onGame();
@@ -543,6 +588,79 @@ describe("Forward, reload and lost steps", () => {
   });
 });
 
+describe("a link within the page", () => {
+  const onMain = async () => {
+    const app = await onGame();
+    app.win.follow("#main");
+    await app.settle();
+    return app;
+  };
+  it("is one step, reported once, with a key that stays", async () => {
+    const app = await onMain();
+    expect(app.loads).toEqual(["PUSH /game#main"]);
+    const { key, __TSR_index } = app.history.location.state;
+    expect(__TSR_index).toBe(2);
+    expect(app.win.entries[2]?.state).toMatchObject({ key, __TSR_index });
+    app.win.follow("#main");
+    await app.settle();
+    expect(app.history.location.state).toMatchObject({ key, __TSR_index });
+    expect(app.loads).toHaveLength(1);
+    app.press();
+    await app.settle();
+    expect(app.loads.at(-1)).toBe("BACK /game");
+  });
+  it("lets Back close a sheet that opened after it", async () => {
+    const app = await onMain();
+    const { closed } = await app.open("sheet");
+    app.press();
+    await app.settle();
+    expect(closed).toEqual(["sheet"]);
+    expect(app.loads).toHaveLength(1);
+    expect(app.trail()[2]).toBe("[/game#main]");
+  });
+  it("keeps what the page put in its entry, and asks about nothing", async () => {
+    const app = await onGame();
+    app.history.replace("/game", { workDialog: "1" });
+    const asked = vi.fn(() => true);
+    app.history.block({ blockerFn: asked });
+    app.win.follow("#main");
+    await app.settle();
+    expect(app.history.location.state).toMatchObject({ workDialog: "1" });
+    app.press();
+    await app.settle();
+    expect(app.trail()[1]).toBe("[/game]");
+    expect(asked).not.toHaveBeenCalled();
+    app.press();
+    await app.settle();
+    expect(asked).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a step that lands too late", () => {
+  it("does not take the person off the next page", async () => {
+    const app = await onGame();
+    const sheet = await app.open("sheet");
+    sheet.close();
+    await tick();
+    app.history.push("/lineup", {});
+    await app.giveUp();
+    expect(app.loads).toEqual(["PUSH /lineup"]);
+    await app.settle();
+    expect(app.trail()).toEqual(["/home", "/game", "[/lineup]"]);
+    expect(app.loads).toEqual(["PUSH /lineup"]);
+    app.press();
+    await app.settle();
+    expect(app.loads.at(-1)).toBe("BACK /game");
+  });
+  it("still counts when nothing has come in between", async () => {
+    const app = await onGame();
+    app.history.back();
+    await app.giveUp();
+    await app.settle();
+    expect(app.loads).toEqual(["BACK /home"]);
+  });
+});
+
 describe("dialogs of today, with an entry of their own", () => {
   it("need one Back, one press on Close, and get no second entry", async () => {
     for (const how of ["Back", "Close"]) {
@@ -614,6 +732,44 @@ describe("unsaved work", () => {
       expect(app.loads).toHaveLength(stay ? 0 : 1);
     },
   );
+  it("asks again when the one who asked has left without an answer", async () => {
+    const { app, asked, release } = await guard();
+    app.press();
+    await app.settle();
+    release();
+    await tick();
+    const again = vi.fn(() => true);
+    app.history.block({ blockerFn: again });
+    app.press();
+    await app.settle();
+    expect(asked).toHaveLength(1);
+    expect(again).toHaveBeenCalledOnce();
+  });
+  it("still takes the answer when the asker registers anew on each render", async () => {
+    const { app, answer, release } = await guard();
+    app.press();
+    await app.settle();
+    release();
+    const again = vi.fn(() => true);
+    app.history.block({ blockerFn: again });
+    await tick();
+    app.press();
+    await app.settle();
+    expect(again).not.toHaveBeenCalled();
+    answer(false);
+    await app.settle();
+    expect(app.loads).toEqual(["BACK /home"]);
+  });
+  it("takes the answer of one who has saved and asks no more", async () => {
+    const { app, answer, release } = await guard();
+    app.press();
+    await app.settle();
+    release();
+    await tick();
+    answer(false);
+    await app.settle();
+    expect(app.loads).toEqual(["BACK /home"]);
+  });
   it("gives the question's entry to the page that follows it", async () => {
     const { app, asked, answer } = await guard();
     app.history.push("/lineup", {});

@@ -86,6 +86,7 @@ function Filters({ onClose }: { onClose: () => void }) {
       >
         Only Owls
       </button>
+      <Link to="/players">All players</Link>
       <button
         type="button"
         onClick={() => {
@@ -187,7 +188,7 @@ function Page({ name }: { name: string }) {
   const [week, setWeek] = useRemembered(`${name}.week`, 1);
   const query = useLocation({ select: ({ searchStr }) => searchStr });
   return (
-    <main style={{ minHeight: "300vh" }}>
+    <main id="main" style={{ minHeight: "300vh" }}>
       <h1>
         {name}
         {query}
@@ -226,6 +227,7 @@ function Shell() {
   const { show } = useLayer("everything");
   return (
     <>
+      <a href="#main">Skip to content</a>
       <button type="button" onClick={show}>
         Everything
       </button>
@@ -279,7 +281,14 @@ router.subscribe("onBeforeLoad", ({ toLocation }) => {
 });
 connectLayers(history, router);
 guardEdge();
-for (const type of ["pointerdown", "pointermove", "pointerup"] as const)
+for (const type of [
+  "pointerdown",
+  "pointermove",
+  "pointerup",
+  "touchstart",
+  "touchmove",
+  "touchend",
+])
   document.addEventListener(type, () => window.heard.push(type));
 
 const container = document.getElementById("root");
