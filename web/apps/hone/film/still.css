@@ -56,6 +56,18 @@
     transform: skewY(var(--cut)) scaleX(var(--at, 0));
     transform-origin: 0 100%;
   }
+  /* No picture: the sign of what happened stands in the middle of the field. */
+  .hone-still__sign {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--film-dim);
+  }
+  .hone-still__sign > svg {
+    inline-size: 30px;
+    block-size: 30px;
+  }
   /* A time or a name on the lower edge, climbing with it. */
   .hone-still__name {
     position: absolute;

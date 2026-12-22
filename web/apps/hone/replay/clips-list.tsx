@@ -1,6 +1,7 @@
 import { FilmStill } from "../film";
 import { clipStill, highlightStill, useStills } from "../film/stills";
 import { atEvent, jumpId } from "./game-log";
+import { eventSign } from "./signs";
 import { type Jump, replayClock } from "./timeline";
 import type { Desk } from "./use-desk";
 
@@ -35,6 +36,7 @@ export function ClipsList({
                 film={{ id }}
                 at={atEvent(entry)}
                 name={picture(entry, id, highlights)}
+                sign={eventSign(entry)}
               />
               <span className="hone-room__row-words">
                 <b>{entry.name}</b>
@@ -71,7 +73,10 @@ export function Still({
   film: React.ComponentProps<typeof FilmStill>["film"];
   at: number;
   name?: string;
-}) {
+} & Pick<
+  React.ComponentProps<typeof FilmStill>,
+  "sign" | "wide" | "children"
+>) {
   const { near, pictures } = useStills({ still: name });
   return (
     <span className="hone-room__row-still" ref={near}>

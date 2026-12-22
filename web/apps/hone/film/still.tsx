@@ -27,8 +27,10 @@ type Common = {
   /** How long it plays, and how long before that second it begins. */
   seconds?: number;
   lead?: number;
-  /** The address of a picture. Without one the field stays dark. */
+  /** The address of a picture. Without one the field shows its sign. */
   picture?: string;
+  /** What kind of thing it is, where there is no picture of it. */
+  sign?: ReactNode;
   /** Takes the picture from the film itself once it is in view. */
   draws?: boolean;
   /** A time or a name on its lower edge. */
@@ -61,6 +63,7 @@ export function FilmStill({
   seconds = 3.6,
   lead = 1.4,
   picture,
+  sign,
   draws,
   children,
   wide,
@@ -182,6 +185,11 @@ export function FilmStill({
   const inner = (
     <>
       {picture && <img src={picture} alt="" loading="lazy" decoding="async" />}
+      {!picture && sign && (
+        <span className="hone-still__sign" aria-hidden>
+          {sign}
+        </span>
+      )}
       {(playing || paints) && (
         <Shot film={film} takes={paints && seen} plays={playing} />
       )}
