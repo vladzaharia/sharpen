@@ -3,11 +3,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { Options, Segmented } from "../../../../packages/ui/src";
 import type { MotionPoint } from "../../../../src/team/coaching/replay-motion";
-import { printKey } from "../../../../src/team/coaching/replay-print";
+import {
+  printKey,
+  printLabel,
+} from "../../../../src/team/coaching/replay-print";
 import type { Film } from "../../../../src/team/film-types";
 import { activeControl, atEvent, gameLog, shiftWindow } from "./game-log";
 import { IceMap } from "./ice-map";
 import type { Moment } from "./moments";
+import { MotionChart } from "./motion-chart";
 import { Overview } from "./overview";
 import { Player } from "./player";
 import { Chapters, nextMoment, reviewEvents } from "./plays";
@@ -144,14 +148,42 @@ function player(selection?: number | null) {
   };
 }
 
+const both = gameLog(events(undefined, undefined, [], [personal, team]), [
+  { start: 0, end: 10 },
+]);
+const seen: MotionPoint[] = [[2_000_000, 1, 40, 15, 0, 0]];
+/** The lanes of one jersey, as the sheet beside its map shows them. */
+function chart(
+  log: ReturnType<typeof gameLog>,
+  points: MotionPoint[],
+  shirt: number,
+  now: number,
+  scope?: { start: number; end: number },
+) {
+  return renderToStaticMarkup(
+    <MotionChart
+      route={routeData(points, scope, log, shirt)}
+      log={log}
+      scope={scope}
+      seconds={10}
+      now={now}
+      seek={vi.fn()}
+      pick={vi.fn()}
+    />,
+  );
+}
+
 describe("Comparing jerseys in Player view", () => {
   it.each([purple, otherKit])(
     "keeps personal events off the map of shirt %i",
     (key) => {
       const { map, main, events } = player(key);
-      expect(map).not.toContain('data-mark="player"');
-      expect(map.match(/data-mark="cue"/g)).toHaveLength(1);
-      expect(map).toContain('data-mark="ours"');
+      const view = mapReview(both, seen, key, false);
+      const lanes = chart(view.log, view.points ?? [], key, 2);
+      expect(lanes).not.toContain('data-mark="player"');
+      expect(lanes.match(/data-mark="cue"/g)).toHaveLength(1);
+      expect(lanes).toContain('data-mark="ours"');
+      expect(map).toContain(`Choose jersey, now ${printLabel(key)}`);
       expect(map).not.toContain("Video estimates");
       expect(main).toContain("My reception");
       expect(events).toContain("You controlled the puck");
@@ -163,9 +195,12 @@ describe("Comparing jerseys in Player view", () => {
     for (const selected of [undefined, blue]) {
       const { map, main } = player(selected);
       expect(main).toContain("Video estimates · #19 · Blue");
-      expect(map).toContain('data-mark="player"');
-      expect(map).toContain('data-mark="personal"');
+      expect(map).toContain("Choose jersey, now #19 · Blue");
     }
+    const view = mapReview(both, seen, blue, false);
+    const lanes = chart(view.log, view.points ?? [], blue, 2);
+    expect(lanes).toContain('data-mark="player"');
+    expect(lanes).toContain('data-mark="personal"');
     expect(player(null).main).toContain("Video estimates · #19");
   });
 
@@ -353,7 +388,6 @@ describe("During shifts", () => {
         catalog={new Map([[zero, [1]]])}
         loading={false}
         mode="heat"
-        setMode={vi.fn()}
         now={2.05}
         seek={vi.fn()}
         pick={vi.fn()}
@@ -361,12 +395,13 @@ describe("During shifts", () => {
       />,
     );
     expect(html).toContain("6 positions");
-    expect(html).toContain('viewBox="0 0 10 32"');
-    expect(html).toContain('data-mark="player" style="left:10%;width:10%"');
-    expect(html).not.toContain('aria-current="time"');
-    expect(html).not.toContain('data-mark="theirs"');
-    expect(html.match(/data-mark="cue"/g)).toHaveLength(1);
-    expect(html.match(/data-mark="highlight"/g)).toHaveLength(1);
+    const lanes = chart(view.log, view.points ?? [], zero, 2.05);
+    expect(lanes).toContain('viewBox="0 0 10 32"');
+    expect(lanes).toContain('data-mark="player" style="left:10%;width:10%"');
+    expect(lanes).not.toContain('aria-current="time"');
+    expect(lanes).not.toContain('data-mark="theirs"');
+    expect(lanes.match(/data-mark="cue"/g)).toHaveLength(1);
+    expect(lanes.match(/data-mark="highlight"/g)).toHaveLength(1);
   });
 
   it("requires the viewer to choose between both colors of a matching jersey", () => {

@@ -5,7 +5,13 @@ import { type Jump, replayClock } from "./timeline";
 import type { Desk } from "./use-desk";
 
 /** The stops of this film worth opening, each with its picture. */
-export function ClipsList({ desk }: { desk: Desk }) {
+export function ClipsList({
+  desk,
+  pick = desk.pick,
+}: {
+  desk: Desk;
+  pick?: (entry: Jump) => void;
+}) {
   const { log, current, id, highlights } = desk;
   const list = log.entries.filter(
     (entry) => entry.moment || entry.play || entry.highlight || entry.goal,
@@ -23,7 +29,7 @@ export function ClipsList({ desk }: { desk: Desk }) {
               type="button"
               className="hone-room__row"
               aria-current={current === jumpId(entry) || undefined}
-              onClick={() => desk.pick(entry)}
+              onClick={() => pick(entry)}
             >
               <Still
                 film={{ id }}
@@ -43,7 +49,11 @@ export function ClipsList({ desk }: { desk: Desk }) {
   );
 }
 
-function picture(entry: Jump, id: string, highlights: Desk["highlights"]) {
+export function picture(
+  entry: Jump,
+  id: string,
+  highlights: Desk["highlights"],
+) {
   if (entry.moment) {
     const { clip, stills } = entry.moment;
     return clip ? clipStill({ id: clip, stills }).picture : undefined;
@@ -54,7 +64,7 @@ function picture(entry: Jump, id: string, highlights: Desk["highlights"]) {
     : undefined;
 }
 
-function Still({
+export function Still({
   name,
   ...still
 }: {

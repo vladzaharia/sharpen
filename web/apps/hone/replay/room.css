@@ -109,7 +109,18 @@
     box-shadow: inset 4px 0 0 var(--accent);
     padding-inline-start: 12px;
   }
+  .hone-room__games {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
   .hone-room__games button {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
     width: 100%;
     min-height: 52px;
     text-align: start;
@@ -485,6 +496,10 @@
     }
   }
   @media (min-width: 68.75em) {
+    /* What is opened beside the page lies over its tabs and its cut. */
+    .hone-room:not([data-full]) {
+      isolation: isolate;
+    }
     .hone-room[data-quiet]::after {
       background: var(--hone);
     }

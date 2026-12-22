@@ -112,6 +112,8 @@ type TargetList = { revision: number; targets: PanoTarget[] };
 type Props = Settings & {
   ref?: Ref<ReplaySurfaceHandle>;
   className?: string;
+  /** A picture inside something to press has no camera of its own. */
+  still?: boolean;
 };
 
 // A trace belongs to the current selection, never the video or jersey.
@@ -1459,6 +1461,7 @@ export function ReplaySurface({
   onJerseys,
   onJerseyPick,
   className,
+  still,
 }: Props) {
   const base = useRef<HTMLCanvasElement>(null);
   const layer = useRef<HTMLCanvasElement>(null);
@@ -1570,7 +1573,7 @@ export function ReplaySurface({
           ))}
         </div>
       )}
-      {lens && !pano && (
+      {lens && !pano && !still && (
         <button
           ref={pan}
           type="button"

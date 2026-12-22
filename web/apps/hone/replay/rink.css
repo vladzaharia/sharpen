@@ -1,0 +1,485 @@
+@layer screens {
+  .hone-rink {
+    display: grid;
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+  .hone-rink__who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 4px 12px;
+    transform: skewY(var(--slope));
+    transform-origin: 0 100%;
+  }
+  .hone-rink__who p {
+    margin: 0;
+    padding-bottom: 9px;
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 82%;
+  }
+  .hone-rink__who p b {
+    font: 900 1.75rem / 0.8 var(--heading);
+    font-stretch: 66%;
+  }
+  .hone-rink__skater {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .hone-rink__skater:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .hone-rink__skater > b {
+    font: 900 min(2.75rem, 13vw) / 0.9 var(--heading);
+    font-stretch: 66%;
+    letter-spacing: -0.01em;
+  }
+  .hone-rink__skater > i {
+    display: grid;
+    place-items: center;
+    min-width: 42px;
+    height: 42px;
+    padding: 0 6px;
+    border-radius: 8px;
+    background: var(--ink);
+    color: var(--block);
+    font: 900 1.5rem / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  .hone-rink__skater svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 3;
+  }
+  .hone-rink__board {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+    gap: 6px 4px;
+    margin: 16px 0 8px;
+    padding: 0;
+    border: 0;
+  }
+  .hone-rink__board button {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 5px;
+    min-height: 72px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: inherit;
+    font: 650 var(--t-small) / 1.1 var(--body);
+    cursor: pointer;
+    transition: scale 120ms var(--ease);
+  }
+  .hone-rink__board button:active {
+    scale: 0.94;
+  }
+  .hone-rink__board i {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 9px;
+    box-shadow: inset 0 0 0 2px
+      color-mix(in srgb, var(--ink, var(--snow)) 55%, transparent);
+    font: 900 1.5rem / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  .hone-rink__board button[aria-pressed="true"] i {
+    background: var(--ink, var(--snow));
+    color: var(--block, var(--ground));
+    box-shadow: none;
+  }
+  .hone-rink__board small {
+    font: 650 var(--t-small) / 1 var(--body);
+    opacity: 0.8;
+    font-variant-numeric: tabular-nums;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hone-rink__board button {
+      transition: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .hone-rink__board i {
+      border: 2px solid ButtonText;
+    }
+    .hone-rink__board button[aria-pressed="true"] i {
+      border-color: Highlight;
+    }
+  }
+  .hone-rink__ice {
+    display: block;
+    flex: none;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--hone);
+    cursor: crosshair;
+  }
+  .hone-rink__ice svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .hone-rink__lines {
+    --red: #d05560;
+    --blue: #4d8fe0;
+    fill: none;
+    stroke: var(--red);
+    stroke-width: 0.5;
+  }
+  .hone-rink__lines [data-wide] {
+    stroke-width: 1.1;
+  }
+  .hone-rink__lines [data-blue] {
+    stroke: var(--blue);
+  }
+  .hone-rink__lines [data-dot] {
+    fill: var(--red);
+    stroke: none;
+  }
+  .hone-rink__lines [data-crease] {
+    fill: color-mix(in srgb, var(--blue) 35%, transparent);
+  }
+  .hone-rink__lines [data-net],
+  .hone-rink__lines .hone-rink__boards {
+    stroke: color-mix(in srgb, var(--film-ink) 60%, var(--film));
+    stroke-width: 1.2;
+  }
+  .hone-rink__lines .hone-rink__boards {
+    fill: #0b1013;
+  }
+  .hone-rink__path {
+    fill: none;
+    stroke: var(--hone);
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  .hone-rink__heat ~ .hone-rink__path {
+    stroke: var(--film-ink);
+  }
+  .hone-rink__held {
+    fill: var(--film-ink);
+    stroke: var(--film);
+    stroke-width: 0.6;
+  }
+  .hone-rink__read {
+    fill: var(--film);
+    stroke: var(--hone);
+    stroke-width: 1.4;
+  }
+  .hone-rink__now {
+    fill: none;
+    stroke: var(--film-ink);
+    stroke-width: 1.3;
+  }
+  .hone-rink__dim {
+    fill: var(--film);
+    opacity: 0.62;
+  }
+  .hone-rink__map--line .hone-rink__ice {
+    width: 100%;
+    aspect-ratio: 200 / 85;
+  }
+  .hone-rink__map--heat {
+    --h: max(15.5rem, var(--ice, 360px));
+    display: flex;
+    justify-content: center;
+    height: var(--h);
+  }
+  .hone-rink__map--heat .hone-rink__ice {
+    height: 100%;
+    aspect-ratio: 85 / 200;
+  }
+  .hone-rink__zones {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-rows: 74.5fr 51fr 74.5fr;
+  }
+  .hone-rink__zones button {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    align-content: center;
+    gap: 6px 10px;
+    padding: 0 0 0 16px;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: left;
+    font: 800 min(var(--t-lead), 26px) / 1 var(--heading);
+    font-stretch: 82%;
+    cursor: pointer;
+    outline-offset: -4px;
+  }
+  .hone-rink__zones button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .hone-rink__zones button + button::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: -1.5px;
+    width: 100%;
+    height: 3px;
+    background: #4d8fe0;
+  }
+  .hone-rink__zones b {
+    font: 900 min(5.4rem, 16.5vw) / 0.8 var(--heading);
+    font-stretch: 62%;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-rink__zones[data-one] button[aria-pressed="false"] > b {
+    opacity: 0.45;
+  }
+  .hone-rink__scale {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin: 2px 0;
+    font: 650 var(--t-small) / 1 var(--body);
+  }
+  .hone-rink__scale i {
+    width: 26px;
+    height: 8px;
+    background: var(--hone);
+    transform: skewX(var(--slant));
+  }
+  .hone-rink__scale span:first-child {
+    margin-right: 6px;
+  }
+  .hone-rink__scale span:last-child {
+    margin-left: 6px;
+  }
+  .hone-rink__skips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .hone-rink__skips > .button {
+    flex: 1 1 auto;
+  }
+  .hone-rink__skips > .button > span {
+    opacity: 0.74;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-rink__bar,
+  .hone-rink__step {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    min-height: 48px;
+  }
+  .hone-rink__bar p {
+    margin: 0 4px;
+    font: 850 var(--t-lead) / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  .hone-rink__bar p span {
+    opacity: 0.74;
+  }
+  .hone-rink__bar > .button:last-child:not(.button--icon) {
+    margin-left: auto;
+  }
+  .hone-rink__step > span {
+    min-width: 9rem;
+    text-align: center;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-rink__spans {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-rink__spans li {
+    border-bottom: 1px solid var(--rule);
+  }
+  .hone-rink__span {
+    display: grid;
+    grid-template-columns: max(56px, 3.2rem) minmax(0, 1fr) max(48px, 2.8rem);
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 46px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: left;
+    font: 700 var(--t-body) / 1.2 var(--body);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    outline-offset: -2px;
+  }
+  .hone-rink__span time {
+    font: 850 min(var(--t-lead), 26px) / 1 var(--heading);
+    font-stretch: 74%;
+  }
+  .hone-rink__span > span {
+    display: grid;
+    gap: 5px;
+  }
+  .hone-rink__span small {
+    font-size: var(--t-small);
+    opacity: 0.74;
+  }
+  .hone-rink__span > b {
+    font: inherit;
+    text-align: right;
+  }
+  .hone-rink__span i {
+    height: 12px;
+    width: calc(var(--w) * 100%);
+    background: color-mix(in srgb, var(--ink) 40%, var(--block));
+    transform: skewX(var(--slant));
+    transition: background-color 160ms;
+  }
+  .hone-rink__span[aria-current] time {
+    color: var(--accent);
+  }
+  .hone-rink__span[aria-current] i,
+  .hone-rink__span:hover i {
+    background: var(--accent);
+  }
+  .hone-rink__figures :is(h2, h3) {
+    margin: 0 0 8px;
+    font: 700 var(--t-small) / 1.2 var(--body);
+  }
+  .hone-rink__figures dl.game-figures {
+    padding: 0;
+    border: 0;
+    background: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 26px;
+    margin: 0;
+  }
+  .hone-rink__figures dl > div {
+    display: grid;
+    gap: 6px;
+  }
+  .hone-rink__figures dt {
+    font: 650 var(--t-small) / 1 var(--body);
+  }
+  .hone-rink__figures dd {
+    margin: 0;
+    font: 900 min(var(--t-title), 28px) / 0.85 var(--heading);
+    font-stretch: 70%;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-rink__figures strong {
+    font: inherit;
+  }
+  .hone-room__live-zone {
+    display: contents;
+  }
+  .hone-rink__rest:empty {
+    display: none;
+  }
+  .hone-room__rink {
+    display: none;
+  }
+  @media (max-width: 47.99em) {
+    .hone-rink__scale {
+      margin: 0;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .hone-rink {
+      gap: 14px;
+    }
+    .hone-room__rink {
+      display: grid;
+      position: absolute;
+      z-index: 6;
+      inset: 0 0 auto;
+      height: var(--pic);
+      background: #0b1013;
+      clip-path: polygon(
+        0 var(--r),
+        100% 0,
+        100% calc(100% - var(--r)),
+        0 100%
+      );
+    }
+    .hone-room__rink > .hone-rink__map--heat {
+      --w: min(100cqw - 80px, (var(--pic) - 230px) * 2.35);
+      display: grid;
+      height: auto;
+      align-content: center;
+      justify-content: center;
+      grid-template-columns: var(--w);
+      gap: 12px;
+    }
+    .hone-room__rink .hone-rink__map--heat .hone-rink__ice {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 200 / 85;
+    }
+    .hone-room__rink .hone-rink__zones {
+      grid-template: auto / 74.5fr 51fr 74.5fr;
+    }
+    .hone-room__rink .hone-rink__zones button {
+      display: grid;
+      justify-items: center;
+      padding: 8px 0 2px;
+      gap: 7px;
+      font-size: min(1.125rem, 20px);
+    }
+    .hone-room__rink .hone-rink__zones button + button::before {
+      left: -1.5px;
+      top: 0;
+      width: 3px;
+      height: 100%;
+    }
+    .hone-room__rink .hone-rink__zones b {
+      font-size: min(3.5rem, 58px);
+    }
+    .hone-room__rink[data-mode="line"] {
+      inset: 0 0 auto auto;
+      width: 33%;
+      background: #0b1013;
+      clip-path: polygon(
+        calc(var(--pic) * var(--tan)) 0,
+        100% 0,
+        100% calc(100% - var(--r)),
+        0 100%
+      );
+    }
+    .hone-room__rink > .hone-rink__map--line {
+      display: grid;
+      place-items: center;
+    }
+    .hone-room__rink > .hone-rink__map--line .hone-rink__ice {
+      width: auto;
+      height: calc(var(--pic) * 0.76);
+      aspect-ratio: 85 / 200;
+    }
+    .hone-room__rink:empty {
+      display: none;
+    }
+  }
+}

@@ -192,6 +192,21 @@ export function density(rows: LocatedPoint[]) {
   return { bands, peak };
 }
 
+export const zoneOf = (p: LocatedPoint) =>
+  p[2] < -255 ? 0 : p[2] > 255 ? 2 : 1;
+
+/** Stays within one part of the ice; a break under three seconds is one stay. */
+export function stays(rows: LocatedPoint[]) {
+  const list: Window[] = [];
+  for (const [us] of rows) {
+    const at = us / 1e6;
+    const last = list.at(-1);
+    if (last && at - last.end < 3) last.end = at;
+    else list.push({ start: at, end: at });
+  }
+  return list;
+}
+
 export const zoneLabels = ["Left end", "Middle", "Right end"];
 export type Route = ReturnType<typeof routeData>;
 export function routeData(
@@ -217,6 +232,8 @@ export function routeData(
   // needs an independently reviewed interval on this exact number and color.
   let mappedUs = 0;
   let heldUs = 0;
+  const zoneUs = [0, 0, 0];
+  const heldZoneUs = [0, 0, 0];
   let priorControl: Log["controls"][number] | undefined;
   let last: MotionPoint | undefined;
   for (const p of rows) {
@@ -227,15 +244,19 @@ export function routeData(
       run.num++;
     } else runs.push({ start: t, end: t, num: 1 });
     if (last && located(last) && located(p) && connect(last, p)) {
+      const at = zoneOf(last);
       mappedUs += p[0] - last[0];
+      zoneUs[at] = (zoneUs[at] ?? 0) + p[0] - last[0];
       if (priorControl) {
         const end = Math.round(priorControl.end * 1e6);
-        heldUs += Math.max(0, Math.min(end, p[0]) - last[0]);
+        const kept = Math.max(0, Math.min(end, p[0]) - last[0]);
+        heldUs += kept;
+        heldZoneUs[at] = (heldZoneUs[at] ?? 0) + kept;
       }
     } else priorControl = undefined;
     last = p;
     if (!located(p)) continue;
-    zones[p[2] < -255 ? 0 : p[2] > 255 ? 2 : 1].push(p);
+    zones[zoneOf(p)].push(p);
     const c = activeControl(log.controls, t);
     if (c?.control === "player" && c.shirt === key) {
       held.push(p);
@@ -271,6 +292,8 @@ export function routeData(
     touches,
     mappedUs,
     heldUs,
+    zoneUs,
+    heldZoneUs,
     runs,
     decisions,
   };

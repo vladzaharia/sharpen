@@ -41,6 +41,8 @@ function useTurn(wants: boolean) {
 
 /** One second of a film kept as a picture, so that the film can be let go. It
  * is the film itself while that plays. One picture is taken at a time. */
+const plain = { still: true };
+
 export function Shot({
   film,
   takes,
@@ -91,7 +93,7 @@ export function Shot({
         hidden={!kept}
         aria-hidden
       />
-      {(plays || turn) && <Picture film={film} taken={take} />}
+      {(plays || turn) && <Picture film={film} view={plain} taken={take} />}
     </>
   );
 }

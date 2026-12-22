@@ -53,7 +53,8 @@ export const drawn = {
     );
   },
   sightings: (seconds) =>
-    Array.from({ length: seconds / 10 }, (_, i) => [i * 1000 + 100, 8, 2]),
+    // One reading of a jersey for each part of the film.
+    Array.from({ length: seconds / 50 }, (_, i) => [i * 50000 + 100, 8, 2]),
   stills: (ids) =>
     Object.fromEntries(
       ids.map((id, i) => [

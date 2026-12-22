@@ -6,9 +6,10 @@ import {
   useEffectEvent,
   useState,
 } from "react";
-import { Sheet } from "../../../../packages/ui/src";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { paintProps } from "../../../../packages/ui/src/paint";
+import { filmClock } from "../../../../src/team/film-facts";
+import { Task } from "../../../shell/side";
 import { useTop } from "../../../shell/stage";
 import { FilmStyles } from "../film/styles";
 import { PlusMark } from "../mark";
@@ -34,7 +35,10 @@ import { frozenAt, Question } from "./question";
 import questionStyles from "./question.css?url";
 import legacy from "./replay.css?url";
 import { RestingKeys, RestingWays } from "./resting";
+import rinkStyles from "./rink.css?url";
 import roomStyles from "./room.css?url";
+import { reportLabel } from "./scope";
+import { ShiftBar, ShiftRows } from "./shift-bar";
 import { Sightings } from "./sightings";
 import standStyles from "./stand.css?url";
 import { ReviewStops } from "./stops";
@@ -72,6 +76,7 @@ const sheets = [
   anglesStyles,
   knobsStyles,
   questionStyles,
+  rinkStyles,
 ];
 
 type View =
@@ -138,6 +143,17 @@ export function Frame({
   const [choosing, choose] = useState(false);
   const goals = desk?.session?.goals;
   const result = heading?.fact ?? (goals?.length ? outcome(goals) : undefined);
+  const others = heading?.games.some((game) => game.id !== heading.game);
+  const name = heading && (
+    <>
+      <PlusMark label="Hone+" tag={!quiet && paint !== "black"} />
+      <b>
+        <span>{heading.name}</span>
+        {others && <ChevronDown aria-hidden />}
+      </b>
+      {result && <em>{result}</em>}
+    </>
+  );
   return (
     <section
       {...paintProps(paint, quiet)}
@@ -161,19 +177,18 @@ export function Frame({
         <>
           <Top paint={paint} quiet={quiet} />
           <div className="hone-room__name">
-            <button
-              type="button"
-              className="hone-room__name-press"
-              aria-haspopup="dialog"
-              onClick={() => choose(true)}
-            >
-              <PlusMark label="Hone+" tag={!quiet && paint !== "black"} />
-              <b>
-                <span>{heading.name}</span>
-                <ChevronDown aria-hidden />
-              </b>
-              {result && <em>{result}</em>}
-            </button>
+            {others ? (
+              <button
+                type="button"
+                className="hone-room__name-press"
+                aria-haspopup="dialog"
+                onClick={() => choose(true)}
+              >
+                {name}
+              </button>
+            ) : (
+              <div className="hone-room__name-press">{name}</div>
+            )}
             <button
               type="button"
               className="hone-room__name-up"
@@ -193,7 +208,7 @@ export function Frame({
 
 function Games({ heading, close }: { heading: Heading; close(): void }) {
   return (
-    <Sheet title="Game film" paint="plus" onClose={close}>
+    <Task title="Game film" paint="plus" onClose={close}>
       <ul className="hone-room__games">
         {heading.games.map((game) => (
           <li key={game.id}>
@@ -210,7 +225,7 @@ function Games({ heading, close }: { heading: Heading; close(): void }) {
           </li>
         ))}
       </ul>
-    </Sheet>
+    </Task>
   );
 }
 
@@ -270,6 +285,9 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
   const [steps, setSteps] = useState<HTMLElement | null>(null);
   const [names, setNames] = useState<HTMLElement | null>(null);
   const [row, setRow] = useState<HTMLElement | null>(null);
+  const [ice, setIce] = useState<HTMLElement | null>(null);
+  const [below, setBelow] = useState<HTMLElement | null>(null);
+  const [zone, setZone] = useState<HTMLElement | null>(null);
   const aside = useWide();
   const now = state.seconds;
   const [way, setWay] = useState<Way>(() =>
@@ -461,8 +479,19 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
     (opened ? replayClock(atEvent(opened)) : word?.detail) ??
     (!word && !desk.control && near ? replayClock(atEvent(near)) : undefined);
   const report = !!desk.report && !studying;
+  const onIce =
+    desk.report &&
+    desk.shift === undefined &&
+    reportLabel(
+      desk.report.number,
+      desk.grounded,
+      desk.shirt ?? desk.picked?.number,
+    )
+      ? filmClock(desk.report.seconds)
+      : undefined;
   // Under the film, what was asked for comes before the other ways to watch.
-  const first = !aside && way === "question";
+  const mapped = (way === "line" || way === "heat") && desk.showPlayer;
+  const first = !aside && (way === "question" || mapped);
   const ways = heading && (
     <Ways
       key="ways"
@@ -502,7 +531,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
           embedded={!heading}
         />
       )}
-      {(way === "line" || way === "heat") && desk.showPlayer && (
+      {mapped && (
         <section aria-label={way === "line" ? "Skate line" : "Heat map"}>
           <IceMap
             seconds={index.seconds}
@@ -518,32 +547,58 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
             choose={desk.chooseMapJersey}
             catalog={desk.catalog}
             loading={desk.loadingJerseys}
-            mode={desk.mode}
-            setMode={(mode) => go(mode === "line" ? "line" : "heat")}
+            mode={way}
             now={now}
             seek={desk.findPosition}
+            watch={
+              way === "heat"
+                ? (seconds) => {
+                    desk.go(seconds);
+                    go("film");
+                  }
+                : undefined
+            }
             pick={(jump) => desk.pick(jump, true)}
-          />
-          {desk.report && (
-            <Overview
-              report={desk.report}
-              grounded={desk.grounded}
-              comparing={desk.shirt ?? desk.picked?.number}
-              scope={desk.scope}
-              shift={desk.shift}
-              goals={session?.goals}
-            />
-          )}
-          {desk.selected !== undefined && !!desk.times?.length && (
-            <Sightings
-              number={desk.selected}
-              times={desk.times}
-              now={now}
-              jump={(t) =>
-                desk.selected !== undefined && desk.findJersey(desk.selected, t)
-              }
-            />
-          )}
+            iceTime={onIce}
+            slots={{ stage: ice, rest: below, word: zone }}
+            shifts={way === "line" && <ShiftBar desk={desk} />}
+            sightings={
+              desk.selected !== undefined &&
+              !!desk.times?.length && (
+                <Sightings
+                  number={desk.selected}
+                  times={desk.times}
+                  now={now}
+                  jump={(t) =>
+                    desk.selected !== undefined &&
+                    desk.findJersey(desk.selected, t)
+                  }
+                />
+              )
+            }
+          >
+            {way === "heat" && (
+              <ClipsList
+                desk={desk}
+                pick={(entry) => {
+                  desk.pick(entry);
+                  if (!entry.moment && !entry.play && !entry.highlight)
+                    go("film");
+                }}
+              />
+            )}
+            {desk.report && (
+              <Overview
+                report={desk.report}
+                grounded={desk.grounded}
+                comparing={desk.shirt ?? desk.picked?.number}
+                scope={desk.scope}
+                shift={desk.shift}
+                goals={session?.goals}
+              />
+            )}
+            {way === "line" && <ShiftRows desk={desk} />}
+          </IceMap>
         </section>
       )}
       {way === "events" && (
@@ -653,6 +708,9 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
             <div ref={setRow} />
           </div>
         )}
+        {aside && mapped && (
+          <div className="hone-room__rink" data-mode={way} ref={setIce} />
+        )}
         {open === "angle" && (
           <Angles desk={desk} close={() => set(undefined)} />
         )}
@@ -663,20 +721,32 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
           className="hone-room__panel hone-room__panel--live"
           aria-label="On the film now"
         >
-          <p
-            className="hone-room__word"
-            data-past={(!opened && !word && !desk.control) || undefined}
-            style={
-              {
-                "--n": Math.max(3, live?.length ?? 0),
-              } as React.CSSProperties
-            }
-          >
-            {live}
-          </p>
-          <p className="hone-room__live-who">{beside}</p>
+          {aside && mapped && way === "heat" ? (
+            <div className="hone-room__live-zone" ref={setZone} />
+          ) : (
+            <>
+              <p
+                className="hone-room__word"
+                data-past={(!opened && !word && !desk.control) || undefined}
+                style={
+                  {
+                    "--n": Math.max(3, live?.length ?? 0),
+                  } as React.CSSProperties
+                }
+              >
+                {live}
+              </p>
+              <p className="hone-room__live-who">{beside}</p>
+            </>
+          )}
         </section>
         {first ? [panel, ways] : [ways, panel]}
+        {!aside && mapped && (
+          <div
+            className={`hone-room__panel hone-room__panel--${panels[way]} hone-rink__rest`}
+            ref={setBelow}
+          />
+        )}
       </div>
       {heading && <MiniBar desk={desk} under={desk.box} />}
     </Frame>
