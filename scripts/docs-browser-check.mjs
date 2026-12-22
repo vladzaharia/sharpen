@@ -286,8 +286,8 @@ try {
       ...app,
       "--primary": "#ff941a",
       "--primary-hover": "#ffa743",
-      "--accent": "#ff9924",
-      "--focus": "#ff9924",
+      "--accent": "#ff941a",
+      "--focus": "#ff941a",
     },
     "default Auth palette",
   );
