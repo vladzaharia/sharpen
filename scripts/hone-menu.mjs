@@ -1,10 +1,26 @@
 // @ts-check
 import assert from "node:assert/strict";
-import { toPlace } from "./gameday-harness.mjs";
+
+/** Every setting stands behind one place, in a group of its own.
+ * @param {import("playwright").Page} page */
+export async function toSettings(page) {
+  const places = page.getByRole("navigation", { name: "Places" });
+  const link = page.getByRole("link", { name: "All settings", exact: true });
+  const everything = places.getByRole("button", { name: "Everything" });
+  const group = places.getByRole("button", {
+    name: "Settings",
+    exact: true,
+    expanded: false,
+  });
+  await link.or(everything).or(group).first().waitFor();
+  if (!(await link.isVisible()))
+    await ((await everything.isVisible()) ? everything : group).click();
+  await link.click();
+}
 
 /** @param {import("playwright").Page} page @param {boolean} on */
 export async function setGoalie(page, on) {
-  await toPlace(page, "Settings");
+  await toSettings(page);
   const player = page.getByRole("list", { name: "Player", exact: true });
   const toggle = player.getByRole("switch", {
     name: "Hone+ for Goalies",

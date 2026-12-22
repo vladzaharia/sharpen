@@ -178,10 +178,10 @@
       > img {
       opacity: 1;
     }
-    .shell-header__back {
+    .shell-header__back:not([data-own]) {
       display: none;
     }
-    .shell-header__back ~ * > .shell-header__more {
+    .shell-header__back:not([data-own]) ~ * > .shell-header__more {
       display: block;
     }
     .shell-header__app {

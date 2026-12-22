@@ -283,6 +283,7 @@ export function Shell({
                         : void router.navigate(placeAt(router, bar.next))))
               }
               backDisabled={own.step?.disabled}
+              own={!!own.step}
               home={bar.next}
               hrefOf={hrefOf}
               onGo={go}
