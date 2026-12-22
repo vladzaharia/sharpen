@@ -30,7 +30,7 @@ export const examples = [
     usage: "Drag the ruler or use the arrow keys.",
     api: {
       Ruler:
-        "Pass label, min, max and value. onSeek runs while dragging, onCommit once when it lets go. ticks sets the distance between marks and unit follows the value.",
+        "Pass label, min, max and value. onSeek runs while dragging, onCommit once when it lets go. ticks sets the distance between marks, unit follows the value and say writes it another way.",
       Cost: "Pass price and what is left, above the button that spends.",
     },
   },
