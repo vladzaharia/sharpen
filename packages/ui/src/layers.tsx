@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { X } from "lucide-react";
+import { CircleAlert, X } from "lucide-react";
 import {
   type ComponentProps,
   type ReactNode,
@@ -507,7 +507,8 @@ export function Sheet(props: LayerProps) {
 }
 
 /** Asks before something others will feel or that cannot be undone. The title
- * is the question. Focus stands on the safe button. */
+ * is the question. Focus stands on the safe button, or where `initialFocus`
+ * says when nothing can be lost. Without `cancel` one button closes it. */
 export function ConfirmDialog({
   title,
   children,
@@ -520,11 +521,12 @@ export function ConfirmDialog({
   busy = false,
   disabled = false,
   error,
+  initialFocus,
 }: {
   title: string;
   children?: ReactNode;
   confirm: string;
-  cancel?: string;
+  cancel?: string | null;
   tone?: "primary" | "danger";
   paint?: Paint;
   onConfirm: () => void;
@@ -533,6 +535,7 @@ export function ConfirmDialog({
   /** The action cannot run yet; it keeps its label. */
   disabled?: boolean;
   error?: Error | null;
+  initialFocus?: RefObject<HTMLElement | null>;
 }) {
   const safe = useRef<HTMLButtonElement>(null);
   return (
@@ -542,14 +545,17 @@ export function ConfirmDialog({
       paint={paint}
       onClose={onClose}
       busy={busy}
-      initialFocus={safe}
+      initialFocus={initialFocus ?? safe}
       footer={
         <>
-          <Button ref={safe} onClick={onClose} disabled={busy}>
-            {cancel}
-          </Button>
+          {cancel !== null && (
+            <Button ref={safe} onClick={onClose} disabled={busy}>
+              {cancel}
+            </Button>
+          )}
           <Button
-            variant={tone}
+            ref={cancel === null ? safe : undefined}
+            variant={cancel === null ? undefined : tone}
             onClick={onConfirm}
             disabled={busy || disabled}
           >
@@ -559,7 +565,12 @@ export function ConfirmDialog({
       }
     >
       {children}
-      {error && <Notice tone="error">{error.message}</Notice>}
+      {error && (
+        <Notice tone="error">
+          <CircleAlert size={18} aria-hidden />
+          {error.message}
+        </Notice>
+      )}
     </Layer>
   );
 }
