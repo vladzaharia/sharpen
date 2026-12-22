@@ -26,6 +26,7 @@ import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { HoneMark } from "../hone/mark";
 import { homeQuery, type PlayerAsk, type PlayerGameRow } from "./api";
+import { endedFor } from "./calendar-look";
 import { GameFace, ON_ICE, SeamClock } from "./game/face";
 import { LineBody } from "./game/line";
 import { ThemBody } from "./game/them";
@@ -70,12 +71,13 @@ export function Before() {
   const chosen: Chosen = useRef(undefined);
   if (view.state === "cancelled" || view.state === "postponed" || over(view))
     return <Blocks chosen={chosen} parts={afterwards(view)} />;
-  if (ended)
+  const how = endedFor(
+    ended && { askId: ended.ask.askId, how: ended.how },
+    ask?.askId,
+  );
+  if (ended && how)
     return (
-      <Blocks
-        chosen={chosen}
-        parts={[subPart(view, ended.ask, poster, ended.how)]}
-      />
+      <Blocks chosen={chosen} parts={[subPart(view, ended.ask, poster, how)]} />
     );
   if (ask)
     return (
@@ -87,7 +89,7 @@ export function Before() {
             ask,
             poster,
             undefined,
-            (how) => setEnded({ ask, how }),
+            (how) => setEnded(how ? { ask, how } : undefined),
             left,
           ),
         ]}

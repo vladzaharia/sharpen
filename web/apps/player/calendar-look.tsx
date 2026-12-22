@@ -30,6 +30,32 @@ export const inviteOver = (
   guest.state === "closed" ||
   (guest.state === "asked" && now >= guest.closesAt);
 
+/** What the clock does to an open invitation: read again after a turn, end it once closed.
+ * Neither while an answer is on its way, nor after `won` accepted it. */
+export function passing(
+  now: number,
+  ask: { askId: string; until: number; closesAt: number },
+  { busy, won }: { busy: boolean; won?: string },
+) {
+  const read = !busy && won !== ask.askId && now >= ask.until;
+  return { read, end: read && now >= ask.closesAt };
+}
+
+/** How the invitation on screen ended. Another ask for the same game starts afresh. */
+export const endedFor = <How,>(
+  ended: { askId: string; how: How } | null | undefined,
+  askId: string | undefined,
+): How | null =>
+  ended && (askId === undefined || askId === ended.askId) ? ended.how : null;
+
+/** Six facts, but a duty always shows: who is in makes way for it. */
+export function withDuties<Fact>(before: Fact[], duties: Fact[], rest: Fact[]) {
+  return [...before, ...duties, ...rest].slice(
+    0,
+    Math.max(6, duties.length ? before.length + duties.length : 0),
+  );
+}
+
 export const calledOff = ({ state }: PlayerGameRow) =>
   state === "cancelled" || state === "postponed";
 
