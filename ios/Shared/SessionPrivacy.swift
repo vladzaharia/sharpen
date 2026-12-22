@@ -27,6 +27,9 @@ enum AppWebSession {
         WKWebsiteDataTypeServiceWorkerRegistrations, WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache,
     ]
 
+    private static let owed = "site-data-owed"
+    static var owesClear: Bool { UserDefaults.standard.bool(forKey: owed) }
+
     /// Records are named for a domain, which covers its subdomains.
     static func covers(record: String, host: String) -> Bool {
         host == record || host.hasSuffix("." + record)
@@ -34,13 +37,17 @@ enum AppWebSession {
 
     /// For a sign-out on purpose or another person only. A session that just expired
     /// keeps it: unsent changes wait there.
-    static func clearSiteData() {
+    /// Owed until it finishes, and the next start repeats one that is still owed.
+    @discardableResult
+    static func clearSiteData() -> Task<Void, Never> {
         let hosts = [Product.current.host, Product.current.auth]
-        Task {
+        UserDefaults.standard.set(true, forKey: owed)
+        return Task {
             let records = await store.dataRecords(ofTypes: siteData).filter { record in
                 hosts.contains { covers(record: record.displayName, host: $0) }
             }
             await store.removeData(ofTypes: siteData, for: records)
+            UserDefaults.standard.removeObject(forKey: owed)
         }
     }
 }
