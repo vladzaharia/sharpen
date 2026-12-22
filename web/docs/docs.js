@@ -289,8 +289,9 @@
         const target = rail || active.closest("label, .ui-binary") || active;
         const { top, bottom, height } = target.getBoundingClientRect();
         const style = getComputedStyle(target);
+        // A rail draws its rings inside itself: a 2px ring, 2px away.
         const ring = Math.max(
-          0,
+          rail ? 4 : 0,
           Number.parseFloat(style.outlineWidth) +
             Number.parseFloat(style.outlineOffset),
         );

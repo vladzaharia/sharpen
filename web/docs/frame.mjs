@@ -32,10 +32,12 @@ const PAINT = {
   discord: "ice-owls-dark",
   development: "ice-owls",
 };
-const paint = (group) =>
-  ROLES[group]
-    ? ` data-app="${ROLES[group][0]}" data-paint="accent"`
-    : ` data-paint="${PAINT[group] ?? "steel"}"`;
+const paint = (group, path = "") =>
+  path.startsWith("/docs/development/sharpen-ui")
+    ? ' data-paint="accent"'
+    : ROLES[group]
+      ? ` data-app="${ROLES[group][0]}" data-paint="accent"`
+      : ` data-paint="${PAINT[group] ?? "steel"}"`;
 
 const link = (page, current) =>
   `<a href="${page.path}"${page.path === current ? ' aria-current="page"' : ""}${page.aliases ? ` data-aliases="${esc(page.aliases)}"` : ""}${page.members ? ` data-members="${esc(page.members)}"` : ""}>${esc(page.title)}</a>`;
@@ -113,7 +115,7 @@ export function frame({ page, groups, names, toc, prev, next, hasShots }) {
         { title: "Guides", path: "/docs" },
         ...(names.has(page.group) ? [{ title: names.get(page.group) }] : []),
       ],
-      look: paint(page.group),
+      look: paint(page.group, page.path),
     })}<div class="cols">${rail(groups, page.path)}<article class="prose">{{slot:body}}</article>${contents(toc)}</div>${turns}</main>${foot()}${thumb(toc)}${sheets}${hasShots ? viewer : ""}`,
     ROLES[page.group] ? ` data-app="${ROLES[page.group][0]}"` : "",
   );

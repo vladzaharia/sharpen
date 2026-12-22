@@ -193,10 +193,12 @@ export function prune(
     rule.selector = kept
       .map((one) =>
         apart && /^[a-z*]/.test(one) && !/[.#[]|^html|^body/.test(one)
-          ? one.replace(/^[a-z0-9*]+/, `$&:not(${apart})`)
-          : within && !one.includes(within)
-            ? `:where(${within}) ${one}`
-            : one,
+          ? one.replace(/^[a-z0-9*][\w-]*/, `$&:not(${apart})`)
+          : apart && one.startsWith(".prose ")
+            ? one.replace(/(::[\w-]+)?$/, ":not(:where(fieldset *))$1")
+            : within && !one.includes(within)
+              ? `:where(${within}) ${one}`
+              : one,
       )
       .join(",");
   });
