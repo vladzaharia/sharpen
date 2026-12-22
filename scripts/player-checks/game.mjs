@@ -640,7 +640,7 @@ export function payload(name, now) {
   }
 }
 
-async function open(browser, origin, width, scenario, extra = {}) {
+export async function open(browser, origin, width, scenario, extra = {}) {
   const context = await browser.newContext({
     viewport: { width, height: heights[width] },
   });
@@ -674,47 +674,6 @@ async function open(browser, origin, width, scenario, extra = {}) {
   return { page, state, context };
 }
 
-const secondsIn = (text) =>
-  text
-    .match(/(\d+(?::\d\d)+)/)[1]
-    .split(":")
-    .reduce((total, part) => total * 60 + Number(part), 0);
-
-/** The countdown ticks: read it, then wait on the text changing to a smaller reading. */
-async function assertCountdownRuns(page, label) {
-  const line = page.locator(".player-until", { hasText: "Puck drop in" });
-  const before = secondsIn(await line.textContent());
-  assert.ok(before > 0, `${label}: countdown starts above zero`);
-  await page.waitForFunction(
-    ({ before }) => {
-      const text = document.querySelector(".player-until")?.textContent ?? "";
-      const match = text.match(/(\d+(?::\d\d)+)/);
-      return (
-        match !== null &&
-        match[1].split(":").reduce((t, p) => t * 60 + Number(p), 0) < before
-      );
-    },
-    { before },
-  );
-}
-
-/** A device clock hours off the server's: the countdown follows the server's instant, so it still reads about 3:45. */
-async function assertOffsetCountdown(openPage, label) {
-  for (const hours of [3, -5]) {
-    const { page, context } = await openPage(hours * 3600 * 1000);
-    const left = secondsIn(
-      await page
-        .locator(".player-until", { hasText: "Puck drop in" })
-        .textContent(),
-    );
-    assert.ok(
-      left > 3 * 3600 + 40 * 60 && left <= 3 * 3600 + 45 * 60,
-      `${label}: device ${hours}h off, countdown read ${left}s`,
-    );
-    await context.close();
-  }
-}
-
 const noOverflow = async (page, label) =>
   assert.ok(
     await page.evaluate(
@@ -730,7 +689,55 @@ async function clearToasts(page) {
   });
 }
 
-const url = (origin) => playerUrl(origin, "/games/g1");
+const url = (origin, search) =>
+  playerUrl(origin, "/games/g1") +
+  (search ? `&${new URLSearchParams(search)}` : "");
+const region = (page, name) => page.getByRole("region", { name, exact: true });
+const sheet = (page, name) => page.getByRole("dialog", { name, exact: true });
+const answers = (page) =>
+  page.getByRole("group", { name: /^Your answer for / });
+const closed = (page) =>
+  page.waitForFunction(() => !document.querySelector("[role=dialog]"));
+const ready = (page) =>
+  page.getByRole("main").locator("a, button").first().waitFor();
+
+/** How long until the puck drops, in minutes. */
+async function minutesLeft(page) {
+  const heading = page.getByRole("heading", { name: /in \d+ h \d+ min/ });
+  const [, h, m] = (await heading.textContent()).match(/in (\d+) h (\d+) min/);
+  return Number(h) * 60 + Number(m);
+}
+
+/** The countdown moves with time, and follows the server's clock, not the device's. */
+async function assertCountdown(browser, origin) {
+  for (const hours of [0, 3, -5]) {
+    const { page, context, state } = await open(browser, origin, 390, "day");
+    // One published game, read again at a later server time.
+    const game = payload("day", state.now);
+    await page.route(`${origin}/api/player/games/*`, (route) =>
+      route.fulfill({
+        json: { ...game, now: state.now, csrf: "csrf", guildId },
+      }),
+    );
+    await context.clock.setSystemTime((PINNED_NOW + hours * 3600) * 1000);
+    await page.goto(url(origin), { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: /in \d+ h \d+ min/ }).waitFor();
+    const left = await minutesLeft(page);
+    assert.ok(left > 220 && left <= 225, `device ${hours}h off read ${left}`);
+    if (!hours) {
+      // The server's time moves with the device's.
+      state.now += 121;
+      await context.clock.fastForward(121_000);
+      const later = left - 2;
+      await page
+        .getByRole("heading", {
+          name: new RegExp(`in ${Math.floor(later / 60)} h ${later % 60} min`),
+        })
+        .waitFor();
+    }
+    await context.close();
+  }
+}
 
 async function assertRink(browser, origin, output) {
   const { page, context, state } = await open(
@@ -739,84 +746,79 @@ async function assertRink(browser, origin, output) {
     390,
     "published",
   );
-  await page.goto(url(origin));
-  const lineup = page.getByLabel("Lineup", { exact: true });
-  const line = (n) =>
-    lineup.getByRole("button", { name: `Line ${n}`, exact: true });
-  const full = page.getByRole("button", { name: "Full lineup" });
-  await line(2).waitFor();
-  assert.equal(await line(2).getAttribute("aria-pressed"), "true");
-  await lineup.locator(".tactical-rink").getByText("Kim Lee").waitFor();
-  assert.equal(await lineup.getByText("Ann Wu").count(), 0);
-  await line(1).click();
-  await lineup.getByText("15 minutes late").waitFor();
-  const selectedLine = page.url();
-  assert.equal(new URL(selectedLine).searchParams.get("line"), "1");
-  await full.focus();
-  await page.keyboard.press("Enter");
-  const details = page.getByRole("dialog", { name: "Full lineup" });
-  await details.waitFor();
-  const lineupUrl = page.url();
-  assert.equal(new URL(lineupUrl).searchParams.get("detail"), "lineup");
-  await page.goBack();
-  await details.waitFor({ state: "hidden" });
-  assert.equal(page.url(), selectedLine);
-  await page.goForward();
-  await details.waitFor();
-  assert.equal(page.url(), lineupUrl);
-  assert.deepEqual(await details.locator("h3").allTextContents(), [
-    "Goalie",
-    "Line 1",
-    "Line 2You",
-    "Pair 1",
-    "Pair 2",
-  ]);
-  const kim = details.getByRole("link", { name: /Kim Lee/ });
-  assert.match(await kim.textContent(), /Left wing/);
+  await page.goto(url(origin, { detail: "lineup" }));
+  const lineup = region(page, "Lineup");
+  const pick = (n) => lineup.getByRole("radio", { name: `Line ${n}` });
+  await pick(2).waitFor();
+  assert.ok(await pick(2).isChecked(), "my line is chosen");
+  assert.ok((await lineup.getByText("You", { exact: true }).count()) > 0);
+  await pick(1).check();
+  await page.waitForURL((u) => u.searchParams.get("line") === "1");
+  await lineup.getByRole("img", { name: /late/i }).first().waitFor();
+  assert.deepEqual(
+    await lineup.getByRole("heading", { level: 3 }).allTextContents(),
+    ["Line 1", "Pair 1", "Line 2", "Pair 2", "Goalie"],
+  );
+  assert.equal(await lineup.getByRole("link", { name: /Kim Lee/ }).count(), 1);
   await settle(page);
   await page.screenshot({ path: `${output}/game-full-lineup.png` });
-  await page.keyboard.press("Escape");
-  await details.waitFor({ state: "hidden" });
-  await settle(page);
-  assert.ok(await full.evaluate((el) => el === document.activeElement));
-  const replies = page.getByRole("button", { name: "All replies" });
+  const replies = page.getByRole("button", { name: "Who’s in" });
+  await page.goto(url(origin));
   await replies.click();
-  const attendance = page.getByRole("dialog", { name: "All replies" });
-  await attendance.waitFor();
+  const who = sheet(page, "Who’s in");
+  await who.waitFor();
   assert.equal(new URL(page.url()).searchParams.get("detail"), "replies");
   for (const name of [
     "Max Pell",
     "Sam Ortiz",
-    "Kim Lee",
+    "Kim Lee|You",
     "Tom Hale",
     "Lee Moss",
     "Cy Dorn",
     "Gus Dale",
-  ]) {
+    "Rob Lund",
+  ])
     assert.equal(
-      await attendance.getByRole("link", { name: new RegExp(name) }).count(),
+      await who.getByRole("link", { name: new RegExp(name) }).count(),
       1,
       name,
     );
-  }
-  await attendance.getByRole("button", { name: /Out 2/ }).click();
-  await attendance.getByRole("link", { name: /Rob Lund/ }).waitFor();
+  await page.goBack();
+  await who.waitFor({ state: "hidden" });
+  await page.goForward();
+  await who.waitFor();
   await page.keyboard.press("Escape");
-  await attendance.waitFor({ state: "hidden" });
+  await who.waitFor({ state: "hidden" });
   await settle(page);
   assert.ok(await replies.evaluate((el) => el === document.activeElement));
   // A publication arriving at puck drop may change an assignment, never the reader's chosen line.
+  await page.goto(url(origin, { line: "1" }));
+  await pick(1).waitFor();
+  assert.ok(await pick(1).isChecked());
   state.game = "started";
   const refreshed = page.waitForResponse(
     (r) => new URL(r.url()).pathname === "/api/player/games/g1",
   );
   await page.clock.fastForward(21_000);
   await refreshed;
-  await page.getByText("In progress", { exact: true }).waitFor();
-  assert.equal(await line(1).getAttribute("aria-pressed"), "true");
-  assert.equal(await page.locator(".player-answer,.player-late").count(), 0);
+  await lineup
+    .getByRole("img", { name: /late/i })
+    .waitFor({ state: "detached" });
+  assert.ok(await pick(1).isChecked());
+  assert.equal(new URL(page.url()).searchParams.get("line"), "1");
+  await page.goto(url(origin));
+  await page.getByRole("heading", { name: /On now/ }).waitFor();
+  assert.equal(await answers(page).count(), 0);
   assert.equal(
-    await page.getByRole("button", { name: "Can't do it" }).count(),
+    await page
+      .getByRole("button", { name: /Running late|minutes late/ })
+      .count(),
+    0,
+  );
+  await page.getByRole("button", { name: /^Details/ }).click();
+  await sheet(page, "Details").waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: /Can’t do it/ }).count(),
     0,
   );
   await context.close();
@@ -824,119 +826,98 @@ async function assertRink(browser, origin, output) {
 
 async function assertReports(browser, origin, output) {
   const { page, context, state } = await open(browser, origin, 390, "goalie");
+  const main = page.getByRole("main");
+  const night = page.getByRole("heading", { name: "Your night" });
+  const goals = page.getByRole("list", { name: "Goals" });
+  const stats = page.getByRole("table", { name: "Skater stats" });
   const visit = async (scenario) => {
     state.game = scenario;
     await page.goto(url(origin), { waitUntil: "domcontentloaded" });
-    await page.locator(".pgame").waitFor();
+    await ready(page);
     await settle(page);
     await noOverflow(page, scenario);
   };
   await visit("goalie");
-  assert.deepEqual(await page.locator(".pgame-own dt").allTextContents(), [
-    "Saves",
-    "Sv%",
-    "GA",
-  ]);
-  assert.deepEqual(await page.locator(".pgame-own dd").allTextContents(), [
-    "31",
-    ".912",
-    "3",
-  ]);
+  await night.waitFor();
+  for (const fact of ["MVP", "31 saves", "3 goals against"])
+    assert.ok(
+      await main.getByText(fact, { exact: true }).first().isVisible(),
+      fact,
+    );
+  const goalies = page.getByRole("list", { name: "Goalies" });
+  assert.match(await goalies.textContent(), /00Kim Lee.*31 saves, \.912/);
+  assert.equal(await main.getByRole("img", { name: "MVP" }).count(), 1);
+  // A numeral of zero is a number, in the goal that is told and in the table.
+  await goals.getByRole("button").last().click();
+  await main
+    .getByRole("paragraph")
+    .filter({ hasText: /^0Ari Spark/ })
+    .waitFor();
   assert.equal(
-    await page.locator(".pgame-own .jersey-disc").textContent(),
-    "00",
-  );
-  assert.equal(await page.locator(".pgame-award").count(), 1);
-  assert.equal(
-    await page
-      .locator(".goal-timeline .jersey-disc--me,.pgame-table .jersey-disc--me")
+    await stats
+      .getByRole("row")
+      .filter({ hasText: /^0Ari Spark/ })
       .count(),
-    0,
+    1,
   );
-  assert.equal(
-    await page.locator(".pgame-award .jersey-disc--me").textContent(),
-    "00",
-  );
-  assert.equal(
-    await page.locator(".goal-timeline .jersey-disc").last().textContent(),
-    "0",
-  );
-  await page.getByText("Goalie · MVP").waitFor();
   for (const [scenario, word] of [
-    ["overtime", "Won in overtime"],
-    ["forfeit", "Lost by forfeit"],
+    ["overtime", "Won 5–4 in overtime"],
+    ["forfeit", "Lost 0–1 by forfeit"],
     ["unscored", "No score reported"],
-    ["scoreless", "Tied"],
-    ["pending", "Awaiting result"],
-    ["practice", "practice"],
-    ["practiced", "Ended"],
+    ["scoreless", "Final"],
+    ["pending", "No score yet"],
+    ["practiced", "Practice is over"],
     ["postponed", "Postponed"],
   ]) {
     await visit(scenario);
-    const hero = page.locator(".game-hero");
-    assert.ok(
-      (await hero.textContent()).includes(word),
-      `${scenario} ${await hero.textContent()}`,
-    );
+    const text = await main.textContent();
     if (scenario === "overtime") {
-      await hero.getByText("Unofficial").waitFor();
+      assert.match(text, /Unofficial, OT/);
+      await goals.getByRole("button", { name: /^OT 1:03\./ }).waitFor();
+    } else if (scenario === "forfeit") assert.match(text, /Forfeit/);
+    else if (scenario === "scoreless")
+      await page
+        .getByRole("img", { name: /Blue Team 0, Ice Hogs 0/ })
+        .waitFor();
+    else assert.ok(text.includes(word), `${scenario} ${text}`);
+    if (scenario === "unscored" || scenario === "postponed") {
+      assert.equal(await night.count(), 0, scenario);
+      assert.equal(await stats.count(), 0, scenario);
       assert.equal(
-        await page.locator(".goal-timeline__period").last().textContent(),
-        "OT",
-      );
-    } else if (scenario === "scoreless") {
-      await page.getByRole("img", { name: "0 to 0" }).waitFor();
-    } else if (scenario === "unscored" || scenario === "postponed") {
-      assert.equal(
-        await page
-          .locator(".pgame-own, .pgame-replies, .pgame-published, .pgame-mine")
-          .count(),
+        await page.getByRole("button", { name: "Who’s in" }).count(),
         0,
+        scenario,
       );
     }
-    if (scenario !== "practice")
-      assert.equal(
-        await page.locator(".player-answer,.player-late").count(),
-        0,
-      );
+    assert.equal(await answers(page).count(), 0, scenario);
   }
+  await visit("practice");
+  assert.match(await main.textContent(), /practice/i);
   await visit("guest");
-  await page.getByText("Subbing").waitFor();
-  assert.match(
-    await page.locator(".player-guest").textContent(),
-    /Line 2, left wing/,
-  );
-  assert.equal(
-    await page.getByRole("button", { name: "All replies" }).count(),
-    0,
-  );
-  assert.deepEqual(await page.locator(".pgame-replies dt").allTextContents(), [
-    "Skaters",
-    "Goalies",
-  ]);
-  assert.deepEqual(await page.locator(".pgame-replies dd").allTextContents(), [
-    "15",
-    "1",
-  ]);
-  assert.equal(
-    await page
-      .locator(
-        ".pgame-mine, .player-duties, .pgame-published, .pgame-opponent, .pgame-own",
-      )
-      .count(),
-    0,
-  );
-  const guestLinks = page.locator(".pgame a");
-  assert.deepEqual(await guestLinks.allTextContents(), ["Rink guide"]);
-  const guide = new URL(await guestLinks.getAttribute("href"), origin);
-  assert.equal(guide.pathname, new URL(url(origin)).pathname);
-  assert.equal(guide.searchParams.get("tab"), "rink");
+  await main.getByText("Subbing, Line 2, left wing").waitFor();
+  await main.getByText("Full bench, 1 goalie", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Who’s in" }).count(), 0);
+  assert.equal(await region(page, "Lineup").count(), 0);
+  assert.equal(await page.getByRole("heading", { name: /^vs / }).count(), 0);
+  assert.equal(await night.count(), 0);
   assert.equal(
     await page.getByRole("button", { name: /^(Share|Update) room$/ }).count(),
     0,
   );
-  assert.equal(await page.locator(".pgame-return").count(), 0);
+  const guide = new URL(
+    await main
+      .getByRole("link", { name: "Iceplex Rink 2" })
+      .getAttribute("href"),
+    origin,
+  );
+  assert.equal(guide.pathname, new URL(url(origin)).pathname);
+  assert.equal(guide.searchParams.get("tab"), "rink");
   await page.screenshot({ path: `${output}/game-guest.png` });
+  await page.getByRole("button", { name: /^Details/ }).click();
+  const details = sheet(page, "Details");
+  await details.waitFor();
+  assert.equal(await details.getByRole("list", { name: "Duties" }).count(), 0);
+  await details.getByRole("link", { name: "Rink guide" }).waitFor();
   await context.close();
 }
 
@@ -951,7 +932,7 @@ async function checkOfferExpiry(browser, origin) {
         json: { ...game, now: state.now, csrf: "csrf", guildId },
       }),
     );
-    await page.goto(url(origin));
+    await page.goto(url(origin, { detail: "details" }));
     const list = page.getByRole("list", { name: "Sharpening" });
     await list.getByRole("button", { name: "Reserve" }).waitFor();
     state.now += 121;
@@ -963,32 +944,7 @@ async function checkOfferExpiry(browser, origin) {
   }
 }
 
-export default async function ({ browser, origin, output }) {
-  await checkOfferExpiry(browser, origin);
-  await assertRink(browser, origin, output);
-  await assertReports(browser, origin, output);
-  // A withdrawn goalie leaves the other published lines in place.
-  {
-    const { page, context } = await open(browser, origin, 390, "lineup");
-    const game = payload("lineup", PINNED_NOW);
-    game.lineup.goalies = [];
-    game.whoIsIn = who();
-    await page.route(`${origin}/api/player/games/*`, (route) =>
-      route.fulfill({ json: { ...game, csrf: "csrf", guildId } }),
-    );
-    await page.goto(url(origin));
-    await page.getByLabel("Lineup").waitFor();
-    const gap = page.getByText("No goalie", { exact: true });
-    assert.equal(await gap.count(), 1);
-    await gap.scrollIntoViewIfNeeded();
-    await settle(page);
-    await page.screenshot({ path: `${output}/game-goalie-out.png` });
-    assert.equal(
-      await page.getByLabel("Lineup").getByText("Kim Lee").count(),
-      1,
-    );
-    await context.close();
-  }
+async function assertStates(browser, origin, output) {
   const states = [
     "upcoming",
     "opponent",
@@ -1021,75 +977,48 @@ export default async function ({ browser, origin, output }) {
         ...(name === "late" ? { late: { g1: { at: 0, minutes: 30 } } } : {}),
       });
       await page.goto(url(origin), { waitUntil: "domcontentloaded" });
-      if (name === "loading") await page.locator(".player-loading").waitFor();
+      if (name === "loading") await page.getByRole("main").waitFor();
       else if (name === "failure")
         await page.getByRole("button", { name: /try again|retry/i }).waitFor();
-      else await page.locator(".pgame").waitFor();
+      else await ready(page);
       await settle(page);
       await noOverflow(page, `game ${name} ${width}`);
       if (name === "numbered") {
-        const lineup = page.getByLabel("Lineup", { exact: true });
-        await lineup.getByRole("heading", { name: /Line 2/ }).waitFor();
-        assert.equal(await lineup.locator(".tactical-rink").count(), 0);
-        assert.equal(await lineup.locator(".pgame-lineup__slot").count(), 11);
+        await page.goto(url(origin, { detail: "lineup" }));
+        const lineup = region(page, "Lineup");
+        await lineup.getByRole("heading", { name: "Line 2" }).waitFor();
+        assert.equal(await lineup.getByRole("radio").count(), 0);
+        assert.equal(await lineup.getByRole("listitem").count(), 11);
         assert.doesNotMatch(
           await lineup.textContent(),
           /wing|center|defense|L2S1|\bX\b/i,
         );
-        await page.getByText("You're on Line 2", { exact: true }).waitFor();
-        await lineup.evaluate((node) =>
-          node.scrollIntoView({ block: "start" }),
-        );
         await settle(page);
       }
-      // The opponent's published lines: one panel under the team's name, best first; no section without them.
-      const lines = page.locator(".pgame-opponent");
+      // The opponent's published lines: under the team's name, best first; no section without them.
+      const them = page.getByRole("table", { name: "Leaders of Ice Hogs" });
       if (name === "opponent" || name === "published") {
-        assert.equal(await lines.count(), 1, `opponent ${width}: one section`);
-        assert.equal(
-          await lines
-            .getByRole("heading", { name: "Ice Hogs leaders" })
-            .count(),
-          1,
-          `opponent ${width}: heading`,
-        );
+        await page.getByRole("button", { name: /^vs Ice Hogs/ }).click();
+        await them.waitFor();
         assert.deepEqual(
-          await lines
-            .getByRole("table", { name: "Opponent scoring leaders" })
-            .locator("tbody th")
-            .allTextContents(),
+          await them.getByRole("rowheader").allTextContents(),
           ["Dmitri Volkov-Standish", "Cal Brandt", "Ed Moss", "Jo Pike"],
           `opponent ${width}: order`,
         );
         assert.deepEqual(
-          await lines
-            .locator("tbody tr")
-            .first()
-            .locator("td")
+          await them
+            .getByRole("row")
+            .nth(1)
+            .getByRole("cell")
             .allTextContents(),
           ["12", "9", "11", "20"],
           `opponent ${width}: figures`,
         );
-        assert.deepEqual(
-          await lines
-            .locator("tbody tr")
-            .first()
-            .getByRole("cell")
-            .evaluateAll((els) =>
-              els.map((el) => el.getAttribute("aria-label")),
-            ),
-          ["12 games", "9 goals", "11 assists", "20 points"],
-          `opponent ${width}: figure names`,
-        );
+        for (const words of ["Games played", "Goals", "Assists", "Points"])
+          assert.equal(await them.getByTitle(words).count(), 1, words);
+        await settle(page);
         await noOverflow(page, `opponent ${width}`);
-        if (name === "opponent") await lines.scrollIntoViewIfNeeded();
-        if (name === "opponent")
-          await page.screenshot({
-            path: `${output}/game-opponent-panel-${width}.png`,
-          });
-      } else {
-        assert.equal(await lines.count(), 0, `${name} ${width}: no section`);
-      }
+      } else assert.equal(await them.count(), 0, `${name} ${width}`);
       await page.screenshot({
         path: `${output}/game-${name}-${width}.png`,
         fullPage: true,
@@ -1097,79 +1026,67 @@ export default async function ({ browser, origin, output }) {
       if (name === "late") {
         await page.getByRole("button", { name: "30+ minutes late" }).click();
         await page
-          .getByRole("dialog")
-          .getByRole("button", { name: "On time" })
+          .getByRole("button", { name: "On time", exact: true })
           .waitFor();
         await settle(page);
+        await noOverflow(page, `late picker ${width}`);
         await page.screenshot({
           path: `${output}/game-late-sheet-${width}.png`,
         });
       }
       await context.close();
     }
+}
 
-  // Writes, from the phone.
+/** The chosen answer is pressed and has its colour. It fades in. */
+async function assertChosen(page, name, status) {
+  const chosen = answers(page).getByRole("button", { name, exact: true });
+  await chosen.and(page.locator("[aria-pressed=true]")).waitFor();
+  await page.waitForFunction((status) => {
+    const fill = document.querySelector(
+      ".stride-next__answer .ui-slab__thumb > i",
+    );
+    if (!fill) return false;
+    const sample = document.createElement("span");
+    sample.style.color =
+      status === "out" ? "var(--snow)" : `var(--answer-${status})`;
+    fill.append(sample);
+    const matches =
+      getComputedStyle(fill).backgroundColor === getComputedStyle(sample).color;
+    sample.remove();
+    return matches;
+  }, status);
+}
+
+async function assertWrites(browser, origin, output) {
   const { page, state, context } = await open(browser, origin, 390, "day");
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(url(origin), { waitUntil: "domcontentloaded" });
-  await page.locator(".pgame").waitFor();
-  await page.getByText(/Puck drop in \d+:\d\d/).waitFor();
-  // The timer icon is 1rem square, as on Home.
-  const timer = await page
-    .locator(".player-until > svg")
-    .evaluate(
-      (node) =>
-        getComputedStyle(node).width ===
-        `${parseFloat(getComputedStyle(document.documentElement).fontSize)}px`,
-    );
-  assert.equal(timer, true, "game: timer icon is 1rem");
-  await assertCountdownRuns(page, "game");
-  await assertOffsetCountdown(async (shift) => {
-    const opened = await open(browser, origin, 390, "day");
-    await opened.context.clock.setSystemTime(PINNED_NOW * 1000 + shift);
-    await opened.page.goto(url(origin), { waitUntil: "domcontentloaded" });
-    await opened.page.locator(".player-until").first().waitFor();
-    return opened;
-  }, "game");
-  await page.getByText("Locker room 3").first().waitFor();
-  await page.getByText("Line 2, left wing").waitFor();
-  // The shell carries the Game Day link; the page adds none of its own.
-  assert.equal(
-    await page.locator(".pgame").getByRole("link", { name: "Rally" }).count(),
-    0,
-  );
-  await page.locator("header").getByRole("link", { name: "Rally" }).waitFor();
-  await page.getByText("No goalie").waitFor();
+  const main = page.getByRole("main");
+  await main
+    .getByText(/Locker room 3/)
+    .first()
+    .waitFor();
+  // The shell carries the Rally link; the page adds none of its own.
+  assert.equal(await main.getByRole("link", { name: "Rally" }).count(), 0);
+  await page.getByRole("link", { name: "Rally" }).first().waitFor();
+  await main.getByText(/No goalie/).waitFor();
+  const press = (name) =>
+    answers(page).getByRole("button", { name, exact: true }).click();
+  const confirm = (title, name) =>
+    sheet(page, title).getByRole("button", { name, exact: true }).click();
 
-  const answerColor = async (status) => {
-    const current = page.locator(
-      `.pgame-mine [data-on]:has(input[value="${status}"])`,
-    );
-    await current.waitFor();
-    // The thumb under the words has the color. It fades in.
-    await page.waitForFunction((status) => {
-      const fill = document.querySelector(".pgame-mine .ui-slab__thumb > i");
-      const sample = document.createElement("span");
-      sample.style.color =
-        status === "out" ? "var(--snow)" : `var(--answer-${status})`;
-      fill.append(sample);
-      const matches =
-        getComputedStyle(fill).backgroundColor ===
-        getComputedStyle(sample).color;
-      sample.remove();
-      return matches;
-    }, status);
-  };
-  await answerColor("in");
-  // Answer: version rides along.
-  await page.locator(".pgame-mine").getByText("Maybe", { exact: true }).click();
+  await assertChosen(page, "In", "in");
+  // Leaving a published lineup is asked about first. The version rides along.
+  await press("Maybe");
+  await page.getByRole("dialog").getByRole("button", { name: "Maybe" }).click();
   await page
-    .locator(".pgame-mine")
     .getByText(/^Maybe for \w+\.$/)
+    .first()
     .waitFor();
   assert.equal(await page.getByText(/^Maybe for \w+\.$/).count(), 1);
-  await answerColor("maybe");
+  await assertChosen(page, "Maybe", "maybe");
   const answered = state.actions.at(-1);
   assert.equal(answered.action, "answer");
   assert.equal(answered.status, "maybe");
@@ -1177,59 +1094,77 @@ export default async function ({ browser, origin, output }) {
   assert.match(answered.requestId, /^[0-9a-f-]{36}$/);
 
   state.refuse = "changed";
-  await page.locator(".pgame-mine").getByText("Out", { exact: true }).click();
-  await page.getByText("Answers changed.").first().waitFor();
+  await press("Out");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "I’m out" })
+    .click();
+  await page
+    .getByText(/^Answers changed\./)
+    .first()
+    .waitFor();
+  await closed(page);
 
-  state.refuse = "confirm";
-  await page.locator(".pgame-mine").getByText("Out", { exact: true }).click();
-  await page.getByRole("dialog").getByText("Drop out of the lineup?").waitFor();
-  await page.getByRole("dialog").getByRole("button", { name: "Out" }).click();
-  await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
-  assert.equal(state.actions.at(-1).confirmed, true);
-  await answerColor("out");
-  await page.screenshot({ path: `${output}/game-out-390.png` });
+  // The server asks where the page did not know there was a spot to lose.
+  {
+    const unaware = await open(browser, origin, 390, "day");
+    const game = payload("day", unaware.state.now);
+    game.game.spot = null;
+    await unaware.page.route(`${origin}/api/player/games/*`, (route) =>
+      route.fulfill({ json: { ...game, csrf: "csrf", guildId } }),
+    );
+    unaware.state.refuse = "confirm";
+    await unaware.page.goto(url(origin));
+    await answers(unaware.page).getByRole("button", { name: "Out" }).click();
+    const sure = actionDone(unaware.page, (a) => a.confirmed === true);
+    await unaware.page
+      .getByRole("dialog", { name: "Drop out of the lineup?" })
+      .getByRole("button", { name: "Out", exact: true })
+      .click();
+    await sure;
+    await assertChosen(unaware.page, "Out", "out");
+    await unaware.page.screenshot({ path: `${output}/game-out-390.png` });
+    await unaware.context.close();
+  }
 
   state.refuse = "fail";
-  await page.locator(".pgame-mine").getByText("In", { exact: true }).click();
+  await press("In");
   await page.getByText("Couldn’t save that.").first().waitFor();
-  assert.equal(await page.locator(".pgame-mine fieldset").isDisabled(), false);
+  assert.equal(
+    await answers(page).getByRole("button", { name: "In" }).isDisabled(),
+    false,
+  );
   await clearToasts(page);
 
   // Note through the modal.
   state.refuse = undefined;
-  await page.locator(".pgame-mine").getByText("In", { exact: true }).click();
-  await page
-    .getByRole("button", { name: /Add note|Edit note/ })
-    .first()
-    .click();
-  await page
-    .getByRole("dialog")
-    .getByRole("textbox")
-    .fill("Bringing the good tape");
+  await press("In");
+  await assertChosen(page, "In", "in");
+  await clearToasts(page);
+  const openNote = () =>
+    main.getByRole("button", { name: /^(Add|Edit) note$/ }).click();
+  const dialog = page.getByRole("dialog");
+  await openNote();
+  await dialog.getByRole("textbox").fill("Bringing the good tape");
   await page.screenshot({ path: `${output}/game-note-390.png` });
   // A note saved without touching Timing sends no timing.
-  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
-  await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await closed(page);
   const plain = state.actions.findLast((a) => a.action === "note");
   assert.equal(plain.note, "Bringing the good tape");
   assert.equal("timing" in plain, false);
-  const preview = page
-    .locator(".pgame-note-row")
-    .getByText(plain.note, { exact: true });
+  await clearToasts(page);
+  await page.getByRole("button", { name: /^Details/ }).click();
+  const preview = sheet(page, "Details").getByText(plain.note, { exact: true });
   await preview.waitFor();
   assert.equal(await page.getByText(plain.note, { exact: true }).count(), 1);
   await page.screenshot({ path: `${output}/game-note-saved-390.png` });
-  await clearToasts(page);
-  await page
-    .getByRole("button", { name: /Add note|Edit note/ })
-    .first()
-    .click();
-  await page
-    .getByRole("dialog")
-    .getByRole("textbox")
-    .fill("Bringing the good tape");
+  await page.keyboard.press("Escape");
+  await closed(page);
+  await openNote();
+  await dialog.getByRole("textbox").fill("Bringing the good tape");
   // Timing: the four choices Discord's note form offers.
-  await page.getByRole("dialog").getByRole("combobox").click();
+  await dialog.getByRole("combobox").click();
   for (const label of [
     "On time",
     "Running late",
@@ -1238,158 +1173,155 @@ export default async function ({ browser, origin, output }) {
   ])
     await page.getByRole("option", { name: label, exact: true }).waitFor();
   await page.getByRole("option", { name: "Leaves early", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
-  await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await closed(page);
   const note = state.actions.findLast((a) => a.action === "note");
   assert.equal(note.note, "Bringing the good tape");
   assert.equal(note.timing, "early");
   assert.equal(note.gameId, "g1");
-  await page.getByRole("button", { name: "Edit note" }).click();
-  await page.getByRole("dialog").getByRole("textbox").clear();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Remove note" })
-    .click();
-  await preview.waitFor({ state: "hidden" });
+  await clearToasts(page);
+  await openNote();
+  await dialog.getByRole("textbox").clear();
+  await dialog.getByRole("button", { name: "Remove note" }).click();
+  await closed(page);
+  await main.getByRole("button", { name: "Add note" }).waitFor();
   assert.equal(state.actions.at(-1).note, "");
   await clearToasts(page);
 
-  // Running late, can't do it.
   // Running late: choose how late, see it in words, change it, clear it.
-  const lateButton = (name) => page.getByRole("button", { name }).first();
+  const lateButton = (name) => main.getByRole("button", { name, exact: true });
+  const pickLate = async (current, choice, action, minutes) => {
+    await lateButton(current).click();
+    const saved = actionDone(
+      page,
+      (a) => a.action === action && a.minutes === minutes,
+    );
+    await page.getByRole("button", { name: choice, exact: true }).click();
+    await saved;
+    await clearToasts(page);
+    await page.getByRole("button", { name: "Done" }).click();
+  };
   const lateBox = async (name) => {
     const { x, width, height } = await lateButton(name).boundingBox();
     return { x, width, height };
   };
-  const pickLate = async (current, choice, minutes) => {
-    await lateButton(current).click();
-    const sheet = page.getByRole("dialog");
-    await sheet.getByRole("button", { name: choice }).waitFor();
-    const saved = actionDone(
-      page,
-      (a) => a.action === "running-late" && a.minutes === minutes,
-    );
-    await sheet.getByRole("button", { name: choice }).click();
-    await saved;
-    await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
-  };
   const lateRest = await lateBox("Running late");
-  await pickLate("Running late", "10 minutes", 10);
-  await lateButton("10 minutes late").waitFor();
-  assert.deepEqual(await lateBox("10 minutes late"), lateRest);
-  assert.equal(await lateButton("10 minutes late").isDisabled(), false);
-  await clearToasts(page);
-  await pickLate("10 minutes late", "15 minutes", 15);
-  await lateButton("15 minutes late").waitFor();
-  assert.deepEqual(await lateBox("15 minutes late"), lateRest);
-  await clearToasts(page);
-  await pickLate("15 minutes late", "30 minutes or more", 30);
-  await lateButton("30+ minutes late").waitFor();
-  assert.deepEqual(await lateBox("30+ minutes late"), lateRest);
-  assert.ok(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-    "running late: wider than the viewport",
-  );
-  await clearToasts(page);
+  let current = "Running late";
+  for (const [choice, minutes, label] of [
+    ["10 minutes", 10, "10 minutes late"],
+    ["15 minutes", 15, "15 minutes late"],
+    ["30 minutes or more", 30, "30+ minutes late"],
+  ]) {
+    await pickLate(current, choice, "running-late", minutes);
+    await lateButton(label).waitFor();
+    await settle(page);
+    assert.deepEqual(await lateBox(label), lateRest, label);
+    assert.equal(await lateButton(label).isDisabled(), false);
+    current = label;
+  }
+  await noOverflow(page, "running late");
   // At 320px the whole fact shows: the label wraps and is never cut.
   const viewport = page.viewportSize();
   await page.setViewportSize({ width: 320, height: viewport.height });
   assert.ok(
-    await lateButton("30+ minutes late").evaluate(
+    await lateButton(current).evaluate(
       (node) => node.scrollWidth <= node.clientWidth,
     ),
     "running late: the label is cut at 320px",
   );
   await page.setViewportSize(viewport);
-  await lateButton("30+ minutes late").click();
-  const cleared = actionDone(page, (a) => a.action === "on-time");
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "On time" })
-    .click();
-  await cleared;
+  await pickLate(current, "On time", "on-time", undefined);
   await lateButton("Running late").waitFor();
+  await settle(page);
   assert.deepEqual(await lateBox("Running late"), lateRest);
-  assert.ok(
-    state.actions.some((a) => a.action === "running-late" && a.minutes === 10),
-  );
   assert.ok(
     state.actions.some((a) => a.action === "running-late" && a.gameId === "g1"),
   );
-  await clearToasts(page);
-  await assertDuty(page.locator(".pgame-duty"), "beer", "beer");
+
+  // Can't do it.
+  await page.getByRole("button", { name: /^Details/ }).click();
+  const details = sheet(page, "Details");
+  const duties = details.getByRole("list", { name: "Duties" });
+  await duties.getByText("Beer, you").waitFor();
+  const mark = duties.getByRole("listitem").filter({ hasText: "Beer, you" });
+  assert.equal(
+    await mark.locator("svg.lucide-beer[aria-hidden=true]").count(),
+    1,
+  );
   const passed = actionDone(page, (a) => a.action === "cant-do-it");
-  await page.getByRole("button", { name: "Can't do it" }).click();
+  await details.getByRole("button", { name: "Can’t do it, Beer" }).click();
+  await confirm("Can’t do beer?", "Can’t do it");
   await passed;
-  const pass = state.actions.find((a) => a.action === "cant-do-it");
-  assert.equal(pass.duty, "beer");
+  assert.equal(
+    state.actions.find((a) => a.action === "cant-do-it").duty,
+    "beer",
+  );
   await clearToasts(page);
 
   // Reserve opens the hollow modal and reserves nothing until submitted.
   const before = state.actions.length;
-  await page.getByRole("button", { name: "Reserve" }).first().click();
-  await page.getByRole("dialog").waitFor();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Go back" })
-    .click();
+  await details.getByRole("button", { name: "Reserve" }).first().click();
+  await page.getByRole("button", { name: "Go back" }).click();
   assert.equal(state.actions.length, before, "opening Reserve reserved");
   assert.deepEqual(errors, []);
   await context.close();
+}
 
-  // A cancelled game: struck time, no countdown, no lineup, the status beside the teams.
-  const cancelled = await open(browser, origin, 390, "cancelled");
-  await cancelled.page.goto(url(origin), { waitUntil: "domcontentloaded" });
-  await cancelled.page.locator(".game-hero .sport-reading s").waitFor();
-  await cancelled.page.getByText("Cancelled").first().waitFor();
-  assert.equal(await cancelled.page.getByText(/Puck drop in/).count(), 0);
+async function assertOthers(browser, origin) {
+  const visit = async (scenario) => {
+    const opened = await open(browser, origin, 390, scenario);
+    await opened.page.goto(url(origin), { waitUntil: "domcontentloaded" });
+    await ready(opened.page);
+    return { ...opened, main: opened.page.getByRole("main") };
+  };
+
+  // A cancelled game: struck time, no countdown, no replies, lineup or part of mine.
+  const off = await visit("cancelled");
+  await off.main.getByText("Cancelled. No ice that night.").waitFor();
+  await off.main
+    .getByRole("img", { name: /, not played$/ })
+    .first()
+    .waitFor();
   assert.equal(
-    await cancelled.page
-      .locator(".pgame-replies, .pgame-published, .pgame-mine")
-      .count(),
+    await off.page.getByRole("heading", { name: /in \d+ h/ }).count(),
     0,
   );
-  await cancelled.context.close();
+  assert.equal(
+    await off.page.getByRole("button", { name: "Who’s in" }).count(),
+    0,
+  );
+  assert.equal(
+    await off.page.getByRole("heading", { name: "Lineup" }).count(),
+    0,
+  );
+  assert.equal(await answers(off.page).count(), 0);
+  await off.context.close();
 
-  // The hero shows both logos, plain.
-  const logos = await open(browser, origin, 390, "upcoming");
-  await logos.page.goto(url(origin), { waitUntil: "domcontentloaded" });
-  await logos.page.locator(".pgame").waitFor();
-  assert.ok((await logos.page.locator(".pgame img.crest--logo").count()) >= 2);
+  // Both logos, plain.
+  const logos = await visit("upcoming");
+  assert.ok((await logos.main.locator("img.crest--logo").count()) >= 2);
   await logos.context.close();
 
   // A clash names the other game and answers Out there, not here.
-  const clash = await open(browser, origin, 390, "clash");
-  await clash.page.goto(url(origin), { waitUntil: "domcontentloaded" });
-  const clashLine = clash.page.locator(".player-clash");
-  await clashLine.getByText(/^Same day · Owls vs Pucks \d+:\d\d/).waitFor();
-  const clashHeight = (await clashLine.boundingBox()).height;
+  const clash = await visit("clash");
+  await clash.main.getByText(/^Owls vs Pucks too, \d+:\d\d/).waitFor();
   const outOther = actionDone(
     clash.page,
     (a) => a.action === "answer" && a.gameId === "g9",
   );
-  await clashLine.getByRole("button", { name: "Out vs Pucks" }).click();
+  await clash.main.getByRole("button", { name: "Out vs Pucks" }).click();
   await outOther;
   const otherOut = clash.state.actions.findLast((a) => a.action === "answer");
   assert.equal(otherOut.status, "out");
   assert.equal(otherOut.gameId, "g9");
-  assert.ok(clashHeight > 0);
-  assert.ok(
-    await clash.page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-    "clash: wider than the viewport",
-  );
+  await noOverflow(clash.page, "clash");
   await clash.context.close();
 
   // Sub ask.
-  const sub = await open(browser, origin, 390, "sub");
-  await sub.page.goto(url(origin), { waitUntil: "domcontentloaded" });
-  await sub.page.getByText("Can you sub?").waitFor();
+  const sub = await visit("sub");
+  await sub.main.getByText("Can you sub?").waitFor();
   const subbed = actionDone(sub.page, (a) => a.action === "sub-reply");
-  await sub.page.getByRole("button", { name: "I'm in" }).click();
+  await sub.main.getByRole("button", { name: "I'm in" }).click();
   await subbed;
   const reply = sub.state.actions.find((a) => a.action === "sub-reply");
   assert.equal(reply.reply, "accept");
@@ -1397,73 +1329,93 @@ export default async function ({ browser, origin, output }) {
   await sub.context.close();
 
   // Final: score, MVP, my line.
-  const fin = await open(browser, origin, 390, "final");
-  await fin.page.goto(url(origin), { waitUntil: "domcontentloaded" });
-  await fin.page.getByRole("heading", { name: "Your game" }).waitFor();
-  assert.deepEqual(await fin.page.locator(".pgame-own dt").allTextContents(), [
-    "Goal",
-    "Assists",
-    "Points",
-    "PIM",
-  ]);
-  assert.deepEqual(await fin.page.locator(".pgame-own dd").allTextContents(), [
-    "1",
-    "2",
-    "3",
-    "2",
-  ]);
-  await fin.page.getByRole("table", { name: "Skater stats" }).waitFor();
+  const fin = await visit("final");
+  const { page, main } = fin;
+  await page.getByRole("heading", { name: "Your night" }).waitFor();
+  for (const fact of ["1 goal", "2 assists", "2 PIM"])
+    assert.ok(
+      await main.getByText(fact, { exact: true }).first().isVisible(),
+      fact,
+    );
+  const stats = page.getByRole("table", { name: "Skater stats" });
   for (const [who, names] of [
     ["Kim Lee", ["1 goal", "2 assists", "3 points"]],
     ["Bob Ray", ["1 goal", "0 assists", "1 point"]],
   ]) {
-    assert.deepEqual(
-      await fin.page
-        .getByRole("table", { name: "Skater stats" })
-        .locator("tbody tr", { hasText: who })
-        .getByRole("cell")
-        .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label"))),
-      names,
-      `final: ${who} figure names`,
-    );
+    const row = stats.getByRole("row").filter({ hasText: who });
+    for (const words of names)
+      assert.equal(
+        await row.getByTitle(words, { exact: true }).count(),
+        1,
+        words,
+      );
   }
-  const timeline = fin.page.getByRole("region", { name: "Goals by period" });
-  await timeline.waitFor();
+  const goals = page.getByRole("list", { name: "Goals" }).getByRole("button");
   assert.deepEqual(
-    await timeline.locator(".goal-timeline__period").allTextContents(),
-    ["1st period", "1st period", "2nd period", "3rd period", "3rd period"],
+    (await goals.evaluateAll((els) => els.map((el) => el.ariaLabel))).map(
+      (label) => label.split(" ")[0],
+    ),
+    ["1st", "1st", "2nd", "3rd", "3rd"],
   );
-  assert.equal(await timeline.locator("li").count(), 5);
-  assert.ok(await fin.page.getByText("MVP").isVisible());
+  assert.ok(await main.getByRole("img", { name: "MVP" }).isVisible());
   fin.state.game = "scoreOnly";
-  await fin.page.reload({ waitUntil: "domcontentloaded" });
-  await fin.page.getByText("MVP").waitFor();
-  assert.ok(await fin.page.getByRole("img", { name: "5 to 3" }).isVisible());
-  assert.ok(await fin.page.getByText("Sam Ortiz", { exact: true }).isVisible());
-  assert.equal(
-    await fin.page
-      .locator(".pgame-own, .pgame-skaters, .goal-timeline")
-      .count(),
-    0,
-  );
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByRole("img", { name: /Blue Team 5, Ice Hogs 3/ }).waitFor();
+  assert.match(await main.textContent(), /Sam Ortiz|MVP/);
+  assert.equal(await stats.count(), 0);
+  assert.equal(await goals.count(), 0);
   await fin.context.close();
 
   // Lineup: lines from the published copy, my place marked, rink as plain text.
   const lineup = await open(browser, origin, 390, "lineup");
-  await lineup.page.goto(url(origin), { waitUntil: "domcontentloaded" });
-  const lines = lineup.page.getByLabel("Lineup");
+  await lineup.page.goto(url(origin, { detail: "lineup" }));
+  const lines = region(lineup.page, "Lineup");
   await lines.waitFor();
-  assert.deepEqual(await lines.locator("h3").allTextContents(), [
-    "Goalie",
-    "L1",
-    "L2You",
-    "D1",
-  ]);
-  assert.equal(
+  await lines.getByRole("heading", { name: "Goalie" }).waitFor();
+  assert.match(
     await lines.locator("[aria-current]").textContent(),
-    "19Kim LeeW",
+    /19Kim Lee/,
   );
   assert.ok(await lineup.page.getByText("Iceplex Rink 2").first().isVisible());
   assert.equal(await lineup.page.getByText("<:rink:").count(), 0);
+  // My place is said on the page itself, with the lineup shut.
+  await lineup.page.goto(url(origin));
+  await lineup.page
+    .getByText(/Line 2, left wing/)
+    .first()
+    .waitFor();
   await lineup.context.close();
+}
+
+export default async function ({ browser, origin, output }) {
+  await checkOfferExpiry(browser, origin);
+  await assertCountdown(browser, origin);
+  await assertRink(browser, origin, output);
+  await assertReports(browser, origin, output);
+  // A withdrawn goalie leaves the other published lines in place.
+  {
+    const { page, context } = await open(browser, origin, 390, "lineup");
+    const game = payload("lineup", PINNED_NOW);
+    game.lineup.goalies = [];
+    game.whoIsIn = who();
+    await page.route(`${origin}/api/player/games/*`, (route) =>
+      route.fulfill({ json: { ...game, csrf: "csrf", guildId } }),
+    );
+    await page.goto(url(origin));
+    await page.getByText(/No goalie/).waitFor();
+    assert.equal(await page.getByText(/No goalie/).count(), 1);
+    await page.goto(url(origin, { detail: "lineup" }));
+    const lineup = region(page, "Lineup");
+    await lineup.waitFor();
+    await settle(page);
+    await page.screenshot({ path: `${output}/game-goalie-out.png` });
+    assert.equal(
+      await lineup.getByRole("link", { name: /Kim Lee/ }).count(),
+      1,
+    );
+    await context.close();
+  }
+  await assertWrites(browser, origin, output);
+  await assertOthers(browser, origin);
+  await assertStates(browser, origin, output);
 }

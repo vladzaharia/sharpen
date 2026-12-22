@@ -1275,17 +1275,22 @@ export async function mockPlayer(page, origin, initial = {}) {
     icePicks: {},
     ...initial,
   };
-  // Opponents carry a logo of their own, so the home team's is never shown for them.
-  await page.route(`${origin}/team-logos/{hogs,wolves}.png`, (route) =>
-    route.fulfill({
-      path: fileURLToPath(
-        new URL(
-          "../../test/fixtures/khl/logos/team-24000-shake-n-bake.jpeg.png",
-          import.meta.url,
+  // Every team carries a logo of its own, so the home team's is never shown for another.
+  for (const [team, crest] of [
+    ["blue", "ice-owls"],
+    ["wolves", "wolves"],
+    ["hogs", "northshore"],
+  ])
+    await page.route(`${origin}/team-logos/${team}.png`, (route) =>
+      route.fulfill({
+        path: fileURLToPath(
+          new URL(
+            `../../test/fixtures/media/crest-${crest}.png`,
+            import.meta.url,
+          ),
         ),
-      ),
-    }),
-  );
+      }),
+    );
   await page.route(`${origin}/api/**`, async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;

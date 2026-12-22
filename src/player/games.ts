@@ -1026,6 +1026,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
           ),
           goals: summary?.goals ?? [],
           goalRows: summary?.goalRows ?? [],
+          against: summary?.against ?? [],
         }
       : null,
     lineup: published ? publishedLines(ctx, published) : null,

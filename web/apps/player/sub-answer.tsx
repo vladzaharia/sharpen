@@ -3,27 +3,50 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Choice, ConfirmDialog, toast } from "../../../packages/ui/src";
 import { useWorkspace } from "../../workspace";
-import { type PlayerGameRow, playerKey, useAct } from "./api";
+import { type PlayerAsk, type PlayerGameRow, playerKey, useAct } from "./api";
 import { useNeedsSignal } from "./next/signal";
 import { dayInWords } from "./next/words";
-import { weekdayLong } from "./shared";
+import { clock, dayKey, weekday, weekdayLong } from "./shared";
 
-/** I'm in or Can't play, for a spot on another team. Passing on it is asked about first. */
+/** Until when the spot is mine to take, or is still open to all who were asked. */
+export function Until({
+  ask,
+  now,
+}: {
+  ask: Pick<PlayerAsk, "until" | "closesAt" | "game">;
+  now: number;
+}) {
+  const zone = ask.game.timeZone;
+  const mine = ask.until < ask.closesAt;
+  const day =
+    dayKey(ask.until, zone) === dayKey(now, zone)
+      ? ""
+      : `${weekday(ask.until, zone)} `;
+  return (
+    <span data-tour={mine ? "player-turn" : "player-deadline"}>
+      {mine ? "Your turn until" : "Answer by"} {day}
+      {clock(ask.until, zone)}
+    </span>
+  );
+}
+
+/** I'm in or Can't play, for a spot on another team. Somebody else may have
+ * been faster. Passing on it is asked about first. */
 export function SubAnswer({
   ask,
   game,
   now,
-  gone,
+  onEnd,
   joined,
 }: {
-  ask: { askId: string; until: number };
+  ask: Pick<PlayerAsk, "askId" | "until" | "closesAt">;
   game: Pick<PlayerGameRow, "startsAt" | "timeZone">;
   now: number;
   /** Somebody else has the spot, or the invitation is over. */
-  gone(state: "taken" | "closed"): void;
+  onEnd(how: "taken" | "closed"): void;
   /** What is shown before the words that the spot is theirs. */
   joined?(): unknown;
 }) {
@@ -34,6 +57,15 @@ export function SubAnswer({
   const [sure, setSure] = useState(false);
   const mutationKey = [...playerKey(guild), "sub-reply", ask.askId];
   const busy = useIsMutating({ mutationKey }) > 0;
+  const passed = now >= ask.until;
+  const closed = now >= ask.closesAt;
+  const end = useRef(onEnd);
+  end.current = onEnd;
+  useEffect(() => {
+    if (!passed) return;
+    if (closed) end.current("closed");
+    void client.invalidateQueries({ queryKey: playerKey(guild) });
+  }, [passed, closed, client, guild]);
   const reply = useMutation({
     mutationKey,
     retry: false,
@@ -48,7 +80,7 @@ export function SubAnswer({
       if (!answer.ok) return toast(answer.message, "error", scope);
       const { state } = answer.data;
       const day = weekdayLong(game.startsAt, game.timeZone);
-      if (state === "taken" || state === "closed") gone(state);
+      if (state === "taken" || state === "closed") end.current(state);
       else {
         if (state === "subbing") await joined?.();
         toast(
@@ -74,7 +106,7 @@ export function SubAnswer({
         pending={busy ? (reply.variables ?? null) : null}
         blocked={noSignal}
         onChange={(said) => {
-          if (busy || now >= ask.until) return;
+          if (busy || passed) return;
           if (said === "decline") setSure(true);
           else reply.mutate(said);
         }}

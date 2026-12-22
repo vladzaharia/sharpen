@@ -18,13 +18,13 @@ import { PlayerCoach } from "../hone/entry";
 import type { Hero, PlayerGameRow } from "./api";
 import { usePlayerIdentity } from "./app";
 import { calledOff, isAhead, isOver } from "./calendar-look";
+import { Duties } from "./duties";
 import { GameDetailsLink } from "./game-link";
-import type { Trip } from "./next/context";
-import { useTripOf } from "./next/data";
-import { Duties, inGroups, Replies } from "./next/night";
+import { inGroups, Replies } from "./next/night";
 import { crestOf } from "./next/parts";
 import { dayWord, isPractice, nameOf } from "./next/words";
 import { clock, ownTeam, useWrite } from "./shared";
+import { type Trip, useTripOf } from "./trip";
 
 const ROW = { lead: true, last: true };
 
@@ -101,7 +101,17 @@ export function CalendarGamePane({
           </RowList>
         </Group>
       )}
-      <Duties game={row} started={!isAhead(row, now)} />
+      {!row.guest && (
+        <Duties
+          gameId={row.id}
+          count={row.dutyCount}
+          rows={row.duties.map((duty) => ({
+            duty,
+            mine: true,
+            mayPass: isAhead(row, now),
+          }))}
+        />
+      )}
       <Group name={practice ? "Practice" : "The game"}>
         <RowList label={nameOf(row)} cells={ROW}>
           <ListRow

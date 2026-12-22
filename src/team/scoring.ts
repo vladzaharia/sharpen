@@ -12,6 +12,27 @@ export type GoalRow = {
   assists: string[];
 };
 
+/** A goal against us: when it fell, and how many of ours stood before it. */
+export type GoalAgainst = Pick<GoalRow, "period" | "overtime" | "time"> & {
+  after: number;
+};
+
+const when = (goal: Sheet["goals"][number]) => ({
+  period: /^[123]$/.test(goal.period) ? Number(goal.period) : null,
+  ...(goal.period === "OT" && { overtime: true as const }),
+  time: goal.clock.trim() || null,
+});
+
+/** Nobody of the other team is named. */
+export function goalsAgainst(sheet: Sheet | null): GoalAgainst[] {
+  let after = 0;
+  return (sheet?.goals ?? []).flatMap((goal) => {
+    if (!goal.ours) return [{ ...when(goal), after }];
+    after++;
+    return [];
+  });
+}
+
 /** Preserve the sheet's sequence. A player's name, jersey and identity
  * all come from the same reference, never a lookup by display name. */
 export function teamGoals(sheet: Sheet | null, viewer?: string): GoalRow[] {
@@ -27,9 +48,7 @@ export function teamGoals(sheet: Sheet | null, viewer?: string): GoalRow[] {
       const scorer = player(goal.scorer);
       const numeral = scorer?.number.trim();
       return {
-        period: /^[123]$/.test(goal.period) ? Number(goal.period) : null,
-        ...(goal.period === "OT" && { overtime: true }),
-        time: goal.clock.trim() || null,
+        ...when(goal),
         scorer: name(goal.scorer),
         ...(numeral && { numeral }),
         ...(viewer && viewer === scorer?.personId && { mine: true }),

@@ -1,27 +1,13 @@
-import {
-  AlarmClock,
-  Beer,
-  ClipboardList,
-  Cookie,
-  Disc3,
-  Droplet,
-  Info,
-  SquarePen,
-  Users,
-  WashingMachine,
-} from "lucide-react";
-import { type ComponentType, useState } from "react";
+import { AlarmClock, Info, SquarePen, Users } from "lucide-react";
+import { useState } from "react";
 import {
   Action,
   Actions,
-  Button,
   Climb,
   Crest,
   type Fact,
   Facts,
   Foot,
-  type LateMinutes,
-  LatePick,
   Notice,
   Poster,
   WasNow,
@@ -35,10 +21,13 @@ import {
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import type { PlayerGameRow } from "../api";
+import { dutySign } from "../duties";
 import { GameAnswer } from "../game-answer";
+
 import { GameDetailsLink } from "../game-link";
 import { NoteModal } from "../game-reply";
 import type { GameJob } from "../jobs";
+import { Late, lateNow } from "../late";
 import {
   ANSWER_WORDS,
   clock,
@@ -76,19 +65,6 @@ import {
   teamPaint,
   timeParts,
 } from "./words";
-
-const DUTY_SIGNS: Record<string, ComponentType<{ "aria-hidden"?: boolean }>> = {
-  beer: Beer,
-  pucks: Disc3,
-  water: Droplet,
-  snacks: Cookie,
-  laundry: WashingMachine,
-  scorekeeper: ClipboardList,
-};
-export const dutySign = (duty: string) => {
-  const Sign = DUTY_SIGNS[duty] ?? ClipboardList;
-  return <Sign aria-hidden />;
-};
 
 const tonight = ({ hero }: GameJob) => !!hero && hero.stage === "day";
 
@@ -224,8 +200,6 @@ function paired(facts: Fact[]) {
   return facts;
 }
 
-const lateNow = (row: PlayerGameRow) => row.mine?.runningLate != null;
-
 export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
   const home = useHome();
   const { game, hero } = job;
@@ -282,14 +256,14 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
       {goalie && <MyCrease job={job} />}
       {row.waitlist && !out && <Gate game={game} place={row.waitlist.place} />}
       {panel === "late" ? (
-        <Late job={job} answerer={answerer} close={() => setPanel(null)} />
+        <Late key={job.id} answerer={answerer} close={() => setPanel(null)} />
       ) : (
         <Foot className="stride-next__foot">
           {!game.guest && (
             <GameAnswer
               row={game}
-              answerer={answerer}
               now={home.now}
+              answerer={answerer}
               full={full}
             />
           )}
@@ -339,42 +313,5 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
       )}
       <NightPane job={job} />
     </>
-  );
-}
-
-/** A press is the answer. The minutes stand in the place of the answer until Done. */
-function Late({
-  job,
-  answerer: { row, isBusy, runningLate, onTime },
-  close,
-}: {
-  job: GameJob;
-  answerer: ReturnType<typeof useAnswerer>;
-  close(): void;
-}) {
-  const [pressed, setPressed] = useState<LateMinutes | null>(null);
-  const minutes = row.mine?.runningLate?.minutes ?? null;
-  const busy = isBusy("running-late");
-  return (
-    <Foot className="stride-next__foot">
-      <LatePick
-        value={lateNow(row) ? ((minutes ?? null) as LateMinutes | null) : 0}
-        pending={busy ? pressed : null}
-        onChange={(next) => {
-          setPressed(next);
-          void (next === 0 ? onTime() : runningLate(next));
-        }}
-      />
-      <div className="stride-next__late" key={job.id}>
-        <p>Captains and Alternates see it</p>
-        <Button variant="primary" onClick={close}>
-          Done
-        </Button>
-      </div>
-      {/* While the minutes are picked, nothing else is offered. */}
-      <span hidden>
-        <DetailsPlace />
-      </span>
-    </Foot>
   );
 }

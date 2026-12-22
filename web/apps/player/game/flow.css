@@ -1,0 +1,268 @@
+@layer screens {
+  .stride-flow {
+    --unit: 1px;
+    --step: calc(30 * var(--unit));
+    --lift: calc(100cqi * var(--tan));
+    --deep: calc(min(var(--below-line), 1) * 22 * var(--unit));
+    --focus: var(--rink-blue, #1c50a8);
+    position: relative;
+    z-index: 1;
+    /* The ice shows a thin dark line under the board. */
+    margin: calc(100cqi * var(--tan) * -1 + 5px) calc(var(--gutter, 16px) * -1)
+      0;
+    padding-block: var(--lift);
+    background: #f3f7f8;
+    color: #04182e;
+    clip-path: polygon(
+      0 var(--lift),
+      100% 0,
+      100% calc(100% - var(--lift)),
+      0 100%
+    );
+  }
+  .stride-flow__ice {
+    --top: calc(74 * var(--unit));
+    position: relative;
+    height: calc(
+      var(--top) +
+      var(--steps) *
+      var(--step) +
+      16 *
+      var(--unit) +
+      var(--deep)
+    );
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .stride-flow__ice > svg {
+    position: absolute;
+    top: var(--top);
+    left: 0;
+    width: 100%;
+    height: calc(var(--steps) * var(--step));
+    overflow: visible;
+  }
+  .stride-flow__lead {
+    fill: #7fd6f7;
+  }
+  .stride-flow__edge {
+    fill: none;
+    stroke: currentcolor;
+    stroke-width: calc(4 * var(--unit));
+  }
+  .stride-flow__tied {
+    position: absolute;
+    inset-inline: 0;
+    top: calc(var(--top) + (var(--steps) - var(--below-line)) * var(--step));
+    height: calc(3 * var(--unit));
+    margin-top: calc(-1.5 * var(--unit));
+    background: #cf1f32;
+  }
+  .stride-flow__period {
+    position: absolute;
+    inset-block: calc(var(--lift) * -1);
+    left: calc(var(--x) * 1%);
+    padding: calc(var(--lift) + 10 * var(--unit)) 0 0 calc(16 * var(--unit));
+    color: #1c50a8;
+    font: 850 calc(20 * var(--unit)) / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  .stride-flow__period + .stride-flow__period::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: calc(-3.5 * var(--unit));
+    width: calc(7 * var(--unit));
+    background: currentcolor;
+  }
+  .stride-flow ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .stride-flow li {
+    position: absolute;
+    z-index: 2;
+    top: calc(
+      var(--top) +
+      (var(--steps) - var(--level)) *
+      var(--step) -
+      44 *
+      var(--unit)
+    );
+    left: calc(var(--x) * 1%);
+  }
+  .stride-flow li[data-theirs] {
+    z-index: 1;
+    top: calc(
+      var(--top) +
+      (var(--steps) - var(--level)) *
+      var(--step) +
+      2 *
+      var(--unit)
+    );
+  }
+  .stride-flow li:has([aria-pressed="true"]) {
+    z-index: 3;
+  }
+  .stride-flow li[data-ahead] {
+    visibility: hidden;
+  }
+  .stride-flow li > button {
+    position: relative;
+    display: block;
+    width: calc(44 * var(--unit));
+    height: calc(44 * var(--unit));
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    scale: var(--fit);
+    transform-origin: 0 100%;
+    transition: scale 160ms var(--ease);
+  }
+  .stride-flow li[data-theirs] > button {
+    transform-origin: 0 0;
+  }
+  .stride-flow li > button::after {
+    content: "";
+    position: absolute;
+    inset: calc(-6 * var(--unit)) calc(-2 * var(--unit));
+  }
+  .stride-flow li .ui-sweater {
+    position: absolute;
+    bottom: var(--unit);
+    left: calc(-1 * var(--unit));
+    width: calc(46 * var(--unit));
+    height: auto;
+  }
+  .stride-flow li .crest {
+    position: absolute;
+    top: 0;
+    left: calc(4 * var(--unit));
+    width: calc(28 * var(--unit));
+    height: calc(28 * var(--unit));
+  }
+  .stride-flow li b {
+    position: absolute;
+    top: calc(100% + 6 * var(--unit));
+    left: calc(9 * var(--unit));
+    font: 850 calc(17 * var(--unit)) / 1 var(--heading);
+    font-stretch: 78%;
+    white-space: nowrap;
+  }
+  .stride-flow li[data-theirs] b {
+    top: calc(-23 * var(--unit));
+    left: calc(6 * var(--unit));
+  }
+  @media (hover: hover) {
+    .stride-flow li > button:hover {
+      scale: calc(var(--fit) * 1.1);
+    }
+  }
+  .stride-flow li > button[aria-pressed="true"] {
+    scale: calc(var(--fit) * 1.2);
+  }
+  /* The replay uncovers the lead up to where the night stands. */
+  .stride-flow[data-playing] svg:has(.stride-flow__lead) {
+    clip-path: inset(-20px calc((100 - var(--now, 0)) * 1%) -20px 0);
+  }
+  .stride-flow__head {
+    position: absolute;
+    z-index: 4;
+    top: 0;
+    bottom: calc(var(--lift) * -1);
+    left: calc(var(--now, 0) * 1%);
+    width: calc(3 * var(--unit));
+    background: currentcolor;
+  }
+  .stride-flow__again {
+    margin-block: -12px;
+    margin-left: -12px;
+    color: inherit;
+  }
+  .stride-flow__teller {
+    display: grid;
+    gap: 14px;
+    padding: 6px 0 calc(100cqi * var(--tan) + 20px);
+  }
+  .stride-flow__teller .ui-plate {
+    --plate: 34px;
+  }
+  .stride-flow__teller p {
+    --plate-face: #2f363c;
+    --plate-ink: #fff;
+  }
+  .stride-flow__teller p[data-mine] {
+    --plate-face: var(--accent);
+    --plate-ink: var(--on-accent);
+  }
+  .stride-flow__teller[data-empty] {
+    padding-top: 28px;
+  }
+  .stride-flow__teller p {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    margin: 0;
+    font: 850 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 78%;
+    transform: skewY(var(--cut));
+  }
+  .stride-flow__teller small {
+    margin-left: 4px;
+    font: 700 1rem / 1.2 var(--heading);
+    font-stretch: 84%;
+    opacity: 0.7;
+  }
+  .stride-flow__do {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+  .stride-flow__do > .button {
+    min-height: 60px;
+  }
+  .stride-flow__do > .button:not(.button--primary) {
+    --button: #20272b;
+    --button-line: transparent;
+    --button-hover: #2f363c;
+  }
+  .stride-flow__do > .button--primary {
+    --button: var(--accent);
+    --button-ink: var(--on-accent);
+  }
+  @media (min-width: 768px) {
+    .stride-flow {
+      --unit: 1.25px;
+    }
+    .stride-flow__teller {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
+    }
+    .stride-flow__teller p {
+      grid-template-columns: auto auto 1fr;
+      font-size: 1.75rem;
+    }
+    .stride-flow__teller .ui-plate {
+      --plate: 44px;
+    }
+    .stride-flow__do {
+      grid-column: 2;
+      grid-template-columns: 150px 150px;
+    }
+  }
+  @media (min-width: 1100px) {
+    .stride-flow {
+      --unit: 1.35px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stride-flow li > button {
+      transition: none;
+    }
+  }
+}

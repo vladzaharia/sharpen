@@ -1,4 +1,5 @@
 import { useState } from "react";
+
 import { Choice, ConfirmDialog } from "../../../packages/ui/src";
 import { STILL_IN } from "../../../src/copy";
 import type { AnswerStatus, PlayerGameRow } from "./api";
@@ -12,8 +13,8 @@ const isAnswer = (value: string | null): value is AnswerStatus =>
 /** In, Maybe or Out. Leaving a published lineup is asked about first, also without a signal. */
 export function GameAnswer({
   row,
-  answerer,
   now,
+  answerer,
   full = false,
 }: {
   row: PlayerGameRow;

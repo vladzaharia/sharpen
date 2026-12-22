@@ -1,0 +1,299 @@
+import { Link } from "@tanstack/react-router";
+import { Share2, Trophy } from "lucide-react";
+import { useEffect, useRef } from "react";
+import {
+  Actions,
+  Button,
+  Climb,
+  celly,
+  Foot,
+  Plate,
+  Poster,
+  ScoreEntry,
+  Sweater,
+} from "../../../packages/ui/src";
+import { type Paint, paintProps } from "../../../packages/ui/src/paint";
+import { assistsOf, goalsOf, pointsOf } from "../../../src/copy";
+import { playerPaths } from "../../routes";
+import { useRemembered } from "../../shell/memory";
+import { useTop } from "../../shell/stage";
+import { Styles } from "../../shell/styles";
+import { usePageDetail } from "../../use-page-search";
+import { useWorkspace } from "../../workspace";
+import { PlayerCoach } from "../hone/entry";
+import type { PlayerGame } from "./api";
+import { ON_ICE } from "./game/face";
+import { Figures } from "./game/figures";
+import { Again, clothOf, Flow } from "./game/flow";
+import { goalSteps } from "./game/goals";
+import { isWhole } from "./game/lead";
+import { LineBody } from "./game/line";
+import { useReplay } from "./game/replay";
+import { StoryButton } from "./game/story";
+import { DetailsAction, PlaceFacts } from "./game/tonight";
+import { useView } from "./game/view";
+import styles from "./game-after.css?url";
+import { ToResults } from "./game-before";
+import before from "./game-before.css?url";
+import { scoreOf, teamPaint } from "./next/words";
+import {
+  dateShort,
+  myLineWords,
+  opponentTeam,
+  ownTeam,
+  playerSearch,
+  plural,
+} from "./shared";
+
+type Played = NonNullable<PlayerGame["played"]>;
+
+/** The recap: the score, how it came about, my part in it and everybody's. */
+export function After() {
+  const { data, team, wrong } = useView();
+  const { game, played } = data;
+  useTop("steel");
+  return (
+    <div className="stride-game-after" style={ON_ICE}>
+      <Styles href={styles} />
+      <Score />
+      {wrong}
+      {team && <Mine />}
+      {team && played && <Everybody played={played} />}
+      <Published />
+      {team && (
+        <section className="stride-game-after__film" aria-label="Film">
+          <PlayerCoach row={game} ended />
+        </section>
+      )}
+      <section className="stride-game-after__more" aria-label="The rink">
+        <PlaceFacts who={false} />
+        <Foot>
+          <ToResults />
+          <Actions>
+            <DetailsAction />
+          </Actions>
+        </Foot>
+      </section>
+    </div>
+  );
+}
+
+/** Who was told to skate where. */
+function Published() {
+  const { data, team } = useView();
+  const { lineup } = data;
+  if (!team || !lineup || !(lineup.lines.length || lineup.goalies.length))
+    return null;
+  return (
+    <section {...paintProps("snow")} aria-label="Lineup">
+      <Styles href={before} />
+      <Climb as="h2">Lineup</Climb>
+      <LineBody lineup={lineup} />
+    </section>
+  );
+}
+
+const NONE: string[] = [];
+function Score() {
+  const { data, team } = useView();
+  const { game, played } = data;
+  const score = scoreOf(game);
+  const board = useRef<HTMLDivElement>(null);
+  const [cheered, setCheered] = useRemembered("game.cheered", NONE);
+  const { decidedIn, unofficial } = game.result ?? {};
+  const steps = team && played ? goalSteps(played) : [];
+  const whole = !!score && isWhole(steps, score, !!decidedIn);
+  const first = team && !!score && !cheered.includes(game.id);
+  const cheer = () => {
+    if (!score || score.home <= score.away || !board.current) return;
+    celly(board.current, {
+      kind: "win",
+      colors: game.teamColor ? [game.teamColor] : undefined,
+    });
+  };
+  const replay = useReplay({
+    steps: whole ? steps : [],
+    board,
+    auto: first,
+    onEnd: cheer,
+  });
+  const latest = useRef(cheer);
+  latest.current = cheer;
+  const { playing, shown } = replay;
+  useEffect(() => {
+    if (!first) return;
+    setCheered((before) => [...before.slice(-20), game.id]);
+    if (!playing) latest.current();
+  }, [first, playing, game.id, setCheered]);
+  if (!score) return null;
+  const [home, away] = (shown && steps[shown - 1]?.score) || [0, 0];
+  const side = (which: ReturnType<typeof ownTeam>) => ({
+    ...which,
+    paint: teamPaint(which.colour),
+  });
+  return (
+    <section {...paintProps("black")} className="stride-game-after__score">
+      <div className="stride-game-after__when">
+        {whole && <Again replay={replay} />}
+        <Climb as="div">
+          {playing ? (
+            <b key="clock" ref={replay.clock} />
+          ) : (
+            <>
+              <b>
+                {unofficial ? "Unofficial" : "Final"}
+                {decidedIn && `, ${decidedIn}`}
+              </b>{" "}
+              {dateShort(game.startsAt, game.timeZone)}
+            </>
+          )}
+        </Climb>
+      </div>
+      <div
+        ref={board}
+        className="stride-game-after__board"
+        data-playing={playing || undefined}
+      >
+        <ScoreEntry
+          readOnly
+          value={playing ? { home, away } : score}
+          home={side(ownTeam(game))}
+          away={side(opponentTeam(game))}
+        />
+      </div>
+      <Flow steps={steps} whole={whole} replay={replay}>
+        <Share />
+        {team && <StoryButton />}
+      </Flow>
+    </section>
+  );
+}
+
+function Share() {
+  const detail = usePageDetail("detail");
+  return (
+    <Button variant="primary" size="big" onClick={() => detail.open("share")}>
+      <Share2 aria-hidden /> Share
+    </Button>
+  );
+}
+
+/** What I did, in my team's color. */
+function Mine() {
+  const { data, me } = useView();
+  const { game, played } = data;
+  const { result, myLine } = game;
+  const mvp = !!me?.personId && result?.mvpPersonId === me.personId;
+  const line = myLineWords(myLine);
+  const missed = !!game.mark;
+  if (!mvp && !line && !missed) return null;
+  const numeral = [...(played?.skaters ?? []), ...(played?.goalies ?? [])].find(
+    ({ personId }) => personId && personId === me?.personId,
+  )?.numeral;
+  const paint: Paint = missed ? "steel" : "accent";
+  const rest =
+    !missed &&
+    myLine &&
+    (myLine.goalie
+      ? `${plural(myLine.goalsAgainst, "goal")} against`
+      : myLine.pim > 0 && `${myLine.pim} PIM`);
+  const lines = missed ? ["No-show"] : mvp ? ["MVP"] : (line ?? "").split(", ");
+  return (
+    <section {...paintProps(paint)} className="stride-game-after__mine">
+      <div className="stride-game-after__mine-in">
+        <div>
+          <Climb as="h2">Your night</Climb>
+          <Poster lines={lines} />
+          {mvp && line && <p>{line}</p>}
+          {rest && <p>{rest}</p>}
+        </div>
+        {!missed && (
+          <Sweater
+            className="stride-game-after__sweater"
+            number={numeral}
+            name={me?.name?.split(" ")[0]}
+            colors={clothOf(game.teamColor)}
+          />
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Everybody who played, the goalies first. */
+function Everybody({ played }: { played: Played }) {
+  const { data, me } = useView();
+  const { guild } = useWorkspace();
+  const { result } = data.game;
+  const { skaters, goalies } = played;
+  const person = (row: { personId?: string | null; name: string }) => (
+    <>
+      {row.personId ? (
+        <Link
+          to={playerPaths.person}
+          params={{ personId: row.personId }}
+          search={playerSearch(guild)}
+        >
+          {row.name}
+        </Link>
+      ) : (
+        row.name
+      )}
+      {(result?.mvpPersonId
+        ? result.mvpPersonId === row.personId
+        : result?.mvp === row.name) && <Trophy role="img" aria-label="MVP" />}
+    </>
+  );
+  const plate = (numeral?: string | null, mine = false) => (
+    <Plate number={numeral || null} me={mine} />
+  );
+  const isMe = (id?: string | null) => !!id && id === me?.personId;
+  if (!skaters.length && !goalies.length) return null;
+  return (
+    <section className="stride-game-after__played">
+      {goalies.length > 0 && (
+        <ul className="stride-game-after__goalies" aria-label="Goalies">
+          {goalies.map((row) => (
+            <li key={row.personId ?? row.name}>
+              {plate(row.numeral, isMe(row.personId))}
+              <span>{person(row)}</span>
+              <b>
+                {[plural(row.saves, "save"), row.savePct]
+                  .filter(Boolean)
+                  .join(", ")}
+              </b>
+            </li>
+          ))}
+        </ul>
+      )}
+      {skaters.length > 0 && (
+        <Figures
+          label="Skater stats"
+          name="Who played"
+          columns={[
+            ["G", "Goals"],
+            ["A", "Assists"],
+            ["P", "Points"],
+          ]}
+          rows={skaters.map((row, index) => ({
+            key: row.personId ?? `${row.name}-${index}`,
+            lead: plate(row.numeral, isMe(row.personId)),
+            name: person(row),
+            me: isMe(row.personId),
+            figures: [
+              <span key="g" title={goalsOf(row.g)}>
+                {row.g}
+              </span>,
+              <span key="a" title={assistsOf(row.a)}>
+                {row.a}
+              </span>,
+              <b key="p" title={pointsOf(row.p)}>
+                {row.p}
+              </b>,
+            ],
+          }))}
+        />
+      )}
+    </section>
+  );
+}

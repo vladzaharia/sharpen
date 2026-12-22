@@ -1,6 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Compass, Shield } from "lucide-react";
-import { useEffect, useRef } from "react";
+
+import { useRef } from "react";
+
 import {
   Actions,
   Button,
@@ -20,11 +22,13 @@ import { useWorkspace } from "../../../workspace";
 import { BlockButton } from "../../people-blocks";
 import { playerKey } from "../api";
 import type { Ending } from "../jobs";
-import { clock, dateShort, dayKey, subSeat, weekday } from "../shared";
-import { SubAnswer } from "../sub-answer";
+
+import { TIMED } from "../rows";
+import { clock, dateShort, subSeat } from "../shared";
+import { SubAnswer, Until } from "../sub-answer";
+
 import { FindIce } from "./clear";
 import { type Home, type JobOf, type Look, useHome } from "./context";
-import { TIMED } from "./night";
 import {
   crestOf,
   DirectionsAction,
@@ -67,30 +71,11 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
   const zone = game.timeZone;
   const client = useQueryClient();
   const poster = useRef<HTMLDivElement>(null);
-  const passed = now >= ask.until;
-  useEffect(() => {
-    if (!passed || ended) return;
-    if (now >= ask.closesAt) keep(job.id, { ...job, ended: "closed" });
-    void client.invalidateQueries({ queryKey: playerKey(guild) });
-  }, [passed, ended, now, ask.closesAt, keep, job, client, guild]);
-
-  const turnLeft = ask.until < ask.closesAt;
-  const until = `${
-    dayKey(ask.until, zone) === dayKey(now, zone)
-      ? ""
-      : `${weekday(ask.until, zone)} `
-  }${clock(ask.until, zone)}`;
   return (
     <>
       <div ref={poster} data-tour="player-game-time">
         <Poster
-          lede={
-            !ended && (
-              <span data-tour={turnLeft ? "player-turn" : "player-deadline"}>
-                {turnLeft ? "Your turn until" : "Answer by"} {until}
-              </span>
-            )
-          }
+          lede={!ended && <Until ask={ask} now={now} />}
           lines={(ended && ENDED[ended]) || ["Can you", "sub?"]}
           cap={0.2}
         />
@@ -121,11 +106,11 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
           <SubAnswer
             ask={ask}
             game={game}
-            now={now}
-            gone={(state) => keep(job.id, { ...job, ended: state })}
             joined={() =>
               poster.current && finish(poster.current, { kind: "sub" })
             }
+            now={now}
+            onEnd={(how) => keep(job.id, { ...job, ended: how })}
           />
         )}
         <Actions>

@@ -1,12 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { ExternalLink as OpensOutside } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { nativeClient } from "../../src/core/native-client";
 import { isReviewGuild } from "../../src/core/review-scope";
 import { teamTextError } from "../../src/core/team-text";
 import { deviceKey } from "../../src/mobile/model";
 import { appHref, profileQuery } from "../client";
+import { Styles } from "../shell/styles";
 import { ConfirmDialog, clearToasts, toast } from "../ui";
 import { ExternalLink, useWorkspace } from "../workspace";
+import styles from "./team-text.css?url";
 
 type Prompt = { key: string; finish: (accepted: boolean) => void };
 
@@ -71,11 +74,15 @@ export function useTeamText() {
     <ConfirmDialog
       title="Accept the terms?"
       confirm="Accept and share"
-      cancel="Go back"
+      cancel="Not now"
       onConfirm={() => close(true)}
       onClose={() => close(false)}
     >
-      <ExternalLink href={appHref("/terms")}>Read terms of use</ExternalLink>
+      <Styles href={styles} />
+      <ExternalLink className="terms-link" href={appHref("/terms")}>
+        Read terms of use
+        <OpensOutside aria-hidden />
+      </ExternalLink>
     </ConfirmDialog>
   );
   return { allow, dialog };

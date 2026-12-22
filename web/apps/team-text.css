@@ -1,0 +1,16 @@
+@layer screens {
+  .terms-link {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    gap: 8px;
+    min-height: 44px;
+    margin-block: -8px;
+    font-weight: 700;
+
+    > svg {
+      inline-size: 17px;
+      block-size: 17px;
+    }
+  }
+}

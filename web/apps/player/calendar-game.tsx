@@ -40,11 +40,10 @@ import { gameQuery, type PlayerGameRow } from "./api";
 import { usePlayerIdentity } from "./app";
 import { calledOff, inviteOver, isAhead, isOver } from "./calendar-look";
 import { CalendarGamePane } from "./calendar-pane";
+import { dutySign } from "./duties";
 import { GameAnswer } from "./game-answer";
 import { GameDetailsLink } from "./game-link";
 import { NoteModal } from "./game-reply";
-import { useTripOf } from "./next/data";
-import { dutySign } from "./next/game";
 import {
   ACTION,
   DirectionsAction,
@@ -75,6 +74,7 @@ import {
   useAnswerer,
 } from "./shared";
 import { SubAnswer } from "./sub-answer";
+import { useTripOf } from "./trip";
 
 const PLACE = {
   origin: "schedule",
@@ -265,7 +265,7 @@ function Guest({ row, now, near }: Props) {
             ask={asked}
             game={row}
             now={now}
-            gone={(state) => setGone(state)}
+            onEnd={setGone}
             joined={close}
           />
         )}
