@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { openAccount, openTeams } from "../account-controls.mjs";
-import { assertTouchLink, fixtureMedia } from "../browser-media.mjs";
+import { assertTouchLink, backTo, fixtureMedia } from "../browser-media.mjs";
 import {
   game,
   guildId,
@@ -737,7 +737,7 @@ async function gameOverview(browser, origin, output) {
     await page
       .locator('.rg-map-pin[data-place="l7"][aria-pressed="true"]')
       .waitFor();
-    await page.getByRole("link", { name: "Back to Calendar" }).click();
+    await backTo(page, "Calendar").click();
     await dialog.waitFor();
     assert.equal(await dialog.getByText("Watch replay").count(), 0);
     // A second player enters the room, then the rink posts an assignment
@@ -823,7 +823,7 @@ async function back(browser, origin) {
   const match = row(page, "Owls").locator(".calendar-link a");
   const current = page.locator(".app-nav [aria-current=page]");
   const list = page.locator(".app-page");
-  const back = page.getByRole("link", { name: "Back to Calendar" });
+  const back = backTo(page, "Calendar");
   await match.waitFor();
   const venue = row(page, "Owls").locator(".rink-place-link");
   await assertTouchLink(venue);
@@ -1022,13 +1022,19 @@ async function access(browser, origin, output) {
       if (url.pathname.startsWith("/api/player")) calls.push(url.pathname);
     });
     await visit();
-    const nav = page.locator(".app-nav");
-    assert.deepEqual(await nav.getByRole("link").allTextContents(), [
-      "Home",
-      "Calendar",
-      ...(sharp ? ["Sharpening"] : []),
-      "Settings",
-    ]);
+    const nav = page.getByRole("navigation", { name: "Places" });
+    const everything = nav.getByRole("button", { name: "Everything" });
+    await nav.getByRole("link", { name: "Calendar" }).waitFor();
+    await everything.click();
+    // Sharpening is a place only on a server that has it.
+    await page.getByRole("link", { name: "Calendar" }).first().waitFor();
+    assert.equal(
+      await page.getByRole("link", { name: "My skates" }).count(),
+      Number(sharp),
+    );
+    // Without teams the profile holds what is left of the settings.
+    await page.getByRole("link", { name: "My profile" }).waitFor();
+    await everything.click();
     if (sharp) {
       await row(page, "Slot 2").waitFor();
       await shot(page, output, "personal");
@@ -1058,8 +1064,8 @@ async function access(browser, origin, output) {
       await button(sheet(page), "Goalie").click();
       await sheet(page).waitFor({ state: "hidden" });
     }
-    await nav.getByRole("link", { name: "Home" }).click();
-    await page.getByRole("heading", { level: 1, name: "Home" }).waitFor();
+    await nav.getByRole("link", { name: /^Next/ }).click();
+    await page.getByRole("heading", { level: 1, name: "Next" }).waitFor();
     if (ice) await row(page, "Drop-In").filter({ hasText: "Goalie" }).waitFor();
     if (sharp) {
       await row(page, "Slot 2").getByRole("link", { name: "Details" }).click();
@@ -1142,7 +1148,11 @@ async function feeds(browser, origin, output) {
   assert.equal(query(page).get("teams"), "t1");
   assert.equal(query(page).get("types"), "team,drop-in");
   state.scheduleFail = false;
-  await button(page, "Try again").click();
+  // The frame's own notice offers a retry too; use the one beside the list.
+  await button(
+    page.getByRole("region", { name: "Events" }),
+    "Try again",
+  ).click();
   await row(page, "Team dinner").waitFor();
 
   state.iceFail = true;

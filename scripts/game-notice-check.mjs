@@ -24,7 +24,9 @@ export function gameNotice(page) {
         range.selectNodeContents(text);
         const button = card.querySelector("button");
         const box = button.getBoundingClientRect();
-        const nav = document.querySelector(".app-nav").getBoundingClientRect();
+        const nav = document
+          .querySelector('nav[aria-label="Places"]')
+          .getBoundingClientRect();
         return {
           message: hit(text, range.getClientRects()[0]),
           dismiss: hit(button, box) && box.left >= 0 && box.right <= innerWidth,

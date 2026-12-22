@@ -51,7 +51,9 @@ export async function openWithHeaderFocus(
   url,
   pattern,
   content,
-  target = page.getByRole("link", { name: /, Switch apps$/ }),
+  target = page
+    .getByRole("banner")
+    .getByRole("button", { name: /, switch app$/ }),
 ) {
   const read = Promise.withResolvers();
   await page.route(
@@ -359,3 +361,11 @@ export async function assertAppHeader(page, team) {
     "app mark is loaded",
   );
 }
+
+/** The way out of a page that the bar does not hold: the header's arrow on a
+ * phone, the page's own named link from 768 px. Only one of the two shows. */
+export const backTo = (page, place) =>
+  page
+    .getByRole("banner")
+    .getByRole("button", { name: "Back", exact: true })
+    .or(page.getByRole("link", { name: `Back to ${place}`, exact: true }));
