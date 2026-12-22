@@ -477,7 +477,7 @@ function GameView({ data, now }: { data: Game; now: number }) {
                                 )
                               }
                             >
-                              Retry
+                              Try again
                             </Button>
                           ) : post.state === "posted" &&
                             post.channelId &&

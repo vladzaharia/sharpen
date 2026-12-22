@@ -1029,7 +1029,7 @@ export type MvpConflict = ConflictBase & {
   mine: string | null;
   current: MvpRow | null;
 };
-/** A lineup change made on a lineup someone else changed first: Retry or Discard. */
+/** A lineup change made on a lineup someone else changed first: Try again or Discard. */
 export type RosterConflict = ConflictBase & {
   kind: "roster";
   personId: "";
@@ -1218,10 +1218,10 @@ export function replacement(
 }
 
 /**
- * Keep (or Discard) and Replace (or Retry), the same for every kind: the ops
+ * Keep (or Discard) and Replace (or Try again), the same for every kind: the ops
  * the conflict holds are removed while still blocked, then the review record;
  * Replace sends the latest intent on the version held when it goes out, and a
- * lineup Retry sends the conflicted change and the held ones after it again,
+ * lineup Try again sends the conflicted change and the held ones after it again,
  * in order, each on the answer before it.
  */
 export async function resolveConflict(

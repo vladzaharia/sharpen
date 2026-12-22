@@ -120,7 +120,7 @@ export function leagueLogoStates(core: Core): Record<string, LeagueLogoState> {
   return out;
 }
 
-/** Retry after a failed fetch: each failed logo job gets one more attempt. At most once in 15 minutes for a team, and once a day for a file, the planner's daily attempt included. */
+/** Try again after a failed fetch: each failed logo job gets one more attempt. At most once in 15 minutes for a team, and once a day for a file, the planner's daily attempt included. */
 export function retryLogo(core: Core, teamId: string, now: number): void {
   const state = leagueLogoState(core, teamId);
   const logo = target(core, teamId);

@@ -201,7 +201,7 @@ export function hostSession() {
         }),
       ]);
     } catch (error) {
-      // A timeout is shown after one wait; Retry sends a new handshake.
+      // A timeout is shown after one wait; Try again sends a new handshake.
       if ((error as { code?: string }).code === "handshake-timeout")
         throw new ApiError((error as Error).message, 408);
       if (error instanceof ApiError) throw error;
@@ -280,7 +280,7 @@ export function endpoint(
   return url;
 }
 
-/** How long a request may wait for the server before the page shows a failure with Retry. */
+/** How long a request may wait for the server before the page shows a failure with Try again. */
 const REQUEST_TIMEOUT = 20_000;
 
 async function fetchWithin(url: URL, init: RequestInit) {

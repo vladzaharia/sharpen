@@ -1475,7 +1475,7 @@ export function syncNow(
       who.actorId,
       now,
     );
-  // Sync Now is also the person's Retry: a failed job of this season, or from the last week, runs again.
+  // Sync Now is also the person's Try again: a failed job of this season, or from the last week, runs again.
   core.storage.sql.exec(
     "UPDATE league_jobs SET state = 'due', attempts = 0, due_at = ?, updated_at = ? WHERE team_id = ? AND state = 'failed' AND (json_extract(payload, '$.seasonRef') = ? OR updated_at >= ?)",
     now,

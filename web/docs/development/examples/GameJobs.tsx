@@ -15,7 +15,11 @@ const jobs = [
   { id: "fee", job: "Pay the ref", fact: "$15", paint: "trouble" },
 ] as const;
 
-export default function GameJobs() {
+export default function GameJobs({
+  heading = "h3",
+}: {
+  heading?: "h2" | "h3";
+}) {
   const [left, setLeft] = useState<readonly string[]>(jobs.map(({ id }) => id));
   const [open, setOpen] = useState<string | null>("ice");
   const [leaving, setLeaving] = useState<Leaving>("done");
@@ -35,7 +39,7 @@ export default function GameJobs() {
             paint={paint}
             shut={{ name: job, fact }}
             opened={{ name: "Owls at Rockets", fact: job }}
-            heading="h3"
+            heading={heading}
           >
             <Poster lines={[fact]} aside={<Badge>Rink 2</Badge>} />
             <Fill ratio={2} small>
