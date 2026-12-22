@@ -1,4 +1,4 @@
-import { QueryObserver } from "@tanstack/react-query";
+import { notifyManager, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlayerGameRow } from "../../src/player/views";
 import {
@@ -1157,6 +1157,98 @@ describe("the way out", () => {
     },
   );
 
+  /** Like Rally's game, it keeps nothing and never goes through the store's `answer`. */
+  const unsaved = {
+    queryKey: ["workshop", ICE, "rally-game", "g1"],
+    queryFn: async () => (await request(`/api/player?guild=${ICE}`)).json(),
+  };
+
+  it.each([
+    ["a kept read", homeQuery(ICE), "/api/player"],
+    ["a read that keeps nothing", unsaved, "/api/player"],
+  ])(
+    "%s asked without a marker is never drawn under the next person",
+    async (_, read, path) => {
+      phone.marker = undefined;
+      server.title = "of the first person";
+      const late = later<Response>();
+      const lateProfile = later<Response>();
+      const old = Response.json(
+        reply(new URL(`https://x.example${path}?guild=${ICE}`)),
+      );
+      const fallback = vi.mocked(fetch).getMockImplementation() as typeof fetch;
+      const held = new Map([
+        [path, late.promise],
+        ["/api/profile", lateProfile.promise],
+      ]);
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        const { pathname } = new URL(String(input));
+        const answer = held.get(pathname);
+        held.delete(pathname);
+        return answer ?? fallback(input, init);
+      });
+      const tab = phone.tab();
+      const profile = look(tab, profileQuery(ICE));
+      const seen: string[] = [];
+      const watched = look(tab, read);
+      const stops = [
+        profile.subscribe(() => {}),
+        // Heard as a screen hears it: after the turn, with what there is by then.
+        watched.subscribe(
+          notifyManager.batchCalls(() => {
+            if (!tab.offline.cover.get())
+              seen.push(JSON.stringify(drawn(watched).data ?? null));
+          }),
+        ),
+      ];
+      await tick(1);
+      phone.marker = "marker-of-b";
+      server.person = LEE;
+      server.title = "of the second person";
+      late.resolve(old);
+      await tick(REMOUNT);
+      expect(seen.join()).not.toContain("of the first person");
+      expect(JSON.stringify(drawn(watched).data)).toContain(
+        "of the second person",
+      );
+      for (const stop of stops) stop();
+    },
+  );
+
+  it("a first visit without a marker asks for each read one extra time", async () => {
+    phone.marker = undefined;
+    const fallback = vi.mocked(fetch).getMockImplementation() as typeof fetch;
+    // Every read is on its way before the first answer brings the cookie.
+    const cookie = later<void>();
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const answer = await fallback(input, init);
+      await cookie.promise;
+      phone.marker = "marker-of-a";
+      return answer;
+    });
+    const tab = phone.tab();
+    const stops = [
+      serversQuery(true),
+      profileQuery(ICE),
+      homeQuery(ICE),
+      gameQuery(ICE, "g1"),
+      {
+        queryKey: ["workshop", ICE, "rally-game", "g2"],
+        queryFn: async () =>
+          (await request(`/api/player/games/g2?guild=${ICE}`)).json(),
+      },
+    ].map((read) => look(tab, read).subscribe(() => {}));
+    await tick(1);
+    cookie.resolve();
+    await tick(REMOUNT);
+    await tick(60_000);
+    const times = new Map<string, number>();
+    for (const path of server.asked)
+      times.set(path, (times.get(path) ?? 0) + 1);
+    expect([...times.values()]).toEqual([2, 2, 2, 2, 2]);
+    for (const stop of stops) stop();
+  });
+
   it("an answer for the last session is not shown in this one", async () => {
     const app = await open();
     const late = later<Response>();
@@ -1313,6 +1405,28 @@ describe("the way out", () => {
     expect(phone.queue).toHaveLength(3);
     next.close();
   });
+
+  it.each(["not-member", "not-captain"])(
+    "a person who is not confirmed takes nobody's changes when refused with %s",
+    async (code) => {
+      // Somebody else's session ended with changes waiting.
+      (await open()).close();
+      waiting();
+      phone.marker = "marker-of-b";
+      server.person = LEE;
+      for (const path of [
+        "/api/profile",
+        "/api/player",
+        "/api/player/games/g1",
+      ])
+        server.refusals.set(path, () => refuse(403, "No.", code));
+      const app = await open();
+      await tick(1);
+      expect(drawn(app.profile).data).toBeUndefined();
+      expect(phone.queue).toHaveLength(3);
+      app.close();
+    },
+  );
 
   it("a lost server takes its own answers and changes along", async () => {
     const app = await open();

@@ -68,12 +68,16 @@ export function createWipe({
       return theirs;
     },
     ended,
-    /** A server, or one team of it, no longer lets the person in. */
-    lost: (server: string, team?: string) =>
-      all([
+    /** A server, or one team of it, no longer lets the person of the session `asked` in. */
+    lost(asked: string, server: string, team?: string) {
+      // Only their own changes go: a confirmation has removed everybody else's.
+      // With nobody confirmed in that session, what waits may be somebody else's.
+      const theirs = person.holder()?.marker === asked;
+      return all([
         part(team ? { server, team } : { server }),
-        queue.drop(server, team),
-      ]),
+        theirs ? queue.drop(server, team) : undefined,
+      ]);
+    },
     /** Answers that may no longer be right, while unsent changes still are. */
     outdated: part,
     /** Somebody was blocked: what names people goes. */

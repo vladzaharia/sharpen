@@ -531,12 +531,8 @@ export function createOffline(dependencies: Dependencies) {
     const arrived = async (): Promise<Data> => {
       const result = await outcome;
       // Another session is open by now: what this one was told, or refused, is not for it.
-      // A first marker may have come with the answer or with somebody else: who it is, is asked again.
-      if (
-        (current !== undefined || introductions.has(query)) &&
-        marker() !== current &&
-        turns.get(query) === turn
-      )
+      // A first marker may have come with the answer or with somebody else: it is asked for again.
+      if (marker() !== current && turns.get(query) === turn)
         return answer(asking, query);
       if ("error" in result) throw result.error;
       const { data } = result;
@@ -596,8 +592,20 @@ export function createOffline(dependencies: Dependencies) {
 
   /** Called once for each success of a query: a copy keeps its own age, and its request goes on. */
   function shown(query: Query) {
-    // A read that keeps nothing may be the first to see another session.
-    if (!turns.has(query)) queueMicrotask(leave);
+    if (!turns.has(query)) {
+      // A read that keeps nothing may be the first to see another session.
+      queueMicrotask(leave);
+      // Asked without a marker, answered with one: it may be for whoever was here before.
+      if (began.get(query) === undefined && marker() !== undefined) {
+        query.setState({
+          data: undefined,
+          dataUpdatedAt: 0,
+          status: "pending",
+        });
+        void query.fetch().catch(() => undefined);
+        return;
+      }
+    }
     const standIn = standIns.get(query);
     standIns.delete(query);
     if (!standIn) {
@@ -632,7 +640,7 @@ export function createOffline(dependencies: Dependencies) {
     if (!asked || asked !== marker()) return Promise.resolve();
     const verdict = judge(error);
     if (verdict === "over") return ended();
-    if (server) return clear(() => wipe.lost(server));
+    if (server) return clear(() => wipe.lost(asked, server));
     const key = hashKey(query.queryKey);
     const scope = serverOf(query.queryKey);
     return clear(async () => {
@@ -640,12 +648,12 @@ export function createOffline(dependencies: Dependencies) {
       const record = holder && (await saved.find(holder, key));
       if (!record) {
         if (scope && shown && verdict === "refused")
-          await wipe.lost(scope, shown);
+          await wipe.lost(asked, scope, shown);
         return;
       }
       const { server: of, team } = record;
       // A game that is gone takes its own page: the team's other pages and unsent changes stay.
-      if (of && team && verdict === "refused") await wipe.lost(of, team);
+      if (of && team && verdict === "refused") await wipe.lost(asked, of, team);
       else await wipe.outdated({ key });
     });
   }
