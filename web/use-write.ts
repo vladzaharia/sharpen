@@ -78,6 +78,8 @@ export function useWrite(
     | "league-source"
     | "league-link"
     | "rink" = false,
+  /** "always" fails a write without a signal instead of holding it back. */
+  networkMode?: "always",
 ) {
   const path =
     target === "settings"
@@ -99,6 +101,7 @@ export function useWrite(
   const send = useMutationPost(path, guild, csrf);
   const mutation = useMutation({
     mutationFn: (payload: object) => send<Saved>(payload),
+    networkMode,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: workspaceKey(guild) });
     },

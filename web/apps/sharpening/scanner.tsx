@@ -347,11 +347,7 @@ export function ScannerExperience({
         )
       ) {
         event.preventDefault();
-        const find = document.querySelector<HTMLInputElement>(
-          '[data-tour="grind-find"] input[type=search]',
-        );
-        if (find) find.focus();
-        else enter("people");
+        enter("people");
       } else if (view.kind === "idle" || view.kind === "options") {
         event.preventDefault();
         setView({ kind: "people" });

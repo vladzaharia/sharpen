@@ -137,7 +137,8 @@ export function PairBody({
   const work = useWorkProfile(guild, player, event, pair.booked);
   const context = work.authorized ? work.profile.data : undefined;
   const csrf = work.profile.data?.csrf ?? "";
-  const write = useWrite(guild, csrf, true);
+  // Sent at once even without a signal: a write held back would record later, unasked.
+  const write = useWrite(guild, csrf, true, "always");
   const [seen, setSeen] = useState<Snapshot>();
   const [layer, setLayer] = useState<"hollow" | "leave" | "remove">();
   const [saved, setSaved] = useState(false);
@@ -254,12 +255,17 @@ export function PairBody({
         undo:
           undoable && completedAt
             ? () =>
-                undo.mutate({
-                  action: "profile-undo",
-                  profileId: player,
-                  sessionId: event.id,
-                  completedAt,
-                })
+                // Not `mutate`: its callbacks are dropped with the pair's pane.
+                void undo
+                  .mutateAsync({
+                    action: "profile-undo",
+                    profileId: player,
+                    sessionId: event.id,
+                    completedAt,
+                  })
+                  .catch((error: Error) =>
+                    toast(error.message, "error", { scope: `pair-${player}` }),
+                  )
             : undefined,
       });
     } catch {
@@ -267,7 +273,7 @@ export function PairBody({
       feel("failure");
     }
   }
-  const undo = useWrite(guild, csrf, true);
+  const undo = useWrite(guild, csrf, true, "always");
   const finish = (skipped: boolean) => {
     if (!context) return;
     const { profile, equipment } = context;

@@ -179,6 +179,7 @@
   }
   .grind-bench__passes label {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: center;
     gap: 6px;
@@ -208,7 +209,7 @@
     opacity: 1;
   }
   .grind-bench__passes label span {
-    font: 850 var(--t-lead) / 1 var(--heading);
+    font: 850 min(var(--t-lead), 7vw) / 1 var(--heading);
     font-stretch: 82%;
   }
   .grind-bench__left {
@@ -218,7 +219,7 @@
   }
   .grind-bench .grind-bench__done {
     min-block-size: 76px;
-    font-size: 2rem;
+    font-size: min(2rem, 12vw);
     font-stretch: 74%;
     line-height: 1;
   }
@@ -508,7 +509,7 @@
     }
     .grind-bench .grind-bench__done {
       min-block-size: 96px;
-      font-size: 3rem;
+      font-size: min(3rem, 12vw);
     }
     .grind-bench__glove > * {
       min-block-size: 76px;
@@ -545,7 +546,7 @@
     }
     .grind-bench .grind-bench__done {
       min-block-size: 80px;
-      font-size: 2.5rem;
+      font-size: min(2.5rem, 12vw);
     }
     .grind-bench__glove > * {
       min-block-size: 56px;

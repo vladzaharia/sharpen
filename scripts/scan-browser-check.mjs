@@ -665,17 +665,87 @@ try {
     click("Complete reservation", noel),
   ]);
   assert.equal(edit.postDataJSON().profileId, directory[2].user_id);
+  // Back is refused while the sheet saves; it shuts the sheet once that is over.
+  await noel.getByRole("button", { name: "Close", disabled: true }).waitFor();
   await page.goBack();
+  assert.ok(await noel.isVisible());
+  complete(directory[2]);
+  saving.resolve();
+  await page.getByText("Noel Lewis · Reservation completed.").waitFor();
+  if (await noel.isVisible()) await page.goBack();
   await noel.waitFor({ state: "hidden" });
   await click("Everything", places);
   await by("link", /^Sessions( \d+ ahead)?$/, everything).click();
   await by("heading", "Sessions").waitFor();
-  const destination = page.url();
-  complete(directory[2]);
-  saving.resolve();
-  await page.getByText("Noel Lewis · Reservation completed.").waitFor();
-  assert.equal(page.url(), destination);
-  assert.ok(await by("heading", "Sessions").isVisible());
+
+  // A refused Undo says so.
+  for (const skater of skaters)
+    Object.assign(skater, { completed_at: null, outcome: null });
+  const sent = [];
+  let down = false;
+  await page.route("**/api/profile-action**", (route) => {
+    const body = route.request().postDataJSON();
+    sent.push(body);
+    if (down) return route.abort();
+    if (body.action === "profile-undo")
+      return route.fulfill({
+        status: 409,
+        json: { error: "Too late to undo." },
+      });
+    complete(skaters.find((s) => s.user_id === body.profileId));
+    return route.fulfill({
+      json: { saved: true, completedAt: active * 1000 },
+    });
+  });
+  await page.goto(grind);
+  await sharpened.click();
+  await by("button", "Undo").click();
+  await page.getByText("Too late to undo.").first().waitFor();
+
+  // Without a signal a pair is not held back to record later, unasked. It
+  // says it was not saved, and the retry carries the same request.
+  await page.goto(grind);
+  await sharpened.waitFor();
+  down = true;
+  await page.context().setOffline(true);
+  sent.length = 0;
+  await sharpened.click();
+  await page.getByText("Not saved", { exact: true }).waitFor();
+  assert.equal(sent.length, 1);
+  down = false;
+  await page.context().setOffline(false);
+  await click("Try again");
+  await strip("1 done").waitFor();
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].requestId, sent[0].requestId);
+
+  // At 200% text on the narrowest phone the big button keeps its word whole.
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto(grind);
+  await sharpened.waitFor();
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+  // Nor does the pass count run under the minus and plus buttons.
+  assert.ok(
+    await page.locator(".grind-bench__passes").evaluate((stepper) => {
+      const [less, more] = [...stepper.querySelectorAll("button")].map((key) =>
+        key.getBoundingClientRect(),
+      );
+      return [...stepper.querySelectorAll("input, label span")].every(
+        (part) => {
+          const box = part.getBoundingClientRect();
+          return box.left >= less.right && box.right <= more.left;
+        },
+      );
+    }),
+  );
+  assert.equal(
+    await sharpened.evaluate((button) => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      return range.getClientRects().length;
+    }),
+    1,
+  );
   assert.deepEqual(failures, []);
   await checkGrindTools(browser, preview.origin, fixture);
 } finally {
