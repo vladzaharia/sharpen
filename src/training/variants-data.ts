@@ -118,7 +118,7 @@ export const variants: Record<string, Variant> = {
   },
   s1: {
     why: "Turning straight up the boards can send your pass wide of the gate.",
-    fix: "Check the gate before pickup. Finish your pass toward its centre.",
+    fix: "Check the gate before pickup. Finish your pass toward its center.",
     setup:
       "Put a puck in your left corner. Set a 3 m gate across the wall lane 1 m below the dot. Start low in the circle.",
     gear: "1 puck, 2 cones",
@@ -178,7 +178,7 @@ export const variants: Record<string, Variant> = {
       },
       beats: [
         "Look over your inside shoulder for the gate before you pick up the puck.",
-        "Turn up the wall and aim for the centre of the gate.",
+        "Turn up the wall and aim for the center of the gate.",
         "The puck passes between the cones.",
       ],
       asset: "s1-show",
@@ -241,7 +241,7 @@ export const variants: Record<string, Variant> = {
     why: "A stiff blade sends the bank back toward the wall.",
     fix: "Show a flat blade. Give with the bank and guide the puck into your next stride.",
     setup:
-      "In the attacking zone, centre a 2 m gate 3 m off the left boards. Start with the puck 4 m back, facing up ice.",
+      "In the attacking zone, center a 2 m gate 3 m off the left boards. Start with the puck 4 m back, facing up ice.",
     gear: "1 puck, 2 cones",
     steps: [
       "Bank a soft pass off the boards level with the gate. Skate between the cones.",
@@ -790,7 +790,7 @@ export const variants: Record<string, Variant> = {
     why: "A pass that stops short would pull a receiver toward the crease.",
     fix: creasePass,
     setup:
-      "Start 4 feet below the goal line, 13 feet wide of one post. Put the cone halfway from slot centre to the far dot.",
+      "Start 4 feet below the goal line, 13 feet wide of one post. Put the cone halfway from slot center to the far dot.",
     gear: "1 net, 1 puck, 1 cone",
     roles: ["Pass"],
     steps: [
@@ -1579,7 +1579,7 @@ export const variants: Record<string, Variant> = {
     why: "A pass too far up ice forces B to reach or leave the spot.",
     fix: creasePass,
     setup:
-      "A stands 4 feet below the goal line, 13 feet wide of one post. B shows a blade halfway from slot centre to the far dot.",
+      "A stands 4 feet below the goal line, 13 feet wide of one post. B shows a blade halfway from slot center to the far dot.",
     gear: "1 net, 1 puck",
     roles: ["Pass", "Receive"],
     steps: [
@@ -1693,7 +1693,7 @@ export const variants: Record<string, Variant> = {
     gear: "1 net, 1 puck, full goalie gear",
     roles: ["Shoot"],
     steps: [
-      "Wait for G to call “Ready” each time. A draws sideways and sends one gentle low shot at net centre.",
+      "Wait for G to call “Ready” each time. A draws sideways and sends one gentle low shot at net center.",
       "No second shot. Once both players and the puck stop, G calls “Collect”. A retrieves and resets at the dot.",
     ],
     target: "Put 4 of 6 gentle low shots on net. Saves count.",
@@ -1814,11 +1814,11 @@ export const variants: Record<string, Variant> = {
     why: "Stopping in the middle can leave you off the angle to the cone.",
     fix: conePush,
     setup:
-      "Set a cone halfway from the slot centre to one dot. Start at the opposite post.",
+      "Set a cone halfway from the slot center to one dot. Start at the opposite post.",
     gear: "1 net, 1 cone, full goalie gear",
     roles: [],
     steps: [
-      "Look to the cone. Make one slow push across the crease and brake on the line from net centre to the cone.",
+      "Look to the cone. Make one slow push across the crease and brake on the line from net center to the cone.",
       "Face the cone and hold for one second. Return to the post under control. Mirror the setup after three stops.",
     ],
     target: "On 5 of 6 tries, stop in balance on the cone line.",
@@ -1856,7 +1856,7 @@ export const variants: Record<string, Variant> = {
       beats: [
         "Start at the post across from the cone.",
         "Push across the crease toward the dashed line.",
-        "Stop on the line from net centre to the cone.",
+        "Stop on the line from net center to the cone.",
       ],
       asset: "g7-show",
     },
@@ -1901,7 +1901,7 @@ export const variants: Record<string, Variant> = {
     why: "Guessing before the call can leave you facing the wrong cone.",
     fix: conePush,
     setup:
-      "Set two cones 16 feet out, 8 feet either side of net centre. A stands below the goal line, wide of G’s post.",
+      "Set two cones 16 feet out, 8 feet either side of net center. A stands below the goal line, wide of G’s post.",
     gear: "1 net, 2 cones, full goalie gear",
     roles: ["Point"],
     steps: [
@@ -1909,7 +1909,7 @@ export const variants: Record<string, Variant> = {
       "G faces the cone and holds the stop for one second. Reset at the post. Use each cone three times.",
     ],
     target:
-      "On 5 of 6 tries, stop in balance on the line from net centre to the selected cone.",
+      "On 5 of 6 tries, stop in balance on the line from net center to the selected cone.",
     space:
       "Only G moves. No puck or shots. Wait until the crease and both cone lanes are clear.",
     show: {
@@ -2583,7 +2583,7 @@ export const variants: Record<string, Variant> = {
     why: "Shifting away from B opens a pass to the slot.",
     fix: "Stay outside the crease on B’s side. Put your blade between the puck and the gate.",
     setup:
-      "Centre a 2 m gate 4 m above the front of the crease. A starts just above the crease. B stands wide on the goal line with the puck.",
+      "Center a 2 m gate 4 m above the front of the crease. A starts just above the crease. B stands wide on the goal line with the puck.",
     gear: "1 puck, 2 cones, 1 empty net",
     steps: [
       "A, shift toward B outside the crease. Put your blade in the lane to the gate.",

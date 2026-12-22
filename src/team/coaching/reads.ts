@@ -178,8 +178,8 @@ const calls: Partial<Record<Metric, string>> = {
     "Chip softly up the boards only if our wing can follow onside at speed.",
   scout6: "Get inside. Sweep loose rebounds wide. Stop if covered.",
   scout7: "Skate back through the middle. Stay open above both defenders.",
-  scout8: "Scan before pickup. Pass low to our centre if the lane is clear.",
-  scout9: "Let the first forward press. Block the pass to their centre.",
+  scout8: "Scan before pickup. Pass low to our center if the lane is clear.",
+  scout9: "Let the first forward press. Block the pass to their center.",
   scout10:
     "As they slow, shorten your pushes. Stay inside and call out the trailer.",
   scout11: "Find the far wing. Stay goal side, stick in the passing lane.",
