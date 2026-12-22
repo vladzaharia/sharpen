@@ -10,6 +10,7 @@ import {
 import { Styles } from "../../shell/styles";
 import { useWorkspace } from "../../workspace";
 import { gameQuery, type PlayerMe } from "./api";
+import { iceColors } from "./game/card-parts";
 import { clothOf } from "./game/flow";
 import flow from "./game/flow.css?url";
 import { type GoalStep, goalSteps } from "./game/goals";
@@ -92,6 +93,7 @@ function Strip({ steps, game }: { steps: GoalStep[]; game: SeasonGame }) {
       aria-hidden
       style={
         {
+          ...iceColors,
           "--steps": height,
           "--below-line": under,
           "--fit": fit,
