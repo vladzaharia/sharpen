@@ -60,7 +60,7 @@ function FindIce() {
   return (
     <Link
       to={playerPaths.schedule}
-      search={playerSearch(guild)}
+      search={{ ...playerSearch(guild), preference: "ice" }}
       className={ACTION}
     >
       {inAction(<Compass aria-hidden />, "Find ice")}
@@ -104,6 +104,7 @@ function Ticket({ slot }: { slot: SharpeningReservation }) {
           {dayNumber(slot.at ?? slot.startsAt, zone)},{" "}
           {hollowWords(slot.hollow)}
         </span>
+        {slot.change && <span>Hollow change, sharpened last</span>}
         {slot.at !== null && <Elsewhere at={slot.at} zone={zone} />}
       </p>
     </div>

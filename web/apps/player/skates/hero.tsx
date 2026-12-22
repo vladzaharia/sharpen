@@ -93,8 +93,17 @@ export function Hero({ asking }: { asking: string }) {
   // Without the device's log, the blade is the one the account says.
   const steel = log.log ? cut : { ...cut, hollow: label(onSkates) ?? null };
   const worn = pair && used !== null ? Math.min(1, used / pair.interval) : 0;
-  const now: BladeView = steel.hollow
-    ? { hollow: steel.hollow, worn }
+  // Where this pair's cut is not known, what the shop or the person says stands in, named as that.
+  const other = steel.hollow
+    ? null
+    : data.current
+      ? { hollow: data.current.label, is: "Shop hollow" }
+      : data.saved
+        ? { hollow: data.saved.label, is: "Preferred hollow" }
+        : null;
+  const shown = steel.hollow ?? other?.hollow;
+  const now: BladeView = shown
+    ? { hollow: shown, worn }
     : { hollow: FLAT, word: "?" };
   const cutDay =
     steel.cutAt === null
@@ -106,7 +115,7 @@ export function Hero({ asking }: { asking: string }) {
   let blades: BladeView[] = [now];
   let mode = "";
   let ice: { say: string; by?: string } = { say: "" };
-  let aria = `${pair?.name ?? "My skates"}: ${steel.hollow ? `${hollowWords(steel.hollow)} hollow` : "hollow not known"}${pair ? `, ${used} of ${plural(pair.interval, "skate")}` : ""}`;
+  let aria = `${pair?.name ?? "My skates"}: ${other ? `${other.is} ${hollowWords(other.hollow)}` : steel.hollow ? `${hollowWords(steel.hollow)} hollow` : "hollow not known"}${pair ? `, ${used} of ${plural(pair.interval, "skate")}` : ""}`;
 
   if (deck.is === "reserve") {
     mode = "is-reserve";
@@ -134,7 +143,7 @@ export function Hero({ asking }: { asking: string }) {
     mode = "is-empty";
     blades = [{ hollow: FLAT, word: "New here", kind: "ask" }];
     ice = { say: "Register to reserve a slot" };
-  } else if (noPair && !steel.hollow) {
+  } else if (noPair && !shown) {
     mode = "is-empty";
     blades = [{ hollow: FLAT, word: "No pair", kind: "ask" }];
     ice = {
@@ -158,13 +167,17 @@ export function Hero({ asking }: { asking: string }) {
       <div className="stride-skates__slope">
         <Holder
           cut={
-            !atHome || !pair
+            !atHome
               ? ""
-              : cutDay
-                ? `Cut ${cutDay}`
-                : steel.never
-                  ? "Never cut here"
-                  : ""
+              : other
+                ? other.is
+                : !pair
+                  ? ""
+                  : cutDay
+                    ? `Cut ${cutDay}`
+                    : steel.never
+                      ? "Never cut here"
+                      : ""
           }
         />
         <Blade

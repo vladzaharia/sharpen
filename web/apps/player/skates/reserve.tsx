@@ -15,7 +15,7 @@ import {
   sessionName,
   useSkates,
 } from "./context";
-import { OnSkatesNow, Refused } from "./deck-parts";
+import { Elsewhere, OnSkatesNow, Refused } from "./deck-parts";
 import { Day, Sign } from "./marks";
 import { useReserve } from "./use-reserve";
 
@@ -123,6 +123,7 @@ export function ReserveDeck({ sessionId }: { sessionId: string }) {
                       `From ${clock(session.startsAt, zone)}, `}
                     {sessionStatus(session, now, zone)}
                   </small>
+                  <Elsewhere at={session.startsAt} zone={zone} />
                 </div>
                 {parts && (
                   <em>
