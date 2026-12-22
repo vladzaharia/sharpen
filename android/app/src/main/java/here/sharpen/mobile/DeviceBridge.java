@@ -230,6 +230,7 @@ final class DeviceBridge {
             }
             if (request.action().equals("clear")) {
                 if (request.signedOut()) activity.signedOut();
+                if (request.otherPerson()) SiteData.clear();
                 activity.runOnUiThread(() -> {
                     if (dialog != null && dialog.isShowing() && (request.signedOut() || request.scope().isEmpty()
                             || request.scope().equals(dialogScope))) dialog.cancel();

@@ -303,7 +303,13 @@ export function sendFeel(kind: Feel) {
   if (target.ios) void Promise.resolve(sent).catch(() => {});
 }
 
-type ClearOptions = { signedOut?: boolean; revoked?: boolean; scope?: string };
+type ClearOptions = {
+  signedOut?: boolean;
+  revoked?: boolean;
+  scope?: string;
+  /** Someone else is signed in now; the app drops what the site stored. */
+  otherPerson?: boolean;
+};
 
 export async function clearDevice(options: ClearOptions = {}) {
   if (options.signedOut || options.revoked) {

@@ -410,8 +410,8 @@ public class MainActivity extends ComponentActivity {
     private void prepare() {
         if (web == null) createWebView();
         offline.hide();
-        recovery.setVisibility(View.GONE);
         cancelRetry();
+        recovery.setVisibility(View.GONE);
         progress.setVisibility(View.VISIBLE);
         web.setVisibility(View.INVISIBLE);
         frame.removeCallbacks(timeout);
@@ -469,7 +469,6 @@ public class MainActivity extends ComponentActivity {
         problem(message, document);
     }
 
-    void problem(int message, String failed) {
     void unreachable(String url) {
         if (web == null || !routes.app(Routes.https(url)) || !startRetry.take()) {
             problem(R.string.cant_open, url);
@@ -487,9 +486,10 @@ public class MainActivity extends ComponentActivity {
         again = null;
     }
 
-        signingOut = false;
+    void problem(int message, String failed) {
         startRetry.finish();
         cancelRetry();
+        signingOut = false;
         boolean app = message == R.string.cant_open && routes.app(Routes.https(failed));
         if (app) destination = failed;
         frame.removeCallbacks(timeout);
@@ -579,8 +579,8 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onDestroy() {
         offline.hide();
-        frame.removeCallbacks(timeout);
         cancelRetry();
+        frame.removeCallbacks(timeout);
         if (updates != null) updates.close();
         discardWebView();
         super.onDestroy();

@@ -69,6 +69,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         if request.action == "clear" {
             clear(signedOut: request.signedOut == true, revoked: request.revoked == true, scope: request.scope)
+            if request.otherPerson == true { AppWebSession.clearSiteData() }
             replyHandler(try? DeviceReply(id: request.id).encoded(), nil)
             if request.signedOut == true { owner?.signedOut() }
             return
@@ -103,6 +104,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         let current = store.activeScope
         let affected = scope ?? current
         store.disconnect(scope: affected, revoked: revoked, signedOut: signedOut)
+        if signedOut { AppWebSession.clearSiteData() }
         if !signedOut, let current, let affected, current != affected { return }
         generation += 1
         dismiss()
