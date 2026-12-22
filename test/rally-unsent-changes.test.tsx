@@ -2,15 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  todayQuery,
-  useCalendarGames,
-  useGameRead,
-  useHome,
-} from "../web/apps/gameday/data";
+import { MARKER_COOKIE, MARKER_LENGTH } from "../src/core/marker";
+import { todayQuery } from "../web/apps/gameday/data";
 import { RallyQueues } from "../web/apps/gameday/queues";
 import { useRemovePlayer, useSyncNow } from "../web/apps/gameday/team-ops";
 import { useOfflineQueue } from "../web/apps/queue";
+import { profileQuery } from "../web/client";
 import { queryClient } from "../web/query-client";
 import { useSignOut } from "../web/workspace";
 
@@ -116,54 +113,23 @@ afterEach(async () => {
 });
 
 describe("unsent changes belong to the person signed in", () => {
-  it("the day's read removes another person's unsent changes", async () => {
+  it("the profile every Rally screen reads removes another person's unsent changes", async () => {
     await seed(mine, theirs);
-    answers["/api/gameday/today"] = () => Response.json({ viewer, now: 1 });
-    await new QueryClient().fetchQuery(todayQuery("g"));
+    // The session this page belongs to, as its cookie names it.
+    vi.stubGlobal("document", {
+      cookie: `${MARKER_COOKIE}=${"m".repeat(MARKER_LENGTH)}`,
+      visibilityState: "visible",
+      addEventListener: () => {},
+    });
+    answers["/api/profile"] = () =>
+      Response.json({
+        now: 1,
+        profile: { discord_id: viewer.discordId, person: { id: "p1" } },
+      });
+    await queryClient.fetchQuery(profileQuery("g"));
     await vi.waitFor(async () => expect(await queued(theirs)).toEqual([]));
     expect(await queued(mine)).toEqual([mine]);
-  });
-
-  it.each([
-    ["the home page", "/api/gameday/home", () => useHome("g", "t")],
-    [
-      "the calendar",
-      "/api/gameday/calendar",
-      () =>
-        useCalendarGames("g", "t", viewer, {
-          from: "2026-12-01",
-          to: "2026-12-31",
-        }),
-    ],
-  ])(
-    "%s read removes another person's unsent changes",
-    async (_, path, use) => {
-      await seed(mine, theirs);
-      answers[path] = () =>
-        Response.json({ viewer, now: 1, guildId: "g", team: { id: "t" } });
-      const client = new QueryClient();
-      render<unknown>(use, undefined, client);
-      const [read] = client.getQueryCache().getAll();
-      await read?.fetch().catch(() => undefined);
-      await vi.waitFor(async () => expect(await queued(theirs)).toEqual([]));
-      expect(await queued(mine)).toEqual([mine]);
-    },
-  );
-
-  const game = { id: "game", guildId: "g", viewer, now: 1, revision: 1 };
-  it.each([
-    ["a full game", game],
-    ["an unchanged game", { ...game, unchanged: true }],
-  ])("%s read removes another person's unsent changes", async (_, answer) => {
-    await seed(mine, theirs);
-    answers["/api/gameday/game"] = () => Response.json(answer);
-    const client = new QueryClient();
-    render(() => useGameRead("g", "game"), undefined, client);
-    const [read] = client.getQueryCache().getAll();
-    // An unchanged answer with nothing cached is refused, after it has named the viewer.
-    await read?.fetch().catch(() => undefined);
-    await vi.waitFor(async () => expect(await queued(theirs)).toEqual([]));
-    expect(await queued(mine)).toEqual([mine]);
+    queryClient.clear();
   });
 
   it.each([
