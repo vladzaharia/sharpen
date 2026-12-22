@@ -99,7 +99,10 @@ export async function signInHandoff(request: Request, env: Env) {
     )
       return redirect(account);
     const result = await destination(request, env, session, approval.next);
-    if (!result.identity?.number)
+    // A form may not be redirected off its origin, so a page someone asked for
+    // is opened by the handoff page, with or without a number to show.
+    const asked = new URL(approval.next, origin).pathname !== "/go";
+    if (!result.identity?.number && !(form && asked))
       return redirect(form ? account : loginReturnUrl(result.next, origin));
     if (
       !(await loginSession(request, env, true)) ||
@@ -107,7 +110,7 @@ export async function signInHandoff(request: Request, env: Env) {
     )
       return redirect(account);
     const page = handoffPage(
-      result.identity,
+      result.identity ?? { name: session.name, number: "" },
       result.next,
       origin,
       readTheme(request.headers.get("Cookie")),

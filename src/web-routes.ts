@@ -846,7 +846,7 @@ export function handoffPage(
         number: identity.number ?? "",
       },
     },
-    actions: `<h1 class="auth-opening"><span class="sr-only">Signed in as <bdi>${escapeHtml(identity.name)}</bdi>, #${escapeHtml(identity.number)}. </span>Opening ${app ? APP_NAMES[app] : "my apps"}</h1><a class="button button--primary" id="continue" href="${onward}" rel="noreferrer">Continue</a>`,
+    actions: `<h1 class="auth-opening"><span class="sr-only">Signed in as <bdi>${escapeHtml(identity.name)}</bdi>${identity.number ? `, #${escapeHtml(identity.number)}` : ""}. </span>Opening ${app ? APP_NAMES[app] : "my apps"}</h1><a class="button button--primary" id="continue" href="${onward}" rel="noreferrer">Continue</a>`,
   });
 }
 

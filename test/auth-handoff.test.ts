@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { cuts } from "../packages/ui/src/numerals";
 import {
   HANDOFF_PATH,
+  handoffApproval,
   loginSession,
   revokeSession,
   signIns,
@@ -267,6 +268,26 @@ describe("the browser sign-in handoff", () => {
       expect(page.headers.get("Location")).toBe(target);
       expect(await page.text()).toBe("");
     }
+  });
+
+  it("opens the asked page for a skater without a number who signed in through a form", async () => {
+    const asked = "/apps/player/profile";
+    const { session } = await callback(asked);
+    const read = await loginSession(
+      new Request(origin, { headers: { Cookie: session } }),
+      env,
+    );
+    if (!read) throw new Error("no session");
+    const approval = await handoffApproval(env, read, asked, true);
+    const page = await authPage(
+      HANDOFF_PATH,
+      `${session}; ${approval.split(";")[0]}`,
+    );
+    // A page, not a redirect: a posted form may not be redirected off its origin.
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain(`href="https://stride.sharpen.here/apps/player/profile"`);
+    expect(html).not.toContain(", #");
   });
 
   it("drops unapproved and expired visits, and a different session of the same account", async () => {
