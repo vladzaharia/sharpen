@@ -1,3 +1,4 @@
+import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import {
   Button,
@@ -13,6 +14,8 @@ import { features } from "../../../../src/credits/catalog";
 import { RinkPlace } from "../../../rinks/place";
 import { stamp } from "../../../team/format";
 import { Failure } from "../../../ui";
+import { useAccount, useClub } from "../cost-sheet";
+import { CREDITS_TAB } from "../credits";
 import { ReviewAnalysis } from "./analysis";
 import type { Desk } from "./api";
 import { Manual } from "./manual";
@@ -37,6 +40,12 @@ export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
     stage,
     progress,
   } = useOrder(desk, targets);
+  const navigate = useNavigate();
+  const team = data.team;
+  const payer = analysis?.review.payer ?? "team";
+  const paid = { guild: desk.guild, team, staff: true };
+  const account = useAccount(paid, payer);
+  const club = useClub(paid);
   const [confirm, ask] = useState<typeof reviews>();
   const first = reviews[0];
   if (!first) return null;
@@ -161,6 +170,15 @@ export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
           busy={busy}
           close={close}
           run={run}
+          account={account}
+          club={club}
+          credits={() =>
+            void navigate({
+              to: "/apps/gameday/team/$view",
+              params: { view: "settings" },
+              search: { guild: desk.guild, team, tab: CREDITS_TAB },
+            })
+          }
         />
       )}
     </>

@@ -32,7 +32,12 @@ import { serverNowMs, useSessionClock } from "../../session-clock";
 import { Button, Failure, Panel, SelectField, Switch } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { AppPreferences } from "../device/app-preferences";
-import { ExtraUsage } from "../extra-usage";
+import {
+  CREDITS_TAB,
+  Credits,
+  CreditsRow,
+  useCreditTeams,
+} from "../hone/credits";
 import { RulebookLink } from "../rulebook-link";
 import { rememberRun, runKey, storedRun } from "../run";
 import { SettingsLayout } from "../settings-layout";
@@ -575,26 +580,64 @@ function Body({ data }: { data: Read<PlayerMe> }) {
       />
       {data.prefs && <Messages data={data} />}
       {data.personId && (
-        <ExtraUsage
+        <CreditsRow
           surface="player"
           personId={data.personId}
           guild={data.guildId}
-          team={dutyTeam ?? data.teams[0]?.id ?? ""}
           teams={data.teams}
-          select={(team) => {
-            void navigate({
-              to: ".",
-              search: { ...search, tab: "extra-usage", team },
-              resetScroll: false,
-            });
-          }}
+          at={dutyTeam}
         />
       )}
     </AppPreferences>
   );
 }
 
+/** Their own credits stand on a page of their own, at an address of Settings. */
 export function SettingsPage() {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const { data } = useQuery({ ...meQuery(guild), enabled: false });
+  const here = search.tab === CREDITS_TAB && data?.personId ? data : undefined;
+  const known = (id: unknown) => here?.teams.find((club) => club.id === id)?.id;
+  const team =
+    known(search.team) ??
+    (here &&
+      storedRun(
+        runKey("player", `duties-${here.personId}`, guild),
+        known,
+        here.timeZone,
+        here.serverClock,
+      )) ??
+    here?.teams[0]?.id;
+  const scope = {
+    surface: "player" as const,
+    personId: here?.personId ?? undefined,
+    guild,
+  };
+  const teams = here?.teams ?? [];
+  const open = useCreditTeams(
+    scope,
+    teams.filter(({ id }) => id === team),
+  );
+  if (!team || !open.length) return <PlayerSettings />;
+  return (
+    <Credits
+      {...scope}
+      team={team}
+      teams={teams}
+      select={(next) =>
+        void navigate({
+          to: ".",
+          search: { ...search, team: next },
+          resetScroll: false,
+        })
+      }
+    />
+  );
+}
+
+function PlayerSettings() {
   const scope = useWorkspace();
   const { guild } = scope;
   const teamOn = moduleOn(scope, "team");

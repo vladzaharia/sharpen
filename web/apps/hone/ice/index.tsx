@@ -17,6 +17,7 @@ import {
 import { ApiError } from "../../../client";
 import { Failure } from "../../../ui";
 import { useCurrentPage } from "../../../use-current-page";
+import { useAccount, useClub } from "../cost-sheet";
 import { iceAction, iceQuery, listed, type Scope } from "./api";
 import styles from "./ice.css?url";
 import {
@@ -69,6 +70,9 @@ function Workspace(props: Props) {
   const query = useQuery(options);
   const request = useMutation(iceAction(props));
   const [review, show] = useState<Review>();
+  const payer = review && "preview" in review ? review.preview.payer : "team";
+  const account = useAccount(props, payer);
+  const club = useClub(props);
   const [error, fail] = useState<Error>();
   const events =
     !query.error && query.isFetchedAfterMount ? query.data?.events : undefined;
@@ -295,6 +299,8 @@ function Workspace(props: Props) {
               if (!locked.current) show(undefined);
             }}
             submit={() => void act("save")}
+            account={account}
+            club={club}
           />
         )}
       </div>

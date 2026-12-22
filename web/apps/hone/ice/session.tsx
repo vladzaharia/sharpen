@@ -11,7 +11,6 @@ import {
   SearchField,
 } from "../../../../packages/ui/src";
 import { GOING, UPLOAD_GOALIE_CLIP } from "../../../../src/copy";
-import { creditWords } from "../../../../src/credits/catalog";
 import {
   type IcePrint,
   type IceSession,
@@ -20,6 +19,7 @@ import {
 } from "../../../../src/team/coaching/ice-api";
 import { RinkPlace } from "../../../rinks/place";
 import { plural } from "../../../team/format";
+import { CostSheet, type CostSheetProps } from "../cost-sheet";
 import { replayClock } from "../replay/clock";
 import { outcome } from "../video/status";
 import {
@@ -324,7 +324,9 @@ export function Confirm({
   busy,
   close,
   submit,
-}: {
+  account,
+  club,
+}: Pick<CostSheetProps, "account" | "club"> & {
   review: Review;
   current?: IceSession;
   busy: boolean;
@@ -341,10 +343,26 @@ export function Confirm({
   useLayoutEffect(() => {
     if (stale) expire(true);
   }, [stale]);
-  const title = preview
-    ? duplicate
-      ? "Already requested"
-      : "Review analysis"
+  if (preview && !duplicate)
+    return (
+      <CostSheet
+        title={kind}
+        fact={time}
+        cost={preview.credits}
+        payer={preview.payer}
+        account={account}
+        club={club}
+        action="Start analysis"
+        busy={busy}
+        refusal={
+          stale || expired ? "Session changed. Open it again." : undefined
+        }
+        onConfirm={submit}
+        onClose={close}
+      />
+    );
+  const title = duplicate
+    ? "Already requested"
     : print?.mine
       ? "Remove this match?"
       : "Is this your jersey?";
@@ -365,11 +383,7 @@ export function Confirm({
               disabled={busy || stale || expired}
               onClick={submit}
             >
-              {preview
-                ? "Start analysis"
-                : print?.mine
-                  ? "Remove"
-                  : "Match jersey"}
+              {print?.mine ? "Remove" : "Match jersey"}
             </Button>
           </>
         )
@@ -383,22 +397,6 @@ export function Confirm({
       </p>
       {stale || expired ? (
         <Notice tone="warning">Session changed. Open it again.</Notice>
-      ) : preview && !duplicate ? (
-        <>
-          <strong>{creditWords(preview.credits, preview.payer)}</strong>
-          <p>
-            LiveBarn Pano · {preview.minutes} min · Up to{" "}
-            {plural(preview.clips, "clip")}
-          </p>
-          <p>
-            Everyone on your team can watch the recording and see the shared
-            review.
-          </p>
-          <p>
-            Only the matched player, captain and alternates can see that
-            player’s coaching.
-          </p>
-        </>
       ) : print ? (
         <p>
           {print.mine

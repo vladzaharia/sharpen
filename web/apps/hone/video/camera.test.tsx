@@ -14,6 +14,7 @@ vi.mock("@tanstack/react-query", async (original) => ({
   useQuery: query,
 }));
 vi.mock("./video.css?url", () => ({ default: "/video.css" }));
+vi.mock("../cost-sheet.css?url", () => ({ default: "/cost-sheet.css" }));
 
 const latest: Game = {
   id: "current",
@@ -53,7 +54,11 @@ function camera(
     clips: [],
     ...(!staff && { self: "one" }),
   };
-  query.mockReturnValue({ data: options, isFetchedAfterMount: fresh });
+  query.mockImplementation(({ queryKey }: { queryKey: unknown[] }) =>
+    queryKey.includes("credits")
+      ? {}
+      : { data: options, isFetchedAfterMount: fresh },
+  );
   return renderToStaticMarkup(
     <Camera
       guild="server"

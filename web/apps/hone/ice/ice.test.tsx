@@ -2,7 +2,7 @@ import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { Modal } from "../../../../packages/ui/src";
+import type { ConfirmDialog, Modal } from "../../../../packages/ui/src";
 import { gameSheet } from "../../../../src/core/rink-guides";
 import type {
   IcePreview,
@@ -29,6 +29,7 @@ vi.mock("../../../rinks/browse", () => ({
   useRinkBrowser: () => ({ show: vi.fn() }),
 }));
 vi.mock("../../../../src/core/rink-guides", { spy: true });
+vi.mock("../cost-sheet.css?url", () => ({ default: "/cost-sheet.css" }));
 
 vi.mock("../../../client", () => ({
   get: vi.fn(),
@@ -44,6 +45,16 @@ vi.mock("../../../../packages/ui/src", async (load) => ({
       <h2>{title}</h2>
       {children}
       {footer}
+    </div>
+  ),
+  ConfirmDialog: (p: ComponentProps<typeof ConfirmDialog>) => (
+    <div>
+      <h2>{p.title}</h2>
+      {p.children}
+      <button type="button">{p.cancel ?? "Cancel"}</button>
+      <button type="button" disabled={p.busy || p.disabled}>
+        {p.confirm}
+      </button>
     </div>
   ),
 }));
@@ -178,7 +189,7 @@ describe("Open ice film", () => {
     );
     for (const html of [
       list,
-      dialog({ event, preview }),
+      dialog({ event, preview: { ...preview, duplicate: true } }),
       markup(event, true),
     ]) {
       expect(html).toContain(recording(event).rink);
@@ -368,11 +379,8 @@ describe("Open ice film", () => {
   it("binds the scheduled recording and the original confirmation, never a second request", () => {
     const review = { event: ice, preview };
     const html = dialog(review);
-    expect(html).toContain("LiveBarn Pano · 60 min · Up to 3 clips");
-    expect(html).toMatch(/Everyone on your team.*shared review/);
-    expect(html).toMatch(/matched player.*captain and alternates/);
     expect(html).toMatch(/Cancel.*Start analysis/);
-    expect(html).toContain("6 personal credits");
+    expect(html).toMatch(/6.*credits.*Yours/);
     expect(html).not.toMatch(/price|USD|\$|fixture|confirmation/i);
     expect(approval(review, { ...ice, going: true })).toEqual({
       ...action,

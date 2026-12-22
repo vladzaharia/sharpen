@@ -15,11 +15,7 @@ import {
   SelectField,
 } from "../../../../packages/ui/src";
 import { KIND_NAMES } from "../../../../src/copy";
-import {
-  creditRate,
-  creditWords,
-  goalieVideoCredits,
-} from "../../../../src/credits/catalog";
+import { goalieVideoCredits } from "../../../../src/credits/catalog";
 import {
   inSession,
   splitOffset,
@@ -31,6 +27,7 @@ import type { GoalieOptions } from "../../../../src/team/coaching/video-api";
 import { get, workspaceKey } from "../../../client";
 import { stamp } from "../../../team/format";
 import { Failure, Pending } from "../../../ui";
+import { CostLine, useAccount, useClub } from "../cost-sheet";
 import { clock, type HubData, type Screen, type Visit } from "../data";
 import { fixtureOf } from "../replay/paired";
 import { cameraPath, uploadVideo } from "../upload";
@@ -170,6 +167,11 @@ function Upload({
   }>();
   const current = measured?.file === file ? measured : undefined;
   const seconds = current?.seconds;
+  const cost = seconds ? goalieVideoCredits(seconds) : undefined;
+  const paid = { guild, team: data.team, staff };
+  const account = useAccount(paid, "team");
+  const club = useClub(paid);
+  const short = !!cost && !!account && account.left < cost;
   const error = submitError ?? current?.error;
   const sync = useAlignment(
     game,
@@ -373,15 +375,11 @@ function Upload({
           checked={draft.playersConfirmed}
           onCheckedChange={(playersConfirmed) => edit({ playersConfirmed })}
         />
-        <strong role="status">
-          {seconds
-            ? creditWords(goalieVideoCredits(seconds), "team")
-            : creditRate("goalie", "team")}
-        </strong>
+        <CostLine cost={cost} account={account} club={club} />
         <Button
           type="submit"
           variant="primary"
-          disabled={busy || !seconds || sync.pending}
+          disabled={busy || !seconds || sync.pending || short}
         >
           Upload and analyze
         </Button>

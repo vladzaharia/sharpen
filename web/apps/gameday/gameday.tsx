@@ -45,6 +45,7 @@ import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
 import { CalendarStyles } from "../calendar/styles";
 import { usePhone } from "../device/context";
+import { CREDITS_TAB, Credits, useCreditTeams } from "../hone/credits";
 import { HoneStyles } from "../hone/styles";
 import { useRulebookBack } from "../rulebook-link";
 import { After } from "./after";
@@ -204,6 +205,17 @@ function TeamView({ view }: { view: string }) {
     retry: false,
   });
   const View = loaded.data?.default;
+  // The credits of the team stand on a page of their own, at an address of Settings.
+  const creditsOpen =
+    useCreditTeams(
+      { surface: "gameday", guild },
+      team &&
+        team.coaching !== false &&
+        view === "settings" &&
+        search.tab === CREDITS_TAB
+        ? [team]
+        : [],
+    ).length > 0;
   const frame = (children: ReactNode, title: string = APP_NAMES.gameday) => (
     <RallyPage
       title={title}
@@ -254,6 +266,16 @@ function TeamView({ view }: { view: string }) {
       </Empty>,
     );
   if (!View || !today || !team) return frame(<Pending page />);
+  if (creditsOpen)
+    return (
+      <Credits
+        key={team.id}
+        surface="gameday"
+        guild={guild}
+        team={team.id}
+        teams={[team]}
+      />
+    );
   return frame(
     <RallyQueues
       guild={guild}
