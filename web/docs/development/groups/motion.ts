@@ -14,4 +14,34 @@ export const examples = [
         "Read the current system preference, including changes while the page is open. Returns true during server rendering.",
     },
   },
+  {
+    id: "shift-change",
+    title: "Shift change",
+    file: "ShiftChange.tsx",
+    usage:
+      "Change the lines with the button or by dragging the list sideways. Everything keeps working while it moves, and a press ends the wait after the last goal.",
+    api: {
+      move: "move(element, to, { from, ms, spring, delay }) animates to a keyframe or through several, starting where the element is seen. Let the element's own style be its final place. One that ends elsewhere stays out until you remove it.",
+      flip: "flip(elements, change, options) measures, runs change and moves each element from its old place. Wrap React state in flushSync inside change.",
+      drag: "drag(element, { axis, start, move, end }) follows a finger or the mouse and returns its cleanup. Return false from start to leave the gesture to the browser. end(0, 0) means cancelled. The outer 24 pixels stay with the phone. Offer a button for the same action.",
+      celly:
+        "celly(element, { kind, colors }) throws strips of confetti from an element, once for an outcome. Never use it for a save.",
+      outcome:
+        "Await outcome(element, { kind, colors, hold }) to hold the moment before what comes next. Any press or key ends the wait.",
+      useMotion:
+        "Returns still, true while motion is reduced and during server rendering, and the volume of the page: loud, working or calm.",
+    },
+    types: {
+      Motion:
+        "finished resolves at the end, also after an interruption. stop() goes to the end at once.",
+      MoveOptions:
+        "Set from, ms, delay in milliseconds or a spring: settle, hop, digit or pop.",
+      DragOptions:
+        "delta counts pixels from the element's place, velocity pixels per millisecond.",
+      CellyKind:
+        "Choose win, mvp, goalie, best, lineup, sub, target or here. Each has its own size and origin.",
+      CellyOptions:
+        "Set kind. Without colors the strips take the accent and the light colors of the page.",
+    },
+  },
 ] as const satisfies readonly Example[];
