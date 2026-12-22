@@ -553,6 +553,7 @@ describe("player flows in Discord", () => {
       action: "complete",
       sessionId: id,
       slot: 0,
+      profileId: userId,
       pairs: 1,
       cyclesPerBlade: 4,
     };

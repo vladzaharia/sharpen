@@ -40,6 +40,8 @@ export type Reservation = {
   user_id: string;
   hollow_id?: string;
   completed_at?: number | null;
+  /** Set by a correction: when the work was first recorded. */
+  first_completed_at?: number | null;
   actual_hollow_id?: string | null;
   actual_pairs?: number | null;
   actual_cycles_per_blade?: number | null;

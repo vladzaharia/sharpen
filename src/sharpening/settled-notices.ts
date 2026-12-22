@@ -31,18 +31,32 @@ export function settledNoticeReady(
   if (!sessionId || !userId) return;
   if (!storage.sql.exec("SELECT 1 FROM notices WHERE id = ?", id).toArray()[0])
     return "drop";
-  const now = Date.now();
-  storage.sql.exec(
-    "DELETE FROM settled_notices WHERE sending_at < ?",
-    now - 86_400_000,
-  );
   storage.sql.exec(
     "INSERT OR IGNORE INTO settled_notices (id, session_id, user_id, sending_at) VALUES (?, ?, ?, ?)",
     id,
     sessionId,
     userId,
-    now,
+    Date.now(),
   );
+}
+
+/** Past its undo, a sent outcome is let go; one whose message or edit still waits to leave stays. */
+const KEEP_MS = 86_400_000;
+const UNUSED = `NOT EXISTS (SELECT 1 FROM notices WHERE notices.id IN (settled_notices.id, 'un' || settled_notices.id))`;
+export function dropSettledNotices(storage: Storage) {
+  storage.sql.exec(
+    `DELETE FROM settled_notices WHERE sending_at <= ? AND ${UNUSED}`,
+    Date.now() - KEEP_MS,
+  );
+}
+/** When the next one can go. */
+export function settledNoticesDue(storage: Storage): number | undefined {
+  const { sent } = storage.sql
+    .exec<{ sent: number | null }>(
+      `SELECT MIN(sending_at) AS sent FROM settled_notices WHERE ${UNUSED}`,
+    )
+    .one();
+  return sent === null ? undefined : sent + KEEP_MS;
 }
 
 /** Keeps where an outcome went; one undone on its way is edited now that its message is known. */
