@@ -609,6 +609,40 @@ describe("Hone+ video admission", () => {
       );
     }));
 
+  it.each([
+    ["Sno-King Kirkland", "Sno-King Kirkland", "Kirkland Ice", true],
+    ["KCI", "Kraken Community Iceplex", "Rink 2", true],
+    ["Sno-King Kirkland", "Sno-King Renton", "Large Ice", false],
+    ["Sno-King Kirkland", "Arena", "East", false],
+    [
+      "Everett, Community Rink",
+      "Angel Of The Winds Arena",
+      "Community Rink",
+      true,
+    ],
+    ["Somewhere Else", "Sno-King Renton", "Large Ice", true],
+    ["Everett Main Arena", "Arena", "East", true],
+  ])(
+    "holds a game at %s to a recording from %s, %s",
+    (rink, venue, surface, taken) =>
+      run(({ sql, estimate }) => {
+        sql.exec("UPDATE games SET rink=? WHERE id='game'", rink);
+        const ask = () =>
+          estimate({
+            ...own(),
+            recording: { venue, surface, view: "pano" },
+          });
+        if (taken) expect(ask().quote.totalMicros).toBeGreaterThan(0);
+        else expect(ask).toThrow("Choose the rink on the schedule.");
+      }),
+  );
+
+  it("takes a scouting recording from any rink", () =>
+    run(({ sql, estimate }) => {
+      sql.exec("UPDATE games SET rink='Sno-King Kirkland' WHERE id='game'");
+      expect(estimate(scout()).quote.totalMicros).toBeGreaterThan(0);
+    }));
+
   it("quotes 4:20–5:20 Pacific as three blocks and rolls back an exceeded ceiling with its hold", () =>
     run(({ sql, estimate, commit, budget }) => {
       const request = own();
