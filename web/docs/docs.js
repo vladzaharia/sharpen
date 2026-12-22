@@ -139,7 +139,7 @@
   // The lists stand beside the guide where they fit. On a phone and a tablet the
   // same lists move into a sheet and back again.
   function sheets() {
-    const template = $("#sheet");
+    const template = $("#over-sheet");
     if (!template) return;
     const wide = matchMedia("(min-width: 1100px)");
     for (const link of $$(".foot-bar a")) {
@@ -221,6 +221,12 @@
         innerHeight - rail.getBoundingClientRect().top,
       );
       rail.scrollTop = here.offsetTop - Math.max(seen / 2, 140);
+      // The last guides cannot scroll that far up: give the list room below.
+      const under = here.getBoundingClientRect().bottom + 8 - innerHeight;
+      if (under > 0) {
+        $(".rail38__in", rail).style.paddingBottom = `${under}px`;
+        rail.scrollTop += under;
+      }
     }
   }
 
