@@ -1,7 +1,6 @@
 @layer tokens, base, components, layout, features, print;
 @import "./office-shell.css";
 @import "./apps/native.css";
-@import "./apps/account-center.css";
 @import "./settings/controls.css";
 @import "./settings/style.css";
 @import "./setup/style.css";

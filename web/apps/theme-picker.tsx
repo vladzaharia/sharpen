@@ -1,5 +1,5 @@
 import { useLocation, useRouter } from "@tanstack/react-router";
-import { Palette } from "lucide-react";
+import { Palette, Shirt } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ColorSwatch, RadioGroup, Segmented } from "../../packages/ui/src";
 import {
@@ -46,6 +46,8 @@ export function ThemeButton({
   const selection = useId();
   const router = useRouter();
   const owner = account ? "account" : true;
+  // In the account it is the sweater being changed.
+  const Sign = account ? Shirt : Palette;
   const open = useLocation({
     select: (location) => location.state.themePicker === owner,
   });
@@ -141,7 +143,7 @@ export function ThemeButton({
         variant={settings ? "secondary" : "quiet"}
         className={settings ? undefined : "theme-trigger"}
       >
-        <Palette size={18} aria-hidden />
+        <Sign size={18} aria-hidden />
         <span>Theme</span>
         {settings && (
           <span id={selection} className="sr-only">

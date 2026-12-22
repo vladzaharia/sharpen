@@ -1,8 +1,8 @@
 import { Check, ChevronRight, ChevronsUpDown } from "lucide-react";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import type { AppServer } from "../../src/apps";
+import { ChoiceDialog } from "../apps/choice-dialog";
 import { Crest } from "../brand";
-import { ChoiceDialog } from "./choice-dialog";
 
 export type Server = Pick<AppServer, "guildId" | "name" | "icon" | "identity">;
 

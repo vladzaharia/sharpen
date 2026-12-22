@@ -6,7 +6,7 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { CalendarClock, Send } from "lucide-react";
+import { CalendarClock } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -16,16 +16,14 @@ import {
   useRef,
   useState,
 } from "react";
-import { SESSION_POSTS } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
-import { officeAccess } from "../../../src/core/office";
 import { Crest, clubCrest } from "../../brand";
-import { appHref, appsQuery, embedded, rememberServer } from "../../client";
+import { appsQuery, rememberServer } from "../../client";
 import { grindPaths, isGrindPath, routePaths } from "../../routes";
 import { WorkStyles } from "../../sharpening";
 import { SharpeningGate } from "../../sharpening-gate";
+import { GrindAccount } from "../../shell/account/grind";
 import { scopedSearch, useWorkspace } from "../../workspace";
-import { StaffAccount } from "../account-center";
 import { AppFrame, OldPage } from "../frame";
 import styles from "./grind.css?url";
 import { grindPlaces } from "./places";
@@ -60,6 +58,10 @@ export function GrindFrame() {
   const navigate = useNavigate();
   const router = useRouter();
   const pathname = useLocation({ select: (location) => location.pathname });
+  // The scanner marks the address it opened from; Back takes the mark away.
+  const camera = useLocation({
+    select: (location) => !!location.state.grindScan,
+  });
   const [bench, setBench] = useState<Bench>();
   // A label opened from its code stays with its server.
   const direct = pathname.startsWith("/s/");
@@ -116,8 +118,9 @@ export function GrindFrame() {
       where={where}
       themeTeams={[]}
       account={
-        <StaffAccount
-          servers={direct ? [] : servers}
+        <GrindAccount
+          servers={servers}
+          scanning={direct || camera}
           onSelect={(id) => {
             rememberServer(id);
             void navigate({
@@ -126,19 +129,7 @@ export function GrindFrame() {
               search: scopedSearch(search, id),
             });
           }}
-        >
-          {!embedded && officeAccess(scope).sharpening && (
-            <a
-              className="account-action"
-              href={appHref(
-                `/settings/sharpening?${new URLSearchParams({ guild, part: "posts" })}`,
-              )}
-            >
-              <Send size={20} aria-hidden />
-              {SESSION_POSTS}
-            </a>
-          )}
-        </StaffAccount>
+        />
       }
     >
       <WorkStyles />
