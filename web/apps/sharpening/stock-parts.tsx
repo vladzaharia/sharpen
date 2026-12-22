@@ -37,18 +37,20 @@ export function StockPlace({
 }) {
   if (useContext(FrameContext))
     return (
-      <Place
-        id={id}
-        title={title}
-        paint="accent"
-        low
-        wide
-        sign={sign}
-        fact={fact}
-        action={action}
-      >
-        {children}
-      </Place>
+      <div className="grind-rings-page__place">
+        <Place
+          id={id}
+          title={title}
+          paint="accent"
+          low
+          wide
+          sign={sign}
+          fact={fact}
+          action={action}
+        >
+          {children}
+        </Place>
+      </div>
     );
   return (
     <>
@@ -70,7 +72,7 @@ type PaneProps = {
 /** Something to do on these pages: beside the page in the frame, else a sheet. */
 export function Pane({ fact, ...props }: PaneProps) {
   if (useContext(FrameContext))
-    return <Task className="grind-pane" fact={fact} {...props} />;
+    return <Task className="grind-rings-page__pane" fact={fact} {...props} />;
   return <Sheet {...props} />;
 }
 
@@ -78,7 +80,7 @@ export function Pane({ fact, ...props }: PaneProps) {
 export function Cut({ id }: { id: string }) {
   const label = hollowLabel(id);
   return (
-    <span className="grind-cut">
+    <span className="grind-rings-page__cut">
       {hollowSize(label)}
       {isFire(label) && <small> FIRE</small>}
     </span>
@@ -102,7 +104,7 @@ export function RingLife({
   const { left, full, held } = life(ring, settings);
   const dash = (cycles: number) => `${(cycles / full) * ROUND} ${ROUND}`;
   return (
-    <span className="grind-life" key={ring.generation}>
+    <span className="grind-rings-page__life" key={ring.generation}>
       <svg viewBox="0 0 124 124" aria-hidden="true">
         <circle cx="62" cy="62" r="56" />
         {held > 0 && (
@@ -152,7 +154,7 @@ export function LifeBar({
   const free = left - used - aside;
   return (
     <span
-      className="grind-bar"
+      className="grind-rings-page__bar"
       data-tall={tall || undefined}
       role="img"
       aria-label={`${label}, ${cyclesLeft(left - used)}`}
@@ -170,7 +172,7 @@ export function BladeFoot({ id }: { id: string }) {
   const edge = edgeLine(hollowLabel(id));
   return (
     <svg
-      className="grind-foot"
+      className="grind-rings-page__foot"
       viewBox="0 0 100 30"
       preserveAspectRatio="none"
       aria-hidden="true"
@@ -208,7 +210,7 @@ export function Count({
     onChange(String(Math.min(max, Math.max(min, to))));
   };
   return (
-    <div className="grind-count">
+    <div className="grind-rings-page__count">
       <label htmlFor={id}>{label}</label>
       <div>
         <IconButton
@@ -249,7 +251,7 @@ export const whole = (value: string, min: number, max: number) =>
 /** Why a task was not saved, over its button. */
 export function Refusal({ children }: { children: ReactNode }) {
   return (
-    <p className="grind-refusal" role="alert">
+    <p className="grind-rings-page__refusal" role="alert">
       <CircleAlert size={20} aria-hidden /> <span>{children}</span>
     </p>
   );
@@ -258,7 +260,7 @@ export function Refusal({ children }: { children: ReactNode }) {
 /** A page that could not be read. */
 export function Unread({ said, retry }: { said: string; retry: () => void }) {
   return (
-    <div className="grind-unread" role="alert">
+    <div className="grind-rings-page__unread" role="alert">
       <TriangleAlert size={22} aria-hidden />
       <strong>{said}</strong>
       <Button variant="quiet" onClick={retry}>

@@ -193,7 +193,7 @@ function Save({
 }) {
   const said = stale ?? error?.message;
   return (
-    <div className="grind-save">
+    <div className="grind-rings-page__save">
       {said && <Refusal>{said}</Refusal>}
       <Button
         variant="primary"
@@ -242,7 +242,7 @@ function Details({
             onSave={refresh}
           />
         ) : (
-          <div className="grind-two">
+          <div className="grind-rings-page__two">
             <Button
               size="big"
               onClick={() => choose({ kind: "remaining", ring })}
@@ -254,7 +254,7 @@ function Details({
         )
       }
     >
-      <div className="grind-one" data-status={status}>
+      <div className="grind-rings-page__one" data-status={status}>
         <RingLife ring={ring} settings={data.settings} figures />
         <p>
           <strong>{left}</strong>
@@ -268,7 +268,7 @@ function Details({
           </span>
         </p>
       </div>
-      <dl className="grind-facts">
+      <dl className="grind-rings-page__facts">
         {(
           [
             ["Reserved", ring.reserved],
@@ -283,7 +283,7 @@ function Details({
         ))}
       </dl>
       <Group name="The cut">
-        <div className="grind-thecut">
+        <div className="grind-rings-page__thecut">
           <BladeFoot id={ring.id} />
           <Scale ring={ring} />
         </div>
@@ -304,7 +304,7 @@ function Scale({ ring }: { ring: Ring }) {
       </p>
     );
   return (
-    <div className="grind-scale">
+    <div className="grind-rings-page__scale">
       <div
         role="img"
         aria-label={`Step ${ring.guide.position + 1} of 17 from bite to glide`}
@@ -355,7 +355,7 @@ function Remaining({
         />
       }
     >
-      <div className="grind-which">
+      <div className="grind-rings-page__which">
         <Drawn id={ring.id} figures />
         <p>
           <Cut id={ring.id} />
@@ -379,7 +379,7 @@ function Remaining({
         full={full}
         held={Math.min(next, held)}
       />
-      <p className="grind-sum">
+      <p className="grind-rings-page__sum">
         <strong>{next ? pairsLeft(pairs) : "Empty"}</strong>
       </p>
     </Pane>
@@ -398,7 +398,7 @@ function Fold({
   children: ReactNode;
 }) {
   return (
-    <details className="grind-fold" open={open}>
+    <details className="grind-rings-page__fold" open={open}>
       <summary>
         <ChevronRight size={18} aria-hidden />
         <span>{name}</span>
@@ -434,7 +434,7 @@ function Usage({
   const cost = valid ? Number(uses) * ringCycles(Number(passes)) : 0;
   const left = ring ? remaining(ring) : 0;
   const tiles = (list: Ring[]) => (
-    <div className="grind-wheel">
+    <div className="grind-rings-page__wheel">
       {list.map((item) => (
         <button
           key={item.id}
@@ -479,7 +479,7 @@ function Usage({
         />
       }
     >
-      <fieldset className="grind-field">
+      <fieldset className="grind-rings-page__field">
         <legend>Hollow</legend>
         {tiles(on)}
       </fieldset>
@@ -509,7 +509,10 @@ function Usage({
             full={capacity(ring)}
             taken={cost}
           />
-          <p className="grind-sum" data-over={cost > left || undefined}>
+          <p
+            className="grind-rings-page__sum"
+            data-over={cost > left || undefined}
+          >
             <strong>{cycles(cost)}</strong>
             <strong>
               {cost > left
@@ -539,7 +542,7 @@ function Offer({
     on.size === before.length && before.every((hollow) => on.has(hollow));
   const rings = [...catalog].sort(byCut);
   const cuts = (list: Ring[]) => (
-    <div className="grind-cuts">
+    <div className="grind-rings-page__cuts">
       {list.map((ring) => (
         <button
           key={ring.id}
@@ -553,7 +556,7 @@ function Offer({
             setOn(next);
           }}
         >
-          <span className="grind-blade">
+          <span className="grind-rings-page__blade">
             <Cut id={ring.id} />
             <Check size={20} strokeWidth={3} aria-hidden />
             <BladeFoot id={ring.id} />
@@ -608,7 +611,7 @@ function Offer({
       }
     >
       <div data-tour={grind ? undefined : "office-common-hollows"}>
-        <p className="grind-ends">
+        <p className="grind-rings-page__ends">
           <span>More bite</span>
           <span>More glide</span>
         </p>
@@ -651,7 +654,7 @@ function Replace({
             )
       }
     >
-      <div className="grind-swap">
+      <div className="grind-rings-page__swap">
         <p>
           <Drawn id={ring.id} figures />
           <strong>{left}</strong>
@@ -686,7 +689,7 @@ export function day(ms: number, timeZone: string) {
 /** Rings that were thrown away, the last one first. */
 export function Replaced({ data, count }: { data: Dashboard; count: number }) {
   return (
-    <RowList label="Replaced rings">
+    <RowList label="Replaced rings" cells={{ lead: true, fact: true }}>
       {data.ringHistory.slice(0, count).map((ring) => (
         <ListRow
           key={`${ring.hollow_id}:${ring.replaced_at}`}
@@ -708,7 +711,7 @@ function History({ data, onClose }: { data: Dashboard; onClose: () => void }) {
   const all = data.ringHistory.length;
   return (
     <Pane title="Ring history" onClose={onClose}>
-      <div className="grind-history">
+      <div className="grind-rings-page__history">
         {all === KEPT && <p>Latest {KEPT} replacements</p>}
         <Replaced data={data} count={count} />
         {all > count && (

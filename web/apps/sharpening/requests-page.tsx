@@ -90,7 +90,7 @@ function Asked({ data }: { data: Dashboard }) {
       <Styles href={css} />
       <Styles href={asks} />
       {!wants.length && (
-        <div className="grind-none">
+        <div className="grind-rings-page__none">
           <h2>No requests</h2>
           <Link
             className={buttonClass({ variant: "secondary" })}
@@ -103,7 +103,7 @@ function Asked({ data }: { data: Dashboard }) {
         </div>
       )}
       {rest.length > 0 && (
-        <ul className="grind-lanes">
+        <ul className="grind-requests-page__lanes">
           {rest.map((wish) => (
             <li key={wish.ring.id}>
               <Drawn id={wish.ring.id} />
@@ -113,7 +113,7 @@ function Asked({ data }: { data: Dashboard }) {
                   {wish.open ? "On offer now" : want(wish.requests.length)}
                 </span>
               </p>
-              <span className="grind-lanes__who">
+              <span className="grind-requests-page__lanes-who">
                 {wish.requests
                   .slice(0, 4)
                   .map((request) => request.name)
@@ -147,15 +147,18 @@ function Asked({ data }: { data: Dashboard }) {
         sign={SIGN}
         fact={data.requests.length || undefined}
       >
-        <div className="grind-stock">{body}</div>
+        <div className="grind-rings-page__stock">{body}</div>
       </StockPlace>
     );
   const label = hollowLabel(first.ring.id);
   return (
     <Place id={TITLE} title={TITLE} paint="accent" bare>
-      <section className="grind-want" data-beside={beside || undefined}>
-        <div>
-          <p className="grind-want__name" aria-hidden="true">
+      <section
+        className="grind-requests-page__want"
+        data-beside={beside || undefined}
+      >
+        <div data-paint="accent">
+          <p className="grind-requests-page__want-name" aria-hidden="true">
             {SIGN} <span>{TITLE}</span>
           </p>
           <h2>
@@ -177,7 +180,12 @@ function Asked({ data }: { data: Dashboard }) {
           </Button>
         </div>
       </section>
-      <div className="grind-stock grind-stock--under">{body}</div>
+      <div
+        className="grind-rings-page__stock grind-requests-page__under"
+        data-beside={beside || undefined}
+      >
+        {body}
+      </div>
     </Place>
   );
 }
@@ -212,7 +220,7 @@ function List({
   const zone = data.settings.timeZone;
   return (
     <div
-      className="grind-asks"
+      className="grind-requests-page__asks"
       data-one={wants.length === 1 || undefined}
       data-tour="requests-list"
     >
@@ -239,7 +247,7 @@ function List({
         />
       )}
       {all && (
-        <p className="grind-asks__kept">
+        <p className="grind-requests-page__asks-kept">
           {narrowed ? `Of the latest ${KEPT}` : `Latest ${KEPT} requests`}
         </p>
       )}
@@ -250,7 +258,7 @@ function List({
           rows={shown.slice(0, count).map((request, index) => ({
             key: `${request.user_id}:${request.hollow_id}:${request.created_at}`,
             cells: [
-              <span key="player" className="grind-asks__player">
+              <span key="player" className="grind-requests-page__asks-player">
                 <strong>{request.name}</strong>
                 {request.note && <small>{request.note}</small>}
               </span>,
@@ -285,7 +293,7 @@ function List({
           }))}
         />
       ) : (
-        <div className="grind-none">
+        <div className="grind-rings-page__none">
           <h2>No matching requests</h2>
           <Button onClick={clear}>Clear filter</Button>
         </div>
@@ -356,7 +364,7 @@ function Decide({
       onClose={close}
       onConfirm={() => void settle()}
     >
-      <ul className="grind-told">
+      <ul className="grind-requests-page__told">
         {!open && !dismiss && (
           <li>
             <CircleMinus size={20} aria-hidden />
@@ -369,7 +377,7 @@ function Decide({
           {dismiss ? "dismissed" : "done"}.
         </li>
       </ul>
-      <div className="grind-record">
+      <div className="grind-requests-page__record">
         <Drawn id={request.hollow_id} />
         <p>
           <strong>{request.name}</strong>

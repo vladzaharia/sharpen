@@ -11,7 +11,6 @@ import {
 import type { CSSProperties, ReactNode } from "react";
 import {
   Button,
-  Empty,
   Group,
   IconButton,
   Menu,
@@ -20,6 +19,7 @@ import {
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { moduleOn } from "../../../src/core/module-registry";
+import { publicUrl } from "../../../src/hosts";
 import { type Dashboard, dashboardQuery } from "../../client";
 import { Ring as Drawn } from "../../hollows/ring";
 import { accessRefused } from "../../query-client";
@@ -52,11 +52,14 @@ export function StockGate({
   title,
   sign,
   unread,
+  action,
   children,
 }: {
   title: string;
   sign: typeof SIGN;
   unread: string;
+  /** The page's own button, which waits with it. */
+  action?: ReactNode;
   children: (data: Dashboard) => ReactNode;
 }) {
   const { guild } = useWorkspace();
@@ -66,14 +69,31 @@ export function StockGate({
   if (data && !refused && !data.schedulingOnly && moduleOn(data, "sharpening"))
     return children(data);
   return (
-    <StockPlace id={title} title={title} sign={sign}>
+    <StockPlace
+      id={title}
+      title={title}
+      sign={sign}
+      action={data || refused ? undefined : action}
+    >
       <Styles href={css} />
       {data || refused ? (
-        <Empty heading="Sharpening access required">{null}</Empty>
+        <div className="grind-rings-page__none">
+          <h2>Sharpening access required</h2>
+          <a
+            className={buttonClass({ variant: "secondary" })}
+            href={publicUrl("/apps", location.origin)}
+          >
+            My apps
+          </a>
+        </div>
       ) : query.isError ? (
         <Unread said={unread} retry={() => void query.refetch()} />
       ) : (
-        <div className="grind-ghosts" role="status" aria-label="Loading">
+        <div
+          className="grind-rings-page__ghosts"
+          role="status"
+          aria-label="Loading"
+        >
           {[58, 42, 66, 48, 55].map((width) => (
             <i key={width} style={{ "--w": `${width}%` } as CSSProperties} />
           ))}
@@ -86,7 +106,18 @@ export function StockGate({
 export function Rings() {
   const { guild } = useWorkspace();
   return (
-    <StockGate title={TITLE} sign={SIGN} unread="Couldn’t load the rings.">
+    <StockGate
+      title={TITLE}
+      sign={SIGN}
+      unread="Couldn’t load the rings."
+      action={
+        <div className="grind-rings-page__acts">
+          <Button variant="primary" disabled>
+            Record usage
+          </Button>
+        </div>
+      }
+    >
       {(data) => <Stock key={guild} data={data} />}
     </StockGate>
   );
@@ -121,7 +152,7 @@ function Stock({ data }: { data: Dashboard }) {
   );
   const offer = (wide: boolean) => (
     <Button
-      className={wide ? "grind-wide" : "grind-narrow"}
+      className={wide ? "grind-rings-page__wide" : "grind-rings-page__narrow"}
       data-tour="hollows-availability"
       aria-haspopup="dialog"
       onClick={() => choose({ kind: "offer" })}
@@ -146,7 +177,10 @@ function Stock({ data }: { data: Dashboard }) {
       sign={SIGN}
       fact={empty ? undefined : `${rings.length} on offer`}
       action={
-        <div className="grind-acts" data-beside={beside || undefined}>
+        <div
+          className="grind-rings-page__acts"
+          data-beside={beside || undefined}
+        >
           {!empty && offer(true)}
           <Button
             variant="primary"
@@ -161,9 +195,13 @@ function Stock({ data }: { data: Dashboard }) {
       }
     >
       <Styles href={css} />
-      <div className="grind-stock" data-office={!grind || undefined}>
+      <div
+        className="grind-rings-page__stock"
+        data-office={!grind || undefined}
+        data-beside={(grind && beside) || undefined}
+      >
         {empty && (
-          <div className="grind-none" data-tour="hollows-start">
+          <div className="grind-rings-page__none" data-tour="hollows-start">
             <h2>Nothing on offer</h2>
             <Button
               variant="primary"
@@ -180,7 +218,7 @@ function Stock({ data }: { data: Dashboard }) {
         )}
         {!empty && (
           <ul
-            className="grind-rings"
+            className="grind-rings-page__rings"
             aria-label="Rings on offer"
             data-tour={grind ? "grind-stock" : undefined}
           >
@@ -199,7 +237,7 @@ function Stock({ data }: { data: Dashboard }) {
         {!empty && !grind && (
           <OfficeTable rings={rings} settings={settings} choose={choose} />
         )}
-        <div className="grind-doors">
+        <div className="grind-rings-page__doors">
           {!empty && offer(false)}
           {data.ringHistory.length > 0 &&
             history(
@@ -209,7 +247,7 @@ function Stock({ data }: { data: Dashboard }) {
             )}
           <RequestsDoor count={data.requests.length} icon />
         </div>
-        <div className="grind-twins">
+        <div className="grind-rings-page__twins">
           {data.ringHistory.length > 0 && (
             <Group name="Replaced" action={history("All")}>
               <Replaced data={data} count={3} />
@@ -217,7 +255,7 @@ function Stock({ data }: { data: Dashboard }) {
           )}
           {data.requests.length > 0 && (
             <Group name="Asked for" action={<RequestsDoor />}>
-              <ul className="grind-asked">
+              <ul className="grind-rings-page__asked">
                 {wishes(data.hollows, data.requests)
                   .slice(0, 3)
                   .map(({ ring, requests }) => (
@@ -266,7 +304,7 @@ function Faults({
   choose: (next: StockTask) => void;
 }) {
   return (
-    <ul className="grind-faults">
+    <ul className="grind-rings-page__faults">
       {rings.map((ring, index) => {
         const { status, pairs } = life(ring, settings);
         const kept = ring.reserved ? reserved(ring.reserved) : "";
@@ -330,19 +368,19 @@ function Row({
           held={held}
         />
         <span
-          className="grind-left"
+          className="grind-rings-page__left"
           data-tour={first && !grind ? "office-ring-cycles" : undefined}
         >
           <strong>{left}</strong> cycles
         </span>
-        <span className="grind-pairs">
+        <span className="grind-rings-page__pairs">
           {status === "empty"
             ? "Empty"
             : status === "low"
               ? `Low, ${pairsLeft(pairs)}`
               : pairsLeft(pairs)}
         </span>
-        <span className="grind-held">
+        <span className="grind-rings-page__held">
           {ring.reserved ? reserved(ring.reserved) : null}
         </span>
       </button>
@@ -361,7 +399,7 @@ function OfficeTable({
   choose: (next: StockTask) => void;
 }) {
   return (
-    <div className="grind-table">
+    <div className="grind-rings-page__table">
       <Table
         label="Rings on offer"
         headers={[
@@ -374,7 +412,7 @@ function OfficeTable({
           "",
         ]}
         numeric={[2, 3, 4, 5]}
-        rows={rings.map((ring) => {
+        rows={rings.map((ring, index) => {
           const { left, full, held, pairs, status } = life(ring, settings);
           return {
             key: ring.id,
@@ -382,7 +420,7 @@ function OfficeTable({
               <button
                 key="hollow"
                 type="button"
-                className="grind-table__name"
+                className="grind-rings-page__table-name"
                 aria-haspopup="dialog"
                 onClick={() => choose({ kind: "details", ring })}
               >
@@ -391,8 +429,9 @@ function OfficeTable({
               </button>,
               <span
                 key="life"
-                className="grind-table__life"
+                className="grind-rings-page__table-life"
                 data-status={status}
+                data-tour={index ? undefined : "office-ring-cycles"}
               >
                 <LifeBar
                   label={`Life of ${cutWords(ring.id)}`}
