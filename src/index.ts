@@ -1275,6 +1275,8 @@ export default {
       await bindNativeSession(request, env, secured.headers);
       clearEndedSoon(env, ctx);
     }
+    // Before renewedCookies: it also clears ended sessions, and markSession would
+    // read that as a sign-out, which drops the changes still waiting to be sent.
     if (response.status !== 403)
       markSession(
         request.url,
