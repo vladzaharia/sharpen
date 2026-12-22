@@ -367,12 +367,24 @@ async function checkDrag(browser) {
   let box = await show();
   const [x, head] = [180, 28];
   // Content that is scrolled down keeps the finger, at its top it lets go.
-  await sheet.getByText("Row 8").evaluate((el) => el.scrollIntoView());
+  await sheet.getByText("Row 8").evaluate((el) => {
+    el.scrollIntoView();
+    // The scroll that ends after the finger has left is the finger's own.
+    window.coasted = new Promise((over) =>
+      addEventListener(
+        "touchend",
+        () =>
+          addEventListener("scrollend", over, { capture: true, once: true }),
+        { capture: true, once: true },
+      ),
+    );
+  });
   await swipe([x, box.y + 150], [x, box.y + 260]);
   await touch("touchEnd");
   await rested(page);
   assert.ok(await sheet.isVisible());
-  // A finger that lands on content still coasting belongs to the browser.
+  // The content coasts on, and a tap meanwhile only stops it, as on a phone.
+  await page.evaluate(() => window.coasted);
   await button(sheet, "Close").tap();
   await sheet.waitFor({ state: "detached" });
   box = await show();
