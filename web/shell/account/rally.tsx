@@ -7,7 +7,7 @@ import {
   CircleAlert,
   Settings,
 } from "lucide-react";
-import type { ReactElement } from "react";
+import { type ReactElement, useEffect } from "react";
 import { RULEBOOK } from "../../../src/copy";
 import { usePhone } from "../../apps/device/context";
 import { menu } from "../../apps/device/phone";
@@ -292,6 +292,20 @@ function TeamPreview({ target, today }: { target: Server; today?: Today }) {
     (!today || read.data.viewer.discordId === today.viewer.discordId)
       ? read.data
       : undefined;
+  // The tray holds focus on its heading while the teams are on the way, then
+  // hands it to them, unless the reader has moved it somewhere else.
+  const loaded = !!roster;
+  useEffect(() => {
+    if (!loaded) return;
+    const at = document.activeElement;
+    // A pressed Try again leaves with the failure and takes focus with it.
+    if (at !== document.body && at?.tagName !== "H2") return;
+    document
+      .querySelector<HTMLButtonElement>(
+        ".shell-account__tray .shell-account__stripes button",
+      )
+      ?.focus({ preventScroll: true });
+  }, [loaded]);
   function change(roster: Today, id: string) {
     // Choosing a server only previews its teams. Commit both choices together.
     rememberServer(roster.guildId);
@@ -324,7 +338,7 @@ function TeamPreview({ target, today }: { target: Server; today?: Today }) {
       </p>
     );
   if (!roster?.teams.length)
-    return <p className="shell-account__fail">No teams available</p>;
+    return <p className="shell-account__fail">No teams available.</p>;
   return (
     <TeamStripes
       choices={roster.teams}

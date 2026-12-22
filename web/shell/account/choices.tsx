@@ -105,6 +105,7 @@ export function ClubRack({
           type="button"
           className="shell-account__peg"
           key={guildId}
+          data-club={guildId}
           aria-pressed={guildId === current}
           aria-label={
             identity?.number

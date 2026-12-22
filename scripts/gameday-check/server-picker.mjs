@@ -3,6 +3,7 @@ import {
   accountTrigger,
   openAccount,
   openClubs,
+  teamChoice,
 } from "../account-controls.mjs";
 import { userAgent } from "../mobile-browser-fixture.mjs";
 import { setTextScale } from "../player-checks/fixture.mjs";
@@ -40,7 +41,10 @@ export async function run(h, size) {
   const { page, server } = t;
   const button = (name) => page.getByRole("button", { name });
   const dialog = page.getByRole("dialog");
-  const team = (name) => dialog.getByRole("radio", { name });
+  const team = (name) =>
+    dialog
+      .getByRole("group", { name: "Team", exact: true })
+      .getByRole("button", { name });
   const trigger = accountTrigger(page);
   const awayButton = button(/Cedar Club/);
   const saved = () =>
@@ -121,8 +125,8 @@ export async function run(h, size) {
     await page.locator('.calendar-events[aria-busy="false"]').waitFor();
     const previous = await saved();
     const center = await openAccount(page);
-    await center
-      .getByRole("button", { name: "Switch team, Blue Team" })
+    await teamChoice(page, /Blue Team/)
+      .and(center.locator('[aria-pressed="true"]'))
       .waitFor();
     await h.shot(t, "rally-account-servers");
     await center
@@ -132,8 +136,10 @@ export async function run(h, size) {
     assert.equal(await dialog.getByText("Player only").count(), 0);
     assert.equal(await dialog.getByRole("radio").count(), 0);
     await h.shot(t, "rally-servers");
-    await dialog.getByRole("button", { name: "Pacific Hockey" }).click();
-    assert.equal(await team(/Blue Team/).isChecked(), true);
+    await dialog
+      .getByRole("button", { name: "Pacific Hockey", exact: true })
+      .click();
+    assert.equal(await team(/Blue Team/).getAttribute("aria-pressed"), "true");
     await team(/Red Team/).click();
     await page.waitForURL((url) => url.searchParams.get("team") === "t2");
     assert.equal(new URL(page.url()).searchParams.get("view"), "month");
@@ -142,7 +148,10 @@ export async function run(h, size) {
     await openClubs(page, "Pacific Hockey");
     await awayButton.click();
     await team("Cedar Rapids").and(page.locator(":focus")).waitFor();
-    assert.equal(await team("Timber Wolves").isChecked(), false);
+    assert.equal(
+      await team("Timber Wolves").getAttribute("aria-pressed"),
+      "false",
+    );
     assert.equal(await team(/Red Team/).count(), 0);
     assert.equal(await saved(), previous);
     await h.shot(t, "rally-teams");
@@ -152,14 +161,19 @@ export async function run(h, size) {
       await setTextScale(page, 200);
       await team("Timber Wolves").scrollIntoViewIfNeeded();
       await h.noOverflow(t, "Large team picker");
-      const back = await button("Back to servers").boundingBox();
+      const back = await button("Back to Switch club").boundingBox();
       const panel = await dialog.boundingBox();
       assert.ok(back.y >= panel.y, "Keep Back in reach when the list scrolls");
       await setTextScale(page, null);
       await page.setViewportSize(viewport);
     }
-    await button("Back to servers").click();
+    await button("Back to Switch club").click();
     await awayButton.and(page.locator(":focus")).waitFor();
+    // Escape steps out a level, then closes the account.
+    await page.keyboard.press("Escape");
+    await button(/Switch club, Pacific Hockey/)
+      .and(page.locator(":focus"))
+      .waitFor();
     await page.keyboard.press("Escape");
     await trigger.and(page.locator(":focus")).waitFor();
     assert.equal(await saved(), previous);
@@ -170,7 +184,7 @@ export async function run(h, size) {
     await awayButton.click();
     await dialog.getByText("No teams available.").waitFor();
     assert.equal(await team("Cedar Rapids").count(), 0);
-    await button("Back to servers").click();
+    await button("Back to Switch club").click();
     failure = 503;
     await awayButton.click();
     await button("Try again").waitFor();
@@ -189,7 +203,9 @@ export async function run(h, size) {
     await page.getByRole("banner").getByText("Cedar Rapids").waitFor();
     await openAccount(page);
     await button(/Switch club, Cedar Club/).waitFor();
-    await button(/Switch team, Cedar Rapids/).waitFor();
+    await teamChoice(page, /Cedar Rapids/)
+      .and(dialog.locator('[aria-pressed="true"]'))
+      .waitFor();
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     await h.noOverflow(t, "Rally server change");

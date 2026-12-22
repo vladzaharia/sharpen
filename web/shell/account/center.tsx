@@ -128,8 +128,13 @@ function Panel({
   const was = useRef(view);
   useLayoutEffect(() => {
     if (was.current && !view) opener.current?.focus({ preventScroll: true });
+    // Back from a club's teams returns to the club that was pressed.
+    if (was.current === "next-team" && view === "club" && next)
+      panel.current
+        ?.querySelector<HTMLElement>(`[data-club="${next.guildId}"]`)
+        ?.focus({ preventScroll: true });
     was.current = view;
-  }, [view]);
+  }, [view, next]);
   useEffect(() => {
     if (!view) return;
     const key = (event: KeyboardEvent) => {
