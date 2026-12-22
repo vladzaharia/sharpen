@@ -13,10 +13,17 @@ import {
   rememberServer,
 } from "../client";
 import { QueryFailure } from "../dashboard";
-import { EntryHeader } from "../entry-header";
 import { HockeySweater } from "../entry-sweater";
 import { accountHref } from "../hosts";
+import { useSignal } from "../offline/signal";
+import { Door } from "../shell/door";
+import door from "../shell/door.css?url";
 import { leave } from "../shell/history";
+import { Place } from "../shell/place";
+import place from "../shell/place.css?url";
+import signalStyle from "../shell/signal.css?url";
+import { Styles } from "../shell/styles";
+import { useProductTheme } from "../theme";
 import { Empty, Pending } from "../ui";
 import {
   ExternalLink,
@@ -27,7 +34,7 @@ import {
 } from "../workspace";
 import { AppLinks, ClubProfileLink, useAppDirectory } from "./directory";
 import { ServerChoice } from "./server-choice";
-import { AppShell } from "./shell";
+import { ThemeButton } from "./theme-picker";
 
 export function Launcher() {
   const search = useSearch({ strict: false });
@@ -59,6 +66,8 @@ export function Launcher() {
   const identity = selected?.identity;
   const accountReady = !target && Boolean(list || error);
   const accountGuild = guild ?? requested;
+  const signal = useSignal();
+  const theme = useProductTheme("launcher", identity?.jersey ?? null);
   const hanger = useRef<HTMLElement>(null);
   // The selected identity is always current. Only its sweater moves.
   useLayoutEffect(() => {
@@ -83,13 +92,14 @@ export function Launcher() {
     };
   }, [guild]);
   return (
-    <AppShell app="launcher" title={MY_APPS} label={MY_APPS}>
-      <a className="skip-link" href="#apps">
-        Skip to content
-      </a>
-      <div className="launcher-screen">
-        <div className="wardrobe">
-          <EntryHeader team={identity?.jersey}>
+    <>
+      <Styles href={signalStyle} />
+      <Styles href={place} />
+      <Styles href={door} />
+      <Door
+        signal={signal}
+        server={
+          clubs.length > 0 && (
             <ServerChoice
               key={clubs.map(({ guildId }) => guildId).join(":")}
               selected={selected}
@@ -104,81 +114,97 @@ export function Launcher() {
                 });
               }}
             />
-          </EntryHeader>
-          <figure ref={hanger} className="launcher-identity">
-            <HockeySweater
-              key={guild ? "club" : "guest"}
-              guild={guild}
-              identity={identity}
-            />
-            {identity && (
-              <figcaption>
-                {identity.name}
-                {identity.number && (
-                  <span className="sr-only"> Jersey {identity.number}</span>
-                )}
-              </figcaption>
-            )}
-          </figure>
-        </div>
-        <div className="entry-content">
-          <div id="apps" tabIndex={-1} className="entry-body">
-            <div className="launcher-title">
-              <h1>{MY_APPS}</h1>
-            </div>
-            {error && !target ? (
-              <QueryFailure
-                error={error}
-                retry={refreshMembership}
-                accessAction={<MembershipActions retry={refreshMembership} />}
-              />
-            ) : !list || target ? (
-              <div className="launcher-pending">
-                <Pending />
-              </div>
-            ) : !selected ? (
-              <Empty
-                action={
-                  <>
-                    <MembershipActions
-                      installUrl={list.installUrl}
-                      guild={requested}
-                      retry={refreshMembership}
-                    />
-                    <ExternalLink
-                      className="button button--secondary"
-                      href={appHref("/docs/start/apps")}
-                    >
-                      App guide
-                    </ExternalLink>
-                  </>
-                }
+          )
+        }
+        actions={
+          <>
+            {selected && !target && <ClubProfileLink club={selected} />}
+            {!embedded && (
+              <a
+                className="launcher-account"
+                href={accountReady ? accountHref(accountGuild) : undefined}
+                aria-disabled={!accountReady || undefined}
               >
-                {requested
-                  ? "Server unavailable."
-                  : "No apps available for this account."}
-              </Empty>
-            ) : (
-              <AppLinks club={selected} />
+                <CircleUserRound size={19} aria-hidden />
+                Account
+              </a>
             )}
-            {(!embedded || selected) && (
-              <nav className="launcher-utilities" aria-label="Personal">
-                {selected && !target && <ClubProfileLink club={selected} />}
-                {!embedded && (
-                  <a
-                    className="launcher-account"
-                    href={accountReady ? accountHref(accountGuild) : undefined}
-                    aria-disabled={!accountReady || undefined}
-                  >
-                    <CircleUserRound size={19} aria-hidden />
-                    Account
-                  </a>
+            <ThemeButton theme={theme} />
+          </>
+        }
+        footer={
+          <nav className="shell-door__links" aria-label="Help">
+            <ExternalLink href={appHref("/docs/start/apps")}>
+              Guides
+            </ExternalLink>
+            <ExternalLink href={appHref("/terms")}>Terms</ExternalLink>
+            <ExternalLink href={appHref("/privacy")}>Privacy</ExternalLink>
+          </nav>
+        }
+      >
+        <Place id="apps" title={MY_APPS} paint="accent" low>
+          <div className="launcher-screen">
+            <div className="wardrobe">
+              <figure ref={hanger} className="launcher-identity">
+                <HockeySweater
+                  key={guild ? "club" : "guest"}
+                  guild={guild}
+                  identity={identity}
+                />
+                {identity && (
+                  <figcaption>
+                    {identity.name}
+                    {identity.number && (
+                      <span className="sr-only"> Jersey {identity.number}</span>
+                    )}
+                  </figcaption>
                 )}
-              </nav>
-            )}
+              </figure>
+            </div>
+            <div className="entry-content">
+              <div id="apps" tabIndex={-1} className="entry-body">
+                {error && !target ? (
+                  <QueryFailure
+                    error={error}
+                    retry={refreshMembership}
+                    accessAction={
+                      <MembershipActions retry={refreshMembership} />
+                    }
+                  />
+                ) : !list || target ? (
+                  <div className="launcher-pending">
+                    <Pending />
+                  </div>
+                ) : !selected ? (
+                  <Empty
+                    action={
+                      <>
+                        <MembershipActions
+                          installUrl={list.installUrl}
+                          guild={requested}
+                          retry={refreshMembership}
+                        />
+                        <ExternalLink
+                          className="button button--secondary"
+                          href={appHref("/docs/start/apps")}
+                        >
+                          App guide
+                        </ExternalLink>
+                      </>
+                    }
+                  >
+                    {requested
+                      ? "Server unavailable."
+                      : "No apps available for this account."}
+                  </Empty>
+                ) : (
+                  <AppLinks club={selected} />
+                )}
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
-    </AppShell>
+        </Place>
+      </Door>
+    </>
   );
 }
