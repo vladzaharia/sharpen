@@ -360,8 +360,10 @@ import {
 } from "./sharpening/equipment-outbox";
 import { sharpeningModule, sharpeningOn } from "./sharpening/module";
 import {
+  dropSettledNotices,
   SETTLED_NOTICE_DELAY_MS,
   settledNoticeId,
+  settledNoticesDue,
   UNDO_MS,
   withdrawSettledNotices,
 } from "./sharpening/settled-notices";
@@ -10938,6 +10940,7 @@ export class Workshop extends DurableObject<Env> {
       "DELETE FROM pending_bookings WHERE expires_at<=?",
       Date.now(),
     );
+    dropSettledNotices(this.ctx.storage);
     if (!held && isSnowflake(this.ctx.storage.kv.get<string>("guild-id"))) {
       try {
         await this.syncEquipment();
@@ -12055,6 +12058,8 @@ export class Workshop extends DurableObject<Env> {
       .one();
     if (notices.next !== null)
       times.push(Math.max(now + 100, notices.next, this.discordHold()));
+    const settled = settledNoticesDue(this.ctx.storage);
+    if (settled !== undefined) times.push(Math.max(now + 100, settled));
     const replies = this.ctx.storage.sql
       .exec<{ next_attempt: number | null; expires_at: number | null }>(
         "SELECT MIN(CASE WHEN token IS NOT NULL THEN next_attempt END) AS next_attempt, MIN(expires_at) AS expires_at FROM replies",

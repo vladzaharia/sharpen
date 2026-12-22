@@ -697,3 +697,46 @@ describe("undo after the session", () => {
     expect(await row(id)).toMatchObject({ outcome: "sharpened" });
   });
 });
+
+describe("where a sent outcome went", () => {
+  const day = 86_400_000;
+  const kept = () => stored("SELECT id FROM settled_notices");
+
+  it("is let go a day later, with nothing else sent", async () => {
+    const id = await session();
+    await save(settle(id));
+    await deliver();
+    expect(await kept()).toHaveLength(1);
+    const due = Date.now() + day;
+    vi.setSystemTime(due - 1);
+    await runDurableObjectAlarm(workshop());
+    expect(await kept()).toHaveLength(1);
+    expect(
+      await runInDurableObject(workshop(), (_, state) =>
+        state.storage.getAlarm(),
+      ),
+    ).toBeLessThanOrEqual(due + 100);
+    vi.setSystemTime(due + 100);
+    await runDurableObjectAlarm(workshop());
+    expect(await kept()).toEqual([]);
+  });
+
+  it("is kept while the edit of an undo still waits", async () => {
+    const id = await session();
+    await save(settle(id));
+    await deliver();
+    await save(await undo(id));
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec(
+        "UPDATE notices SET next_attempt = ?",
+        Date.now() + 2 * day,
+      );
+    });
+    vi.setSystemTime(Date.now() + day + 1000);
+    await runDurableObjectAlarm(workshop());
+    expect(await kept()).toHaveLength(1);
+    await deliver();
+    expect(sentAs("PATCH")[0]?.text).toContain("not done yet");
+    expect(await kept()).toEqual([]);
+  });
+});
