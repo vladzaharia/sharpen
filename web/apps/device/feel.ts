@@ -11,10 +11,10 @@ export function feel(kind: Feel) {
   }
   pending = kind;
   setTimeout(() => {
-    const strongest = pending!;
+    const strongest = pending;
     pending = undefined;
     try {
-      sendFeel(strongest);
+      if (strongest) sendFeel(strongest);
     } catch {
       // A touch is never worth an error on screen.
     }

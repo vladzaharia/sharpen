@@ -18,6 +18,7 @@ struct DeviceRequest: Decodable {
     var revoked: Bool?
     var ranges: [ConflictWindow]?
     #if STRIDE
+    var kind: Feel?
         var time: Int64?
         var workout: HealthWorkout?
         var training: TrainingRequest?
@@ -57,6 +58,7 @@ struct DeviceRequest: Decodable {
             guard request.action == "icon", icon.isToken(max: 32) else { throw DeviceFailure.failed }
         }
         if request.action == "sync" {
+        guard (request.action == "feel") == (request.kind != nil) else { throw DeviceFailure.failed }
             guard let snapshot = request.snapshot else { throw DeviceFailure.failed }
             try snapshot.validate()
         } else if request.snapshot != nil {

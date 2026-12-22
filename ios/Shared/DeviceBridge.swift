@@ -6,6 +6,7 @@ import WebKit
 final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
     static let shared = DeviceBridge()
     private let sheets = PlanSheets()
+    private let haptics = Haptics()
     private let store = PhoneStore.current
     private weak var web: WKWebView?
     private weak var owner: AppController?
@@ -26,6 +27,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         self.web = web
         self.owner = owner
         sheets.presenter = owner
+        haptics.prepare()
         web.configuration.userContentController.addScriptMessageHandler(
             self, contentWorld: .page, name: "sharpenDevice")
     }
@@ -58,6 +60,11 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
             let request = try? DeviceRequest.decode(message.body)
         else {
             replyHandler(nil, "Unavailable")
+            return
+        }
+        if let feel = request.kind {
+            haptics.play(feel)
+            replyHandler(try? DeviceReply(id: request.id).encoded(), nil)
             return
         }
         if request.action == "clear" {
@@ -128,7 +135,10 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     #endif
 
-    func changedDocument() { document += 1 }
+    func changedDocument() {
+        document += 1
+        haptics.prepare()
+    }
 
     func dismiss() {
         changedDocument()
@@ -525,7 +535,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         var result = reply
         result.report(settings, for: request)
         result.following = GameGlances.current(schedule)
-        result.features = ["calendar", "alerts", "save", "directions"]
+        result.features = ["calendar", "alerts", "save", "directions", "feel"]
         #if STRIDE
             result.features?.append("drive")
             if WatchTraining.shared.available { result.features?.append("training") }

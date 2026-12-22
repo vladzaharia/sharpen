@@ -136,6 +136,19 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
     }
 
     static String requestId(JSONObject object) throws JSONException {
+    /** The kind asked for by a touch message, or null for every other message. */
+    static String feel(String input) {
+        if (input.length() > 200) return null;
+        try {
+            JSONObject object = read(input);
+            if (number(object, "v") != 1 || !"feel".equals(object.opt("action"))) return null;
+            requestId(object);
+            return object.getString("kind");
+        } catch (JSONException | IllegalArgumentException invalid) {
+            return null;
+        }
+    }
+
         return identifier(object, "id", REQUEST);
     }
 
