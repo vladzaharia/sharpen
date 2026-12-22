@@ -393,6 +393,15 @@ export const CORE_MIGRATIONS: Migration[] = [
     },
   },
   {
+    // A table of its own: `mutations` keeps its two-column insert.
+    name: "core-0015-receipt-ages",
+    run(sql) {
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS mutation_ages (id TEXT PRIMARY KEY, seen_at INTEGER NOT NULL)",
+      );
+    },
+  },
+  {
     // A corrected pair keeps the time its work was first recorded.
     name: "core-0016-first-completed",
     run: (sql) =>

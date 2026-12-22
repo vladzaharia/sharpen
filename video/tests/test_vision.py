@@ -73,6 +73,9 @@ def make_video(
             "yuv420p",
             "-threads:v",
             "1",
+            # setpts clears frame durations in FFmpeg 7; keep the last picture's.
+            "-bsf:v",
+            "setts=pts=PTS:dts=DTS:duration='if(DURATION,DURATION,1/10/TB)'",
             "-metadata",
             "title=private-title",
             "-output_ts_offset",

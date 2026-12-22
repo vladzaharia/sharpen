@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext } from "react";
-import { ApiError, post } from "../../client";
+import { post } from "../../client";
 import { useAnnouncementQueue } from "./announcement-queue";
 import { useDutyQueue } from "./duties";
 import { useEventQueue } from "./events";
@@ -31,6 +31,7 @@ function useQueues(session: QueueSession) {
     events,
     announcements,
     viewer: session.viewer,
+    post: session.post,
     team: session.team,
     privateUnavailable: session.privateUnavailable,
   };
@@ -70,19 +71,17 @@ export function RallyQueues({
     gameId,
     privateUnavailable: privateGameUnavailable(readError),
     ready: Boolean(viewer?.discordId && csrf),
-    post<T>(path: string, body: object, signal: AbortSignal) {
-      let token = csrf;
-      return sendFresh(
-        () => post<T>(path, guild, token, body, signal),
+    post: <T,>(path: string, body: object, signal: AbortSignal) =>
+      sendFresh(
+        viewer.discordId,
+        identity,
         async () => {
           const { data, error } = await refresh();
           if (error) throw error;
-          if (!data?.csrf || data.viewer?.discordId !== viewer.discordId)
-            throw new ApiError("Sign in again.", 401);
-          token = data.csrf;
+          return data;
         },
-      );
-    },
+        (token) => post<T>(path, guild, token, body, signal),
+      ),
   };
   // Old in-flight callbacks must never adopt another viewer's credentials or queue.
   return (

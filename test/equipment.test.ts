@@ -759,3 +759,60 @@ describe("shared and separate equipment", () => {
     expect(snapshot.history).toHaveLength(1);
   });
 });
+
+describe("the owner of shared equipment", () => {
+  const link = async () => {
+    const otherId = nextId();
+    const other = namespace().getByName(otherId);
+    await workshop().bootstrap(guildId);
+    await other.bootstrap(otherId);
+    const mine = await workshop().equipmentDescriptor(admin, guildId);
+    const theirs = await other.equipmentDescriptor(admin, otherId);
+    return { otherId, other, mine, theirs };
+  };
+
+  it("disconnects a server, which moves back to its own equipment", async () => {
+    const { otherId, other, mine, theirs } = await link();
+    await other.connectEquipment(admin, otherId, mine);
+    expect(await workshop().settingsRead(admin, guildId)).toMatchObject({
+      equipment: { connected: [{ id: otherId }] },
+    });
+    await workshop().detachEquipmentServer(admin, guildId, otherId);
+    expect(await pool(mine.id).servers(guildId)).toEqual([]);
+    const after = await other.equipmentDescriptor(admin, otherId);
+    expect(after.id).toBe(theirs.id);
+    expect(after.shared).toBe(false);
+    expect((await pool(mine.id).open(guildId)).members).toEqual([guildId]);
+  });
+
+  it("is the only one who can disconnect or be joined through", async () => {
+    const { otherId, other, mine } = await link();
+    await other.connectEquipment(admin, otherId, mine);
+    expect(await pool(mine.id).servers(otherId)).toEqual([]);
+    expect(
+      await rejected(other, (i) =>
+        i.detachEquipmentServer(admin, otherId, guildId),
+      ),
+    ).toContain("owns this equipment");
+    const thirdId = nextId();
+    const third = namespace().getByName(thirdId);
+    await third.bootstrap(thirdId);
+    const through = await other.equipmentDescriptor(admin, otherId);
+    expect(
+      await rejected(third, (i) => i.connectEquipment(admin, thirdId, through)),
+    ).toContain("owns that equipment");
+  });
+
+  it("ends in one coherent state when two servers join each other at once", async () => {
+    const { otherId, other, mine, theirs } = await link();
+    const results = await Promise.allSettled([
+      workshop().connectEquipment(admin, guildId, theirs),
+      other.connectEquipment(admin, otherId, mine),
+    ]);
+    expect(results.some((r) => r.status === "rejected")).toBe(true);
+    const a = await workshop().equipmentDescriptor(admin, guildId);
+    const b = await other.equipmentDescriptor(admin, otherId);
+    if (a.id === b.id) expect(a.members.sort()).toEqual(b.members.sort());
+    else expect([a.id, b.id]).toEqual([mine.id, theirs.id]);
+  });
+});

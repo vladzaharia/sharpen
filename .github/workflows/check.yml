@@ -60,6 +60,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: npm run check:static
+      # Here and not only in mobile.yml, whose paths miss most of the files this reads.
+      - name: Check how CI installs tools and verifies dependencies
+        run: python3 -m unittest discover -s scripts/mobile -p 'test_supply_chain.py'
 
   build:
     needs: changes

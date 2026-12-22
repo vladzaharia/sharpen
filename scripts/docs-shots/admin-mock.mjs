@@ -1441,24 +1441,6 @@ export async function installAdmin(page, origin, role = "administrator") {
         if (home && searchParams.get("home") === "1") return send(home);
         if (manager && searchParams.get("sync") === "1") return send(sync);
       }
-      if (
-        pathname === "/api/people/account" &&
-        admin &&
-        id === discordId("Kim")
-      ) {
-        return send({
-          csrf,
-          account: {
-            name: "Kim",
-            discordId: id,
-            signedIn: true,
-            methods: [
-              { id: "discord", label: "Discord", removable: false },
-              { id: "email", label: "Email", removable: true },
-            ],
-          },
-        });
-      }
       if (pathname === "/api/profile" && (!id || operator)) {
         const profile = id ? profiles.find((p) => p.discord_id === id) : viewer;
         if (profile)

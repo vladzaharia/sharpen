@@ -106,10 +106,51 @@ export class EquipmentPool extends DurableObject<Env> {
         .map((row) => row.guild_id),
     };
   }
+  private owner() {
+    return this.ctx.storage.sql
+      .exec<{ owner: string }>("SELECT owner FROM pool WHERE id=1")
+      .toArray()[0]?.owner;
+  }
+  private removed(guildId: string) {
+    return this.ctx.storage.kv.get(`removed:${guildId}`) === true;
+  }
+  /** The servers using this pool's equipment, for the server that owns it. */
+  async servers(ownerGuildId: string): Promise<string[]> {
+    if (this.owner() !== ownerGuildId) return [];
+    return this.ctx.storage.sql
+      .exec<{ guild_id: string }>(
+        "SELECT guild_id FROM members WHERE guild_id<>? ORDER BY guild_id",
+        ownerGuildId,
+      )
+      .toArray()
+      .map((row) => row.guild_id)
+      .filter((guildId) => !this.removed(guildId));
+  }
+  /** The owner disconnects a server: its changes are refused now and it moves out on its next sync. */
+  async remove(ownerGuildId: string, guildId: string): Promise<void> {
+    if (this.owner() !== ownerGuildId || guildId === ownerGuildId)
+      throw new InputError("Only the server that owns this equipment can.");
+    this.ctx.storage.transactionSync(() => {
+      this.member(guildId);
+      this.ctx.storage.kv.put(`removed:${guildId}`, true);
+      this.changed(ownerGuildId);
+    });
+    await this.arm();
+  }
+  /**
+   * Set before a server joins another pool, so nothing joins it here while it goes. Two servers joining each
+   * other at once are then both refused, or one is. `detach` and `stay` clear it.
+   */
+  async leaving(guildId: string): Promise<void> {
+    this.ctx.storage.kv.put(`leaving:${guildId}`, true);
+  }
+  async stay(guildId: string): Promise<void> {
+    this.ctx.storage.kv.delete(`leaving:${guildId}`);
+  }
   async open(
     guildId: string,
     seed?: EquipmentSeed,
-  ): Promise<EquipmentSnapshot> {
+  ): Promise<EquipmentSnapshot & { removed?: boolean }> {
     return this.ctx.storage.transactionSync(() => {
       if (!this.ctx.storage.sql.exec("SELECT id FROM pool").toArray().length) {
         if (!seed || seed.rings.length !== HOLLOW_CATALOG.length)
@@ -142,7 +183,10 @@ export class EquipmentPool extends DurableObject<Env> {
           );
       }
       this.member(guildId);
-      return this.read();
+      return {
+        ...this.read(),
+        ...(this.removed(guildId) && { removed: true }),
+      };
     });
   }
   async claimOwn(guildId: string, exclusive = false): Promise<boolean> {
@@ -167,17 +211,27 @@ export class EquipmentPool extends DurableObject<Env> {
       )
         this.changed();
       if (exclusive) this.ctx.storage.kv.put("exclusive-owner", guildId);
+      this.ctx.storage.kv.delete(`leaving:${guildId}`);
       return true;
     });
     await this.arm();
     return claimed;
   }
-  async attach(sourceGuildId: string, targetGuildId: string): Promise<boolean> {
-    if (
-      sourceGuildId !== targetGuildId &&
-      this.ctx.storage.kv.get("exclusive-owner")
-    )
-      return false;
+  /** "member" refuses a join through a server that only uses this equipment. */
+  async attach(
+    sourceGuildId: string,
+    targetGuildId: string,
+  ): Promise<boolean | "member"> {
+    if (sourceGuildId !== targetGuildId) {
+      if (
+        this.ctx.storage.kv.get("exclusive-owner") ||
+        this.ctx.storage.kv.get(`leaving:${sourceGuildId}`)
+      )
+        return false;
+      // Only the owner admits others; it may also return through any server that uses its equipment.
+      const owner = this.owner();
+      if (owner !== sourceGuildId && owner !== targetGuildId) return "member";
+    }
     if (
       !this.ctx.storage.sql
         .exec("SELECT guild_id FROM members WHERE guild_id=?", sourceGuildId)
@@ -185,6 +239,7 @@ export class EquipmentPool extends DurableObject<Env> {
     )
       return false;
     this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.kv.delete(`removed:${targetGuildId}`);
       if (
         this.ctx.storage.sql
           .exec(
@@ -204,6 +259,8 @@ export class EquipmentPool extends DurableObject<Env> {
         "DELETE FROM notifications WHERE guild_id=?",
         guildId,
       );
+      this.ctx.storage.kv.delete(`removed:${guildId}`);
+      this.ctx.storage.kv.delete(`leaving:${guildId}`);
       if (
         this.ctx.storage.sql
           .exec(
@@ -257,6 +314,11 @@ export class EquipmentPool extends DurableObject<Env> {
         )
         .toArray()[0];
       if (seen) return { ...JSON.parse(seen.result), snapshot: this.read() };
+      if (this.removed(operation.guildId))
+        return {
+          error: "This server is no longer connected to that equipment.",
+          snapshot: this.read(),
+        };
       const { kind, payload } = operation;
       const reading = `reading:${payload.hollow}`;
       // A reading by hand, from any server, already counts the cycles before it.

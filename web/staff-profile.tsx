@@ -20,7 +20,6 @@ import { QueryFailure } from "./dashboard";
 import { DisciplinePanel } from "./discipline";
 import { HockeySweater } from "./entry-sweater";
 import { MySignInMethods } from "./my-sign-in";
-import { PersonSignIn } from "./person-sign-in";
 import { SharpenForm } from "./player";
 import { PositionsPanel } from "./positions";
 import { ProfileFormStyles } from "./profile-form";
@@ -53,7 +52,6 @@ type View = {
   self: boolean;
   memberApp: boolean;
   operator: boolean;
-  administrator: boolean;
   contact: boolean;
   teamOn: boolean;
   sharpening: boolean;
@@ -80,7 +78,6 @@ export function PlayerProfile({
   const self = !id;
   const teamOn = moduleOn(scope, "team") && moduleOn(data, "team");
   const operator = scope.operator && data.operator;
-  const administrator = scope.administrator && data.administrator;
   const contact =
     scope.manager && data.manager && teamOn && !!data.profile.person.id;
   const sharpening =
@@ -100,7 +97,6 @@ export function PlayerProfile({
         self,
         memberApp,
         operator,
-        administrator,
         contact,
         teamOn,
         sharpening,
@@ -110,7 +106,6 @@ export function PlayerProfile({
         self,
         memberApp,
         operator,
-        administrator,
         contact,
         teamOn,
         sharpening,
@@ -210,16 +205,8 @@ function IdentityFacts({ data }: { data: ProfileContext }) {
 type Mode = "edit" | "hollow" | "sharpen" | "phone";
 
 function ProfileView(props: View) {
-  const {
-    data,
-    self,
-    operator,
-    administrator,
-    contact,
-    memberApp,
-    teamOn,
-    sharpening,
-  } = props;
+  const { data, self, operator, contact, memberApp, teamOn, sharpening } =
+    props;
   const { profile, guildId } = data;
   const search = useSearch({ strict: false });
   const viewer = useQueryClient().getQueryData(profileQuery(guildId).queryKey);
@@ -323,12 +310,6 @@ function ProfileView(props: View) {
             </>
           )}
           {self && <MySignInMethods />}
-          {!self && administrator && (
-            <PersonSignIn
-              discordId={profile.discord_id}
-              name={profile.person.name || profile.discord_name}
-            />
-          )}
         </div>
         {(sharpening || (self && teamOn && data.discipline)) && (
           <div className="staff-sections">

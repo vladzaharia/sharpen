@@ -24,7 +24,6 @@
     "../test/promotion-messages.test.tsx",
     "../test/promotion-export.test.tsx",
     "../test/toast-order.test.tsx",
-    "../test/person-sign-in.test.tsx",
     "../test/my-sign-in.test.tsx",
     "../test/platform-accounts-view.test.tsx",
     "../test/web-states.test.tsx",
@@ -46,6 +45,7 @@
     "../test/player-invitations.test.ts",
     "../test/settings-fields.test.ts",
     "../test/client-hosts.test.ts",
+    "../test/rally-unsent-changes.test.tsx",
     "../.cloudflare/types/index.d.ts"
   ],
   "exclude": []

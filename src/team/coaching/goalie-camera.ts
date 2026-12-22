@@ -3,7 +3,6 @@ import { isMutationId } from "../../core/ledger";
 import { iceEvents } from "../../stick-puck/film-calendar";
 import { filmPeople } from "../film";
 import type { GameRow } from "../games";
-import { playerKind } from "../positions";
 import { attendanceAgrees, seatOf } from "../smartmatch/evidence";
 import { lineupSettings } from "../smartmatch/method";
 import { teamMarks } from "../team-marks";
@@ -12,7 +11,12 @@ import { inSession } from "./camera-clock";
 import { expectVideo } from "./evidence";
 import { filmPlans } from "./film-limits";
 import { gameJerseys, jerseyRecords, visiblePlayers } from "./game-jerseys";
-import { iceCameras, listedCamera } from "./ice-camera";
+import {
+  goalieKind,
+  iceCameras,
+  listedCamera,
+  UNCONFIRMED_GOALIE,
+} from "./ice-camera";
 import { iceReviewSql } from "./ice-sql";
 import { assignedNumbers, linkedFixture, opponentSql } from "./identity";
 import { validColor } from "./replay-print";
@@ -76,7 +80,7 @@ function games(sql: Sql, a: CoachingActor, game?: string, target?: string) {
     )
     .toArray();
   if (!person || !rows.length) return rows;
-  const usual = playerKind(sql, person, teamId) === "goalie";
+  const usual = goalieKind(sql, person, teamId) === "confirmed";
   const byGame = jerseyRecords(
     sql,
     teamId,
@@ -163,6 +167,14 @@ export function cameraOptions(
           staff ||
           (personId && eligiblePlayer(sql, who, g, personId)),
       );
+  if (
+    upload &&
+    !staff &&
+    personId &&
+    (ice ? !camera : !rows.length) &&
+    goalieKind(sql, personId, teamId) === "self"
+  )
+    expectVideo(false, UNCONFIRMED_GOALIE);
   const choices = gameJerseys(
     sql,
     who,
@@ -255,6 +267,13 @@ export function cameraInput(
     ? listedCamera(storage, a, sessionId, personId)
     : undefined;
   const g = gameId ? games(sql, a, gameId, personId)[0] : undefined;
+  if (
+    !session &&
+    !g &&
+    !a.staff &&
+    goalieKind(sql, personId, a.teamId) === "self"
+  )
+    expectVideo(false, UNCONFIRMED_GOALIE);
   expectVideo(
     session || (g && eligiblePlayer(sql, a, g, personId)),
     "Choose a completed goalie session.",

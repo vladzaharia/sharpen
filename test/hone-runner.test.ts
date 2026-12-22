@@ -31,6 +31,7 @@ import {
   screenRates,
   verificationPacket,
 } from "../src/team/coaching/budget-pricing";
+import { canonicalBlocks } from "../src/team/coaching/coordinator";
 import type { FilmProfile } from "../src/team/coaching/film-limits";
 import type { IcePrint, IceSession } from "../src/team/coaching/ice-api";
 import {
@@ -4669,6 +4670,9 @@ describe("Hone+ processing costs", () => {
       await h.start();
       await h.step();
       expect(h.traffic).toEqual([]);
+      expect(h.updates.at(-1)).toMatchObject({
+        error: mode === "rejected start" ? "stopped" : "timeout",
+      });
       expect(await h.job()).toMatchObject({
         state: "failed",
         heldMicros: 0,
@@ -4681,6 +4685,32 @@ describe("Hone+ processing costs", () => {
       await closed(h);
     },
   );
+  it("fails as the service's fault when the container exits as it starts", async () => {
+    const h = await setup();
+    h.container.start.mockImplementation(() => {});
+    await h.start();
+    await h.step();
+    await h.step();
+    expect(h.traffic).toEqual([]);
+    expect(h.updates.at(-1)).toMatchObject({
+      action: "failed",
+      uncertain: false,
+      error: "stopped",
+      usage: { downloads: 0, downloadMinutes: 0, recordingMicros: 0 },
+    });
+    expect(await h.job()).toMatchObject({ state: "failed", heldMicros: 0 });
+    await closed(h);
+  });
+  it("logs the processor's failure code and nothing else", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const h = await setup();
+    await launch(h);
+    h.host.status = failedReview();
+    await h.step();
+    expect(log.mock.calls).toContainEqual([
+      '{"event":"film_review_failed","code":"processing_failed"}',
+    ]);
+  });
 });
 
 describe("Hone+ interrupted submissions", () => {
@@ -5154,6 +5184,31 @@ describe("Recording balance and media delivery", () => {
       await closed(h);
     },
   );
+
+  it("claims a rink half hour for one team at a time, not for every team", () => {
+    const claim = (teamId: string) =>
+      canonicalBlocks(
+        {
+          guildId,
+          teamId,
+          startsAt: 1800,
+          endsAt: 3600,
+          request: { recording: { view: "auto" } },
+          quote: { downloads: 1 },
+        } as unknown as Dispatch,
+        {
+          state: "recording",
+          key: "key",
+          venue: "1",
+          surface: "2",
+          view: "auto",
+          blocks: [1800],
+        },
+      );
+    expect(claim("first")).toHaveLength(1);
+    expect(claim("first")).toEqual(claim("first"));
+    expect(claim("second")).not.toEqual(claim("first"));
+  });
 
   it("admits one buyer per subscription, keeps an uncertain half hour across restarts and refunds only confirmed unused blocks", async () => {
     const g = gate(),

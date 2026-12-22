@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { UNKNOWN_CHANNEL } from "../../src/copy";
 import type { SetupView } from "../../src/core/onboarding";
 import { serversQuery } from "../client";
 import { fetchLeague } from "../team/league";
 import {
   Button,
+  ConfirmDialog,
   Field,
   Form,
   InFlight,
@@ -179,10 +180,12 @@ export function EquipmentPoolGroup({
   pool,
   heading,
   busy,
+  children,
 }: {
   pool: EquipmentPool;
   heading: boolean;
   busy: boolean;
+  children?: ReactNode;
 }) {
   return (
     <div className="settings-group">
@@ -209,7 +212,63 @@ export function EquipmentPoolGroup({
           disabled={!pool.editable || busy}
         />
       </div>
+      {children}
     </div>
+  );
+}
+
+/** The other servers using this one's equipment, for the server that owns it. */
+export function ConnectedServers({
+  data,
+  disabled,
+}: {
+  data: PageData;
+  disabled: boolean;
+}) {
+  const { guild } = useWorkspace();
+  const write = useWrite(guild, data.csrf);
+  const [removing, setRemoving] = useState<{ id: string; name: string }>();
+  const connected =
+    data.scope === "manager" ? (data.equipment.connected ?? []) : [];
+  if (!connected.length) return null;
+  const close = () => {
+    write.reset();
+    setRemoving(undefined);
+  };
+  return (
+    <>
+      <h3>Connected servers</h3>
+      <div className="record-list">
+        {connected.map((server) => (
+          <div className="record" key={server.id}>
+            <span className="record-label">
+              <strong>{server.name}</strong>
+            </span>
+            <Button disabled={disabled} onClick={() => setRemoving(server)}>
+              Remove
+            </Button>
+          </div>
+        ))}
+      </div>
+      {removing && (
+        <ConfirmDialog
+          title="Remove server?"
+          tone="danger"
+          confirm="Remove"
+          busy={write.isPending}
+          error={write.error}
+          onClose={close}
+          onConfirm={() =>
+            write.mutate(
+              { action: "equipment-detach", target: removing.id },
+              { onSuccess: close },
+            )
+          }
+        >
+          <p>{removing.name} moves to its own equipment.</p>
+        </ConfirmDialog>
+      )}
+    </>
   );
 }
 
