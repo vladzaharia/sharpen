@@ -78,9 +78,13 @@ export default defineConfig(({ mode }) => ({
         : ["default", "./test/message-reporter.ts"],
     // The Workers pool inlines every cached module into one WebSocket message to each fresh worker, and that message passes workerd's 32 MiB limit once the accounts library is loaded.
     fsModuleCache: false,
+    // Vitest empties style files unless asked, also those a test reads as text.
+    css: { include: [/\.css\?raw$/] },
     setupFiles: ["./test/setup.ts"],
     deps: {
-      optimizer: { ssr: { enabled: true, include: ["@discordjs/builders"] } },
+      optimizer: {
+        ssr: { enabled: true, include: ["@discordjs/builders", "postcss"] },
+      },
     },
   },
 }));

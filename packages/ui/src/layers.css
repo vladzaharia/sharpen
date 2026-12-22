@@ -1,0 +1,199 @@
+@layer components {
+  .layer-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    min-inline-size: 0;
+  }
+
+  /* Paint in portal order so each new backdrop covers the preceding form. */
+  .scrim,
+  .modal-viewport,
+  .sheet-viewport {
+    position: fixed;
+    z-index: 20;
+  }
+  .scrim {
+    inset: 0;
+    background: var(--scrim);
+  }
+  /* The top of the visible viewport is free for one receipt, including
+     when the keyboard opens. A receipt cannot displace a dialog footer. */
+  .modal-viewport,
+  .sheet-viewport {
+    container: layer-screen / size;
+    --top-space: calc(var(--toast-size) + max(12px, env(safe-area-inset-top)));
+    inset: calc(var(--layer-top, 0px) + var(--top-space)) 0 auto;
+    block-size: calc(var(--layer-height, 100dvh) - var(--top-space));
+    /* WebKit can end-align a grid item before its query containers have a height. */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 var(--pad) min(8dvh, var(--top-space));
+    pointer-events: none;
+  }
+  @media (orientation: landscape) and (max-height: 25rem) and (min-width: 601px) {
+    /* Keep the receipt lane above. On a short landscape screen give the
+     excess lower margin to the form before unpinning its actions. */
+    .modal-viewport,
+    .sheet-viewport {
+      padding-block-end: max(var(--space-sm), env(safe-area-inset-bottom));
+    }
+  }
+  .sheet-viewport {
+    justify-content: flex-end;
+    padding-inline-end: max(16px, env(safe-area-inset-right));
+  }
+  .modal,
+  .sheet {
+    pointer-events: auto;
+    display: flex;
+    flex-direction: column;
+    inline-size: min(100%, 34rem);
+    min-block-size: 0;
+    max-block-size: 100%;
+    overflow: auto;
+    overscroll-behavior: contain;
+    --layer-start: var(--layer-pad);
+    --layer-end: var(--layer-pad);
+    scroll-padding-block: calc(var(--layer-head, 0px) + var(--space-sm))
+      calc(var(--layer-foot, 0px) + var(--space-sm));
+    background: var(--overlay);
+    color: var(--ink);
+    border-radius: calc(var(--radius-panel) + 4px);
+    box-shadow: var(--shadow-sheet);
+    outline: 0;
+  }
+  .sheet {
+    inline-size: min(100%, 30rem);
+  }
+  .modal--wide {
+    inline-size: min(100%, 45rem);
+  }
+  .modal--confirm {
+    inline-size: min(100%, 26rem);
+  }
+  .layer-heading,
+  .layer-body,
+  .layer-footer {
+    flex: none;
+    min-inline-size: 0;
+    padding-inline: var(--layer-start) var(--layer-end);
+  }
+  .layer-heading,
+  .layer-footer {
+    position: sticky;
+    z-index: 2;
+    background: var(--overlay);
+    border-color: transparent;
+  }
+  .layer-heading {
+    inset-block-start: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: center;
+    padding-block: calc(var(--layer-pad) - 6px) 10px;
+    padding-inline-end: calc(var(--layer-end) - 8px);
+    border-block-end: 1px solid transparent;
+  }
+  .layer-heading > :first-child {
+    min-inline-size: 0;
+  }
+  .layer-heading > .icon-button {
+    color: var(--muted);
+  }
+  .layer-heading > .icon-button:hover {
+    color: var(--ink);
+    background: var(--well);
+  }
+  .layer-heading :is(h2, h3):focus-visible {
+    outline-offset: 3px;
+  }
+  .layer-body {
+    align-content: start;
+    padding-block: var(--space-xs) var(--layer-pad);
+    overflow-wrap: anywhere;
+  }
+  .layer-body:has(+ .layer-footer) {
+    padding-block-end: var(--space-sm);
+  }
+  .layer-body:empty {
+    display: none;
+  }
+  .layer-footer {
+    inset-block-end: 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 12px;
+    padding-block: 12px var(--layer-pad);
+    border-block-start: 1px solid transparent;
+  }
+  .layer-footer > .button {
+    flex: 0 1 auto;
+    min-inline-size: min(7rem, 100%);
+    text-wrap: balance;
+  }
+  .layer-footer > .button:last-child {
+    min-inline-size: min(9rem, 100%);
+  }
+  .sheet .layer-footer > .button:only-child,
+  .layer-body > form > .actions:last-child > .button {
+    flex: 1 1 8rem;
+  }
+  [data-scrollable] > :is(.layer-heading, .layer-footer) {
+    border-color: var(--line);
+  }
+  :is(.modal, .sheet)[data-unpinned] {
+    scroll-padding-block: 12px;
+  }
+  [data-unpinned] > :is(.layer-heading, .layer-footer) {
+    position: static;
+  }
+  @container layer-screen (max-width: 16rem) {
+    .layer-heading h2 {
+      font-size: var(--text-lg);
+    }
+    .layer-heading > .icon-button {
+      align-self: start;
+    }
+  }
+  @container layer-screen (max-height: 25rem) {
+    .layer-heading {
+      padding-block: 6px;
+    }
+    .layer-footer {
+      padding-block: var(--space-sm);
+    }
+  }
+  @media (max-width: 600px) {
+    .modal-viewport,
+    .sheet-viewport {
+      padding: 0;
+      align-items: end;
+    }
+    .modal,
+    .sheet {
+      --layer-start: max(var(--layer-pad), env(safe-area-inset-left));
+      --layer-end: max(var(--layer-pad), env(safe-area-inset-right));
+      inline-size: 100%;
+      padding-block-end: env(safe-area-inset-bottom);
+      border-end-start-radius: 0;
+      border-end-end-radius: 0;
+    }
+    .layer-footer > .button,
+    .layer-footer > .button:last-child {
+      flex: 1 1 auto;
+      min-inline-size: 0;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    /* Only the shade enters. The controls, focus and exit are immediate. */
+    .scrim {
+      animation: sharpen-open-shade var(--motion-veil);
+    }
+  }
+}

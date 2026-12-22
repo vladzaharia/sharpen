@@ -1,0 +1,33 @@
+@layer components {
+  .panel {
+    container-type: inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: clamp(12px, 3.6dvw, 20px);
+    min-inline-size: 0;
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+  }
+  .panel-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    min-inline-size: 0;
+  }
+  .panel-heading > * {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  .panel-heading {
+    min-block-size: 2.1rem;
+  }
+  .panel-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+    gap: var(--space);
+    align-items: start;
+  }
+}

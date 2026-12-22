@@ -1,0 +1,23 @@
+@layer features {
+  .ui-disclosure > .ui-disclosure {
+    padding-inline-start: var(--space);
+  }
+  .accordion > .ui-disclosure + .ui-disclosure {
+    border-block-start: 1px solid var(--line);
+  }
+  .ui-disclosure > summary {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    list-style: none;
+  }
+  .ui-disclosure > summary::-webkit-details-marker {
+    display: none;
+  }
+  .ui-disclosure[open] {
+    padding-block-end: var(--space-sm);
+  }
+  .ui-disclosure[open] > summary > svg {
+    rotate: 90deg;
+  }
+}

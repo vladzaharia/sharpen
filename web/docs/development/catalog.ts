@@ -8,7 +8,10 @@ import { examples as files } from "./groups/files.ts";
 import { examples as hockey } from "./groups/hockey.ts";
 import { examples as inputs } from "./groups/inputs.ts";
 import { examples as media } from "./groups/media.ts";
+import { examples as motion } from "./groups/motion.ts";
 import { examples as navigation } from "./groups/navigation.ts";
+import { examples as overlays } from "./groups/overlays.ts";
+import { examples as stage } from "./groups/stage.ts";
 import { examples as status } from "./groups/status.ts";
 import { examples as setup } from "./setup.ts";
 
@@ -41,7 +44,6 @@ const original = new Set([
   "rink-entrances",
   "season-games",
   "team-colors",
-  "motion",
   "game-reply",
   "tables-and-jerseys",
 ]);
@@ -52,9 +54,12 @@ export const groups = [
   { key: "actions", title: "Actions", examples: actions },
   { key: "dates", title: "Dates and times", examples: dates },
   { key: "color", title: "Color", examples: color },
+  { key: "stage", title: "Page and states", examples: stage },
   { key: "navigation", title: "Navigation", examples: navigation },
-  { key: "display", title: "Layout and lists", examples: display },
+  { key: "overlays", title: "Overlays", examples: overlays },
+  { key: "display", title: "Lists and tables", examples: display },
   { key: "status", title: "Status and progress", examples: status },
+  { key: "motion", title: "Motion", examples: motion },
   { key: "charts", title: "Charts and metrics", examples: charts },
   { key: "media", title: "QR codes", examples: media },
   { key: "files", title: "Files and sorting", examples: files },

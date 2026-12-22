@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Empty } from "./feedback.js";
+import { Empty } from "./states.js";
 
 export type TimelineItem = {
   id: string;
