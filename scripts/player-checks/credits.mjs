@@ -139,4 +139,22 @@ async function keyboardReturns(page, origin) {
       document.activeElement?.matches(".hone-credits__ticket"),
     )
     .catch(() => assert.fail("The keyboard comes back to the ticket"));
+  await setTextScale(page, 200);
+  await page.evaluate(() => document.fonts.ready);
+  const broken = await page
+    .locator(".hone-credits__name > b, .hone-credits__take > div > b")
+    .evaluateAll((nodes) =>
+      nodes.flatMap((node) => {
+        const text = node.firstChild;
+        if (!(text instanceof Text)) return [];
+        return [...text.data.matchAll(/\S+/g)].flatMap((word) => {
+          const range = document.createRange();
+          range.setStart(text, word.index);
+          range.setEnd(text, word.index + word[0].length);
+          return range.getClientRects().length > 1 ? [word[0]] : [];
+        });
+      }),
+    );
+  assert.deepEqual(broken, [], "Large text breaks no word apart");
+  await setTextScale(page, null);
 }

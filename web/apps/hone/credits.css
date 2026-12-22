@@ -24,8 +24,9 @@
   }
   .hone-credits__name {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 14px;
+    gap: 0 14px;
     min-block-size: var(--band);
     margin: var(--rise) calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
     padding-inline-end: var(--pad-r);
@@ -39,7 +40,7 @@
     padding-inline-start: var(--pad);
   }
   .hone-credits__name > b {
-    min-inline-size: 0;
+    min-inline-size: min-content;
     font-weight: inherit;
   }
   .hone-credits__name > em {
@@ -252,14 +253,15 @@
   .hone-credits__take {
     display: grid;
     grid-template-columns:
-      calc(43cqi + var(--pad))
-      minmax(0, 1fr) auto;
+      minmax(0, calc(43cqi + var(--pad)))
+      minmax(min-content, 1fr) auto;
     align-items: center;
     gap: 0 12px;
     margin-inline-start: calc(var(--pad) * -1);
     padding-block: 5px;
   }
   .hone-credits__take > div {
+    overflow-wrap: normal;
     padding-block: 6px;
   }
   .hone-credits__take > div > b,
@@ -565,8 +567,8 @@
   @media (max-width: 374px) {
     .hone-credits__take {
       grid-template-columns:
-        calc(38cqi + var(--pad))
-        minmax(0, 1fr) auto;
+        minmax(0, calc(38cqi + var(--pad)))
+        minmax(min-content, 1fr) auto;
       gap: 0 9px;
     }
     .hone-credits__ticket {
