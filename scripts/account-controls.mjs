@@ -65,10 +65,13 @@ export async function toPlace(page, name) {
   if (!(await link.first().isVisible())) {
     if (await all.isVisible()) await all.click();
     else {
-      // The side keeps the other groups shut: open them until the place shows.
-      const shut = side.getByRole("button", { expanded: false });
-      while (!(await link.first().isVisible()) && (await shut.count()))
-        await shut.first().click();
+      // The side keeps the other groups shut: open each in turn until the
+      // place shows. Opening one can shut another, so go through them once.
+      const folds = side.locator("button[aria-expanded]");
+      const count = await folds.count();
+      for (let i = 0; i < count && !(await link.first().isVisible()); i++)
+        if ((await folds.nth(i).getAttribute("aria-expanded")) === "false")
+          await folds.nth(i).click();
     }
   }
   await link.first().click();
