@@ -11,6 +11,8 @@
   /* The name of the days, on the black. The first stripe rises into its foot. */
   .calendar-schedule__head {
     display: grid;
+    /* Larger text must not widen the column past the screen. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
     padding: 0 var(--pad-r) calc(100cqi * var(--tan) + 2px) var(--pad);
   }
@@ -49,6 +51,7 @@
   }
   .calendar-schedule__head-tools {
     display: flex;
+    flex-wrap: wrap;
     align-items: stretch;
     gap: 8px;
   }
@@ -79,6 +82,13 @@
   /* One day is open: its answer has the room. */
   .calendar-schedule[data-open] .calendar-schedule__head-tools {
     display: none;
+  }
+
+  /* A rink's name in the facts takes a finger, without moving the line. */
+  .calendar-schedule .cal-place.rink-place-link {
+    display: inline-block;
+    padding-block: 13px;
+    margin-block: -13px;
   }
 
   .calendar-schedule__notices {
@@ -450,6 +460,16 @@
     color: var(--muted);
     font: 650 var(--t-small) / 1 var(--body);
     text-align: center;
+  }
+  /* The narrowest phones: seven days still take a finger each. */
+  @container (inline-size < 340px) {
+    .calendar-schedule__month:not([data-small]) {
+      padding-inline: 0;
+    }
+    .calendar-schedule__month:not([data-small])
+      :is(.calendar-schedule__month-letters, .calendar-schedule__month-days) {
+      gap: 2px;
+    }
   }
   .calendar-schedule__month-day {
     position: relative;

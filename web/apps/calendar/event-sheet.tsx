@@ -191,6 +191,7 @@ export function SharpeningDay({
           { icon: Layers, text: slot.hollow },
           { icon: Ticket, text: `Slot ${slot.slot}` },
           ...(slot.description ? [{ icon: Info, text: slot.description }] : []),
+          ...hereFact(slot.startsAt, timeZone),
         ]}
       />
       <Foot className="calendar-schedule__foot">
