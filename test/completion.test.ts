@@ -10,6 +10,7 @@ import {
   interaction,
   registeredHandle,
   reservations,
+  userId,
   workshop,
 } from "./helpers";
 
@@ -22,6 +23,7 @@ describe("actual sharpening confirmations", () => {
       action: "complete",
       sessionId: session.id,
       slot: 0,
+      profileId: userId,
       actualHollow: "fire-3_8",
       pairs: 2,
       cyclesPerBlade: 10,
@@ -70,6 +72,7 @@ describe("actual sharpening confirmations", () => {
       action: "complete",
       sessionId: session.id,
       slot: 0,
+      profileId: userId,
       pairs: 0,
       note: "Did not attend",
     });
@@ -95,6 +98,7 @@ describe("actual sharpening confirmations", () => {
             action: "complete",
             sessionId: session.id,
             slot: 0,
+            profileId: userId,
             actualHollow: "invalid",
             pairs: 1,
           });
@@ -109,7 +113,7 @@ describe("actual sharpening confirmations", () => {
     const opening = interaction({
       type: 3,
       member: { user: { id: admin.id }, roles: [], permissions: "32" },
-      data: { custom_id: `sharpen:complete:${session.id}`, values: ["0"] },
+      data: { custom_id: `sharpen:complete:${session.id}`, values: [userId] },
     });
     const modal = await registeredHandle(opening);
     expect(modal).toMatchObject({
@@ -134,7 +138,7 @@ describe("actual sharpening confirmations", () => {
         type: 5,
         member,
         data: {
-          custom_id: `sharpen:finish:${session.id}:0`,
+          custom_id: `sharpen:finish:${session.id}:${userId}`,
           components: [
             {
               type: 18,

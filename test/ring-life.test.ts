@@ -11,6 +11,7 @@ import {
   nextId,
   registeredHandle,
   reservations,
+  userId,
   workshop,
 } from "./helpers";
 
@@ -24,6 +25,7 @@ describe("replaceable ring life", () => {
       action: "complete",
       sessionId: create.id,
       slot: 0,
+      profileId: userId,
       cyclesPerBlade: 3,
     });
     const ring = (await workshop().dashboard(admin)).hollows.find(
@@ -57,6 +59,7 @@ describe("replaceable ring life", () => {
       action: "complete",
       sessionId: create.id,
       slot: 0,
+      profileId: userId,
     });
     const reset = {
       requestId: crypto.randomUUID(),
@@ -73,6 +76,7 @@ describe("replaceable ring life", () => {
           action: "complete",
           sessionId: create.id,
           slot: 0,
+          profileId: userId,
         }),
       ),
     ).toContain("already recorded");
@@ -209,6 +213,7 @@ describe("low and empty rings are worked out one way", () => {
         action: "complete",
         sessionId: create.id,
         slot: 0,
+        profileId: userId,
       });
     }
     await workshop().mutate(admin, guildId, {
