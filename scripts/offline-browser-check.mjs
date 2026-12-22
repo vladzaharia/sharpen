@@ -116,6 +116,15 @@ const rendered = (page) =>
     () => document.querySelector("#root, main")?.children.length,
   );
 
+/** `waitForFunction` does not wait for a promise, so what needs one is asked again from here. */
+async function until(page, check, argument) {
+  const limit = Date.now() + 30_000;
+  while (!(await page.evaluate(check, argument))) {
+    assert.ok(Date.now() < limit, `still waiting for ${check}`);
+    await page.waitForTimeout(100);
+  }
+}
+
 async function visit(context, url) {
   const page = await context.newPage();
   await page.goto(url);
@@ -151,19 +160,25 @@ async function apps(browser) {
   }
 
   const context = await browser.newContext();
-  // The list page is outside the /rinks/ scope: it registers the worker and is not served by it.
-  const page = await context.newPage();
-  await page.goto(at("", "/rinks"));
+  const page = await visit(context, at("", "/rinks"));
   const pictures = JSON.parse(
     /"?media"?:(\[[^\]]*\])/.exec(built("rinks"))[1],
   ).length;
-  await page.waitForFunction(async (count) => {
-    const name = (await caches.keys()).find((key) => key.includes(":media:"));
-    return name && (await (await caches.open(name)).keys()).length === count;
-  }, pictures);
-  // A /rinks/ page is in scope; the list page itself is not.
+  await until(
+    page,
+    async (count) => {
+      const name = (await caches.keys()).find((key) => key.includes(":media:"));
+      return name && (await (await caches.open(name)).keys()).length === count;
+    },
+    pictures,
+  );
+  await startsOffline(page, "rink list");
+  // The scope is a prefix: neighbours of /rinks must still come from the network.
+  for (const path of ["/rinks-something", "/"]) {
+    const response = await page.goto(at("", path));
+    assert.equal(response.fromServiceWorker(), false, path);
+  }
   await page.goto(at("", "/rinks/everett"));
-  await controlled(page);
   await startsOffline(page, "rink guide");
   net.down = true;
   await page.goto(at("", "/rinks/kent-valley"));
@@ -187,7 +202,7 @@ async function network(browser) {
   assert.equal((await saved.text()).includes("<!--later-->"), false);
   net.held.resolve();
   net.held = null;
-  await page.waitForFunction(async () =>
+  await until(page, async () =>
     (await (await caches.match("/"))?.text())?.includes("<!--later-->"),
   );
   net.overrides.clear();
@@ -243,11 +258,16 @@ async function updates(browser) {
     type: "text/javascript",
     body: source.replace(version, "next").replace(`"${chunk}",`, ""),
   });
+  // A file without a hash in its name, changed in the next version.
+  net.overrides.set("/asset-guard.js", {
+    type: "text/javascript",
+    body: "/* next */",
+  });
   await page.evaluate(async () => {
     window.stayed = true;
     await (await navigator.serviceWorker.getRegistration()).update();
   });
-  await page.waitForFunction(async () => {
+  await until(page, async () => {
     const registration = await navigator.serviceWorker.getRegistration();
     return (
       (await caches.keys()).includes("sharpen-offline:player:v:next") &&
@@ -258,6 +278,12 @@ async function updates(browser) {
   });
   assert.equal(await page.evaluate(() => window.stayed), true, "no reload");
   assert.ok((await cacheNames(page)).includes(first), "earlier files are kept");
+  net.overrides.delete("/asset-guard.js");
+  assert.equal(
+    await page.evaluate(async () => (await fetch("/asset-guard.js")).text()),
+    "/* next */",
+    "the current version's file wins",
+  );
   net.overrides.set(chunk, { status: 404, type: "text/plain", body: "" });
   assert.equal(
     await page.evaluate(async (path) => (await fetch(path)).status, chunk),
@@ -282,7 +308,8 @@ async function updates(browser) {
   await page.evaluate(async () => {
     await (await navigator.serviceWorker.getRegistration()).update();
   });
-  await page.waitForFunction(
+  await until(
+    page,
     async () =>
       !(await caches.keys()).length &&
       !(await navigator.serviceWorker.getRegistrations()).length,

@@ -27,7 +27,7 @@ export const IMAGE_LIMIT = 120;
 export const AGE_LIMIT_MS = 30 * 24 * 60 * 60 * 1000;
 
 export const workerPath = (app: OfflineApp) => `/sw-${app}.js`;
-export const scopeOf = (app: OfflineApp) => (app === "rinks" ? "/rinks/" : "/");
+export const scopeOf = (app: OfflineApp) => (app === "rinks" ? "/rinks" : "/");
 export const shellOf = (app: OfflineApp) => (app === "rinks" ? "/rinks" : "/");
 
 /** The app whose worker a host serves; none in single-host mode, which includes Discord's frame. */
