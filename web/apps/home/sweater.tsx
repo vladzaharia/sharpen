@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import { move, unseen } from "../../../packages/ui/src/motion";
-import { DIGITS } from "../../../packages/ui/src/sweater";
+import { cuts as DIGITS } from "../../../packages/ui/src/numerals";
 
 /** The back of the sweater. Yoke and body stretch to any shape, the collar and the mesh keep theirs. */
 export function Cloth() {

@@ -59,6 +59,7 @@ import place from "../../shell/place.css?url";
 import signalStyle from "../../shell/signal.css?url";
 import { Styles } from "../../shell/styles";
 import { useProductTheme } from "../../theme";
+import { focusAfterDialog } from "../../ui";
 import {
   ExternalLink,
   scopedSearch,
@@ -243,14 +244,17 @@ export function MyApps() {
           </nav>
         }
       >
-        {!embedded && !target && (list || error) && (
+        {/* The slot is held while the list loads, so the header does not move when it arrives. */}
+        {!embedded && !target && (
           <div className="home-apps__me">
-            <HomeAccount
-              clubs={clubs}
-              selected={selected}
-              requested={requested}
-              onSelect={choose}
-            />
+            {(list || error) && (
+              <HomeAccount
+                clubs={clubs}
+                selected={selected}
+                requested={requested}
+                onSelect={choose}
+              />
+            )}
           </div>
         )}
         {sharing?.dialog}
@@ -309,6 +313,16 @@ function Page({
       )
       ?.focus();
   }, [busy, state, root]);
+  // Access can go while the reader is on something that goes with it: they go on from the button.
+  useEffect(() => {
+    if (!poster || document.activeElement !== document.body) return;
+    return focusAfterDialog(
+      () =>
+        root.current?.querySelector<HTMLElement>(
+          ".home-apps__foot button:enabled",
+        ) ?? null,
+    );
+  }, [poster, root]);
   const again = () => {
     asked.current = "pressed";
     retry();

@@ -809,6 +809,55 @@
       --h: 100px;
     }
   }
+  /* A phone on its side has no height to stack in: the sweater stands beside the apps. */
+  @media (orientation: landscape) and (max-height: 480px) {
+    .home-apps {
+      --yoke-h: 134px;
+      --collar-w: clamp(0px, 100vw - 17.6rem, 124px);
+      --collar-y: 25px;
+    }
+    .home-apps__plane {
+      padding-block-start: calc(
+        var(--safe-top) +
+        max(62px, 3rem) +
+        var(--room)
+      );
+    }
+    .home-apps[data-state="apps"] .home-apps__back {
+      padding: 4px 16px 20px;
+    }
+    .home-apps[data-state="apps"] .home-apps__in {
+      gap: 0 12px;
+      padding-inline: 16px;
+    }
+    .home-apps[data-state="apps"] .home-apps__mark {
+      inline-size: 32px;
+      block-size: 32px;
+    }
+    .home-apps[data-state="apps"] .home-apps__in > b {
+      font-size: 2rem;
+    }
+    .home-apps[data-state="apps"] .home-apps__fact {
+      font-size: 0.95rem;
+    }
+    .home-apps[data-state="apps"] .shell-door {
+      min-block-size: 100dvh;
+    }
+    .home-apps[data-state="apps"] .home-apps__plane {
+      grid-template: auto auto / minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .home-apps[data-state="apps"] .home-apps__you {
+      grid-area: 1 / 1 / -1 / 2;
+    }
+    .home-apps[data-state="apps"] .home-apps__hem {
+      --h: 48px;
+      grid-area: 1 / 2;
+    }
+    .home-apps[data-state="apps"] .home-apps__join {
+      grid-area: 2 / 2;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .home-apps :is(.home-apps__plane, .home-apps__plane *, .home-apps__acts *) {
       transition: none;

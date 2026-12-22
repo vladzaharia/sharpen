@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium, webkit } from "playwright";
+import { cuts } from "../packages/ui/src/numerals.ts";
 import { iconColors, iconImage, interfaceMark } from "../src/core/app-icons.ts";
 import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
 import {
@@ -17,10 +18,9 @@ import {
 } from "../src/core/theme.ts";
 import { signedInPage } from "../src/web-routes.ts";
 import {
-  accountTrigger,
+  accountPanel,
   appSwitch,
   closeAccount,
-  openAccount,
 } from "./account-controls.mjs";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 import {
@@ -132,11 +132,12 @@ const cases = {
 const switcher = (page) =>
   page.getByRole("button", { name: /^Switch server,/ });
 const picker = (page) => page.getByRole("dialog", { name: "Switch server" });
-const stitches = (page) => page.locator(".sweater-stitches");
+const back = (page) => page.locator("svg.home-apps__back");
+// The sweater names its wearer: "Name, Number".
 const playerName = (page, name, number) =>
-  page
-    .locator(".launcher-identity figcaption")
-    .filter({ hasText: `${name} Jersey ${number}` });
+  page.getByRole("img", { name: `${name}, ${number}`, exact: true });
+const appList = (page) => page.getByRole("navigation", { name: "Apps" });
+const appLinks = (page) => appList(page).getByRole("link");
 // On a phone the header's links wait under More: they are there, not shown.
 const profileLink = (page) =>
   page.getByRole("link", {
@@ -149,35 +150,34 @@ const headerLink = (page, name) =>
     .getByRole("banner")
     .getByRole("link", { name, exact: true, includeHidden: true });
 const more = (page) => page.getByRole("button", { name: "More", exact: true });
-// Under More it is there before it is shown.
-const accountHeld = (page) =>
-  page
-    .getByRole("banner")
-    .getByRole("button", { name: /^My account/, includeHidden: true });
+const myAccount = (page) =>
+  page.getByRole("button", { name: /^My account/ });
+// In the header's actions on a list of apps, at the foot of the other states.
+const accountLink = (page) =>
+  page.getByRole("link", {
+    name: "Account",
+    exact: true,
+    includeHidden: true,
+  });
 const openMore = async (page) => {
   if (await more(page).isVisible()) await more(page).click();
 };
-// My apps keeps its way to the account page behind the person's account.
-const homeAccount = async (page) => {
-  await openMore(page);
-  const panel = await openAccount(page);
-  const link = panel.getByRole("link", { name: "Account", exact: true });
-  await link.waitFor();
-  return link;
-};
+// My apps keeps a link to the account page, with the server it is showing.
 const accountPage = async (page) => {
-  const href = await (await homeAccount(page)).getAttribute("href");
-  await closeAccount(page);
-  return new URL(href, origin);
+  await accountLink(page).waitFor({ state: "attached" });
+  return new URL(await accountLink(page).getAttribute("href"), origin);
 };
 const jersey = async (page, name, number) => {
-  assert.equal(await stitches(page).locator("text").textContent(), name);
-  const digits = await stitches(page)
-    .locator("use")
-    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")));
+  await playerName(page, name, number).waitFor();
+  assert.equal(
+    await back(page).locator("text").textContent(),
+    name.toUpperCase(),
+  );
   assert.deepEqual(
-    digits,
-    Array.from(number, (digit) => `/entry/sweater.svg#digit-${digit}`),
+    await back(page)
+      .locator(".home-apps__number")
+      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("d"))),
+    Array.from(number, (digit) => cuts[digit]),
   );
 };
 const pickerTrigger = (page) =>
@@ -265,70 +265,116 @@ try {
         await page.unroute(`${origin}/apps`);
         await page.goto(`${origin}/apps?from=app`);
       }
+      // Without an app the page is titled by what it says.
       await page
-        .getByRole("heading", { name: "My apps", exact: true })
+        .getByRole("heading", {
+          name: name === "none" ? "No apps for this account" : "My apps",
+          exact: true,
+        })
         .waitFor();
       if (pending) {
-        const title = page.getByRole("heading", {
-          name: "My apps",
-          exact: true,
-        });
-        await page.evaluate(() => document.fonts.ready);
-        const before = await title.boundingBox();
         const header = await homeHeader(page);
         // Nothing stands for the account until it can be opened.
-        assert.equal(await accountHeld(page).count(), 0);
-        assert.equal(await stitches(page).locator("text, use").count(), 0);
-        assert.equal(await page.locator(".app-row").count(), 0);
+        assert.equal(await myAccount(page).count(), 0);
+        assert.equal(await accountLink(page).count(), 0);
+        assert.equal(await back(page).count(), 0);
+        assert.equal(await appList(page).count(), 0);
         pending.resolve();
-        await accountHeld(page).waitFor({ state: "attached" });
+        await myAccount(page).waitFor();
         assert.equal(
           (await accountPage(page)).searchParams.get("guild"),
           first,
         );
-        if (await more(page).isVisible()) await page.keyboard.press("Escape");
         assert.deepEqual(
-          await title.boundingBox(),
-          before,
-          `${size}: My apps stays put through sign-in`,
+          await homeHeader(page),
+          header,
+          `${size}: the header stays put through sign-in`,
         );
-        assert.deepEqual(await homeHeader(page), header);
+        const linked = (await accountPage(page)).href;
+        await myAccount(page).click();
+        const door = accountPanel(page).getByRole("link", {
+          name: "Account",
+          exact: true,
+        });
+        assert.equal(
+          new URL(await door.getAttribute("href"), origin).href,
+          linked,
+        );
+        await closeAccount(page);
       }
       if (name === "none") {
-        await page.getByText("No apps available for this account.").waitFor();
         await page.getByRole("link", { name: "App guide" }).waitFor();
         assert.equal((await accountPage(page)).searchParams.get("guild"), null);
         assert.equal(await profileLink(page).count(), 0);
       } else {
         // The heading shows before the rows have rendered: wait for the last row.
-        await page
-          .locator(".app-row")
+        await appLinks(page)
           .nth(list.apps.length - 1)
           .waitFor();
-        const rows = await page.locator(".app-row").count();
-        assert.equal(rows, list.apps.length);
+        assert.equal(await appLinks(page).count(), list.apps.length);
+        // A Stride player who has no profile yet registers instead.
+        const guest = name === "one-app-one-server";
+        if (guest) {
+          const href = await page
+            .getByRole("link", { name: "Register", exact: true })
+            .getAttribute("href");
+          const register = new URL(href, origin);
+          assert.ok(register.pathname.endsWith("/profile"), href);
+          assert.equal(register.searchParams.get("guild"), first);
+          assert.equal(await profileLink(page).count(), 0);
+        }
         await openMore(page);
-        const links = [headerLink(page, "My profile"), accountTrigger(page)];
-        const [profileBox, accountBox] = await Promise.all(
-          links.map((link) => link.boundingBox()),
+        // The menu's items slide in one after another: measure them at rest.
+        await page.evaluate(() =>
+          Promise.allSettled(
+            document
+              .getAnimations()
+              .filter(
+                (animation) =>
+                  animation.effect?.getTiming().iterations !== Infinity,
+              )
+              .map((animation) => animation.finished),
+          ),
         );
-        if (width < 768) {
-          assert.equal(profileBox.x, accountBox.x);
-          assert.equal(profileBox.width, accountBox.width);
-        } else assert.equal(profileBox.y, accountBox.y);
-        assert.ok(profileBox.height >= 44 && accountBox.height >= 44);
+        const boxes = await Promise.all(
+          (guest ? ["Account"] : ["My profile", "Account"]).map((link) =>
+            headerLink(page, link).boundingBox(),
+          ),
+        );
+        for (const box of boxes) assert.ok(box.height >= 44);
+        if (!guest) {
+          const [profileBox, accountBox] = boxes;
+          // In the menu they are a column, in the header a row.
+          if (await more(page).isVisible()) {
+            assert.equal(profileBox.x, accountBox.x);
+            assert.equal(profileBox.width, accountBox.width);
+          } else assert.equal(profileBox.y, accountBox.y);
+        }
         if (await more(page).isVisible()) await page.keyboard.press("Escape");
         // The sweater is a picture, not a way anywhere.
         assert.equal(
-          await page.getByRole("figure").getByRole("link").count(),
+          await page
+            .getByRole("link")
+            .filter({ has: back(page) })
+            .count(),
           0,
         );
         for (const app of list.apps) {
-          const mark = page.locator(
-            `.app-row img[src="${interfaceMarkPath(app.id, "snow")}"]`,
+          const mark = appList(page)
+            .getByRole("link", { name: new RegExp(`^${APP_NAMES[app.id]}\\b`) })
+            .locator(".home-apps__mark");
+          const source = await mark.evaluate(
+            (node) =>
+              /url\("(.+)"\)/.exec(
+                getComputedStyle(node).getPropertyValue("--mark"),
+              )?.[1],
           );
-          assert.equal(await mark.count(), 1, app.name);
-          await mark.evaluate((img) => img.decode());
+          assert.equal(source, interfaceMarkPath(app.id), app.name);
+          await page.evaluate(async (src) => {
+            const img = new Image();
+            img.src = src;
+            await img.decode();
+          }, source);
         }
         const select = await switcher(page).count();
         const servers = new Set(
@@ -337,7 +383,7 @@ try {
         assert.equal(select, servers.size > 1 ? 1 : 0);
         if (servers.size === 1)
           await page
-            .locator(".server-current")
+            .locator(".shell-door__server")
             .filter({ hasText: "North Shore" })
             .waitFor();
         if (name === "one-app-one-server") {
@@ -347,23 +393,23 @@ try {
           assert.equal(await page.getByText("No games yet").count(), 0);
         }
         if (name !== "several") {
+          // Nobody's name or number: the sweater says nothing.
           assert.equal(
-            await stitches(page).locator("image").getAttribute("href"),
-            interfaceMarkPath("launcher", "snow"),
+            await back(page).locator("text, .home-apps__number").count(),
+            0,
           );
-          assert.equal(await stitches(page).locator("use").count(), 0);
+          assert.equal(await page.getByRole("img", { name: /, / }).count(), 0);
         }
         if (name === "several") {
-          await jersey(page, "LEE", "00");
-          const identity = playerName(page, "Morgan Lee", "00");
-          await identity.waitFor();
+          await jersey(page, "Morgan Lee", "00");
           const profile = profileLink(page);
           await profile.waitFor({ state: "attached" });
           await page.evaluate(() => document.fonts.ready);
           assert.ok(
-            await identity.evaluate(
-              (name) => name.scrollWidth <= name.clientWidth,
-            ),
+            await back(page).evaluate((svg) => {
+              const { x, width } = svg.querySelector("text").getBBox();
+              return x >= 0 && x + width <= svg.viewBox.baseVal.width;
+            }),
             `launcher clips the profile name at ${size}`,
           );
           const player = page.getByRole("link", { name: /^Stride / });
@@ -375,9 +421,11 @@ try {
           await page.getByRole("link", { name: "Front Office" }).waitFor();
         }
       }
-      await page.waitForFunction(
-        () => document.querySelector(".sweater > use")?.getBBox().width > 0,
-      );
+      if (name !== "none")
+        await page.waitForFunction(
+          () =>
+            document.querySelector("svg.home-apps__back")?.getBBox().width > 0,
+        );
       const overflow = await page.evaluate(
         () =>
           document.documentElement.scrollWidth -
@@ -386,20 +434,19 @@ try {
       assert.ok(overflow <= 0, `${name} ${size} is ${overflow}px too wide`);
       await page.screenshot({ path: `${output}/launcher-${name}-${size}.png` });
       if (name === "several" && width <= 390) {
-        await checkLargeText(page, ".entry-body", `launcher-${size}`);
+        await checkLargeText(page, ".home-apps", `launcher-${size}`);
       }
       if (name === "several" && size === "phone") {
-        // Record the hang and stitch animations without relying on their running time.
-        const shirt = page.locator(".launcher-identity .sweater");
-        for (const detail of [shirt, stitches(page)]) {
-          await detail.evaluate((node) => {
-            const animate = node.animate.bind(node);
-            node.animate = (...args) => {
-              node.dataset.changed = "true";
-              return animate(...args);
-            };
-          });
-        }
+        // Record what the sweater animates without relying on its running time.
+        await page.evaluate(() => {
+          const animate = Element.prototype.animate;
+          window.sewn = 0;
+          Element.prototype.animate = function (...args) {
+            if (this.closest("svg.home-apps__back")) window.sewn += 1;
+            return animate.apply(this, args);
+          };
+        });
+        const sewn = () => page.evaluate(() => window.sewn);
         await switcher(page).focus();
         await page.keyboard.press("Enter");
         const dialog = picker(page);
@@ -436,16 +483,17 @@ try {
             url.searchParams.get("guild") === second &&
             url.searchParams.get("from") === "app",
         );
-        for (const link of await page
-          .locator(".launcher-profile, .app-row")
-          .all()) {
+        for (const link of [
+          ...(await appLinks(page).all()),
+          profileLink(page),
+          accountLink(page),
+        ]) {
           const href = new URL(await link.getAttribute("href"), origin);
           assert.equal(href.searchParams.get("guild"), second, href.toString());
         }
-        await jersey(page, "BENNETT", "0");
+        await jersey(page, "Morgan Bennett", "0");
         await switcher(page).and(page.locator(":focus")).waitFor();
-        assert.equal(await shirt.getAttribute("data-changed"), null);
-        assert.equal(await stitches(page).getAttribute("data-changed"), null);
+        assert.equal(await sewn(), 0);
         await page.emulateMedia({ reducedMotion: "no-preference" });
         await switcher(page).click();
         await picker(page)
@@ -453,9 +501,8 @@ try {
           .click();
         await playerName(page, "Morgan Lee", "00").waitFor();
         await profileLink(page).waitFor({ state: "attached" });
-        await jersey(page, "LEE", "00");
-        assert.equal(await shirt.getAttribute("data-changed"), "true");
-        assert.equal(await stitches(page).getAttribute("data-changed"), "true");
+        await jersey(page, "Morgan Lee", "00");
+        assert.ok((await sewn()) > 0, "the new sweater is sewn on");
         await switcher(page).click();
         await picker(page)
           .getByRole("button", { name: /Harbor Hockey/ })
@@ -463,7 +510,7 @@ try {
         await profile.waitFor();
         await page.reload();
         await profile.waitFor();
-        await jersey(page, "BENNETT", "0");
+        await jersey(page, "Morgan Bennett", "0");
         await profileLink(page).waitFor({ state: "attached" });
         await page.getByRole("link", { name: /^Stride / }).click();
         await page.waitForURL(`${origin}/apps/player?guild=${second}`);
@@ -488,11 +535,9 @@ try {
           .getByRole("button", { name: "Try again" })
           .and(page.locator(":focus"))
           .waitFor();
-        assert.equal(
-          await page.locator(".app-row, .launcher-profile").count(),
-          0,
-        );
-        assert.equal(await stitches(page).locator("text, use").count(), 0);
+        assert.equal(await appList(page).count(), 0);
+        assert.equal(await profileLink(page).count(), 0);
+        assert.equal(await back(page).count(), 0);
         await page.keyboard.press("Enter");
         await profile.waitFor({ state: "attached" });
         assert.equal(await picker(page).count(), 0);
@@ -506,12 +551,12 @@ try {
             await page.setViewportSize({ width, height });
             const box = await action.boundingBox();
             const shirt = await page
-              .locator(".wardrobe .sweater, .auth-big")
+              .locator("svg.home-apps__back, .auth-big")
               .boundingBox();
             assert.ok(shirt.height > 0 && shirt.y + shirt.height <= height);
-            const player = page.locator(".launcher-identity figcaption");
-            if (await player.count()) {
-              const name = await player.boundingBox();
+            const plate = page.locator(".home-apps__plate-in");
+            if (await plate.count()) {
+              const name = await plate.boundingBox();
               assert.ok(name.y + name.height <= height);
             }
             assert.ok(
@@ -520,7 +565,7 @@ try {
             );
           }
         };
-        await checkLandscape(page.locator(".app-row").nth(1));
+        await checkLandscape(appLinks(page).nth(1));
         await page.goto(`${origin}/signin?next=%2Fapps%2Fplayer`);
         await checkLandscape(
           page.getByRole("link", { name: "Continue with Discord" }),
@@ -585,6 +630,9 @@ try {
       }),
     );
     await page.goto(`${origin}/apps`);
+    await page
+      .getByRole("heading", { name: "Your apps didn’t load" })
+      .waitFor();
     await page.getByRole("alert").getByText("Sharpen is unavailable").waitFor();
     await page.getByRole("button", { name: "Try again" }).waitFor();
     await page.screenshot({ path: `${output}/launcher-error-${size}.png` });
@@ -724,8 +772,8 @@ async function checkMembership() {
   await page.goto(
     `${origin}/apps?from=app&guild=${first}&sig=${"A".repeat(22)}`,
   );
-  await page.getByText("Server unavailable.").waitFor();
-  assert.equal(await page.locator(".app-row").count(), 0);
+  await page.getByRole("heading", { name: "Server unavailable" }).waitFor();
+  assert.equal(await appList(page).count(), 0);
   const install = new URL(
     await page.getByRole("link", { name: "Add Sharpen" }).getAttribute("href"),
   );
@@ -1038,12 +1086,14 @@ async function checkChooser(size, viewport) {
         url.searchParams.get("from") === "app",
     );
     await playerName(page, "Kim Lee", "00").waitFor();
-    assert.deepEqual(await page.locator(".app-row strong").allTextContents(), [
+    assert.deepEqual(await appLinks(page).locator("b").allTextContents(), [
       "Stride",
     ]);
-    await page.getByText("9:30 PM", { exact: true }).waitFor();
+    await appLinks(page)
+      .filter({ hasText: /9:30\s*PM/ })
+      .waitFor();
     await page.screenshot({ path: `${output}/launcher-sole-${size}.png` });
-    await checkLargeText(page, ".entry-body", "launcher-sole");
+    await checkLargeText(page, ".home-apps", "launcher-sole");
     await page.goBack();
     await trigger.waitFor();
     assert.equal(page.url(), task);
@@ -1057,7 +1107,7 @@ async function checkLargeText(page, selector, name) {
     await setTextScale(page, percent);
     await page.evaluate(() => document.fonts.ready);
     const panel = page.locator(selector);
-    if (selector === ".entry-body")
+    if (selector === ".home-apps")
       await assertTapTargets(
         page.getByRole("banner").getByRole("button").filter({ visible: true }),
       );
@@ -1065,7 +1115,7 @@ async function checkLargeText(page, selector, name) {
       [
         root,
         ...root.querySelectorAll(
-          "a,.app-row strong,.server-switch,.theme-trigger,.theme-form label,.theme-actions button,.app-row small > span > span:not(.app-matchup > span)",
+          "a,.app-row strong,.server-switch,.theme-trigger,.theme-form label,.theme-actions button,.app-row small > span > span:not(.app-matchup > span),.home-apps__stripe b,.home-apps__fact,.home-apps__fact > *",
         ),
       ]
         .filter((node) => node.scrollWidth > node.clientWidth + 1)
@@ -1223,6 +1273,12 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
   assert.equal(await rows.count(), 0);
   assert.equal(await mine.count(), 0);
   assert.equal(await dialog.getByText("Ice Owls", { exact: true }).count(), 0);
+  // The refusal dropped the saved copy, so a failure now has nothing to show but itself.
+  status = 503;
+  await retry.click();
+  await dialog.getByRole("alert").getByText("Unavailable.").waitFor();
+  assert.equal(await rows.count(), 0);
+  assert.equal(await mine.count(), 0);
   status = 200;
   list = [apps[0]];
   const refreshed = page.waitForRequest(`${origin}/api/apps?refresh=1`);
@@ -1235,21 +1291,26 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
   await dialog.getByText("Server unavailable.").waitFor();
   assert.equal(await rows.count(), 0);
   assert.equal(await mine.count(), 0);
+  // With nothing answered since, a failure keeps the last answer: no app comes back.
   status = 503;
+  const failed = page.waitForResponse(`${origin}/api/apps?refresh=1`);
   await retry.click();
-  await dialog.getByRole("alert").getByText("Unavailable.").waitFor();
-  assert.equal(await mine.count(), 0);
-  await dialog.getByText("Ice Owls", { exact: true }).waitFor();
-  await dialog.getByRole("button", { name: "Close" }).click();
-  await dialog.waitFor({ state: "detached" });
-  list = apps;
-  status = 200;
-  await page.context().setOffline(true);
-  await trigger.click();
-  await dialog.getByRole("alert").waitFor();
-  await dialog.getByText("Ice Owls", { exact: true }).waitFor();
+  await failed;
+  await dialog.getByText("Server unavailable.").waitFor();
   assert.equal(await rows.count(), 0);
   assert.equal(await mine.count(), 0);
+  status = 200;
+  list = apps;
+  await retry.click();
+  await rows.nth(3).waitFor();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await dialog.waitFor({ state: "detached" });
+  await page.context().setOffline(true);
+  await trigger.click();
+  // Without a signal the saved answer stands.
+  await rows.nth(3).waitFor();
+  await dialog.getByText("Ice Owls", { exact: true }).waitFor();
+  assert.equal(await dialog.getByRole("alert").count(), 0);
   await page.context().setOffline(false);
   await rows.nth(3).waitFor();
   await page.keyboard.press("Escape");
@@ -1549,7 +1610,7 @@ async function checkThemeAccess() {
   await page.locator(".shell-header__team").first().waitFor();
   await themeFill(page, "#14d6ff");
   await page.goto(`${origin}/apps?from=app&guild=${first}`);
-  await page.locator(".launcher-screen .app-row").first().waitFor();
+  await appLinks(page).first().waitFor();
   await themeFill(page, "#c9fa3d");
   // On a phone the launcher's header keeps the picker under More.
   const more = page.getByRole("banner").getByRole("button", { name: "More" });
@@ -1561,7 +1622,7 @@ async function checkThemeAccess() {
   await more.or(button).and(page.locator(":focus")).waitFor();
   await reload();
   await themeFill(page, "#ff87ad");
-  await page.locator(".launcher-screen .app-row").first().click();
+  await appLinks(page).first().click();
   await trigger.waitFor();
   await themeFill(page, "#ff87ad");
   await page.evaluate(() => {

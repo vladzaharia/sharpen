@@ -133,6 +133,7 @@
     text-overflow: ellipsis;
   }
   .shell-door__more {
+    flex: none;
     display: grid;
     place-items: center;
     inline-size: 44px;
