@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { chromium, webkit } from "playwright";
@@ -12,10 +13,8 @@ import { kept, keptReads } from "./player-checks/offline.mjs";
 // A small proxy stands between them, so the check can hold an answer, take the network away and serve a changed or retiring worker without building again. API answers are stubbed there: a signed-out app would otherwise leave for the sign-in host.
 execFileSync("npm", ["run", "build"], { stdio: "inherit" });
 
-const built = (app) =>
-  readFileSync(`.cloudflare/output/v1/workers/default/assets/sw-${app}.js`, {
-    encoding: "utf8",
-  });
+const assets = ".cloudflare/output/v1/workers/default/assets";
+const built = (app) => readFileSync(`${assets}/sw-${app}.js`, "utf8");
 
 async function preview() {
   const child = spawn(
@@ -149,10 +148,17 @@ async function visit(context, url) {
 /** Reload with no network: the page and every built file it asks for must come from the worker. */
 async function startsOffline(page, label) {
   const failed = [];
+  // Only the reloaded page's requests: the reload itself cancels what the last one still loads.
+  const asked = new WeakSet();
+  const ask = (request) => asked.add(request);
   const note = (request) => {
-    if (new URL(request.url()).pathname.startsWith("/assets/"))
+    if (
+      asked.has(request) &&
+      new URL(request.url()).pathname.startsWith("/assets/")
+    )
       failed.push(request.url());
   };
+  page.on("request", ask);
   page.on("requestfailed", note);
   net.down = true;
   try {
@@ -162,6 +168,7 @@ async function startsOffline(page, label) {
     assert.deepEqual(failed, [], `${label}: built files`);
   } finally {
     net.down = false;
+    page.off("request", ask);
     page.off("requestfailed", note);
   }
 }
@@ -270,7 +277,13 @@ async function updates(browser) {
     .find((path) => !loaded.some((name) => name.endsWith(path)));
   net.overrides.set("/sw-player.js", {
     type: "text/javascript",
-    body: source.replace(version, "next").replace(`"${chunk}",`, ""),
+    body: source
+      .replace(version, "next")
+      .replace(`"${chunk}",`, "")
+      .replace(
+        sha256(readFileSync(`${assets}/asset-guard.js`)),
+        sha256("/* next */"),
+      ),
   });
   // A file without a hash in its name, changed in the next version.
   net.overrides.set("/asset-guard.js", {
@@ -315,11 +328,14 @@ async function updates(browser) {
         files: [],
         media: [],
         mediaVersion: "",
+        hashes: {},
+        mark: "",
       },
       { retire: true },
     ),
   });
   await page.evaluate(async () => {
+    await caches.open("elsewhere");
     await (await navigator.serviceWorker.getRegistration()).update();
   });
   await until(
@@ -500,6 +516,7 @@ async function people(browser) {
 
   const leaving = await context.newPage();
   await leaving.goto(at("stride", `/apps/player/settings?guild=${guildId}`));
+  await leaving.evaluate(() => caches.open("elsewhere").then(() => {}));
   await leaving.getByRole("button", { name: "Sign out", exact: true }).click();
   await leaving.waitForURL(at("auth", "/**"));
   await leaving.close();
@@ -567,6 +584,291 @@ async function withoutWorkers(browser) {
   await context.close();
 }
 
+const sha256 = (content) => createHash("sha256").update(content).digest("hex");
+const html = (body) => ({ type: "text/html; charset=utf-8", body });
+const PORTAL = "<!doctype html><p>Sign in to this network</p>";
+const BLANK = "<!doctype html>";
+
+/** The version names the worker's code and everything its list says. */
+async function names() {
+  const list = {
+    app: "player",
+    version: "content",
+    files: ["/a"],
+    media: [],
+    mediaVersion: "m",
+    hashes: {},
+    mark: "/a",
+  };
+  const named = async (config) => {
+    const code = await bundleWorker(config);
+    return { code, version: /version:"([^"]+)"/.exec(code)[1] };
+  };
+  const first = await named(list);
+  assert.equal(
+    first.version,
+    sha256(first.code.replace(first.version, "content")).slice(0, 16),
+    "the worker's code",
+  );
+  const pictures = await named({ ...list, media: ["/b"] });
+  assert.notEqual(pictures.version, first.version, "the media list");
+}
+
+/** A player's worker with everything saved, and the list it installed from. */
+async function installed(browser) {
+  const context = await browser.newContext();
+  const page = await visit(context, at("stride"));
+  await settled(page);
+  const source = built("player");
+  const files = JSON.parse(/files:(\[[^\]]*\])/.exec(source)[1]);
+  const [cache] = (await cacheNames(page)).filter((name) =>
+    name.startsWith("sharpen-offline:player:v:"),
+  );
+  return { context, page, source, files, cache };
+}
+
+const update = (page) =>
+  page.evaluate(async () => {
+    await (await navigator.serviceWorker.getRegistration()).update();
+  });
+const idle = (page) =>
+  until(page, async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    return (
+      !registration.installing &&
+      !registration.waiting &&
+      registration.active.state === "activated"
+    );
+  });
+const size = (page, name) =>
+  page.evaluate(
+    async (cache) => (await (await caches.open(cache)).keys()).length,
+    name,
+  );
+
+async function failedInstall(browser) {
+  const { context, page, source, files, cache } = await installed(browser);
+  net.overrides.set("/sw-player.js", {
+    type: "text/javascript",
+    body: `${source}\n//again`,
+  });
+  net.overrides.set("/asset-guard.js", {
+    status: 404,
+    type: "text/plain",
+    body: "",
+  });
+  const states = page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        navigator.serviceWorker.getRegistration().then((registration) => {
+          registration.addEventListener("updatefound", () => {
+            const next = registration.installing;
+            next.addEventListener("statechange", () => {
+              if (next.state !== "installing") resolve(next.state);
+            });
+          });
+          registration.update();
+        });
+      }),
+  );
+  assert.equal(await states, "redundant");
+  net.overrides.clear();
+  assert.equal(
+    await size(page, cache),
+    files.length + 1,
+    "a failed install keeps the files in use",
+  );
+  await context.close();
+}
+
+async function plantedFiles(browser) {
+  const { context, page, source, files, cache } = await installed(browser);
+  const path = files.find((file) => /^\/assets\/.*\.js$/.test(file));
+  await page.evaluate(
+    async ([current, listed]) => {
+      const planted = () =>
+        new Response("planted", {
+          headers: { "Content-Type": "text/javascript" },
+        });
+      await (await caches.open(current)).put(listed, planted());
+      await (await caches.open("elsewhere")).put(
+        "/assets/elsewhere.js",
+        planted(),
+      );
+    },
+    [cache, path],
+  );
+  assert.notEqual(
+    await page.evaluate(async () =>
+      (await fetch("/assets/elsewhere.js")).text(),
+    ),
+    "planted",
+    "another cache answers nothing",
+  );
+  net.overrides.set("/sw-player.js", {
+    type: "text/javascript",
+    body: source.replace(cache.split(":").at(-1), "next"),
+  });
+  await update(page);
+  await until(page, async () =>
+    (await caches.keys()).includes("sharpen-offline:player:v:next"),
+  );
+  await idle(page);
+  const [kept, served] = await page.evaluate(async (listed) => {
+    const next = await caches.open("sharpen-offline:player:v:next");
+    return [
+      await (await next.match(listed, { ignoreVary: true })).text(),
+      await (await fetch(listed, { cache: "reload" })).text(),
+    ];
+  }, path);
+  assert.notEqual(served, "planted");
+  assert.equal(kept, served, "a changed file is fetched again");
+  net.overrides.clear();
+  await context.close();
+}
+
+/** A second tab leaves the worker with few files or none; the next load of the app fills it again. */
+async function refilled(browser) {
+  const { context, page, files, cache } = await installed(browser);
+  await page.evaluate((name) => caches.delete(name), cache);
+  await page.reload();
+  await settled(page);
+  await until(
+    page,
+    async ([name, count]) =>
+      (await (await caches.open(name)).keys()).length === count,
+    [cache, files.length + 1],
+  );
+  await startsOffline(page, "filled again");
+  await context.close();
+}
+
+async function foreignPages(browser) {
+  for (const [host, path] of [
+    ["stride", "/"],
+    ["docs", "/"],
+  ]) {
+    const context = await browser.newContext();
+    const page = await visit(context, at(host, path));
+    await settled(page);
+    net.overrides.set(new URL(page.url()).pathname, html(PORTAL));
+    await page.reload();
+    await page.getByText("Sign in to this network").waitFor();
+    await page.waitForTimeout(1000);
+    assert.equal(
+      await page.evaluate(async () => {
+        for (const name of await caches.keys()) {
+          const cache = await caches.open(name);
+          for (const request of await cache.keys())
+            if (
+              (await (await cache.match(request)).text()).includes(
+                "Sign in to this network",
+              )
+            )
+              return true;
+        }
+        return false;
+      }),
+      false,
+      `${host}: another page is not kept`,
+    );
+    net.overrides.clear();
+    await context.close();
+  }
+}
+
+/** A saved page carries no address: not the query of the link that brought it. */
+async function savedAddress(browser) {
+  const { context, page } = await installed(browser);
+  const address = () =>
+    page.evaluate(async () => (await caches.match("/")).url);
+  assert.equal(await address(), "", "saved at install");
+  const body = await (await page.request.get(at("stride"))).text();
+  net.overrides.set("/", html(`${body}<!--linked-->`));
+  await page.goto(at("stride", "/?person=7&signature=abc"));
+  await until(page, async () =>
+    (await (await caches.match("/"))?.text())?.includes("<!--linked-->"),
+  );
+  assert.equal(await address(), "", "saved from a visit");
+  net.overrides.clear();
+  await context.close();
+}
+
+async function fullStorage(browser) {
+  const context = await browser.newContext();
+  const page = await visit(context, at("docs"));
+  await settled(page);
+  const session = await context.newCDPSession(page);
+  await session.send("Storage.overrideQuotaForOrigin", {
+    origin: new URL(at("docs")).origin,
+    quotaSize: 1,
+  });
+  net.overrides.set("/docs/img/unsaved.png", {
+    type: "image/png",
+    body: "picture",
+  });
+  assert.equal(
+    await page.evaluate(() =>
+      fetch("/docs/img/unsaved.png").then(
+        (response) => response.text(),
+        () => "failed",
+      ),
+    ),
+    "picture",
+  );
+  net.overrides.clear();
+  await context.close();
+}
+
+/** Nothing is removed until the current page has come. */
+async function unreachablePage(browser) {
+  const { context, page, files, cache } = await installed(browser);
+  let loads = 0;
+  page.on("load", () => loads++);
+  net.overrides.set(new URL(page.url()).pathname, {
+    status: 503,
+    type: "text/plain",
+    body: "",
+  });
+  net.minimum = "99";
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(1000);
+  assert.equal(loads, 1, "no reload without the current page");
+  assert.equal(await size(page, cache), files.length + 1);
+  assert.equal(await registrations(page), 1);
+  net.minimum = null;
+  net.overrides.clear();
+  await context.close();
+}
+
+/** Any script on the apex can ask for more than the worker's scope; the worker refuses. */
+async function widerScope(browser) {
+  const context = await browser.newContext();
+  net.overrides.set("/blank", html(BLANK));
+  const page = await context.newPage();
+  await page.goto(at("", "/blank"));
+  const state = await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.register(
+      "/sw-rinks.js",
+      { scope: "/" },
+    );
+    const worker =
+      registration.installing ?? registration.waiting ?? registration.active;
+    return new Promise((resolve) => {
+      const settle = () =>
+        ["redundant", "activated"].includes(worker.state) &&
+        resolve(worker.state);
+      worker.addEventListener("statechange", settle);
+      settle();
+    });
+  });
+  assert.equal(state, "redundant");
+  assert.deepEqual(await cacheNames(page), []);
+  net.overrides.clear();
+  await context.close();
+}
+
 /** Playwright's WebKit does not have workers on every platform. */
 async function safari(browser) {
   const context = await browser.newContext();
@@ -585,6 +887,15 @@ try {
   const chrome = await chromium.launch();
   try {
     for (const check of [
+      names,
+      failedInstall,
+      plantedFiles,
+      refilled,
+      foreignPages,
+      savedAddress,
+      fullStorage,
+      unreachablePage,
+      widerScope,
       apps,
       network,
       updates,
