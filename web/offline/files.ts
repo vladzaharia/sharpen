@@ -170,17 +170,32 @@ export function surplus(
     .map((entry) => entry.url);
 }
 
-/** Earlier versions to delete, given oldest first. An open page may still load chunks from them. */
+/**
+ * The caches of the same kind that were made before `own`, from names given oldest first. A worker
+ * knows of no other that it is older than its own, so it deletes none.
+ */
+export function madeBefore(names: string[], own: string) {
+  const kind = own.slice(0, own.lastIndexOf(":") + 1);
+  return names
+    .slice(0, Math.max(0, names.indexOf(own)))
+    .filter((name) => name.startsWith(kind));
+}
+
+/**
+ * Earlier versions to delete, given oldest first. An open page may still load chunks from the last
+ * two that were installed; no page runs on one whose install never finished.
+ */
 export function retiredCaches(
   names: string[],
   app: OfflineApp,
   current: string,
   openWindows: number,
+  unfinished: ReadonlySet<string> = new Set(),
 ) {
-  const earlier = names.filter(
-    (name) =>
-      name.startsWith(`${CACHE_PREFIX}${app}:v:`) &&
-      name !== `${CACHE_PREFIX}${app}:v:${current}`,
-  );
-  return openWindows ? earlier.slice(0, -2) : earlier;
+  const earlier = madeBefore(names, `${CACHE_PREFIX}${app}:v:${current}`);
+  const whole = earlier.filter((name) => !unfinished.has(name));
+  return [
+    ...earlier.filter((name) => unfinished.has(name)),
+    ...(openWindows ? whole.slice(0, -2) : whole),
+  ];
 }

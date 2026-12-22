@@ -4,6 +4,7 @@ import {
   complete,
   decide,
   IMAGE_LIMIT,
+  madeBefore,
   PAGE_LIMIT,
   retiredCaches,
   scopeOf,
@@ -24,7 +25,7 @@ type Fetching = Waiting & {
 };
 type Scope = {
   location: Location;
-  registration: { scope: string };
+  registration: { scope: string; installing?: unknown; waiting?: unknown };
   clients: {
     claim(): Promise<void>;
     matchAll(options: { type: "window" }): Promise<unknown[]>;
@@ -119,6 +120,9 @@ const unaddressed = (response: Response) =>
   });
 
 async function save(cache: Cache, path: string) {
+  // What an install that failed had compared is not asked for again.
+  const there = await cache.match(path, ANY_VARIANT);
+  if (there && (await checked(there, path))) return;
   const hashed = path.startsWith("/assets/");
   const file =
     (hashed ? await kept(path, null) : undefined) ??
@@ -138,15 +142,13 @@ async function install() {
   // A script can ask for a wider scope than the pages do.
   if (new URL(worker.registration.scope).pathname !== scopeOf(config.app))
     throw new Error(worker.registration.scope);
-  const existed = await caches.has(VERSION);
   const cache = await caches.open(VERSION);
-  try {
-    await Promise.all(config.files.map((path) => save(cache, path)));
-    await saveShell(cache);
-  } catch (error) {
-    if (!existed) await caches.delete(VERSION);
-    throw error;
-  }
+  // Every file that can be had is kept, so the next attempt goes on from there.
+  const failed = (
+    await Promise.allSettled(config.files.map((path) => save(cache, path)))
+  ).find((result) => result.status === "rejected");
+  if (failed) throw failed.reason;
+  await saveShell(cache);
   await worker.skipWaiting();
 }
 
@@ -163,14 +165,31 @@ async function refill() {
     await saveShell(cache).catch(() => {});
 }
 
+/** An install is over once it has saved the app's page. */
+async function unfinished(names: string[]) {
+  const found = new Set<string>();
+  for (const name of names)
+    if (
+      name.startsWith(`${own}v:`) &&
+      !(await caches.match(SHELL, { ...ANY_VARIANT, cacheName: name }))
+    )
+      found.add(name);
+  return found;
+}
+
 async function tidy() {
+  // One that installs may be an earlier build coming back, in the cache it had.
+  if (worker.registration.installing || worker.registration.waiting) return;
   const open = await worker.clients.matchAll({ type: "window" });
   const names = await caches.keys();
-  await Promise.all(
-    retiredCaches(names, config.app, config.version, open.length).map((name) =>
-      caches.delete(name),
-    ),
+  const gone = retiredCaches(
+    names,
+    config.app,
+    config.version,
+    open.length,
+    await unfinished(names),
   );
+  await Promise.all(gone.map((name) => caches.delete(name)));
 }
 
 async function activate() {
@@ -273,9 +292,8 @@ async function media() {
     if (await cache.match(path, ANY_VARIANT)) continue;
     await save(cache, path).catch(() => {});
   }
-  for (const name of await caches.keys())
-    if (name.startsWith(`${own}media:`) && name !== MEDIA)
-      await caches.delete(name);
+  for (const name of madeBefore(await caches.keys(), MEDIA))
+    await caches.delete(name);
 }
 
 worker.addEventListener("install", (event) => event.waitUntil(install()));

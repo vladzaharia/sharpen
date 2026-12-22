@@ -986,13 +986,16 @@ async function wrongBytes(browser) {
   const page = await context.newPage();
   net.overrides.set(path, other);
   await page.goto(at("stride"));
-  await until(page, async () => {
-    const registration = await navigator.serviceWorker.getRegistration();
-    return !registration?.installing && !registration?.active;
-  });
-  await page.waitForTimeout(1000);
+  // A cache and no registration: an install ran and was given up.
+  await until(
+    page,
+    async () =>
+      (await caches.keys()).length > 0 &&
+      !(await navigator.serviceWorker.getRegistration()),
+  );
   assert.equal(await registrations(page), 0, "nothing installs");
-  assert.deepEqual(await cacheNames(page), []);
+  const [partial] = await cacheNames(page);
+  assert.equal(await savedText(page, partial, path), undefined);
   net.overrides.clear();
   await context.close();
 
@@ -1009,7 +1012,6 @@ async function wrongBytes(browser) {
   );
   await later.page.reload();
   await settled(later.page);
-  await later.page.waitForTimeout(1000);
   assert.equal(
     await savedText(later.page, later.cache, path),
     undefined,
@@ -1121,7 +1123,7 @@ async function foreignPages(browser) {
     net.overrides.set(new URL(page.url()).pathname, html(PORTAL));
     await page.reload();
     await page.getByText("Sign in to this network").waitFor();
-    await page.waitForTimeout(1000);
+    await settled(page);
     assert.equal(
       await page.evaluate(async () => {
         for (const name of await caches.keys()) {
@@ -1188,7 +1190,7 @@ async function fullStorage(browser) {
     "picture",
   );
   await page.reload();
-  await page.waitForTimeout(1500);
+  await settled(page);
   assert.equal(await guide(), true, "a visit keeps the saved guide");
   net.overrides.clear();
   await context.close();
@@ -1205,9 +1207,13 @@ async function unreachablePage(browser) {
     body: "",
   });
   net.minimum = "99";
+  const unreachable = page.waitForResponse(
+    (response) =>
+      response.status() === 503 && response.request().resourceType() === "fetch",
+  );
   await page.reload();
-  await page.waitForLoadState("networkidle");
-  await page.waitForTimeout(1000);
+  await unreachable;
+  await settled(page);
   assert.equal(loads, 1, "no reload without the current page");
   assert.equal(await size(page, cache), files.length + 1);
   assert.equal(await registrations(page), 1);
