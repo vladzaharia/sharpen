@@ -7,6 +7,7 @@ import {
   hourOf,
   hoursWord,
   hourWord,
+  inPeriod,
   keyHour,
   moveEnd,
   tripFits,
@@ -72,4 +73,12 @@ describe("the board of ice", () => {
       "Weeknights, after 5 PM",
     );
   });
+});
+
+it("judges a skate of a week by its start, and of a trip by all of it", () => {
+  const period = { start: 0, end: 100 };
+  const range = { start: 80, end: 120 };
+  expect(inPeriod(range, 90, period, false)).toBe(true);
+  expect(inPeriod(range, 100, period, false)).toBe(false);
+  expect(inPeriod(range, 90, period, true)).toBe(false);
 });

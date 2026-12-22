@@ -118,3 +118,13 @@ export function hoursWord(hours: IceHours) {
     .filter(Boolean)
     .join(", ");
 }
+
+/** A week or a day takes a skate that starts in it, however late the way home. A trip holds all of it. */
+export const inPeriod = (
+  range: { start: number; end: number },
+  startsAt: number,
+  period: { start: number; end: number },
+  trip: boolean,
+) =>
+  range.start >= period.start &&
+  (trip ? range.end : startsAt) <= period.end - (trip ? 0 : 1);

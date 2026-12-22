@@ -24,6 +24,7 @@ import {
   FIRST,
   fieldHour,
   hourField,
+  hourWord,
   type IceDays,
   type IceHours,
 } from "./ice-board";
@@ -78,7 +79,9 @@ export function IceHoursTask({
           customPeriod(`${day} ${leave}`, `${back} ${home}`, at, to, zone),
         );
       } else {
-        const from = Math.max(FIRST, fieldHour(leave, "from"));
+        const from = fieldHour(leave, "from");
+        if (from < FIRST)
+          throw new Error(`Leave at ${hourWord(FIRST)} or later.`);
         const until = fieldHour(home, "to");
         if (until <= from) throw new Error("Choose a later return time.");
         onHours({ ...anyHours, from, to: until, days });

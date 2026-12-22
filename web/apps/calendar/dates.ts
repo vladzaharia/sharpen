@@ -96,9 +96,14 @@ export function awayZone(
 
 /** "Until 8:30 PM PT", with the weekday when it ends on another day. */
 export function untilWords(startsAt: number, endsAt: number, timeZone: string) {
-  const end = gameDateTime(endsAt, timeZone).toPlainDate();
-  const same = end.equals(gameDateTime(startsAt, timeZone).toPlainDate());
-  return `Until ${same ? "" : `${weekday(end)} `}${clock(endsAt, timeZone)} ${zoneShort(endsAt, timeZone)}`;
+  return `Until ${clockFrom(startsAt, endsAt, timeZone)} ${zoneShort(endsAt, timeZone)}`;
+}
+
+/** A time of a plan that starts at `startsAt`, with the weekday when it falls on another day. */
+export function clockFrom(startsAt: number, at: number, timeZone: string) {
+  const day = gameDateTime(at, timeZone).toPlainDate();
+  const same = day.equals(gameDateTime(startsAt, timeZone).toPlainDate());
+  return `${same ? "" : `${weekday(day)} `}${clock(at, timeZone)}`;
 }
 
 function rangeLabel(

@@ -2,7 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { Stack } from "../../../packages/ui/src";
-import { awayZone, calendarRange, untilWords } from "./dates";
+import { awayZone, calendarRange, clockFrom, untilWords } from "./dates";
 import { dayBlocks } from "./day";
 import { filterWords } from "./filters";
 import { addsIce } from "./kinds";
@@ -121,5 +121,15 @@ it("keeps the open plan among the replies after its answer", () => {
 it("says what the filter has set", () => {
   expect(filterWords({ ...all, types: ["team"] }, choices([]))).toBe(
     "All events, Games, Practices, Team events",
+  );
+});
+
+it("names the weekday of a time on another day than the start", () => {
+  const starts = at("2026-12-24T06:30Z");
+  expect(clockFrom(starts, at("2026-12-24T07:30Z"), zone)).toMatch(
+    /^11:30\sPM$/,
+  );
+  expect(clockFrom(starts, at("2026-12-24T08:20Z"), zone)).toMatch(
+    /^Thu 12:20\sAM$/,
   );
 });

@@ -194,6 +194,7 @@ function GameDay({
                 },
               ]
             : []),
+          ...(off ? [] : hereFact(game.startsAt, timeZone)),
           ...(active
             ? [
                 {

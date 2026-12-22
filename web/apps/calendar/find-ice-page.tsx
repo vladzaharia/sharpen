@@ -24,7 +24,14 @@ import { calendarDay } from "./dates";
 import { dayBlocks } from "./day";
 import opened from "./day.css?url";
 import styles from "./find-ice.css?url";
-import { anyHours, hourOf, hoursWord, isAnyHours, tripFits } from "./ice-board";
+import {
+  anyHours,
+  hourOf,
+  hoursWord,
+  inPeriod,
+  isAnyHours,
+  tripFits,
+} from "./ice-board";
 import { type BoardDay, IceBoard, type Mark } from "./ice-board-view";
 import { IceDay, iceLook, signOf } from "./ice-day";
 import { IceHoursTask } from "./ice-hours";
@@ -136,8 +143,7 @@ export function FindIcePage({
       home: hourOf(day, range.end, zone),
     };
     const fits =
-      range.start >= bounds.start &&
-      range.end <= bounds.end &&
+      inPeriod(range, skate.plan.start, bounds, !!trip) &&
       (!!trip || tripFits(day, door, hours));
     return [
       {

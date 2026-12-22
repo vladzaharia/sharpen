@@ -31,8 +31,8 @@ import type { IceSession } from "../player/api";
 import { DirectionsAction } from "../player/next/parts";
 import { useNeedsSignal } from "../player/next/signal";
 import { dayWord, timeParts } from "../player/next/words";
-import { clock } from "../player/shared";
 import { useIceTrip } from "../player/trip";
+import { clockFrom } from "./dates";
 import { IceBeside } from "./ice-beside";
 import beside from "./ice-beside.css?url";
 import { iceExpired, useIceChoice, useIceOnline } from "./ice-choice";
@@ -133,17 +133,17 @@ export function IceDay({
         aside={
           expired ? undefined : (
             <>
-              Until {clock(session.endsAt, timeZone)}
+              Until {clockFrom(startsAt, session.endsAt, timeZone)}
               {trip && (
                 <>
                   <br />
-                  Leave {clock(trip.leave, timeZone)}
+                  Leave {clockFrom(startsAt, trip.leave, timeZone)}
                 </>
               )}
               {trip?.back && (
                 <>
                   <br />
-                  Home {clock(trip.back, timeZone)}
+                  Home {clockFrom(startsAt, trip.back, timeZone)}
                 </>
               )}
             </>

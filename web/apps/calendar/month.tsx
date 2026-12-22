@@ -155,9 +155,12 @@ export function CalendarMonth({
               )}
               {items.length > 1 && (
                 <span className="calendar-schedule__month-more" aria-hidden>
-                  {items.slice(1, 4).map((item) => (
-                    <i key={item.key} {...paintProps(item.look.paint)} />
-                  ))}
+                  {items
+                    .filter((item) => item !== lead)
+                    .slice(0, 3)
+                    .map((item) => (
+                      <i key={item.key} {...paintProps(item.look.paint)} />
+                    ))}
                 </span>
               )}
             </button>

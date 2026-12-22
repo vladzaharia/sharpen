@@ -108,13 +108,13 @@ export function NextDays({
                 key={plan.key}
                 look={plan.look}
                 startsAt={plan.startsAt}
-                zone={zone}
+                zone={plan.timeZone ?? zone}
                 open={
                   address ? (
                     <Link
                       to={playerPaths.schedule}
                       search={scopedSearch(search, guild, {
-                        day: calendarDay(plan.startsAt, zone),
+                        day: calendarDay(plan.startsAt, plan.timeZone ?? zone),
                         [address.field]: address.id,
                       })}
                     >
