@@ -108,6 +108,36 @@
   .rink-guide__signs > button[aria-pressed="true"]::before {
     transform: skewX(var(--slant));
   }
+  .rink-guide__signs span {
+    white-space: nowrap;
+  }
+  /* As many places as fit. Find has them all. */
+  .rink-guide__rail:not([data-bare])
+    .rink-guide__signs
+    > button:nth-child(n + 4):not(:last-child) {
+    display: none;
+  }
+  @container shell-main (max-width: 23.39rem) {
+    .rink-guide__rail:not([data-bare])
+      .rink-guide__signs
+      > button:nth-child(3):not(:last-child) {
+      display: none;
+    }
+  }
+  @container shell-main (min-width: 31rem) {
+    .rink-guide__rail:not([data-bare])
+      .rink-guide__signs
+      > button:nth-child(4):not(:last-child) {
+      display: grid;
+    }
+  }
+  @container shell-main (min-width: 36rem) {
+    .rink-guide__rail:not([data-bare])
+      .rink-guide__signs
+      > button:nth-child(5):not(:last-child) {
+      display: grid;
+    }
+  }
   .rink-guide__signs svg {
     inline-size: 25px;
     block-size: 25px;
@@ -150,9 +180,12 @@
     flex-wrap: wrap;
     gap: 10px 14px;
     align-items: center;
+    container-type: inline-size;
   }
+  /* The word is as wide as it is long, and the button takes the rest. */
   .rink-guide__goto > .ui-poster {
     flex: none;
+    container-type: normal;
   }
   .rink-guide__goto > .button {
     flex: 1 1 8.5rem;

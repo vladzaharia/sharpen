@@ -1,4 +1,4 @@
-import { type ReactElement, useState } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
 import {
   Block,
   Button,
@@ -91,11 +91,14 @@ export function AllRinks({
   tonight,
   over,
   onOpen,
+  foot,
 }: {
   tonight?: Tonight;
   over?: boolean;
   /** Opens a rink here. Without it a row leads to the rink's own page. */
   onOpen?: (id: RinkGuideId) => void;
+  /** Under the list, where there is no app around it. */
+  foot?: ReactNode;
 }) {
   const wide = useFrame().pane !== null;
   const [wanted, want] = useState("");
@@ -174,7 +177,7 @@ export function AllRinks({
           onPick={go}
         />
       </section>
-      {tonight && (
+      {tonight ? (
         <div className="rink-guide__blocks">
           <Stack label="Next game" open="tonight" onOpen={() => {}}>
             <Block
@@ -204,13 +207,33 @@ export function AllRinks({
             </Block>
           </Stack>
         </div>
+      ) : (
+        <div className="rink-guide__blocks">
+          <Stack label="Rinks" open="all" onOpen={() => {}}>
+            <Block
+              id="all"
+              paint="accent"
+              pinned
+              shut={{
+                sign: <RinkSign name="pin" />,
+                name: "Everett to Kent",
+              }}
+            >
+              <Poster lines={["Seattle rinks"]} />
+            </Block>
+          </Stack>
+        </div>
       )}
       {wide ? (
         <Touches of="rinks" title="All rinks">
           {list}
+          {foot}
         </Touches>
       ) : (
-        <div className="rink-all__page">{list}</div>
+        <div className="rink-all__page">
+          {list}
+          {foot}
+        </div>
       )}
     </div>
   );

@@ -6,10 +6,8 @@ export type SceneKind = "region" | "floor" | "aerial" | "streets";
 type Size = { w: number; h: number };
 export type Eye = { x: number; y: number };
 
-const slope = () =>
-  Number.parseFloat(
-    getComputedStyle(document.documentElement).getPropertyValue("--tan"),
-  ) || 0;
+const slope = (box: HTMLElement) =>
+  Number.parseFloat(getComputedStyle(box).getPropertyValue("--tan")) || 0;
 
 /** An aerial picture covers its window: it is 1093 by 800, laid behind the drawing. */
 export function shotOf({ width, height }: Drawing): Size {
@@ -21,7 +19,7 @@ export function shotOf({ width, height }: Drawing): Size {
 function room(box: HTMLElement): Size {
   return {
     w: box.clientWidth,
-    h: Math.max(120, box.clientHeight - box.clientWidth * slope() * 0.86),
+    h: Math.max(120, box.clientHeight - box.clientWidth * slope(box) * 0.86),
   };
 }
 
@@ -43,7 +41,7 @@ export function scaleOf(box: HTMLElement, drawing: Drawing, kind: SceneKind) {
   const shot = shotOf(drawing);
   const cover = Math.max(
     w / shot.w,
-    (box.clientHeight + w * slope() * 0.9) / shot.h,
+    (box.clientHeight + w * slope(box) * 0.9) / shot.h,
   );
   return Math.max(k, Math.min(k * 1.8, cover));
 }

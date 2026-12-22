@@ -7,7 +7,13 @@ import { useProductTheme } from "../theme";
 import { AllRinks } from "./all";
 import { Alone } from "./alone";
 import { Guide } from "./guide";
+import { RinkSign } from "./plan/signs";
 
+const FOOT = [
+  ["Guides", "/docs/player/app"],
+  ["Terms", "/terms"],
+  ["Privacy", "/privacy"],
+] as const;
 const at = (path: string) => publicUrl(path, location.origin);
 
 /** The guides as anyone may read them, without an account. */
@@ -21,6 +27,15 @@ export default function RinkPage() {
     return () => window.removeEventListener("popstate", restore);
   }, []);
   const sheet = Number(params.get("sheet")) || undefined;
+  const foot = (
+    <nav className="rink-alone__foot" aria-label="More">
+      {FOOT.map(([name, path]) => (
+        <a key={name} href={at(path)}>
+          {name}
+        </a>
+      ))}
+    </nav>
+  );
   return (
     <Alone
       bar={
@@ -30,7 +45,12 @@ export default function RinkPage() {
             {APP_NAMES.player}
           </a>
           <nav className="rink-alone__nav" aria-label="Rinks and account">
-            <a href={at(publicRinkPath())}>Rinks</a>
+            {id && (
+              <a href={at(publicRinkPath())}>
+                <RinkSign name="map" />
+                Rinks
+              </a>
+            )}
             <a href={at("/player")}>Sign in</a>
           </nav>
         </>
@@ -40,6 +60,7 @@ export default function RinkPage() {
         <Guide
           guide={rinkGuide(id)}
           initialSheet={sheet}
+          foot={foot}
           browse={(next) => location.assign(at(publicRinkPath(next)))}
           navigation={{
             section: params.get("section") ?? undefined,
@@ -58,7 +79,7 @@ export default function RinkPage() {
           }}
         />
       ) : (
-        <AllRinks />
+        <AllRinks foot={foot} />
       )}
     </Alone>
   );

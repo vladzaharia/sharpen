@@ -31,6 +31,14 @@
     object-fit: cover;
     object-position: 50% 62%;
   }
+  .rink-panel__name {
+    font: 800 1.5rem / 1.05 var(--heading);
+    font-stretch: 88%;
+  }
+  .rink-panel__address > .icon-button {
+    border: 0;
+    background: none;
+  }
   .rink-panel__rows {
     display: grid;
     margin: 0;

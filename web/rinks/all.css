@@ -89,7 +89,7 @@
     }
   }
   @media (min-width: 68.75em) {
-    :is(.shell-shell__page, .rink-alone):has(.rink-all) {
+    .shell-shell__page:has(.rink-all) {
       --wing: clamp(446px, calc(100vw - var(--aisle, 0px) - 60dvh), 1000px);
     }
     .rink-all > .rink-guide__plan {

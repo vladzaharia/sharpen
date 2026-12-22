@@ -282,6 +282,11 @@ function View({
             aerial={kind === "aerial"}
             name={scene.name}
           />
+          {kind === "region" && (
+            <text className="rp-town" x={176} y={628}>
+              Seattle
+            </text>
+          )}
           {drawing.pins.map((pin) => (
             <Leader
               key={pin.id}

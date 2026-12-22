@@ -154,7 +154,9 @@ export function RinkFacts({
       >
         <img src={media(survey.photo)} alt="" />
       </button>
-      <Climb>{guide.name}</Climb>
+      <div className="rink-panel__name">
+        <Climb>{guide.name}</Climb>
+      </div>
       <ul className="rink-panel__rows">
         <li className="rink-panel__address">
           <RinkSign name="pin" />
@@ -182,7 +184,7 @@ export function RinkFacts({
           <RinkSign name="car" />
           Getting here
         </Button>
-        <ActionLink href={`tel:${guide.phone}`}>
+        <ActionLink variant="secondary" href={`tel:${guide.phone}`}>
           <RinkSign name="phone" />
           Call
         </ActionLink>

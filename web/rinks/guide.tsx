@@ -150,6 +150,7 @@ export function Guide({
   navigation,
   game,
   over,
+  foot,
 }: {
   guide: RinkGuide;
   initialSheet?: number;
@@ -159,6 +160,8 @@ export function Guide({
   game?: GuideGame;
   /** It lies over the page it was opened from. */
   over?: boolean;
+  /** Under the facts, where there is no app around it. */
+  foot?: ReactNode;
 }) {
   const { id } = guide;
   const survey = surveys[id];
@@ -451,19 +454,22 @@ export function Guide({
     way.room();
   }
   const about = (
-    <RinkFacts
-      guide={guide}
-      survey={survey}
-      arrival={arrival}
-      onPanel={turn}
-      onArrive={() => {
-        open(undefined);
-        showFacts(false);
-        way.arrive();
-      }}
-      onScreens={() => pick(survey.places.roomArea ? "roomArea" : way.first)}
-      onAll={() => browse()}
-    />
+    <>
+      <RinkFacts
+        guide={guide}
+        survey={survey}
+        arrival={arrival}
+        onPanel={turn}
+        onArrive={() => {
+          open(undefined);
+          showFacts(false);
+          way.arrive();
+        }}
+        onScreens={() => pick(survey.places.roomArea ? "roomArea" : way.first)}
+        onAll={() => browse()}
+      />
+      {foot}
+    </>
   );
   return (
     <div
