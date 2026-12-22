@@ -1,0 +1,154 @@
+@layer screens {
+  .stride-settings {
+    min-inline-size: 0;
+  }
+  .stride-settings__index {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-block: 4px 2px;
+    scrollbar-width: none;
+  }
+  .stride-settings__index > * {
+    flex: none;
+  }
+  .stride-settings__part {
+    padding-block-start: 26px;
+    scroll-margin-block-start: 8px;
+  }
+  .stride-settings__part:focus {
+    outline: none;
+  }
+  .stride-settings h2 {
+    margin: 0 0 10px;
+    font-size: 1.0625rem;
+  }
+  .stride-settings h3 {
+    margin: 18px 0 0;
+    font: 700 var(--t-body) / 1.2 var(--body);
+    letter-spacing: 0;
+  }
+  .stride-settings__head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-block-end: 10px;
+  }
+  .stride-settings__head > h2 {
+    margin: 0;
+  }
+  .stride-settings__head > button {
+    margin-inline-start: auto;
+    min-block-size: 44px;
+  }
+  .stride-settings__says {
+    margin: 8px 0 0;
+    color: var(--muted);
+    font-size: var(--t-small);
+    line-height: 1.4;
+  }
+  .stride-settings__more {
+    gap: 0;
+  }
+  .stride-settings__flips {
+    display: grid;
+    grid-template-columns: repeat(
+        auto-fit,
+        minmax(min(100%, max(8.6rem, 50% - 14px)), 1fr)
+      );
+    gap: 0 28px;
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .stride-settings__flips > li {
+    display: grid;
+    align-items: center;
+    min-block-size: 52px;
+    border-block-end: 1px solid var(--rule);
+    font-weight: 600;
+  }
+  .stride-settings__part > .ui-slab + .stride-settings__flips {
+    margin-block-start: 12px;
+  }
+  .stride-settings__ranks {
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .stride-settings__ranks > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    padding-block: 5px;
+  }
+  .stride-settings__ranks b {
+    flex: 1 0 84px;
+    font-weight: 600;
+  }
+  .stride-settings__ranks .ui-slab {
+    flex: 9999 1 13rem;
+    min-inline-size: 0;
+  }
+  .stride-settings__error {
+    color: var(--danger);
+    font-size: var(--t-small);
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 8px 0 0;
+  }
+  .stride-settings__phone {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px;
+  }
+  .stride-settings__phone > .field {
+    flex: 1 1 11rem;
+    min-inline-size: 0;
+  }
+  .stride-settings__phone input,
+  .stride-settings__phone > button {
+    min-block-size: 48px;
+  }
+  .stride-settings__phone > button,
+  .stride-settings__foot > button {
+    min-inline-size: 76px;
+  }
+  .stride-settings__phone > .stride-settings__error {
+    flex: 1 0 100%;
+    margin: 0;
+  }
+  .stride-settings__foot {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    margin-block-start: 8px;
+  }
+  .stride-settings__foot > p {
+    flex: 1;
+    margin-block-start: 4px;
+  }
+  .stride-settings__foot > button {
+    flex: none;
+    min-block-size: 44px;
+  }
+  .stride-settings__value {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--muted);
+    font-size: var(--t-small);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .stride-settings__wide {
+    inline-size: 100%;
+  }
+  .stride-settings__back {
+    margin-block-end: 14px;
+  }
+}

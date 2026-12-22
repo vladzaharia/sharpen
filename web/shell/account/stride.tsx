@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { IceSkate, Settings, UserRound } from "lucide-react";
+import { moduleOn } from "../../../src/core/module-registry";
 import type { PlayerMe, Read } from "../../apps/player/api";
 import type { PlayerHeader } from "../../apps/player/header";
 import { ALL_TEAMS } from "../../apps/player/preferred-team";
@@ -49,7 +50,8 @@ export function PlayerAccount({
   /** Only when the teams could not be read. */
   onRetry?: () => void;
 }) {
-  const { guild } = useWorkspace();
+  const scope = useWorkspace();
+  const { guild } = scope;
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const apps = useQuery(appsQuery());
@@ -97,7 +99,9 @@ export function PlayerAccount({
       <DoorFace sign={<IceSkate />} name="My skates" />
     </Link>
   );
-  const teamless = registered && own && !own.length;
+  // A club without teams has no settings, so its account ends with Sign out.
+  const teamless =
+    !moduleOn(scope, "team") || (registered && own && !own.length);
   return (
     <AccountCenter
       name={header?.name}

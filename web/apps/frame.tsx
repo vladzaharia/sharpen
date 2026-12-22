@@ -119,33 +119,31 @@ export function AppFrame({
       : [];
   return (
     <SettingsTarget.Provider value={{ slot, attach }}>
-      <Shell
-        {...shell}
-        jobs={jobs}
-        signal={signal}
-        tools={[...tools, ...share]}
-        switcher={
-          stays
-            ? undefined
-            : {
-                ref: chooser.button as RefObject<HTMLButtonElement | null>,
-                open: chooser.open,
-                onPress: chooser.show,
-              }
-        }
-        account={{
-          ref: button,
-          open: menu.active === ACCOUNT_TITLE,
-          onPress: () => menu.show(ACCOUNT_TITLE),
-        }}
-      >
-        {children}
-        <AccountTheme.Provider value={theme}>
-          <AccountDoor.Provider value={{ anchor: button, menu }}>
-            {account}
-          </AccountDoor.Provider>
-        </AccountTheme.Provider>
-      </Shell>
+      <AccountDoor.Provider value={{ anchor: button, menu }}>
+        <Shell
+          {...shell}
+          jobs={jobs}
+          signal={signal}
+          tools={[...tools, ...share]}
+          switcher={
+            stays
+              ? undefined
+              : {
+                  ref: chooser.button as RefObject<HTMLButtonElement | null>,
+                  open: chooser.open,
+                  onPress: chooser.show,
+                }
+          }
+          account={{
+            ref: button,
+            open: menu.active === ACCOUNT_TITLE,
+            onPress: () => menu.show(ACCOUNT_TITLE),
+          }}
+        >
+          {children}
+          <AccountTheme.Provider value={theme}>{account}</AccountTheme.Provider>
+        </Shell>
+      </AccountDoor.Provider>
       {!stays && chooser.dialog}
       {installed && page?.dialog}
       {installed && theme.canChangeIcon && (
