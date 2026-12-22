@@ -2,7 +2,8 @@ import { RULEBOOK, SUBS } from "../../../src/copy";
 import type { Entry } from "../../../src/shell/directory";
 import type { Level } from "../../../src/shell/level";
 import type { Bar } from "../../../src/shell/places";
-import type { Search } from "../../router";
+
+type Search = Record<string, string | undefined>;
 
 export type RallySnapshot = {
   /** The team shown. Without one only the calendar can be opened. */
