@@ -246,7 +246,24 @@ export function Everything({
       setQuery("");
       setActive(0);
     };
-    if (reason === "page") return gone();
+    if (reason === "page") {
+      gone();
+      // Another place under the same name makes no arrival, and the closed list drops the focus.
+      // Two frames: a page that moves the focus itself goes first.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const at = document.activeElement;
+          if (
+            at === document.body ||
+            (element.contains(at) && !at?.getClientRects().length)
+          )
+            document
+              .querySelector<HTMLElement>("main h1")
+              ?.focus({ preventScroll: true });
+        }),
+      );
+      return;
+    }
     const inside = element.contains(document.activeElement);
     if (inside || document.activeElement === document.body) {
       const back = opener.current;
