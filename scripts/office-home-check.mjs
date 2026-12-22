@@ -146,7 +146,7 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     await failure.waitFor();
     assert.equal(await result.count(), 0);
     assert.equal(await failed.count(), 0);
-    await totals.getByText("11", { exact: true }).waitFor();
+    await totals.locator(".ui-roll__cells", { hasText: /^11$/ }).waitFor();
     fail = undefined;
     await failure.getByRole("button", { name: "Retry" }).click();
     await failed.waitFor();
@@ -245,7 +245,7 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
       .getByRole("dialog", { name: "Switch server" })
       .getByRole("button", { name: "Harbor Hockey" })
       .click();
-    await totals.getByText("24", { exact: true }).waitFor();
+    await totals.locator(".ui-roll__cells", { hasText: /^24$/ }).waitFor();
     await main.getByText("No sync history.").waitFor();
     assert.equal(await result.count(), 0);
     assert.equal(await totals.getByText("11", { exact: true }).count(), 0);

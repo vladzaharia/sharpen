@@ -18,8 +18,9 @@
   }
   .ui-breakdown > svg {
     display: block;
-    inline-size: 100%;
+    inline-size: calc(100% - 6px);
     block-size: 1.625rem;
+    margin-inline: 3px;
     overflow: hidden;
     transform: skewX(var(--slant, -9deg));
   }
@@ -69,7 +70,8 @@
     inset: auto 0 var(--space-xs);
     block-size: 8px;
     background: var(--off, var(--steel));
-    transform: skewX(var(--slant, -9deg));
+    /* A cut, not a skew: a share of nothing then takes no room. */
+    clip-path: polygon(2px 0, 100% 0, calc(100% - 2px) 100%, 0 100%);
   }
   .ui-breakdown-bar > span {
     position: absolute;

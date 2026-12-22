@@ -163,8 +163,11 @@ export function DataTable({
       .join(" ") || undefined;
 
   return (
-    <div
+    <section
+      aria-label={label}
       className="ui-data-table"
+      // A table whose rows do nothing is one stop, so keys can scroll to it.
+      tabIndex={walks ? undefined : 0}
       data-early={stackEarly || undefined}
       data-walks={walks || undefined}
     >
@@ -294,6 +297,6 @@ export function DataTable({
           </IconButton>
         </div>
       )}
-    </div>
+    </section>
   );
 }
