@@ -58,6 +58,9 @@
     font-variant-numeric: tabular-nums;
     letter-spacing: calc(-0.014em - 0.004em * var(--quiet));
     word-spacing: 0.055em;
+    /* No letter is rounded to whole pixels, as Linux does: what the words run at
+       one size then holds at every size. */
+    text-rendering: geometricPrecision;
     hyphens: none;
     overflow-wrap: normal;
     text-wrap: balance;
