@@ -46,6 +46,9 @@ describe("the order in a stack", () => {
     expect(openOf(jobs, null)).toBeNull();
     expect(openOf([], "gone")).toBeNull();
   });
+  it("leaves the only job pressable while it is shut", () => {
+    expect(placeOf({ jobs: [sub], open: null }, "sub").only).toBe(false);
+  });
   it("knows the two ends and the only one", () => {
     expect(placeOf({ jobs, open: "tonight" }, "goal")).toEqual({
       form: "shut",
