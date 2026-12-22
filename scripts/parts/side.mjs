@@ -190,10 +190,13 @@ export async function check({ page }) {
   }
 
   if (width !== 820 || !page.url().includes("volume=loud")) return;
-  const turns = page.url();
-  for (const repair of Object.values(repairs)) await repair(page);
-  await page.goto(turns);
-  await add.waitFor();
+  // Each in a page of its own: a Back still on its way would cut the next load short.
+  for (const repair of Object.values(repairs)) {
+    const own = await page.context().newPage();
+    await own.goto(page.url());
+    await repair(own);
+    await own.close();
+  }
   for (const how of ["with moveBefore", "without moveBefore"]) {
     if (how === "without moveBefore") {
       await page.addInitScript(() => {

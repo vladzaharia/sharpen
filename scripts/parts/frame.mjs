@@ -334,5 +334,8 @@ export async function check({ page }) {
   await page.getByText("2 sent.").waitFor({ state: "detached" });
 
   if (own.searchParams.get("volume") !== "loud" || width !== 390) return;
+  // They watch things move: the views that keep still are left out.
+  const still = "(prefers-reduced-motion: reduce), (forced-colors: active)";
+  if (await page.evaluate((query) => matchMedia(query).matches, still)) return;
   for (const repair of Object.values(repairs)) await repair(page);
 }
