@@ -1,0 +1,18 @@
+@layer screens {
+  .stride-ice-near {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .stride-ice-near > span {
+    min-width: 2.25em;
+    font: 800 var(--t-lead) / 1 var(--heading);
+    text-align: center;
+  }
+  .stride-ice-near small {
+    display: block;
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-weight: 600;
+  }
+}

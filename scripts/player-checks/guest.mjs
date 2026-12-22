@@ -172,7 +172,12 @@ const open = async (
       name: new RegExp(`^${name.replace("'", "['’]")}$`),
     });
   const noRoster = async () => {
-    assert.equal(await page.getByRole("radio").count(), 0);
+    // Every radio but the Games page's own view switch would be a roster answer.
+    const views = page.getByRole("radiogroup", { name: "Games", exact: true });
+    assert.equal(
+      await page.getByRole("radio").count(),
+      await views.getByRole("radio").count(),
+    );
     assert.equal(
       await page
         .getByRole("button", {
@@ -201,13 +206,18 @@ export default async function ({ browser, origin, output }) {
     const decision = Promise.withResolvers();
     state.wait = decision.promise;
     await goto(detail);
+    await button("Can’t play").tap();
+    // Passing is for good, so it is asked about first.
     await Promise.all([
       page.waitForRequest(`${origin}/api/player/action?*`),
-      button("Can’t play").tap(),
+      page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Can’t play", exact: true })
+        .tap(),
     ]);
     await whileTabLoads(page, "Calendar", async () => {
       decision.resolve();
-      await page.getByText("Passed on Thursday.").first().waitFor();
+      await page.getByText("Thursday passed on.").first().waitFor();
       await page.locator(".player-ask").waitFor({ state: "detached" });
     });
     assert.equal(state.actions.length, 1);
@@ -343,9 +353,9 @@ export default async function ({ browser, origin, output }) {
   for (const [outcome, choice, receipt] of [
     ["taken", "I’m in", "Spot already filled."],
     ["closed", "I’m in", "Invitation closed."],
-    ["passed", "I’m in", "Passed on Thursday."],
-    ["passed", "Can’t play", "Passed on Thursday."],
-    ["subbing", "Can’t play", "Subbing Thursday."],
+    ["passed", "I’m in", "Thursday passed on."],
+    ["passed", "Can’t play", "Thursday passed on."],
+    ["subbing", "Can’t play", "You’re in for Thursday."],
   ]) {
     const { page, context, state, goto, button } = await open(
       browser,

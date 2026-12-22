@@ -45,7 +45,13 @@ import {
   teamPaint,
   timeParts,
 } from "./next/words";
-import { dateShort, opponentTeam, playerSearch, subSeat } from "./shared";
+import {
+  dateShort,
+  opponentTeam,
+  playerSearch,
+  subSeat,
+  useLeaveGame,
+} from "./shared";
 import { SubAnswer, Until } from "./sub-answer";
 
 type Part = Omit<BlockProps, "pinned" | "heading">;
@@ -60,6 +66,7 @@ export function Before() {
   // Somebody else took the spot while this page was open. It stays readable.
   const [ended, setEnded] = useState<{ ask: PlayerAsk; how: End }>();
   const poster = useRef<HTMLDivElement>(null);
+  const left = useLeaveGame(data.game.id);
   if (view.state === "cancelled" || view.state === "postponed" || over(view))
     return <Blocks parts={afterwards(view)} />;
   if (ended)
@@ -68,8 +75,13 @@ export function Before() {
     return (
       <Blocks
         parts={[
-          subPart(view, ask, poster, undefined, (how) =>
-            setEnded({ ask, how }),
+          subPart(
+            view,
+            ask,
+            poster,
+            undefined,
+            (how) => setEnded({ ask, how }),
+            left,
           ),
         ]}
       />
@@ -398,6 +410,7 @@ function subPart(
   poster: RefObject<HTMLDivElement | null>,
   ended?: End,
   onEnd: (how: End) => void = () => undefined,
+  left?: () => Promise<boolean>,
 ): Part {
   const { now } = view;
   const { game } = ask;
@@ -439,6 +452,7 @@ function subPart(
               game={ask.game}
               now={now}
               onEnd={onEnd}
+              left={left}
               joined={() =>
                 poster.current && finish(poster.current, { kind: "sub" })
               }

@@ -20,10 +20,9 @@ import { useWorkspace } from "../../../workspace";
 import { calendarTime } from "../../calendar/dates";
 import { BlockButton } from "../../people-blocks";
 import { playerKey } from "../api";
-import type { Ending } from "../jobs";
-import { TIMED } from "../rows";
 import { clock, dateShort, dayNumber, subSeat, weekday } from "../shared";
 import { SubAnswer } from "../sub-answer";
+import { useTripOf } from "../trip";
 import { FindIce } from "./clear";
 import { type Home, type JobOf, type Look, useHome } from "./context";
 import {
@@ -33,6 +32,7 @@ import {
   gameLine,
   LaterAction,
   placeFacts,
+  RinkDoor,
 } from "./parts";
 import { SUB_ASKED, SUB_ENDED, subDeadline, subLimit } from "./sub-words";
 import { dayWord, teamPaint, timeParts } from "./words";
@@ -82,6 +82,7 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
   const { game } = ask;
   const zone = game.timeZone;
   const client = useQueryClient();
+  const trip = useTripOf()(game);
   const poster = useRef<HTMLDivElement>(null);
   const gone = ended === "taken" || ended === "closed" ? ended : null;
   return (
@@ -155,6 +156,14 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
               <LaterAction {...turn} />
               <DirectionsAction rink={game.rink} />
               <DetailsPlace />
+              <BlockButton
+                more
+                guild={guild}
+                target={{ source: "ask", askId: ask.askId }}
+                onBlocked={() =>
+                  void client.invalidateQueries({ queryKey: playerKey(guild) })
+                }
+              />
             </>
           )}
         </Actions>
@@ -166,24 +175,17 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
           paint={teamPaint(game.teamColor)}
           fact={dateShort(game.startsAt, zone)}
         >
-          <Group name="Your spot">
-            <RowList label="Your spot" cells={TIMED}>
-              <ListRow
-                lead={<Shield aria-hidden />}
-                name={subSeat(ask)}
-                meta={game.place || undefined}
-                fact={clock(game.startsAt, zone)}
-              />
+          {game.rink && <RinkDoor rink={game.rink} />}
+          <Group name="Times">
+            <RowList label="Times" cells={{ fact: true }}>
+              {trip && (
+                <>
+                  <ListRow name="Leave" fact={clock(trip.leave, zone)} />
+                  <ListRow name="Arrive" fact={clock(trip.arrive, zone)} />
+                </>
+              )}
+              <ListRow name="Puck drop" fact={clock(game.startsAt, zone)} />
             </RowList>
-          </Group>
-          <Group name="Sender">
-            <BlockButton
-              guild={guild}
-              target={{ source: "ask", askId: ask.askId }}
-              onBlocked={() =>
-                void client.invalidateQueries({ queryKey: playerKey(guild) })
-              }
-            />
           </Group>
         </Touches>
       )}

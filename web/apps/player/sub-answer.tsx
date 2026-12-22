@@ -37,6 +37,7 @@ export function SubAnswer({
   now,
   onEnd,
   joined,
+  left,
 }: {
   ask: Pick<PlayerAsk, "askId" | "until" | "closesAt">;
   game: Pick<PlayerGameRow, "startsAt" | "timeZone">;
@@ -45,6 +46,8 @@ export function SubAnswer({
   onEnd(how: "taken" | "closed"): void;
   /** What is shown before the words that the spot is theirs. */
   joined?(): unknown;
+  /** Leaves a page that passing closes. True when nothing is to be read again. */
+  left?(): Promise<boolean>;
 }) {
   const { guild } = useWorkspace();
   const client = useQueryClient();
@@ -84,6 +87,7 @@ export function SubAnswer({
           "success",
           scope,
         );
+        if (state === "passed" && (await left?.())) return;
       }
       await client.invalidateQueries({ queryKey: playerKey(guild) });
     },

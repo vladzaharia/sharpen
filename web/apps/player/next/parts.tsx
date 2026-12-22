@@ -10,7 +10,13 @@ import {
   TrafficCone,
   Users,
 } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import {
+  type ComponentProps,
+  lazy,
+  type ReactElement,
+  type ReactNode,
+  Suspense,
+} from "react";
 import { Action, Clock, Crest, type Fact } from "../../../../packages/ui/src";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { contrast } from "../../../../packages/ui/src/palette";
@@ -29,6 +35,13 @@ import {
   timeParts,
   whoWords,
 } from "./words";
+
+const Door = lazy(() => import("./rink-door"));
+export const RinkDoor = (place: ComponentProps<typeof Door>) => (
+  <Suspense fallback={null}>
+    <Door {...place} />
+  </Suspense>
+);
 
 export const crestOf = (game: PlayerGameRow) =>
   isPractice(game) ? (
