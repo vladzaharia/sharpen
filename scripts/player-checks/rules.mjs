@@ -227,7 +227,7 @@ export default async function ({ browser, origin, output }) {
     fullPage: true,
   });
   failed.state.rulesFail = false;
-  await failed.page.getByRole("button", { name: "Retry" }).click();
+  await failed.page.getByRole("button", { name: "Try again" }).click();
   await failed.page.locator(".player-rule").first().waitFor();
   await failed.context.close();
 }

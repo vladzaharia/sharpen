@@ -775,7 +775,7 @@ export function alertMessage(
                 {
                   type: 2,
                   style: 2,
-                  label: "Retry",
+                  label: "Try again",
                   custom_id: `tm:alert:${ref}:retry`,
                 },
                 {
@@ -2782,7 +2782,7 @@ export const alertSheet: TeamHandler = (context) => {
   );
 };
 
-/** Retry on a Could not post alert (`tm:alert:<ref>:retry`): the failed card is queued again; only the team's Captain or Alternate. */
+/** Try again on a Could not post alert (`tm:alert:<ref>:retry`): the failed card is queued again; only the team's Captain or Alternate. */
 export const alertRetry: TeamHandler = (context) => {
   const { core, actor } = context;
   const sql = core.storage.sql;

@@ -187,7 +187,7 @@ describe("Front Office totals", () => {
     expect(empty).toContain("Registered profiles");
     expect(empty).toContain("0 rinks");
     expect(empty).toContain("0 people served");
-    expect(empty).not.toMatch(/Choose area|Needs attention|Retry/);
+    expect(empty).not.toMatch(/Choose area|Needs attention|Try again/);
   });
 
   it("keeps unavailable modules and incomplete ring counts out of the totals", () => {
@@ -206,7 +206,7 @@ describe("Front Office totals", () => {
       { enabledModules: ["sharpening"] },
     );
     expect(html).toContain("Unavailable");
-    expect(html).toContain("Retry");
+    expect(html).toContain("Try again");
     expect(html).toContain("8 people served");
     expect(html).not.toMatch(/low ring|\/teams\\?|\/league|\/ice-times/);
   });

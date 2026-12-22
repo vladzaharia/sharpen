@@ -1459,9 +1459,9 @@ export const gamesOf = (count: number, of: number) =>
   `${count} of ${counted(of, "game")}`;
 
 /** Game Day alerts: a failed post and a difference from the league. */
-export const POST_RETRY = "Retry";
+export const POST_RETRY = "Try again";
 export const POST_RETRYING = "Retrying";
-/** What the Game Day screen says of a failed post, beside its Retry button; Discord's own posts say Repost. */
+/** What the Game Day screen says of a failed post, beside its Try again button; Discord's own posts say Repost. */
 export const POST_FAILED_FACT = "Discord kept failing";
 export const POST_NOT_SENT_FACT = "Couldn’t post";
 export const POST_RETRIED = "Post sent again.";

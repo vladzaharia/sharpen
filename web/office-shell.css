@@ -28,7 +28,7 @@
   .office > main:not(.app-content) > .pending--page {
     padding-inline: var(--gutter);
   }
-  .office .page-heading > h1 {
+  .office .page-heading h1 {
     flex-basis: auto;
     text-wrap: balance;
   }
@@ -43,7 +43,7 @@
       flex: none;
     }
   }
-  .office .page-heading > :where(.actions:empty) {
+  .office .page-heading :where(.actions:empty) {
     display: none;
   }
   /* A scheduler with only one destination needs the link on other pages. */

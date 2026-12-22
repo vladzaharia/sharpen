@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
+import { Group } from "./group.js";
 
 export function Panel({
   title,
   actions,
   children,
-  className = "",
+  className,
   ...anchor
 }: {
   title?: string;
@@ -13,14 +14,14 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section className={`panel ${className}`} {...anchor}>
-      {title && (
-        <header className="panel-heading">
-          <h2>{title}</h2>
-          {actions}
-        </header>
-      )}
+    <Group
+      {...anchor}
+      className={className ? `panel ${className}` : "panel"}
+      headClassName="panel-heading"
+      name={title}
+      action={title ? actions : undefined}
+    >
       {children}
-    </section>
+    </Group>
   );
 }

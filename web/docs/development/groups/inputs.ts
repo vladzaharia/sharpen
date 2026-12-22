@@ -14,7 +14,7 @@ export const examples = [
       InFlight:
         "Pass the pending action as children. Keep its controls in place.",
       Failure:
-        "Pass an Error as error. Supply a retry callback or a custom action that replaces Retry.",
+        "Pass an Error as error. Supply a retry callback or a custom action that replaces Try again, and since for when the content was read. Place it above that content. Without a signal it says so.",
       Notice:
         "Pass the message as children. The optional tone accepts any Tone (neutral, success, warning or error). Errors interrupt as alerts.",
     },

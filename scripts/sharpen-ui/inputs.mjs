@@ -58,7 +58,7 @@ async function checkOffers(page, reduced) {
     .getByRole("alert")
     .getByText("Reply failed.", { exact: true })
     .waitFor();
-  await button(page, "Retry").press("Enter");
+  await button(page, "Try again").press("Enter");
   await button(page, "Fill spot").click();
   await page.getByText("Spot already filled.", { exact: true }).waitFor();
   await reset.click();
@@ -225,7 +225,7 @@ async function checkSwitch(page) {
   await page.getByText("Couldn’t update Teams.", { exact: true }).waitFor();
   await focused(page, toggle);
   assert((await toggle.isEnabled()) && (await toggle.isChecked()));
-  await button(page, "Retry").press("Enter");
+  await button(page, "Try again").press("Enter");
   await pending.press("Enter");
   await focused(page, toggle);
   assert(!(await toggle.isChecked()));
