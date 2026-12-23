@@ -5,7 +5,7 @@
         <vector android:height="108dp" android:width="108dp"
             android:viewportWidth="36" android:viewportHeight="36">
             <group android:translateX="10" android:translateY="10">
-                <path android:fillColor="#063b35" android:fillType="evenOdd" android:pathData="M-11 -11H27V27H-11Z" />
+                <path android:fillColor="#07463a" android:fillType="evenOdd" android:pathData="M-11 -11H27V27H-11Z" />
                 <path android:fillColor="#06634d" android:fillType="evenOdd" android:pathData="M-8 -8H24V11Q14 3 -8 7Z" />
                 <path android:fillColor="#054b40" android:fillType="evenOdd" android:pathData="M-8 -7L24 -8V-3Q2 -5 -8 5Z" />
                 <path android:fillColor="#afede2" android:fillType="evenOdd" android:pathData="M-0.98 2.16a0.24 0.24 0 1 1 0.48 0a0.24 0.24 0 1 1 -0.48 0Z" />
@@ -51,7 +51,7 @@
                 <path android:fillColor="#ff8681" android:fillType="evenOdd" android:pathData="M2.7402 14.5798A0.375 0.375 0 0 1 2.1 14.3147L2.1 2.275A0.375 0.375 0 0 1 2.475 1.9L7.6647 1.9A0.375 0.375 0 0 1 7.9298 2.0098L9.5111 3.5911A0.375 0.375 0 0 1 9.5659 4.052L7.5297 7.3807A0.375 0.375 0 0 1 7.2098 7.56L5.075 7.56A0.375 0.375 0 0 0 4.7 7.935L4.7 12.4647A0.375 0.375 0 0 1 4.5902 12.7298Z" />
                 <group>
                     <clip-path android:fillType="evenOdd" android:pathData="M2.7402 14.5798A0.375 0.375 0 0 1 2.1 14.3147L2.1 2.275A0.375 0.375 0 0 1 2.475 1.9L7.6647 1.9A0.375 0.375 0 0 1 7.9298 2.0098L9.5111 3.5911A0.375 0.375 0 0 1 9.5659 4.052L7.5297 7.3807A0.375 0.375 0 0 1 7.2098 7.56L5.075 7.56A0.375 0.375 0 0 0 4.7 7.935L4.7 12.4647A0.375 0.375 0 0 1 4.5902 12.7298Z" />
-                    <path android:fillColor="#ff4c59" android:fillType="evenOdd" android:pathData="M2.89 14.83A0.375 0.375 0 0 1 2.25 14.565L2.25 2.525A0.375 0.375 0 0 1 2.625 2.15L7.815 2.15A0.375 0.375 0 0 1 8.08 2.26L9.661 3.841A0.375 0.375 0 0 1 9.716 4.302L7.68 7.631A0.375 0.375 0 0 1 7.36 7.81L5.225 7.81A0.375 0.375 0 0 0 4.85 8.185L4.85 12.715A0.375 0.375 0 0 1 4.74 12.98Z" />
+                    <path android:fillColor="#ef3e4f" android:fillType="evenOdd" android:pathData="M2.89 14.83A0.375 0.375 0 0 1 2.25 14.565L2.25 2.525A0.375 0.375 0 0 1 2.625 2.15L7.815 2.15A0.375 0.375 0 0 1 8.08 2.26L9.661 3.841A0.375 0.375 0 0 1 9.716 4.302L7.68 7.631A0.375 0.375 0 0 1 7.36 7.81L5.225 7.81A0.375 0.375 0 0 0 4.85 8.185L4.85 12.715A0.375 0.375 0 0 1 4.74 12.98Z" />
                 </group>
                 <group>
                     <clip-path android:fillType="evenOdd" android:pathData="M2.7402 14.5798A0.375 0.375 0 0 1 2.1 14.3147L2.1 2.275A0.375 0.375 0 0 1 2.475 1.9L7.6647 1.9A0.375 0.375 0 0 1 7.9298 2.0098L9.5111 3.5911A0.375 0.375 0 0 1 9.5659 4.052L7.5297 7.3807A0.375 0.375 0 0 1 7.2098 7.56L5.075 7.56A0.375 0.375 0 0 0 4.7 7.935L4.7 12.4647A0.375 0.375 0 0 1 4.5902 12.7298Z" />
@@ -61,16 +61,16 @@
                 <path android:fillColor="#ffffff" android:fillType="evenOdd" android:pathData="M10.6708 4.3122A0.375 0.375 0 0 1 10.9924 4.13L14.6737 4.13A0.375 0.375 0 0 1 14.945 4.7639L13.0771 6.7211A0.375 0.375 0 0 0 13.0771 7.2389L14.945 9.1961A0.375 0.375 0 0 1 14.6737 9.83L9.4853 9.83A0.375 0.375 0 0 1 9.2202 9.7202L8.307 8.807A0.375 0.375 0 0 1 8.2505 8.349Z" />
                 <group>
                     <clip-path android:fillType="evenOdd" android:pathData="M10.6708 4.3122A0.375 0.375 0 0 1 10.9924 4.13L14.6737 4.13A0.375 0.375 0 0 1 14.945 4.7639L13.0771 6.7211A0.375 0.375 0 0 0 13.0771 7.2389L14.945 9.1961A0.375 0.375 0 0 1 14.6737 9.83L9.4853 9.83A0.375 0.375 0 0 1 9.2202 9.7202L8.307 8.807A0.375 0.375 0 0 1 8.2505 8.349Z" />
-                    <path android:fillColor="#fff9ed" android:fillType="evenOdd" android:pathData="M10.821 4.562A0.375 0.375 0 0 1 11.142 4.38L14.824 4.38A0.375 0.375 0 0 1 15.095 5.014L13.227 6.971A0.375 0.375 0 0 0 13.227 7.489L15.095 9.446A0.375 0.375 0 0 1 14.824 10.08L9.635 10.08A0.375 0.375 0 0 1 9.37 9.97L8.457 9.057A0.375 0.375 0 0 1 8.401 8.599Z" />
+                    <path android:fillColor="#f3f7f8" android:fillType="evenOdd" android:pathData="M10.821 4.562A0.375 0.375 0 0 1 11.142 4.38L14.824 4.38A0.375 0.375 0 0 1 15.095 5.014L13.227 6.971A0.375 0.375 0 0 0 13.227 7.489L15.095 9.446A0.375 0.375 0 0 1 14.824 10.08L9.635 10.08A0.375 0.375 0 0 1 9.37 9.97L8.457 9.057A0.375 0.375 0 0 1 8.401 8.599Z" />
                 </group>
                 <group>
                     <clip-path android:fillType="evenOdd" android:pathData="M10.6708 4.3122A0.375 0.375 0 0 1 10.9924 4.13L14.6737 4.13A0.375 0.375 0 0 1 14.945 4.7639L13.0771 6.7211A0.375 0.375 0 0 0 13.0771 7.2389L14.945 9.1961A0.375 0.375 0 0 1 14.6737 9.83L9.4853 9.83A0.375 0.375 0 0 1 9.2202 9.7202L8.307 8.807A0.375 0.375 0 0 1 8.2505 8.349Z" />
                     <path android:fillColor="#ef2343" android:fillType="evenOdd" android:pathData="M0 0h1.42l-10.43 16h-1.42ZM3 0h1.42l-10.43 16h-1.42ZM6 0h1.42l-10.43 16h-1.42ZM9 0h1.42l-10.43 16h-1.42ZM12 0h1.42l-10.43 16h-1.42ZM15 0h1.42l-10.43 16h-1.42ZM18 0h1.42l-10.43 16h-1.42ZM21 0h1.42l-10.43 16h-1.42ZM24 0h1.42l-10.43 16h-1.42ZM27 0h1.42l-10.43 16h-1.42ZM30 0h1.42l-10.43 16h-1.42Z" />
                 </group>
                 <path android:fillColor="#91d2c6" android:fillType="evenOdd" android:pathData="M1.78 2.88Q2.33 1.2 4.24 1.69Q5.58 0.77 6.64 1.51Q8.5 1.05 9.65 3.7Q10.13 4.9 8.44 4.94Q7.74 4.87 7.31 4.01Q6.28 4.75 5.57 3.81Q4.53 4.51 3.9 3.93Q1.46 4.7 1.78 2.88Z" />
-                <path android:fillColor="#fff9ed" android:fillType="evenOdd" android:pathData="M1.78 2.49Q2.33 .81 4.24 1.3Q5.58 .38 6.64 1.12Q8.5 .66 9.65 3.31Q10.13 4.51 8.44 4.55Q7.74 4.48 7.31 3.62Q6.28 4.36 5.57 3.42Q4.53 4.12 3.9 3.54Q1.46 4.31 1.78 2.49Z" />
+                <path android:fillColor="#f3f7f8" android:fillType="evenOdd" android:pathData="M1.78 2.49Q2.33 .81 4.24 1.3Q5.58 .38 6.64 1.12Q8.5 .66 9.65 3.31Q10.13 4.51 8.44 4.55Q7.74 4.48 7.31 3.62Q6.28 4.36 5.57 3.42Q4.53 4.12 3.9 3.54Q1.46 4.31 1.78 2.49Z" />
                 <path android:fillColor="#ffd653" android:fillType="evenOdd" android:pathData="M10.7 10.7q0.25 1.75 2 2q-1.75 0.25 -2 2q-0.25 -1.75 -2 -2q1.75 -0.25 2 -2Z" />
-                <path android:fillColor="#fff9ed" android:fillType="evenOdd" android:pathData="M12.72 10.29q0.098 0.682 0.78 0.78q-0.682 0.098 -0.78 0.78q-0.098 -0.682 -0.78 -0.78q0.682 -0.098 0.78 -0.78ZM-0.78 0.36q0.115 0.805 0.92 0.92q-0.805 0.115 -0.92 0.92q-0.115 -0.805 -0.92 -0.92q0.805 -0.115 0.92 -0.92Z" />
+                <path android:fillColor="#f3f7f8" android:fillType="evenOdd" android:pathData="M12.72 10.29q0.098 0.682 0.78 0.78q-0.682 0.098 -0.78 0.78q-0.098 -0.682 -0.78 -0.78q0.682 -0.098 0.78 -0.78ZM-0.78 0.36q0.115 0.805 0.92 0.92q-0.805 0.115 -0.92 0.92q-0.115 -0.805 -0.92 -0.92q0.805 -0.115 0.92 -0.92Z" />
             </group>
         </vector>
     </foreground>

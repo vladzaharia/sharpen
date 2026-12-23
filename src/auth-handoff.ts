@@ -9,7 +9,7 @@ import {
   signIns,
 } from "./auth";
 import { entryApp } from "./core/sweater";
-import { readTheme } from "./core/theme";
+import { readWorn } from "./core/theme";
 import type { Env } from "./env";
 import { loginReturnUrl, publicUrl } from "./hosts";
 import type { PlayerIdentity } from "./player/registration";
@@ -96,7 +96,7 @@ export async function signInHandoff(request: Request, env: Env) {
       identity ?? { name: read.name, number: "" },
       next,
       origin,
-      readTheme(request.headers.get("Cookie")),
+      readWorn(request),
     );
     page.headers.append("Set-Cookie", HANDOFF_CLEAR);
     return page;

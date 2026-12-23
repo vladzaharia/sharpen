@@ -3,7 +3,7 @@ import {
   env,
   waitOnExecutionContext,
 } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   eventRinkGuide,
   gameRinkPath,
@@ -18,8 +18,20 @@ import {
 import type { Env } from "../src/env";
 import { publicUrl } from "../src/hosts";
 import worker from "../src/index";
+import { rinkPage } from "../src/rink-page";
 import { pageLook } from "../src/shell/look";
 import { SEATTLE } from "../src/stick-puck/packs";
+
+// A day with no holiday on: pages are asserted in the chosen theme.
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ["Date"],
+    now: Date.parse("2027-04-15T20:00:00Z"),
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("Seattle guide selection", () => {
   it("matches every supported public schedule, including the surface names from the rink", () => {
@@ -233,5 +245,24 @@ describe("public rink pages", () => {
       expect(missing.response.status, path).toBe(404);
       expect(missing.assets).toHaveLength(0);
     }
+  });
+});
+
+describe("a public rink page in a theme", () => {
+  it("links the worn theme's sheet before its first paint", async () => {
+    const response = await rinkPage(
+      new Request(`${origin}/rinks`, {
+        headers: { cookie: "sharpen_theme=pride" },
+      }),
+      {
+        fetch: async () =>
+          new Response("<html><head><title></title></head></html>"),
+      } as unknown as Fetcher,
+    );
+    const html = await response.text();
+    expect([response.status, html]).toEqual([
+      200,
+      expect.stringContaining("data-theme-sheet"),
+    ]);
   });
 });

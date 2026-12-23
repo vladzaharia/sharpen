@@ -1,5 +1,5 @@
 import { SELF } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   INSTALLABLE as APPS,
   appInstallRoute,
@@ -14,6 +14,17 @@ const manifest = async (id: string) =>
   (await (await get(`/apps/${id}/manifest.webmanifest`)).json()) as ReturnType<
     typeof appManifest
   >;
+
+// A day with no holiday on: pages are asserted in the chosen theme.
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ["Date"],
+    now: Date.parse("2027-04-15T20:00:00Z"),
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("app manifests", () => {
   it("serves each app its own manifest without sign-in", async () => {

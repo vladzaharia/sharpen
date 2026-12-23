@@ -7,8 +7,8 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { build } from "esbuild";
-import { chromium } from "playwright";
 import { fixtureMedia } from "./browser-media.mjs";
+import { chromium } from "./browsers.mjs";
 import { checkHockeyMotion } from "./motion-browser-check.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -403,6 +403,9 @@ const bundle = await build({
   jsx: "automatic",
   target: "es2022",
   loader: { ".svg": "dataurl", ".woff2": "dataurl" },
+  // The kit wears no holiday: Vite's way of finding their files finds none.
+  define: { "import.meta.glob": "noFiles" },
+  banner: { js: "const noFiles = () => ({});" },
   logLevel: "error",
 });
 const files = new Map(

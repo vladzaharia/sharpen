@@ -4,7 +4,6 @@ import fs from "node:fs/promises";
 import { Temporal } from "@js-temporal/polyfill";
 import { Resvg } from "@resvg/resvg-js";
 import jsQR from "jsqr";
-import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 import { labelSize, labelSvg } from "../src/labels.ts";
 import { sessionStatus, workOpen } from "../src/session-state.ts";
@@ -22,6 +21,7 @@ import {
   serverIcon,
   teamImage,
 } from "./browser-media.mjs";
+import { chromium } from "./browsers.mjs";
 import { fileChooser } from "./file-chooser.mjs";
 import { game } from "./gameday-fixture.mjs";
 import { checkMySignIn, mockAccount } from "./my-sign-in-check.mjs";

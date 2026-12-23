@@ -4,17 +4,24 @@
     display: inline-flex;
   }
   .ui-roll {
-    position: relative;
     font-variant-numeric: tabular-nums;
   }
   .ui-roll__cell {
-    position: relative;
     display: inline-block;
     block-size: 1.1em;
     line-height: 1.1em;
+    white-space: pre;
+  }
+  /* Only while it turns: Safari leaves a pattern in the letters out of every
+     digit that is placed, cut or moved. */
+  .ui-roll[data-rolling] .ui-roll__cell {
+    position: relative;
     overflow-x: visible;
     overflow-y: clip;
-    white-space: pre;
+  }
+  /* Its letters are see-through under a special theme's pattern. */
+  .ui-roll[data-rolling]:is(:root[data-worn] .ui-poster__line *) {
+    color: var(--words);
   }
   .ui-roll__digit {
     display: block;

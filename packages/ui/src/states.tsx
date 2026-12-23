@@ -129,7 +129,10 @@ export function Empty({
 }) {
   const large = poster && typeof children === "string";
   return (
-    <div className={large ? "empty empty--poster" : "empty"}>
+    <div
+      className={large ? "empty empty--poster" : "empty"}
+      data-page={action && !large ? "" : undefined}
+    >
       {heading && <h3>{heading}</h3>}
       {large ? (
         <Poster lines={halves(children)} cap={0.27} />

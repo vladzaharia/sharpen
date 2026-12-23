@@ -82,6 +82,7 @@ import {
   PAGE_HEADERS,
   type PageHashes,
 } from "./core/content-policy";
+import { chosen } from "./core/holidays";
 import { MARKER_HEADER } from "./core/marker";
 import { MINIMUM_BUILD, MINIMUM_BUILD_HEADER } from "./core/minimum-build";
 import {
@@ -99,7 +100,15 @@ import {
   type SectionId,
   valueAt,
 } from "./core/sections";
-import { isTheme, readAppearance, readTheme, themeCookie } from "./core/theme";
+import {
+  dateOf,
+  holidayCookie,
+  isTheme,
+  readAppearance,
+  readHolidayMark,
+  readWorn,
+  themeCookie,
+} from "./core/theme";
 import { creditRoute } from "./credits/routes";
 import { verifyDiscordRequest } from "./discord";
 import { outsideServer, refuse, says } from "./discord/refusals";
@@ -131,6 +140,7 @@ import { playerActionRoute } from "./player-action-routes";
 import { playerRoute } from "./player-routes";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
+import { PUBLIC_FILM, publicFilm } from "./public-film";
 import { bodyText, isJsonRequest, jsonObject } from "./request-body";
 import { rinkPage } from "./rink-page";
 import { ownAccount, signedServer } from "./server-brand";
@@ -437,6 +447,8 @@ async function route(
   const role = hostRole(url.hostname);
   if (!role) return new Response("Not found", { status: 404 });
   if (WORKER_FILE.test(url.pathname)) return offlineWorker(url, env.ASSETS);
+  if (PUBLIC_FILM.test(url.pathname) && /^(?:GET|HEAD)$/.test(incoming.method))
+    return publicFilm(incoming, env.ASSETS);
   const request =
     incoming.method === "HEAD" && url.pathname !== HANDOFF_PATH
       ? new Request(incoming, { method: "GET" })
@@ -580,15 +592,23 @@ async function route(
     // With `next`, the page this leads back to can move on to the app. The
     // script's own post needs the redirect to know that the theme was saved.
     const moves = postedForm(request) && url.searchParams.has("next");
+    const kept = chosen({
+      theme,
+      mark: readHolidayMark(request.headers.get("Cookie")),
+      date: dateOf(request),
+    });
     const saved = new Response(null, {
       status: 303,
       headers: {
         // From a page at this very address, a fragment alone would load nothing.
         Location: moves ? url.href : `${url.href}#theme-open`,
-        "Set-Cookie": themeCookie(theme, url),
         "Cache-Control": "no-store",
       },
     });
+    if (kept.theme)
+      saved.headers.append("Set-Cookie", themeCookie(kept.theme, url));
+    if (kept.mark)
+      saved.headers.append("Set-Cookie", holidayCookie(kept.mark, url));
     return moves ? leavesHost(saved) : saved;
   }
   if (
@@ -611,7 +631,7 @@ async function route(
         session,
         url.origin,
         await ownAccount(request, session, env),
-        readTheme(request.headers.get("Cookie")),
+        readWorn(request),
         // The demo has no methods of its own.
         session.audience
           ? undefined
@@ -624,7 +644,7 @@ async function route(
       next,
       await signedServer(env, next),
       url.origin,
-      readTheme(request.headers.get("Cookie")),
+      readWorn(request),
       undefined,
       request.headers.get("User-Agent") ?? "",
       sheet?.attempt,
@@ -675,7 +695,7 @@ async function route(
       next,
       await signedServer(env, next),
       url.origin,
-      readTheme(request.headers.get("Cookie")),
+      readWorn(request),
       undefined,
       request.headers.get("User-Agent") ?? "",
       undefined,
@@ -1404,6 +1424,7 @@ export default {
     const ownCaching =
       response.ok &&
       (WORKER_FILE.test(url.pathname) ||
+        PUBLIC_FILM.test(url.pathname) ||
         ["public, max-age=31536000, immutable", MANIFEST_CACHE].includes(
           response.headers.get("Cache-Control") ?? "",
         ));

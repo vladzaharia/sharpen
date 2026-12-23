@@ -155,6 +155,7 @@ export function Next<J extends KindOfJob>({
         <section
           {...paintProps("snow")}
           className="shell-next shell-next--clean"
+          data-dress=""
           aria-label="Next"
         >
           <Poster lines={["Clean", "sheet"]} />

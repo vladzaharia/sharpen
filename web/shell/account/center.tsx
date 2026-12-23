@@ -2,6 +2,7 @@ import { CircleUserRound } from "lucide-react";
 import {
   type ReactNode,
   type RefObject,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -249,7 +250,13 @@ function Panel({
                 />
               </Tray>
             )}
-            {view === "theme" && theme && <ThemeTray theme={theme} />}
+            {view === "theme" && theme && (
+              // The tray waits for its themes' sheets here. A wait further up hides
+              // the whole card, which then forgets what was pressed in it.
+              <Suspense fallback={null}>
+                <ThemeTray theme={theme} />
+              </Suspense>
+            )}
             {view === "phone" && (
               <Tray title={thisDevice()} from={ACCOUNT_TITLE} onBack={back}>
                 <PhoneRows>{phone}</PhoneRows>

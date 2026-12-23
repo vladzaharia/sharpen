@@ -14,6 +14,7 @@ import {
   editionNames,
   isEdition,
 } from "./editions.ts";
+import { today, type Worn, worn } from "./holidays.ts";
 import { type JerseyColors, jerseyColors } from "./jerseys.ts";
 import { teamTheme } from "./team-theme.ts";
 
@@ -49,41 +50,78 @@ export function isTheme(value: unknown, now = Date.now()): value is Theme {
 
 export type Preference = "theme" | "icon";
 
-export function readTheme(
-  cookies: string | null,
-  preference: Preference = "theme",
-): Theme {
-  const key = `sharpen_${preference}`;
+/** A cookie sent once. Twice is a cookie nobody here wrote. */
+function cookie(cookies: string | null, key: string) {
   const matches = cookies
     ?.split(";")
     .map((part) => part.trim())
     .filter((part) => part.startsWith(`${key}=`));
-  const value =
-    matches?.length === 1 ? matches[0]?.slice(key.length + 1) : undefined;
+  return matches?.length === 1 ? matches[0]?.slice(key.length + 1) : undefined;
+}
+
+export function readTheme(
+  cookies: string | null,
+  preference: Preference = "theme",
+): Theme {
+  const value = cookie(cookies, `sharpen_${preference}`);
   return isTheme(value) ? value : "app";
 }
 
+export function readHolidayMark(cookies: string | null) {
+  return cookie(cookies, "sharpen_holiday") ?? null;
+}
+
+/** A chosen theme, or what a page is dressed in for one visitor today. */
+export type Shown = Theme | Worn;
+export const themeOf = (shown: Shown) =>
+  typeof shown === "string" ? shown : shown.theme;
+
+/** Today in the time zone Cloudflare sees. Nothing is looked up. */
+export function dateOf(request: Request, now = Date.now()) {
+  const cf = request.cf as { timezone?: string } | undefined;
+  return today(cf?.timezone, now);
+}
+
+export function readWorn(request: Request, now = Date.now()) {
+  const cookies = request.headers.get("Cookie");
+  return worn({
+    choice: readTheme(cookies),
+    mark: readHolidayMark(cookies),
+    date: dateOf(request, now),
+  });
+}
+
 export function readAppearance(request: Request) {
-  return { theme: readTheme(request.headers.get("Cookie")) };
+  return { theme: readWorn(request) };
 }
 export type Appearance = ReturnType<typeof readAppearance>;
 
 /** One harmless choice shared by the product hosts. Never persist team
  * identities, club details or a user's custom color. */
-export function themeCookie(choice: Theme, url: URL) {
+function shared(pair: string, seconds: number, url: URL) {
   const domain = cookieDomain(url.hostname);
   const secure =
     url.protocol === "https:" || hostMode(url.hostname) === "production";
   return [
-    `sharpen_theme=${isTheme(choice) ? choice : "app"}`,
+    pair,
     domain && `Domain=${domain}`,
     "Path=/",
-    "Max-Age=31536000",
+    `Max-Age=${seconds}`,
     secure && "Secure",
     "SameSite=Lax",
   ]
     .filter(Boolean)
     .join("; ");
+}
+
+export function themeCookie(choice: Theme, url: URL) {
+  const theme = isTheme(choice) ? choice : "app";
+  return shared(`sharpen_theme=${theme}`, 31536000, url);
+}
+
+/** Which holiday was announced or turned off. It outlives the year it names. */
+export function holidayCookie(mark: string, url: URL) {
+  return shared(`sharpen_holiday=${mark}`, 400 * 86400, url);
 }
 
 /** Only call with this viewer's authorized teams for the current club.

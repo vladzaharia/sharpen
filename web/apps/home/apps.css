@@ -350,27 +350,6 @@
     --paint: var(--team);
     --dye: var(--team-ink);
   }
-  .home-apps[data-look="pride"] .home-apps__stripe:nth-child(1) {
-    --paint: var(--pride-1);
-  }
-  .home-apps[data-look="pride"] .home-apps__stripe:nth-child(2) {
-    --paint: var(--pride-2);
-  }
-  .home-apps[data-look="pride"] .home-apps__stripe:nth-child(3) {
-    --paint: var(--pride-3);
-  }
-  .home-apps[data-look="pride"] .home-apps__stripe:nth-child(4) {
-    --paint: var(--pride-4);
-  }
-  .home-apps[data-look="pride"] .home-apps__hem:not([data-bare])::after {
-    content: "";
-    position: absolute;
-    inset: calc(100% + 2px) 0 auto;
-    block-size: 8px;
-    border: solid var(--pride-5);
-    border-width: 4px 0;
-    border-block-end-color: var(--pride-6);
-  }
   .home-apps__in {
     display: flex;
     flex-wrap: wrap;

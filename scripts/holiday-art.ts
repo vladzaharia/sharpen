@@ -119,21 +119,21 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
     add(face, move(shape, 0.15, 0.25), shape);
   }
   if (edition === "new-year") {
-    // A mirrored countdown sphere in a midnight sky.
-    add("#073153", disc(8, 6.5, 12.54));
-    add("#f3bb53", "M7.76 -8H8.24V1H7.76Z");
-    add("#003456", disc(8, 7.01, 9.65));
+    // A mirrored countdown sphere in silver, on black and gold.
+    add("#2b230f", disc(8, 6.5, 12.54));
+    add("#ffcc00", "M7.76 -8H8.24V1H7.76Z");
+    add("#0b0a08", disc(8, 7.01, 9.65));
     const center = disc(8, 6.78, 9.28);
-    add("#70f6f1", center);
+    add("#fff0a6", center);
     const mirrors = [
-      "#0ac0d0",
-      "#086cab",
-      "#a0eeff",
-      "#004875",
-      "#008db2",
-      "#41cde6",
-      "#1068a7",
-      "#2087bd",
+      "#8f8b80",
+      "#4a463c",
+      "#f7f3e6",
+      "#2a2720",
+      "#6d685b",
+      "#d6d0bf",
+      "#57534a",
+      "#aaa595",
     ];
     const facets = new Map<string, string>();
     function facet(fill: string, points: readonly Point[]) {
@@ -159,9 +159,9 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
     }
     for (const [fill, d] of facets) add(fill, d);
     result.stage = layers.length;
-    add("#033055", move(body + detail, 0.48, 0.99));
-    add("#033055", move(body + detail, 0.37, -0.37));
-    add("#033055", move(body + detail, -0.37, -0.37));
+    add("#0b0a08", move(body + detail, 0.48, 0.99));
+    add("#0b0a08", move(body + detail, 0.37, -0.37));
+    add("#0b0a08", move(body + detail, -0.37, -0.37));
     bevel("#be7123", ink, "#fffaff", body);
     add("#ffd769", "M-1 8Q6 10 16 2V17H-1Z", body);
     bevel("#d17826", accent, "#fff7c7", detail);
@@ -171,7 +171,7 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
       "M-1.9 -.87L-.88 -1.63L.31 .02L-.71 .71Z M14.03 1.02L15.32 -.28L16.58 .09L15.12 1.87Z M15.22 14.2L16.44 13.66L16.99 15.37L15.92 15.68Z M3.28 17.03L4.86 17.52L4.48 18.58L2.73 17.92Z M8.77 17.08L10.64 16.17L11.33 17.22L9.15 18.02Z",
     );
     add(
-      "#70efd6",
+      "#fff0a6",
       "M-2 9.3L-.74 8.89L.07 10.37L-1.06 10.89Z M10.8 -.18L10.08 -1.81L11.3 -2L11.73 -.66Z M17 7.86L17.69 6.11L18.73 6.59L17.82 8.04Z",
     );
     add(

@@ -44,6 +44,7 @@ export function offerLook(
   const sign = <IceSkate aria-hidden />;
   return {
     paint: ended === "expired" ? "steel" : game ? myPaint(game, me) : "snow",
+    dress: ended !== "expired" && !game,
     shut: {
       sign,
       name:
