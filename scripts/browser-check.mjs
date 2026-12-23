@@ -784,8 +784,11 @@ try {
       await remaining.getByRole("button", { name: "Refresh Hollows" }).click();
     await refreshed;
     await remaining.waitFor({ state: "hidden" });
-    // Focus is not lost: it lands back in the page, on the ring's row or on the page.
-    await page.waitForFunction(() => !!document.activeElement?.closest("main"));
+    // The list stays on screen, so focus goes back to what opened the form.
+    await page.waitForFunction(
+      (label) => document.activeElement?.getAttribute("aria-label") === label,
+      `${ring.label} actions`,
+    );
     assert.equal(writes.length, beforeRefresh);
     await openAdjustment();
     const first = await written(adjust);
