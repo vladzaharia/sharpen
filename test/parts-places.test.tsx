@@ -63,9 +63,10 @@ describe("places and states", () => {
   });
 
   it("says that a page is loading", () => {
-    const markup = html(<Pending page />);
+    const markup = html(<Pending page name="Calendar" />);
     expect(markup).toContain('aria-busy="true"');
-    expect(markup).toContain("Loading…");
+    expect(markup).toContain("Loading Calendar");
+    expect(html(<Pending />)).toContain("Loading…");
   });
 
   it("says what failed, since when, and offers to retry", () => {

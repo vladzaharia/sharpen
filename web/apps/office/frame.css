@@ -56,9 +56,6 @@
     justify-content: flex-start;
     gap: var(--space);
   }
-  .office .office-wide > .pending--page {
-    padding-inline: var(--gutter);
-  }
   .office .page-heading h1 {
     flex-basis: auto;
     text-wrap: balance;

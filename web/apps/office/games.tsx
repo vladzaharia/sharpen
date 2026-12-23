@@ -138,7 +138,7 @@ function Calendar({ guild }: { guild: string }) {
   if (query.isPending)
     return (
       <Frame>
-        <Pending page />
+        <Pending />
       </Frame>
     );
   if (query.isError && query.data === undefined)
@@ -411,7 +411,7 @@ function Games({
         />
       )}
       {pending ? (
-        <Pending page />
+        <Pending />
       ) : shown.length === 0 ? (
         <Empty
           action={

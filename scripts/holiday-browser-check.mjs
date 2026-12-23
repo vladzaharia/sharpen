@@ -13,6 +13,8 @@ const middle = Date.parse("2027-06-15T19:00:00Z");
 const holidays = Date.parse("2027-12-22T19:00:00Z");
 const newYear = Date.parse("2027-12-30T20:00:00Z");
 const winterClassic = Date.parse("2027-01-10T20:00:00Z");
+const allStar = Date.parse("2027-02-06T20:00:00Z");
+const valentine = Date.parse("2027-02-10T20:00:00Z");
 
 // One browser at a time, Safari's engine first.
 let browser;
@@ -216,6 +218,8 @@ async function checks(name) {
     ["Holidays", "holidays", holidays],
     ["New Year’s", "new-year", newYear],
     ["Winter Classic", "winter-classic", winterClassic],
+    ["All-Star Weekend", "all-star", allStar],
+    ["Valentine’s Day", "valentine", valentine],
   ]) {
     await parts.run(
       `${name}, ${title}: the number is filled, also mid-roll`,

@@ -10,6 +10,8 @@ import {
 vi.hoisted(() => {
   vi.stubGlobal("location", {
     origin: "https://sharpen.example",
+    hostname: "sharpen.example",
+    href: "https://sharpen.example/",
     pathname: "/",
     search: "",
   });

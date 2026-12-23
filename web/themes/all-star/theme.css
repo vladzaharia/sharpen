@@ -1,0 +1,87 @@
+/* All-Star Weekend: the four targets of the skills contest, one in each corner of
+ * the net. Tangerine is only ever part of a target or of the bar: alone it would
+ * say warning. The sheet is in no layer, so it goes over the plain look. */
+[data-worn="all-star"] {
+  --th-field: #2b1fd1;
+  --th-ink: #fff;
+  --th-dim: #e4e5ff;
+  --th-off: #c9caff;
+  --th-line: #f3f7f8;
+  --th-rim: 6px;
+  /* Half targets under the crossbar, the third already open. The plain bar and
+     field under them close the hairline WebKit leaves between tiles in a skewed
+     band. */
+  --th-edge:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 216 30'%3E%3CclipPath id='a'%3E%3Cpath d='M0 4h216v26H0z'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23a)'%3E%3Ccircle cx='27' cy='7' r='22' fill='%23ff8a2b'/%3E%3Ccircle cx='27' cy='7' r='17.2' fill='%23f7f8ff'/%3E%3Ccircle cx='27' cy='7' r='12.4' fill='%23ff8a2b'/%3E%3Ccircle cx='27' cy='7' r='7.6' fill='%232b1fd1'/%3E%3Ccircle cx='81' cy='7' r='22' fill='%23ff8a2b'/%3E%3Ccircle cx='81' cy='7' r='17.2' fill='%23f7f8ff'/%3E%3Ccircle cx='81' cy='7' r='12.4' fill='%23ff8a2b'/%3E%3Ccircle cx='81' cy='7' r='7.6' fill='%232b1fd1'/%3E%3Ccircle cx='135' cy='7' r='19.8' fill='none' stroke='%23ff8a2b' stroke-width='4.4'/%3E%3Ccircle cx='189' cy='7' r='22' fill='%23ff8a2b'/%3E%3Ccircle cx='189' cy='7' r='17.2' fill='%23f7f8ff'/%3E%3Ccircle cx='189' cy='7' r='12.4' fill='%23ff8a2b'/%3E%3Ccircle cx='189' cy='7' r='7.6' fill='%232b1fd1'/%3E%3C/g%3E%3Cpath fill='%23b7b8ff' d='M0 0h216v7H0z'/%3E%3C/svg%3E")
+    0 0 / auto calc(100% + 1.5px) repeat-x,
+    linear-gradient(#b7b8ff 24.4%, #2b1fd1 0);
+  --th-edge-h: 30px;
+  --th-letters: #f7f8ff;
+  /* One target, whole but for what the edge of the page cuts off. */
+  --th-day: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 98 132'%3E%3Ccircle cx='66' cy='66' r='65' fill='%23ff8a2b'/%3E%3Ccircle cx='66' cy='66' r='52.65' fill='%23f7f8ff'/%3E%3Ccircle cx='66' cy='66' r='39.65' fill='%23ff8a2b'/%3E%3Ccircle cx='66' cy='66' r='27.3' fill='%23f7f8ff'/%3E%3Ccircle cx='66' cy='66' r='14.3' fill='%232b1fd1'/%3E%3C/svg%3E");
+  --th-empty: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 150'%3E%3Cpath fill='%23b7b8ff' d='M306 10h14v140h-14zM0 28L320 0v14L0 42z'/%3E%3Ccircle cx='236' cy='90' r='59' fill='%23ff8a2b'/%3E%3Ccircle cx='236' cy='90' r='47.79' fill='%23f7f8ff'/%3E%3Ccircle cx='236' cy='90' r='35.99' fill='%23ff8a2b'/%3E%3Ccircle cx='236' cy='90' r='24.78' fill='%23f7f8ff'/%3E%3Ccircle cx='236' cy='90' r='12.98' fill='%232b1fd1'/%3E%3C/svg%3E");
+  --th-empty-h: 150px;
+  --th-rail: repeating-linear-gradient(
+    90deg,
+    #b7b8ff 0 96px,
+    #ff8a2b 0 104px,
+    #f7f8ff 0 112px,
+    #ff8a2b 0 120px
+  );
+  --th-rail-h: 3px;
+  --th-cloth: #2b1fd1;
+  --th-yoke: #1a1291;
+  --th-pipe: #ff8a2b;
+  --th-rib: #ff8a2b;
+  --th-num: #f7f8ff;
+  --th-num-rim: #2b1fd1;
+  --th-cloth-ink: #fff;
+  --th-head-ink: #fff;
+  --th-plate-ink: #fff;
+}
+@media (width >= 768px) {
+  [data-worn="all-star"] {
+    --th-edge-h: 42px;
+  }
+}
+/* The bright field: the ultramarine goes to the iron and the numbers. */
+[data-worn="all-star"][data-worn-scheme="light"] {
+  --th-field: #b7b8ff;
+  --th-ink: #000;
+  --th-dim: #26224f;
+  --th-off: #423f78;
+  --th-line: #000;
+  --th-rim: 4px;
+  --th-edge:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 216 30'%3E%3CclipPath id='a'%3E%3Cpath d='M0 4h216v26H0z'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23a)'%3E%3Ccircle cx='27' cy='7' r='22' fill='%23ff8a2b'/%3E%3Ccircle cx='27' cy='7' r='17.2' fill='%23f7f8ff'/%3E%3Ccircle cx='27' cy='7' r='12.4' fill='%23ff8a2b'/%3E%3Ccircle cx='27' cy='7' r='7.6' fill='%232b1fd1'/%3E%3Ccircle cx='81' cy='7' r='22' fill='%23ff8a2b'/%3E%3Ccircle cx='81' cy='7' r='17.2' fill='%23f7f8ff'/%3E%3Ccircle cx='81' cy='7' r='12.4' fill='%23ff8a2b'/%3E%3Ccircle cx='81' cy='7' r='7.6' fill='%232b1fd1'/%3E%3Ccircle cx='135' cy='7' r='19.8' fill='none' stroke='%23ff8a2b' stroke-width='4.4'/%3E%3Ccircle cx='189' cy='7' r='22' fill='%23ff8a2b'/%3E%3Ccircle cx='189' cy='7' r='17.2' fill='%23f7f8ff'/%3E%3Ccircle cx='189' cy='7' r='12.4' fill='%23ff8a2b'/%3E%3Ccircle cx='189' cy='7' r='7.6' fill='%232b1fd1'/%3E%3C/g%3E%3Cpath fill='%232b1fd1' d='M0 0h216v7H0z'/%3E%3C/svg%3E")
+    0 0 / auto calc(100% + 1.5px) repeat-x,
+    linear-gradient(#2b1fd1 24.4%, #b7b8ff 0);
+  --th-letters: #0c0740;
+  --th-empty: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 150'%3E%3Cpath fill='%232b1fd1' d='M306 10h14v140h-14zM0 28L320 0v14L0 42z'/%3E%3Ccircle cx='236' cy='90' r='59' fill='%23ff8a2b'/%3E%3Ccircle cx='236' cy='90' r='47.79' fill='%23f7f8ff'/%3E%3Ccircle cx='236' cy='90' r='35.99' fill='%23ff8a2b'/%3E%3Ccircle cx='236' cy='90' r='24.78' fill='%23f7f8ff'/%3E%3Ccircle cx='236' cy='90' r='12.98' fill='%232b1fd1'/%3E%3C/svg%3E");
+  --th-cloth: #b7b8ff;
+  --th-yoke: #2b1fd1;
+  --th-rib: #2b1fd1;
+  --th-num: #2b1fd1;
+  --th-num-rim: #b7b8ff;
+  --th-cloth-ink: #000;
+}
+
+/* Four corners: one more hit on each waiting strip. */
+[data-worn="all-star"] .ui-stack__block {
+  --as-hit: 25%;
+  --th-tick: linear-gradient(90deg, #ff8a2b var(--as-hit), #b7b8ff 0);
+}
+[data-worn="all-star"] .ui-stack__block:nth-child(4n + 3) {
+  --as-hit: 50%;
+}
+[data-worn="all-star"] .ui-stack__block:nth-child(4n) {
+  --as-hit: 75%;
+}
+[data-worn="all-star"] .ui-stack__block:nth-child(4n + 1) {
+  --as-hit: 100%;
+}
+
+/* A finished job at Next is one hit. */
+[data-worn="all-star"] .shell-bar__slats > i {
+  --th-slat: radial-gradient(circle, #ff8a2b 2px, #f7f8ff 0 5px, #ff8a2b 0);
+}
