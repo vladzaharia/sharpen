@@ -60,16 +60,15 @@ export function ReplayAccess({
         : undefined,
     [data, team, staff, clip],
   );
-  // Only the profile that came with this team's record says whose they are.
-  const person =
-    data?.plus && data.hone && data.team === team
-      ? data.practice.self?.id
-      : undefined;
+  // Whoever gets the clips of this team's record gets their pictures, with a
+  // player profile of their own or without one.
+  const viewer = data?.plus && data.hone && data.team === team;
+  const person = viewer ? data.practice.self?.id : undefined;
   const book = useStillBook({ guild, team, person: person ?? "", staff });
   return (
     <ReadContext value={load}>
       <AngleContext value={angles}>
-        <StillsContext value={person ? book : undefined}>
+        <StillsContext value={viewer ? book : undefined}>
           {children}
         </StillsContext>
       </AngleContext>

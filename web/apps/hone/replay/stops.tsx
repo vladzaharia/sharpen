@@ -240,7 +240,10 @@ export function ReviewStops({
         label="Freeze frames"
         times={stamps(times)}
       />
-      <div className="hone-question__look" aria-live="polite">
+      <div
+        className="hone-question__look"
+        aria-live={desk.state.playing ? "off" : "polite"}
+      >
         {questions[key].map((line, i) => (
           <p key={line} aria-hidden={cue !== i || undefined}>
             {line}

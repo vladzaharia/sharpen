@@ -219,7 +219,11 @@ export function Seen({ moment }: { moment: Moment }) {
   const { skaters, action, more } = advice(moment);
   const { play } = answerWords(moment, moment.goalie);
   // What the answer above already says is not said again.
-  const look = matched ? topic.observed : undefined;
+  const look = matched
+    ? topic.observed
+    : topic.kind === "scout"
+      ? undefined
+      : focus[key];
   return (
     <div className="hone-question__seen">
       <p className="hone-question__often">

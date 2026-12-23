@@ -180,6 +180,7 @@ export function Sightings({
   times,
   now,
   range,
+  playing,
   jump,
 }: {
   number: number;
@@ -187,6 +188,8 @@ export function Sightings({
   now: number;
   /** The shift that is looked at. The others are a step away. */
   range?: Window;
+  /** The film runs, and its count is not read out. */
+  playing?: boolean;
   jump: (seconds: number) => void;
 }) {
   const label = sightingLabel(number);
@@ -205,7 +208,7 @@ export function Sightings({
         >
           <ChevronLeft size={22} aria-hidden />
         </IconButton>
-        <p role="status">
+        <p role="status" aria-live={playing ? "off" : "polite"}>
           <b>{label}</b>{" "}
           <span>
             {current !== undefined

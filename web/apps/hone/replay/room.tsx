@@ -637,6 +637,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
                   times={desk.times}
                   now={now}
                   range={desk.range}
+                  playing={desk.state.playing}
                   jump={(t) =>
                     desk.selected !== undefined &&
                     desk.findJersey(desk.selected, t)

@@ -191,7 +191,10 @@ function Ask({
         />
       )}
       {times && (
-        <div className="hone-question__look" aria-live="polite">
+        <div
+          className="hone-question__look"
+          aria-live={desk.state.playing ? "off" : "polite"}
+        >
           {[before, after].map((line, i) => (
             <p
               key={line}
