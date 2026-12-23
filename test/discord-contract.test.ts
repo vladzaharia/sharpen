@@ -5,7 +5,6 @@ import {
   ACTION_EMOJI,
   actionEmoji,
   COMPONENTS_V2,
-  linkedMessage,
   messageRows,
   messageSize,
   richMessage,
@@ -336,73 +335,23 @@ describe("emoji carry meaning", () => {
   });
 });
 
-describe("linkedMessage", () => {
-  const link = { label: "Arena site", url: "https://example.com/arena" };
-  it("passes expectRich, with the heading accessory counted and checked like a link button", () => {
-    const message = linkedMessage("Kraken", link, ["one", "two"]);
-    expectRich(message);
-    expect(JSON.stringify(message)).toContain('"content":"### Kraken"');
-    expect(JSON.stringify(message)).toContain(
-      '"url":"https://example.com/arena"',
-    );
-    const going = linkedMessage(
-      "Kraken",
-      link,
-      ["one"],
-      [
-        {
-          type: 1,
-          components: [
-            {
-              type: 2,
-              style: 3,
-              label: "I’m going",
-              custom_id: "sp:going:2026-12-14:kraken",
-            },
-          ],
-        },
-      ],
-    );
-    expectRich(going);
-    allowNoControl();
-    expect(() =>
-      expectRich({ ...linkedMessage("Kraken", null, ["one"]) }),
-    ).toThrow();
-  });
-  it("counts a container, a section with text and accessory, two text displays and a one-button row as 7 components", () => {
-    const message = linkedMessage(
-      "Kraken",
-      link,
-      ["body"],
-      [
-        {
-          type: 1,
-          components: [
-            {
-              type: 2,
-              style: 3,
-              label: "Go",
-              custom_id: "sp:going:2026-12-14:kraken",
-            },
-          ],
-        },
-      ],
-    );
-    expect(messageSize(message)).toEqual({
-      text: "### Kraken".length + "body".length,
-      components: 7,
-    });
-  });
-});
-
 it("sends once when a rate listener throws after Discord has accepted the message", async () => {
-  const payload = linkedMessage(
+  const payload = richMessage(
     "Kraken",
-    {
-      label: "Arena site",
-      url: "https://example.com/arena",
-    },
     ["Game at noon"],
+    [
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 5,
+            label: "Arena site",
+            url: "https://example.com/arena",
+          },
+        ],
+      },
+    ],
   );
   globalThis.__messageRung?.(payload);
   outbound.mockResolvedValue(

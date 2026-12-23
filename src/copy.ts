@@ -1002,7 +1002,6 @@ export const PHONE_CHANGE = "Add my number";
 export const PHONE_MODAL_TITLE = "Phone number";
 export const PHONE_SAVED = "Number saved";
 export const PHONE_RETRY = "Try again";
-export const PHONE_AT = (server: string) => `In ${server}.`;
 export const PHONE_CLEARED = "Your phone number is deleted";
 export const PHONE_CLEARED_LINE = "Nobody but you can add one again.";
 export const SUB_REQUESTS = {
@@ -1067,7 +1066,6 @@ export const LEADERS_SKATERS = "Skaters";
 export const LEADERS_GOALIES = "Goalies";
 export const LEADERS_EMPTY = "No stats yet";
 export const LEADERS_SHOWN = 5;
-export const LEADERS_SAVE_PCT = "save percentage";
 export const GAME_STATS = "Game stats";
 /** The launcher: where a person picks an app. */
 export const MY_APPS = "My apps";
