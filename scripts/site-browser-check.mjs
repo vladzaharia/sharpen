@@ -263,10 +263,18 @@ async function checkArrivals(page) {
   }
 }
 
+/** A closed viewer is out of sight before it is out of the page, and its step
+ * back puts the focus back once more when it lands. */
+const viewerGone = (page) =>
+  page.waitForFunction(
+    () =>
+      !document.querySelector("dialog.h-view") &&
+      history.scrollRestoration === "auto",
+  );
+
 /** A picture that went behind while it was large does not take the focus. */
 async function checkViewerFocus(page) {
-  // The last viewer's step back puts the focus back once more when it lands.
-  await page.waitForFunction(() => history.scrollRestoration === "auto");
+  await viewerGone(page);
   const box = page.locator('[data-shots="stride"]');
   await box.locator('.h-shot[data-at="0"]').press("Enter");
   const dialog = page.getByRole("dialog", { name: "Stride", exact: true });
@@ -283,6 +291,7 @@ async function checkViewerFocus(page) {
 /** A picture opened while the one before it still steps back stays open, and
  * Back closes it. */
 async function checkViewerAgain(page) {
+  await viewerGone(page);
   await page.evaluate(async () => {
     const picture = (app) =>
       document.querySelector(`[data-shots="${app}"] .h-shot[data-at="0"]`);
@@ -311,6 +320,7 @@ async function checkViewerAgain(page) {
 
 /** Whoever goes on while a closed picture still steps back keeps the focus. */
 async function checkViewerLeft(page) {
+  await viewerGone(page);
   const kept = await page.evaluate(async () => {
     const picture = (app) =>
       document.querySelector(`[data-shots="${app}"] .h-shot[data-at="0"]`);

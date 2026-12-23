@@ -59,8 +59,9 @@ for (const type of [chromium, firefox, webkit]) {
     browser.newPage = async (settings) => {
       const context = await browser.newContext(settings);
       const page = await context.newPage();
-      // Such a page owns its context, as Playwright's own does.
-      page.once("close", () => void context.close());
+      // Such a page owns its context, as Playwright's own does: closing it ends both,
+      // and whoever closes it waits for both.
+      page.close = (options) => context.close(options);
       return page;
     };
     return browser;
