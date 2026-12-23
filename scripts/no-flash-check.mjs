@@ -1,0 +1,344 @@
+// A page is drawn once it knows what it is. Every page of the web apps is loaded with its reads held,
+// and they are let go one at a time, in the order they were asked and then in reverse. After each one:
+// whatever was drawn as content (heading, poster, paint, main button, pane titles, the header's team)
+// is still there, is the same thing and has not moved by more than 8 px, and the address has not
+// changed by itself (a parameter added to it is not counted). The order of the reads decides, never the clock: the page's clock stands still
+// and is moved by hand. `node scripts/no-flash-check.mjs games` runs the pages whose name has "games".
+
+import * as harness from "./gameday-harness.mjs";
+import { pages } from "./no-flash-pages.mjs";
+
+/** Pages that others are repairing right now, and the one still open. Remove a name when its repair is joined. */
+const EXPECTED_RED = {
+  "stride next, a result": "F1",
+  "rally next": "F1",
+  "stride next, clean sheet with a drill": "F1",
+  "stride my season": "F2",
+  "stride my season, without numbers": "F2",
+  "stride results": "F4",
+  "stride leaders": "F4",
+  // Extra Usage lands above Account and pushes it down.
+  "rally settings": "open",
+};
+
+const SLACK = 8;
+const LANES = 4;
+/** Only so that a page that never comes to rest is named instead of hanging the run. */
+const GIVE_UP = 60_000;
+
+/** What is drawn as content now. Waiting states and the frame's own chrome are not content. */
+function look() {
+  const WAITING = ".first-frame, .pending, [aria-busy='true']";
+  const CHROME =
+    ".shell-header, .shell-bar, .shell-everything, .shell-signal, .ui-toasts";
+  const found = [];
+  const words = (element) =>
+    (element.innerText || "").replace(/\s+/g, " ").trim();
+  const note = (element, kind, text, placed = true) => {
+    const box = element.getBoundingClientRect();
+    found.push({
+      kind,
+      text,
+      at: placed
+        ? [Math.round(box.x + scrollX), Math.round(box.y + scrollY)]
+        : null,
+    });
+  };
+  const drawn = (element) => {
+    if (element.closest(WAITING) || element.closest(CHROME)) return false;
+    const box = element.getBoundingClientRect();
+    return (
+      box.width > 2 &&
+      box.height > 2 &&
+      element.checkVisibility({
+        opacityProperty: true,
+        visibilityProperty: true,
+      })
+    );
+  };
+  for (const [kind, selector] of [
+    ["heading", "h1"],
+    ["poster", ".ui-poster, .ui-band__name"],
+    ["title", "h2, h3, .ui-group__name"],
+    ["button", ".button--primary"],
+    ["paint", "[data-paint]"],
+  ])
+    for (const element of document.querySelectorAll(selector)) {
+      // A heading that is only spoken still names the page.
+      // While the page still waits, what is spoken belongs to the waiting state.
+      if (kind === "heading" && element.closest(".sr-only")) {
+        const text = element.textContent.trim();
+        if (
+          text &&
+          !element.closest(WAITING) &&
+          !document.querySelector(WAITING)
+        )
+          note(element, kind, text, false);
+        continue;
+      }
+      if (!drawn(element)) continue;
+      if (kind === "paint") {
+        const box = element.getBoundingClientRect();
+        if (box.width * box.height < 10000) continue;
+        note(
+          element,
+          kind,
+          `${element.dataset.paint} ${getComputedStyle(element).backgroundColor}`,
+        );
+        continue;
+      }
+      const text = words(element);
+      if (text) note(element, kind, text);
+    }
+  const where = document.querySelector(".shell-header__team");
+  if (where && words(where))
+    found.push({ kind: "header", text: words(where), at: null });
+  return found;
+}
+
+/** Holds every read of the page. Writes and files go through. */
+async function gate(page) {
+  const held = [];
+  const moving = new Set();
+  /** Reads the page gave up on. A held one that is let go after that never finishes. */
+  const dropped = new WeakSet();
+  page.on("requestfailed", (request) => dropped.add(request));
+  let still;
+  const rest = () => {
+    if (!moving.size) still?.();
+  };
+  page.on("request", (request) => moving.add(request));
+  for (const done of ["requestfinished", "requestfailed"])
+    page.on(done, (request) => {
+      moving.delete(request);
+      rest();
+    });
+  page.once("close", () => still?.());
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    if (request.method() !== "GET") return route.fallback();
+    const open = Promise.withResolvers();
+    held.push({ request, open: open.resolve });
+    moving.delete(request);
+    rest();
+    await open.promise;
+    if (!dropped.has(request)) moving.add(request);
+    return route.fallback();
+  });
+  return {
+    held,
+    busy: () => moving.size > 0,
+    under: () => [...moving].map((request) => new URL(request.url()).pathname),
+    /** Resolves when nothing but the held reads is under way. */
+    idle: () =>
+      moving.size
+        ? new Promise((resolve) => {
+            still = resolve;
+          })
+        : Promise.resolve(),
+  };
+}
+
+/** Lets the page do all it can with what it has, then says what it shows. */
+async function settle(page, reads) {
+  let last;
+  let same = 0;
+  for (let turn = 0; turn < 60; turn++) {
+    await reads.idle();
+    await page.clock.runFor(100);
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      for (let hop = 0; hop < 12; hop++)
+        await new Promise((resolve) => {
+          const channel = new MessageChannel();
+          channel.port1.onmessage = resolve;
+          channel.port2.postMessage(0);
+        });
+      for (const animation of document.getAnimations())
+        if (animation.effect?.getComputedTiming().iterations !== Infinity)
+          try {
+            animation.finish();
+          } catch {}
+    });
+    const now = JSON.stringify([await page.evaluate(look), page.url()]);
+    same = now === last ? same + 1 : 0;
+    last = now;
+    // React holds a fallback back for 300 ms of the page's time, so quiet is longer than that.
+    if (same >= 4 && !reads.busy()) break;
+  }
+  const [items, address] = JSON.parse(last);
+  return {
+    items,
+    address: new URL(address).pathname + new URL(address).search,
+  };
+}
+
+/** Another page, or a parameter taken back or changed. One that is only added sends nobody anywhere. */
+function sent(from, to) {
+  const [was, is] = [from, to].map((path) => new URL(path, "http://page"));
+  return (
+    was.pathname !== is.pathname ||
+    [...was.searchParams].some(
+      ([key, value]) => is.searchParams.get(key) !== value,
+    )
+  );
+}
+
+const name = ({ kind, text }) => `${kind} "${text.slice(0, 60)}"`;
+const apart = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
+
+/** What the look `next` took back from what `seen` had already shown. */
+function broken(seen, next) {
+  const left = [...next.items];
+  const faults = [];
+  for (const item of seen) {
+    let best = -1;
+    let off = Number.POSITIVE_INFINITY;
+    left.forEach((other, i) => {
+      if (other.kind !== item.kind || other.text !== item.text) return;
+      const by = item.at && other.at ? apart(item.at, other.at) : 0;
+      if (by < off) {
+        best = i;
+        off = by;
+      }
+    });
+    if (best < 0) faults.push(`gone: ${name(item)}`);
+    else {
+      left.splice(best, 1);
+      if (off > SLACK) faults.push(`moved ${off} px: ${name(item)}`);
+    }
+  }
+  return { faults, came: left };
+}
+
+async function one(entry, order) {
+  const page = await entry.open(harness);
+  page.setDefaultTimeout(GIVE_UP);
+  let stuck = "";
+  const watchdog = setTimeout(() => {
+    stuck = "never came to rest";
+    page.context().close();
+  }, GIVE_UP);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const refused = new Set();
+  page.on("response", (response) => {
+    const { pathname } = new URL(response.url());
+    if (pathname.startsWith("/api/") && response.status() >= 400)
+      refused.add(`${response.status()} ${pathname}`);
+  });
+  const where = [];
+  const picture = () =>
+    process.env.NO_FLASH_SHOTS &&
+    page.screenshot({
+      path: `${process.env.NO_FLASH_SHOTS}/${entry.name.replace(/\W+/g, "-")}-${order}-${entry.width}.png`,
+    });
+  let reads;
+  try {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    reads = await gate(page);
+    await page.goto(entry.url, { waitUntil: "domcontentloaded" });
+    let now = await settle(page, reads);
+    /** Everything drawn so far, where it was first drawn. */
+    let seen = now.items;
+    let address = seen.length ? now.address : undefined;
+    let decided = "the first draw";
+    const released = [];
+    while (reads.held.length && released.length < 60) {
+      const read = order === "asked" ? reads.held.shift() : reads.held.pop();
+      const url = new URL(read.request.url());
+      decided = url.pathname;
+      released.push(decided);
+      where.splice(0, where.length, `after ${decided}`);
+      const answered = read.request.response();
+      read.open();
+      await answered.then((response) => response?.finished()).catch(() => {});
+      now = await settle(page, reads);
+      const { faults, came } = broken(seen, now);
+      if (address && sent(address, now.address))
+        faults.push(`address: ${address} -> ${now.address}`);
+      if (faults.length) await picture();
+      if (faults.length)
+        return {
+          faults,
+          decided,
+          came: came.slice(0, 5).map(name),
+          refused,
+          errors,
+        };
+      seen = [...seen, ...came];
+      if (seen.length) address ??= now.address;
+    }
+    await picture();
+    // A page that never drew anything would pass for the wrong reason.
+    if (!seen.some(({ kind }) => kind !== "header"))
+      return { faults: ["nothing was ever drawn"], decided, refused, errors };
+    return { faults: [], refused, errors, reads: released.length, seen };
+  } catch (error) {
+    throw stuck
+      ? new Error(`${stuck} ${where.join("")}, waiting on ${reads?.under()}`)
+      : error;
+  } finally {
+    clearTimeout(watchdog);
+    await page.context().close();
+  }
+}
+
+const wanted = process.argv[2] ?? "";
+const queue = pages
+  .filter((entry) => entry.name.includes(wanted))
+  .flatMap((entry) => ["asked", "reverse"].map((order) => ({ entry, order })));
+if (!queue.length) throw new Error("No page matched.");
+const red = new Map();
+const tried = new Set(queue.map(({ entry }) => entry.name));
+const started = Date.now();
+try {
+  await Promise.all(
+    Array.from({ length: LANES }, async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        const { entry, order } = next;
+        let result;
+        try {
+          result = await one(entry, order);
+        } catch (error) {
+          result = { faults: [`did not run: ${error.message}`] };
+        }
+        if (process.env.NO_FLASH_VERBOSE)
+          console.log(
+            entry.name,
+            order,
+            `${result.reads ?? "-"} reads`,
+            [...(result.refused ?? [])].join(", "),
+            (result.errors ?? []).join(" | "),
+            (result.seen ?? []).slice(0, 8).map(name).join("; "),
+          );
+        if (!result.faults.length) continue;
+        const said = [
+          `  ${order}, after ${result.decided ?? "?"}:`,
+          ...result.faults.slice(0, 4).map((fault) => `    ${fault}`),
+          ...(result.came?.length
+            ? [`    came: ${result.came.join("; ")}`]
+            : []),
+        ].join("\n");
+        red.set(entry.name, [...(red.get(entry.name) ?? []), said]);
+      }
+    }),
+  );
+} finally {
+  await harness.browser.close();
+}
+let failed = 0;
+for (const [page, said] of red) {
+  const owner = EXPECTED_RED[page];
+  if (!owner) failed++;
+  console.log(
+    `${owner ? `expected red (${owner})` : "RED"}: ${page}\n${said.join("\n")}`,
+  );
+}
+for (const [page, owner] of Object.entries(EXPECTED_RED))
+  if (tried.has(page) && !red.has(page))
+    console.log(`green now, take it off the list (${owner}): ${page}`);
+console.log(
+  `No flash: ${tried.size} pages, ${failed} red, ${[...red.keys()].filter((page) => EXPECTED_RED[page]).length} expected red, ${Math.round((Date.now() - started) / 1000)} s.`,
+);
+if (failed) process.exitCode = 1;
