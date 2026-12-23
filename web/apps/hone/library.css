@@ -80,16 +80,15 @@
     block-size: auto;
     background: var(--ice);
   }
-  /* Ice to every edge: the drawing grows until it fills its piece. */
+  /* The whole drawing stands in its piece. */
   .hone-library
     :is(.hone-library__cut, .hone-library__small, .hone-library__deep)
     > .hone-drills__still
     > svg {
-    inset: 50% auto auto 50%;
-    inline-size: max(100cqi, 100cqb * 1.7);
-    block-size: auto;
-    max-inline-size: none;
-    transform: translate(-50%, -50%);
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    transform: none;
   }
   .hone-library button.hone-library__cut:hover {
     --ice: var(--snow);

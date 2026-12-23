@@ -48,8 +48,9 @@
   /* The strip climbs, the ice in it stands upright. */
   .hone-drills__still > svg {
     position: absolute;
-    inset: calc(var(--frame, 82px) * -0.12) 0;
+    inset: 0;
     inline-size: 100%;
+    block-size: 100%;
     transform: skewY(calc(var(--cut) * -1));
   }
   .hone-drills__still--cut {

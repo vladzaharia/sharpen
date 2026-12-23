@@ -69,23 +69,29 @@ export const DrillPreview = memo(
         [sight[2], sight[3]],
       ]);
 
+    // A still is shown whole in any frame: a sweater on the edge has its full
+    // size, and the ground runs on to fill what is left over.
+    const edge = numbered ? 0 : unit * 24 * (scene.markerScale ?? 1);
+    const over = numbered ? 0 : 3;
+
     return (
       <svg
         className={className}
         aria-hidden="true"
         display="block"
         width="100%"
-        viewBox={`${box.x} ${box.y} ${width} ${height}`}
-        preserveAspectRatio="xMidYMid slice"
+        viewBox={`${box.x - edge} ${box.y - edge} ${width + 2 * edge} ${height + 2 * edge}`}
+        preserveAspectRatio={`xMidYMid ${numbered ? "slice" : "meet"}`}
+        overflow={numbered ? undefined : "visible"}
         fill="none"
         strokeLinecap="round"
         strokeLinejoin="round"
       >
         <rect
-          x={box.x}
-          y={box.y}
-          width={width}
-          height={height}
+          x={box.x - over * width}
+          y={box.y - over * height}
+          width={(1 + 2 * over) * width}
+          height={(1 + 2 * over) * height}
           fill="var(--ground)"
         />
         <Ice width={width} mini />
