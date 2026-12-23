@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Ellipsis, History, RefreshCw, Shuffle, Trophy } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { IconButton, Menu, MenuItem, MenuLink } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import { Place } from "../../shell/place";
@@ -43,17 +43,40 @@ export const canRecover = (data: LeagueData, administrator: boolean) =>
 export function useUpload(data: LeagueData | undefined) {
   const { guild } = useWorkspace();
   const [team, setTeam] = useState<string | null>(null);
+  const close = () => setTeam(null);
+  /** Takes a step once unsaved words are agreed to be lost. */
+  const leaving = useRef<((next: () => void) => void) | null>(null);
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  // Asked for by the address, so closed in it: the same choice can open it again.
+  // Once the task has gone, or its own history entry would undo the step.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (team !== null) opened.current = true;
+    else if (opened.current) {
+      opened.current = false;
+      if (search.part === "upload")
+        void navigate({
+          to: "/league",
+          search: scopedSearch(search, guild, { part: undefined }),
+          replace: true,
+        });
+    }
+  }, [team, search, guild, navigate]);
   const able = Boolean(data?.uploadTeams.length);
   return {
     able,
     open: setTeam,
+    close,
+    leaving,
     dialog: data && able && team !== null && (
       <UploadFile
         csrf={data.csrf}
         teams={data.uploadTeams}
         initialTeam={team}
         guild={guild}
-        onClose={() => setTeam(null)}
+        leaving={leaving}
+        onClose={close}
       />
     ),
   };
@@ -67,6 +90,7 @@ export function LeaguePlace({
   offered = true,
   action,
   upload,
+  leaving,
   traced = false,
   children,
 }: {
@@ -77,6 +101,8 @@ export function LeaguePlace({
   action?: ReactNode;
   /** The file goes in the menu, unless it is the page's own button. */
   upload?: Pick<Upload, "open">;
+  /** Asks before another place is chosen over an open task. */
+  leaving?: Upload["leaving"];
   /** The page shows attempts as bars, so it says what they mean. */
   traced?: boolean;
   children: ReactNode;
@@ -88,13 +114,17 @@ export function LeaguePlace({
   const recovery = data && canRecover(data, administrator);
   const sources = data?.features.sources ?? [];
   const link = (part?: string) => scopedSearch(search, guild, { part });
-  const go = (to: LeagueAt) =>
-    void (to === "history"
-      ? navigate({ to: "/sync-history", search: scopedSearch(search, guild) })
-      : navigate({
-          to: "/league",
-          search: link(to === "teams" && !recovery ? undefined : to),
-        }));
+  const go = (to: LeagueAt) => {
+    const step = () =>
+      void (to === "history"
+        ? navigate({ to: "/sync-history", search: link() })
+        : navigate({
+            to: "/league",
+            search: link(to === "teams" && !recovery ? undefined : to),
+          }));
+    if (leaving?.current) leaving.current(step);
+    else step();
+  };
   return (
     <Place
       id="office-sync"

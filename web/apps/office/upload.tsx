@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { type Ref, useRef, useState } from "react";
 import {
   Button,
   Field,
@@ -71,12 +71,14 @@ export function UploadFile({
   initialTeam,
   guild,
   onClose,
+  leaving,
 }: {
   csrf: string;
   teams: { id: string; name: string; schedule?: boolean; roster?: boolean }[];
   initialTeam: string;
   guild: string;
   onClose: () => void;
+  leaving?: Ref<(next: () => void) => void>;
 }) {
   const queryClient = useQueryClient();
   const denied = useRosterDenial(guild, "team-league");
@@ -197,6 +199,7 @@ export function UploadFile({
       title={done && selected ? `${selected.name} ${kind}` : "Add from a file"}
       fact={done ? "Upload" : look ? selected?.name : undefined}
       onClose={onClose}
+      leaving={leaving}
       busy={busy}
       unsaved={!done && !!file}
       footer={

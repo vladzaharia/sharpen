@@ -118,6 +118,7 @@ function History({ history }: { history: SyncSource[] }) {
       data={data}
       offered={league.offered}
       upload={upload.able ? upload : undefined}
+      leaving={upload.leaving}
       action={
         <IconButton
           label="Refresh"

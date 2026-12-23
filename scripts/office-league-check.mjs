@@ -208,6 +208,34 @@ export async function checkLeagueControls({
     await screenshot("league-upload-roster-large");
     await button("Done", done).click();
     await done.waitFor({ state: "hidden" });
+    if (wide) {
+      // The menu's entry works every time, and another place closes what it opened.
+      const entry = page.locator('a[href*="part=upload"]').first();
+      const seasons = page
+        .locator(".office-league__places")
+        .getByRole("radio", { name: "Seasons" });
+      const picked = {
+        name: "roster.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from("name\nAda"),
+      };
+      await entry.click();
+      await form.getByRole("button", { name: "Close" }).click();
+      await form.waitFor({ state: "hidden" });
+      await page.waitForURL((url) => !url.searchParams.has("part"));
+      await entry.click();
+      await file.setInputFiles(picked);
+      await seasons.click();
+      const ask = page.getByRole("alertdialog", { name: "Discard changes?" });
+      await ask.getByRole("button", { name: "Cancel" }).click();
+      await form.waitFor();
+      await seasons.click();
+      await button("Discard", ask).click();
+      await page.waitForURL(
+        (url) => url.searchParams.get("part") === "seasons",
+      );
+      await form.waitFor({ state: "hidden" });
+    }
   } finally {
     lock.resolve();
     await page.unroute(league, read);

@@ -98,10 +98,11 @@ function League({ data }: { data: LeagueRead }) {
   const search = useSearch({ strict: false });
   const sync = useLeagueSync(data);
   const upload = useUpload(data);
-  // "Add from a file" in the menu opens the upload over this page.
+  // "Add from a file" in the menu opens the upload over this page; another place closes it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: asking for it is what opens it.
   useEffect(() => {
-    if (search.part === "upload" && upload.able) upload.open("");
+    if (search.part !== "upload") upload.close();
+    else if (upload.able) upload.open("");
   }, [search.part, upload.able]);
   const at: LeagueAt =
     search.part === "review" ||
@@ -125,6 +126,7 @@ function League({ data }: { data: LeagueRead }) {
       data={data}
       traced={at === "teams" && traced}
       upload={upload.able && at !== "teams" ? upload : undefined}
+      leaving={upload.leaving}
       action={
         only ? (
           <Button variant="primary" onClick={() => upload.open("")}>
