@@ -169,7 +169,7 @@ export function PlayersPage() {
             retry={() => void query.refetch()}
           />
         ) : (
-          <Pending page />
+          <Pending />
         )}
       </Frame>
     );

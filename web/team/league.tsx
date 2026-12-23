@@ -129,7 +129,7 @@ export function LeaguePage() {
   return (
     <QueryContent query={overview}>
       {() => (
-        <QueryContent query={query}>
+        <QueryContent headed query={query}>
           {(data) =>
             data.guildId === guild ? (
               <League key={guild} data={data} />

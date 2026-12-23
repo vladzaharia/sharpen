@@ -193,7 +193,7 @@ export function PeoplePage() {
             retry={() => void query.refetch()}
           />
         ) : (
-          <Pending page />
+          <Pending />
         )}
       </div>
     </Place>

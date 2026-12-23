@@ -161,7 +161,7 @@ export function DisciplinePanel({
       <QueryFailure error={query.error} retry={() => void query.refetch()} />
     );
   return (
-    <QueryContent query={query}>
+    <QueryContent headed query={query}>
       {(data) => (
         <DisciplineContent
           data={{ ...data, manager: manager && data.manager }}
