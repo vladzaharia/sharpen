@@ -2,6 +2,7 @@ import { MessageCircle, MessageSquare, Phone, Smartphone } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { PHONE, PHONE_WHO_THEIRS } from "../../../src/copy";
 import { ApiError, embedded, get, openOutside, post } from "../../client";
+import { showPhone } from "../../profile-phone";
 import { BlockButton, Blocked, useBlocked } from "../../shell/account/block";
 import { Styles } from "../../shell/styles";
 import { Button, Form, TextField, toast } from "../../ui";
@@ -20,14 +21,6 @@ type Contact = {
   discordName: string | null;
 };
 const NONE: Contact = { phone: null, discordId: null, discordName: null };
-
-/** "+12065550117" as "(206) 555-0117", however it was typed; a number from elsewhere as stored. */
-export function shownPhone(phone: string) {
-  const us = /^(?:\+?1)?(\d{3})(\d{3})(\d{4})$/.exec(
-    phone.replaceAll(/[\s().-]/g, ""),
-  );
-  return us ? `(${us[1]}) ${us[2]}-${us[3]}` : phone;
-}
 
 export function useContact(guild: string, team: string, person: string) {
   const [contact, setContact] = useState<Contact | null>(null);
@@ -147,7 +140,7 @@ export function PhoneRow({
     <p className="rally-contact__line">
       <Smartphone aria-hidden />
       <span>
-        {read.phone && <b>{shownPhone(read.phone)}</b>}
+        {read.phone && <b>{showPhone(read.phone)}</b>}
         {read.discordName && <small>@{read.discordName}</small>}
       </span>
       {contact && (
