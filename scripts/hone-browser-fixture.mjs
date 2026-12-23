@@ -576,10 +576,17 @@ export async function mockHone(
       games: old.games.map((g, j) => ({
         ...g,
         hits: g.hits + Number(i > j),
-        clips: g.clips.map((c) => ({
+        clips: g.clips.map((c, k) => ({
           ...c,
-          angle: /** @type {const} */ ("goalie"),
+          // One of them is on the rink view: the home draws a goalie's clip.
+          // Not the first, which the report's check opens from the net.
+          angle: /** @type {"rink" | "goalie"} */ (
+            !i && !j && k === 1 ? "rink" : "goalie"
+          ),
           matched: i > 0 || c.matched,
+          ...(!i &&
+            !j &&
+            k === 1 && { reel: gameId, replay: { start: 88, end: 98 } }),
         })),
       })),
     }));

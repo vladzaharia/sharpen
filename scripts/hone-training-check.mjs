@@ -882,7 +882,7 @@ export function checkAway(capture) {
         .getByRole("radiogroup", { name: group, exact: true })
         .getByRole("radio", { name: option, exact: true })
         .check();
-    await task.getByRole("button", { name: /^Show \d+ workouts?$/ }).click();
+    await task.getByRole("button", { name: "Show 7 workouts" }).click();
     await task.waitFor({ state: "hidden" });
     const cards = page
       .getByRole("list", { name: "Workouts", exact: true })
@@ -890,6 +890,7 @@ export function checkAway(capture) {
     await cards.first().waitFor();
     for (const card of await cards.allTextContents())
       assert.match(card, /Hard/);
+    assert.equal(await cards.count(), 7);
     // The row has room for how hard; how intense stands on the workout's page.
     await cards.first().getByRole("button").click();
     await page.getByText("High intensity", { exact: true }).waitFor();

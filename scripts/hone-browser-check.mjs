@@ -307,15 +307,25 @@ async function enter(t, options) {
     await capture(t, "rally-team-home");
     // The home is one stack: no block leaves a gap under the one before it.
     const gaps = await hub.locator("[data-job]").evaluateAll((items) =>
-      items.slice(1).map((block, i) => {
-        const above = /** @type {Element} */ (items[i]);
-        return (
-          block.getBoundingClientRect().top -
-          above.getBoundingClientRect().bottom
-        );
+      // Blocks side by side are two columns; only those sharing one are a stack.
+      items.slice(1).flatMap((block, i) => {
+        const above = /** @type {Element} */ (items[i]).getBoundingClientRect();
+        const box = block.getBoundingClientRect();
+        return box.left < above.right - 1 && above.left < box.right - 1
+          ? [
+              {
+                gap: box.top - above.bottom,
+                // As far as a cut edge lets one block tuck under the other.
+                cut:
+                  above.width *
+                  Number(getComputedStyle(block).getPropertyValue("--tan")),
+              },
+            ]
+          : [];
       }),
     );
-    for (const gap of gaps) assert.ok(gap < 1, "Practice spacing");
+    for (const { gap, cut } of gaps)
+      assert.ok(gap > -cut - 1 && gap < 1, "Practice spacing");
   }
   assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
   // What is lit is the bar's place, or in the side the hub's own row.
@@ -462,18 +472,14 @@ async function enter(t, options) {
     assert.ok(jobs.includes("scrimmages"));
     assert.equal(jobs.includes("clips"), false);
     assert.equal(jobs[0], "drill");
-  }
-  // A goalie on Stride gets only a goalie's clips, and the fixture has none on the rink view.
-  else {
-    const clips = plus && !(options.goalie && !options.staff);
-    assert.equal(jobs[0], clips ? "clips" : "drill");
-  }
+  } else assert.equal(jobs[0], plus ? "clips" : "drill");
   if (plus && t.size[0] === "phone") {
-    const action = hub
-      .locator("[data-job]")
-      .first()
+    const lead = hub.locator("[data-job]").first();
+    // One clip with no drill of its own leaves only the film to act on.
+    const action = lead
       .locator(".hone-home__duo .button")
-      .first();
+      .or(lead.getByRole("button", { name: "Play", exact: true }))
+      .last();
     const box = await action.boundingBox();
     const bar = await page.locator(".shell-bar").boundingBox();
     assert.ok(
@@ -945,12 +951,21 @@ async function scrimmageRink(page) {
     await lit.getAttribute("aria-label"),
     "Rink 3, Virginia Mason Franciscan Health",
   );
+  // Where the guide lies over the page, the page under it is out of reach.
+  const covered = () =>
+    place.evaluate(
+      (node) =>
+        node.closest('[inert], [aria-hidden="true"], [data-base-ui-inert]') !==
+        null,
+    );
+  if ((page.viewportSize()?.width ?? 0) < 1100) assert.ok(await covered());
   const opened = new URL(page.url());
   assert.equal(opened.pathname, report.pathname);
   assert.equal(opened.searchParams.get("side"), "rink/iceplex/3");
   await guide.getByRole("button", { name: "Close", exact: true }).click();
   await guide.waitFor({ state: "hidden" });
   assert.equal(page.url(), report.href);
+  assert.equal(await covered(), false);
 }
 
 /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
