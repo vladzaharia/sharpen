@@ -12,7 +12,7 @@ import {
   text,
   view,
 } from "../../discord/parts";
-import { answerTo, idOf } from "../../discord/views/private";
+import { local, answerTo, idOf } from "../../discord/views/private";
 import { escapeMarkdown } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
 import { clubLetters, teamClub } from "../../pictures/club";
@@ -431,6 +431,8 @@ export function lesson(
   x: Activity,
   back = c.id("library"),
   part: Chosen = "how",
+  done?: string,
+  why?: string[],
 ) {
   const saved = c.practice.favorites.includes(i);
   const plan = c.practice.plan;
@@ -438,15 +440,6 @@ export function lesson(
   const value = drillValue(i, x);
   const arg = c.stamp(value);
   const variants = groups.filter((g) => validSetup(i, g.people, g.goalie));
-  const canAdd =
-    !plan ||
-    (fitsSession(i, plan) &&
-      plan.people === x.selectedCount &&
-      plan.goalie === x.selectedGoalie &&
-      [...plan.drills, i].reduce(
-        (total, id) => total + drillAt(id).minutes,
-        4,
-      ) <= plan.minutes);
   const choices = [
     ...(Object.keys(PARTS) as Chosen[])
       .filter((key) => key !== "harder" || x.progression)
@@ -463,12 +456,16 @@ export function lesson(
         text(`### ${escapeMarkdown(x.title)}\n${brief(x)}`),
         text(partWords(i, x, part)),
         pick(c.id("part", value), "More on this drill", choices, part),
+        ...(why ? [text(why.join("\n"))] : []),
         row([
           included
-            ? press("unplan", c.id("remove", arg))
-            : canAdd
-              ? press("addplan", c.id("add", arg))
-              : press("adjust", c.id("adjust")),
+            ? press(
+                done?.startsWith("Set for") ? "undo" : "unplan",
+                c.id("remove", arg),
+              )
+            : why
+              ? press("adjust", c.id("adjust"))
+              : press("addplan", c.id("add", arg)),
           saved
             ? press("unsave", c.id("unsave", arg))
             : press("saveit", c.id("save", arg)),
@@ -486,6 +483,7 @@ export function lesson(
         ]),
       ],
       ways: ways(c, back, !!plan?.drills.length),
+      done,
     }),
   );
 }
@@ -527,13 +525,10 @@ export function libraryAction(c: Training, action: string) {
       small: false,
       basics: false,
     };
-    if (action === "add")
-      check(
-        fitsSession(i, setup) &&
-          setup.people === x.selectedCount &&
-          setup.goalie === x.selectedGoalie,
-        "Choose a setup for this drill.",
-      );
+    if (action === "add") {
+      const why = unfit(c, i, x);
+      if (why) return lesson(c, i, x, c.id("library"), "how", undefined, why);
+    }
     const ids = plan?.drills ?? [];
     c.change({
       op: "edit",
@@ -543,7 +538,43 @@ export function libraryAction(c: Training, action: string) {
     });
   }
   const part = action === "part" && isPart(c.value) ? c.value : "how";
-  return lesson(c, i, x, c.id("library"), part);
+  return lesson(c, i, x, c.id("library"), part, receipt(c, action));
+}
+
+/** Why the plan cannot take the drill as it stands. */
+function unfit(c: Training, i: number, x: Activity) {
+  const plan = c.practice.plan;
+  if (!plan) return;
+  if (
+    plan.people !== x.selectedCount ||
+    plan.goalie !== x.selectedGoalie ||
+    !fitsSession(i, plan)
+  )
+    return [
+      `Your plan is for ${groupLabel(plan.people, plan.goalie)}`,
+      `This drill needs ${groupLabel(x.selectedCount, x.selectedGoalie)}`,
+    ];
+  const total = [...plan.drills, i].reduce(
+    (sum, id) => sum + drillAt(id).minutes,
+    4,
+  );
+  if (total > plan.minutes)
+    return [
+      `Your plan is ${counted(plan.minutes, "minute")}`,
+      `This drill needs ${total - plan.minutes} more`,
+    ];
+}
+
+/** What the last press on a drill did, in the plan and on the saved list. */
+function receipt(c: Training, action: string) {
+  if (action === "save") return "Saved";
+  if (action !== "add") return;
+  const ids = c.practice.plan?.drills ?? [];
+  const { next } = c.data;
+  if (ids.length === 1 && next)
+    return `Set for ${local(next.startsAt).toLocaleString("en-US", { weekday: "long" })}`;
+  const total = ids.reduce((sum, id) => sum + drillAt(id).minutes, 0);
+  return `In your plan, ${counted(total, "minute")}`;
 }
 
 export function plannedOption(
