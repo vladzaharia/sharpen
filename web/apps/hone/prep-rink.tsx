@@ -58,7 +58,7 @@ export function HabitMap({
               onClick={key === open ? undefined : () => choose(key)}
             >
               <path data-hit="" d={d} />
-              <path d={d} pathLength={pass ? undefined : 1} />
+              <path d={d} />
               {key === open && <circle cx={cx} cy={cy} r={1.9} />}
             </g>
           );
@@ -97,7 +97,10 @@ export function BareIce({
 }) {
   return (
     <div className="hone-prep__habit">
-      <div {...paintProps("black")} className="hone-prep__picture">
+      <div
+        {...paintProps("black")}
+        className="hone-prep__picture hone-prep__picture--map"
+      >
         <div className="hone-prep__map">
           <FilmStyles href={rink} />
           <svg viewBox="0 0 200 85" aria-hidden="true">

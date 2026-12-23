@@ -131,7 +131,7 @@
   }
 
   /* The whole rink on a black band, with every habit's line and its name. */
-  .hone-prep__picture:has(> .hone-prep__map) {
+  .hone-prep__picture--map {
     --rise: calc((100cqi + var(--pad) + var(--pad-r)) * var(--tan));
     padding-block: calc(var(--rise) * 0.84) calc(var(--rise) * 0.84 + 2px);
     padding-inline: 12px;
@@ -145,9 +145,9 @@
   }
   .hone-prep__map {
     /* The ice of the coach's board: white, its lines in day colors. */
-    --film-ice: #f3f7f8;
-    --film-red: #cf2333;
-    --film-blue: #1c52ad;
+    --film-ice: var(--snow);
+    --film-red: var(--day-red);
+    --film-blue: var(--day-blue);
     position: relative;
     container: habit-map / inline-size;
     aspect-ratio: 200 / 85;
@@ -159,7 +159,7 @@
   }
   .hone-prep__habit-line {
     fill: none;
-    stroke: #6b7c87;
+    stroke: var(--day-line);
     stroke-width: 1.3;
     stroke-linecap: round;
     stroke-linejoin: round;
@@ -174,7 +174,7 @@
     stroke-dasharray: none;
   }
   .hone-prep__habit-line[data-on] {
-    stroke: #0d7a55;
+    stroke: var(--day-way);
     stroke-width: 2.8;
     cursor: default;
   }
@@ -182,8 +182,8 @@
     stroke-dasharray: 5 5;
   }
   .hone-prep__habit-line circle {
-    fill: #04121a;
-    stroke: #fff;
+    fill: var(--black);
+    stroke: var(--white);
     stroke-width: 0.6;
   }
   .hone-prep__map > button {
@@ -201,8 +201,8 @@
   }
   .hone-prep__map > button b {
     padding: 5px 9px;
-    background: #26333b;
-    color: #fff;
+    background: var(--steel);
+    color: var(--white);
     font: 750 0.8125rem / 1 var(--heading);
     font-stretch: 84%;
     white-space: nowrap;
@@ -217,11 +217,11 @@
     z-index: 1;
   }
   .hone-prep__map > button[aria-pressed="true"] b {
-    background: #0d7a55;
+    background: var(--day-way);
   }
   .hone-prep__map > button:focus-visible b {
-    background: #fff;
-    color: #000;
+    background: var(--white);
+    color: var(--black);
   }
   /* On a small rink the lit line alone has room for its name. */
   @container habit-map (width < 620px) {
@@ -238,7 +238,7 @@
   }
   @media (hover: hover) {
     .hone-prep__map > button:not([aria-pressed="true"]):hover b {
-      background: #000;
+      background: var(--black);
     }
   }
 
@@ -367,6 +367,7 @@
     margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
   }
   .hone-prep__habits button {
+    --faint: color-mix(in srgb, currentColor 24%, transparent);
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(90px, 32%) 3.4em;
     align-items: center;
@@ -375,8 +376,7 @@
     min-block-size: 46px;
     padding: 6px var(--pad-r) 6px var(--pad);
     border: 0;
-    border-block-end: 1px solid
-      color-mix(in srgb, currentColor 24%, transparent);
+    border-block-end: 1px solid var(--faint);
     background: none;
     color: inherit;
     font: inherit;
@@ -502,10 +502,11 @@
     transform-origin: 0 100%;
   }
   .hone-prep__sign {
+    --faint: color-mix(in srgb, currentColor 34%, transparent);
     display: block;
     block-size: auto;
     fill: none;
-    stroke: color-mix(in srgb, currentColor 34%, transparent);
+    stroke: var(--faint);
     stroke-width: 2;
   }
   .hone-prep__sign .hone-prep__way {
@@ -787,7 +788,7 @@
         0 6000px
       );
     }
-    .hone-prep__picture:has(> .hone-prep__map) {
+    .hone-prep__picture--map {
       margin: 0 0 8px;
       padding: calc(var(--top) + 6px) 44px 0 0;
       background: none;
@@ -834,9 +835,8 @@
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    /* The lit line is drawn the way the play goes. */
-    .hone-prep__habit-line[data-on]:not([data-pass]) > [pathLength] {
-      stroke-dasharray: 1;
+    /* The lit line comes up on the ice. */
+    .hone-prep__habit-line[data-on]:not([data-pass]) > path:not([data-hit]) {
       animation: hone-prep-way 760ms cubic-bezier(0.4, 0, 0.2, 1) backwards;
     }
     .hone-prep__ticks i[data-on] {
@@ -849,7 +849,7 @@
   }
   @keyframes hone-prep-way {
     from {
-      stroke-dashoffset: 1;
+      opacity: 0;
     }
   }
   @keyframes hone-prep-tick {

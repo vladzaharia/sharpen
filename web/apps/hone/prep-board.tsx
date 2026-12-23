@@ -257,7 +257,10 @@ function Habit({
     );
   return (
     <div className="hone-prep__habit">
-      <div {...paintProps("black")} className="hone-prep__picture">
+      <div
+        {...paintProps("black")}
+        className={`hone-prep__picture${side === "drill" && drill ? "" : " hone-prep__picture--map"}`}
+      >
         {side === "drill" && drill ? (
           <Rink scene={drill.x.pair.show} />
         ) : (
