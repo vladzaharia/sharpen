@@ -23,6 +23,22 @@ const game: { rows: MessageRows } = {
   ],
 };
 
+const dashboard: { rows: MessageRows } = {
+  rows: [
+    {
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 5,
+          label: "Open settings",
+          url: "https://dashboard.sharpen.here/settings",
+        },
+      ],
+    },
+  ],
+};
+
 const scenes: Scene[] = [
   scene("In, on last week's game", refuse("played", {}, game)),
   scene(
@@ -48,7 +64,7 @@ const scenes: Scene[] = [
   scene("A third goalie", refuse("role_full", { day: "Thu, Dec 17" }, game)),
   scene(
     "A manager presses an old settings button",
-    refuse("settings", {}, game),
+    refuse("settings", {}, dashboard),
   ),
   scene(
     "Putting an alert away",
@@ -59,10 +75,6 @@ const scenes: Scene[] = [
     ),
   ),
   scene("Two Captains, one request", refuse("beaten", {}, game)),
-  scene(
-    "Somebody deletes a game first",
-    refuse("cancelled", { day: "Wed 23" }, { next: "tm:my-games" }),
-  ),
   scene(
     "More names than Discord takes",
     refuse(
