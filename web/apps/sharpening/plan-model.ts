@@ -80,8 +80,16 @@ export function ruleOf(form: RepeatForm): RepeatRule | undefined {
   };
 }
 
+/** A weekly session moves with its day. A day that is chosen already is not moved onto. */
+export const movedDays = (days: number[], was: number, day: number) =>
+  days.includes(day) ? days : [...days.filter((item) => item !== was), day];
+
 /** The server's refusals, in the words and at the field of this form. */
-function placed(message: string, close = 0): [PlanField, string] {
+function placed(
+  message: string,
+  close = 0,
+  opened = false,
+): [PlanField, string] {
   if (message.includes("future.") && message.includes("sharpening time"))
     return ["time", "That time is past"];
   if (message.includes("deadline") || message.includes("announcement must"))
@@ -92,7 +100,12 @@ function placed(message: string, close = 0): [PlanField, string] {
         : "Start later",
     ];
   if (message.includes("public opening must"))
-    return ["publicAt", "It opens to everyone before the session starts"];
+    return [
+      "publicAt",
+      opened
+        ? "That time is past"
+        : "It opens to everyone before the session starts",
+    ];
   if (message.includes("repeat pattern"))
     return ["date", "No session falls in that repeat"];
   return ["date", message];
@@ -153,7 +166,14 @@ export function readPlan(
       plan: schedulePlan(input, settings, now, false, ruleOf(form)),
     };
   } catch (error) {
-    const [field, text] = placed(words(error), settings.bookingCloseMinutes);
+    const opened =
+      Boolean(input.publicAt) &&
+      parseLocalTime(input.publicAt.replace("T", " "), zone) <= now;
+    const [field, text] = placed(
+      words(error),
+      settings.bookingCloseMinutes,
+      opened,
+    );
     return { problems: { [field]: text } };
   }
 }
