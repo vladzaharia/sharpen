@@ -17,6 +17,9 @@ const Labels = lazy(async () => ({
 const Sessions = lazy(async () => ({
   default: (await import("../../operations")).Sessions,
 }));
+const Directory = lazy(async () => ({
+  default: (await import("./sessions")).Sessions,
+}));
 const Reports = lazy(async () => ({
   default: (await import("../../operations")).Reports,
 }));
@@ -60,13 +63,17 @@ function Destination() {
 /** Each destination loads only its own data, after workspace and module checks. */
 export function GrindTools() {
   const { pathname } = useLocation();
-  // These two stand in the frame by themselves.
+  const { event } = useSearch({ strict: false });
+  // These stand in the frame by themselves.
   const Own =
     pathname === grindPaths.hollows
       ? Rings
       : pathname === grindPaths.requests
         ? Requests
-        : null;
+        : pathname === grindPaths.sessions ||
+            (pathname === grindPaths.history && !event)
+          ? Directory
+          : null;
   if (Own)
     return (
       <Suspense fallback={<Pending page />}>
