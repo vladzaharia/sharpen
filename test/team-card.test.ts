@@ -1,5 +1,5 @@
 import { runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Core, Post } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
 import { localDate, zonedEpoch } from "../src/stick-puck/time";
@@ -433,6 +433,29 @@ const answers = () =>
       .toArray(),
   );
 
+/** Kim, the Captain of the Blue Team, and the server's object known by its id. */
+async function captain() {
+  await inServer((_, sql) => {
+    sql.exec("INSERT INTO people (id, name) VALUES ('cap', 'Kim Cap')");
+    sql.exec(
+      "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000061', 'cap', ?)",
+      JSON.stringify([role, "100000000000000062"]),
+    );
+  });
+  await runInDurableObject(workshop(), (_, state) => {
+    const stored = state.storage.kv.get<object>("settings");
+    state.storage.kv.put("settings", {
+      ...stored,
+      captainRoleId: "100000000000000062",
+    });
+    state.storage.kv.put("guild-id", guildId);
+  });
+  // A direct message asks Discord for the member, and nothing else leaves.
+  outbound.mockImplementation(async () =>
+    Response.json({ user: { id: userId }, roles: [role] }),
+  );
+}
+
 describe("answers", () => {
   it("records In, Maybe and Out with a private confirmation and bumps the card", async () => {
     await seed();
@@ -519,25 +542,7 @@ describe("answers", () => {
 
   it("answers the here button of a late player in a direct message", async () => {
     await seed();
-    await inServer((_, sql) => {
-      sql.exec("INSERT INTO people (id, name) VALUES ('cap', 'Kim Cap')");
-      sql.exec(
-        "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000061', 'cap', ?)",
-        JSON.stringify([role, "100000000000000062"]),
-      );
-    });
-    await runInDurableObject(workshop(), (_, state) => {
-      const stored = state.storage.kv.get<object>("settings");
-      state.storage.kv.put("settings", {
-        ...stored,
-        captainRoleId: "100000000000000062",
-      });
-      state.storage.kv.put("guild-id", guildId);
-    });
-    // A direct message asks Discord for the member, and nothing else leaves.
-    outbound.mockImplementation(async () =>
-      Response.json({ user: { id: userId }, roles: [role] }),
-    );
+    await captain();
     const id = await game(nowSeconds() + DAY);
     const next = await game(nowSeconds() + 2 * DAY);
     await inServer((_, sql) =>
@@ -572,6 +577,54 @@ describe("answers", () => {
     );
     expect(played).toContain(`tm:dm:${guildId}:${next}:in`);
     expect(played).not.toContain("tm:game:");
+  });
+
+  it("tells the Captain about a new lateness, three times at most", async () => {
+    // Noon in Los Angeles: Running late is open for tonight's game.
+    vi.setSystemTime(new Date("2030-01-01T20:00:00Z"));
+    await seed();
+    await captain();
+    const id = await game(nowSeconds() + 3600);
+    await workshop().handle(click(`tm:game:${id}:in`));
+    const late = async (minutes: number) => {
+      await inServer((_, sql) => sql.exec("DELETE FROM notices"));
+      const reply = text(
+        await workshop().handle(
+          interaction({
+            member,
+            type: 5,
+            data: {
+              custom_id: `tm:game:${id}:late-submit`,
+              components: [
+                {
+                  type: 18,
+                  component: {
+                    type: 3,
+                    custom_id: "minutes",
+                    values: [String(minutes)],
+                  },
+                },
+              ],
+            },
+          }),
+        ),
+      );
+      const sent = await inServer(
+        (_, sql) =>
+          sql.exec("SELECT 1 FROM notices WHERE id LIKE 'late:%'").toArray()
+            .length,
+      );
+      return { reply, sent };
+    };
+    const same = [];
+    for (let press = 0; press < 10; press++) same.push((await late(10)).sent);
+    expect(same).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    const changing = [];
+    for (let press = 0; press < 10; press++)
+      changing.push(await late(press % 2 ? 10 : 20));
+    expect(changing.map((one) => one.sent).slice(0, 3)).toEqual([1, 1, 0]);
+    expect(changing.reduce((sum, one) => sum + one.sent, 0)).toBe(2);
+    expect(changing[2]?.reply).not.toContain("Kim is told");
   });
 
   it("warns about a clash and answers Out for the other game", async () => {

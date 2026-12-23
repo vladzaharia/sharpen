@@ -1237,6 +1237,12 @@ const openLate =
 /** Late, or on time again: the ticket shows it, the Captain is told and the player gets the way back. */
 function arrive(context: TeamContext, minutes: number, requires?: Answer) {
   const { core } = context;
+  const stored =
+    answerOf(
+      core.storage.sql,
+      gameOf(context),
+      standing(context, context.actor)?.personId ?? "",
+    )?.running_late_minutes ?? 0;
   return record(context, gameOf(context), {
     status: "in",
     late: minutes > 0,
@@ -1246,8 +1252,23 @@ function arrive(context: TeamContext, minutes: number, requires?: Answer) {
     told: (game, personId) => {
       const cas = others(core, game, personId);
       const who = name(people(core.storage.sql).get(personId)?.name ?? "");
+      // The Captain hears of a change, and three times at most about one person and game.
+      const key = `late-told:${game.id}:${personId}`;
+      const before = core.storage.kv.get<{ times: number; minutes: number }>(
+        key,
+      );
+      let last = before?.minutes;
       // Somebody on the waitlist is not expected, late or not.
-      if (waitlistPlace(core.storage.sql, game.id, personId) === null)
+      if (
+        minutes !== stored &&
+        (before?.times ?? 0) < 3 &&
+        waitlistPlace(core.storage.sql, game.id, personId) === null
+      ) {
+        last = minutes;
+        core.storage.kv.put(key, {
+          times: (before?.times ?? 0) + 1,
+          minutes,
+        });
         tellCaptains(
           core,
           game,
@@ -1257,14 +1278,16 @@ function arrive(context: TeamContext, minutes: number, requires?: Answer) {
             ? `${who} is running late, ${lateMinutesWords(minutes).replace(/ late$/, "")}`
             : `${who} is on time after all`,
         );
+      }
       const said = minutes
         ? `You are ${lateMinutesWords(minutes)}`
         : "You are on time";
       return only(
         sentence({
-          say: cas.length
-            ? `${said}. ${captainNames(cas)} ${cas.length === 1 ? "is" : "are"} told`
-            : said,
+          say:
+            cas.length && last === minutes
+              ? `${said}. ${captainNames(cas)} ${cas.length === 1 ? "is" : "are"} told`
+              : said,
           buttons: minutes
             ? [press("ontime", `tm:game:${game.id}:ontime`)]
             : [press("more", `tm:game:${game.id}:more`)],
