@@ -21,12 +21,17 @@ export type Club = {
   logo?: Logo;
 };
 
+/** Ready for the SVG: control characters, which XML has no place for, are dropped. */
 export const escapeXml = (text: string) =>
-  text.replace(
-    /[&<>"]/g,
-    (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string,
-  );
+  text
+    .replace(/[\p{Cc}\p{Cs}\uFFFE\uFFFF]/gu, "")
+    .replace(
+      /[&<>"]/g,
+      (c) =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[
+          c
+        ] as string,
+    );
 const f1 = (n: number) => String(Math.round(n * 10) / 10);
 
 /* ---- colour */
@@ -96,9 +101,14 @@ export function paint(club: Club) {
         !!c && luminance(c) < 0.09 && distance(c, field) > 0.16,
     ) ?? mix(field, "#02060b", 0.68);
   if (distance(deep, field) < 0.12) deep = mix(field, "#ffffff", 0.16);
-  // Seen on Discord's dark.
-  while (contrast(deep, "#1a1a1e") < 1.28)
-    deep = mix(deep, chroma(field) > 0.02 ? field : "#8b98a0", 0.1);
+  // Seen on Discord's dark: steps toward the club's colour, then toward a light
+  // grey, which gets there from any colour.
+  for (const [toward, steps] of [
+    [chroma(field) > 0.02 ? field : "#8b98a0", 24],
+    ["#8b98a0", 12],
+  ] as const)
+    for (let i = 0; i < steps && contrast(deep, "#1a1a1e") < 1.28; i++)
+      deep = mix(deep, toward, 0.1);
   const tint = mix(mix(field, "#000000", 0.86), INK, 0.5);
   return {
     field,
@@ -265,7 +275,7 @@ export function words(
     l = line(t, width);
   }
   if (l.w * k > w) k = Math.max(small / cap(), w / l.w);
-  while (l.w * k > w + 0.5 && t.length > 2) {
+  for (let n = t.length; n > 1 && l.w * k > w + 0.5; n--) {
     t = `${t.replace(/…$/, "").slice(0, -1).trimEnd()}…`;
     l = line(t, width);
   }
@@ -408,8 +418,10 @@ export function stub(game: When, bg: string, fg: string) {
 }
 
 /* ---- a club's sign */
-const letters = (club: Club) =>
-  writable(club.short).slice(0, 4).toUpperCase() || "?";
+const letters = (club: Club) => writable(club.short).slice(0, 4).toUpperCase();
+/** For a club none of whose letters we have: a puck. */
+const puck = (color: string) =>
+  `<path fill="${color}" stroke="${WHITE}" stroke-width="15" stroke-linejoin="round" paint-order="stroke" d="M18 66a62 24 0 0 1 124 0v28a62 24 0 0 1-124 0Z"/><path fill="none" stroke="${WHITE}" stroke-width="6" d="M18 66a62 24 0 0 0 124 0"/>`;
 
 /** A club's sign in a square: its logo as it is, or its letters. */
 export function sign(club: Club, x: number, y: number, s: number) {
@@ -423,10 +435,12 @@ export function sign(club: Club, x: number, y: number, s: number) {
   const h = t.length > 2 ? 62 : t.length > 1 ? 82 : 104;
   const color =
     contrast(p.deep, WHITE) > contrast(p.field, WHITE) ? p.deep : p.field;
-  const inner = words(t, 80, 80 + h / 2 + 7, h, 136, color, {
-    wide: 110,
-    align: "middle",
-    stroke: [WHITE, 15],
-  });
+  const inner = t
+    ? words(t, 80, 80 + h / 2 + 7, h, 136, color, {
+        wide: 110,
+        align: "middle",
+        stroke: [WHITE, 15],
+      })
+    : puck(color);
   return `<g transform="translate(${f1(x)} ${f1(y)}) scale(${(s / 160).toFixed(4)})">${inner}</g>`;
 }

@@ -4,8 +4,8 @@ import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core, Post } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
 import { TeamLogos } from "../src/core/team-logos";
-import { STUB_X, WIDTH } from "../src/pictures/draw";
-import { PICTURE_WIDTH } from "../src/pictures/render";
+import { contrast, paint, STUB_X, sign, WIDTH } from "../src/pictures/draw";
+import { drawPicture, PICTURE_WIDTH } from "../src/pictures/render";
 import { type PictureSpec, pictureKey } from "../src/pictures/spec";
 import { KEEP_BYTES, picture } from "../src/pictures/store";
 import { teamModule } from "../src/team/module";
@@ -174,6 +174,53 @@ const change = () =>
   inServer((_, sql) => {
     sql.exec("UPDATE posts SET revision = revision + 1");
   });
+
+describe("colours and names the drawing is given", () => {
+  const hex = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
+
+  it("ends for every colour and keeps what it promises", () => {
+    const steps = Array.from({ length: 16 }, (_, i) => i * 17);
+    const primaries = steps.flatMap((r) =>
+      steps.flatMap((g) => steps.map((b) => hex((r << 16) | (g << 8) | b))),
+    );
+    const broken: string[] = [];
+    for (const primary of [...primaries, "#000080", "#00008b", "#1a1a1e"])
+      for (const secondary of [
+        undefined,
+        "#ffffff",
+        "#000000",
+        "#000080",
+        "#ffc94a",
+        "#7f1d1d",
+      ]) {
+        const p = paint({ name: "", short: "", primary, secondary });
+        if (
+          !(contrast(p.deep, "#1a1a1e") >= 1.28) ||
+          // White or near black is the last resort, and never worse than this.
+          !(contrast(p.field, p.ink) >= 4.4) ||
+          !(contrast(p.deep, p.onDeep) >= 4.4)
+        )
+          broken.push(`${primary} ${secondary}`);
+      }
+    expect(primaries).toHaveLength(4096);
+    expect(broken).toEqual([]);
+  });
+
+  it("draws a sign for a name the letters cannot write", () => {
+    const club = { name: "Зенит", short: "", primary: "#14532d" };
+    expect(sign(club, 0, 0, 160)).toContain("<path");
+  });
+
+  it("draws with control characters in a name", async () => {
+    const { byteLength } = await drawPicture(
+      spec(
+        { us: { name: "Ice\u0000Owls", short: "IO", primary: "#14532d" } },
+        "Ice\u0001Owls vs\ud800 Northshore\uffff",
+      ),
+    );
+    expect(byteLength).toBeGreaterThan(1000);
+  });
+});
 
 describe("drawing a picture", () => {
   it("draws the face with its punched notch see-through, the same spec under the same key", {
