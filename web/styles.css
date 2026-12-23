@@ -1660,20 +1660,6 @@
       );
     }
   }
-  .account-requests {
-    list-style: none;
-    padding: 0;
-    overflow-wrap: anywhere;
-  }
-  .account-requests > .stack {
-    padding-block: var(--space);
-  }
-  .account-requests > .stack + .stack {
-    border-block-start: 1px solid var(--rule);
-  }
-  .account-requests p[dir] {
-    white-space: pre-wrap;
-  }
   .report-form .actions {
     column-gap: calc(1.5 * var(--space));
   }

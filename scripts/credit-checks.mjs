@@ -273,6 +273,8 @@ export async function checkGrants(page, origin, guild, path) {
   const button = (name) => page.getByRole("button", { name, exact: true });
   await button("Credits").click();
   await page.getByText("$14.22", { exact: true }).waitFor();
+  // A team that is not archived has nothing beside its name.
+  assert.doesNotMatch(await page.locator(".platform-bar").innerText(), /\d/);
   const precise = page.getByRole("switch", { name: "Exact amounts" });
   await precise.click();
   await page.getByText("$14.224001", { exact: true }).waitFor();
@@ -301,6 +303,16 @@ export async function checkGrants(page, origin, guild, path) {
     name: "Grant credits",
     exact: true,
   });
+  // Another person of the same team starts a grant of their own, beside the page.
+  if (page.viewportSize().width >= 1100) {
+    await button("Grant team credits").click();
+    await input.fill("7");
+    await button("Grant credits to Kim Lee #19").click();
+    await page.locator(".layer-heading").getByText("Kim Lee #19").waitFor();
+    assert.equal(await input.inputValue(), "");
+    await button("Cancel").click();
+    await input.waitFor({ state: "hidden" });
+  }
   await button("Grant team credits").click();
   await input.fill("1.5");
   await button("Review grant").click();

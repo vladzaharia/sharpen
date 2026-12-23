@@ -104,7 +104,7 @@ export function AccountTable({
         size={10000}
         columns={[
           { key: "name", label: "Name" },
-          { key: "id", label: "Discord ID" },
+          { key: "id", label: "Discord ID", extra: true },
         ]}
         rows={accounts.map((account) => ({
           id: account.discordId,

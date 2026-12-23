@@ -28,6 +28,7 @@ import { AppFrame, OldPage } from "../../frame";
 import { AccountPage } from "./accounts";
 import { AuditPage } from "./audit";
 import { CreditsPage } from "./credits";
+import { DeletionsPage, ReportsPage } from "./inboxes";
 import styles from "./platform.css?url";
 import { ServersPage } from "./servers";
 
@@ -53,13 +54,6 @@ const ENTRIES: Entry[] = [
   ),
 ];
 
-/** The reports and deletion requests are drawn by the server: this address has to be read
- * from it. */
-function ServerDrawn() {
-  useEffect(() => location.reload(), []);
-  return <Pending page />;
-}
-
 function Screen({ path }: { path: string }) {
   const server = path.match(/^\/platform\/servers\/(\d{17,20})$/)?.[1];
   const credits = path.match(
@@ -70,8 +64,8 @@ function Screen({ path }: { path: string }) {
   if (account || path === "/platform/accounts")
     return <AccountPage open={account} />;
   if (path === "/platform/audit") return <AuditPage />;
-  if (path === USER_REPORTS || path === DELETION_REQUESTS)
-    return <ServerDrawn />;
+  if (path === USER_REPORTS) return <ReportsPage />;
+  if (path === DELETION_REQUESTS) return <DeletionsPage />;
   if (path === "/platform/promotion")
     return (
       <OldPage title="Promotions" kind="own">

@@ -343,7 +343,7 @@ export function CreditsPage({ guild }: { guild: string }) {
                     label: t.archived ? `${t.name} · Archived` : t.name,
                   }))}
                 />
-                {club.archived && <Badge>Archived</Badge>}
+                {!!club.archived && <Badge>Archived</Badge>}
               </div>
               <div className="platform-split">
                 <div className="platform-column">
@@ -488,7 +488,8 @@ export function CreditsPage({ guild }: { guild: string }) {
               </div>
               {recipient?.teamId === club.id && !club.archived && (
                 <Grant
-                  key={first.csrf}
+                  // What was typed, and its request id, belong to one recipient.
+                  key={`${first.csrf}/${recipient.teamId}/${recipient.userId}`}
                   guild={guild}
                   csrf={first.csrf}
                   recipient={recipient}
