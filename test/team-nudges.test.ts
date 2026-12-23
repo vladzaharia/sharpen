@@ -710,6 +710,7 @@ describe("delivery", () => {
           id: nudgeNoticeId(g, GAME, pa.discord),
           userId: pa.discord,
           ring: "dm.toAnswer",
+          startsAt: null,
           module: "team",
           at: 1,
           message: { flags: 0, content: "x" } as never,
@@ -1826,6 +1827,7 @@ describe("game-day DM edits", () => {
         id: gameDayNoticeId(g, startsAt, pc.discord),
         userId: pc.discord,
         ring: "dm.night",
+        startsAt: null,
         module: "team",
         message: { flags: 0, content: "x" } as never,
       });

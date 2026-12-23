@@ -105,6 +105,7 @@ const enqueue = (id: string, module = "sharpening", user = userId) =>
       id,
       userId: user,
       ring: "dm.linked",
+      startsAt: null,
       module,
       message: deliveryMessage(id),
       at: 0,

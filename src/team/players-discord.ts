@@ -203,6 +203,7 @@ export function matchTick(core: Core) {
         id: `link:${first}:${discordId}`,
         userId: discordId,
         ring: "dm.linked",
+        startsAt: null,
         module: "team",
         message,
         at: dmAt(core),
@@ -464,6 +465,7 @@ export function queueClaimOutcomes(core: Core, outcomes: ClaimOutcome[]) {
       id: `claim-outcome:${target}:${discordId}:${outcome}:${at}`,
       userId: discordId,
       ring: "dm.linked",
+        startsAt: null,
       module: "team",
       at: dmAt(core),
       message: richMessage(

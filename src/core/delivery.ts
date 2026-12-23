@@ -78,7 +78,8 @@ export function enqueueNotice(
     userId: string;
     message: Message;
     ring: NoticeRing;
-    startsAt?: number;
+    /** `null` where the message is about no game or session. */
+    startsAt: number | null;
     module?: string;
     replace?: boolean;
     at?: number;

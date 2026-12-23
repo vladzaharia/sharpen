@@ -75,7 +75,7 @@ async function queue(ring: RingId, startsAt?: number) {
         module: "team",
         message: deliveryMessage("Hello"),
         ring,
-        startsAt,
+        startsAt: startsAt ?? null,
         at: 0,
       });
     else

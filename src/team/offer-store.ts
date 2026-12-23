@@ -799,6 +799,7 @@ function queueDm(
     id: offerNoticeId(config.id, userId),
     userId,
     ring: "dm.offer",
+    startsAt: null,
     module: "team",
     replace: true,
     at: at * 1000,

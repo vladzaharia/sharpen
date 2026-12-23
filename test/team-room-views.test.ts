@@ -82,6 +82,7 @@ function queued(storage: DurableObjectStorage, id: string, userId: string) {
     id,
     userId,
     ring: "dm.linked",
+    startsAt: null,
     module: "team",
     message: { allowed_mentions: { parse: [] } },
   });

@@ -5971,7 +5971,7 @@ export class Workshop extends DurableObject<Env> {
     userId: string,
     message: Message,
     ring: NoticeRing,
-    when: { at?: number; startsAt?: number } = {},
+    when: { at?: number; startsAt: number | null },
   ): void {
     enqueueNotice(this.ctx.storage, { id, userId, message, ring, ...when });
   }
@@ -6045,6 +6045,7 @@ export class Workshop extends DurableObject<Env> {
           ],
         ),
         "dm.hollow",
+        { startsAt: null },
       );
     }
   }
@@ -8783,7 +8784,7 @@ export class Workshop extends DurableObject<Env> {
           : [],
       ),
       "dm.sharpened",
-      { at: completedAt + SETTLED_NOTICE_DELAY_MS },
+      { at: completedAt + SETTLED_NOTICE_DELAY_MS, startsAt: null },
     );
     return completedAt;
   }
@@ -11025,6 +11026,7 @@ export class Workshop extends DurableObject<Env> {
           [{ url: hollowImage(hollow), description: hollowLabel(hollow) }],
         ),
         "dm.hollow",
+        { startsAt: null },
       );
     } else if (
       payload.action === "post-channel" ||

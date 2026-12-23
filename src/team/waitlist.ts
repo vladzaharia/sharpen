@@ -251,7 +251,7 @@ const HOLD = 4_102_444_800_000;
 export const movedUpNoticeId = (gameId: string, at: number, userId: string) =>
   `game:${gameId}:movedup:${at}:${userId}`;
 
-function queueMovedUp(sql: Sql, gameId: string, personId: string, at: number) {
+function queueMovedUp(sql: Sql, game: Game, personId: string, at: number) {
   for (const { discord_id } of sql
     .exec<{ discord_id: string }>(
       "SELECT discord_id FROM profiles WHERE person_id = ?",
@@ -261,9 +261,10 @@ function queueMovedUp(sql: Sql, gameId: string, personId: string, at: number) {
     enqueueNotice(
       { sql },
       {
-        id: movedUpNoticeId(gameId, at, discord_id),
+        id: movedUpNoticeId(game.id, at, discord_id),
         userId: discord_id,
         ring: "dm.offWaitlist",
+        startsAt: game.starts_at,
         module: "team",
         at: HOLD,
         message: { allowed_mentions: noMentions },
@@ -282,7 +283,7 @@ function moveUp(sql: Sql, game: Game, row: HeldRow, now: number): SeatMove {
   const spare = publishSpare(sql, game.id, row.person_id, now);
   if (!spare) rosterAnswered(sql, game.id, row.person_id, now);
   refreshGameCard(sql, game.id);
-  queueMovedUp(sql, game.id, row.person_id, now);
+  queueMovedUp(sql, game, row.person_id, now);
   return { personId: row.person_id, kind: row.seat, spare };
 }
 

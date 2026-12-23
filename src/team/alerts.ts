@@ -2443,7 +2443,7 @@ function sendDms(
   message: Message,
   recipients: Ca[],
   at: number,
-  arrival: { ring: NoticeRing; startsAt?: number },
+  arrival: { ring: NoticeRing; startsAt: number | null },
 ) {
   const sent = new Set(core.storage.kv.get<string[]>(dmKey(subject)) ?? []);
   for (const ca of recipients) {
@@ -2475,7 +2475,7 @@ function sendAlertDms(
     at,
     {
       ring: alertRing(alert.kind),
-      startsAt: gameOf(core, alert.game_id)?.starts_at,
+      startsAt: gameOf(core, alert.game_id)?.starts_at ?? null,
     },
   );
 }
@@ -2492,7 +2492,7 @@ function sendStatusDms(
   if (message)
     sendDms(core, `${gameId}:status`, message, recipients, at, {
       ring: "captain.today",
-      startsAt: gameOf(core, gameId)?.starts_at,
+      startsAt: gameOf(core, gameId)?.starts_at ?? null,
     });
 }
 

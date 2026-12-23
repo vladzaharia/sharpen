@@ -142,6 +142,7 @@ const noticeOnce = (
   enqueueNotice(core.storage, {
     ...notice,
     ring: "dm.suspension",
+    startsAt: null,
     module: "team",
     at: notice.at * 1000,
   });

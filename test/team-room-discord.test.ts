@@ -353,6 +353,7 @@ const ready = (who: Actor, first = false) =>
         id,
         userId: who.id,
         ring: "dm.linked",
+        startsAt: null,
         module: "team",
         message: { allowed_mentions: { parse: [] } },
       });

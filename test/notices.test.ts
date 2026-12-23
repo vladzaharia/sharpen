@@ -61,6 +61,7 @@ const enqueue = async (
       id,
       userId,
       ring: "dm.linked",
+      startsAt: null,
       module,
       message: deliveryMessage(content),
       at: 0,
