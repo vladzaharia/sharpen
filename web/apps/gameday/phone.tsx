@@ -183,18 +183,19 @@ export function PhoneRow({
             discord && embedded ? () => void openOutside(discord) : undefined
           }
         />
+        {!editing && !mine && read.discordId && (
+          <BlockButton
+            guild={guild}
+            account={read.discordId}
+            name={read.discordName}
+            target={{ source: "player", team, person: personId }}
+            onBlocked={() => setContact(NONE)}
+            onUndone={readAgain}
+            more
+          />
+        )}
       </div>
       {number}
-      {!editing && !mine && read.discordId && (
-        <BlockButton
-          guild={guild}
-          account={read.discordId}
-          name={read.discordName}
-          target={{ source: "player", team, person: personId }}
-          onBlocked={() => setContact(NONE)}
-          onUndone={readAgain}
-        />
-      )}
     </div>
   );
 }

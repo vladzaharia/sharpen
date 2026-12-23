@@ -6,10 +6,12 @@
   }
   .rally-contact__actions {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     gap: 8px;
   }
-  .rally-contact__action {
+  .rally-contact__action,
+  .rally-contact__actions > .ui-actions-row__item {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -33,7 +35,8 @@
     color: var(--muted);
     cursor: not-allowed;
   }
-  .rally-contact__action svg {
+  .rally-contact__action svg,
+  .rally-contact__actions > .ui-actions-row__item svg {
     inline-size: 1.25rem;
     block-size: 1.25rem;
   }
