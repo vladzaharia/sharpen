@@ -183,7 +183,7 @@ describe("Manage game access", () => {
       said,
     );
     expect(text(await send(click(`tm:game:nope:manage`)))).toContain(
-      "Game not found",
+      "That game is gone. Nothing was saved",
     );
   });
 

@@ -295,6 +295,13 @@ const calledOff = (game: CardGame) =>
 
 /** The Who's in card (design 8.5): one message per game, edited in place by every answer. */
 export const gameCard: PostKind = {
+  ring(core, post) {
+    if (post.generation) return "ticket.again";
+    return gameOf(core, post)?.kind === "practice"
+      ? "ticket.practice"
+      : "ticket.announced";
+  },
+  startsAt: (core, post) => gameOf(core, post)?.starts_at,
   render(core, post) {
     const game = gameOf(core, post);
     if (!game) return null;

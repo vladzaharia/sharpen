@@ -1,6 +1,16 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { InputError } from "./errors";
+import { InputError, SkippedHour, UNREAD } from "./errors";
 import { DEFAULT_TIMEZONE } from "./zones";
+
+/** The time and the day, when the clocks jump over this local time. */
+export function skippedHour(local: Temporal.PlainDateTime, timezone: string) {
+  const real = local.toZonedDateTime(timezone).toPlainDateTime();
+  if (real.equals(local)) return undefined;
+  return {
+    time: local.toLocaleString("en-US", { hour: "numeric", minute: "2-digit" }),
+    day: local.toLocaleString("en-US", { month: "short", day: "numeric" }),
+  };
+}
 
 export function parseLocalTime(
   input: string,
@@ -9,21 +19,23 @@ export function parseLocalTime(
   if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(input)) {
     throw new InputError(
       "Use YYYY-MM-DD for the date and HH:mm (24-hour time) for the time.",
+      /^\d{4}-\d{2}-\d{2} /.test(input) ? "time" : "date",
+      UNREAD,
     );
   }
+  let skipped: ReturnType<typeof skippedHour>;
   try {
-    const time = Temporal.ZonedDateTime.from(
-      `${input.replace(" ", "T")}[${timezone}]`,
-      {
-        disambiguation: "reject",
-        overflow: "reject",
-      },
-    );
+    const local = Temporal.PlainDateTime.from(input.replace(" ", "T"), {
+      overflow: "reject",
+    });
+    skipped = skippedHour(local, timezone);
+    const time = local.toZonedDateTime(timezone, { disambiguation: "reject" });
     return Math.floor(time.epochMilliseconds / 1000);
   } catch {
-    throw new InputError(
-      "That date or time is invalid or ambiguous during the daylight-saving change. Choose another time.",
-    );
+    const message =
+      "That date or time is invalid or ambiguous during the daylight-saving change. Choose another time.";
+    if (skipped) throw new SkippedHour(message, skipped);
+    throw new InputError(message, "time");
   }
 }
 

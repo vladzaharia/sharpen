@@ -100,8 +100,9 @@ import {
 import { isTheme, readAppearance, readTheme, themeCookie } from "./core/theme";
 import { creditRoute } from "./credits/routes";
 import { verifyDiscordRequest } from "./discord";
+import { outsideServer, refuse, says } from "./discord/refusals";
 import { webUrl, withWebOrigin } from "./discord-layout";
-import { privateReply } from "./discord-ui";
+import { privateMessage, privateReply } from "./discord-ui";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
 import { gamedayBenchRoute } from "./gameday-bench-routes";
@@ -134,6 +135,7 @@ import { ownAccount, signedServer } from "./server-brand";
 
 export { brandKey, signedServer } from "./server-brand";
 
+import { todaysInteraction } from "./discord/old-ids";
 import { botLines } from "./stick-puck/adapters/index";
 import { rinkLimits } from "./stick-puck/packs/index";
 import { dmGuild } from "./team/dm";
@@ -1246,7 +1248,7 @@ async function route(
   if (interaction.application_id !== env.DISCORD_APPLICATION_ID)
     return new Response("Wrong application", { status: 403 });
   // A team button in a direct message carries its server: only those reach a Workshop from a DM.
-  const dmServer = dmGuild(interaction);
+  const dmServer = dmGuild(todaysInteraction(interaction));
   if (dmServer)
     try {
       return Response.json(
@@ -1258,10 +1260,8 @@ async function route(
     } catch {
       console.error(JSON.stringify({ event: "interaction_failed" }));
       return Response.json(
-        privateReply(
-          "Couldn’t complete that",
-          openSharpen(url.origin),
-          "Try again",
+        privateMessage(
+          refuse("broke_after", {}, { rows: openSharpen(url.origin) }),
         ),
       );
     }
@@ -1271,7 +1271,10 @@ async function route(
     !interaction.member
   )
     return Response.json(
-      privateReply("Use Sharpen in a server channel", openSharpen(url.origin)),
+      privateReply(
+        says(outsideServer(interaction.data), {}),
+        openSharpen(url.origin),
+      ),
     );
   try {
     return Response.json(
@@ -1287,10 +1290,12 @@ async function route(
       );
     console.error(JSON.stringify({ event: "interaction_failed" }));
     return Response.json(
-      privateReply(
-        "Couldn’t complete that",
-        errorControls(interaction.data?.custom_id),
-        "Try again",
+      privateMessage(
+        refuse(
+          "broke_after",
+          {},
+          { rows: errorControls(interaction.data?.custom_id) },
+        ),
       ),
     );
   }

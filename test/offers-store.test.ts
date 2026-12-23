@@ -432,7 +432,7 @@ describe("the confirmation conversion", () => {
   });
 
   // 2030-03-10 is the spring-forward night in Los Angeles: quiet hours end at 08:00 PDT, 15:00 UTC.
-  it("in quiet hours on a DST night it waits for their end, and expires when that is within an hour of the cutoff", async () => {
+  it("in quiet hours on a DST night, a session within twelve hours is offered at once", async () => {
     vi.setSystemTime(Date.UTC(2030, 2, 10, 6, 46)); // 22:46 PST, Mar 9
     const fits = await setup({
       date: "2030-03-10",
@@ -444,24 +444,22 @@ describe("the confirmation conversion", () => {
     await tick();
     expect((await offers())[0]).toMatchObject({
       via: "dm",
-      shown_at: Date.UTC(2030, 2, 10, 15) / 1000,
+      shown_at: seconds(),
     });
-    expect((await offerNotices())[0]?.next_attempt).toBe(
-      Date.UTC(2030, 2, 10, 15),
-    );
+    expect((await offerNotices())[0]?.next_attempt).toBe(Date.now());
   });
 
-  it("expires when quiet hours end later than an hour before the cutoff", async () => {
+  it("a session further off than twelve hours is offered at night and sent in the morning", async () => {
     vi.setSystemTime(Date.UTC(2030, 2, 10, 6, 46));
     const late = await setup({
       date: "2030-03-10",
-      time: "08:30",
-      gameTime: "11:00",
+      time: "13:00",
+      gameTime: "15:00",
     });
     await say(late, late.players[0] ?? "", "in");
     vi.setSystemTime(Date.UTC(2030, 2, 10, 7, 0));
     await tick();
-    expect((await offers())[0]?.outcome).toBe("expired");
+    expect((await offers())[0]).toMatchObject({ via: "dm", outcome: null });
   });
 });
 
@@ -677,18 +675,12 @@ describe("the sweep", () => {
     expect((await say(s, s.players[0] ?? "", "in")).offer).toBeNull();
   });
 
-  it("is held through quiet hours and wakes at their end", async () => {
+  it("is made during quiet hours", async () => {
     const s = await setup({ players: 1 });
     await rawIn(s, s.players[0] ?? "");
     await startSweeps();
     await inside((storage) => storage.kv.put(OFFER_SWEEP_KEY, Date.now()));
     vi.setSystemTime(Date.UTC(2030, 0, 8, 7)); // 23:00 PST
-    await tick();
-    expect(await offers()).toEqual([]);
-    expect(
-      await inside((storage) => offerWakes(storage, Date.now(), true)),
-    ).toContain(Date.UTC(2030, 0, 8, 16));
-    vi.setSystemTime(Date.UTC(2030, 0, 8, 16));
     await tick();
     expect(await offers()).toHaveLength(1);
   });
@@ -1237,7 +1229,7 @@ describe("offer messages", () => {
     expect(row).toEqual([{ attempts: 0, edited_at: null }]);
   });
 
-  it("an offer DM waits out quiet hours on a DST night and records where it was delivered", async () => {
+  it("an offer DM made on a DST night is ready, and records where it was delivered", async () => {
     vi.setSystemTime(Date.UTC(2030, 2, 10, 6, 46));
     const s = await setup({
       date: "2030-03-10",
@@ -1249,10 +1241,6 @@ describe("offer messages", () => {
     vi.setSystemTime(Date.UTC(2030, 2, 10, 7, 0));
     await tick();
     const id = `offer:${s.sessionId}:${player}`;
-    expect(await inside((storage) => offerNoticeReady(storage, id))).toBe(
-      "wait",
-    );
-    vi.setSystemTime(Date.UTC(2030, 2, 10, 15));
     expect(await inside((storage) => offerNoticeReady(storage, id))).toBe(
       "send",
     );
@@ -1813,6 +1801,8 @@ describe("offer messages", () => {
       enqueueNotice(storage, {
         id: dayId,
         userId: player,
+        ring: "dm.night",
+        startsAt: null,
         module: "team",
         at: Date.now(),
         message: { components: [] } as never,
@@ -1820,6 +1810,8 @@ describe("offer messages", () => {
       enqueueNotice(storage, {
         id: `offer:${s.sessionId}:${player}`,
         userId: player,
+        ring: "dm.night",
+        startsAt: null,
         module: "team",
         replace: true,
         at: Date.now(),

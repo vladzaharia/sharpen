@@ -19,8 +19,9 @@ import {
 } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
+import { refused } from "../discord/refusals";
 import { escapeMarkdown, keepOrder } from "../discord-layout";
-import { privateMessage, privateReply, richMessage } from "../discord-ui";
+import { privateMessage, richMessage } from "../discord-ui";
 import { componentEmoji, textEmoji } from "../emojis";
 import type { Interaction, Message, MessageRows } from "../protocol";
 import { suggestSweater } from "../team/coaching/ice-source";
@@ -168,9 +169,7 @@ export function goingMessage(
   );
   const name = kind === "drop-in" ? `${KIND_NAMES[kind]} · ${arena}` : arena;
   if (notice)
-    return unprivate(
-      privateReply(notice, keepOrder(rows), PICKS_UNCHANGED).data,
-    );
+    return unprivate(refused(notice, keepOrder(rows), PICKS_UNCHANGED));
   const line = mine.size
     ? `${textEmoji("answer_in")} ${goingTo(mine.size)}`.trim()
     : NOT_GOING;
@@ -228,7 +227,7 @@ function refusal(
         },
       ]
     : refusalRows(false);
-  return unprivate(privateReply(title, rows).data);
+  return unprivate(refused(title, rows));
 }
 
 /** A refusal answered where it was asked: in place inside the private picker, else as a new private message, so a control on the arena's own message never overwrites it. */
@@ -240,9 +239,7 @@ export function refuse(
   area: PackId | null = null,
 ) {
   const message = refusal(title, rinkId, kind, area);
-  return ((i.message?.flags ?? 0) & 64) === 64
-    ? { type: 7, data: message }
-    : privateMessage(message);
+  return privateMessage(message, i);
 }
 
 /** Answers a going control: the button opens the picker, the selects update it in place. */

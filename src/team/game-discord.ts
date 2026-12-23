@@ -5,7 +5,6 @@ import {
   TextInputBuilder,
 } from "@discordjs/builders";
 import {
-  ANSWERS_CLOSED,
   DUTY_NAMES,
   GOALIE_WAITLIST,
   LATE_CHOICES,
@@ -20,6 +19,7 @@ import {
   WAITLIST,
 } from "../copy";
 import { runMutation } from "../core/ledger";
+import { says } from "../discord/refusals";
 import { escapeMarkdown, playerGameLink, richMessage } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, textEmoji } from "../emojis";
@@ -312,10 +312,10 @@ type Checked =
 function check(context: TeamContext, gameId: string, now: number): Checked {
   const sql = context.core.storage.sql;
   const game = find(sql, gameId);
-  if (!game) return { error: refuse("Game not found") };
+  if (!game) return { error: refuse(says("game_gone", {})) };
   const seat = standing(context, context.actor);
   if (!seat?.who.rank(game.team_id))
-    return { error: refuse(`Not on ${escapeMarkdown(game.team_name)}`) };
+    return { error: refuse(says("not_on", { team: game.team_name })) };
   if (game.status === "cancelled" || game.status === "postponed")
     return {
       error: refuse(`Game ${calledOffWord(game).toLowerCase()}`, [
@@ -340,7 +340,7 @@ function check(context: TeamContext, gameId: string, now: number): Checked {
     };
   if (!answersOpen({ ...game, archived_at: null }, now))
     return {
-      error: refuse(`${ANSWERS_CLOSED} for ${gameName(game)}`),
+      error: refuse(says("started", { time: `<t:${game.starts_at}:t>` })),
     };
   return { game, seat };
 }
@@ -402,7 +402,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
         answerOf(sql, game.id, seat.personId)?.status !== requires
       )
         return refuse(
-          requires === "in" ? "Answer in first" : `You're not ${requires}`,
+          says("not_in", {}),
           requires === "in" && context.dm
             ? [
                 {
@@ -672,7 +672,7 @@ function openLate(context: TeamContext) {
   const mine = answerOf(core.storage.sql, game.id, seat.personId);
   if (mine?.status !== "in")
     return refuse(
-      "Answer in first",
+      says("not_in", {}),
       context.dm
         ? [
             {
@@ -905,7 +905,7 @@ const dutyDm =
         const { core } = context;
         const sql = core.storage.sql;
         const game = find(sql, gameOf(context)) as DmGame | undefined;
-        if (!game) return refuse("Game not found");
+        if (!game) return refuse(says("game_gone", {}));
         const guildId = guildOf(context);
         const personId = standing(context, context.actor)?.personId;
         const holder = gameDuties(sql, game.id).find(

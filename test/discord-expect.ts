@@ -6,7 +6,12 @@ import { messageViolations } from "./message-rules";
 
 export function expectRich(message: Message) {
   expect(messageViolations(message), "Discord message rules").toEqual([]);
-  expect(message.components?.[0]?.type).toBe(17);
+  const [first, ...rest] = message.components ?? [];
+  if (first?.type === 10) {
+    // A refusal is one line under the denied mark, then only its ways on.
+    expect(first.content).toMatch(/^<:sharpen_denied_\w+:\d+> \*\*/);
+    expect(rest.filter((part) => part.type !== 1)).toEqual([]);
+  } else expect(first?.type).toBe(17);
   expect(message.allowed_mentions.parse).toEqual([]);
   expect(
     JSON.stringify(message).match(/"custom_id":"profile:activity"/g)?.length ??

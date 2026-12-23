@@ -479,19 +479,19 @@ describe("answers", () => {
       ),
     );
     expect(text(await workshop().handle(click("tm:game:nope:in")))).toContain(
-      "Game not found",
+      "That game is gone. Nothing was saved",
     );
     expect(
       text(await workshop().handle(click(`tm:game:${cancelled}:in`))),
     ).toContain("Game cancelled");
     expect(
       text(await workshop().handle(click(`tm:game:${past}:in`))),
-    ).toContain("Answers closed");
+    ).toContain("Your answer was not saved");
     await inServer((_, sql) => sql.exec("DELETE FROM team_roles"));
     const open = await game(nowSeconds() + DAY);
     expect(
       text(await workshop().handle(click(`tm:game:${open}:in`))),
-    ).toContain("Not on Blue Team");
+    ).toContain("You are not on the Blue Team yet");
     expect(await answers()).toEqual([]);
   });
 

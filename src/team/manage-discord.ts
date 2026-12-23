@@ -39,6 +39,8 @@ import {
 } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
+import { forget, heldAs, hold } from "../discord/held";
+import { refused, says } from "../discord/refusals";
 import {
   escapeMarkdown,
   keepOrder,
@@ -46,12 +48,7 @@ import {
   webUrl,
   withoutEmoji,
 } from "../discord-layout";
-import {
-  ERROR_TONE,
-  modalValue,
-  privateMessage,
-  privateReply,
-} from "../discord-ui";
+import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { componentEmoji, jerseyEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message, MessageRows } from "../protocol";
@@ -191,12 +188,12 @@ const refuseGame = (title: string, gameId: string) =>
   ]);
 const update = (message: Message) => ({
   type: 7,
-  data: privateMessage(message).data,
+  data: { ...message, flags: (message.flags ?? 0) | 64 },
 });
 
 /** A press on a shared post opens a private reply. Only a private message is edited. */
 const show = ({ i }: TeamContext, message: Message) =>
-  (i.message?.flags ?? 0) & 64 ? update(message) : privateMessage(message);
+  privateMessage(message, i);
 
 /** A refused gate in words: each hard issue, and the rows with the button that passes it. */
 export function issuesPanel(
@@ -243,7 +240,7 @@ function allowedWriter(
   gameId: string,
 ): { game: CardGame; who: Who } | { error: object } {
   const game = find(context.core.storage.sql, gameId);
-  if (!game) return { error: refuse("Game not found") };
+  if (!game) return { error: refuse(says("game_gone", {})) };
   const who = whoOf(context);
   if (!mayWrite(who, game.team_id)) return { error: refuse(WRITE_REFUSAL) };
   return { game, who };
@@ -890,7 +887,10 @@ const lineupWrite =
         return update(answersTab(context, game, now));
       let notice: string | undefined;
       try {
-        if (!isOpen(game, now)) throw new InputError("The game has started");
+        if (!isOpen(game, now))
+          throw new InputError(
+            says("underway", { time: `<t:${game.starts_at}:t>` }),
+          );
         const result = write(context, game, seat, now);
         if (result?.message) return result.message;
         notice = result?.notice;
@@ -1912,7 +1912,7 @@ const confirmRestore: TeamHandler = (context) => {
     const restored = find(core.storage.sql, game.id);
     return restored
       ? update(tabHandlerMessage(context, restored))
-      : refuse("Game not found");
+      : refuse(says("game_gone", {}));
   });
 };
 /** The first panel of Manage game: Answers for a Captain or Alternate, the Game tab for a manager without a seat. */
@@ -2163,8 +2163,8 @@ const zoneOf = (core: Core) => settingsOf(core)?.timeZone ?? DEFAULT_TIMEZONE;
 const textOf = (context: TeamContext, id: string) =>
   (modalValue(context.i, id)?.value ?? "").trim();
 /** The time field: `19:00`, or `01:30 PST` to choose the one of a time that happens twice. */
-const clockOf = (context: TeamContext) => {
-  const [time = "", pick] = textOf(context, "time").split(/\s+/);
+const clockOf = (typed: string) => {
+  const [time = "", pick] = typed.split(/\s+/);
   return { time, ...(pick ? { pick } : {}) };
 };
 
@@ -2180,14 +2180,14 @@ type Draft = Step & {
 };
 const OTHER_TEAM = "other";
 const MAX_OPPONENTS = 24;
-const draftKey = (teamId: string, actorId: string) =>
-  `tm-add:${teamId}:${actorId}`;
+/** The Add game form, held with what was typed once it is refused. */
+const addForm = (teamId: string) => `tm:game:${teamId}:add-submit`;
 const stepKey = (teamId: string, actorId: string) =>
   `tm-add-step:${teamId}:${actorId}`;
 const FIRST_STEP: Step = { kind: "scrimmage" };
-/** The step and the draft are forgotten after this many seconds. */
+/** The step and the player draft are forgotten after this many seconds. */
 const ADD_KEPT = 15 * 60;
-const remember = (core: Core, key: string, value: Step | Draft | NewPlayer) =>
+const remember = (core: Core, key: string, value: Step | NewPlayer) =>
   core.storage.kv.put(key, { at: nowSeconds(), value });
 /** What was remembered, unless it is older than ADD_KEPT; an expired entry is deleted. */
 function recall<T>(core: Core, key: string): T | undefined {
@@ -2200,8 +2200,6 @@ function recall<T>(core: Core, key: string): T | undefined {
 }
 const stepOf = (context: TeamContext, teamId: string) =>
   recall<Step>(context.core, stepKey(teamId, context.actor.id));
-const draftOf = (context: TeamContext, teamId: string) =>
-  recall<Draft>(context.core, draftKey(teamId, context.actor.id));
 
 /** The team and the caller when they are its Captain or Alternate; otherwise the card that says why not. */
 function allowedTeam(
@@ -2291,35 +2289,27 @@ function addStep(context: TeamContext, teamId: string, step: Step) {
 }
 
 /** Add game, second step: the web form's text fields. The opponent is typed only for Another team. */
-function addModal(
-  context: TeamContext,
-  teamId: string,
-  step: Step,
-  draft?: Draft,
-) {
+function addModal(context: TeamContext, teamId: string, step: Step) {
   const zone = zoneOf(context.core);
   return {
     type: 9,
     data: new ModalBuilder()
-      .setCustomId(customId(`tm:game:${teamId}:add-submit`))
+      .setCustomId(customId(addForm(teamId)))
       .setTitle("Add game")
       .addLabelComponents(
         textField("date", "Date", {
           required: true,
-          value: draft?.date,
           hint: DATE_HINT,
         }),
         textField("time", timeLabel(zone, nowSeconds()), {
           required: true,
-          value: draft ? `${draft.time} ${draft.pick ?? ""}`.trim() : "",
           hint: TIME_HINT,
         }),
         ...(step.kind !== "practice" && !step.opponentTeamId
-          ? [textField("opponent", "Opponent", { value: draft?.opponent })]
+          ? [textField("opponent", "Opponent")]
           : []),
-        textField("rink", "Rink", { value: draft?.rink }),
+        textField("rink", "Rink"),
         textField("minutes", "Length, minutes", {
-          value: draft?.minutes,
           hint: "Minutes",
         }),
       )
@@ -2332,7 +2322,6 @@ const openAdd: TeamHandler = (context) => {
   const { core, actor, target } = context;
   const checked = allowedTeam(context, target.subject);
   if ("error" in checked) return checked.error;
-  core.storage.kv.delete(draftKey(target.subject, actor.id));
   core.storage.kv.delete(stepKey(target.subject, actor.id));
   remember(core, stepKey(target.subject, actor.id), FIRST_STEP);
   return addStep(context, target.subject, FIRST_STEP);
@@ -2376,24 +2365,19 @@ const chooseStep =
     return addStep(context, target.subject, next);
   };
 
-/** Next, or Add game after a refusal: the modal, with the last draft in it. */
+/** Next: the modal. */
 const openAddForm: TeamHandler = (context) => {
   const checked = allowedTeam(context, context.target.subject);
   if ("error" in checked) return checked.error;
   const step = stepOf(context, context.target.subject);
   if (!step) return addStep(context, context.target.subject, FIRST_STEP);
-  return addModal(
-    context,
-    context.target.subject,
-    step,
-    draftOf(context, context.target.subject),
-  );
+  return addModal(context, context.target.subject, step);
 };
 
 /** What a new game shows the person who added it, and the way into its controls. */
 function addedPanel(context: TeamContext, gameId: string) {
   const game = find(context.core.storage.sql, gameId);
-  if (!game) return refuse("Game not found");
+  if (!game) return refuse(says("game_gone", {}));
   const kind = KINDS.find(([value]) => value === game.kind)?.[1] ?? "Game";
   return update(
     richMessage(
@@ -2417,7 +2401,17 @@ function addedPanel(context: TeamContext, gameId: string) {
   );
 }
 
-/** Adds the game for the draft once per interaction; a refusal keeps the draft so Add game opens with it again. */
+/** What the chosen step and the form's fields add up to. */
+const draftFrom = (step: Step, field: (id: string) => string): Draft => ({
+  ...step,
+  date: field("date"),
+  ...clockOf(field("time")),
+  opponent: field("opponent"),
+  rink: field("rink"),
+  minutes: field("minutes"),
+});
+
+/** Adds the game for the draft once per interaction; a refusal holds the form so it opens with the draft again. */
 const addFromDraft = (
   context: TeamContext,
   read: () => Draft | undefined,
@@ -2429,7 +2423,6 @@ const addFromDraft = (
     const teamId = target.subject;
     const checked = allowedTeam(context, teamId);
     if ("error" in checked) return checked.error;
-    const key = draftKey(teamId, actor.id);
     const draft = read();
     if (!draft) return addStep(context, teamId, FIRST_STEP);
     const minutes = draft.minutes.trim();
@@ -2449,29 +2442,34 @@ const addFromDraft = (
         rink: draft.rink,
         ...(force ? { force: true } : {}),
       } satisfies NewGame);
-      core.storage.kv.delete(key);
+      forget(sql, actor.id, addForm(teamId));
       core.storage.kv.delete(stepKey(teamId, actor.id));
       return addedPanel(context, added.id);
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
-      remember(core, key, draft);
+      // A wrong field is answered as every form's is, with the form filled in.
+      if (i.type === 5 && modalValue(i, error.field ?? "")) throw error;
+      const now = Date.now();
+      const form =
+        i.type === 5
+          ? hold(sql, actor.id, i, now)
+          : heldAs(sql, actor.id, addForm(teamId), now)?.reopen;
+      const again = button(teamId, "add-next", "Add game");
       return update(
-        richMessage(
-          error.message.replace(/\.$/, ""),
-          [],
+        refused(
+          error.message,
+
           keepOrder([
             {
               type: 1,
               components: [
-                button(teamId, "add-next", "Add game"),
+                form ? { ...withoutEmoji(again), custom_id: form } : again,
                 ...(error.field === "force"
                   ? [button(teamId, "add-anyway", "Add anyway")]
                   : []),
               ],
             },
           ]),
-          [],
-          ERROR_TONE,
         ),
       );
     }
@@ -2483,23 +2481,30 @@ const submitAdd: TeamHandler = (context) =>
     context,
     () => {
       const step = stepOf(context, context.target.subject);
-      return step
-        ? {
-            ...step,
-            date: textOf(context, "date"),
-            ...clockOf(context),
-            opponent: textOf(context, "opponent"),
-            rink: textOf(context, "rink"),
-            minutes: textOf(context, "minutes"),
-          }
-        : undefined;
+      return step && draftFrom(step, (id) => textOf(context, id));
     },
     false,
   );
 
 /** Add anyway, after the refusal that a league game is near: the same draft with the warning accepted. */
 const addAnyway: TeamHandler = (context) =>
-  addFromDraft(context, () => draftOf(context, context.target.subject), true);
+  addFromDraft(
+    context,
+    () => {
+      const { core, actor, target } = context;
+      const step = stepOf(context, target.subject);
+      const typed = heldAs(
+        core.storage.sql,
+        actor.id,
+        addForm(target.subject),
+        Date.now(),
+      )?.values;
+      return step && typed?.date !== undefined
+        ? draftFrom(step, (id) => String(typed[id] ?? "").trim())
+        : undefined;
+    },
+    true,
+  );
 
 /** Add player: what the modal held, kept for Add anyway and for the way back after a refusal. */
 type NewPlayer = { name: string; jersey: string; kind: string };
@@ -2612,9 +2617,9 @@ const addPlayerFrom = (
       if (!(error instanceof InputError)) throw error;
       remember(core, key, draft);
       return update(
-        richMessage(
-          escapeMarkdown(error.message.replace(/\.$/, "")),
-          [],
+        refused(
+          escapeMarkdown(error.message),
+
           keepOrder([
             {
               type: 1,
@@ -2626,8 +2631,6 @@ const addPlayerFrom = (
               ],
             },
           ]),
-          [],
-          ERROR_TONE,
         ),
       );
     }
@@ -2712,9 +2715,7 @@ const confirmRemovePlayer: TeamHandler = (context) => {
       );
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
-      return update(
-        richMessage(error.message.replace(/\.$/, ""), [], back, [], ERROR_TONE),
-      );
+      return update(refused(error.message, back));
     }
   });
 };
@@ -2817,7 +2818,7 @@ const submitEdit: TeamHandler = (context) => {
     const checked = allowed(context, target.subject);
     if ("error" in checked) return checked.error;
     const game = rowOf(context, checked.game.id);
-    const clock = clockOf(context);
+    const clock = clockOf(textOf(context, "time"));
     const patch: GameEdit = {};
     const date = textOf(context, "date");
     if (date !== game.local_date) patch.date = date;
@@ -2837,6 +2838,8 @@ const submitEdit: TeamHandler = (context) => {
         editGame(sql, whoOf(context), nowSeconds(), game.id, patch);
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
+      // A wrong field offers the form again with what was typed.
+      if (modalValue(i, error.field ?? "")) throw error;
       return privateReply(error.message, [
         {
           type: 1,
