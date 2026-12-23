@@ -1,0 +1,228 @@
+@layer screens {
+  .office-platform.platform-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-section, 28px);
+    min-width: 0;
+    container: platform / inline-size;
+  }
+  .office-platform .platform-section,
+  .office-platform .platform-column,
+  .office-platform.platform-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .office-platform .platform-column,
+  .office-platform.platform-pane {
+    gap: 24px;
+  }
+  .office-platform .platform-section h2,
+  .office-platform .platform-head h2 {
+    margin: 0;
+    font-size: 1.0625rem;
+  }
+  .office-platform .platform-head,
+  .office-platform .platform-bar,
+  .office-platform .platform-actions,
+  .office-platform .platform-links,
+  .office-platform .platform-ends {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .office-platform .platform-head {
+    justify-content: space-between;
+  }
+  .office-platform .platform-bar > :first-child {
+    flex: 1 1 14rem;
+    max-width: 24rem;
+  }
+  .office-platform .platform-narrow {
+    width: 100%;
+    max-width: 760px;
+  }
+  .office-platform .platform-faults,
+  .office-platform .platform-log {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .office-platform .platform-more {
+    display: flex;
+    justify-content: center;
+  }
+  .office-platform .platform-named,
+  .office-platform .platform-who {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .office-platform .platform-named b,
+  .office-platform .platform-who strong {
+    overflow-wrap: anywhere;
+  }
+  .office-platform .platform-named--large > :last-child {
+    flex: 1;
+  }
+  .office-platform .platform-problem {
+    color: var(--warning);
+    font-weight: 600;
+  }
+  .office-platform .platform-id {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .office-platform .platform-facts {
+    display: grid;
+    margin: 0;
+    border-block: 1px solid var(--rule);
+  }
+  .office-platform .platform-facts > div,
+  .office-platform .platform-copy {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 16px;
+    min-height: 44px;
+  }
+  .office-platform .platform-facts > div + div {
+    border-top: 1px solid var(--rule);
+  }
+  .office-platform .platform-facts dt {
+    color: var(--muted);
+  }
+  .office-platform .platform-facts dd {
+    margin: 0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .office-platform .platform-copy {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    min-width: 0;
+  }
+  .office-platform .platform-copy code {
+    flex: 1;
+    min-width: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+    color: var(--muted);
+  }
+  .office-platform .platform-ends {
+    padding-top: 12px;
+    border-top: 1px solid var(--rule);
+  }
+
+  .office-platform .platform-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+  @container platform (min-width: 760px) {
+    .office-platform .platform-split {
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+      gap: 40px;
+    }
+  }
+  .office-platform .platform-total {
+    margin: 0;
+    color: var(--muted);
+  }
+  .office-platform .platform-total strong {
+    color: var(--ink, inherit);
+    font-size: 2.5rem;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+  .office-platform .platform-balance meter {
+    width: 100%;
+  }
+  .office-platform .platform-costs {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .office-platform .platform-costs caption {
+    text-align: left;
+    color: var(--muted);
+    padding-bottom: 4px;
+  }
+  .office-platform .platform-costs :is(th, td) {
+    padding: 10px 0;
+    border-top: 1px solid var(--rule);
+    text-align: left;
+    font-weight: 400;
+  }
+  .office-platform .platform-costs td {
+    text-align: right;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .office-platform .platform-log li + li {
+    border-top: 1px solid var(--rule);
+  }
+  .office-platform .platform-log a {
+    display: grid;
+    grid-template-columns: 5.4rem minmax(0, 1.15fr) minmax(0, 1fr) 15rem;
+    align-items: center;
+    gap: 2px 14px;
+    min-height: 48px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .office-platform .platform-log time,
+  .office-platform .platform-by {
+    color: var(--muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .office-platform .platform-did {
+    font-weight: 650;
+  }
+  .office-platform .platform-did--bad {
+    color: var(--danger);
+  }
+  .office-platform .platform-on {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .office-platform .platform-on > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  @container platform (max-width: 720px) {
+    .office-platform .platform-log a {
+      grid-template-columns: minmax(0, 1fr) auto;
+      padding-block: 8px;
+    }
+    .office-platform .platform-log time {
+      grid-area: 1 / 2;
+      text-align: right;
+    }
+    .office-platform .platform-did {
+      grid-area: 1 / 1;
+    }
+    .office-platform .platform-on {
+      grid-column: 1 / -1;
+    }
+    .office-platform .platform-by {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (hover: hover) {
+    .office-platform .platform-log a:hover {
+      background: var(--surface);
+    }
+  }
+}
