@@ -501,9 +501,18 @@ const saveAway: TeamHandler = (context) => {
     const typed = String(modalValue(context.i, id)?.value ?? "");
     const read = readDay(typed, after);
     if (read) return read;
-    const facts = { typed, kind: "day" as const, like };
+    const [other, which] = id === "from" ? ["to", "last"] : ["from", "first"];
+    const kept = String(modalValue(context.i, other)?.value ?? "").trim();
+    const facts = {
+      typed,
+      kind: "day" as const,
+      like,
+      ...(readDay(kept, today) && {
+        kept: `Your ${which} day, ${kept.slice(0, 24)}, is still in the form`,
+      }),
+    };
     throw new InputError(
-      `"${typed.slice(0, 24)}" is not a day. Nothing was saved`,
+      `"${typed.slice(0, 24)}" is not a day`,
       id,
       says("unread", facts),
     );
