@@ -8,6 +8,7 @@ import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 import { labelSize, labelSvg } from "../src/labels.ts";
 import { sessionStatus, workOpen } from "../src/session-state.ts";
+import { waitingOrder } from "../src/sharpening/work.ts";
 import { openAccount, showTeam } from "./account-controls.mjs";
 import {
   assertAppHeader,
@@ -1374,6 +1375,19 @@ try {
         );
         assert(event);
         const shift = { capacity: 18, slotMinutes: slotSeconds / 60, ...event };
+        const reservations = [profileFixture, jordan, sam]
+          .flatMap((p) =>
+            p.reservations
+              .filter((r) => r.session_id === event.id)
+              .map((r) => ({
+                ...r,
+                user_id: p.discord_id,
+                name: p.person.name,
+                number: p.person.number,
+                avatar: p.avatar,
+              })),
+          )
+          .sort((a, b) => a.slot - b.slot);
         return route.fulfill({
           json: {
             ...shift,
@@ -1385,19 +1399,8 @@ try {
             offers: teamsOn
               ? { sent: 3, reserved: 1, open: 1 }
               : { sent: 0, reserved: 0, open: 0 },
-            reservations: [profileFixture, jordan, sam]
-              .flatMap((p) =>
-                p.reservations
-                  .filter((r) => r.session_id === event.id)
-                  .map((r) => ({
-                    ...r,
-                    user_id: p.discord_id,
-                    name: p.person.name,
-                    number: p.person.number,
-                    avatar: p.avatar,
-                  })),
-              )
-              .sort((a, b) => a.slot - b.slot),
+            reservations,
+            order: waitingOrder(reservations, []).map((r) => r.user_id),
           },
         });
       }
@@ -5458,15 +5461,15 @@ try {
       }
       const setup = page.getByRole("form", { name: "Open label", exact: true });
       await setup.getByRole("radio", { name: kind, exact: true }).check();
-      if (kind === "Event")
+      if (kind === "Session")
         await setup
-          .getByRole("combobox", { name: "Event", exact: true })
+          .getByRole("combobox", { name: "Session", exact: true })
           .selectOption(eventId);
       if (capture) await screenshot(capture);
       await setup.getByRole("button", { name: entry, exact: true }).click();
     }
     await page.goto(`${origin}/s/${labels[0].code}`);
-    await chooseRun("Event", friday, "Open label", "scan-sharpen-event");
+    await chooseRun("Session", friday, "Open label", "scan-sharpen-event");
     const review = page.getByRole("dialog", {
       name: "Jersey 87 · Alex Skater",
       exact: true,
@@ -5635,7 +5638,7 @@ try {
     profileFixture = structuredClone(profile);
 
     await page.goto(`${origin}/apps/sharpening?guild=${guildId}`);
-    await chooseRun("Event", friday, "Options");
+    await chooseRun("Session", friday, "Options");
     await page.locator('input[aria-label="Scan label image"]').setInputFiles({
       name: "skate-label.png",
       mimeType: "image/png",
@@ -5688,7 +5691,7 @@ try {
     });
     await page.goto(`${origin}/apps/sharpening?guild=${guildId}`);
     assert.equal(await page.evaluate(() => Boolean(window.testCamera)), false);
-    await chooseRun("Event", friday, "Start camera", "scan-start-event");
+    await chooseRun("Session", friday, "Start camera", "scan-start-event");
     await page.waitForFunction(
       () =>
         document.querySelector(".grind-camera video")?.srcObject &&
@@ -5849,7 +5852,7 @@ try {
     );
     await page.getByRole("heading", { name: "Walk-in", exact: true }).waitFor();
     await page.goto(`${origin}/apps/sharpening?guild=${guildId}`);
-    await chooseRun("Event", sunday, "Options");
+    await chooseRun("Session", sunday, "Options");
     await page.goto(`${origin}/s/${labels[0].code}`);
     await review.getByText(/Walk-in · Sunday practice/).waitFor();
     const recorded = await written(() =>
