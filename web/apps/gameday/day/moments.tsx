@@ -28,7 +28,7 @@ import { DetailsPlace } from "../../../shell/place";
 import { PlaceSign } from "../../../shell/sign";
 import { plural } from "../../../team/format";
 import { toast } from "../../../ui";
-import { gameOutcome } from "../game-facts";
+import { gameOutcome, skatersWords } from "../game-facts";
 import { inGoal, openGoal, skatersIn } from "../jobs";
 import { type Day, type JobOf, type Look, useDay, useNight } from "./context";
 import { Faceoff } from "./glyphs";
@@ -263,7 +263,7 @@ export function ReadyBody({ job, turn }: { job: ReadyJob; turn: Turn }) {
             icon: Users,
             text: roll.here
               ? `${plural(roll.here, "player")} here`
-              : `${plural(game.standing.in, "player")} in`,
+              : skatersWords(game.standing),
           },
           ...(under
             ? []

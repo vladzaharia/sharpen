@@ -98,6 +98,9 @@ async function mockRally(page, origin) {
           opponentLogo: null,
           standing: {
             in: match.answers.filter((a) => a.status === "in").length,
+            skaters: match.answers.filter((a) => a.status === "in").length,
+            skatersOf: people.length,
+            goalie: null,
             noReply: missing.length,
             lineup: match.roster?.state ?? null,
             duties: 0,
@@ -516,7 +519,7 @@ export async function rally({
       await checkCue(page, "gd-reply-counts", "2 of 2");
       assert.match(
         await target(page, "gd-reply-counts").textContent(),
-        new RegExp(`^Players in\\s*1 of ${people.length}\\s*$`),
+        new RegExp(`^Skaters in\\s*1 of ${people.length}\\s*$`),
       );
       await shot("next-game");
       await page.keyboard.press("Escape");

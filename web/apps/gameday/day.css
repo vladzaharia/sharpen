@@ -235,6 +235,10 @@
     --list-inset: 0px;
     display: contents;
   }
+  /* The rink stands clear of the bell and the number. */
+  .rally-day__pane .ui-iced:first-child:not(.layer-fill > *) {
+    margin-block-start: 0;
+  }
   .rally-day__pane .list-rows[data-beside] .list-row__end {
     justify-content: flex-end;
   }

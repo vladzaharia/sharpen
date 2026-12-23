@@ -41,6 +41,7 @@ import { PlaceSign } from "../../../shell/sign";
 import { ConfirmDialog } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
 import { gameKey } from "../data";
+import { skatersWords } from "../game-facts";
 import { goneGoalie, skatersIn } from "../jobs";
 import { useContact } from "../phone";
 import { useRallyQueues } from "../queues";
@@ -259,7 +260,7 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
         items={[
           ...(skaters
             ? [{ icon: Users, text: skaterWords(skaters) }]
-            : [{ icon: Users, text: `${game.standing.in} in` }]),
+            : [{ icon: Users, text: skatersWords(game.standing) }]),
           ...(trouble.short && trouble.out.length
             ? [{ icon: UserRoundX, text: outWords(trouble.out) }]
             : []),

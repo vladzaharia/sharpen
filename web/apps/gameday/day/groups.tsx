@@ -114,26 +114,20 @@ export function Who() {
   );
   const one =
     standing.nudge.count === 1 && rows.find(({ id }) => silent.has(id));
-  const total = Math.max(
-    standing.in,
-    game.people.filter(({ id, suspended }) => !suspended && id !== goalie)
-      .length,
-  );
+  const { skaters, skatersOf: total } = standing;
   const toList = scopedSearch(search, guild, { team: home.team.id });
   return (
     <Group
       name="Who’s in"
       fact={
         <span data-tour="gd-reply-counts">
-          {total > standing.in ? `${standing.in} of ${total}` : standing.in}
+          {total > skaters ? `${skaters} of ${total}` : skaters}
         </span>
       }
       data-tour="gd-who"
     >
       {total > 0 && (
-        <Ticks
-          on={Array.from({ length: total }, (_, at) => at < standing.in)}
-        />
+        <Ticks on={Array.from({ length: total }, (_, at) => at < skaters)} />
       )}
       <ul className="gd-need-rows">
         <NeedRows game={game} guild={guild} online={online} />

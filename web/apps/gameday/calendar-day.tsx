@@ -46,7 +46,7 @@ import { dayWord, sameDay, teamPaint } from "../player/next/words";
 import type { CalendarRead } from "./data";
 import type { useTeamEvents } from "./events";
 import { ListNudge, RestoreButton } from "./game-actions";
-import { gameOutcome, lineupWords } from "./game-facts";
+import { gameOutcome, lineupWords, skatersWords } from "./game-facts";
 import { gameLink, rallyPlaceLink } from "./game-links";
 import type { ViewProps } from "./gameday";
 
@@ -98,7 +98,7 @@ function gameLook(
                 },
               ]
             : []),
-          { sign: <Users aria-hidden />, text: `${standing.in} in` },
+          { sign: <Users aria-hidden />, text: skatersWords(standing) },
         ]
       : [
           {
@@ -200,7 +200,7 @@ function GameDay({
             ? [
                 {
                   icon: Users,
-                  text: `${plural(standing.in, "player")} in${standing.noReply ? `, ${standing.noReply} no reply` : ""}`,
+                  text: `${skatersWords(standing)}${standing.noReply ? `, ${standing.noReply} no reply` : ""}`,
                 },
                 ...(standing.lineupEnabled === false
                   ? []

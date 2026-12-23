@@ -23,6 +23,24 @@ export const sizes = [
   ["tablet", 820, 1180],
   ["desktop", Number(process.env.SHARPEN_DESKTOP_WIDTH) || 1280, 900],
 ];
+/** Who is in without the goalie, who is the one in the net or Dana. */
+const skaterFacts = (item) => {
+  const net =
+    item.roster?.slots?.find(({ slot }) => slot === "G1")?.personId ?? "p6";
+  const came = item.answers?.filter(({ status }) => status === "in") ?? [];
+  const skaters = came.filter(({ personId }) => personId !== net).length;
+  return {
+    skaters,
+    skatersOf: Math.max(
+      skaters,
+      item.people.filter(({ id, suspended }) => id !== net && !suspended)
+        .length,
+    ),
+    goalie: came.some(({ personId }) => personId === net)
+      ? (item.people.find(({ id }) => id === net)?.name ?? null)
+      : null,
+  };
+};
 const timeZone = "America/Los_Angeles";
 export const clubDate = (seconds) =>
   Temporal.Instant.fromEpochMilliseconds(seconds * 1000)
@@ -212,6 +230,7 @@ export async function open(
       const isToday = live[0] && live[0].startsAt < server.now + 20 * 3600;
       const standing = (item) => ({
         in: item.answers?.filter((a) => a.status === "in").length ?? 0,
+        ...skaterFacts(item),
         noReply: item.nudgeable?.length ?? 2,
         lineup: item.roster?.state ?? null,
         lineupEnabled: item.lineupEnabled,

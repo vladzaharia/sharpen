@@ -1835,6 +1835,9 @@ try {
                   ...captainGame,
                   standing: {
                     in: 1,
+                    skaters: 1,
+                    skatersOf: captainGame.people.length,
+                    goalie: null,
                     noReply: 0,
                     lineup: "published",
                     duties: 0,
