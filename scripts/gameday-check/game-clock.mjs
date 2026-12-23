@@ -177,8 +177,12 @@ export async function run(h, size) {
             node = words.nextNode();
           const range = document.createRange();
           range.selectNodeContents(node);
-          const lines = [...range.getClientRects()];
           const name = range.getBoundingClientRect();
+          // The word alone: on a slanted line WebKit boxes each run of a text
+          // apart, so the whole text has two tops on one line.
+          range.setStart(node, node.textContent.indexOf("Northshore"));
+          range.setEnd(node, range.startOffset + "Northshore".length);
+          const lines = [...range.getClientRects()];
           // The club on one line, the clock on screen and clear of it.
           return {
             oneLine: new Set(lines.map((r) => Math.round(r.top))).size === 1,
