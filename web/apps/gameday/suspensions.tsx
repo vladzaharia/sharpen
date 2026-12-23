@@ -10,7 +10,14 @@ import {
   Users,
   Utensils,
 } from "lucide-react";
-import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   Action,
   Actions,
@@ -75,6 +82,7 @@ import {
   weekDate,
 } from "./suspension-words";
 import styles from "./suspensions.css?url";
+import { RallyTells } from "./tells";
 
 type Suspension = TeamDiscipline["open"][number];
 type Match = Suspension["matches"][number];
@@ -151,6 +159,12 @@ export function Suspensions({ team, guild }: ViewProps) {
   const [freed, setFreed] = useState<Freed | null>(null);
   const { pane } = useFrame();
   const search = useSearch({ strict: false });
+  const tell = useContext(RallyTells);
+  const boxedCount = read.data?.open.filter((row) => !isServed(row)).length;
+  useLayoutEffect(() => {
+    if (boxedCount !== undefined)
+      tell({ suspended: { team: team.id, count: boxedCount } });
+  }, [boxedCount, team.id, tell]);
 
   const paint = ourDeepPaint({ team } as unknown as Home);
   const colors = team.jerseyColors?.home;

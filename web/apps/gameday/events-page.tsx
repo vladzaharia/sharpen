@@ -12,6 +12,7 @@ import {
 import {
   type CSSProperties,
   type ReactNode,
+  useContext,
   useLayoutEffect,
   useState,
 } from "react";
@@ -53,6 +54,7 @@ import type { ViewProps } from "./gameday";
 import { usePlayers } from "./players-read";
 import { REPLY_GROUPS, ReplyGroups } from "./reply-tiles";
 import { halves, seating } from "./suspension-words";
+import { RallyTells } from "./tells";
 
 type Colors = NonNullable<ViewProps["team"]["jerseyColors"]>["home"];
 const PAST_DAYS = 60;
@@ -216,6 +218,16 @@ export function EventsPage({ team, guild, today }: ViewProps) {
         !event.cancelled && !rows.some((row) => row.event.id === event.id),
     )
     .sort((a, b) => b.event.startsAt - a.event.startsAt);
+
+  const tell = useContext(RallyTells);
+  // Rows of a read still on its way say nothing about how many are coming.
+  const coming =
+    events.busy || events.failure
+      ? undefined
+      : rows.filter(({ event }) => !event.cancelled).length;
+  useLayoutEffect(() => {
+    if (coming !== undefined) tell({ events: { team: team.id, coming } });
+  }, [coming, team.id, tell]);
 
   const page = (paint: Paint, children: ReactNode, below?: ReactNode) => (
     <div className="rally-events-page">

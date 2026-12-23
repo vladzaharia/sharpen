@@ -6,6 +6,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
+import { dayLabel } from "../../../src/core/game-clock";
 import { levelOf } from "../../../src/shell/level";
 import { Crest, type CrestTeam, clubCrest } from "../../brand";
 import { ApiError, appsQuery, embedded } from "../../client";
@@ -17,7 +18,7 @@ import { useTourTeam } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { AppFrame, PageTells, usePageFacts } from "../frame";
 import { calendarLink } from "./calendar-search";
-import { useToday } from "./data";
+import { useHome, useToday } from "./data";
 import { dayWord, timeParts, titleOf } from "./day/words";
 import { goalieMissing } from "./jobs";
 import type { Today } from "./ops";
@@ -87,9 +88,26 @@ export function RallyFrame() {
   );
   const now = serverNowMs(day?.serverClock) / 1000;
   const next = teamGame(day?.games, known?.id);
-  const { counts, roll } = told;
-  const record =
-    told.record?.team === known?.id ? told.record?.record : undefined;
+  const { roll } = told;
+  // The menu counts the same on every page, so the frame reads Home itself.
+  const home = useHome(guild, known?.id).data;
+  const players = home?.players;
+  const subs = home?.subs;
+  const week = home?.weekGames;
+  const record = home?.record;
+  const standing = (home?.today ?? home?.upcoming[0])?.standing;
+  const allDuties = standing?.duties;
+  const openDuties = standing?.openDuties;
+  const zone = day?.timeZone;
+  const announced = zone
+    ? next?.announcements?.filter(
+        ({ createdAt }) => dayLabel(createdAt, zone) === dayLabel(now, zone),
+      ).length
+    : undefined;
+  const events =
+    told.events?.team === known?.id ? told.events?.coming : undefined;
+  const suspended =
+    told.suspended?.team === known?.id ? told.suspended?.count : undefined;
   // The text stays the same between two reads of the same facts, so the places do too.
   const game =
     day &&
@@ -133,15 +151,42 @@ export function RallyFrame() {
           link,
           team: known?.id,
           coaching,
-          counts,
+          counts:
+            players === undefined || subs === undefined || week === undefined
+              ? undefined
+              : { players, subs, week },
           record,
+          duties:
+            allDuties === undefined || openDuties === undefined
+              ? undefined
+              : { all: allDuties, open: openDuties },
+          announced,
+          events,
+          suspended,
           blocked,
           calendar: JSON.parse(calendar) as Search,
           game: game ? JSON.parse(game) : undefined,
         },
         level,
       ),
-    [link, known?.id, coaching, counts, record, blocked, calendar, game, level],
+    [
+      link,
+      known?.id,
+      coaching,
+      players,
+      subs,
+      week,
+      record,
+      allDuties,
+      openDuties,
+      announced,
+      events,
+      suspended,
+      blocked,
+      calendar,
+      game,
+      level,
+    ],
   );
   // Every page reads the day, some a moment after the frame. Without a signal nothing comes.
   const reading = !list.data && !list.isError && list.fetchStatus !== "paused";

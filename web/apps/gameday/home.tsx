@@ -94,23 +94,6 @@ export function Home({
   const { team, teams } = useTeam(list.data?.teams, guild, list.data?.timeZone);
   usePageDefaults({ guild, team: list.error ? undefined : team?.id });
   const home = useHome(guild, list.error ? undefined : team?.id, online);
-  const counts = home.data;
-  const tell = useContext(RallyTells);
-  useLayoutEffect(() => {
-    tell({
-      counts: counts && {
-        players: counts.players,
-        subs: counts.subs,
-        week: counts.weekGames,
-      },
-    });
-    return () => tell({ counts: undefined });
-  }, [counts, tell]);
-  const of = team?.id;
-  const record = counts?.record;
-  useLayoutEffect(() => {
-    if (of && record !== undefined) tell({ record: { team: of, record } });
-  }, [of, record, tell]);
   useTell({
     team: team && { ...team, guildId: guild },
     teamLoading: list.isLoading,

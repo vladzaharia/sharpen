@@ -249,7 +249,7 @@ describe("discipline messages", () => {
     await detect();
     await detect();
     const [alert] = await alerts();
-    expect(alert?.title).toContain("Likely suspension");
+    expect(alert?.title).toContain("Suspension likely");
     expect(await dms()).toEqual([]);
     expect(await alerts()).toHaveLength(1);
   });

@@ -950,6 +950,8 @@ export const APPEAL_RECORD_CONFIRM = "Record";
 
 /** A team's suspensions in Game Day. */
 export const SUSPENSIONS = "Suspensions";
+export const ANNOUNCEMENTS = "Announcements";
+export const TEAM_EVENTS = "Team events";
 export const NO_SUSPENSIONS = "No open suspensions.";
 export const SUSPENDED = "Suspended";
 export const MARK_GAMES = "Mark games";
@@ -1233,7 +1235,7 @@ export function issueTag(issue: {
     case "suspended-elsewhere":
       return { text: "Suspended elsewhere", tone: "warning" };
     case "likely":
-      return { text: "Likely suspension", tone: "warning" };
+      return { text: "Suspension likely", tone: "warning" };
     case "not-on-roster":
       return { text: "Not on roster", tone: "warning" };
     case "approved":
@@ -1485,7 +1487,6 @@ export const gamesOf = (count: number, of: number) =>
   `${count} of ${counted(of, "game")}`;
 
 /** Game Day alerts: a failed post and a difference from the league. */
-export const POST_RETRY = "Try again";
 export const POST_RETRYING = "Retrying";
 /** What the Game Day screen says of a failed post, beside its Try again button; Discord's own posts say Repost. */
 export const POST_FAILED_FACT = "Discord kept failing";
@@ -1495,7 +1496,6 @@ export const LEAGUE_DECIDED = "Decided.";
 /** A queued answer while there is no connection; the dock says the same: not saved. */
 export const ALERT_NOT_SAVED = "Not saved";
 export const LEAGUE_DECIDING = "Deciding";
-export const ALERTS_TITLE = "Alerts";
 /** The top-bar count of alerts that need a Captain. */
 export const alertsLabel = (count: number) =>
   `${count} ${count === 1 ? "alert" : "alerts"}`;
@@ -1630,7 +1630,7 @@ export const DISC_EXPIRED = "This control expired";
 export const DISC_LIFTED = "Suspension lifted";
 export const DISC_LIFTED_LINE = "You can answer In again";
 export const DISC_SERVED = "Suspension served";
-export const DISC_LIKELY = "Likely suspension";
+export const DISC_LIKELY = "Suspension likely";
 export const DISC_UNLINKED = "Unlinked penalty";
 export const DISC_CHECK = "Penalty to check";
 export const DISC_SITS_OUT = "Sits out";
@@ -1684,8 +1684,6 @@ export const resultChanged = (by: string | null, words: string | null) =>
 export const SYNC_NOW = "Sync now";
 export const SYNC_CHECKING = "Checking the league for changes";
 export const WATCH_HEADING = "Players to look out for";
-const count = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
 export const CHOOSE_REASON = "Choose a reason";
 /** A source's value for a game's time, rink or locker room, held until a Captain, an Alternate or a manager answers. */
 const SCHEDULE_WHAT = {
