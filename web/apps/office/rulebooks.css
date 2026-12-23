@@ -2,6 +2,16 @@
   .office-rulebooks {
     container-type: inline-size;
   }
+  .office-rulebooks .empty {
+    color: var(--ink);
+    font-size: var(--text-md);
+  }
+  /* The pane stands beside the list, not over it. */
+  @media (min-width: 68.75em) {
+    .office-rulebooks:is([data-wing="over"] *) {
+      margin-inline-end: calc(var(--wing) + var(--lean));
+    }
+  }
   .office-rulebooks__wide {
     overflow-x: auto;
   }
@@ -48,8 +58,21 @@
     border-inline-start: 1px solid var(--rule);
     background: var(--surface);
   }
+  /* Seven columns and the names of the books: what does not fit scrolls. */
+  .office-rulebooks
+    table[data-many]
+    :is(thead, tbody, tfoot)
+    tr
+    > :nth-child(n + 3),
+  .office-rulebooks table[data-many] tfoot td + td {
+    min-inline-size: 6.5rem;
+  }
+  .office-rulebooks table[data-many] tr > th:first-child {
+    min-inline-size: 13rem;
+  }
   .office-rulebooks tr > :nth-child(2) {
     inline-size: 72px;
+    min-inline-size: 72px;
   }
   .office-rulebooks tfoot tr > :nth-child(2) {
     inline-size: auto;
@@ -77,6 +100,9 @@
   }
   .office-rulebooks__not {
     color: var(--muted);
+  }
+  .office-rulebooks tfoot tr {
+    border: 0;
   }
   .office-rulebooks tfoot td {
     border-block-end: 0;
@@ -116,7 +142,7 @@
       inline-size: 31%;
     }
     .office-rulebooks table:not([data-many]) tr > :nth-child(2) {
-      inline-size: 60px;
+      inline-size: 68px;
     }
     .office-rulebooks tbody th {
       overflow-wrap: anywhere;

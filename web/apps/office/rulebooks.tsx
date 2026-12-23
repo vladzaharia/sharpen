@@ -48,6 +48,7 @@ export function RulebooksPage({
       low
       sign={<ClipboardCheck />}
       fact={books && `${books.filter((book) => book.enabled).length} on`}
+      wide
     >
       <Styles href={css} />
       <div className="office-rulebooks">
@@ -63,7 +64,7 @@ export function RulebooksPage({
                 refresh={async () => (await query.refetch()).data?.rulebooks}
               />
             ) : (
-              <Empty heading>No rulebooks available</Empty>
+              <Empty>No rulebooks available</Empty>
             )
           }
         </QueryContent>
@@ -242,7 +243,6 @@ function Matrix({
       </div>
       {!data.teams.length && (
         <Empty
-          heading
           action={
             !paused && (
               <Link

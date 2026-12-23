@@ -50,13 +50,14 @@ import { useRuleLink } from "../../team/rule-link";
 import { useScheduleWrite } from "../../team/schedule";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { RuleEditor, RuleReader } from "./rule-editor";
-import css from "./rule-editor.css?url";
+import paneCss from "./rule-editor.css?url";
 import {
   changedRules,
   firstChange,
   fromTheHit,
   markedParts,
 } from "./rule-words";
+import css from "./rules-page.css?url";
 
 type View = ReturnType<typeof rulesView> & { csrf: string; guildId: string };
 type RuleSet = NonNullable<View["league"]>;
@@ -90,11 +91,12 @@ function Frame({
       paint="snow"
       low
       sign={<BookOpen />}
-      fact={fact}
-      action={action}
+      fact={fact && <span className="office-rules-page__count">{fact}</span>}
+      action={action && <div className="office-rules-page__do">{action}</div>}
       wide
     >
       <Styles href={css} />
+      <Styles href={paneCss} />
       <div className="office-rules-page">{children}</div>
     </Place>
   );
@@ -127,9 +129,7 @@ function Directory() {
   if (set && query.error instanceof ApiError && query.error.status === 404)
     return (
       <Frame>
-        <Empty heading action={current}>
-          This version is gone
-        </Empty>
+        <Empty action={current}>This version is gone</Empty>
       </Frame>
     );
   const data = query.data;
@@ -331,7 +331,6 @@ function Rules({
       >
         {failure}
         <Empty
-          heading
           action={
             data.canEdit && (
               <Link
@@ -363,7 +362,7 @@ function Rules({
       fact={entries.length}
       action={
         inLeague && (
-          <div className="office-rules-page__do">
+          <>
             <VersionButton onClick={() => setVersions(true)}>
               {draft ? "Draft" : league ? league.revision_label : "Version"}
             </VersionButton>
@@ -384,7 +383,7 @@ function Rules({
                     : RULES_NEW_VERSION}
               </Button>
             )}
-          </div>
+          </>
         )
       }
     >
@@ -523,7 +522,6 @@ function Rules({
         </div>
       ) : (
         <Empty
-          heading
           action={
             <>
               {(text || topic || only) && (

@@ -170,7 +170,7 @@ export function RuleEditor({
     const length = words[field].trim().length;
     return (
       <small
-        className="office-rule__count"
+        className="office-rule-editor__count"
         data-over={length > RULE_LIMITS[field] || undefined}
         aria-hidden="true"
       >
@@ -185,11 +185,11 @@ export function RuleEditor({
         title={rule.title}
         onClose={leave}
         busy={busy}
-        className="office-rule"
+        className="office-rule-editor"
         footer={
-          <div className="office-rule__foot">
+          <div className="office-rule-editor__foot">
             {trouble && (
-              <p className="office-rule__trouble" role="alert">
+              <p className="office-rule-editor__trouble" role="alert">
                 <CircleAlert size={18} aria-hidden />
                 {trouble}
               </p>
@@ -224,8 +224,8 @@ export function RuleEditor({
           </div>
         }
       >
-        <Form id={form} className="office-rule__form" onSubmit={save}>
-          <div className="office-rule__counted">
+        <Form id={form} className="office-rule-editor__form" onSubmit={save}>
+          <div className="office-rule-editor__counted">
             <TextField
               label={RULES_FIELD_TITLE}
               name="title"
@@ -239,7 +239,7 @@ export function RuleEditor({
             />
             {count("title")}
           </div>
-          <div className="office-rule__counted">
+          <div className="office-rule-editor__counted">
             <Field
               label={RULES_FIELD_TEXT}
               error={faults.body ?? refused("body")}
@@ -257,7 +257,7 @@ export function RuleEditor({
             {count("body")}
           </div>
           {mine && (
-            <section className="office-rule__was">
+            <section className="office-rule-editor__was">
               <h3>What you wrote</h3>
               {mine.title !== words.title && <b>{mine.title}</b>}
               <p>{mine.body}</p>
@@ -272,7 +272,7 @@ export function RuleEditor({
               </Button>
             </section>
           )}
-          <div className="office-rule__pair">
+          <div className="office-rule-editor__pair">
             <TextField
               label={RULES_FIELD_CITATION}
               name="citation"
@@ -305,7 +305,7 @@ export function RuleEditor({
           {rule.edited &&
             rule.seed_title !== null &&
             rule.seed_body !== null && (
-              <section className="office-rule__was">
+              <section className="office-rule-editor__was">
                 <h3>Original</h3>
                 {rule.seed_title !== rule.title && <b>{rule.seed_title}</b>}
                 <p>{rule.seed_body}</p>
@@ -352,7 +352,7 @@ export function RuleEditor({
 function BookPage({ rule }: { rule: RuleView }) {
   return (
     <a
-      className="office-rule__row"
+      className="office-rule-editor__row"
       href={rule.url}
       target="_blank"
       rel="noreferrer"
@@ -384,12 +384,12 @@ export function RuleReader({
     <Task
       title={rule.title}
       onClose={onClose}
-      className="office-rule"
+      className="office-rule-editor"
       footer={
         onEdit && (
           <Button
             variant="primary"
-            className="office-rule__edit"
+            className="office-rule-editor__edit"
             disabled={busy}
             onClick={onEdit}
           >
@@ -398,13 +398,13 @@ export function RuleReader({
         )
       }
     >
-      <div className="office-rule__read">
+      <div className="office-rule-editor__read">
         <RuleText rule={rule} source={`${book}, ${rule.citation}`} />
         <div>
           <BookPage rule={rule} />
           {rule.related?.map((other) => (
             <a
-              className="office-rule__row"
+              className="office-rule-editor__row"
               key={`${other.label}:${other.url}`}
               href={other.url}
               target="_blank"
@@ -418,7 +418,7 @@ export function RuleReader({
             </a>
           ))}
           {players && (
-            <a className="office-rule__row" href={players}>
+            <a className="office-rule-editor__row" href={players}>
               <b>As players read it</b>
               <ChevronRight size={18} aria-hidden />
             </a>
