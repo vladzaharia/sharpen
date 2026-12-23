@@ -15,7 +15,10 @@ import { contactLimits } from "./contact";
 import {
   type Duty,
   dutiesOn,
+  dutyTurns,
   gameDuties,
+  nextUp,
+  seasonOf,
   setDuty,
   skipDuty,
   skippedDuties,
@@ -34,6 +37,7 @@ import {
   captainForTeam,
   type GamedayAccess,
   type GamedayCaller,
+  type GamedayLinks,
   GamedayRefusal,
   gamedayAccess,
   personNameOf,
@@ -72,6 +76,7 @@ import {
   withoutSub,
   withSub,
 } from "./subs";
+import { opponentMark, teamMarks } from "./team-marks";
 import { ASK_STOP_BEFORE } from "./timing";
 import {
   benchCount,
@@ -184,12 +189,95 @@ const dutyVersion = (sql: Sql, gameId: string, duty: string) =>
     )
     .toArray()[0]?.version ?? null;
 
-/** Each duty the team has on: who holds it for the game, and whether the actor may set it. */
+/** How many games a duty can be seen for before they are played. */
+const DUTIES_AHEAD = 2;
+
+/** The team's games of the season with who had each duty, newest first: those played and the next ones. */
+function dutySeason(
+  sql: Sql,
+  team: string,
+  on: readonly Duty[],
+  { from, until }: { from: number; until: number },
+  now: number,
+  links?: GamedayLinks,
+) {
+  const games = sql
+    .exec<GameRow & Record<string, SqlStorageValue>>(
+      `SELECT * FROM games WHERE team_id = ? AND starts_at >= ? AND starts_at < ?
+         AND status NOT IN ('cancelled', 'postponed') AND archived_at IS NULL ORDER BY starts_at, id`,
+      team,
+      from,
+      until,
+    )
+    .toArray();
+  const ahead = games.findIndex(({ starts_at }) => starts_at > now);
+  const shown = games
+    .slice(0, ahead < 0 ? undefined : ahead + DUTIES_AHEAD)
+    .reverse();
+  const marks = teamMarks(
+    sql,
+    shown.map((row) => row.opponent_team_id as string | null),
+  );
+  const held = new Map<
+    string,
+    Record<string, { personId: string; name: string; number: string }>
+  >();
+  for (const row of sql
+    .exec<{ game_id: string; duty: Duty; person_id: string }>(
+      `SELECT d.game_id, d.duty, d.person_id FROM game_duties d JOIN games g ON g.id = d.game_id
+         WHERE g.team_id = ? AND g.starts_at >= ? AND g.starts_at < ? AND d.person_id IS NOT NULL`,
+      team,
+      from,
+      until,
+    )
+    .toArray())
+    if (on.includes(row.duty))
+      held.set(row.game_id, {
+        ...held.get(row.game_id),
+        [row.duty]: {
+          personId: row.person_id,
+          name: nameOrEmpty(sql, row.person_id),
+          number: numeralOf(sql, row.person_id),
+        },
+      });
+  return shown.map((row) => ({
+    id: row.id,
+    startsAt: row.starts_at,
+    kind: row.kind as string,
+    opponent: row.opponent as string,
+    ...opponentMark(
+      {
+        ...row,
+        kind: row.kind as string,
+        opponent_team_id: row.opponent_team_id as string | null,
+      },
+      marks,
+      links?.opponentLogo,
+    ),
+    held: held.get(row.id) ?? {},
+  }));
+}
+
+/** A direct message reaches them: they have an account here and it takes ours. */
+const reached = (sql: Sql, personId: string) =>
+  sql
+    .exec(
+      `SELECT 1 FROM profiles p WHERE p.person_id = ?
+         AND NOT EXISTS (SELECT 1 FROM dm_channels c WHERE c.user_id = p.discord_id AND c.blocked_at IS NOT NULL)`,
+      personId,
+    )
+    .toArray().length > 0;
+
+/**
+ * Each duty the team has on: who holds it for the game, whether the actor may set it and whose turn an open one is.
+ * With the turns of every player this season and its games.
+ */
 export function duties(
   sql: Sql,
   caller: BenchCaller,
   input: { team: unknown; game: unknown },
   now: number,
+  links?: GamedayLinks,
 ) {
   const { team } = open(sql, caller, input.team);
   const game = teamGame(sql, team, input.game);
@@ -198,9 +286,12 @@ export function duties(
     gameDuties(sql, game.id).map((row) => [row.duty, row.personId]),
   );
   const skipped = skippedDuties(sql, game.id);
+  const on = dutiesOn(sql, team);
+  const season = seasonOf(sql, game.id);
+  const turns = dutyTurns(sql, team, { season: season ?? undefined, now });
   return {
     game: game.id,
-    duties: dutiesOn(sql, team).map((duty) => {
+    duties: on.map((duty) => {
       const personId = held.get(duty);
       return {
         duty,
@@ -212,13 +303,40 @@ export function duties(
         /** The version a set must name as expectedVersion; null while the duty was never set. */
         version: dutyVersion(sql, game.id, duty),
         mayEdit,
+        /** Whose turn it is, while it is open. */
+        next:
+          mayEdit && !personId && !skipped.includes(duty)
+            ? nextUp(sql, game.id, duty)
+            : null,
       };
     }),
     /** Who may be given a duty: players who are in and hold a seat. */
     eligible: [...seated(sql, game.id)].map((personId) => ({
       personId,
       name: nameOrEmpty(sql, personId),
+      /** They hear of it on Discord. */
+      told: reached(sql, personId),
     })),
+    /** Every player's duties this season; `last` is the newest one that has begun. */
+    turns: teamMembership(sql, team)
+      .filter((m) => m.discord || m.league || m.manual)
+      .map(({ personId }) => ({
+        personId,
+        name: nameOrEmpty(sql, personId),
+        number: numeralOf(sql, personId),
+        turns: turns.get(personId)?.turns ?? 0,
+        last: turns.get(personId)?.begun ?? null,
+      })),
+    season: on.length
+      ? dutySeason(
+          sql,
+          team,
+          on,
+          season ?? { from: 0, until: Number.MAX_SAFE_INTEGER },
+          now,
+          links,
+        )
+      : [],
   };
 }
 

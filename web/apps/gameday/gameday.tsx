@@ -29,7 +29,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { BLOCKED_PEOPLE, RULEBOOK, SUBS } from "../../../src/copy";
+import { BLOCKED_PEOPLE, RULEBOOK, SUB_LIST, SUBS } from "../../../src/copy";
 import { ApiError } from "../../client";
 import { serverNowMs } from "../../session-clock";
 import { useBlockedCount } from "../../shell/account/block";
@@ -102,6 +102,7 @@ const VIEW_NAMES: Record<string, string> = {
   calendar: "Calendar",
   discipline: "Suspensions",
   events: "Team events",
+  duties: "Duties",
   "find-sub": "Find sub",
   hone: "Hone",
   players: "Players",
@@ -164,6 +165,15 @@ function LegacyTeamView({ view }: { view: "games" | "add-player" }) {
   return <Pending page />;
 }
 
+/** These stand over Next: a sheet on a phone, a pane beside it on a desktop. */
+const OVER = {
+  subs: { title: SUB_LIST, View: lazy(() => import("./views/subs")) },
+  "find-sub": {
+    title: VIEW_NAMES["find-sub"] ?? "",
+    View: lazy(() => import("./views/find-sub")),
+  },
+};
+
 export function GameDay() {
   const { guild } = useWorkspace();
   const { gameId, view } = useParams({ strict: false }) as {
@@ -182,6 +192,8 @@ export function GameDay() {
         <LegacyTeamView key={view} view={view} />
       ) : view === "settings" ? (
         <Settings />
+      ) : view === "subs" || view === "find-sub" ? (
+        <Home over={OVER[view]} />
       ) : view ? (
         <TeamView key={`${guild}:${view}`} view={view} />
       ) : (
@@ -203,7 +215,6 @@ function TeamView({ view }: { view: string }) {
     view === "rules" ||
     view === "discipline" ||
     view === "events";
-  const detail = view === "find-sub";
   // Reconfirm the captain's grant on a fresh entry. A failed request must
   // never leave a private team's name, menu or actions on screen.
   const waiting =
@@ -236,17 +247,17 @@ function TeamView({ view }: { view: string }) {
       title={title}
       // These screens have a heading of their own.
       kind={
-        !load || calendar || view === "hone" || view === "subs"
+        !load || calendar || view === "hone" || view === "duties"
           ? "own"
           : field
             ? "bare"
             : "low"
       }
       back={
-        detail || (!team && !list.isLoading && !waiting)
+        !team && !list.isLoading && !waiting
           ? {
               to: "/apps/gameday",
-              search: scopedSearch(search, guild, { team: team?.id }),
+              search: scopedSearch(search, guild, { team: undefined }),
             }
           : rulesBack
       }

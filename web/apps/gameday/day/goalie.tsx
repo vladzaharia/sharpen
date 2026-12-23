@@ -1,6 +1,16 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { Clock3, LayoutList, RefreshCw, UserRoundX, Users } from "lucide-react";
 import {
+  Ban,
+  Clock3,
+  LayoutList,
+  RefreshCw,
+  UserPlus,
+  UserRoundX,
+  Users,
+} from "lucide-react";
+import { useState } from "react";
+import {
+  Action,
   Actions,
   Facts,
   Foot,
@@ -9,12 +19,21 @@ import {
   Poster,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
-import { findWho, NO_GOALIE, SUB_ASK_GONE } from "../../../../src/copy";
+import { Clock } from "../../../../packages/ui/src/segment";
+import {
+  ASK_STOP,
+  findWho,
+  NO_GOALIE,
+  SOMEONE_ELSE,
+  SUB_ASK_GONE,
+} from "../../../../src/copy";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { PlaceSign } from "../../../shell/sign";
+import { ConfirmDialog } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
 import { goneGoalie, skatersIn } from "../jobs";
+import { useRallyQueues } from "../queues";
 import { type Day, type JobOf, type Look, useDay, useNight } from "./context";
 import {
   CallAction,
@@ -26,7 +45,7 @@ import {
   useGameLink,
 } from "./parts";
 import { Tonight } from "./tonight";
-import { leftWords, outWords, skaterWords } from "./words";
+import { firstName, leftWords, outWords, skaterWords } from "./words";
 
 const MASK = <PlaceSign sign="glyph:goalie-mask" name={NO_GOALIE} />;
 type Job = JobOf<"goalie">;
@@ -58,6 +77,15 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
   const numbers = (ask.can ?? []).filter(({ number }) => number);
   const count = ask.can?.length ?? 0;
   const known = count > 0 && numbers.length === count && count <= SHOWN;
+  const { subs } = useRallyQueues();
+  const [sure, setSure] = useState(false);
+  const { live } = ask;
+  const up = live?.up;
+  const stopping = subs.ops.some(({ payload }) => {
+    const sent = payload as { action: string; askId?: string };
+    return sent.action === "ask-stop" && sent.askId === live?.askId;
+  });
+  const wait = up ? Math.max(0, up.until - ask.now) : 0;
   const review = (
     <Link
       className={buttonClass({ variant: "primary", size: "big", wide: true })}
@@ -72,13 +100,31 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
       <div className="rally-day__first rally-day__first--net">
         <Poster
           cap={0.112}
-          lines={ask.winner ? [ask.winner, "said yes"] : [NO_GOALIE]}
+          lines={
+            ask.winner
+              ? [ask.winner, "said yes"]
+              : [up ? `${firstName(up.name)}?` : NO_GOALIE]
+          }
         />
       </div>
       <Net ice={<IceWords game={game} />}>
         {ask.closed ? (
           <p>
             <b>{leftWords(game.startsAt - now)}</b>to puck drop
+          </p>
+        ) : up ? (
+          <p>
+            <b>
+              {wait < 3600 ? (
+                <Clock
+                  running
+                  time={`${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, "0")}`}
+                />
+              ) : (
+                leftWords(wait)
+              )}
+            </b>
+            to answer
           </p>
         ) : (
           <p>
@@ -99,7 +145,14 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
             : ask.closed
               ? [{ icon: Clock3, text: SUB_ASK_GONE }]
               : ask.asking
-                ? [{ icon: RefreshCw, text: ask.asking }]
+                ? [
+                    {
+                      icon: RefreshCw,
+                      text: live?.next
+                        ? `Then ${firstName(live.next)}`
+                        : ask.asking,
+                    },
+                  ]
                 : [
                     known
                       ? {
@@ -167,9 +220,33 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
           </Link>
         )}
         <Actions>
+          {live && (
+            <Action
+              sign={<Ban aria-hidden />}
+              disabled={!online || stopping}
+              onClick={() => setSure(true)}
+            >
+              {ASK_STOP}
+            </Action>
+          )}
           {!ask.winner && !ask.closed && <TabAction game={game} tab="lineup" />}
-          <TabAction game={game} tab="roll" />
-          {gone ? (
+          {!live && <TabAction game={game} tab="roll" />}
+          {ask.winner && !ask.closed && (
+            <Action
+              sign={<UserPlus aria-hidden />}
+              disabled={!online}
+              onClick={findGoalie}
+            >
+              {SOMEONE_ELSE}
+            </Action>
+          )}
+          {up ? (
+            <CallAction
+              person={up.personId}
+              name={up.name}
+              otherwise={<LaterAction {...turn} />}
+            />
+          ) : gone ? (
             <CallAction
               person={gone}
               name={people.get(gone)?.name}
@@ -181,6 +258,17 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
           <DetailsPlace />
         </Actions>
       </Foot>
+      {sure && live && (
+        <ConfirmDialog
+          title={up ? `Stop asking ${firstName(up.name)}?` : `${ASK_STOP}?`}
+          confirm={ASK_STOP}
+          onConfirm={() => {
+            setSure(false);
+            void subs.run({ action: "ask-stop", askId: live.askId });
+          }}
+          onClose={() => setSure(false)}
+        />
+      )}
       <Tonight of={job.id} />
     </>
   );

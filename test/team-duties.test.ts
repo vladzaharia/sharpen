@@ -19,14 +19,19 @@ import {
   dutiesOn,
   dutyNoticeId,
   dutyOptIns,
+  dutyTurns,
   gameDuties,
+  nextUp,
   saveDefaultDuties,
   saveDutiesOn,
   saveDutyOptIns,
+  seasonOf,
   setDuty,
   settleDuties,
 } from "../src/team/duties";
+import { duties as dutiesRead } from "../src/team/gameday-bench";
 import { deleteGame, removeTeamGames, type Who } from "../src/team/games";
+import { joinPlayers } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import { noticeReady, planNotices } from "../src/team/nudges";
 import type { Rank } from "../src/team/ranks";
@@ -328,6 +333,106 @@ describe("duties", () => {
       expect(holder(sql)).toBe("bob");
       cantDoIt(sql, "bob", "g1", "beer", NOW + 60);
       expect(holder(sql)).toBe("cy");
+    });
+  });
+
+  /** The turns a person has had this season, as the duties page shows them. */
+  const shown = (sql: SqlStorage, gameId = "g1") =>
+    dutiesRead(
+      sql,
+      { discordId: "m", rank: () => null, manager: true, personId: "" },
+      { team: "blue", game: gameId },
+      NOW,
+    );
+  const inSeason = (sql: SqlStorage, id: string, season: string) =>
+    sql.exec(
+      "UPDATE games SET provider = 'x', league_ref = 'l', season_ref = ?, game_ref = id WHERE id = ?",
+      season,
+      id,
+    );
+
+  it("shows each player's turns this season, without passed turns, called off games and the season before", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      turn(sql, "s1", GAME - 200 * 86400, "ann");
+      turn(sql, "s2", GAME - 20 * 86400, "ann");
+      turn(sql, "s3", GAME - 15 * 86400, "bob");
+      // Added by hand within the season.
+      turn(sql, "s4", GAME - 10 * 86400, "bob");
+      turn(sql, "s5", GAME - 9 * 86400, "cy", "final", 0);
+      turn(sql, "s6", GAME - 8 * 86400, "cy", "cancelled");
+      inSeason(sql, "s1", "old");
+      for (const id of ["s2", "s3", "g1"]) inSeason(sql, id, "new");
+      const { turns, season } = shown(sql);
+      expect(
+        turns
+          .map(({ personId, turns, last }) => [personId, turns, last])
+          .sort(),
+      ).toEqual([
+        ["ann", 1, GAME - 20 * 86400],
+        ["bob", 2, GAME - 10 * 86400],
+        ["cap", 0, null],
+        ["cy", 0, null],
+        ["dee", 0, null],
+      ]);
+      expect(season.map(({ id }) => id)).toEqual([
+        "g1",
+        "s5",
+        "s4",
+        "s3",
+        "s2",
+      ]);
+      expect(season[2]?.held).toEqual({
+        beer: { personId: "bob", name: "bob", number: "3" },
+      });
+      // A game of the old season is asked for: its own turns.
+      expect(seasonOf(sql, "s1")).toEqual({
+        from: GAME - 200 * 86400,
+        until: GAME - 20 * 86400,
+      });
+      // The rotation counts every season, by the same rule.
+      expect(
+        Object.fromEntries(
+          [...dutyTurns(sql, "blue", { duty: "beer" })].map(([id, row]) => [
+            id,
+            row.turns,
+          ]),
+        ),
+      ).toEqual({ ann: 2, bob: 2 });
+    });
+  });
+
+  it("the open duty names the person the rotation would choose", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      turn(sql, "s2", GAME - 20 * 86400, "ann");
+      turn(sql, "s3", GAME - 15 * 86400, "bob");
+      for (const id of ["ann", "bob", "cap", "dee"]) putIn(sql, "g1", id);
+      const next = nextUp(sql, "g1", "beer");
+      expect(shown(sql).duties[0]).toMatchObject({ holder: null, next });
+      assignDuties(sql, "g1", NOW);
+      expect([next, holder(sql)]).toEqual(["ann", "ann"]);
+      expect(shown(sql).duties[0]?.next).toBeNull();
+      // Nobody offers: anybody who is in, first those who hold nothing.
+      sql.exec("DELETE FROM duty_optins");
+      saveDutiesOn(sql, "blue", ["beer", "pucks"]);
+      expect(nextUp(sql, "g1", "pucks")).toBe("bob");
+    });
+  });
+
+  it("a merged account brings its turns and a removed player leaves the list", async () => {
+    await seed();
+    await inServer(({ sql }) => {
+      turn(sql, "s2", GAME - 20 * 86400, "ann");
+      turn(sql, "s3", GAME - 15 * 86400, "bob");
+      sql.exec("DELETE FROM profiles WHERE person_id = 'bob'");
+      joinPlayers(sql, "ann", "bob", "m", NOW);
+      sql.exec("DELETE FROM profiles WHERE person_id = 'cy'");
+      const { turns, season } = shown(sql);
+      expect(turns.find(({ personId }) => personId === "ann")?.turns).toBe(2);
+      expect(turns.map(({ personId }) => personId)).not.toContain("bob");
+      expect(turns.map(({ personId }) => personId)).not.toContain("cy");
+      expect(season.find(({ id }) => id === "s3")?.held.beer?.name).toBe("ann");
     });
   });
 

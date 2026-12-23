@@ -1,13 +1,17 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowRight,
   Clock3,
   Rows3,
   Trophy,
+  UserPlus,
   UserRoundX,
   Users,
 } from "lucide-react";
+import { useState } from "react";
 import {
+  Action,
   Actions,
   Button,
   Facts,
@@ -17,15 +21,19 @@ import {
   Sweater,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
+import { SOMEONE_ELSE } from "../../../../src/copy";
 import { slotTitle } from "../../../../src/team/lineup-slots";
 import { serverNowMs } from "../../../session-clock";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { PlaceSign } from "../../../shell/sign";
 import { plural } from "../../../team/format";
+import { toast } from "../../../ui";
+import { gameKey } from "../data";
 import { gameOutcome } from "../game-facts";
 import { inGoal, openGoal, skatersIn } from "../jobs";
 import { moveOp } from "../lineup-model";
+import type { Game } from "../ops";
 import { type Day, type JobOf, type Look, useDay, useNight } from "./context";
 import { Faceoff } from "./glyphs";
 import { TonightLine } from "./line";
@@ -67,9 +75,12 @@ export const acceptedLook = (
 /** Somebody said yes. Saying yes and standing in the lineup are two things. */
 export function AcceptedBody({ job, turn }: { job: Accepted; turn: Turn }) {
   const { online, home } = useDay();
-  const { props } = useNight();
+  const { props, findGoalie } = useNight();
   const { game, placement } = job;
-  const { ops, conflicts, send, time } = props;
+  const { ops, conflicts, send, sendInOrder, time } = props;
+  const client = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const published = game.roster?.state === "published";
   const open = useGameLink(game);
   const goal = openGoal(game);
   const goalie = placement.kind === "goalie";
@@ -82,6 +93,26 @@ export function AcceptedBody({ job, turn }: { job: Accepted; turn: Turn }) {
       ({ payload }) => (payload as { action: string }).action === "roster-move",
     ) ||
     conflicts.some(({ kind }) => kind === "roster" || kind === "answer");
+  /** The lineup is published only once the server has him in goal. */
+  const putIn = async (slot: string, to: string) => {
+    if (serverNowMs(game.serverClock) >= game.startsAt * 1000) return;
+    setBusy(true);
+    try {
+      if ((await send(moveOp(game, slot, to))) !== "saved") return;
+      const now = client.getQueryData<Game>(gameKey(props.guild, game.id));
+      const answer = (await sendInOrder({
+        action: published ? "roster-update" : "roster-publish",
+        gameId: game.id,
+        expectedRevision: now?.roster?.revision ?? null,
+      })) as { saved?: boolean } | undefined;
+      if (answer?.saved)
+        toast(published ? "Lineup updated" : "Lineup published");
+    } catch (error) {
+      toast((error as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
   const person = game.people.find(({ id }) => id === placement.personId);
   const sweater = (
     <Sweater
@@ -118,14 +149,10 @@ export function AcceptedBody({ job, turn }: { job: Accepted; turn: Turn }) {
             variant="primary"
             size="big"
             wide
-            disabled={blocked}
-            aria-label={`Place in goal, ${placement.name}`}
-            onClick={() => {
-              if (serverNowMs(game.serverClock) < game.startsAt * 1000)
-                void send(moveOp(game, from, place));
-            }}
+            disabled={blocked || busy}
+            onClick={() => void putIn(from, place)}
           >
-            Place in goal
+            {`Put ${firstName(placement.name)} in and ${published ? "update" : "publish"}`}
           </Button>
         ) : (
           <Link className={main} {...open("lineup")}>
@@ -134,6 +161,15 @@ export function AcceptedBody({ job, turn }: { job: Accepted; turn: Turn }) {
         )}
         <Actions>
           <CallAction person={placement.personId} name={placement.name} />
+          {goalie && props.time.beforeStart && (
+            <Action
+              sign={<UserPlus aria-hidden />}
+              disabled={!online}
+              onClick={findGoalie}
+            >
+              {SOMEONE_ELSE}
+            </Action>
+          )}
           {place && <TabAction game={game} tab="lineup" />}
           <LaterAction {...turn} />
           <DetailsPlace />

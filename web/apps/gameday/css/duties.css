@@ -1,5 +1,13 @@
-/* Duties: one panel on a game's Home, a row each; the picker opens in a sheet. */
+/* Giving a duty, beside whatever page it was opened from. */
 @layer features {
+  /* The old frame around the duties steps back. */
+  .old-page:has(> .gd-home > .rally-duties) {
+    gap: 0;
+    padding-block-start: 0;
+  }
+  .gd-home:has(> .rally-duties) {
+    display: contents;
+  }
   .gd-side {
     display: grid;
     gap: var(--space);
@@ -9,121 +17,34 @@
   .gd-side:empty {
     display: none;
   }
-  .gd-duty-rows,
-  .gd-duty-pick {
+  .gd-duties-hold {
+    min-block-size: 112px;
+  }
+  .gd-duties-hold[data-rows="3"],
+  .gd-duties-hold[data-rows="4"] {
+    min-block-size: 224px;
+  }
+  .gd-give__told {
+    margin: 0 0 8px;
+    font-weight: 650;
+  }
+  .gd-give {
     list-style: none;
     margin: 0;
     padding: 0;
   }
-  .gd-duty {
-    display: grid;
-    grid-template-columns: 6.5rem minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-sm);
-    min-block-size: 3.5rem;
-    padding: 0.4rem 0.6rem 0.4rem 0.85rem;
-    border-inline-start: 3px solid transparent;
+  .gd-give > li {
+    border-block-start: 1px solid var(--rule, var(--line));
   }
-  @container play (inline-size < 22rem) {
-    .gd-duty {
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 2px var(--space-sm);
-      padding: 0.5rem 0.65rem;
-    }
-    .gd-duty .gd-duty-who {
-      grid-area: 2 / 1;
-    }
-    .gd-duty > .button {
-      grid-area: 1 / 2 / 3;
-      min-inline-size: var(--control-height);
-    }
-  }
-  .gd-duty + .gd-duty {
-    border-block-start: 1px solid var(--line);
-  }
-  .gd-duty[data-open] {
-    border-inline-start-color: var(--warning);
-  }
-  /* The button is always this wide, set or not, so a row never moves when its state does. */
-  .gd-duty > .button {
-    min-inline-size: 4rem;
-  }
-  .gd-duty-who {
+  .gd-give button {
+    position: relative;
+    isolation: isolate;
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-    min-inline-size: 0;
-  }
-  .gd-duty-text {
-    display: grid;
-    min-inline-size: 0;
-  }
-  .gd-duty-name,
-  .gd-duty-text > .gd-open {
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .gd-duty-text > .gd-open {
-    color: var(--dim);
-  }
-  @container play (inline-size < 13rem) {
-    .gd-duty {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .gd-duty > .button {
-      grid-area: 3 / 1;
-    }
-    .gd-duty-name,
-    .gd-duty-text > .gd-open {
-      overflow-wrap: anywhere;
-      white-space: normal;
-    }
-  }
-  .gd-duty-gap {
-    flex: none;
-    inline-size: 24px;
-    block-size: 24px;
-    border: 1px dashed var(--dim);
-    border-radius: 50%;
-  }
-  /* A failed read holds the height its rows will have, so nothing below moves on retry. */
-  .gd-duties[data-failed] {
-    min-block-size: calc(var(--control-height) + var(--duty-rows, 1) * 3.5rem);
-  }
-  /* The word sits under the name; the row keeps its height. */
-  .gd-duty-saving {
-    color: var(--muted);
-    line-height: 1;
-  }
-  /* The rows of a read that is out: as tall as the rows that replace them. */
-  /* The Set button sets the row's height, so it stays in the box unseen. */
-  .gd-duty[data-waiting] > .button {
-    visibility: hidden;
-  }
-  .gd-duty-who > .pending {
-    margin: 0;
-    /* The mark is no taller than the name that replaces it. */
-    block-size: 1.5rem;
-    min-block-size: 0;
-    padding-block: 0;
-  }
-  .gd-duty[data-pending] .gd-duty-name {
-    color: var(--muted);
-  }
-
-  .gd-duty-told {
-    margin: 0;
-    color: var(--muted);
-  }
-  .gd-duty-pick button {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
+    gap: 12px;
     inline-size: 100%;
-    min-block-size: var(--control-height);
-    padding: 0.4rem 0.2rem;
+    min-block-size: 58px;
+    padding: 6px 14px 6px 4px;
     border: 0;
     background: none;
     color: inherit;
@@ -131,20 +52,44 @@
     text-align: start;
     cursor: pointer;
   }
-  .gd-duty-pick button > span:nth-child(2) {
-    flex: 1;
+  .gd-give button:disabled {
+    cursor: default;
+  }
+  .gd-give button > span:last-child {
+    display: grid;
     min-inline-size: 0;
   }
-  .gd-duty-pick button > svg {
-    color: var(--accent);
+  .gd-give button b {
+    font-weight: 750;
   }
-  .gd-duty-pick button:hover {
-    background: var(--raised);
+  .gd-give button small {
+    color: var(--muted);
+    font: 600 var(--t-small, var(--text-sm)) / 1.3 var(--body);
   }
-  .gd-duty-pick button[aria-pressed="true"] {
-    font-weight: var(--weight-strong);
+  .gd-give button[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on-accent, #000);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
   }
-  .gd-duty-pick li + li {
-    border-block-start: 1px solid var(--line);
+  .gd-give button[aria-pressed="true"] small {
+    color: inherit;
+  }
+  .gd-give__told svg,
+  .gd-give [role="alert"] svg {
+    flex: none;
+    inline-size: 18px;
+    block-size: 18px;
+    vertical-align: -4px;
+  }
+  .gd-give [role="alert"] {
+    margin: 0;
+    padding: 0 0 12px 54px;
+    font-weight: 650;
+  }
+  @media (hover: hover) {
+    .gd-give button:hover:not(:disabled) b {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
   }
 }

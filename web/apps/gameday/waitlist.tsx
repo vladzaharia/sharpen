@@ -1,13 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import {
-  WAITLIST_DOWN,
+  Group,
+  IconButton,
+  ListRow,
+  Plate,
+  RowList,
+} from "../../../packages/ui/src";
+import {
   WAITLIST_EMPTY,
   WAITLIST_LATEST_IN,
   WAITLIST_MOVE_IN,
   WAITLIST_MOVE_IN_ANYWAY,
   WAITLIST_TO_WAITLIST,
-  WAITLIST_UP,
 } from "../../../src/copy";
 import type { WaitlistRead } from "../../../src/team/gameday-bench";
 import { get } from "../../client";
@@ -17,7 +23,6 @@ import { Button, ConfirmDialog, Empty, Failure } from "../../ui";
 import { retryRead, waitlistKey } from "./data";
 import type { Game, WaitlistPayload } from "./ops";
 import { isWaitlistPayload } from "./ops";
-import { PlayerRow } from "./parts";
 import { useRallyQueues } from "./queues";
 
 type Read = WaitlistRead & { timeZone: string };
@@ -59,12 +64,6 @@ export const waitingCount = (read: Read | undefined) =>
         )
         .reduce((sum, group) => sum + group.rows.length, 0)
     : null;
-
-const ordinal = (place: number) => {
-  const rest = place % 100;
-  if (rest >= 11 && rest <= 13) return `${place}th`;
-  return `${place}${["th", "st", "nd", "rd"][place % 10] ?? "th"}`;
-};
 
 const SEATS = [
   { key: "waitlist", title: "Skaters", seat: "skaters" },
@@ -136,10 +135,7 @@ export function WaitlistPanel({
     read.whoIsIn.groups
       .flatMap((g) => g.rows)
       .find((r) => r.personId === anyway.personId);
-  const detail = (row: Row, lead?: string) =>
-    [lead, row.position === "S" ? null : row.position, stamp(row.personId)]
-      .filter(Boolean)
-      .join(" · ");
+  const detail = (row: Row) => stamp(row.personId);
 
   const waiting = SEATS.map((seat) => ({
     ...seat,
@@ -156,8 +152,8 @@ export function WaitlistPanel({
     )
     .slice(0, 3);
 
+  const { skaters, goalies } = read.bench;
   if (waiting.length === 0 && latest.length === 0) {
-    const { skaters, goalies } = read.bench;
     return (
       <Empty>
         {WAITLIST_EMPTY}
@@ -172,83 +168,94 @@ export function WaitlistPanel({
     );
   }
 
+  const seats = { skaters, goalies };
   return (
-    <div className="player-panel gd-waitlist">
+    <div className="gd-waitlist">
+      {latest.length > 0 && (
+        <Group name={WAITLIST_LATEST_IN} heading="h3">
+          <RowList
+            label={WAITLIST_LATEST_IN}
+            cells={{ lead: true, action: true }}
+          >
+            {latest.map((row) => (
+              <ListRow
+                key={row.personId}
+                data-queued={queuedFor.has(row.personId) || undefined}
+                lead={<Plate number={row.numeral} size={38} />}
+                name={row.name}
+                meta={detail(row)}
+                action={
+                  <Button
+                    aria-label={`${WAITLIST_TO_WAITLIST}: ${row.name}`}
+                    disabled={busy}
+                    onClick={() => move("to-waitlist", row)}
+                  >
+                    {WAITLIST_TO_WAITLIST}
+                  </Button>
+                }
+              />
+            ))}
+          </RowList>
+        </Group>
+      )}
       {waiting.map((seat) => {
+        const { in: there, max } = seats[seat.seat];
         return (
-          <section className="player-section" key={seat.key}>
-            <h3 className="player-group">
-              {seat.title} · {seat.rows.length}
-            </h3>
-            <ul className="player-rows">
+          <Group
+            key={seat.key}
+            name={seat.title}
+            fact={max === null ? `${there}` : `${there} of ${max}`}
+            heading="h3"
+          >
+            <RowList label={seat.title} cells={{ lead: true, action: true }}>
               {seat.rows.map((row) => {
                 const may = read.may[row.personId];
                 return (
-                  <PlayerRow
+                  <ListRow
                     key={row.personId}
-                    className={queuedFor.has(row.personId) ? "is-queued" : ""}
-                    number={row.numeral}
+                    data-queued={queuedFor.has(row.personId) || undefined}
+                    lead={
+                      <span className="gd-order">
+                        <b>{row.place ?? 1}</b>
+                        <Plate number={row.numeral} size={38} />
+                      </span>
+                    }
                     name={row.name}
-                    detail={detail(row, ordinal(row.place ?? 1))}
-                    trailing={
-                      <span className="gd-wait-actions">
+                    meta={detail(row)}
+                    action={
+                      <span className="gd-moves">
+                        <IconButton
+                          variant="quiet"
+                          label={`Move up: ${row.name}`}
+                          disabled={busy || !may?.moveUp}
+                          onClick={() => move("move-up", row)}
+                        >
+                          <ChevronUp aria-hidden />
+                        </IconButton>
+                        <IconButton
+                          variant="quiet"
+                          label={`Move down: ${row.name}`}
+                          disabled={busy || !may?.moveDown}
+                          onClick={() => move("move-down", row)}
+                        >
+                          <ChevronDown aria-hidden />
+                        </IconButton>
                         <Button
+                          aria-label={`${WAITLIST_MOVE_IN}: ${row.name}`}
                           disabled={busy || !may?.moveIn}
                           onClick={() => move("move-in", row)}
                         >
                           {WAITLIST_MOVE_IN}
-                        </Button>
-                        <Button
-                          aria-label={`Move up: ${row.name}`}
-                          disabled={busy || !may?.moveUp}
-                          onClick={() => move("move-up", row)}
-                        >
-                          {WAITLIST_UP}
-                        </Button>
-                        <Button
-                          aria-label={`Move down: ${row.name}`}
-                          disabled={busy || !may?.moveDown}
-                          onClick={() => move("move-down", row)}
-                        >
-                          {WAITLIST_DOWN}
                         </Button>
                       </span>
                     }
                   />
                 );
               })}
-            </ul>
-          </section>
+            </RowList>
+          </Group>
         );
       })}
-      {latest.length > 0 && (
-        <section className="player-section">
-          <h3 className="player-group">
-            {WAITLIST_LATEST_IN} · {latest.length}
-          </h3>
-          <ul className="player-rows">
-            {latest.map((row) => (
-              <PlayerRow
-                key={row.personId}
-                className={queuedFor.has(row.personId) ? "is-queued" : ""}
-                number={row.numeral}
-                name={row.name}
-                detail={detail(row)}
-                trailing={
-                  <span className="gd-wait-actions">
-                    <Button
-                      disabled={busy}
-                      onClick={() => move("to-waitlist", row)}
-                    >
-                      {WAITLIST_TO_WAITLIST}
-                    </Button>
-                  </span>
-                }
-              />
-            ))}
-          </ul>
-        </section>
-      )}
       {!frozen && anyway && asked && (
         <ConfirmDialog
           title={`${anyway.seat === "goalies" ? "Goalies" : "Skaters"} ${anyway.in + 1} of ${anyway.max}`}

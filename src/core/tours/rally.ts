@@ -22,6 +22,7 @@ export const RALLY_PAGES = {
     "apps/gameday/tactics.tsx",
     "apps/gameday/board/people.tsx",
     "apps/gameday/views/find-sub.tsx",
+    "apps/gameday/views/ask-task.tsx",
     "apps/gameday/roll.tsx",
     "apps/gameday/wrap-up.tsx",
     "apps/gameday/bench.tsx",

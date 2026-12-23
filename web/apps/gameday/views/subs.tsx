@@ -1,28 +1,51 @@
 import { useSearch } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, Phone, Plus } from "lucide-react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Facts,
+  Foot,
+  Group,
+  IconButton,
+  ListRow,
+  Plate,
+  RowList,
+} from "../../../../packages/ui/src";
+import { buttonClass } from "../../../../packages/ui/src/buttons";
+import { Slab } from "../../../../packages/ui/src/slab";
+import {
+  ASK_REQUESTS_OFF,
   NO_SUBS,
   ordinal,
   POSITION_GROUP_NAMES,
   POSITION_NAMES,
   SUB_ADD,
-  SUB_DOWN,
+  SUB_LIST,
   SUB_NOT_SAVED,
   SUB_REMOVE,
-  SUB_UP,
   subAddAs,
+  subFree,
   subMove,
   subMoved,
   subRemove,
 } from "../../../../src/copy";
-import { Segmented } from "../../../team/segmented";
-import { Button, Empty, Failure, InFlight, Pending } from "../../../ui";
+import { Task } from "../../../shell/side";
+import { Styles } from "../../../shell/styles";
+import {
+  Button,
+  ConfirmDialog,
+  Empty,
+  Failure,
+  InFlight,
+  Pending,
+  toast,
+} from "../../../ui";
 import { usePageDetail } from "../../../use-page-search";
-import { PageSheet } from "../../page-actions";
 import { readFailure } from "../data";
+import { firstName, teamPaint } from "../day/words";
 import { useOnline, type ViewProps } from "../gameday";
-import { Jersey } from "../parts";
+import { useToNext } from "../home";
+import { useContact } from "../phone";
+import { PickMate } from "../pick-mate";
 import { useRallyQueues } from "../queues";
 import {
   isListPayload,
@@ -31,18 +54,25 @@ import {
   nextVersion,
   withQueued,
 } from "../sub-list";
-import { HeldNotice, UnclaimedSubs } from "../sub-parts";
-import { type Mate, useSubsRead } from "../sub-queue";
+import { HeldNotice, UnclaimedSubs, whenWords } from "../sub-parts";
+import { type Mate, useSubGame, useSubsRead } from "../sub-queue";
+import styles from "./subs.css?url";
 
 export const title = "Subs";
 
 const ORDER = ["G", "C", "W", "D"] as const;
 const POSITIONS = ["C", "W", "D", "G"] as const;
+const groupName = (position: string) =>
+  POSITION_GROUP_NAMES[position as keyof typeof POSITION_GROUP_NAMES] ??
+  position;
 
 /** The team's ordered subs by position. A change is saved at once through the offline queue. */
 export default function Subs({ team, guild }: ViewProps) {
   const online = useOnline();
-  const read = useSubsRead(guild, team.id, null);
+  const close = useToNext(team.id);
+  // What the list knows of a person today is known for the game that comes next.
+  const { game } = useSubGame(guild, team.id);
+  const read = useSubsRead(guild, team.id, game?.id ?? null);
   const { subs: queue } = useRallyQueues();
   const [moved, setMoved] = useState<string | null>(null);
   const selected = usePageDetail("player");
@@ -58,25 +88,38 @@ export default function Subs({ team, guild }: ViewProps) {
       mine.map((op) => op.payload as Parameters<typeof withQueued>[2][number]),
     [mine],
   );
-  if (read.error || (!read.data && read.isPaused))
-    return (
-      <Failure
-        error={readFailure(read.error, online)}
-        retry={() => void read.refetch()}
-      />
-    );
-  if (!read.data) return <Pending />;
+  const list = read.data
+    ? withQueued(read.data.list, read.data.addable, queued)
+    : [];
+  const version = read.data ? nextVersion(read.data.version, queued) : 0;
 
-  const list = withQueued(read.data.list, read.data.addable, queued);
-  const version = nextVersion(read.data.version, queued);
-
-  const move = (sub: ListedSub, to: number, size: number) => {
+  const move = async (sub: ListedSub, to: number, size: number) => {
     if (to < 0 || to >= size || to === sub.place - 1) return;
     setMoved(sub.personId);
     setHeard(subMoved(sub.name, to + 1));
-    void queue.run({
+    const from = sub.place - 1;
+    const went = await queue.run({
       action: "move",
       personId: sub.personId,
+      position: sub.position,
+      to: to + 1,
+      expectedVersion: version,
+    });
+    if (went)
+      toast(`${firstName(sub.name)} is asked ${ordinal(to + 1)}`, "success", {
+        undo: () => latest.current.back(sub.personId, from),
+      });
+  };
+  // Undo is pressed later: it goes by the list as it stands then.
+  const latest = useRef({ back: (_id: string, _to: number) => {} });
+  latest.current.back = (id, to) => {
+    const sub = list.find((row) => row.personId === id);
+    if (!sub) return;
+    setMoved(id);
+    setHeard(subMoved(sub.name, to + 1));
+    void queue.run({
+      action: "move",
+      personId: id,
       position: sub.position,
       to: to + 1,
       expectedVersion: version,
@@ -91,6 +134,23 @@ export default function Subs({ team, guild }: ViewProps) {
     });
   };
 
+  const facts = new Map<string, string>();
+  if (read.data && game && game.startsAt > read.dataUpdatedAt / 1000)
+    for (const kind of ["goalie", "skater"] as const)
+      for (const who of read.data.candidates[kind])
+        if (who.off) facts.set(`${kind}:${who.personId}`, ASK_REQUESTS_OFF);
+        else if (who.availableUntil)
+          facts.set(
+            `${kind}:${who.personId}`,
+            subFree(
+              whenWords(
+                who.availableUntil,
+                read.data.timeZone,
+                read.dataUpdatedAt / 1000,
+              ),
+            ),
+          );
+
   const groups = [
     ...ORDER,
     ...[...new Set(list.map((sub) => sub.position))].filter(
@@ -103,61 +163,77 @@ export default function Subs({ team, guild }: ViewProps) {
     }))
     .filter((group) => group.subs.length);
 
-  const saving = mine.length > 0;
+  const page = (children: ReactNode, footer?: ReactNode) => (
+    <Task
+      title={SUB_LIST}
+      paint={teamPaint(team.color)}
+      onClose={close}
+      footer={footer}
+    >
+      <Styles href={styles} />
+      <div className="rally-subs">{children}</div>
+    </Task>
+  );
+  if (read.error || (!read.data && read.isPaused))
+    return page(
+      <Failure
+        error={readFailure(read.error, online)}
+        retry={() => void read.refetch()}
+      />,
+    );
+  if (!read.data) return page(<Pending />);
+
+  const open = list.find((sub) => sub.personId === selected.value);
   return (
     <>
-      <div className="gd-title">
-        <h1>{title}</h1>
-        <Button
-          variant="primary"
-          onClick={() =>
-            form.open("add", { player: undefined, person: undefined })
-          }
-          aria-haspopup="dialog"
-        >
-          <Plus size={16} aria-hidden /> {SUB_ADD}
-        </Button>
-      </div>
-      {saving &&
-        (queue.sending && online ? (
-          <InFlight>{SUB_NOT_SAVED}</InFlight>
-        ) : (
-          <span className="gd-subs-pending" role="status">
-            {SUB_NOT_SAVED}
-          </span>
-        ))}
-      {queue.legacy && <UnclaimedSubs />}
-      <HeldNotice
-        ops={mine}
-        held={queue.held}
-        discard={(ids) => void queue.queue.remove(ids).then(queue.refresh)}
-      />
-      <p className="sr-only" aria-live="polite">
-        {heard}
-      </p>
-      {list.length === 0 ? (
-        <Empty>{NO_SUBS}</Empty>
-      ) : (
-        <section
-          className="player-panel gd-panel gd-subs"
-          aria-label="Subs by position"
-        >
+      {page(
+        <>
+          {mine.length > 0 &&
+            (queue.sending && online ? (
+              <InFlight>{SUB_NOT_SAVED}</InFlight>
+            ) : (
+              <span className="rally-subs__pending" role="status">
+                {SUB_NOT_SAVED}
+              </span>
+            ))}
+          {queue.legacy && <UnclaimedSubs />}
+          <HeldNotice
+            ops={mine}
+            held={queue.held}
+            discard={(ids) => void queue.queue.remove(ids).then(queue.refresh)}
+          />
+          <p className="sr-only" aria-live="polite">
+            {heard}
+          </p>
+          {list.length === 0 && <Empty>{NO_SUBS}</Empty>}
           {groups.map((group) => (
-            <Group
+            <Order
               key={group.position}
               position={group.position}
               subs={group.subs}
               moved={moved}
-              selected={selected.value ?? null}
-              onSelect={(id) => (id ? selected.open(id) : selected.close())}
-              onMove={move}
-              onRemove={remove}
+              facts={facts}
+              onOpen={selected.open}
+              onMove={(...args) => void move(...args)}
             />
           ))}
-        </section>
+        </>,
+        <Foot className="rally-subs__do">
+          <Button
+            variant="primary"
+            size="big"
+            wide
+            onClick={() =>
+              form.open("add", { player: undefined, person: undefined })
+            }
+            aria-haspopup="dialog"
+          >
+            <Plus aria-hidden /> {SUB_ADD}
+          </Button>
+        </Foot>,
       )}
-      {form.value === "add" && (
-        <AddSheet
+      {form.value === "add" ? (
+        <AddSub
           people={read.data.addable}
           picked={read.data.addable.find((item) => item.personId === person)}
           onPick={(person) => form.open("add", { person })}
@@ -173,45 +249,96 @@ export default function Subs({ team, guild }: ViewProps) {
             });
           }}
         />
+      ) : (
+        open && (
+          <Person
+            key={open.personId}
+            sub={open}
+            guild={guild}
+            team={team.id}
+            onClose={selected.close}
+            onRemove={() => remove(open)}
+          />
+        )
       )}
     </>
   );
 }
 
-function AddAs({
-  picked,
-  onAdd,
+/** One sub: call him, or take him off the list. */
+function Person({
+  sub,
+  guild,
+  team,
+  onClose,
+  onRemove,
 }: {
-  picked: Mate;
-  onAdd: (who: Mate, position: string) => void;
+  sub: ListedSub;
+  guild: string;
+  team: string;
+  onClose: () => void;
+  onRemove: () => void;
 }) {
-  const [position, setPosition] = useState<string>(picked.positions[0] ?? "W");
+  const { contact } = useContact(guild, team, sub.personId);
+  const [sure, setSure] = useState(false);
   return (
-    <>
-      <Segmented label={SUB_ADD} hideLabel fill>
-        {POSITIONS.map((value) => (
+    <Task
+      title={sub.name}
+      onClose={onClose}
+      footer={
+        <Foot className="rally-subs__do">
+          {contact?.phone && (
+            <a
+              className={buttonClass({
+                variant: "primary",
+                size: "big",
+                wide: true,
+              })}
+              href={`tel:${contact.phone}`}
+            >
+              <Phone aria-hidden /> Call {firstName(sub.name)}
+            </a>
+          )}
           <Button
-            key={value}
-            variant={position === value ? "primary" : "secondary"}
-            aria-pressed={position === value}
-            onClick={() => setPosition(value)}
+            size="big"
+            wide
+            aria-label={subRemove(sub.name)}
+            onClick={() => setSure(true)}
           >
-            {POSITION_NAMES[value]}
+            {SUB_REMOVE}
           </Button>
-        ))}
-      </Segmented>
-      <Button
-        variant="primary"
-        aria-label={subAddAs(picked.name, POSITION_NAMES[position as "C"])}
-        onClick={() => onAdd(picked, position)}
-      >
-        {SUB_ADD}
-      </Button>
-    </>
+        </Foot>
+      }
+    >
+      <div className="rally-subs__who">
+        <Plate number={sub.numeral} size={56} />
+        <Facts
+          items={[
+            {
+              text:
+                POSITION_NAMES[sub.position as keyof typeof POSITION_NAMES] ??
+                sub.position,
+            },
+            { text: `Asked ${ordinal(sub.place)}` },
+          ]}
+        />
+      </div>
+      {sure && (
+        <ConfirmDialog
+          title={`${subRemove(firstName(sub.name))}?`}
+          confirm={SUB_REMOVE}
+          onConfirm={onRemove}
+          onClose={() => setSure(false)}
+        >
+          They stop getting asked for this team.
+        </ConfirmDialog>
+      )}
+    </Task>
   );
 }
 
-function AddSheet({
+/** Who can be added; then as what. */
+function AddSub({
   people,
   picked,
   onPick,
@@ -224,88 +351,79 @@ function AddSheet({
   onClose: () => void;
   onAdd: (who: Mate, position: string) => void;
 }) {
-  const [text, setText] = useState("");
-  const query = text.trim().toLowerCase();
-  const found = people.filter(
-    (who) =>
-      !query ||
-      who.name.toLowerCase().includes(query) ||
-      who.numeral === query.replace("#", ""),
-  );
+  const [as, setAs] = useState<{ id: string; position: string }>();
+  const position =
+    as && as.id === picked?.personId
+      ? as.position
+      : (picked?.positions[0] ?? "W");
   return (
-    <PageSheet title={picked ? picked.name : SUB_ADD} onClose={onClose}>
+    <Task
+      title={picked ? picked.name : SUB_ADD}
+      onClose={onClose}
+      unsaved={false}
+      footer={
+        picked && (
+          <Foot className="rally-subs__do">
+            <Button
+              variant="primary"
+              size="big"
+              wide
+              aria-label={subAddAs(
+                picked.name,
+                POSITION_NAMES[position as "C"],
+              )}
+              onClick={() => onAdd(picked, position)}
+            >
+              {SUB_ADD}
+            </Button>
+          </Foot>
+        )
+      }
+    >
       {picked ? (
-        <AddAs key={picked.personId} picked={picked} onAdd={onAdd} />
+        <Slab
+          label={SUB_ADD}
+          value={position}
+          options={POSITIONS.map((value) => ({
+            value: value as string,
+            label: POSITION_NAMES[value],
+          }))}
+          onChange={(value) => setAs({ id: picked.personId, position: value })}
+        />
       ) : (
-        <>
-          <input
-            type="search"
-            aria-label="Name or number"
-            placeholder="Name or number"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-          />
-          {found.length === 0 ? (
-            <Empty>
-              {people.length ? "No players match." : "No players available."}
-            </Empty>
-          ) : (
-            <div className="player-panel">
-              <ul className="player-rows">
-                {found.map((who) => (
-                  <li className="player-row" key={who.personId}>
-                    <button
-                      type="button"
-                      className="player-row-label"
-                      onClick={() => onPick(who.personId)}
-                    >
-                      <Jersey number={who.numeral} />
-                      <span className="player-name">
-                        <strong>
-                          {who.name}
-                          {who.positions[0] && (
-                            <span className="gd-pos">{who.positions[0]}</span>
-                          )}
-                        </strong>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </>
+        <PickMate
+          people={people}
+          label={SUB_ADD}
+          onPick={(who) => onPick(who.personId)}
+        />
       )}
-    </PageSheet>
+    </Task>
   );
 }
 
-function Group({
+/** One position in the order they are asked. The number is the grip. */
+function Order({
   position,
   subs,
   moved,
-  selected,
-  onSelect,
+  facts,
+  onOpen,
   onMove,
-  onRemove,
 }: {
   position: string;
   subs: ListedSub[];
   moved: string | null;
-  selected: string | null;
-  onSelect: (id: string | null) => void;
+  /** What is known of a person for the next game. */
+  facts: Map<string, string>;
+  onOpen: (id: string) => void;
   onMove: (sub: ListedSub, to: number, size: number) => void;
-  onRemove: (sub: ListedSub) => void;
 }) {
-  const rows = useRef<HTMLUListElement>(null);
+  const rows = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{ id: string; to: number } | null>(null);
-  const name =
-    POSITION_GROUP_NAMES[position as keyof typeof POSITION_GROUP_NAMES] ??
-    position;
 
   /** The row the pointer is over, by the middle of each row. */
   const slotAt = (y: number) => {
-    const items = [...(rows.current?.children ?? [])] as HTMLElement[];
+    const items = rows.current?.querySelectorAll("[data-sub]") ?? [];
     let to = 0;
     items.forEach((item, at) => {
       const box = item.getBoundingClientRect();
@@ -353,86 +471,71 @@ function Group({
     : subs;
 
   return (
-    <div className="gd-section">
-      <h3 className="player-group gd-group">
-        {name}
-        <span className="gd-count">{subs.length}</span>
-      </h3>
-      <ul className="player-rows" ref={rows}>
-        {shown.map((sub, at) => (
-          <li
-            key={sub.personId}
-            className="player-row gd-sub"
-            data-moved={moved === sub.personId || undefined}
-            data-dragging={drag?.id === sub.personId || undefined}
-          >
-            <button
-              type="button"
-              className="gd-grip"
-              aria-label={`${sub.name}, ${ordinal(at + 1)}. Drag, or use the arrow keys, to reorder.`}
-              onFocus={() => onSelect(sub.personId)}
-              onPointerDown={(event) => {
-                if (event.button !== 0) return;
-                onSelect(sub.personId);
-                setDrag({ id: sub.personId, to: at });
-              }}
-              onKeyDown={(event) => {
-                const step =
-                  event.key === "ArrowUp"
-                    ? -1
-                    : event.key === "ArrowDown"
-                      ? 1
-                      : 0;
-                if (!step) return;
-                event.preventDefault();
-                onMove(sub, sub.place - 1 + step, subs.length);
-              }}
-            >
-              {ordinal(at + 1)}
-            </button>
-            <button
-              type="button"
-              className="player-row-label gd-sub-name"
-              aria-pressed={selected === sub.personId}
-              onClick={() =>
-                onSelect(selected === sub.personId ? null : sub.personId)
+    <div ref={rows} className="rally-subs__group">
+      <Group name={groupName(position)}>
+        <RowList
+          label={groupName(position)}
+          cells={{ check: true, lead: true, action: true }}
+        >
+          {shown.map((sub, at) => (
+            <ListRow
+              key={sub.personId}
+              data-sub=""
+              data-moved={moved === sub.personId || undefined}
+              data-dragging={drag?.id === sub.personId || undefined}
+              check={
+                <button
+                  type="button"
+                  className="rally-subs__grip"
+                  aria-label={`${sub.name}, ${ordinal(at + 1)}. Drag, or use the arrow keys, to reorder.`}
+                  onPointerDown={(event) => {
+                    if (event.button !== 0) return;
+                    setDrag({ id: sub.personId, to: at });
+                  }}
+                  onKeyDown={(event) => {
+                    const step =
+                      { ArrowUp: -1, ArrowDown: 1 }[event.key as "ArrowUp"] ??
+                      0;
+                    if (!step) return;
+                    event.preventDefault();
+                    onMove(sub, sub.place - 1 + step, subs.length);
+                  }}
+                >
+                  {at + 1}
+                </button>
               }
-            >
-              <Jersey number={sub.numeral} />
-              <span className="player-name">
-                <strong>{sub.name}</strong>
-              </span>
-            </button>
-            {selected === sub.personId && (
-              <span className="gd-sub-moves">
-                <Button
-                  variant="quiet"
-                  aria-label={subMove(sub.name, "up")}
-                  disabled={at === 0}
-                  onClick={() => onMove(sub, at - 1, subs.length)}
-                >
-                  {SUB_UP}
-                </Button>
-                <Button
-                  variant="quiet"
-                  aria-label={subMove(sub.name, "down")}
-                  disabled={at === shown.length - 1}
-                  onClick={() => onMove(sub, at + 1, subs.length)}
-                >
-                  {SUB_DOWN}
-                </Button>
-                <Button
-                  variant="quiet"
-                  aria-label={subRemove(sub.name)}
-                  onClick={() => onRemove(sub)}
-                >
-                  {SUB_REMOVE}
-                </Button>
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
+              lead={<Plate number={sub.numeral} size={38} />}
+              name={sub.name}
+              meta={facts.get(
+                `${position === "G" ? "goalie" : "skater"}:${sub.personId}`,
+              )}
+              open={
+                <button type="button" onClick={() => onOpen(sub.personId)} />
+              }
+              action={
+                <span className="gd-moves">
+                  <IconButton
+                    variant="quiet"
+                    label={subMove(sub.name, "up")}
+                    disabled={at === 0}
+                    onClick={() => onMove(sub, at - 1, subs.length)}
+                  >
+                    <ChevronUp aria-hidden />
+                  </IconButton>
+                  <IconButton
+                    variant="quiet"
+                    label={subMove(sub.name, "down")}
+                    disabled={at === shown.length - 1}
+                    onClick={() => onMove(sub, at + 1, subs.length)}
+                  >
+                    <ChevronDown aria-hidden />
+                  </IconButton>
+                </span>
+              }
+            />
+          ))}
+        </RowList>
+      </Group>
     </div>
   );
 }
