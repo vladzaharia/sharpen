@@ -251,7 +251,11 @@ try {
           },
         }),
       );
-      await page.route(`${origin}/api/team/overview**`, (r) =>
+      // The next game of each team, which the list of teams reads.
+      await page.route(`${origin}/api/team/overview-games**`, (r) =>
+        r.fulfill({ json: { teams: [], games: [], last: [] } }),
+      );
+      await page.route(`${origin}/api/team/overview?**`, (r) =>
         enabled.includes("team")
           ? r.fulfill({
               json: { manager: true, players: true, games: true, teams: [] },
@@ -684,7 +688,7 @@ try {
         await shot("empty");
         await add.click();
         const dialog = page.getByRole("dialog", { name: "Add team" });
-        await pick(dialog, "Name", "Ice Owls · North · Winter");
+        await pick(dialog, "Team", "Ice Owls · North · Winter");
         assert.equal(new URL(page.url()).searchParams.get("guild"), guild);
         await shot("add");
         await page.keyboard.press("Escape");
@@ -742,9 +746,9 @@ try {
         await page
           .getByRole("switch", { name: "USA Hockey", checked: true })
           .waitFor();
-        for (const [type, field, option] of [
-          ["league", "League", "Kraken Hockey League"],
-          ["rulebook", "Rulebook", "USA Hockey"],
+        for (const [type, option] of [
+          ["league", "Kraken Hockey League"],
+          ["rulebook", "USA Hockey"],
         ]) {
           await open(
             `/teams?part=${type === "rulebook" ? "rulebooks" : "league"}`,
@@ -768,7 +772,7 @@ try {
               .check();
             await modal.getByText("Governs").waitFor();
             await shot("combined");
-          } else await pick(modal, field, option);
+          } else await modal.getByRole("radio", { name: option }).check();
           await modal.getByRole("button", { name: "Save" }).click();
           await modal.waitFor({ state: "hidden" });
         }

@@ -4,6 +4,7 @@ import {
   avatarHash,
   fixtureMedia,
 } from "./browser-media.mjs";
+import { playersFixture } from "./office-fixture.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
 import { openStaffActions, refreshOffice } from "./office-navigation.mjs";
 import { administrator } from "./staff-fixture.mjs";
@@ -135,6 +136,9 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
           return json({ ...common, profile, events: [] });
       }
       if (pathname === "/api/apps") return json({ apps: [] });
+      // The open person's place in the teams; this person is on none of them.
+      if (pathname === "/api/team/players")
+        return json({ ...playersFixture, players: [] });
       if (pathname === "/api/setup") return json({ offered: false });
       // What This week reads before the walk leaves it.
       if (pathname === "/api/team/overview-games")
@@ -366,11 +370,12 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       await profile.evaluate((link) => link === document.activeElement),
     );
     await page.keyboard.press("Enter");
-    await main
+    // Beside the list, which stays where it was.
+    await page
       .getByRole("heading", { name: "Alex Skater", exact: true })
       .waitFor();
     assert.equal(
-      new URL(page.url()).searchParams.get("id"),
+      new URL(page.url()).searchParams.get("player"),
       member(0, false).discord_id,
     );
     assert.deepEqual(failures, []);
@@ -408,12 +413,12 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     await page.goto(
       `${origin}/profile?guild=${guildId}&id=${member(0, false).discord_id}`,
     );
-    await main
+    await page
       .getByRole("heading", { name: "Alex Skater", exact: true })
       .waitFor();
     await page.waitForLoadState("networkidle");
     assert.equal(
-      await main.getByRole("heading", { name: "Sign-in methods" }).count(),
+      await page.getByRole("heading", { name: "Sign-in methods" }).count(),
       0,
     );
     live = { ...manager, manager: false, operator: true };

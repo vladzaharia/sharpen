@@ -18,7 +18,7 @@ import { Place } from "../../shell/place";
 import { Styles } from "../../shell/styles";
 import { dayLabel, plural, stamp } from "../../team/format";
 import { patchOf, toValues, type Values } from "../../team/messages";
-import { Button, ConfirmDialog, Notice, toast } from "../../ui";
+import { Button, ConfirmDialog, Notice, Pending, toast } from "../../ui";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { GoesOut, Lanes } from "./message-lanes";
@@ -419,7 +419,8 @@ export function MessagesPage({
   const { guild } = useWorkspace();
   const client = useQueryClient();
   const write = useWrite(guild, data.csrf, "settings");
-  const teams = useTeams().data?.teams ?? [];
+  const list = useTeams();
+  const teams = list.data?.teams ?? [];
   const pages = useQueries({
     queries: teams.map((team) => teamQuery(guild, team.id)),
   });
@@ -505,7 +506,10 @@ export function MessagesPage({
           />
         </div>
       )}
-      {at < 0 ? (
+      {list.isPending || pages.some((page) => page.isPending) ? (
+        // The teams and what each sends stand above the choices, so they wait for them.
+        <Pending />
+      ) : at < 0 ? (
         <div className="office-messages__all">
           <div className="office-messages__all-body">
             <div className="office-messages">

@@ -70,7 +70,7 @@ try {
     ["phone", 390, 844],
     ["tablet", 768, 1024],
     ["desktop", 1440, 1000],
-  ]) {
+  ].filter(([name]) => !process.env.ONLY || name === process.env.ONLY)) {
     const context = await browser.newContext({
       viewport: { width, height },
       reducedMotion: "reduce",
@@ -366,6 +366,7 @@ try {
         "/api/dashboard",
         "/api/team/league",
         "/api/team/overview-games",
+        "/api/team/players",
         "history",
         "home",
         "settings",
@@ -667,8 +668,8 @@ try {
 
     await navigation("Sync history");
     await page.getByRole("heading", { name: "Sync history" }).waitFor();
-    const roster = page.getByRole("link", { name: /Ice Owls · Roster/ });
-    await roster.click();
+    const sources = page.getByRole("list", { name: "Sources" });
+    await sources.getByRole("button", { name: "Ice Owls" }).click();
     await page
       .getByRole("list", { name: "Attempts" })
       .getByText("Retrying", { exact: true })
@@ -676,12 +677,12 @@ try {
     await page.getByText("Missing or unrecognized player position").waitFor();
     await screenshot("sync");
     if (width < 820) {
-      const sheet = page.getByRole("dialog", { name: "Ice Owls · Roster" });
+      const sheet = page.getByRole("dialog", { name: "Roster" });
       await assertLayerFits(sheet, "sync attempts");
       await page.keyboard.press("Escape");
       await sheet.waitFor({ state: "hidden" });
     }
-    await page.getByRole("link", { name: /Harbor Ice · Drop in/ }).waitFor();
+    await sources.getByRole("button", { name: "Harbor Ice" }).waitFor();
     await navigation("Hollows");
     await page.getByRole("heading", { name: "Hollows", exact: true }).waitFor();
     // A wide screen reads the rings as a table; a narrow one as rows that open.
@@ -795,7 +796,7 @@ try {
     );
     await screenshot("remaining-stale");
     assert.equal(stale.generation, ring.generation - 1);
-    assert.equal(await page.getByText("Ring life updated.").count(), 0);
+    assert.equal(await page.getByText("Ring life updated").count(), 0);
     const beforeRefresh = writes.length;
     const refreshed = page.waitForResponse(
       (response) => new URL(response.url()).pathname === "/api/dashboard",
@@ -820,7 +821,7 @@ try {
     const first = await written(adjust);
     await remaining.getByText(/still saving/).waitFor();
     await assertSubmittedError(remaining);
-    assert.equal(await page.getByText("Ring life updated.").count(), 0);
+    assert.equal(await page.getByText("Ring life updated").count(), 0);
     assert.equal(first.generation, ring.generation);
     assert.equal(first.equipmentEpoch, equipment.epoch);
     assert.equal(first.remaining, 80);
@@ -832,7 +833,7 @@ try {
       await page.evaluate(() => {
         document.documentElement.style.removeProperty("font-size");
       });
-    await page.getByText("Ring life updated.").waitFor();
+    await page.getByText("Ring life updated").waitFor();
     await stock
       .getByText(wide ? "80 of 320" : "80 cycles")
       .first()
@@ -861,7 +862,7 @@ try {
     const inventorySaved = await written(() => saveOffer.click());
     await page
       .getByRole("status")
-      .filter({ hasText: "Availability saved." })
+      .filter({ hasText: "Availability saved" })
       .waitFor();
     assert.equal(inventorySaved.action, "inventory");
     assert.equal(inventorySaved.ids.length, 5);
@@ -1009,7 +1010,7 @@ try {
     const sharpened = await written(() => confirm.click());
     await page
       .getByRole("status")
-      .filter({ hasText: "Sharpening saved." })
+      .filter({ hasText: "Sharpening saved" })
       .waitFor();
     assert.equal(sharpened.actualHollow, "radius-5_8");
     assert.equal(sharpened.pairs, 1);
@@ -1127,7 +1128,7 @@ try {
     assert.ok((await officeDestinations(page)).includes("Games"));
     await navigation("Settings");
     await page
-      .getByRole("heading", { name: "Modules", exact: true })
+      .locator(".office-settings__group[data-module] h2")
       .first()
       .waitFor();
     // Both modules ship on: each switch says what stops before it turns off.
@@ -1161,7 +1162,7 @@ try {
       );
       await page
         .getByRole("status")
-        .filter({ hasText: `${module} turned ${state}.` })
+        .filter({ hasText: `${module} turned ${state}` })
         .waitFor();
       return payload;
     }
@@ -1228,7 +1229,7 @@ try {
     assert.equal(switched.on, false);
     await page
       .getByRole("status")
-      .filter({ hasText: "Teams turned off." })
+      .filter({ hasText: "Teams turned off" })
       .waitFor();
     await teamsOn.waitFor();
     await modulesShot(
@@ -1274,7 +1275,7 @@ try {
     );
     await page
       .getByRole("status")
-      .filter({ hasText: "Sharpening turned off." })
+      .filter({ hasText: "Sharpening turned off" })
       .waitFor();
     await sharpeningOn.waitFor();
     await modulesShot(
@@ -1286,7 +1287,7 @@ try {
     const settingsLink = (title) =>
       page
         .locator(".office-settings")
-        .getByRole("link", { name: title, exact: true });
+        .getByRole("link", { name: new RegExp(`^${title}`) });
     for (const title of ["Bookings", "Equipment", "Session posts", "Offers"])
       assert.equal(
         await settingsLink(title).count(),
@@ -1317,13 +1318,13 @@ try {
     const save = page
       .locator("main")
       .getByRole("button", { name: "Save", exact: true });
-    assert.equal(await save.count(), 1);
-    assert.equal(await save.isDisabled(), true);
-    await page.getByLabel("Slot length").fill("6");
+    // The save bar stands only while something typed is not saved.
+    assert.equal(await save.count(), 0);
+    await page.getByRole("spinbutton", { name: "Slot length" }).fill("6");
     const slotsSaved = await written(() => save.click());
     await page
       .getByRole("status")
-      .filter({ hasText: "Bookings saved." })
+      .filter({ hasText: "Bookings saved" })
       .waitFor();
     await assertToastClear(page, `${name} settings toast`);
     await screenshot("settings-toast");
@@ -1371,7 +1372,7 @@ try {
     await save.click();
     await page
       .getByRole("status")
-      .filter({ hasText: "Equipment saved." })
+      .filter({ hasText: "Equipment saved" })
       .waitFor();
     const poolSaved = writes.findLast((w) => w.action === "equipment-pool");
     assert.equal(poolSaved.sourceGuildId, "100000000000000002");
@@ -1400,7 +1401,7 @@ try {
     await leave.getByRole("button", { name: "Leave permanently" }).click();
     await page
       .getByRole("status")
-      .filter({ hasText: "Equipment saved." })
+      .filter({ hasText: "Equipment saved" })
       .last()
       .waitFor();
     assert.equal(

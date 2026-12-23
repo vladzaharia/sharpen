@@ -26,12 +26,13 @@ import { useOwnProfilePath } from "../../own-profile";
 import { Styles } from "../../shell/styles";
 import { describe } from "../../team/messages";
 import { channelName, roleGone, roleName } from "../../team-links";
-import { IconButton, toast, when } from "../../ui";
+import { IconButton, Pending, toast, when } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import mark from "../hone/mark.css?url";
 import { DisciplineFact, TeamDiscipline } from "./discipline";
+import { useDiscipline } from "./discipline-data";
 import { TeamMessages } from "./messages";
 import { OfficePane, PaneRows } from "./parts/office-pane";
 import css from "./team.css?url";
@@ -63,7 +64,10 @@ export function TeamPane({
   const teams = useTeams();
   const query = useQuery(teamQuery(guild, teamId));
   const known = teams.data?.teams.find((team) => team.id === teamId);
-  if (query.data && !query.isError)
+  // What waits for a ruling is part of its row, so the pane waits for it too.
+  const ruling = useDiscipline(teamId, manager);
+  const waiting = manager && (ruling.isLoading || teams.isLoading);
+  if (query.data && !query.isError && !waiting)
     return (
       <Team
         key={`${guild}:${query.data.manager}:${query.data.administrator}`}
@@ -74,7 +78,17 @@ export function TeamPane({
       />
     );
   return (
-    <OfficePane title={known?.name ?? "Team"} onClose={onClose}>
+    <OfficePane
+      // Blank until the team is known, so that no other title stands there first.
+      title={
+        !known
+          ? "\u00a0"
+          : search.part === "discipline"
+            ? `${known.name} discipline`
+            : known.name
+      }
+      onClose={onClose}
+    >
       {query.isError ? (
         <QueryFailure
           error={query.error}
@@ -89,6 +103,8 @@ export function TeamPane({
             </Link>
           }
         />
+      ) : query.data ? (
+        <Pending />
       ) : (
         <QueryContent query={query}>{() => null}</QueryContent>
       )}
