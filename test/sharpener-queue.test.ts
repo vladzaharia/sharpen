@@ -1,0 +1,130 @@
+import { runInDurableObject } from "cloudflare:test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  action,
+  admin,
+  creation,
+  guildId,
+  interaction,
+  nextId,
+  registeredHandle,
+  registerPlayer,
+  userId,
+  workshop,
+} from "./helpers";
+import { outbound } from "./setup";
+
+beforeEach(() => {
+  vi.setSystemTime(new Date("2030-01-01T20:00:00Z"));
+  outbound.mockImplementation(async () =>
+    Response.json({ id: nextId(), guild_id: guildId, type: 0 }),
+  );
+});
+
+const operator = {
+  ...admin,
+  id: nextId(),
+  permissions: "0",
+  roles: [nextId()],
+};
+const stored = <T extends Record<string, SqlStorageValue>>(query: string) =>
+  runInDurableObject(workshop(), (_, state) =>
+    state.storage.sql.exec<T>(query).toArray(),
+  );
+const ring = async (id: string) =>
+  (
+    await stored<{ cycles_used: number }>(
+      `SELECT cycles_used FROM hollows WHERE id = '${id}'`,
+    )
+  )[0]?.cycles_used ?? 0;
+const usage = () => stored("SELECT id FROM usage_log");
+
+async function club(...hollows: string[]) {
+  const event = creation(8);
+  await registeredHandle(event);
+  await workshop().mutate(admin, guildId, {
+    action: "settings",
+    requestId: crypto.randomUUID(),
+    settings: { operatorRoleId: operator.roles[0] },
+  });
+  const players: string[] = [];
+  for (const [at, hollow] of hollows.entries()) {
+    const id = at ? nextId() : userId;
+    await registerPlayer(id, hollow);
+    await registeredHandle(action(event.id, "book", id, hollow));
+    players.push(id);
+  }
+  return { session: event.id, players };
+}
+/** Presses as the sharpener and returns what they were shown. */
+async function press(custom_id: string, data: Record<string, unknown> = {}) {
+  const input = interaction({
+    type: 3,
+    member: {
+      user: { id: operator.id, username: "Sharpener" },
+      roles: operator.roles,
+      permissions: "0",
+    },
+    data: { custom_id, ...data },
+  });
+  await registeredHandle(input);
+  const [reply] = await stored<{ response: string }>(
+    `SELECT response FROM replies WHERE id = '${input.id}'`,
+  );
+  return reply?.response ?? "";
+}
+
+describe("the sharpener's queue", () => {
+  it("counts no ring use for a reservation", async () => {
+    await club("radius-1_2", "radius-1_2");
+    expect(await usage()).toEqual([]);
+    expect(await ring("radius-1_2")).toBe(0);
+  });
+
+  it("counts a pair once when it is confirmed twice at once", async () => {
+    const { session, players } = await club("radius-1_2", "radius-1_2");
+    const done = `sharpen:done:${session}:${players[0]}`;
+    await Promise.all([press(done), press(done)]);
+    expect(await usage()).toHaveLength(1);
+    expect(await ring("radius-1_2")).toBe(8);
+  });
+
+  it("puts the ring's count back on Undo", async () => {
+    const { session, players } = await club("radius-1_2");
+    await press(`sharpen:done:${session}:${players[0]}`);
+    const [row] = await stored<{ completed_at: number }>(
+      "SELECT completed_at FROM reservations",
+    );
+    const shown = await press(
+      `sharpen:undo:${session}:${players[0]}:${row?.completed_at}`,
+    );
+    expect(await ring("radius-1_2")).toBe(0);
+    expect(shown).toContain("is back on the list");
+  });
+
+  it("says a ring change before the pair that needs it", async () => {
+    const { session, players } = await club("radius-1_2", "radius-5_8");
+    const after = await press(`sharpen:done:${session}:${players[0]}`);
+    expect(after).toContain("Change to 5/8″");
+    expect(after).toContain(`sharpen:ringon:${session}:radius-5_8`);
+    expect(after).not.toContain(`sharpen:done:${session}:${players[1]}`);
+    const changed = await press(`sharpen:ringon:${session}:radius-5_8`);
+    expect(changed).toContain(`sharpen:done:${session}:${players[1]}`);
+    expect(await usage()).toHaveLength(1);
+  });
+
+  it("puts a Walk-in beside the pairs on its hollow and keeps booked order", async () => {
+    const { session, players } = await club("radius-1_2", "radius-5_8");
+    const guest = nextId();
+    await registerPlayer(guest, "radius-1_2");
+    await workshop().submitProfile(operator, {
+      requestId: crypto.randomUUID(),
+      action: "walkin-add",
+      sessionId: session,
+      profileId: guest,
+      hollow: "radius-1_2",
+    });
+    const roster = await workshop().eventRoster(operator, session);
+    expect(roster?.order).toEqual([players[0], guest, players[1]]);
+  });
+});

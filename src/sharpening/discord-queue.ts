@@ -1,0 +1,414 @@
+/** The sharpener's messages: who is next, the ring before the pair, the forms and what each press says. */
+import { clock } from "../core/game-clock";
+import {
+  cut,
+  F,
+  form,
+  line,
+  name,
+  only,
+  pick,
+  press,
+  row,
+  sentence,
+  text,
+  ticket,
+} from "../discord/parts";
+import { hollowSize, textEmoji } from "../emojis";
+import { HOLLOW_CATALOG, type HollowStock } from "../hollows";
+import type { Reservation, SessionConfig, WalkIn } from "../model";
+import type { Message } from "../protocol";
+import { ringStatus } from "../ring-status";
+import { hollowFact, sessionDay, slotAt } from "./words";
+import { bookingOutcome, waitingOrder } from "./work";
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+export type Pair = Reservation | WalkIn;
+export type Queue = {
+  config: SessionConfig;
+  bookings: Reservation[];
+  walkIns: WalkIn[];
+  zone: string;
+  /** Passes per blade without a hollow change. */
+  passes: number;
+  /** The hollow of the ring on the machine. */
+  machine: string;
+  /** The pair a sharpener asked for first. */
+  first?: string;
+  skipped: readonly string[];
+};
+export const CHANGE_PASSES = 10;
+
+const called = (pair: Pair) => pair.player_name || pair.user_name || "Player";
+const said = (pair: Pair) => name(called(pair));
+const size = (pair: Pair) => hollowSize(pair.hollow_id ?? "");
+export const passesFor = (pair: Pair, passes: number) =>
+  pair.hollow_change ? CHANGE_PASSES : passes;
+
+/** The waiting pairs: the one asked for first, the order, then those whose skates are not there. */
+export function inTurn({ bookings, walkIns, first, skipped }: Queue): Pair[] {
+  const rank = (pair: Pair) =>
+    pair.user_id === first
+      ? -1
+      : skipped.includes(pair.user_id)
+        ? 1 + skipped.indexOf(pair.user_id)
+        : 0;
+  return waitingOrder<Reservation, WalkIn>(bookings, walkIns).sort(
+    (a, b) => rank(a) - rank(b),
+  );
+}
+
+const when = (queue: Queue, pair: Pair) =>
+  queue.skipped.includes(pair.user_id) && pair.user_id !== queue.first
+    ? "Skipped"
+    : "slot" in pair
+      ? clock(slotAt(queue.config, pair.slot), queue.zone)
+      : "Walk-in";
+
+/** One press marks the next pair done; a ring change is said, and pressed, before the pair that needs it. */
+export function bench(
+  queue: Queue,
+  {
+    done,
+    undo,
+    low,
+  }: {
+    done?: string;
+    /** The custom id that takes the last pair back. */
+    undo?: string;
+    /** "Low: 1 pair left", of the ring to change to. */
+    low?: string;
+  } = {},
+): Message {
+  const { config } = queue;
+  const [next, ...rest] = inTurn(queue);
+  const id = config.id;
+  if (!next) return ended(queue, undo);
+  const change = next.hollow_id !== queue.machine;
+  const x = size(next);
+  const togo = `${rest.length + 1} to go`;
+  const primary = change
+    ? press("ringon", `sharpen:ringon:${id}:${next.hollow_id}`, {
+        label: `Change to ${x}`,
+      })
+    : press("pairdone", `sharpen:done:${id}:${next.user_id}`, {
+        label: `${cut(called(next), 16)}'s ${x} is done`,
+      });
+  const choice = (pair: Pair) => ({
+    label: `${called(pair)}, ${size(pair)}`,
+    value: pair.user_id,
+    note: when(queue, pair),
+  });
+  return only(
+    ticket({
+      say: change ? `Change to ${x}` : `${said(next)}, ${x}`,
+      note: change
+        ? `For ${said(next)}, ${when(queue, next)}. ${low ?? togo}`
+        : `${when(queue, next)}, ${passesFor(next, queue.passes)} passes per blade. ${togo}`,
+      above: [
+        row([primary]),
+        row([
+          press("skip", `sharpen:skip:${id}:${next.user_id}`),
+          press("walkin", `sharpen:walkin:${id}`),
+        ]),
+        ...(done
+          ? [
+              undo
+                ? {
+                    type: 9 as const,
+                    components: [
+                      {
+                        type: 10 as const,
+                        content: `${textEmoji("complete")} ${done}`,
+                      },
+                    ],
+                    accessory: press("undo", undo),
+                  }
+                : text(`${textEmoji("complete")} ${done}`),
+            ]
+          : []),
+        ...(rest.length
+          ? [
+              text(
+                rest
+                  .slice(0, 20)
+                  .map(
+                    (pair) =>
+                      `${hollowFact(pair.hollow_id ?? "")} **${when(queue, pair)}** ${said(pair)}`,
+                  )
+                  .join("\n"),
+              ),
+              pick(
+                `sharpen:bench-pair:${id}`,
+                "Another pair first",
+                rest.map(choice),
+              ),
+            ]
+          : [line]),
+        pick(`sharpen:bench-more:${id}`, "Something else", [
+          {
+            label: "Not sharpened",
+            value: "no",
+            note: `${called(next)}, ${x}`,
+          },
+          {
+            label: "Another hollow or other passes",
+            value: "other",
+            note: `${called(next)}, booked ${x}`,
+          },
+          {
+            label: "Cancel a reservation",
+            value: "drop",
+            note: `${called(next)}, ${when(queue, next)}`,
+          },
+          { label: "Rings", value: "rings" },
+          { label: "Hollow requests", value: "requests" },
+          { label: "Cancel session", value: "cancel" },
+        ]),
+      ],
+    }),
+  );
+}
+
+/** Nobody waits: what was done, or that nobody has come yet. */
+function ended({ config, bookings, walkIns }: Queue, undo?: string): Message {
+  const all = [...bookings, ...walkIns];
+  const sharpened = all.filter(
+    (pair) => bookingOutcome(pair) === "sharpened",
+  ).length;
+  const not = all.length - sharpened;
+  if (!all.length)
+    return only(
+      sentence({
+        say: "Nobody has a slot yet",
+        buttons: [press("walkin", `sharpen:walkin:${config.id}`)],
+      }),
+    );
+  const ways = [
+    press("rings", "hollows:rings:all"),
+    press("dashboard", "sharpen:activity"),
+  ] as const;
+  return only(
+    sentence({
+      mark: "complete",
+      say: `That was the last pair. ${sharpened} sharpened${not ? `, ${not} not` : ""}`,
+      buttons: undo ? [press("undo", undo), ...ways] : [...ways],
+    }),
+  );
+}
+
+export function confirmForm(
+  queue: Queue,
+  pair: Pair,
+  id: string,
+  note = pair.confirmation_note ?? "",
+) {
+  const booked = pair.hollow_id ?? "";
+  const before = pair.last_note ? `\nLast time: ${name(pair.last_note)}` : "";
+  return form(id, "Confirm sharpening", [
+    F.say(`**${said(pair)}, ${hollowSize(booked)}**${before}`),
+    F.choose("pairs", "Result", [
+      { label: "Sharpened", value: "1", on: true },
+      { label: "Not sharpened", value: "0" },
+    ]),
+    F.select(
+      "actual_hollow",
+      "Hollow you used",
+      [...HOLLOW_CATALOG]
+        .sort((a, b) => Number(b.id === booked) - Number(a.id === booked))
+        .map((h) => ({
+          label: h.label,
+          value: h.id,
+          ...(h.id === booked && { note: "As booked", on: true }),
+        })),
+    ),
+    F.write("cycles", "Passes per blade", {
+      must: true,
+      max: 2,
+      value: String(passesFor(pair, queue.passes)),
+    }),
+    F.write("note", "Note", {
+      long: true,
+      max: 200,
+      value: note,
+      hint: "Only sharpeners see it",
+    }),
+  ]);
+}
+
+export const walkInForm = (sessionId: string) =>
+  form(`sharpen:walkin:${sessionId}`, "Add Walk-in", [
+    F.person("player", "Player", true),
+    F.select(
+      "hollow",
+      "Hollow",
+      HOLLOW_CATALOG.map((h) => ({ label: h.label, value: h.id })),
+    ),
+    F.write("note", "Note", { max: 200, hint: "Only sharpeners see it" }),
+  ]);
+
+export const changedHollow = (
+  player: string,
+  from: string | undefined,
+  to: string,
+  passes: number,
+  token: string,
+) =>
+  only(
+    sentence({
+      say: from
+        ? `${name(player)} booked ${hollowSize(from)}. You picked ${hollowSize(to)}`
+        : `You picked ${hollowSize(to)} for ${name(player)}`,
+      note: `That is a hollow change, ${passes} passes per blade`,
+      buttons: [
+        press("pairdone", `sharpen:finish-confirm:${token}`, {
+          label: `Confirm ${passes} passes`,
+        }),
+        press("back", `sharpen:finish-back:${token}`),
+      ],
+    }),
+  );
+
+export const undone = (
+  sessionId: string,
+  player: string,
+  cycles: number,
+  hollow: string,
+) =>
+  only(
+    sentence({
+      say: `${name(player)} is back on the list`,
+      ...(cycles && {
+        note: `The ${cycles} cycles are back on the ${hollowSize(hollow)} ring`,
+      }),
+      buttons: [press("bench", `sharpen:manage:${sessionId}`)],
+    }),
+  );
+
+export function askDrop(
+  queue: Queue,
+  pair: Pair,
+  place: string,
+  again: boolean,
+) {
+  const reserved = "slot" in pair;
+  const id = queue.config.id;
+  return only(
+    sentence({
+      say: reserved
+        ? `Cancel ${said(pair)}'s ${clock(slotAt(queue.config, pair.slot), queue.zone)} slot?`
+        : `Cancel ${said(pair)}'s Walk-in?`,
+      note: again
+        ? "This changed while you had it open"
+        : reserved
+          ? `${said(pair)} gets a message`
+          : undefined,
+      buttons: [
+        press("giveup", `sharpen:confirm-drop:${id}:${pair.user_id}:${place}`, {
+          label: reserved ? "Cancel reservation" : "Cancel Walk-in",
+        }),
+        press("keepit", `sharpen:manage:${id}`),
+      ],
+    }),
+  );
+}
+
+const who = (bookings: readonly Reservation[]) => {
+  const names = bookings.slice(0, 20).map(said);
+  return names.length < 2
+    ? (names[0] ?? "")
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+};
+const day = (config: SessionConfig, zone: string) =>
+  sessionDay(config.startsAt, Date.now() / 1000, zone);
+
+export function askCancelSession({ config, zone, bookings }: Queue) {
+  return only(
+    sentence({
+      say: `Cancel ${day(config, zone)}'s sharpening?`,
+      ...(bookings.length && {
+        note: `${who(bookings)} ${bookings.length > 1 ? "have slots and get" : "has a slot and gets"} a message`,
+      }),
+      buttons: [
+        press("callsession", `sharpen:confirm-close:${config.id}`),
+        press("keepit", `sharpen:manage:${config.id}`),
+      ],
+    }),
+  );
+}
+
+export function sessionCancelled({ config, zone, bookings }: Queue) {
+  const when = day(config, zone);
+  return only(
+    sentence({
+      mark: "cancel",
+      say: `${when.charAt(0).toUpperCase()}${when.slice(1)}'s sharpening is cancelled`,
+      ...(bookings.length && {
+        note: `${who(bookings)} ${bookings.length > 1 ? "were" : "was"} told`,
+      }),
+      buttons: [
+        press("create", "sharpen:new"),
+        press("sessions", "sharpen:upcoming"),
+      ],
+    }),
+  );
+}
+
+/** Every ring, the one that needs a hand first. */
+export function allRings(
+  stock: readonly HollowStock[],
+  passes: number,
+  lowPercent: number,
+) {
+  const rings = stock
+    .map((ring) => {
+      const cycles = Math.max(0, ring.cycle_capacity - ring.cycles_used);
+      const status = ring.enabled
+        ? ringStatus(cycles, ring.cycle_capacity, lowPercent)
+        : undefined;
+      return {
+        ...ring,
+        cycles,
+        status,
+        left: Math.floor(cycles / (passes * 2)),
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(!a.enabled) - Number(!b.enabled) ||
+        a.cycles / a.cycle_capacity - b.cycles / b.cycle_capacity,
+    );
+  const worst = rings[0];
+  const low = worst?.status ? worst : undefined;
+  return only(
+    ticket({
+      say: low ? `${hollowSize(low.id)} needs a new ring` : "Rings",
+      above: [
+        text(
+          rings
+            .slice(0, 20)
+            .map(
+              (ring) =>
+                `${hollowFact(ring.id)} ${
+                  !ring.enabled
+                    ? "Out of use"
+                    : `${ring.status ? "Low, " : "about "}${plural(ring.left, "pair")} left`
+                }`,
+            )
+            .join("\n"),
+        ),
+        pick(
+          "hollows:ring",
+          "Pick a ring",
+          rings.map((ring) => ({
+            label: hollowSize(ring.id),
+            value: ring.id,
+            note: ring.enabled ? `${ring.cycles} cycles left` : "Out of use",
+          })),
+        ),
+        row([press("dashboard", "sharpen:activity")]),
+      ],
+    }),
+  );
+}

@@ -29,7 +29,6 @@ import {
   CAL_LINK_REFUSED,
   CAL_ZONE_REFUSED,
   CHANNEL_MEMBER_REFUSED,
-  confirmPasses,
   counted,
   cycles as cyclesCount,
   EDITOR_REFUSED,
@@ -37,7 +36,6 @@ import {
   GAME_DAY,
   HOLLOW_CHANGE_NEEDS,
   HOLLOW_CHANGE_PASSES,
-  HOLLOW_CHANGE_RULE,
   KEEP_OURS,
   LEAGUE_CHOOSE,
   LEAGUE_FETCH_NEEDS_LEAGUE,
@@ -234,7 +232,7 @@ import {
   reopen,
 } from "./discord/held";
 import { todaysInteraction } from "./discord/old-ids";
-import { type Buttons, press, row } from "./discord/parts";
+import { type Buttons, name, press, row } from "./discord/parts";
 import { outsideServer, refuse, refused, says } from "./discord/refusals";
 import { type Clock, type NoticeRing, rung, waitsUntil } from "./discord/rings";
 import {
@@ -250,10 +248,8 @@ import {
 } from "./discord-profiles";
 import { requestsMessage } from "./discord-requests";
 import {
-  completionModal,
   equipmentTarget,
   hollowModal,
-  managementMessage,
   modalValue,
   onPrivate,
   privateMessage,
@@ -263,10 +259,8 @@ import {
   ringMessage,
   ringTarget,
   sessionModal,
-  sharpenerNotes,
   statisticsMessage,
   usageModal,
-  walkInModal,
 } from "./discord-ui";
 import {
   componentEmoji,
@@ -399,6 +393,20 @@ import {
   reserve,
   TOKEN_MS,
 } from "./sharpening/discord-player";
+import {
+  allRings,
+  askCancelSession,
+  askDrop,
+  changedHollow,
+  confirmForm,
+  inTurn,
+  passesFor,
+  type Queue,
+  sessionCancelled,
+  bench as sharpenerBench,
+  undone,
+  walkInForm,
+} from "./sharpening/discord-queue";
 import { catalogueMessage, renderPanel } from "./sharpening/discord-slot";
 import {
   drainEquipment,
@@ -778,7 +786,7 @@ export function errorControls(
     custom_id,
   });
   const session =
-    /^sharpen:(?:view|reserve|change|book|cancel|manage|close|confirm-close|complete|finish|walkin|drop|confirm-drop|undo):([a-zA-Z0-9-]{1,40})/.exec(
+    /^sharpen:(?:view|reserve|change|book|cancel|manage|close|confirm-close|complete|finish|walkin|drop|confirm-drop|undo|done|ringon|skip|bench-pair|bench-more):([a-zA-Z0-9-]{1,40})/.exec(
       customId,
     )?.[1];
   // A refusal from Manage Game's own controls leads back to Manage Game.
@@ -5572,6 +5580,10 @@ export class Workshop extends DurableObject<Env> {
       .exec<HollowStock>("SELECT * FROM hollows")
       .toArray();
   }
+  private ringList(): Message {
+    const { cyclesPerBlade, lowRingPercent } = this.settings();
+    return allRings(this.stock(), cyclesPerBlade, lowRingPercent);
+  }
   private ringDetails(stock: HollowStock[], ring: HollowStock) {
     const { cyclesPerBlade, lowRingPercent } = this.settings();
     return ringMessage(
@@ -7155,8 +7167,18 @@ export class Workshop extends DurableObject<Env> {
         config.channelId !== i.channel_id
       )
         throw new InputError("This session is no longer available.");
-      this.undoSettled(config.id, undo[2] ?? "", Number(undo[3]), actor.id);
-      return this.respond(i, this.jobCard(config, actor));
+      const player = undo[2] ?? "";
+      const was = this.pair(config.id, player);
+      this.undoSettled(config.id, player, Number(undo[3]), actor.id);
+      return this.respond(
+        i,
+        undone(
+          config.id,
+          was.player_name || was.user_name || "Player",
+          ringCycles(was.actual_cycles_per_blade ?? 0, was.actual_pairs ?? 0),
+          was.actual_hollow_id ?? "",
+        ),
+      );
     }
     const played = playerRoute(this.playerHost(viewable), i, actor);
     if (played) return played;
@@ -7338,6 +7360,10 @@ export class Workshop extends DurableObject<Env> {
           ],
         ),
       );
+    }
+    if (i.type === 3 && custom === "hollows:rings:all") {
+      this.operator(actor);
+      return this.respond(i, this.ringList());
     }
     const ringAction =
       /^hollows:(ring|usage|replace|replace-confirm|remaining|remaining-submit|toggle)(?::([a-z0-9_-]+))?(?::(\d+))?(?::e(\d+))?$/.exec(
@@ -7570,6 +7596,22 @@ export class Workshop extends DurableObject<Env> {
       );
       return privateMessage(message, i);
     }
+    const turn =
+      /^sharpen:(done|ringon|skip|bench-pair|bench-more):([a-zA-Z0-9-]{1,40})(?::([a-z0-9_-]{1,40}))?$/.exec(
+        custom,
+      );
+    if (i.type === 3 && turn) {
+      const [, act, sessionId = "", target = ""] = turn;
+      const config = this.config(sessionId);
+      if (
+        !config ||
+        config.guildId !== i.guild_id ||
+        config.channelId !== i.channel_id
+      )
+        throw new InputError("This session is no longer available.");
+      this.operator(actor);
+      return this.turn(i, actor, config, act ?? "", target);
+    }
     const match =
       /^sharpen:(manage|complete|finish|close|confirm-close|walkin|drop|confirm-drop):([a-zA-Z0-9-]{1,40})(?::(\d{17,20}|\d{1,2}))?(?::e(\d{1,9}))?(?::(w|\d{1,2}))?$/.exec(
         custom,
@@ -7590,7 +7632,7 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError("This session is no longer available.");
     this.manager(actor, config);
     if (i.type === 3 && action === "manage")
-      return privateMessage(this.jobCard(config, actor));
+      return privateMessage(this.sharpenerList(config));
     if (i.type === 3 && action === "complete") {
       this.operator(actor);
       const pair = this.pair(config.id, i.data?.values?.[0] ?? "");
@@ -7601,7 +7643,7 @@ export class Workshop extends DurableObject<Env> {
     if (i.type === 3 && action === "walkin") {
       this.operator(actor);
       this.openSession(config);
-      return walkInModal(config.id);
+      return walkInForm(config.id);
     }
     if (i.type === 5 && action === "walkin") {
       this.operator(actor);
@@ -7618,7 +7660,7 @@ export class Workshop extends DurableObject<Env> {
         modalValue(i, "hollow")?.values?.[0],
         modalValue(i, "note")?.value,
       );
-      return this.respond(i, this.jobCard(config, actor));
+      return this.respond(i, this.sharpenerList(config));
     }
     if (i.type === 3 && (action === "drop" || action === "confirm-drop")) {
       this.operator(actor);
@@ -7634,39 +7676,11 @@ export class Workshop extends DurableObject<Env> {
       if (action === "confirm-drop" && match[5] === place) {
         if (reserved) this.cancelFor(config, pair.user_id, pair.slot, actor.id);
         else this.removeWalkIn(config, pair.user_id);
-        return this.respond(i, this.jobCard(config, actor));
+        return this.respond(i, this.sharpenerList(config));
       }
       return this.respond(
         i,
-        richMessage(
-          `${textEmoji("cancel")} ${reserved ? "Cancel this reservation?" : "Cancel this Walk-in?"}`,
-          [
-            ...(action === "confirm-drop"
-              ? ["This changed while you had it open."]
-              : []),
-            `<@${pair.user_id}> · ${this.escape(config.description)}`,
-            hollowWords(pair.hollow_id ?? ""),
-          ],
-          [
-            {
-              type: 1,
-              components: [
-                {
-                  type: 2,
-                  style: 4,
-                  label: reserved ? "Cancel reservation" : "Cancel Walk-in",
-                  custom_id: `sharpen:confirm-drop:${config.id}:${pair.user_id}:${place}`,
-                },
-                {
-                  type: 2,
-                  style: 2,
-                  label: reserved ? "Keep reservation" : "Keep Walk-in",
-                  custom_id: `sharpen:manage:${config.id}`,
-                },
-              ],
-            },
-          ],
-        ),
+        askDrop(this.turnOf(config), pair, place, action === "confirm-drop"),
       );
     }
     if (i.type === 5 && action === "finish") {
@@ -7682,7 +7696,8 @@ export class Workshop extends DurableObject<Env> {
       const booking = this.pair(config.id, match[3] ?? "");
       const actual =
         modalValue(i, "actual_hollow")?.values?.[0] ?? booking.hollow_id ?? "";
-      const cycles = Number(modalValue(i, "cycles")?.values?.[0]);
+      const passed = modalValue(i, "cycles");
+      const cycles = Number(passed?.values?.[0] ?? passed?.value);
       const result = modalValue(i, "pairs");
       const pairs = Number(result?.values?.[0] ?? result?.value ?? 1);
       const note = modalValue(i, "note")?.value ?? "";
@@ -7720,39 +7735,12 @@ export class Workshop extends DurableObject<Env> {
         );
         return this.queue(
           i,
-          richMessage(
-            `${textEmoji("complete")} Hollow changed`,
-            [
-              `${from ? `From ${hollowWords(from)}` : "Hollow on skates unknown"} ${textEmoji("next")} ${hollowWords(actual)}`,
-              passes === HOLLOW_CHANGE_PASSES
-                ? HOLLOW_CHANGE_RULE
-                : passesPerBlade(passes),
-            ],
-            [
-              {
-                type: 1,
-                components: [
-                  {
-                    type: 2,
-                    style: 1,
-                    label: confirmPasses(passes),
-                    custom_id: `sharpen:finish-confirm:${i.id}`,
-                  },
-                  {
-                    type: 2,
-                    style: 2,
-                    label: "Go back",
-                    custom_id: `sharpen:finish-back:${i.id}`,
-                  },
-                  {
-                    type: 2,
-                    style: 2,
-                    label: "Cancel",
-                    custom_id: `sharpen:finish-cancel:${i.id}`,
-                  },
-                ],
-              },
-            ],
+          changedHollow(
+            booking.player_name || booking.user_name || "Player",
+            from ?? undefined,
+            actual,
+            passes,
+            i.id,
           ),
         );
       }
@@ -7774,53 +7762,11 @@ export class Workshop extends DurableObject<Env> {
     )
       throw new InputError("This session is complete.");
     if (i.type === 3 && action === "close")
-      return privateMessage(
-        richMessage(
-          `${textEmoji("cancel")} Cancel this session?`,
-          [this.escape(config.description), `Starts <t:${config.startsAt}:F>`],
-          [
-            {
-              type: 1,
-              components: [
-                {
-                  type: 2,
-                  style: 2,
-                  label: "Cancel session",
-                  custom_id: `sharpen:confirm-close:${config.id}`,
-                },
-                {
-                  type: 2,
-                  style: 2,
-                  label: "Keep session",
-                  custom_id: `sharpen:manage:${config.id}`,
-                },
-              ],
-            },
-          ],
-        ),
-      );
+      return privateMessage(askCancelSession(this.turnOf(config)));
     if (i.type === 3 && action === "confirm-close") {
+      const before = this.turnOf(config);
       this.close(config);
-      return this.queue(
-        i,
-        richMessage(
-          `${textEmoji("cancel")} Session cancelled`,
-          [this.escape(config.description), `Was <t:${config.startsAt}:F>`],
-          [
-            {
-              type: 1,
-              components: [
-                {
-                  type: 2,
-                  style: 2,
-                  label: "View sessions",
-                  custom_id: "sharpen:upcoming",
-                },
-              ],
-            },
-          ],
-        ),
-      );
+      return this.queue(i, sessionCancelled(before));
     }
     throw new InputError(
       "This control is no longer available.",
@@ -7957,29 +7903,121 @@ export class Workshop extends DurableObject<Env> {
     if (!booking) throw new InputError(RESERVATION_CHANGED);
     return booking;
   }
-  private jobCard(config: SessionConfig, actor: Actor): Message {
-    const { bookings, walkIns } = this.pairs(config.id);
-    return managementMessage(
+  /** What the sharpener's list of a session is drawn from. */
+  private turnOf(config: SessionConfig): Queue {
+    const kv = this.ctx.storage.kv;
+    return {
       config,
-      bookings,
-      isOperator(actor, this.settings(), this.sharpeningOn()),
-      undefined,
-      walkIns,
+      ...this.pairs(config.id),
+      zone: this.settings().timeZone,
+      passes: this.settings().cyclesPerBlade,
+      machine: kv.get<string>(`machine:${config.id}`) ?? "radius-1_2",
+      first: kv.get<string>(`first:${config.id}`),
+      skipped: kv.get<string[]>(`skipped:${config.id}`) ?? [],
+    };
+  }
+  private sharpenerList(
+    config: SessionConfig,
+    said: { done?: string; undo?: string } = {},
+  ): Message {
+    const queue = this.turnOf(config);
+    const next = inTurn(queue)[0];
+    let low: string | undefined;
+    if (next && next.hollow_id !== queue.machine) {
+      const ring = this.stock().find((h) => h.id === next.hollow_id);
+      const left = ring ? ring.cycle_capacity - ring.cycles_used : 0;
+      if (
+        ring &&
+        ringStatus(left, ring.cycle_capacity, this.settings().lowRingPercent)
+      )
+        low = `Low: ${pairs(Math.floor(left / (queue.passes * 2)))} left`;
+    }
+    return sharpenerBench(queue, { ...said, low });
+  }
+  /** One press on the sharpener's list. */
+  private turn(
+    i: Interaction,
+    actor: Actor,
+    config: SessionConfig,
+    act: string,
+    target: string,
+  ) {
+    const kv = this.ctx.storage.kv;
+    const id = config.id;
+    const chosen = i.data?.values?.[0] ?? "";
+    const next = inTurn(this.turnOf(config))[0];
+    const show = (message = this.sharpenerList(config)) =>
+      this.respond(i, message);
+    if (act === "ringon") {
+      if (!HOLLOW_CATALOG.some((h) => h.id === target)) return show();
+      kv.put(`machine:${id}`, target);
+      return show(
+        this.sharpenerList(config, {
+          done: `${hollowSize(target)} is on the machine`,
+        }),
+      );
+    }
+    this.openSession(config);
+    if (act === "done") {
+      const pair = this.pair(id, target);
+      // A second press of the same button finds the pair done and counts nothing.
+      if (pair.completed_at) return show();
+      return show(
+        this.finishPair(config, pair.user_id, actor.id, {
+          hollow: pair.hollow_id ?? "",
+          cycles: passesFor(pair, this.settings().cyclesPerBlade),
+          pairs: 1,
+          confirmed: true,
+        }),
+      );
+    }
+    if (act === "skip") {
+      const skipped = this.turnOf(config).skipped.filter((p) => p !== target);
+      kv.put(`skipped:${id}`, [...skipped, target]);
+      kv.delete(`first:${id}`);
+      const player = this.pair(id, target);
+      return show(
+        this.sharpenerList(config, {
+          done: `${name(player.player_name || player.user_name || "Player")} comes again at the end`,
+        }),
+      );
+    }
+    if (act === "bench-pair") {
+      kv.put(`first:${id}`, this.pair(id, chosen).user_id);
+      return show();
+    }
+    if (chosen === "rings") return show(this.ringList());
+    if (chosen === "requests") return show(requestsMessage(this.requestRows()));
+    if (chosen === "cancel") return show(askCancelSession(this.turnOf(config)));
+    if (!next) return show();
+    if (chosen === "other") return this.completionForm(config, next);
+    if (chosen === "drop")
+      return show(
+        askDrop(
+          this.turnOf(config),
+          next,
+          "slot" in next ? String(next.slot) : "w",
+          false,
+        ),
+      );
+    return show(
+      this.finishPair(config, next.user_id, actor.id, {
+        hollow: next.hollow_id ?? "",
+        cycles: passesFor(next, this.settings().cyclesPerBlade),
+        pairs: 0,
+        confirmed: true,
+      }),
     );
   }
   private completionForm(config: SessionConfig, pair: Reservation | WalkIn) {
-    return completionModal(
-      config.id,
-      pair.user_id,
-      pair.hollow_change
-        ? HOLLOW_CHANGE_PASSES
-        : this.settings().cyclesPerBlade,
-      pair.hollow_id,
-      this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0,
+    const epoch = this.ctx.storage.kv.get<number>("equipment-epoch") ?? 0;
+    return confirmForm(
+      this.turnOf(config),
       pair,
+      `sharpen:finish:${config.id}:${pair.user_id}:e${epoch}`,
     );
   }
-  /** Settles one pair from Discord, reservation or Walk-in, and shows its receipt. */
+  /** Settles one pair from Discord, reservation or Walk-in, and shows the list with what was done. */
   private finishPair(
     config: SessionConfig,
     playerId: string,
@@ -8002,58 +8040,21 @@ export class Workshop extends DurableObject<Env> {
         work.note,
         work.confirmed,
       );
-    return this.completionResult(config, playerId);
-  }
-  private completionResult(config: SessionConfig, playerId: string): Message {
-    const booking = this.pair(config.id, playerId);
-    const skipped = booking.outcome === "not-sharpened";
-    const requested = booking.hollow_id ?? "";
-    const actual = booking.actual_hollow_id ?? requested;
-    return richMessage(
-      `${textEmoji(skipped ? "skipped" : "complete")} ${skipped ? "Not sharpened" : "Sharpening confirmed"}`,
-      [
-        `<@${booking.user_id}> · ${this.escape(config.description)}`,
-        actual === requested
-          ? hollowWords(actual)
-          : `From ${hollowSize(requested)} ${textEmoji("next")} ${hollowWords(actual)}`,
-        skipped
-          ? "No ring life used."
-          : passesPerBlade(booking.actual_cycles_per_blade ?? 0),
-        ...(booking
-          ? sharpenerNotes({ confirmation_note: booking.confirmation_note })
-          : []),
-      ],
-      [
-        {
-          type: 1,
-          components: [
-            {
-              type: 2,
-              style: 2,
-              label: "Manage session",
-              custom_id: `sharpen:manage:${config.id}`,
-            },
-            {
-              type: 2,
-              style: 2,
-              label: "View ring",
-              custom_id: `hollows:ring:${actual}`,
-            },
-            ...(booking.completed_at
-              ? [
-                  {
-                    type: 2 as const,
-                    style: 2 as const,
-                    label: "Undo",
-                    custom_id: `sharpen:undo:${config.id}:${booking.user_id}:${booking.completed_at}`,
-                  },
-                ]
-              : []),
-          ],
-        },
-      ],
-      [{ url: hollowImage(actual), description: hollowLabel(actual) }],
-    );
+    const settled = this.pair(config.id, playerId);
+    const skipped = settled.outcome === "not-sharpened";
+    const actual = settled.actual_hollow_id ?? settled.hollow_id ?? "";
+    const kv = this.ctx.storage.kv;
+    if (!skipped) kv.put(`machine:${config.id}`, actual);
+    kv.delete(`first:${config.id}`);
+    const player = name(settled.player_name || settled.user_name || "Player");
+    return this.sharpenerList(config, {
+      done: skipped
+        ? `${player} was not sharpened`
+        : `${player}'s ${hollowSize(actual)}, ${settled.actual_cycles_per_blade} passes`,
+      ...(settled.completed_at && {
+        undo: `sharpen:undo:${config.id}:${settled.user_id}:${settled.completed_at}`,
+      }),
+    });
   }
   private complete(
     config: SessionConfig,

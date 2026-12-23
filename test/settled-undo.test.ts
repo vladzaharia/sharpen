@@ -443,7 +443,7 @@ describe("work on a place that changed hands", () => {
   });
   const opened = async (sessionId: string) => {
     const menu = await replied(press(`sharpen:manage:${sessionId}`));
-    expect(menu).toContain(`"value":"${userId}"`);
+    expect(menu).toContain(`sharpen:done:${sessionId}:${userId}`);
     const form = await replied(
       press(`sharpen:complete:${sessionId}`, { values: [userId] }),
     );
@@ -492,7 +492,7 @@ describe("work on a place that changed hands", () => {
     async (choice) => {
       const id = await session();
       const finish = press(await opened(id), filled(other));
-      expect(await replied(finish)).toContain("Hollow changed");
+      expect(await replied(finish)).toContain("That is a hollow change");
       await handOver(id);
       expect(
         await replied(press(`sharpen:finish-${choice}:${finish.id}`)),
