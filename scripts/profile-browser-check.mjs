@@ -6021,8 +6021,8 @@ try {
       for (const skew of [-7200, 7200]) {
         await page.clock.setFixedTime((clubClock.now + skew) * 1000);
         await page.goto(`${origin}/dashboard?guild=${guildId}`);
-        await page.getByRole("list", { name: "Settings" }).waitFor();
-        assert.equal(await active.count(), 0, "Home is server-wide");
+        // This week lists the shift too, however far off the device is.
+        await active.first().waitFor();
         assert.equal(await page.locator(".game-hero").count(), 0);
         if (skew < 0) {
           await page.goto(`${origin}/sessions?guild=${guildId}&range=upcoming`);
