@@ -273,6 +273,8 @@ export async function checkGrants(page, origin, guild, path) {
   const button = (name) => page.getByRole("button", { name, exact: true });
   await button("Credits").click();
   await page.getByText("$14.22", { exact: true }).waitFor();
+  // A team that is not archived has nothing beside its name.
+  assert.doesNotMatch(await page.locator(".platform-bar").innerText(), /\d/);
   const precise = page.getByRole("switch", { name: "Exact amounts" });
   await precise.click();
   await page.getByText("$14.224001", { exact: true }).waitFor();

@@ -343,7 +343,7 @@ export function CreditsPage({ guild }: { guild: string }) {
                     label: t.archived ? `${t.name} · Archived` : t.name,
                   }))}
                 />
-                {club.archived && <Badge>Archived</Badge>}
+                {!!club.archived && <Badge>Archived</Badge>}
               </div>
               <div className="platform-split">
                 <div className="platform-column">
