@@ -2,8 +2,9 @@ import {
   onlineManager,
   QueryClient,
   QueryClientProvider,
+  useQuery,
 } from "@tanstack/react-query";
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearDevice } from "../../apps/device/bridge";
@@ -15,6 +16,7 @@ import { lastJob } from "./jobs";
 import { HomePage } from "./next";
 import {
   drawnTraining,
+  firstRead,
   opening,
   type Reads,
   TRAINING_WAIT_BUSY_MS,
@@ -22,6 +24,8 @@ import {
   type Training,
   trainingOf,
   useOpening,
+  useReturn,
+  useWaited,
   waitForTraining,
 } from "./next/opening";
 import type { LastOf } from "./next/stage";
@@ -387,6 +391,64 @@ describe("what was drawn stays", () => {
     await page.render({ ...late, training: film });
     expect(page.seen.now).toMatchObject({ training: null });
     vi.useRealTimers();
+  });
+
+  it("waits for the first read only, also when it failed", async () => {
+    const never = () => new Promise(() => {});
+    server.answer = never;
+    const page = await mount(() => {
+      const read = useQuery({
+        queryKey: ["last"],
+        queryFn: () => server.answer(),
+        retry: false,
+      });
+      return { loads: read.isLoading, waits: firstRead(read) };
+    }, null);
+    expect(page.seen.now).toEqual({ loads: true, waits: true });
+    await page.seen.client.cancelQueries();
+    server.answer = fail(503);
+    await page.again();
+    server.answer = never;
+    void page.seen.client.refetchQueries();
+    await page.render(null);
+    expect(page.seen.now).toEqual({ loads: true, waits: false });
+  });
+
+  it("counts the wait from when the page has something to show", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const page = await mount(useWaited, false as boolean);
+    vi.advanceTimersByTime(TRAINING_WAIT_BUSY_MS);
+    await page.render(false);
+    expect(page.seen.now).toBe(false);
+    await page.render(true);
+    expect(page.seen.now).toBe(false);
+    vi.advanceTimersByTime(TRAINING_WAIT_BUSY_MS);
+    await page.render(true);
+    expect(page.seen.now).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it("lets what came late in when the person comes back", async () => {
+    const tab = Object.assign(new EventTarget(), { visibilityState: "hidden" });
+    vi.stubGlobal("document", tab);
+    const page = await mount(
+      (known: string | undefined) => {
+        const [drawn, setDrawn] = useState<{ known?: string }>();
+        if (!drawn) setDrawn({ known });
+        useReturn(setDrawn);
+        return drawn?.known;
+      },
+      undefined as string | undefined,
+    );
+    await page.render("duties");
+    expect(page.seen.now).toBeUndefined();
+    tab.dispatchEvent(new Event("visibilitychange"));
+    await page.render("duties");
+    expect(page.seen.now).toBeUndefined();
+    tab.visibilityState = "visible";
+    tab.dispatchEvent(new Event("visibilitychange"));
+    await page.render("duties");
+    expect(page.seen.now).toBe("duties");
   });
 });
 

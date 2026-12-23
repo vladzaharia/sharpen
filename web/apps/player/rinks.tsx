@@ -45,6 +45,7 @@ import {
 import { usePlayerIdentity } from "./app";
 import { calledOff } from "./calendar-look";
 import { roomContext } from "./game/room";
+import { useReturn, useWaited } from "./next/opening";
 import { crestOf, iso, numberOf } from "./next/parts";
 import {
   dayWord,
@@ -181,10 +182,13 @@ function useReader(): Reader | null {
 
   const waits = (read: typeof home | typeof month | typeof ice) =>
     read.isLoading && !read.failureCount;
-  const waiting = waits(home) || waits(month);
-  // What stands is not exchanged for a later answer: it is found once, when the page is drawn.
+  const waited = useWaited(true);
+  const waiting = !waited && (waits(home) || waits(month));
+  // What stands is not exchanged for a later answer: it is found once, when the page is drawn,
+  // and again when the person comes back to it.
   const [held, hold] = useState<Plan[]>();
   if (!waiting && !held) hold(plans);
+  useReturn(hold);
   const reading = icy && waits(ice);
   const sessions = ice.data?.sessions;
   const iceZone = ice.data?.iceTimeZone ?? ice.data?.timeZone;

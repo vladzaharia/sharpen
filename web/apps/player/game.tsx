@@ -29,6 +29,7 @@ import styles from "./game-before.css?url";
 import { useGameBack } from "./game-link";
 import { NoteModal } from "./game-reply";
 import { useGameTour } from "./game-tour";
+import { firstRead, useWaited } from "./next/opening";
 import { scoreOf } from "./next/words";
 import { answerScope, GameClock, ordinal } from "./shared";
 import { useTripOf } from "./trip";
@@ -44,7 +45,9 @@ export function GamePage() {
   });
   // The last game is a line of this page, which would push up what stands above
   // it, under a finger too: the page is drawn once both are in.
-  const { isLoading: wait } = useQuery(homeQuery(guild));
+  const home = useQuery(homeQuery(guild));
+  const waited = useWaited(!!game.data);
+  const wait = firstRead(home) && !waited;
   const read =
     !wait && game.data?.guildId === guild && game.data.game.id === gameId
       ? game.data

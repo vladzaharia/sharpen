@@ -28,6 +28,7 @@ import { PlayerPage } from "./app";
 import { gamesParams, gamesSearch, keptResults } from "./game-search";
 import { Leaders } from "./games-leaders";
 import { Upcoming } from "./games-upcoming";
+import { firstRead } from "./next/opening";
 import { teamPaint } from "./next/words";
 import { NoGames } from "./no-games";
 import { ALL_TEAMS } from "./preferred-team";
@@ -72,7 +73,7 @@ export function GamesPage() {
     enabled: results,
   });
   // The games to come decide how wide the results stand: both are drawn together.
-  const ahead = results && coming.isLoading;
+  const ahead = results && firstRead(coming);
   // The team list outlives a load, so the control bar keeps its shape.
   const known = useRef<typeof data>(undefined);
   if (known.current && known.current.guildId !== guild)

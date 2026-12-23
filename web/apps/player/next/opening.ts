@@ -47,6 +47,35 @@ export function waitForTraining(ring: (waited: number) => void) {
   };
 }
 
+/** Whether a read has never ended. One that failed is asked again, and that must not take away
+ * the page that was drawn without it. */
+export const firstRead = (read: { isLoading: boolean; isFetched: boolean }) =>
+  read.isLoading && !read.isFetched;
+
+/** Whether a page with something to show has waited long enough for the rest of it. */
+export function useWaited(ready: boolean) {
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(setWaited, TRAINING_WAIT_BUSY_MS, true);
+    return () => clearTimeout(timer);
+  }, [ready]);
+  return waited;
+}
+
+/** Forgets what was drawn when the person comes back to the page, so that what came late is let
+ * in without moving anything under a finger. The window's own focus is not it: that comes with
+ * the press itself. */
+export function useReturn(forget: (nothing: undefined) => void) {
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState === "visible") forget(undefined);
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [forget]);
+}
+
 /** Decided once a visit: nothing that lands later changes what the page is. */
 export function useOpening(reads: Reads) {
   const [waited, setWaited] = useState(0);
