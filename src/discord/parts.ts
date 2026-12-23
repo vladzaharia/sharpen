@@ -202,7 +202,7 @@ export const ACTIONS = {
   person: ["Player", "plain"],
   logmore: ["Log something else", "main"],
   routine: ["Save as a routine", "plain"],
-  workoutlog: ["Workout log", "plain"],
+  workoutlog: ["Training log", "plain"],
   findmove: ["Find an exercise", "plain"],
   findworkout: ["Find workouts", "plain"],
   theworkout: ["The workout", "plain"],

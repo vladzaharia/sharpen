@@ -1,5 +1,9 @@
 import { counted } from "../../copy";
-import { clock, dayLabel } from "../../core/game-clock";
+import { clock } from "../../core/game-clock";
+import { DEFAULT_TIMEZONE } from "../../zones";
+import { loggedSheet } from "../../training/away/session";
+import type { WorkoutLog } from "../../training/away/workout";
+import { awayAction } from "./discord-away";
 import { cut, fact, pick, press, text } from "../../discord/parts";
 import { local } from "../../discord/views/private";
 import { escapeMarkdown } from "../../discord-layout";
@@ -35,6 +39,14 @@ export function label(p: PracticePerson) {
   const name = p.name.trim() || "Player";
   return p.number ? `${name} · #${p.number}` : name;
 }
+const clubDay = (at: number, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("en-US", {
+    timeZone: DEFAULT_TIMEZONE,
+    ...options,
+  }).format(at * 1000);
+const weekday = (at: number) => clubDay(at, { weekday: "long" });
+const shortDay = (at: number) =>
+  clubDay(at, { weekday: "short", month: "short", day: "numeric" });
 function sessionTime(plan: IcePlan | PracticeLog) {
   const elapsed = "started" in plan ? elapsedSeconds(plan, plan.at) : undefined;
   return elapsed === undefined
@@ -107,7 +119,7 @@ function sessionLabel(item: PracticeLog | SharedSkate) {
 }
 
 /** "3 times this week", or how many are kept. */
-function count(c: Training, entries: (PracticeLog | SharedSkate)[]) {
+function count(c: Training, entries: { at: number }[]) {
   const week = (at: number) => {
     const { yearOfWeek, weekOfYear } = local(at);
     return `${yearOfWeek}-${weekOfYear}`;
@@ -118,23 +130,53 @@ function count(c: Training, entries: (PracticeLog | SharedSkate)[]) {
     : `${counted(entries.length, "session")} logged`;
 }
 
+const minutes = (seconds: number) =>
+  counted(Math.max(1, Math.round(seconds / 60)), "minute");
+
+/** "alone, 14 minutes, 2 drills", or who shared it. */
+function iceLine(item: PracticeLog | SharedSkate) {
+  const elapsed = "started" in item ? elapsedSeconds(item, item.at) : undefined;
+  const who =
+    "owner" in item
+      ? sessionLabel(item)
+      : item.people === 1 && !item.counts
+        ? "alone"
+        : sessionLabel(item);
+  return `${who}, ${minutes(elapsed ?? item.minutes * 60)}, ${counted(item.drills.length, "drill")}`;
+}
+
+/** A logged workout, under its own name. */
+function gymLine(item: WorkoutLog) {
+  const name = loggedSheet(item)?.name ?? "Workout";
+  const elapsed = elapsedSeconds(item, item.at);
+  return elapsed === undefined ? name : `${name}, ${minutes(elapsed)}`;
+}
+
 function history(
   c: Training,
   shared: boolean,
   requested: number,
   done?: string,
 ) {
-  const entries: (PracticeLog | SharedSkate)[] = shared
+  const row = (id: string, at: number, about: string) => ({ id, at, about });
+  const ice: (PracticeLog | SharedSkate)[] = shared
     ? c.practice.shared
     : c.practice.log;
+  // One log: the ice and the gym, newest first.
+  const gym =
+    !shared && !c.staff && c.data.plus && c.data.hone
+      ? (c.practice.strength?.log ?? [])
+      : [];
+  const entries = [
+    ...ice.map((item) => row(item.id, item.at, iceLine(item))),
+    ...gym.map((item) => row(item.id, item.at, gymLine(item))),
+  ].sort((a, b) => b.at - a.at);
   const action = shared ? "shared" : "log";
   const page = Math.max(
     0,
     Math.min(requested, Math.ceil(entries.length / 25) - 1),
   );
   const items = entries.slice(page * 25, page * 25 + 25);
-  const about = (item: PracticeLog | SharedSkate) =>
-    `${sessionTime(item)}, ${counted(item.drills.length, "drill")}`;
   return panel(c, {
     title: !entries.length
       ? shared
@@ -143,22 +185,17 @@ function history(
       : shared
         ? "Shared plans"
         : count(c, entries),
-    lines: items.slice(0, 5).map((item) => {
-      const titles = item.drills
-        .map(
-          (id, at) => activity(id, stage(item, at).people, item.goalie).title,
-        )
-        .join(", ");
-      return `**${dayLabel(item.at)}** ${escapeMarkdown(sessionLabel(item))}, ${about(item)}\n${cut(titles, 90)}`;
-    }),
+    lines: items
+      .slice(0, 5)
+      .map((item) => `${shortDay(item.at)}: ${escapeMarkdown(item.about)}`),
     body: [
       items.length > 0 &&
         pick(
           c.id(shared ? "skate" : "entry"),
           "Open one",
           items.map((item) => ({
-            label: `${dayLabel(item.at)}, ${clock(item.at)}`,
-            note: `${sessionLabel(item)}, ${about(item)}`,
+            label: `${shortDay(item.at)}, ${clock(item.at)}`,
+            note: item.about,
             value: keyOf(item.id),
           })),
         ),
@@ -174,12 +211,20 @@ function history(
   });
 }
 
+export const trainingLog = (c: Training) => history(c, false, 0);
+
 function entry(c: Training, action: string) {
   const shared = !["entry", "forget", "forgot"].includes(action);
   const key = c.value && action !== "drill" ? c.value : c.arg.split(".").at(-1);
   const entries: (PracticeLog | SharedSkate)[] = shared
     ? c.practice.shared
     : c.practice.log;
+  // A workout in the log opens as a workout.
+  if (
+    action === "entry" &&
+    c.practice.strength?.log.some((w) => keyOf(w.id) === key)
+  )
+    return awayAction(c, "away-entry")!;
   const item = entries.find((x) => keyOf(x.id) === key);
   check(item && key, "Session unavailable.");
   const mine = "mine" in item && item.mine;
@@ -397,7 +442,7 @@ function finish(c: Training, action: string) {
   const { people, goalie, drills } = session;
   if (action === "complete") {
     c.change({ op: "complete", people, goalie, drills });
-    return history(c, false, 0, "Logged");
+    return history(c, false, 0, `${weekday(c.data.now)} is logged`);
   }
   return panel(c, {
     title: raw === undefined ? "Log session?" : "Log drill?",

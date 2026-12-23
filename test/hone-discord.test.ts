@@ -806,7 +806,7 @@ describe("Ice plans from Discord", () => {
     for (let i = 1; i < (session.plan?.drills.length ?? 0); i++)
       now = await click(now.id("Done, next drill"));
     const result = await click(now.id("Log it"));
-    expect(result.text).toContain("Logged");
+    expect(result.text).toContain("Tuesday is logged");
     expect((await state()).log[0]).toMatchObject({
       people: 3,
       goalie: true,
@@ -3069,8 +3069,8 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const confirm = await also(resumed, "Log completed sets");
     const finished = await click(confirm.id("Log it"));
     expect(finished.text).toContain("After work, done in");
-    const log = await click(finished.id("Workout log"));
-    const entry = await choose(log, "Logged workouts");
+    const log = await click(finished.id("Training log"));
+    const entry = await choose(log, "Open one");
     expect(entry.text).toContain("12.5 kg × 9 reps");
     expect(entry.text).toContain("After work");
     const again = await click(entry.id("Do it again"));
@@ -3170,12 +3170,12 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const last = await click(finalSet.id("Skip the rest"));
     const done = await click(last.id("Finish workout"));
     expect(done.text).toContain("Bodyweight squat, done in");
-    const log = await click(done.id("Workout log"));
-    const entry = await choose(log, "Logged workouts");
+    const log = await click(done.id("Training log"));
+    const entry = await choose(log, "Open one");
     const remove = await click(entry.id("Remove from log"));
     expect((await state()).strength?.log).toHaveLength(1);
     expect((await click(remove.id("Remove"))).text).toContain(
-      "No workouts logged",
+      "No sessions logged",
     );
     await db((sql) => {
       sql.exec("UPDATE team_hone SET plus_enabled=0");
