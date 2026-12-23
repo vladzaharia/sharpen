@@ -1,11 +1,14 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { lazy, useLayoutEffect, useState } from "react";
-import { BLOCKED_PEOPLE } from "../../../src/copy";
+import { BLOCKED_PEOPLE, MY_PROFILE } from "../../../src/copy";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import type { Sides } from "../../shell/area";
 
 // React's own `lazy`: a route component's suspends by `use`, which fails when a side is pushed.
+const profile = lazy(async () => ({
+  default: (await import("./profile-sheet")).ProfileSheet,
+}));
 const settings = lazy(async () => ({
   default: (await import("./settings")).SettingsSide,
 }));
@@ -36,6 +39,7 @@ export function useSidePage(to: (search: Search) => Search) {
 /** What opens beside a page of Stride. */
 export function strideSides(team: boolean): Sides {
   return {
+    profile: { title: MY_PROFILE, paint: "steel", Side: profile },
     ...(team && {
       settings: { title: "Settings", paint: "steel", Side: settings },
       credits: { title: "Credits", paint: "steel", Side: settings },
