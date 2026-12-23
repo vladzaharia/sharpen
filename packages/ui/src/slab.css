@@ -258,9 +258,7 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .ui-slab[data-views] > .ui-slab__thumb {
-      transition:
-        translate var(--time-layer-out) var(--spring-settle),
-        inline-size var(--time-layer-out) var(--spring-settle);
+      transition: translate var(--time-layer-out) var(--spring-settle);
     }
   }
 
