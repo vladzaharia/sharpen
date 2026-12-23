@@ -2325,6 +2325,82 @@ describe("the sub list and who was asked", () => {
       expect(await deliver("100000000000000881")).toEqual([]);
     });
 
+    describe("a sub who is Out since their yes", () => {
+      /** On the team since the ask, the sub says Out like any member. */
+      const outSince = async () => {
+        const { g1, id } = await ask("all");
+        expect(await own(id, "accept")).toBe("subbing");
+        await inServer((sql) =>
+          sql.exec(
+            "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('t1', 's1', 'm', 0)",
+          ),
+        );
+        const version = await inServer(
+          (sql) =>
+            sql
+              .exec<{ version: number }>(
+                "SELECT version FROM availability WHERE game_id = ? AND person_id = 's1'",
+                g1,
+              )
+              .one().version,
+        );
+        await workshop().playerAction(
+          actor("100000000000000880", "s1", [teamRole]),
+          {
+            requestId: uuid(),
+            action: "answer",
+            gameId: g1,
+            status: "out",
+            confirmed: true,
+            expectedVersion: version,
+          } as never,
+        );
+        expect(await answerIn(g1, "s1")).toBe("out");
+        return { g1, id };
+      };
+
+      it.each(["accept", "decline"])(
+        "stays Out when a Captain passes on %s",
+        async (reply) => {
+          const { g1, id } = await outSince();
+          const before = await rows(g1);
+          expect(saved(await say(captain, id, reply))).toMatchObject({
+            changed: false,
+            current: { reply: "passed" },
+          });
+          expect(await rows(g1)).toEqual(before);
+        },
+      );
+
+      it("takes the spot again by their own word, not after blocking who asked", async () => {
+        const { g1, id } = await outSince();
+        await inServer((sql) =>
+          sql.exec(
+            "INSERT INTO person_blocks (id, owner, target, source, blocked_at) VALUES ('b9', '100000000000000880', ?, 'player', 0)",
+            captain.id,
+          ),
+        );
+        expect(await own(id, "accept")).toBe("closed");
+        expect(await answerIn(g1, "s1")).toBe("out");
+        await inServer((sql) => sql.exec("DELETE FROM person_blocks"));
+        expect(await own(id, "accept")).toBe("subbing");
+        expect(await answerIn(g1, "s1")).toBe("in");
+      });
+
+      it("is not asked again after a no when an older press was carried along", async () => {
+        const { g1, id } = await ask("all");
+        expect(await own(id, "accept")).toBe("subbing");
+        await inServer((sql) =>
+          sql.exec(
+            "UPDATE sub_ask_people SET tapped_at = 5 WHERE ask_id = ? AND person_id = 's1'",
+            id,
+          ),
+        );
+        expect(await own(id, "decline")).toBe("passed");
+        expect((await rows(g1)).people[0]).toMatchObject({ state: "declined" });
+      });
+    });
+
     describe("a tap on a filled spot that opens again", () => {
       const second = "100000000000000881";
       const queued = (to: string) =>
