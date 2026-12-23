@@ -40,8 +40,7 @@ import { AssignTask, CodeTask, FindTask, ScanReview } from "./scan-tasks";
 
 export type EntryMode = "camera" | "people" | "code" | "image";
 type Layer =
-  | { kind: "code" | "people" | "assign" }
-  | { kind: "review"; player: string };
+  { kind: "code" | "people" | "assign" } | { kind: "review"; player: string };
 
 /** What the bench needs to know of the scanner that stands in it. */
 export type ScanOnBench = {

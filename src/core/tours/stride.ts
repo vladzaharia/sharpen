@@ -3,29 +3,46 @@ import type { TourDescriptor, TourStep } from "../tours";
 const home = "/apps/player";
 const details = "/apps/player/games/$gameId";
 const gameViews = [
-  "apps/player/matchup.tsx",
+  "apps/player/game-answer.tsx",
+  "apps/player/sub-answer.tsx",
   "apps/player/shared.tsx",
   "apps/player/game-link.tsx",
 ];
 
 export const STRIDE_PAGES = {
-  [home]: [...gameViews, "apps/player/home.tsx"],
-  [details]: [...gameViews, "apps/player/game.tsx"],
+  [home]: [
+    ...gameViews,
+    "apps/player/next/game.tsx",
+    "apps/player/next/night.tsx",
+    "apps/player/next/sub.tsx",
+  ],
+  [details]: [
+    ...gameViews,
+    "apps/player/game-before.tsx",
+    "apps/player/game/face.tsx",
+    "apps/player/game/tonight.tsx",
+  ],
   "/apps/player/profile": [
-    "apps/player/profile-identity.tsx",
-    "apps/player/register.tsx",
-    "apps/player/claims.tsx",
+    "apps/player/register-sheet.tsx",
+    "apps/player/claim.tsx",
+    "apps/player/season.tsx",
+    "apps/player/season-beside.tsx",
   ],
   "/apps/player/sharpening": [
-    "apps/player/sharpening.tsx",
+    "apps/player/skates/home.tsx",
+    "apps/player/skates/reserve.tsx",
     "apps/player/shared.tsx",
   ],
   "/apps/player/schedule": [
-    "apps/calendar/calendar.tsx",
-    "apps/calendar/filters.tsx",
-    "apps/calendar/ice-pick.tsx",
+    "apps/calendar/schedule.tsx",
+    "apps/calendar/head.tsx",
+    "apps/calendar/ice-day.tsx",
+    "apps/calendar/day.tsx",
   ],
-  "/apps/player/settings": ["apps/player/settings.tsx"],
+  "/apps/player/settings": [
+    "apps/player/settings.tsx",
+    "apps/player/preferences.tsx",
+  ],
 } as const;
 
 // Both pages draw the same reply controls for the selected game. A slot
@@ -146,7 +163,7 @@ export const STRIDE_TOURS: readonly TourDescriptor[] = [
       {
         route: "/apps/player/schedule",
         anchor: "player-ice-all",
-        kind: "do",
+        kind: "point",
         title: "Public ice",
         body: "Show all events for public ice.",
       },
@@ -169,7 +186,6 @@ export const STRIDE_TOURS: readonly TourDescriptor[] = [
         route: "/apps/player/schedule",
         anchor: "player-ice-going",
         kind: "point",
-        within: "dialog",
         title: "Tell the club",
         body: "Book separately with the rink.",
       },
@@ -202,7 +218,7 @@ export const STRIDE_TOURS: readonly TourDescriptor[] = [
         route: "/apps/player/profile",
         anchor: "player-jersey",
         kind: "point",
-        within: "dialog",
+        within: "pane",
         title: "Your jersey",
         body: "Use the number on your sweater.",
       },
@@ -210,7 +226,7 @@ export const STRIDE_TOURS: readonly TourDescriptor[] = [
         route: "/apps/player/profile",
         anchor: "player-team",
         kind: "point",
-        within: "dialog",
+        within: "pane",
         title: "Your team",
         body: "Choose your team before saving.",
       },
@@ -258,7 +274,6 @@ export const STRIDE_TOURS: readonly TourDescriptor[] = [
         route: "/apps/player/sharpening",
         anchor: "player-slot-time",
         kind: "point",
-        within: "dialog",
         title: "Start time",
         body: "Confirm to get your slot time.",
       },
@@ -266,7 +281,6 @@ export const STRIDE_TOURS: readonly TourDescriptor[] = [
         route: "/apps/player/sharpening",
         anchor: "player-slot-hollow",
         kind: "point",
-        within: "dialog",
         title: "Your spot",
         body: "Confirm your hollow to reserve.",
       },

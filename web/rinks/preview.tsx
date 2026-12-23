@@ -1,8 +1,13 @@
 import { DoorOpen, Monitor, Shirt } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { RinkGuide } from "../../src/core/rink-guides";
-import { Route } from "./maps/canvas";
-import { media, type Pin, stopAt } from "./maps/model";
+import {
+  type Drawing,
+  media,
+  type Pin,
+  stopAt,
+  type Trace,
+} from "./maps/model";
 import { roomDestination, roomMarker, sheetDestination } from "./maps/rooms";
 import { surveys } from "./maps/surveys";
 import { currentRoomName, type DisplayRoom } from "./room";
@@ -41,6 +46,64 @@ function rinkLabel(guide: RinkGuide, pin: Pin) {
 
 /** On the smaller plan keep only the destinations that matter to this visit.
  * Use the original survey coordinates, including when a route is unknown. */
+function Route({ drawing, trace }: { drawing: Drawing; trace?: Trace }) {
+  const id = useId().replace(/:/g, "");
+  if (!trace) return null;
+  return (
+    <svg aria-hidden="true" viewBox={`0 0 ${drawing.width} ${drawing.height}`}>
+      <defs>
+        <marker
+          id={id}
+          markerUnits="userSpaceOnUse"
+          markerWidth={24}
+          markerHeight={24}
+          refX={12}
+          refY={12}
+        >
+          <circle
+            cx="12"
+            cy="12"
+            r="10"
+            fill="var(--map-route)"
+            stroke="#102328"
+            strokeWidth={3}
+          />
+          <circle cx="12" cy="12" r="4" fill="#102328" />
+        </marker>
+      </defs>
+      <g
+        transform={drawing.transform}
+        fill="none"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      >
+        {typeof trace === "string" ? (
+          <>
+            <path d={trace} stroke="#102328" strokeWidth={10} />
+            <path
+              d={trace}
+              stroke="var(--map-route)"
+              strokeWidth={5.5}
+              strokeDasharray="5 10"
+              markerStart={`url(#${id})`}
+              markerEnd={`url(#${id})`}
+            />
+          </>
+        ) : (
+          <circle
+            cx={trace[0]}
+            cy={trace[1]}
+            r="8"
+            fill="#102328"
+            stroke="var(--map-route)"
+            strokeWidth="4"
+          />
+        )}
+      </g>
+    </svg>
+  );
+}
+
 export default function Preview({
   guide,
   sheet,
@@ -95,7 +158,7 @@ export default function Preview({
         style={{ aspectRatio: `${width} / ${height}` }}
       >
         {image && <img src={media(image)} alt="" draggable={false} />}
-        <Route drawing={drawing} trace={place.way.path} active={selected} />
+        <Route drawing={drawing} trace={place.way.path} />
         {markers.map((pin) => {
           const ice = pin.style === "rink";
           const assignment = pin.id === roomPin && pin.id !== door;

@@ -212,7 +212,7 @@ const labelScan = createRoute({
 const apps = createRoute({
   getParentRoute: () => root,
   path: "/apps",
-  component: lazyRouteComponent(() => import("./apps/launcher"), "Launcher"),
+  component: lazyRouteComponent(() => import("./apps/home/apps"), "MyApps"),
 });
 const gameday = createRoute({
   getParentRoute: () => root,
@@ -266,6 +266,7 @@ const playerRoute = <P extends (typeof playerPaths)[keyof typeof playerPaths]>(
     playerPaths.games,
     playerPaths.game,
     playerPaths.rules,
+    playerPaths.blocked,
     playerPaths.hone,
     playerPaths.person,
     playerPaths.settings,
@@ -326,7 +327,7 @@ const playerHone = playerRoute(
 );
 const playerSharpening = playerRoute(
   playerPaths.sharpening,
-  () => import("./apps/player/sharpening"),
+  () => import("./apps/player/skates"),
   "SharpeningPage",
 );
 const playerProfile = playerRoute(
@@ -343,6 +344,11 @@ const playerRules = playerRoute(
   playerPaths.rules,
   () => import("./apps/player/rules"),
   "RulesPage",
+);
+const playerBlocked = playerRoute(
+  playerPaths.blocked,
+  () => import("./apps/player/blocked"),
+  "BlockedPage",
 );
 const playerSettings = playerRoute(
   playerPaths.settings,
@@ -393,6 +399,7 @@ export const router = createRouter({
       playerPerson,
       playerSettings,
       playerRules,
+      playerBlocked,
     ]),
   ]),
   // Discord snowflakes must remain strings, including when passed in a URL.

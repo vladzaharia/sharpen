@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { Block, type BlockProps } from "../../../../packages/ui/src";
 import { Next, type Turn } from "../../../shell/next";
+import { useGameTour } from "../game-tour";
 import type { StrideJob } from "../jobs";
 import { Clear } from "./clear";
 import { type JobOf, type Look, useHome } from "./context";
@@ -58,6 +59,7 @@ export function StrideNext({ last }: { last?: LastOf }) {
   return (
     <Next
       jobs={jobs}
+      beside={(job) => <OpenTour job={job} />}
       rest={<Clear />}
       render={{
         game,
@@ -80,4 +82,26 @@ export function StrideNext({ last }: { last?: LastOf }) {
       }}
     />
   );
+}
+
+/** The tour that answers a game is offered for the job that stands open, never for one that
+ * lies shut under it: its steps point into the open body. */
+function OpenTour({ job }: { job?: StrideJob }) {
+  const { me, now } = useHome();
+  const sub = job?.kind === "sub" && !job.ended ? job.ask : undefined;
+  const night =
+    job?.kind === "game" || job?.kind === "moved" || job?.kind === "waitlist"
+      ? job
+      : undefined;
+  useGameTour({
+    row: sub?.game ?? night?.game,
+    hero: night?.hero,
+    me,
+    now,
+    ask: sub,
+    roster: !!night?.hero,
+    late: night?.hero?.stage === "day",
+    home: true,
+  });
+  return null;
 }

@@ -1,652 +1,476 @@
-@import "./maps/canvas.css";
-@import "./details/details.css";
-@layer features {
-  .rg-browser.modal {
-    inline-size: min(100%, 74rem);
-  }
-  .rg-choose-venue {
-    display: flex;
-    min-inline-size: 0;
-    min-block-size: var(--control-height);
-    align-items: center;
-    gap: var(--space-sm);
-    font:
-      var(--display-weight) var(--text-xl) / var(--leading-tight) var(--heading);
-    font-stretch: var(--display-width);
-    letter-spacing: var(--display-tracking);
-    text-align: start;
-    overflow-wrap: anywhere;
-    color: var(--ink);
-    background: transparent;
-    border: 0;
-    padding: 0;
-    cursor: pointer;
-  }
-  .rg-choose-venue svg {
-    flex: none;
-    color: var(--accent-ink);
-  }
-  .rg-choose-venue:hover {
-    color: var(--accent-ink);
-  }
-  :where(.rg-browser) .rg-banner {
-    margin-block-start: var(--space);
-  }
-  .rg-public {
-    --rg-gutter: clamp(12px, 4vw, 60px);
-    inline-size: min(100%, calc(1220px + 2 * var(--rg-gutter)));
-    margin-inline: auto;
-    padding: env(safe-area-inset-top) var(--rg-gutter)
-      max(var(--space), env(safe-area-inset-bottom));
-  }
-  .rg {
-    min-inline-size: 0;
-    container: guide / inline-size;
-    color: var(--ink);
-    overflow-wrap: anywhere;
-    font-size: var(--text-md);
-    line-height: var(--leading);
-  }
-  .rg :where(h1, h2, h3, p, ul, ol, figure) {
-    margin: 0;
-  }
-  .rg :where(h1, h2, h3) {
-    line-height: var(--leading-tight);
-  }
-  .rg :where(button:not(:disabled), a),
-  .rg-list :where(button, a) {
-    cursor: pointer;
-  }
-  .rg :where(button:disabled) {
-    cursor: default;
-  }
-  :where(.rg .rg-tabs, .rg-route h2, .rg-caption, .rg-foot) > button,
-  .rg :where(.rg-entrance, .rg-game-stop),
-  .rg-list button {
-    font: inherit;
-    background: none;
-    color: inherit;
-    border: 0;
-    padding: 0;
-    text-align: start;
-  }
-  .rg :where(a:not(.button, .rg-brand)) {
-    color: var(--accent-ink);
-  }
-  .rg :where(a:focus-visible, button:focus-visible),
-  .rg-list :focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-  .rg :where(svg),
-  .rg-list svg {
-    flex: none;
-  }
-  .rg-top,
-  .rg-brand,
-  .rg-right,
-  .rg-actions,
-  .rg-tabs,
-  .rg-tabs button,
-  .rg-name p,
-  .rg-entrance span,
-  .rg-caption,
-  .rg-foot,
-  .rg-game-status {
-    display: flex;
-    align-items: center;
-  }
-  .rg-top {
-    flex-wrap: wrap;
-    padding-block: var(--space-sm);
-    min-block-size: calc(var(--control-height) + 16px);
-    border-block-end: 1px solid var(--line);
-  }
-  .rg-browser .rg-top {
-    padding-block-start: 0;
-  }
-  .rg-brand {
-    font-size: var(--text-xl);
-    font-weight: var(--display-weight);
-    text-decoration: none;
-    color: var(--ink);
-    padding-inline-end: var(--space);
-    gap: var(--space-sm);
-  }
-  .rg-right {
-    margin-inline-start: auto;
-    flex-wrap: nowrap;
-    flex: none;
-  }
-  .rg-banner {
+@layer screens {
+  /* The plan, the rail under it and one block of paint. The plan takes what is left. */
+  .rinks-guide {
+    --rise: calc(100cqi * var(--tan));
+    --land: var(--waiting);
     position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1.26fr) minmax(0, 1fr);
-    background: var(--surface);
-    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    min-block-size: calc(100dvh - var(--nav) - var(--safe-bottom));
+    margin-block-end: calc(var(--nav) + var(--safe-bottom));
   }
-  .rg-name {
-    padding: clamp(16px, 2.4cqi, 32px) 0 clamp(16px, 2.4cqi, 32px)
-      clamp(12px, 2cqi, 24px);
-    align-self: center;
-  }
-  .rg-name h1,
-  .rg-index h1 {
-    color: var(--ink);
-    font-size: var(--text-display);
-    font-family: var(--font-display);
-    font-weight: var(--display-weight);
-    font-stretch: var(--display-width);
-    letter-spacing: var(--display-tracking);
-    line-height: var(--leading-tight);
-    text-wrap: balance;
-  }
-  .rg-name p {
-    margin-block: var(--space-sm) var(--space);
-    gap: var(--space-xs);
-    font-size: var(--text-action);
-    color: var(--muted);
-  }
-  .rg-actions {
-    gap: var(--space-sm);
-    flex-wrap: wrap;
-  }
-  .rg-entrance {
+  .rinks-guide__plan {
     position: relative;
-    align-self: stretch;
-    clip-path: polygon(15% 0, 100% 0, 100% 100%, 0 100%);
-    overflow: hidden;
+    display: flex;
+    flex: 1 1 240px;
+    flex-direction: column;
+    min-block-size: calc(270px + var(--head) + var(--safe-top));
+    padding-block-start: calc(var(--head) + var(--safe-top));
   }
-  .rg-entrance img {
+  .rinks-guide__land {
     position: absolute;
     inset: 0;
-    object-fit: cover;
-    inline-size: 100%;
-    block-size: 100%;
+    background: var(--land);
   }
-  .rg-entrance span {
-    position: absolute;
-    inset-inline-end: var(--space);
-    inset-block-end: var(--space);
-    border-radius: var(--radius-control);
-    background: #101214e6;
-    color: #f3f7f8;
-    padding: var(--space-sm) var(--space);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    gap: var(--space-sm);
+  .rinks-guide__land:is([data-scheme="light"] *) {
+    background: var(--block);
   }
-  .rg-entrance:where(:focus-visible, :hover) span {
-    outline: 2px solid var(--accent);
+  .rinks-guide__plan > .rinks-plan {
+    flex: 1 1 0;
+    min-block-size: 0;
   }
-  .rg-tabs {
-    gap: clamp(14px, 2.3cqi, 32px);
-    flex-wrap: wrap;
-    margin-block-end: clamp(12px, 1.8cqi, 24px);
-    border-block: 1px solid var(--line);
-    background: var(--surface);
-    padding-inline: clamp(12px, 2cqi, 24px);
+  .rinks-guide[data-view="region"] {
+    --land: var(--raised);
   }
-  .rg-tabs button {
-    gap: var(--space-sm);
-    font-size: var(--text-action);
-    min-block-size: calc(var(--control-height) + 5px);
-    font-weight: var(--weight-strong);
-    border-block: 3px solid transparent;
-    color: var(--muted);
-  }
-  .rg-tabs button:where(:hover) {
-    color: var(--ink);
-  }
-  .rg-tabs button:where([aria-current]) {
-    color: var(--accent-ink);
-    border-block-end-color: currentColor;
-  }
-  .rg-layout {
-    display: grid;
-    align-items: start;
-    grid-template-columns: minmax(0, 1.95fr) minmax(315px, 1fr);
-    grid-template-areas: "map route";
-    grid-template-rows: auto;
-    gap: var(--space) clamp(20px, 3cqi, 48px);
-  }
-  .rg-layout[data-has-game] {
-    grid-template-areas: "map game" "map route";
-    grid-template-rows: auto 1fr;
-  }
-  .rg-chart {
-    grid-area: map;
-    min-inline-size: 0;
-  }
-  .rg-game {
-    grid-area: game;
-    min-inline-size: 0;
-    display: grid;
-    gap: var(--space-sm);
-    padding-block-end: var(--space);
-    border-block-end: 1px solid var(--line);
-  }
-  .rg-route {
-    grid-area: route;
-    display: grid;
-    align-content: start;
-    gap: var(--space);
-    min-inline-size: 0;
-  }
-  .rg-route-top {
-    display: grid;
-    gap: var(--space-sm);
-  }
-  .rg-route h2,
-  .rg-game h2 {
-    font-size: var(--text-xl);
-  }
-  .rg-route-top :where(h2) button {
+
+  .rinks-guide__rail {
+    --slab-height: 40px;
+    position: relative;
+    z-index: 2;
     display: flex;
-    align-items: center;
-    min-block-size: var(--control-height);
-    gap: var(--space-sm);
-    font: inherit;
-    font-stretch: inherit;
-  }
-  .rg-route-top :where(h2) button:where(:hover) {
-    color: var(--accent-ink);
-  }
-  .rg-route .field {
-    display: flex;
-    align-items: center;
-    gap: var(--space);
-  }
-  .rg-route .field > label {
     flex: none;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+    justify-content: space-between;
+    min-block-size: 62px;
+    padding: 0 calc(var(--pad-r) - 8px) 0 var(--pad);
+    background: var(--ground);
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
   }
-  .rg-route .field > .select-trigger {
-    flex: 1;
+  /* Filled down to the block at both ends. */
+  .rinks-guide__rail::after {
+    position: absolute;
+    inset: calc(100% - 1px) 0 auto;
+    block-size: 8px;
+    background: inherit;
+    content: "";
+  }
+  .rinks-guide__rail > .ui-slab {
+    --slab-height: 40px;
+    flex: 0 0 8.5rem;
+  }
+  .rinks-guide__rail[data-bare] {
+    gap: 2px;
+    min-block-size: 52px;
+  }
+  .rinks-guide__rail[data-bare] > .ui-slab {
+    flex-basis: 88px;
+  }
+  /* On the narrowest phones the signs take a line of their own, so none is cut off. */
+  @media (width < 22.5em) {
+    .rinks-guide__rail[data-bare] > .rinks-guide__signs {
+      flex-basis: 100%;
+      gap: 0;
+    }
+  }
+  .rinks-guide__signs {
+    display: flex;
+    flex: 1 1 0;
+    gap: 4px;
+    justify-content: space-between;
     min-inline-size: 0;
   }
-  .rg-game-stop {
-    display: flex;
-    gap: var(--space-sm);
-    border-radius: var(--radius-control);
-    align-items: center;
-    background: var(--surface);
-    padding: var(--control-padding);
-    min-block-size: var(--control-height);
-    font-weight: var(--weight-strong);
-  }
-  .rg-game-stop[aria-pressed="true"],
-  .rg-game-stop:hover {
-    color: var(--accent-ink);
-    background: var(--selected);
-  }
-  .rg-game-status {
-    min-block-size: var(--control-height);
-    justify-content: space-between;
-    color: var(--muted);
-    font-size: var(--text-sm);
-    gap: var(--space-sm);
-    flex-wrap: wrap;
-  }
-  .rg-game-status:has(> span:empty):not(:has(> button)) {
-    display: none;
-  }
-  .rg-game p {
-    color: var(--muted);
-    font-size: var(--text-action);
-  }
-  .rg-steps,
-  .rg-tips {
-    list-style: none;
+  .rinks-guide__signs > button {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    gap: 2px;
+    place-content: center;
+    place-items: center;
+    min-inline-size: 48px;
+    min-block-size: 56px;
     padding: 0;
-    font-size: var(--text-action);
-    color: var(--muted);
-    line-height: 1.48;
-  }
-  .rg-steps li {
-    position: relative;
-    padding-inline-start: calc(var(--space) + 10px);
-  }
-  .rg-steps li:where(:not(:last-child)) {
-    padding-block-end: var(--space);
-  }
-  .rg-steps li::before,
-  .rg-steps li:not(:last-child)::after {
-    content: "";
-    position: absolute;
-    inset-inline-start: 7px;
-  }
-  .rg-steps li::before {
-    inline-size: 12px;
-    block-size: 12px;
-    border: 2px solid var(--muted);
-    border-radius: 50%;
-    margin-block-start: 0.35em;
-    translate: -50% 0;
-    background: var(--ground);
-    z-index: 1;
-  }
-  .rg-steps li:not(:last-child)::after {
-    inset-block-start: 0.75em;
-    inset-block-end: -0.75em;
-    border-inline-start: 2px solid var(--muted);
-    translate: -50% 0;
-  }
-  .rg-steps li:last-child::before {
-    border-color: var(--accent);
-    background: var(--accent);
-    outline: 2px solid var(--ground);
-    outline-offset: -4px;
-  }
-  .rg-steps strong {
-    display: block;
-    color: var(--ink);
-    margin-block-end: var(--space-xs);
-  }
-  .rg-tips {
-    border-block-start: 1px solid var(--line);
-    padding-block-start: var(--space);
-  }
-  .rg-tips li + li {
-    margin-block-start: var(--space-sm);
-  }
-  .rg-caption,
-  .rg-foot {
-    justify-content: space-between;
-    gap: var(--space-sm);
-    font-size: var(--text-sm);
-    color: var(--muted);
-    flex-wrap: wrap;
-  }
-  .rg-caption {
-    min-block-size: var(--control-height);
-    padding: var(--space-sm) var(--space);
-  }
-  .rg-caption button,
-  .rg-foot button {
-    color: var(--accent-ink);
-    min-block-size: 30px;
-  }
-  .rg-foot {
-    margin-block-start: calc(2 * var(--space));
-    padding-block: var(--space);
-    border-block-start: 1px solid var(--line);
-    font-weight: var(--weight-strong);
-  }
-  .rg-credit,
-  .rg-credit a {
-    color: var(--muted);
-    font-size: var(--text-sm);
-    text-underline-offset: 0.16em;
-  }
-  .rg-credit a:where(:hover),
-  .rg-credit:hover {
-    color: var(--ink);
-  }
-  .rg-shortcuts {
-    gap: 0;
-    margin-block-start: var(--space-xs);
-  }
-  .rg-shortcuts .button {
-    font-size: var(--text-sm);
-    padding-inline: var(--space-sm);
-  }
-  .rg-photo {
-    inline-size: 100%;
-    max-block-size: 62dvh;
-    object-fit: contain;
-    display: block;
-  }
-  .rg-address {
-    user-select: text;
-  }
-  .rg-index h1 {
-    margin-block: clamp(16px, 2cqi, 28px);
-  }
-  .rg-directory {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
-    gap: clamp(16px, 3cqi, 44px);
-    align-items: start;
-  }
-  .rg-directory-list {
-    display: grid;
-    gap: var(--space);
-  }
-  .rg-switch {
-    display: none;
-  }
-  .rg-region {
-    display: grid;
-    gap: var(--space-sm);
-  }
-  .rg-city-map {
-    position: relative;
-    container-type: inline-size;
-    border-radius: var(--radius-panel);
-    overflow: hidden;
-    background: #18242b;
-  }
-  .rg-city-map img {
-    display: block;
-    inline-size: 100%;
-    block-size: auto;
-  }
-  .rg-city-map :is(a, button) {
+    border: 0;
+    background: none;
+    color: var(--snow);
+    font: 700 0.875rem / 1.1 var(--heading);
+    font-stretch: 78%;
     cursor: pointer;
-    padding: 0;
-    font-family: inherit;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  }
+  .rinks-guide__signs > button::before {
     position: absolute;
-    translate: 0 -50%;
-    min-block-size: 8.8cqi;
-    text-decoration: none;
-    font-size: 3.7cqi;
-    font-weight: 740;
-    line-height: 1.08;
-    color: #eefaff;
-    background: #101b22;
-    border: max(1px, 0.35cqi) solid #b8cdd8;
-    border-radius: 1.6cqi;
+    z-index: -1;
+    inset: 4px 0;
+    border-radius: 4px;
+    background: var(--accent);
+    content: "";
+    transform: skewX(var(--slant)) scaleY(0);
+    transform-origin: 50% 100%;
+    transition: transform 200ms var(--ease);
   }
-  .rg-city-map :is(a, button):is(:hover, :focus-visible, [aria-current]) {
-    background: #14d6ff;
-    color: #102328;
-    border-color: #14d6ff;
+  .rinks-guide__signs > button[aria-pressed="true"] {
+    color: var(--on-accent);
   }
-  .rg-list {
-    display: grid;
-    overflow: hidden;
-    background: var(--surface);
-    border-radius: var(--radius-panel);
+  .rinks-guide__signs > button[aria-pressed="true"]::before {
+    transform: skewX(var(--slant));
   }
-  .rg-list :is(button, a) {
-    display: flex;
-    gap: var(--space-sm);
-    justify-content: space-between;
-    align-items: center;
-    inline-size: 100%;
-    color: var(--ink);
-    text-decoration: none;
-    padding: var(--space-sm) var(--space);
-    min-block-size: var(--control-height);
-    font-weight: var(--weight-strong);
+  .rinks-guide__signs span {
+    white-space: nowrap;
   }
-  .rg-list > :is(button, a) + :is(button, a) {
-    border-block-start: 1px solid var(--line);
-  }
-  .rg-list :is(a, button):is([aria-current], :hover, :focus-visible) {
-    background: var(--selected);
-    color: var(--accent-ink);
-    outline-offset: -2px;
-  }
-  .rg-list strong {
-    display: block;
-    font-weight: var(--weight-strong);
-  }
-  .rg-list span span {
-    font-weight: var(--body-weight);
-    font-size: var(--text-sm);
-    color: var(--muted);
-  }
-  .rg-directory[data-picker] {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space);
-  }
-  .rg-directory[data-picker] .rg-switch {
-    display: block;
-  }
-  .rg-directory[data-picker][data-view="list"] .rg-region,
-  .rg-directory[data-picker][data-view="map"] .rg-directory-list {
+  /* As many places as fit. Find has them all. */
+  .rinks-guide__rail:not([data-bare])
+    .rinks-guide__signs
+    > button:nth-child(n + 4):not(:last-child) {
     display: none;
   }
-  @container guide (max-width: 910px) {
-    .rg-layout,
-    .rg-layout[data-has-game] {
-      grid-template-areas: "game" "map" "route";
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto auto auto;
-    }
-    .rg-layout:not([data-has-game]) {
-      grid-template-areas: "map" "route";
-      grid-template-rows: auto auto;
-    }
-    .rg-game {
-      padding: 0;
-      border: 0;
-    }
-    .rg-game h2 {
-      font-size: var(--text-lg);
-    }
-    .rg-name h1 {
-      font-size: clamp(1.75rem, 5cqi, 2.5rem);
+  @container shell-main (max-width: 23.39rem) {
+    .rinks-guide__rail:not([data-bare])
+      .rinks-guide__signs
+      > button:nth-child(3):not(:last-child) {
+      display: none;
     }
   }
-  @container guide (max-width: 730px) {
-    .rg-directory {
-      grid-template-columns: minmax(0, 1fr);
-      gap: var(--space);
+  @container shell-main (min-width: 31rem) {
+    .rinks-guide__rail:not([data-bare])
+      .rinks-guide__signs
+      > button:nth-child(4):not(:last-child) {
+      display: grid;
     }
-    .rg-switch {
+  }
+  @container shell-main (min-width: 36rem) {
+    .rinks-guide__rail:not([data-bare])
+      .rinks-guide__signs
+      > button:nth-child(5):not(:last-child) {
+      display: grid;
+    }
+  }
+  .rinks-guide__signs svg {
+    inline-size: 25px;
+    block-size: 25px;
+  }
+  .rinks-guide__rail[data-bare] .rinks-guide__signs > button {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+  .rinks-guide__rail[data-bare] .rinks-guide__signs span {
+    display: none;
+  }
+
+  .rinks-guide__blocks {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    margin-block-start: calc(var(--rise) * -1);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+  }
+  .rinks-guide[data-view="streets"] .rinks-guide__blocks,
+  .rinks-guide[data-view="region"] .rinks-guide__blocks {
+    margin-block-start: calc(var(--rise) * -1);
+  }
+  .rinks-guide__blocks > .ui-stack {
+    min-block-size: 0;
+    margin-block-end: 0;
+  }
+  .rinks-guide__blocks
+    > .ui-stack
+    > .ui-stack__block[data-first][data-form="open"]
+    .ui-stack__inside {
+    padding-block-start: calc(var(--rise) * 0.45);
+  }
+  .rinks-guide[data-full] .rinks-guide__blocks {
+    display: none;
+  }
+
+  /* A game's room actions come and go with the room. Every label holds two
+     lines, so the plan above keeps its size. */
+  .rinks-guide
+    [data-job="game"]
+    .rinks-guide__way
+    .ui-actions-row__item
+    > span {
+    min-block-size: 2lh;
+  }
+
+  .rinks-guide__goto {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    align-items: center;
+    container-type: inline-size;
+  }
+  /* The word is as wide as it is long, and the button takes the rest. */
+  .rinks-guide__goto > .ui-poster {
+    flex: none;
+    container-type: normal;
+  }
+  /* "Room 4" stands taller than "Room 11". The row keeps the height of the
+     first, so a room that arrives does not move the plan. */
+  .rinks-guide [data-job="game"] .rinks-guide__goto > .ui-poster {
+    display: grid;
+    align-content: center;
+    min-block-size: calc(15.8cqi * var(--lip));
+  }
+  .rinks-guide__goto > .button {
+    flex: 1 1 8.5rem;
+    min-inline-size: 0;
+  }
+  .rinks-guide--missing {
+    min-block-size: 0;
+  }
+  .rinks-guide--missing > .ui-stack {
+    flex: none;
+    min-block-size: 0;
+  }
+  .rinks-guide--missing .rinks-guide__goto {
+    display: block;
+  }
+  .rinks-guide__bare {
+    display: none;
+  }
+  .rinks-guide__facts {
+    display: grid;
+    gap: 2px;
+    margin-block: 8px 2px;
+  }
+  .rinks-guide__facts > button {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-self: start;
+    min-block-size: 40px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 700 1rem / 1.2 var(--heading);
+    font-stretch: 88%;
+    text-align: start;
+    cursor: pointer;
+  }
+  .rinks-guide__facts span {
+    padding-block-end: 1px;
+    border-block-end: 2px solid var(--dim);
+  }
+  .rinks-guide__facts svg {
+    inline-size: 22px;
+    block-size: 22px;
+  }
+
+  .rinks-guide__steps {
+    display: grid;
+    gap: 12px;
+    margin: 14px 0 6px;
+    padding: 0;
+    list-style: none;
+  }
+  .rinks-guide__steps > li {
+    position: relative;
+    padding-inline-start: 26px;
+  }
+  .rinks-guide__steps > li::before {
+    position: absolute;
+    z-index: 1;
+    inset: 2px auto auto 2px;
+    box-sizing: border-box;
+    inline-size: 13px;
+    block-size: 13px;
+    border: 3px solid currentcolor;
+    border-radius: 50%;
+    background: var(--block);
+    content: "";
+  }
+  .rinks-guide__steps > li:is([data-state="now"], [data-state="past"])::before {
+    background: currentcolor;
+  }
+  .rinks-guide__steps > li:not(:last-child)::after {
+    position: absolute;
+    inset: 12px auto -14px 7px;
+    inline-size: 3px;
+    background: currentcolor;
+    content: "";
+  }
+  .rinks-guide__steps button {
+    position: relative;
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .rinks-guide__steps button::before {
+    position: absolute;
+    inset: -7px 0 -7px -26px;
+    content: "";
+  }
+  .rinks-guide__steps b {
+    display: block;
+    font: 800 1.0625rem / 1.15 var(--heading);
+    font-stretch: 86%;
+  }
+  .rinks-guide__steps small {
+    display: none;
+    margin-block-start: 3px;
+    font-size: 0.875rem;
+    line-height: 1.35;
+  }
+  .rinks-guide__steps [data-state="now"] small {
+    display: block;
+  }
+  .rinks-guide__when {
+    display: grid;
+    gap: 4px;
+    justify-items: end;
+  }
+  .rinks-guide__when small {
+    font: 700 0.9375rem / 1 var(--heading);
+    font-stretch: 86%;
+  }
+  .rinks-guide__confirm {
+    margin: 4px 0 10px;
+    font-weight: 650;
+  }
+  .rinks-guide__by {
+    display: grid;
+    gap: 6px;
+  }
+
+  .rinks-guide__from {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+  }
+
+  .rinks-guide__from > select {
+    color: var(--snow);
+  }
+
+  .rinks-guide__way[data-turns="later"]
+    > .rinks-guide__steps:not([data-walking]) {
+    display: none;
+  }
+  @media (min-width: 48em) {
+    .rinks-guide__plan {
+      min-block-size: calc(370px + var(--head) + var(--safe-top));
+    }
+    .rinks-guide__rail {
+      min-block-size: 72px;
+      justify-content: flex-start;
+    }
+    .rinks-guide__rail > .ui-slab {
+      flex-basis: 200px;
+      margin-inline-end: 10px;
+    }
+    .rinks-guide__rail[data-bare] > .ui-slab {
+      flex-basis: 120px;
+    }
+    .rinks-guide__signs {
+      justify-content: flex-start;
+    }
+    .rinks-guide__signs > button {
+      flex: 0 1 84px;
+      min-block-size: 62px;
+    }
+    .rinks-guide__signs svg {
+      inline-size: 28px;
+      block-size: 28px;
+    }
+    .rinks-guide__goto {
+      column-gap: 28px;
+    }
+    .rinks-guide__goto > .button {
+      max-inline-size: 300px;
+    }
+    .rinks-guide__facts {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .rinks-guide--missing .ui-block__body {
+      gap: 24px;
+    }
+    /* A rink nobody has drawn. */
+    .rinks-guide__bare {
+      display: grid;
+      place-items: center;
+      block-size: clamp(190px, 27dvh, 340px);
+      margin-inline: calc(-1 * var(--pad));
+      background: var(--land);
+      clip-path: polygon(
+        0 calc(100cqi * var(--tan)),
+        100% 0,
+        100% calc(100% - 100cqi * var(--tan)),
+        0 100%
+      );
+    }
+    .rinks-guide__bare::before {
+      box-sizing: border-box;
+      inline-size: 65%;
+      block-size: 74%;
+      border: 3px dashed currentcolor;
+      border-radius: 48px;
+      content: "";
+      transform: skewY(var(--cut));
+    }
+    .rinks-guide__plan:is(.old-page__back ~ .rinks-guide > *) {
+      min-block-size: calc(var(--plan) + 40px);
+      padding-block-start: 40px;
+    }
+    .rinks-guide {
+      --plan: min(400px, 44dvh);
+      min-block-size: var(--screen);
+    }
+    .rinks-guide[data-block="game"] {
+      --plan: min(500px, 54dvh);
+    }
+    .rinks-guide__plan {
+      min-block-size: var(--plan);
+      padding-block-start: 0;
+    }
+    .rinks-guide__steps small {
       display: block;
     }
-    .rg-directory[data-view="list"] .rg-region,
-    .rg-directory[data-view="map"] .rg-directory-list {
-      display: none;
+    .rinks-guide__rail > .ui-slab {
+      flex-basis: 200px;
     }
-    .rg-right button {
-      min-inline-size: 44px;
-      inline-size: 44px;
-    }
-    .rg-right span {
-      display: none;
-    }
-    .rg-banner {
-      grid-template-columns: minmax(0, 1fr) 28%;
-      grid-template-areas: "name entrance" "address entrance" "contact contact";
-    }
-    .rg-name {
-      display: contents;
-    }
-    .rg-name h1 {
-      grid-area: name;
-      padding-block-start: var(--space-sm);
-    }
-    .rg-name p {
-      grid-area: address;
-    }
-    .rg-entrance {
-      grid-area: entrance;
-      margin-block-end: var(--space-sm);
-    }
-    .rg-entrance span {
-      font-size: 0;
-      gap: 0;
-      padding: 6px;
-      inset-inline-end: 5px;
-      inset-block-end: 5px;
-    }
-    .rg-banner,
-    .rg-tabs {
-      background: transparent;
-    }
-    .rg-contact {
-      grid-area: contact;
-      margin-block-end: var(--space-sm);
-    }
-    .rg-tabs {
-      padding: 0;
-      gap: var(--space-sm);
-      justify-content: space-between;
-    }
-    .rg-tabs button {
-      font-size: var(--text-sm);
-      min-block-size: var(--control-height);
-    }
-  }
-  @container guide (max-width: 480px) {
-    .rg-brand {
-      font-size: var(--text-lg);
-      padding-inline-end: var(--space-xs);
-    }
-    .rg-top .button,
-    .rg-contact .button {
-      padding-inline: var(--space-sm);
-      font-size: var(--text-sm);
-    }
-    .rg-top {
-      padding-block: 0;
-      min-block-size: var(--control-height);
-    }
-    .rg-name h1 {
-      font-size: clamp(1.5rem, 7.2cqi, 2.1rem);
-    }
-    .rg-name p {
-      font-size: var(--text-sm);
-    }
-    .rg-tabs svg,
-    .rg-name p svg {
-      display: none;
-    }
-    .rg-tabs {
-      gap: var(--space-xs);
-    }
-    .rg-contact {
-      gap: var(--space-xs);
-    }
-    .rg-contact .button {
-      flex: 1 0 auto;
-    }
-    .rg-caption {
-      font-size: var(--text-xs);
-      padding: var(--space-sm);
-    }
-  }
-  @container guide (max-width: 17rem) {
-    .rg-tabs {
+    .rinks-guide__way {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: minmax(0, 0.86fr) minmax(0, 1fr);
+      gap: 0 32px;
+      align-items: start;
     }
-    .rg-tabs button {
-      justify-content: center;
-      min-inline-size: 0;
-      text-align: center;
+    .rinks-guide__way > .rinks-guide__goto {
+      flex-direction: column;
+      gap: 16px;
+      align-items: stretch;
     }
-    .rg-contact .button {
-      flex-basis: 100%;
+    .rinks-guide__way .button {
+      flex: none;
+      inline-size: 100%;
+    }
+    .rinks-guide__way > .rinks-guide__steps {
+      grid-row: 1 / span 3;
+      grid-column: 2;
+    }
+    .rinks-guide__by {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+      gap: 14px;
+      align-items: center;
     }
   }
-  @container guide (max-width: 345px) {
-    .rg-contact svg,
-    .rg-brand img {
+  @media (min-width: 68.75em) and (max-width: 83.74em) {
+    .rinks-guide__steps > :not([data-state="now"]) small {
       display: none;
     }
-    .rg-tabs button {
-      font-size: var(--text-xs);
-    }
-    .rg-right .button {
-      padding-inline: var(--space-sm);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rinks-guide__signs > button::before {
+      transition: none;
     }
   }
 }

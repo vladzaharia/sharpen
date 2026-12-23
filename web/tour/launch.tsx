@@ -218,9 +218,13 @@ export function TourProvider({
   const registry = demo
     ? [DEMO_TOUR]
     : TOURS.filter((t) => t.surface === surface);
+  // A running tour keeps the game it began with. A page behind a later step may name another, and a
+  // new read would take the tour off the page and start it over.
   const game =
     surface === "player"
-      ? (plans.strideAnswer?.game ?? running?.game)
+      ? running
+        ? running.game
+        : plans.strideAnswer?.game
       : undefined;
   const local = toursFor(registry, { modules: new Set(enabledModules), ranks })
     .filter((tour) => !tour.gameTeam || !!game)

@@ -20,8 +20,7 @@ export type PlayerKind = (typeof PLAYER_KINDS)[number];
 export type Ranking = Record<SkaterPosition, number | null>;
 /** What a player answers: Skater with a ranking, or Goalie with none. */
 export type Positions =
-  | { kind: "skater"; ranking: Ranking }
-  | { kind: "goalie"; ranking: null };
+  { kind: "skater"; ranking: Ranking } | { kind: "goalie"; ranking: null };
 type Source = "import" | "self" | "ca";
 export type SavedRanking = {
   ranking: Ranking;

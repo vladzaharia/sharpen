@@ -6,12 +6,10 @@ import {
   Map as MapIcon,
   Trophy,
 } from "lucide-react";
-import { useState } from "react";
 import {
   Actions,
   Button,
   Climb,
-  ConfirmDialog,
   Crest,
   Facts,
   Foot,
@@ -29,15 +27,15 @@ import { DetailsPlace } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
 import type { PlayerGameRow } from "../api";
+import { useDropOut } from "../drop-out";
 import { GameDetailsLink } from "../game-link";
 import type { GameJob } from "../jobs";
 import {
   clock,
+  clubSearch,
   NoShowBadge,
   opponentTeam,
   ownTeam,
-  playerSearch,
-  useWrite,
 } from "../shared";
 import { type Home, type JobOf, type Look, useHome } from "./context";
 import { ComingUp, LastGame, MyLine, NightPane } from "./night";
@@ -53,7 +51,6 @@ import {
   placeFacts,
   spotFact,
 } from "./parts";
-import { useNeedsSignal } from "./signal";
 import {
   dayInWords,
   dayWord,
@@ -99,7 +96,7 @@ export function LiveBody({ job }: { job: GameJob }) {
       />
       <Foot className="stride-next__foot">
         {leads ? (
-          <Link className={big} to="/apps/gameday" search={playerSearch(guild)}>
+          <Link className={big} to="/apps/gameday" search={clubSearch(guild)}>
             {APP_NAMES.gameday}
           </Link>
         ) : (
@@ -236,10 +233,7 @@ export function FinalBody({ job }: { job: GameJob }) {
             <Link
               className={ACTION}
               to={playerPaths.games}
-              search={(current) => ({
-                ...playerSearch(guild)(current),
-                segment: "results",
-              })}
+              search={clubSearch(guild, { segment: "results" })}
             >
               {inAction(<Trophy aria-hidden />, "Results")}
             </Link>
@@ -247,7 +241,7 @@ export function FinalBody({ job }: { job: GameJob }) {
           <Link
             className={ACTION}
             to={playerPaths.schedule}
-            search={playerSearch(guild)}
+            search={clubSearch(guild)}
           >
             {inAction(<CalendarDays aria-hidden />, "Calendar")}
           </Link>
@@ -292,8 +286,6 @@ function PlainTime({ at, zone }: { at: number; zone: string }) {
   );
 }
 
-type Side = { id: string; name: string; at: number; out: string };
-
 export function ClashBody({ job, turn }: { job: JobOf<"clash">; turn: Turn }) {
   const {
     pair: [first, second],
@@ -304,9 +296,7 @@ export function ClashBody({ job, turn }: { job: JobOf<"clash">; turn: Turn }) {
     ahead,
     data: { hero },
   } = useHome();
-  const { busy, write } = useWrite();
-  const [leaving, setLeaving] = useState<Side | null>(null);
-  const noSignal = useNeedsSignal("Your answer needs a signal");
+  const { busy, noSignal, leave, dialog } = useDropOut();
   const zone = first.timeZone;
   const other = first.clashWith;
   // Each game carries the words for leaving the other one.
@@ -374,8 +364,14 @@ export function ClashBody({ job, turn }: { job: JobOf<"clash">; turn: Turn }) {
               variant={index ? undefined : "primary"}
               size="big"
               blocked={noSignal}
-              disabled={busy !== null}
-              onClick={() => setLeaving(side)}
+              disabled={busy}
+              onClick={() =>
+                void leave({
+                  id: side.id,
+                  name: side.name,
+                  note: `Your spot opens up, ${clock(side.at, zone)}.`,
+                })
+              }
             >
               {side.out}
             </Button>
@@ -395,26 +391,7 @@ export function ClashBody({ job, turn }: { job: JobOf<"clash">; turn: Turn }) {
         <ComingUp rows={ahead} />
         <LastGame />
       </Touches>
-      {leaving && (
-        <ConfirmDialog
-          title={`Drop out of ${leaving.name}?`}
-          confirm="I’m out"
-          cancel="Stay in"
-          onClose={() => setLeaving(null)}
-          onConfirm={async () => {
-            const { id, name } = leaving;
-            setLeaving(null);
-            const said = await write("out-other", "answer", {
-              gameId: id,
-              status: "out",
-              confirmed: true,
-            });
-            if (said.ok) said.notify(`Out of ${name}.`);
-          }}
-        >
-          <p>Your spot opens up, {clock(leaving.at, zone)}.</p>
-        </ConfirmDialog>
-      )}
+      {dialog}
     </>
   );
 }

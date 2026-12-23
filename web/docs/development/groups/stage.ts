@@ -44,7 +44,7 @@ export const examples = [
       "Show one job at a time and keep the others as lines. Order the blocks by rank. When the open job is no longer among the children, the next one opens by itself.",
     api: {
       Stack:
-        "Pass label, open, onOpen and Blocks. onOpen receives the id of the pressed line, or null when the open one is pressed. Set leaving to say how the open job goes.",
+        "Pass label, open, onOpen and Blocks. onOpen receives the id of the pressed line, or null when the open one is pressed. Set shuts when the only job can be shut too. Set leaving to say how the open job goes.",
       Block:
         "Set id, paint, shut and children. opened replaces its line while it is open. pinned keeps it above the open job. cover puts a picture under its line. The last child stands at the foot.",
       Poster:

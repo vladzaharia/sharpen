@@ -5,11 +5,7 @@ import type { GamesParams } from "./api";
 
 type Query = Record<string, unknown>;
 export type GameOrigin =
-  | "home"
-  | "games"
-  | "schedule"
-  | "profile"
-  | "sharpening";
+  "home" | "games" | "schedule" | "profile" | "sharpening";
 
 // Bound opaque IDs before a read. The server checks the actual team and season.
 function id(value: unknown) {
@@ -40,6 +36,15 @@ export function gamesSearch(params: GamesParams): Search {
     ...(params.segment !== "upcoming" &&
       params.season && { season: params.season }),
   };
+}
+
+/** The results that stand while the picked list loads; never once it has failed. */
+export function keptResults<T extends { segment: string }>(
+  data: T | undefined,
+  known: T | undefined,
+  pending: boolean,
+): T | null {
+  return data ?? (pending && known?.segment === "results" ? known : null);
 }
 
 /** Only local, known destinations. A fresh Discord link has no origin. */

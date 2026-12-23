@@ -104,7 +104,7 @@ export function Bar({
         ),
         "Next",
       )}
-      {entry("main", main)}
+      {main ? entry("main", main) : <span className="shell-bar__place" />}
       {training &&
         (level ? (
           link(

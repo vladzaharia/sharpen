@@ -4,8 +4,10 @@ import { jerseyEmoji, scoreEmoji } from "../src/emojis";
 import { jersey } from "../src/team/players-card";
 
 const emoji = (name: string) => {
-  const entry = (registered.emojis as Record<string, { id: string }>)[name];
-  return `<:${name}:${entry?.id}>`;
+  const entry = (
+    registered.emojis as Record<string, { id: string; name: string }>
+  )[name];
+  return `<:${entry?.name}:${entry?.id}>`;
 };
 
 describe("jersey emoji", () => {

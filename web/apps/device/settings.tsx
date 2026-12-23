@@ -1,6 +1,6 @@
 import { useSearch } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { driveKey, type Preferences } from "../../../src/mobile/planner";
 import {
   Button,
@@ -18,9 +18,6 @@ import { failureText } from "./bridge";
 import type { Phone } from "./context";
 import styles from "./device.css?url";
 import { Drive } from "./drive";
-import { FindIce } from "./find-ice";
-import { anyIce, type IceSearch } from "./ice-trips";
-import type { IcePeriod } from "./ice-window";
 import { Tags } from "./kit";
 import { menu, type PreferencePage, useCommand } from "./phone";
 import { PhoneOptions } from "./phone-options";
@@ -34,24 +31,20 @@ export default function PhoneSettings({
   phone,
   chosen,
   initial,
-  search,
   close,
 }: {
   Layer: typeof Sheet;
   phone: Phone;
   chosen?: string;
   initial: PreferencePage;
-  search?: IceSearch;
   close: () => void;
 }) {
   const { snapshot, agenda, settings, status } = phone;
   const { trip: selected = chosen } = useSearch({ strict: false });
-  const [filter, refine] = useState(search ?? anyIce);
-  const [period, choose] = useState<IcePeriod>();
   const detail = usePageDetail("preference");
   const subpage = detail.value?.split(".")[1];
   const page =
-    (subpage === "times" && (initial === "trips" || initial === "ice")) ||
+    (subpage === "times" && initial === "trips") ||
     (subpage === "drive" && initial === "trips") ||
     (subpage === "filters" &&
       initial === "calendar" &&
@@ -134,7 +127,6 @@ export default function PhoneSettings({
   return (
     <PageSheet
       as={Layer}
-      wide={page === "ice"}
       title={menu[page]}
       titleContent={
         page !== initial && (
@@ -155,7 +147,7 @@ export default function PhoneSettings({
       }
       onClose={close}
       busy={!!pending}
-      className={page === "ice" ? "phone-sheet trip-finder" : "phone-sheet"}
+      className="phone-sheet"
       footer={
         !phone.unavailable &&
         saveLabel && (
@@ -185,7 +177,7 @@ export default function PhoneSettings({
           <Failure
             error={
               new Error(
-                initial === "trips" || initial === "drive" || initial === "ice"
+                initial === "trips" || initial === "drive"
                   ? "Couldn’t refresh trips."
                   : "Couldn’t refresh schedule.",
               )
@@ -201,7 +193,7 @@ export default function PhoneSettings({
           />
         ) : (
           <>
-            {status && !status.ok && page !== "ice" && !problem && (
+            {status && !status.ok && !problem && (
               <Failure
                 error={
                   new Error(
@@ -212,24 +204,10 @@ export default function PhoneSettings({
               />
             )}
             {snapshot.incomplete?.length &&
-            (page === "ice" ||
-              page === "trips" ||
-              page === "schedule" ||
-              page === "drive") ? (
+            (page === "trips" || page === "schedule" || page === "drive") ? (
               <Notice tone="warning">Some plans couldn’t be refreshed.</Notice>
             ) : null}
-            {page === "ice" ? (
-              <FindIce
-                phone={phone}
-                agenda={agenda}
-                snapshot={snapshot}
-                filter={filter}
-                refine={refine}
-                period={period}
-                choose={choose}
-                travel={() => move("times")}
-              />
-            ) : page === "trips" || page === "schedule" || page === "drive" ? (
+            {page === "trips" || page === "schedule" || page === "drive" ? (
               <>
                 {options.length > 0 ? (
                   <>
@@ -280,7 +258,7 @@ export default function PhoneSettings({
                   />
                 )}
               </>
-            ) : (
+            ) : page === "ice" ? null : (
               <PhoneOptions
                 phone={phone}
                 agenda={agenda}

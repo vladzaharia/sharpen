@@ -17,12 +17,7 @@ export type Sync = {
 };
 
 export type DockKey =
-  | "now"
-  | "held"
-  | "offline"
-  | "conflict"
-  | "saving"
-  | "quiet";
+  "now" | "held" | "offline" | "conflict" | "saving" | "quiet";
 
 /**
  * Which state owns the dock's one line. A receipt or a mode the screen asked for comes first,

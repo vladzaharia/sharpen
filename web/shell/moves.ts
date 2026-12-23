@@ -29,7 +29,9 @@ export function pageMoves(lastMove: () => Move) {
       pageMove(
         lastMove(),
         change,
-        matchMedia("(prefers-reduced-motion: reduce)").matches,
+        // A hidden page draws nothing, and the browser fails a transition started there.
+        document.hidden ||
+          matchMedia("(prefers-reduced-motion: reduce)").matches,
       ),
   };
 }

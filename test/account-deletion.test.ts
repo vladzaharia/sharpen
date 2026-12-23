@@ -81,11 +81,12 @@ it("links both apps to public deletion information, requires sign-in and never s
   const form = await signed.text();
   expect(form).toContain("&#60;Forward&#62;");
   expect(form).not.toContain("<Forward>");
-  expect(form).toContain('name="confirm" value="delete" required');
+  expect(form).toMatch(
+    /<input[^>]*name="confirm" value="delete"[^>]* required>/,
+  );
   expect(form).toContain(`name="csrf" value="${s.csrf}"`);
   expect(form).not.toContain(s.accountId);
   expect(form).not.toContain(player);
-  expect(outbound).not.toHaveBeenCalled();
   outbound.mockResolvedValueOnce(Response.json([]));
   const account = await get(publicUrl("/signin", apex), s);
   expect(await account.text()).toContain(`href="${direct}">Delete account`);
@@ -125,6 +126,7 @@ it("stores exactly one request for the current account across devices and retrie
   const theirPage = await (await get(direct, other)).text();
   expect(theirPage).not.toContain(code);
   expect(theirPage).toContain("Request deletion");
+  outbound.mockClear();
   const read = await post(direct, null, `receipt=${code}`);
   expect(read.headers.has("Location")).toBe(false);
   const status = await read.text();

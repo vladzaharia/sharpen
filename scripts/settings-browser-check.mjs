@@ -572,7 +572,8 @@ try {
         await page.goto(
           `${origin}/settings${path}${path.includes("?") ? "&" : "?"}guild=${guild}`,
         );
-        await page.locator("main").waitFor();
+        // A page that waits for its styles hides the waiting page behind a second one.
+        await page.locator("main").filter({ visible: true }).waitFor();
       };
       const pick = async (scope, name, option) => {
         const row = scope.getByRole("button", { name });

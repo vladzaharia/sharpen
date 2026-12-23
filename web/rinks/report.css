@@ -1,8 +1,7 @@
 @import "./event.css";
 
 @layer features {
-  .rg-game-actions,
-  .rg-report-form > div:last-child {
+  .rg-game-actions {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -38,9 +37,6 @@
   .rg-report-form {
     display: grid;
     gap: var(--space);
-  }
-  .rg-report-form > div:last-child {
-    justify-content: flex-end;
   }
   .rg-report-form p {
     margin: 0;

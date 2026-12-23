@@ -1,7 +1,8 @@
 import type { Entry } from "./directory";
 
-/** The four places under 768 px. Everything is always last. */
-export type Bar = { next: string; main: Entry; training?: Entry };
+/** The four places under 768 px. Everything is always last. Without `main` its room is kept: the
+ * read that decides it is still on its way, and no place may change under a thumb. */
+export type Bar = { next: string; main?: Entry; training?: Entry };
 
 const trimmed = (path: string) => path.replace(/\/+$/, "") || "/";
 

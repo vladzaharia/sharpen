@@ -21,7 +21,14 @@ const item = (
   kind: CalendarItem["kind"],
   key: string,
   extra: Partial<CalendarItem> = {},
-): CalendarItem => ({ key, kind, startsAt: now + 1200, row: null, ...extra });
+): CalendarItem => ({
+  key,
+  kind,
+  startsAt: now + 1200,
+  look: { name: "", sign: <i />, paint: "steel" },
+  body: null,
+  ...extra,
+});
 const overnight = item("game", "game-b", {
   teamId: "b",
   startsAt: now - 1800,

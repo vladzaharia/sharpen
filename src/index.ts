@@ -3,10 +3,12 @@ import accessStyles from "../web/access-styles";
 import discordScript from "../web/discord.js?raw";
 import emojiScript from "../web/emojis.js?raw";
 import activity from "../web/generated/activity.js?raw";
+import besideHashes from "../web/generated/beside-csp.json";
 import botPage from "../web/generated/bot.html?raw";
 import emojiPage from "../web/generated/emojis.html?raw";
 import gameSheet from "../web/generated/game-sheet.html?raw";
 import gameSheetHashes from "../web/generated/game-sheet-csp.json";
+import missingPage from "../web/generated/missing.html?raw";
 import review from "../web/generated/motion-review.html?raw";
 import reviewHashes from "../web/generated/motion-review-csp.json";
 import napkinPage from "../web/generated/napkin-review.html?raw";
@@ -22,11 +24,11 @@ import { activitySignIn } from "./accounts/activity";
 import { clearEndedSoon } from "./accounts/cleanup";
 import { emailStep } from "./accounts/email-routes";
 import { markSession, startsSession } from "./accounts/marker";
-import { afterPost } from "./accounts/moving";
+import { afterPost, leavesHost } from "./accounts/moving";
 import { bindNativeSession, nativeInProgress } from "./accounts/native";
 import { accountRequestRoute } from "./accounts/request-routes";
 import { accountsRoute } from "./accounts/routes";
-import { selfAccountRoute } from "./accounts/self-routes";
+import { ownMethods, selfAccountRoute } from "./accounts/self-routes";
 import {
   carryRenewals,
   doubledSessions,
@@ -36,7 +38,7 @@ import {
   type SignedIn,
 } from "./accounts/session";
 import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
-import { landing, listApps, signedInAccount } from "./apps";
+import { landing, listApps } from "./apps";
 import {
   accessPage,
   accessUnavailable,
@@ -50,6 +52,7 @@ import {
   LookupsExceeded,
   loginSession,
   managedServers,
+  postedForm,
   revokeSession,
   type ServerList,
   safeReturnPath,
@@ -104,6 +107,7 @@ import { connectEquipment } from "./equipment-controls";
 import { gamedayBenchRoute } from "./gameday-bench-routes";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import {
+  authUrl,
   type HostRole,
   hostMode,
   hostRole,
@@ -126,7 +130,7 @@ import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { bodyText, isJsonRequest, jsonObject } from "./request-body";
 import { rinkPage } from "./rink-page";
-import { signedServer } from "./server-brand";
+import { ownAccount, signedServer } from "./server-brand";
 
 export { brandKey, signedServer } from "./server-brand";
 
@@ -146,6 +150,7 @@ import {
 } from "./web-routes";
 
 export { EquipmentPool } from "./equipment";
+export { Pictures } from "./pictures/render";
 export { RinkFeed } from "./stick-puck/feed";
 export { LeagueFeed } from "./team/league/feed";
 
@@ -181,12 +186,27 @@ function localLinks(page: Response, origin: string) {
   return page;
 }
 
-function supportPage(html: string, origin: string) {
-  return localLinks(
-    new Response(html, {
-      headers: { "Content-Type": "text/html; charset=utf-8" },
-    }),
+/** The pages beside the guides carry the guides' head, so they fill the same links. */
+function supportPage(
+  env: Env,
+  name: keyof typeof besideHashes,
+  html: string,
+  origin: string,
+  status = 200,
+) {
+  const attr = (value: string) =>
+    value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+  return hashedPage(
+    html
+      .replaceAll("{{install}}", () =>
+        attr(installUrl(env.DISCORD_APPLICATION_ID)),
+      )
+      .replaceAll("{{signin}}", () => attr(authUrl(origin, "/apps"))),
+    besideHashes[name],
     origin,
+    false,
+    "",
+    status,
   );
 }
 
@@ -197,8 +217,10 @@ function hashedPage(
   origin: string,
   preview = false,
   extra = "",
+  status = 200,
 ) {
   let page = new Response(html, {
+    status,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       ...(preview ? { "X-Robots-Tag": "noindex" } : {}),
@@ -225,8 +247,8 @@ function marketingPage(
   return hashedPage(
     edition.html
       .replaceAll("{{install}}", install)
-      .replace("{{account-path}}", signedIn ? "/apps?from=app" : "/signin")
-      .replace("{{account-label}}", signedIn ? "My apps" : "Sign in"),
+      .replaceAll("{{account-path}}", signedIn ? "/apps?from=app" : "/signin")
+      .replaceAll("{{account-label}}", signedIn ? "My apps" : "Sign in"),
     edition.hashes,
     origin,
     Boolean(preview),
@@ -481,6 +503,8 @@ async function route(
         if (html !== null)
           return hashedPage(html, hashes, url.origin, false, DOCS_EXTRA);
       }
+      if (/^\/docs\//.test(path) && browserNavigation(request))
+        return supportPage(env, "missing", missingPage, url.origin, 404);
     }
   }
   if (request.method === "GET" && role === "apex") {
@@ -535,14 +559,19 @@ async function route(
     if (body.length > 64) return invalid();
     const theme = params.get("theme");
     if (params.size !== 1 || !isTheme(theme)) return invalid();
-    return new Response(null, {
+    // With `next`, the page this leads back to can move on to the app. The
+    // script's own post needs the redirect to know that the theme was saved.
+    const moves = postedForm(request) && url.searchParams.has("next");
+    const saved = new Response(null, {
       status: 303,
       headers: {
-        Location: `${url.href}#theme-open`,
+        // From a page at this very address, a fragment alone would load nothing.
+        Location: moves ? url.href : `${url.href}#theme-open`,
         "Set-Cookie": themeCookie(theme, url),
         "Cache-Control": "no-store",
       },
     });
+    return moves ? leavesHost(saved) : saved;
   }
   if (
     request.method === "GET" &&
@@ -563,8 +592,15 @@ async function route(
       return signedInPage(
         session,
         url.origin,
-        await signedInAccount(request, session, env),
+        await ownAccount(request, session, env),
         readTheme(request.headers.get("Cookie")),
+        // The demo has no methods of its own.
+        session.audience
+          ? undefined
+          : {
+              rows: await ownMethods(env, session.accountId).catch(() => null),
+              canChange: session.method === "discord",
+            },
       );
     return signInPage(
       next,
@@ -730,7 +766,8 @@ async function route(
         headers: { "Content-Type": "image/png" },
       });
     }
-    if (url.pathname === "/emojis") return supportPage(emojiPage, url.origin);
+    if (url.pathname === "/emojis")
+      return supportPage(env, "emojis", emojiPage, url.origin);
     if (url.pathname === "/emojis.js")
       return new Response(emojiScript, {
         headers: { "Content-Type": "text/javascript; charset=utf-8" },
@@ -746,7 +783,9 @@ async function route(
     (url.pathname === "/terms" || url.pathname === "/privacy") &&
     request.method === "GET"
   )
-    return supportPage(url.pathname === "/terms" ? terms : privacy, url.origin);
+    return url.pathname === "/terms"
+      ? supportPage(env, "terms", terms, url.origin)
+      : supportPage(env, "privacy", privacy, url.origin);
   if (url.pathname === "/bot" && request.method === "GET") {
     const limits = botLimits(env);
     const fill: Record<string, string> = {
@@ -758,7 +797,12 @@ async function route(
       rinkLimits: rinkLimits(env),
     };
     return supportPage(
-      botPage.replace(/\{\{(\w+)\}\}/g, (_, name: string) => fill[name] ?? ""),
+      env,
+      "bot",
+      botPage.replace(
+        /\{\{(\w+)\}\}/g,
+        (token, name: string) => fill[name] ?? token,
+      ),
       url.origin,
     );
   }
@@ -882,7 +926,7 @@ async function route(
       try {
         if (url.searchParams.get("refresh") === "1")
           await forgetServers(session, env);
-        list = await listApps(session, env);
+        list = await listApps(session, env, undefined, true);
       } catch {
         return accessUnavailable("apps");
       }
@@ -1381,7 +1425,12 @@ export default {
     )
       secured.headers.set(
         "Content-Security-Policy",
-        security["Content-Security-Policy"].replace(
+        // The emoji page admits its own style by hash, so its policy stays.
+        (
+          (ownPolicy.has(response) &&
+            response.headers.get("Content-Security-Policy")) ||
+          security["Content-Security-Policy"]
+        ).replace(
           "frame-ancestors 'none'",
           "frame-ancestors 'self' https://discord.com https://ptb.discord.com https://canary.discord.com https://discordapp.com https://ptb.discordapp.com https://canary.discordapp.com",
         ),

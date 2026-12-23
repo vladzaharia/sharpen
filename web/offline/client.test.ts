@@ -8,7 +8,13 @@ import {
   savedHeaderQuery,
   scheduleQuery,
 } from "../apps/player/api";
-import { ApiError, profileQuery, request, serversQuery } from "../client";
+import {
+  ApiError,
+  appsQuery as myAppsQuery,
+  profileQuery,
+  request,
+  serversQuery,
+} from "../client";
 import { REMOUNT } from "../query-client";
 import { fill, type Get } from "./fill";
 import { createPerson } from "./person";
@@ -54,6 +60,8 @@ const server = {
   title: "first",
   /** The person's teams, whose games the lists hold. */
   teams: ["blue", "purple"],
+  /** The apps the person has in the first server. */
+  apps: ["player", "gameday"],
 };
 const token = (guildId: string) => ({ csrf: "secret-token", guildId });
 function reply(url: URL) {
@@ -63,6 +71,19 @@ function reply(url: URL) {
       servers: server.servers.map((id) => ({ id, name: `Server ${id}` })),
       paused: server.paused,
       installUrl: "https://install.example",
+    };
+  if (url.pathname === "/api/apps")
+    return {
+      apps: server.apps.map((id) => ({
+        id,
+        name: id,
+        route: `/apps/${id}`,
+        embedded: "browser",
+        fallback: true,
+        servers: [
+          { guildId: ICE, name: "Ice", icon: null, context: "", today: false },
+        ],
+      })),
     };
   if (url.pathname === "/api/profile")
     return {
@@ -187,6 +208,7 @@ beforeEach(() => {
     asked: [],
     title: "first",
     teams: ["blue", "purple"],
+    apps: ["player", "gameday"],
   });
   server.refusals.clear();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -1060,6 +1082,17 @@ describe("the way out", () => {
     },
   );
 
+  it("a server that fails to say who is here neither empties nor uncovers", async () => {
+    const app = await open();
+    phone.marker = "marker-of-b";
+    for (const path of ["profile", "player", "player/games/g1"])
+      server.refusals.set(`/api/${path}`, () => refuse(503));
+    phone.returned();
+    await tick(2_000);
+    expect(app.offline.cover.get()).toBe(true);
+    expect(phone.left).toBe(0);
+  });
+
   it("a refused session empties the page it was covered for", async () => {
     const app = await open();
     phone.marker = undefined;
@@ -1679,6 +1712,18 @@ describe("the way out", () => {
     },
   );
 
+  it.each([
+    ["a server that fails", () => refuse(500), true],
+    ["a server that is down", () => refuse(503), true],
+    ["a time-out on the way", () => refuse(408), false],
+  ])("%s says whether there is a signal", async (_, response, on) => {
+    const app = await open();
+    server.refusals.set("/api/player", response);
+    void app.home.refetch();
+    await tick(1);
+    expect(app.offline.signal.get().on).toBe(on);
+  });
+
   it("takes everything saved when a part cannot be taken out alone", async () => {
     const app = await open();
     phone.broken = true;
@@ -1848,5 +1893,53 @@ describe("what else is on the phone", () => {
     expect(phone.records()).toEqual([]);
     stop();
     app.close();
+  });
+});
+
+describe("the apps on the phone", () => {
+  /** Opens My apps on a new page, after the person was confirmed by their profile. */
+  async function chooser(confirm = false) {
+    const tab = phone.tab();
+    if (confirm) await open(tab);
+    const apps = look<{ apps: { id: string }[] }>(tab, myAppsQuery());
+    const stop = apps.subscribe(() => {});
+    await tick(2_000);
+    return {
+      ...tab,
+      stop,
+      ids: () => apps.getCurrentResult().data?.apps.map(({ id }) => id),
+    };
+  }
+
+  it("stand in when the server fails, with the time they were saved", async () => {
+    await chooser(true);
+    server.refusals.set("/api/apps", () => refuse(503));
+    const app = await chooser();
+    expect(app.ids()).toEqual(["player", "gameday"]);
+    expect(app.offline.signal.get().savedAt).toBeLessThan(Date.now());
+  });
+
+  it("are not shown to somebody who signed out", async () => {
+    const before = await chooser(true);
+    phone.marker = undefined;
+    await before.offline.signedOut();
+    server.reach = "down";
+    expect((await chooser()).ids()).toBeUndefined();
+  });
+
+  it("lose what was taken away with the server's first answer, for good", async () => {
+    await chooser(true);
+    server.apps = ["player"];
+    expect((await chooser()).ids()).toEqual(["player"]);
+    server.reach = "down";
+    expect((await chooser()).ids()).toEqual(["player"]);
+  });
+
+  it("are never shown to the next person on the phone", async () => {
+    await chooser(true);
+    phone.marker = "marker-of-b";
+    server.person = LEE;
+    server.reach = "down";
+    expect((await chooser()).ids()).toBeUndefined();
   });
 });

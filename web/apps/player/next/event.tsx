@@ -1,4 +1,4 @@
-import { CalendarDays, MapPin, Users } from "lucide-react";
+import { CalendarDays, Disc3, MapPin, Users } from "lucide-react";
 import {
   Actions,
   Choice,
@@ -7,10 +7,12 @@ import {
   Poster,
 } from "../../../../packages/ui/src";
 import type { Turn } from "../../../shell/next";
-import { eventCountsWords } from "../../calendar/event-overview";
+import { untilWords } from "../../calendar/dates";
+import { eventCountsWords, linkedGameWords } from "../../calendar/words";
+import { GameDetailsLink } from "../game-link";
 import { ANSWER_WORDS, useEventAnswerer } from "../shared";
 import { type Home, type JobOf, type Look, useHome } from "./context";
-import { DirectionsAction, Face, LaterAction } from "./parts";
+import { ACTION, DirectionsAction, Face, inAction, LaterAction } from "./parts";
 import { useNeedsSignal } from "./signal";
 import { dayWord } from "./words";
 
@@ -42,11 +44,14 @@ export function EventBody({ job, turn }: { job: JobOf<"event">; turn: Turn }) {
   const { value, counts, busy, answer } = useEventAnswerer(event);
   const noSignal = useNeedsSignal("Your answer needs a signal");
   const who = eventCountsWords(counts);
+  const zone = zoneOf(job, home);
+  const game = event.game?.id === event.gameId ? event.game : null;
   return (
     <>
       <Poster
         lede="In or out?"
-        lines={[dayWord(event.startsAt, home.now, zoneOf(job, home))]}
+        lines={[dayWord(event.startsAt, home.now, zone)]}
+        aside={untilWords(event.startsAt, event.endsAt, zone)}
       />
       <Facts
         items={[
@@ -70,6 +75,11 @@ export function EventBody({ job, turn }: { job: JobOf<"event">; turn: Turn }) {
         />
         <Actions>
           <LaterAction {...turn} />
+          {game && (
+            <GameDetailsLink origin="home" gameId={game.id} className={ACTION}>
+              {inAction(<Disc3 aria-hidden />, linkedGameWords(event, game))}
+            </GameDetailsLink>
+          )}
           <DirectionsAction rink={event.place} />
         </Actions>
       </Foot>

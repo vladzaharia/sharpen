@@ -46,10 +46,14 @@ export type BlockProps = {
   opened?: Omit<Line, "art">;
   /** Stays above the open one, so its facts never leave the screen. */
   pinned?: boolean;
+  /** A further thing of the block above: a screen may draw it as a line under that one. */
+  line?: boolean;
   heading?: "h2" | "h3";
   /** A picture such as `FaceOff`, from the upper edge down. The line of the
    * open block lies over it, in white. */
   cover?: ReactNode;
+  /** The name by which a tour finds the line of this job. */
+  tour?: string;
   children: ReactNode;
 };
 type Kid = ReactElement<BlockProps>;
@@ -75,10 +79,12 @@ export function Block({
   id,
   paint,
   quiet,
+  line: under,
   shut,
   opened = shut,
   heading: Heading = "h2",
   cover,
+  tour,
   children,
 }: BlockProps) {
   const { form, first, last, only, alone, gone, press } = use(Seat);
@@ -98,6 +104,7 @@ export function Block({
       data-first={first ? "" : undefined}
       data-last={last ? "" : undefined}
       data-alone={alone ? "" : undefined}
+      data-line={under ? "" : undefined}
       data-gone={gone ? "" : undefined}
       data-cover={covered ? "" : undefined}
       inert={gone}
@@ -110,7 +117,12 @@ export function Block({
             data-night={covered ? "" : undefined}
           >
             {only || !press ? (
-              <span className="ui-strip__press" id={own} tabIndex={-1}>
+              <span
+                className="ui-strip__press"
+                id={own}
+                tabIndex={-1}
+                data-tour={tour}
+              >
                 {words}
               </span>
             ) : (
@@ -120,6 +132,7 @@ export function Block({
                 id={own}
                 aria-expanded={open}
                 aria-controls={open ? `${own}body` : undefined}
+                data-tour={tour}
                 onClick={() => press(id)}
               >
                 {words}
@@ -152,6 +165,8 @@ export type StackProps = {
   /** The job whose line was pressed, or `null` when the open one was pressed
    * to shut it. A state setter will do. */
   onOpen(id: string | null): void;
+  /** The open job can be shut even when it is the only one. */
+  shuts?: boolean;
   /** How the open job leaves when it is no longer among the children. */
   leaving?: Leaving;
   /** In rank. */
@@ -315,7 +330,7 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     );
   }
 
-  componentDidUpdate(_: StackProps, __: Scene<Job>, before: Before | null) {
+  componentDidUpdate(_: StackProps, was: Scene<Job>, before: Before | null) {
     const root = this.root.current;
     if (!before || !root) return;
     const { jobs, open, gone, turn } = this.state;
@@ -333,8 +348,13 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     }
     const line = gone.find(({ how }) => how === "line");
     this.fit();
-    // The top of what has opened is where the eye goes.
-    if (open !== null && root.getBoundingClientRect().top < 0)
+    // The top of what has opened is where the eye goes. News about what is
+    // already open leaves the reader where they are.
+    if (
+      open !== null &&
+      open !== was.open &&
+      root.getBoundingClientRect().top < 0
+    )
       root.scrollIntoView({ block: "start", behavior: "instant" });
     const moved = this.keepFocus(root, before);
     if (gone.length) this.echo.changed(performance.now(), moved);
@@ -588,10 +608,11 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
         job,
         seat: { ...place, gone: true },
       })),
-      ...jobs.map((job) => ({
-        job,
-        seat: placeOf(this.state, job.id) as Seat,
-      })),
+      ...jobs.map((job) => {
+        const place = placeOf(this.state, job.id);
+        const only = place.only && !this.props.shuts;
+        return { job, seat: { ...place, only } as Seat };
+      }),
     ];
     return (
       <section

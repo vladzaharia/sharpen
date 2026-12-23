@@ -6,7 +6,7 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { CalendarClock, Send } from "lucide-react";
+import { CalendarClock } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -17,14 +17,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { cycles, SESSION_POSTS } from "../../../src/copy";
+import { cycles } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
-import { officeAccess } from "../../../src/core/office";
 import { Crest, clubCrest } from "../../brand";
 import {
-  appHref,
   appsQuery,
-  embedded,
   type GrindCounts,
   get,
   rememberServer,
@@ -32,9 +29,9 @@ import {
 } from "../../client";
 import { grindPaths, isGrindPath, routePaths } from "../../routes";
 import { WorkStyles } from "../../sharpening";
+import { GrindAccount } from "../../shell/account/grind";
 import { Styles } from "../../shell/styles";
 import { scopedSearch, useWorkspace } from "../../workspace";
-import { StaffAccount } from "../account-center";
 import { AppFrame } from "../frame";
 import { SharpeningOff } from "./bench/off";
 import benchStyles from "./bench.css?url";
@@ -101,6 +98,10 @@ export function GrindFrame() {
   const navigate = useNavigate();
   const router = useRouter();
   const pathname = useLocation({ select: (location) => location.pathname });
+  // The scanner marks the address it opened from; Back takes the mark away.
+  const camera = useLocation({
+    select: (location) => !!location.state.grindScan,
+  });
   const [bench, setBench] = useState<Bench>();
   // What the bench last read stays on the other pages of the same server: leaving it finishes nothing.
   const [read, setRead] = useState<
@@ -229,8 +230,9 @@ export function GrindFrame() {
       where={where}
       themeTeams={[]}
       account={
-        <StaffAccount
-          servers={direct ? [] : servers}
+        <GrindAccount
+          servers={servers}
+          scanning={direct || camera}
           onSelect={(id) => {
             rememberServer(id);
             void navigate({
@@ -239,19 +241,7 @@ export function GrindFrame() {
               search: scopedSearch(search, id),
             });
           }}
-        >
-          {!embedded && officeAccess(scope).sharpening && (
-            <a
-              className="account-action"
-              href={appHref(
-                `/settings/sharpening?${new URLSearchParams({ guild, part: "posts" })}`,
-              )}
-            >
-              <Send size={20} aria-hidden />
-              {SESSION_POSTS}
-            </a>
-          )}
-        </StaffAccount>
+        />
       }
     >
       <WorkStyles />

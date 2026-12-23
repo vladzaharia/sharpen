@@ -5,7 +5,13 @@ import { toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
 import { defaultClassify, type Outcome } from "../queue-controller";
 import type { Op } from "../queue-store";
-import type { ActionName, Actions, AnswerStatus, PlayerGameRow } from "./api";
+import type {
+  ActionName,
+  Actions,
+  AnswerStatus,
+  PlayerGameRow,
+  PlayerHome,
+} from "./api";
 
 /** What a person says about a game waits for a signal. Everything else in Stride needs one. */
 const WAITING = [
@@ -53,6 +59,32 @@ export function withWaiting(row: PlayerGameRow, ops: readonly Op[]) {
     else next = { ...next, late: false, runningLate: null };
   }
   return { row: { ...row, mine: next, reconfirm }, pending: true };
+}
+
+/** Home with what the person has said since. Next and the bar both count from it. */
+export function withSaid<Home extends Pick<PlayerHome, "hero" | "stream">>(
+  data: Home,
+  ops: readonly Op[],
+): Home {
+  if (!ops.length) return data;
+  const said = (row: PlayerGameRow) => withWaiting(row, ops).row;
+  return {
+    ...data,
+    hero: data.hero && { ...data.hero, game: said(data.hero.game) },
+    stream: data.stream.map((item) => {
+      if (!("game" in item)) return item;
+      const game = said(item.game);
+      // Once it is answered it asks for nothing, though the answer still waits.
+      return game.mine && !game.reconfirm
+        ? {
+            kind: "game" as const,
+            actBy: null,
+            startsAt: game.startsAt,
+            game,
+          }
+        : { ...item, game };
+    }),
+  };
 }
 
 /** A second change of a game follows the first one, whose version nobody knows yet. The time the

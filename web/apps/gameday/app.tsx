@@ -11,6 +11,8 @@ import { Crest, clubCrest } from "../../brand";
 import { ApiError, appsQuery, embedded } from "../../client";
 import type { Search } from "../../router";
 import { serverNowMs } from "../../server-clock";
+import { useBlockedCount } from "../../shell/account/block";
+import { RallyAccount } from "../../shell/account/rally";
 import { useTourTeam } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { AppFrame, PageTells, usePageFacts } from "../frame";
@@ -18,7 +20,6 @@ import { calendarLink } from "./calendar-search";
 import { useToday } from "./data";
 import type { Today } from "./ops";
 import { rallyBar, rallyPlaces, standingTeam } from "./places";
-import { RallyAccount } from "./team";
 import { RallyTells, type RallyTold } from "./tells";
 
 /** Everything of Rally stands in this one frame, which stays from page to page. */
@@ -96,6 +97,7 @@ export function RallyFrame() {
   const coaching = known?.coaching !== false;
   const level = levelOf(known);
   const { counts } = told;
+  const blocked = useBlockedCount(guild);
   const entries = useMemo(
     () =>
       rallyPlaces(
@@ -104,16 +106,29 @@ export function RallyFrame() {
           team: known?.id,
           coaching,
           counts,
+          blocked,
           calendar: JSON.parse(calendar) as Search,
           lineup: lineupId ? { gameId: lineupId, when: when ?? "" } : undefined,
         },
         level,
       ),
-    [link, known?.id, coaching, counts, calendar, lineupId, when, level],
+    [
+      link,
+      known?.id,
+      coaching,
+      counts,
+      blocked,
+      calendar,
+      lineupId,
+      when,
+      level,
+    ],
   );
+  // Every page reads the day, some a moment after the frame. Without a signal nothing comes.
+  const reading = !list.data && !list.isError && list.fetchStatus !== "paused";
   const bar = useMemo(
-    () => rallyBar(link("/apps/gameday"), entries),
-    [link, entries],
+    () => rallyBar(link("/apps/gameday"), entries, reading),
+    [link, entries, reading],
   );
   const named = loading
     ? undefined
@@ -158,6 +173,7 @@ export function RallyFrame() {
           today={roster}
           loading={loading || list.isLoading}
           refused={!!gameId && !team}
+          onRetry={list.isError ? () => void list.refetch() : undefined}
         />
       }
     >

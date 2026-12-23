@@ -119,6 +119,18 @@ describe("an upload for a team with no league link", () => {
     ]);
   });
 
+  it("keeps a rink and an opponent as long as a form takes, and finds the game again", async () => {
+    const file = `${SCHEDULE}2030-01-09,7:00 PM,${"R".repeat(300)},${"W".repeat(300)},yes\n`;
+    await upload("schedule", file);
+    expect(result(await upload("schedule", file))).toMatchObject({
+      added: 0,
+      already: 1,
+    });
+    expect(await rows("SELECT rink, opponent FROM games")).toEqual([
+      { rink: "R".repeat(120), opponent: "W".repeat(120) },
+    ]);
+  });
+
   it("records a person as the source of an uploaded game's time and rink", async () => {
     await upload(
       "schedule",

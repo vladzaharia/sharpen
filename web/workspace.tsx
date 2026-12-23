@@ -30,7 +30,6 @@ import { entryApp } from "../src/core/sweater";
 import { deviceScope as phoneScope } from "../src/mobile/model";
 import { isSnowflake } from "../src/protocol";
 import { AccessCard } from "./access-card";
-import { StaffAccount } from "./apps/account-center";
 import { clearDevice } from "./apps/device/bridge";
 import { DeviceScope } from "./apps/device/context";
 import { AppHeader, AppPending, StaffServer } from "./apps/shell";
@@ -73,6 +72,9 @@ import type { Search } from "./router";
 import { grindPaths, isGrindPath, playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
 import { SessionCover } from "./session-cover";
+import { AccountPageDoor, PhoneDoor, ProfileDoor } from "./shell/account/doors";
+import { Doors } from "./shell/account/parts";
+import { StaffAccount } from "./shell/account/staff";
 import { FrameContext } from "./shell/frame";
 import { leave } from "./shell/history";
 import { rememberFor } from "./shell/memory";
@@ -1013,15 +1015,12 @@ function WorkspaceScope() {
             link={
               search.kit === "bag" ||
               search.kit === "rink" ||
-              (pathname === playerPaths.settings &&
-                (search.preference === "trips" ||
-                  search.preference === "trips.drive" ||
-                  search.preference === "trips.times")) ||
               ((pathname === playerPaths.settings ||
                 pathname === playerPaths.schedule) &&
-                moduleOn(scope, "stick-puck") &&
-                (search.preference === "ice" ||
-                  search.preference === "ice.times"))
+                (/^trips(\.|$)/.test(search.preference ?? "") ||
+                  (moduleOn(scope, "stick-puck") &&
+                    (search.preference === "ice" ||
+                      search.preference === "ice.times"))))
             }
             preferences={
               !embedded &&
@@ -1206,7 +1205,17 @@ function DashboardShell({
           app="player"
           themeTeams={[]}
           context={<StaffServer servers={servers} />}
-          identity={<StaffAccount servers={servers} onSelect={selectServer} />}
+          identity={
+            <StaffAccount servers={servers} onSelect={selectServer}>
+              {() => (
+                <Doors>
+                  {embedded && <ProfileDoor />}
+                  <AccountPageDoor />
+                  <PhoneDoor />
+                </Doors>
+              )}
+            </StaffAccount>
+          }
         >
           {!embedded && (
             <IconButton

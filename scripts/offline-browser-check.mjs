@@ -9,6 +9,7 @@ import { userAgent } from "./mobile-browser-fixture.mjs";
 import { bundleWorker } from "./offline-worker.mjs";
 import { guildId, mockPlayer } from "./player-checks/fixture.mjs";
 import { payload } from "./player-checks/game.mjs";
+import { sample } from "./player-checks/mobile-trip.mjs";
 import { kept, keptReads } from "./player-checks/offline.mjs";
 
 // The offline workers in a real browser, against one build of the app served by `vite preview`.
@@ -142,13 +143,28 @@ const rendered = (page) =>
 async function until(page, check, argument) {
   const limit = Date.now() + 30_000;
   while (!(await page.evaluate(check, argument))) {
-    assert.ok(
-      Date.now() < limit,
-      `still waiting for ${check}, unanswered: ${[...net.unanswered].map(({ path }) => path).join(" ") || "nothing"}`,
-    );
+    if (Date.now() >= limit)
+      assert.fail(
+        `still waiting for ${check}, unanswered: ${[...net.unanswered].map(({ path }) => path).join(" ") || "nothing"}, ${await workers(page)}`,
+      );
     await page.waitForTimeout(100);
   }
 }
+
+/** What the page's registration holds, for the message of a check that gave up. */
+const workers = (page) =>
+  page.evaluate(async () => {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    const { controller } = navigator.serviceWorker ?? {};
+    const states = ["installing", "waiting", "active"].map(
+      (place) => `${place}: ${registration?.[place]?.state ?? "none"}`,
+    );
+    return [
+      ...states,
+      `controller: ${controller?.state ?? "none"}`,
+      `caches: ${(await caches.keys()).join(" ") || "none"}`,
+    ].join(", ");
+  });
 
 async function visit(context, url) {
   const page = await context.newPage();
@@ -202,6 +218,29 @@ async function startsOffline(page, label) {
   }
 }
 
+async function planWorks(page) {
+  const map = page.locator(
+    ".rinks-plan__view:not([data-old]) .rinks-plan__map",
+  );
+  // The map is a sized origin for what lies on it, not a box with a height.
+  await map.waitFor({ state: "attached" });
+  const zoom = page.getByRole("button", { name: "Zoom in" });
+  await zoom.waitFor();
+  const before = await map.evaluate(
+    (node) => node.getBoundingClientRect().width,
+  );
+  await zoom.click();
+  await until(
+    page,
+    (width) =>
+      document
+        .querySelector(".rinks-plan__view:not([data-old]) .rinks-plan__map")
+        .getBoundingClientRect().width > width,
+    before,
+  );
+  assert.equal(await page.getByText("Something went wrong").count(), 0);
+}
+
 async function apps(browser) {
   for (const host of ["stride", "rally", "grind", "frontoffice", "docs"]) {
     const context = await browser.newContext();
@@ -231,8 +270,9 @@ async function apps(browser) {
   await page.goto(at("", "/rinks/everett"));
   await startsOffline(page, "rink guide");
   net.down = true;
+  // Wide enough for the pane beside the guide, and never opened before.
   await page.goto(at("", "/rinks/kent-valley"));
-  await rendered(page);
+  await planWorks(page);
   net.down = false;
   await context.close();
 }
@@ -603,7 +643,9 @@ async function people(browser) {
   );
 
   const leaving = await context.newPage();
-  await leaving.goto(at("stride", `/apps/player/settings?guild=${guildId}`));
+  await leaving.goto(
+    at("stride", `/apps/player/settings?guild=${guildId}&tab=account`),
+  );
   await leaving.evaluate(() => caches.open("elsewhere").then(() => {}));
   await leaving.getByRole("button", { name: "Sign out", exact: true }).click();
   await leaving.waitForURL(at("auth", "/**"));
@@ -651,6 +693,84 @@ async function people(browser) {
   assert.equal(confirmed, 1, "then it is told once");
   net.api = null;
   net.overrides.clear();
+  await context.close();
+}
+
+/** The trip and the bag, opened once with a signal, then reloaded without one. */
+async function tripAndBag(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
+  });
+  await context.addCookies([
+    { name: "sharpen_marker", value: "t".repeat(22), url: at("stride") },
+  ]);
+  const usual = await playerApi();
+  const agenda = sample(Math.floor(Date.now() / 1000));
+  net.api = async (request) =>
+    new URL(request.url, "http://x").pathname === "/api/player/device"
+      ? { json: agenda }
+      : usual(request);
+  const to = (query) =>
+    at("stride", `/apps/player/schedule?guild=${guildId}&${query}`);
+  const trip = to("preference=trips");
+  const bag = to("kit=bag");
+  const { place } = agenda.entries[0].plan;
+  const slats = (page) =>
+    page.getByRole("group", { name: "In the bag" }).getByRole("button");
+  const packed = (page) =>
+    slats(page).evaluateAll((all) =>
+      all.map((slat) => slat.getAttribute("aria-pressed")),
+    );
+  /** The plan, its times, the address and the locker room. */
+  async function night(page) {
+    await page.getByRole("button", { name: "Details" }).click();
+    await page.getByRole("heading", { name: "The night" }).waitFor();
+    await shown(page, place).waitFor();
+    await shown(page, "Locker room 3").waitFor();
+    const times = await page
+      .locator("time")
+      .filter({ visible: true })
+      .allTextContents();
+    await page.keyboard.press("Escape");
+    return times;
+  }
+
+  const page = await visit(context, trip);
+  const times = await night(page);
+  assert.ok(times.length >= 3, `times with a signal: ${times}`);
+  await page.goto(bag);
+  await slats(page).first().waitFor();
+  const items = await slats(page).count();
+  const limit = Date.now() + 30_000;
+  for (;;) {
+    const reads = await keptReads(page);
+    if (["self", "g1", "me"].every((read) => reads.includes(read))) break;
+    assert.ok(Date.now() < limit, `only ${reads} is kept`);
+    await page.waitForTimeout(100);
+  }
+
+  net.down = true;
+  await page.goto(trip);
+  await shown(page, "No signal.").waitFor();
+  assert.deepEqual(await night(page), times, "the same times without a signal");
+  await page.goto(bag);
+  await slats(page).first().waitFor();
+  assert.equal(await slats(page).count(), items, "the whole list");
+  await slats(page).first().click();
+  await page.reload();
+  await slats(page).first().waitFor();
+  assert.equal((await packed(page))[0], "true", "a tick stays on the phone");
+  await page.getByRole("button", { name: "Pack the rest" }).click();
+  await page.reload();
+  await shown(page, "All in").waitFor();
+  assert.deepEqual(await packed(page), Array(items).fill("true"));
+  await shown(page, "No signal.").waitFor();
+  net.down = false;
+  await page.reload();
+  await shown(page, "All in").waitFor();
+  assert.deepEqual(await packed(page), Array(items).fill("true"));
+  net.api = null;
   await context.close();
 }
 
@@ -1021,6 +1141,34 @@ async function plantedFiles(browser) {
   }, path);
   assert.notEqual(served, "planted");
   assert.equal(kept, served, "a changed file is fetched again");
+  net.overrides.clear();
+  await context.close();
+}
+
+/**
+ * The browser stops the old worker for the new one, and a request that arrives meanwhile starts it
+ * again. Chrome 160 then forgets that a new one waits, for as long as the page goes on asking.
+ */
+async function restartedWorker(browser) {
+  const { context, page, source, cache } = await installed(browser);
+  net.overrides.set("/sw-player.js", {
+    type: "text/javascript",
+    body: source.replace(cache.split(":").at(-1), "next"),
+  });
+  await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    await registration.update();
+    // One request after the other, from before the install ends to well after it.
+    for (let after = 0; after < 300; ) {
+      await (await fetch("/asset-guard.js")).text();
+      if (!registration.installing) after += 1;
+    }
+  });
+  await idle(page);
+  assert.ok(
+    (await cacheNames(page)).includes("sharpen-offline:player:v:next"),
+    "the new version was installed",
+  );
   net.overrides.clear();
   await context.close();
 }
@@ -1422,32 +1570,36 @@ async function safari(browser) {
 try {
   const chrome = await chromium.launch();
   try {
-    for (const check of [
-      names,
-      failedInstall,
-      plantedFiles,
-      stalledPicture,
-      changedCopies,
-      wrongBytes,
-      staleBrowserCache,
-      oldPages,
-      refilled,
-      foreignPages,
-      savedAddress,
-      fullStorage,
-      unreachablePage,
-      hangingPage,
-      widerScope,
-      apps,
-      network,
-      updates,
-      minimumBuild,
-      withoutWorkers,
-      nextPage,
-      people,
-      covered,
-      plans,
-    ]) {
+    for (const check of process.env.ONLY
+      ? [tripAndBag]
+      : [
+          names,
+          failedInstall,
+          plantedFiles,
+          restartedWorker,
+          stalledPicture,
+          changedCopies,
+          wrongBytes,
+          staleBrowserCache,
+          oldPages,
+          refilled,
+          foreignPages,
+          savedAddress,
+          fullStorage,
+          unreachablePage,
+          hangingPage,
+          widerScope,
+          apps,
+          network,
+          updates,
+          minimumBuild,
+          withoutWorkers,
+          nextPage,
+          tripAndBag,
+          people,
+          covered,
+          plans,
+        ]) {
       await check(chrome);
       console.log(`offline: ${check.name} passed`);
     }

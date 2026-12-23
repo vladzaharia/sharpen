@@ -7,6 +7,7 @@ import {
   iceRestriction,
   SKATER,
 } from "../../../src/copy";
+import { scheduleRinkName } from "../../../src/core/rink-guides";
 import type { IceSession, PlayerIce } from "../../../src/player/views";
 import { calendarDay, calendarTime } from "./dates";
 import type { CalendarIceFilter, IceKind } from "./model";
@@ -111,6 +112,7 @@ export function iceCoverage(data: PlayerIce, filter: CalendarIceFilter) {
   const weeks = rinkWeeks(filter, data.timeZone, data.iceTimeZone);
   const today = calendarDay(data.now, data.iceTimeZone);
   const gaps = new Set<string>();
+  const missing = new Map<string, { name: string; url: string }>();
   let any = false;
   for (const arena of data.arenas) {
     if (filter.region && arena.region !== filter.region) continue;
@@ -119,11 +121,16 @@ export function iceCoverage(data: PlayerIce, filter: CalendarIceFilter) {
       if (!filter.types.includes(source.kind)) continue;
       for (const span of weeks) {
         const week = source.weeks.find((w) => w.monday === span.monday);
-        if (week?.stale) gaps.add("out of date");
+        const lacks = (gap: string) => {
+          gaps.add(gap);
+          if (gap !== "not published yet")
+            missing.set(arena.rinkId, { name: arena.name, url: source.url });
+        };
+        if (week?.stale) lacks("out of date");
         else if (week?.through && week.through >= span.from) any = true;
         else if ((week && !week.through) || (!week && span.from <= today))
-          gaps.add("unavailable");
-        else if (filter.mode !== "mine") gaps.add("not published yet");
+          lacks("unavailable");
+        else if (filter.mode !== "mine") lacks("not published yet");
       }
     }
   }
@@ -133,7 +140,16 @@ export function iceCoverage(data: PlayerIce, filter: CalendarIceFilter) {
   if (!gaps.size) return null;
   const subject = any ? "Some rink times" : "Rink times";
   const status = gaps.size === 1 ? [...gaps][0] : "unavailable";
-  return { any, label: `${subject} ${status}` };
+  const [only] = missing.size === 1 ? missing.values() : [];
+  return {
+    any,
+    label: `${subject} ${status}`,
+    /** The one rink whose times are missing, while others have theirs. */
+    rink:
+      any && only
+        ? { url: only.url, label: `${only.name} times ${status}` }
+        : undefined,
+  };
 }
 
 export function iceClock(
@@ -166,3 +182,10 @@ export function iceClock(
       : null;
   return { date, local, visitor: visitor === rink ? null : visitor, rink };
 }
+
+export const iceVenue = ({ rinkName, rinkId, surface }: IceSession) => ({
+  // Cached listings may still carry the shared calendar's name.
+  rink: scheduleRinkName(rinkId, rinkName, surface),
+  rinkId,
+  surface,
+});

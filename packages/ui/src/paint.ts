@@ -12,8 +12,7 @@ import { colors as foregrounds, type NamedPaint } from "./tokens.ts";
 /** A name, or a team's hex with its second color, which is the ink on it.
  * `deep` is that team's dark companion. */
 export type Paint =
-  | NamedPaint
-  | { team: string; second?: string; deep?: boolean };
+  NamedPaint | { team: string; second?: string; deep?: boolean };
 export type PaintColors = Record<
   | "paint"
   | "ink"
@@ -25,7 +24,10 @@ export type PaintColors = Record<
   | "offInk"
   | "held"
   | "edge"
-  | "focus",
+  | "focus"
+  | "solidEdge"
+  | "solidRim"
+  | "solidSeam",
   string
 >;
 
@@ -58,6 +60,9 @@ export function paintColors(paint: string, second?: string): PaintColors {
   const away = contrast(paint, WHITE) < contrast(text, WHITE) ? WHITE : BLACK;
   const off = contrast(shade, text) >= TEXT ? shade : mix(paint, away, 0.2);
   const dark = isColor(second) && contrast(second, foregrounds.snow) >= TEXT;
+  // A control here has a black body. Where black is lost in the field, a line
+  // of snow closes it, and what is pressed in it stands back by that much more.
+  const seen = contrast(BLACK, paint) >= APART;
   return {
     paint,
     ink: text,
@@ -70,6 +75,9 @@ export function paintColors(paint: string, second?: string): PaintColors {
     held: paint,
     edge,
     focus: text,
+    solidEdge: seen ? BLACK : foregrounds.snow,
+    solidRim: seen ? "4px" : "6px",
+    solidSeam: seen ? paint : foregrounds.snow,
   };
 }
 
@@ -92,6 +100,9 @@ const suffixes = {
   held: "-held",
   edge: "-edge",
   focus: "-focus",
+  solidEdge: "-solid-edge",
+  solidRim: "-solid-rim",
+  solidSeam: "-solid-seam",
 } as const satisfies Partial<Record<keyof PaintColors, string>>;
 
 /** The custom properties the generated rules read. */

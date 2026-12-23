@@ -9,6 +9,7 @@ import {
   dark,
   durations,
   eases,
+  fixed,
   fonts,
   frame,
   iceRed,
@@ -96,6 +97,26 @@ const page: Declarations = {
   "--held": "var(--accent-tint)",
   "--edge": "var(--accent)",
   "--focus": "var(--accent)",
+  "--solid": "var(--raised)",
+  "--solid-ink": "var(--snow)",
+  "--solid-muted": "var(--muted)",
+  "--solid-go": "var(--go)",
+  "--solid-warning": "var(--warning)",
+  "--solid-danger": "var(--danger)",
+  "--solid-edge": "var(--line-strong)",
+  "--solid-rim": "4px",
+  "--solid-seam": "var(--block)",
+};
+
+/** The body of a control on paint, and what is written in it. The paint is the
+ * same on a light page, so these are too. */
+const solid: Declarations = {
+  "--solid": paints.black.paint,
+  "--solid-ink": colors.snow,
+  "--solid-muted": colors.muted,
+  "--solid-go": colors.go,
+  "--solid-warning": colors.warning,
+  "--solid-danger": colors.danger,
 };
 
 function volumeTokens(volume: Volume): Declarations {
@@ -212,6 +233,7 @@ function paintRules() {
       ...resolved(
         Object.fromEntries(names(field).map((name) => [name, `var(${name})`])),
       ),
+      ...solid,
       "--edge": "var(--paint-ink)",
       "--paint-sign": "var(--paint-edge)",
     }),
@@ -273,6 +295,9 @@ export function tokenStyles() {
         ),
         "--scrim": scrim,
         "--ice-red": iceRed,
+        ...Object.fromEntries(
+          Object.entries(fixed).map(([name, color]) => [`--${name}`, color]),
+        ),
         "--shadow-overlay": shadows.overlay,
         "--shadow-sheet": shadows.sheet,
         "--heading": fonts.heading,
@@ -328,6 +353,14 @@ export function tokenStyles() {
       volumeRules("working"),
       volumeRules("calm"),
       nightRule(),
+      // A team's paint is a fill. As words on the black of the navigation it is lifted until it reads.
+      block(
+        "@supports (color: oklch(from red l c h))",
+        rule(night, {
+          "--accent": `oklch(from ${themed("paint", paints.accent.paint)} max(l, 0.74) c h)`,
+          "--on-accent": "#000000",
+        }),
+      ),
       block(
         still,
         rule(

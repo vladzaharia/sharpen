@@ -6,6 +6,8 @@
     --thumb-ink: var(--on-ink);
     --slab-height: var(--control-height);
     --lead: 0;
+    --slab-edge: var(--slab);
+    --rim: var(--solid-rim);
     position: relative;
     isolation: isolate;
     display: grid;
@@ -20,15 +22,19 @@
     /* The base file fades what is disabled. */
     opacity: 1;
   }
-  /* On paint the chosen part is solid ink, the rest the paint a shade deeper. */
+  /* On paint the bar is black, whatever the paint, and what is chosen is lit. */
   .ui-slab:where([data-paint] *) {
-    --slab: var(--off);
-    --slab-ink: var(--off-ink);
-    --thumb-ink: var(--block);
+    --slab: var(--solid);
+    --slab-ink: var(--solid-ink);
+    --slab-edge: var(--solid-edge);
+    --thumb-fill: var(--solid-ink);
+    --thumb-ink: var(--solid);
   }
   .ui-slab:where([data-volume="calm"] *) {
     --slab: var(--raised);
     --slab-ink: var(--muted);
+    --slab-edge: var(--slab);
+    --rim: 0px;
     --thumb-fill: var(--steel);
     --thumb-ink: var(--snow);
   }
@@ -36,31 +42,23 @@
     --slab-height: var(--thumb);
   }
   .ui-slab[data-answer] {
-    --slab-ink: var(--snow);
+    --slab-ink: var(--solid-ink);
     --thumb-ink: var(--ground);
   }
   .ui-slab[data-answer]:where([data-paint] *) {
-    --slab: var(--ground);
-  }
-  /* Black on black would leave only the words. */
-  .ui-slab[data-answer]:where(
-    [data-paint="black"] *,
-    [data-paint="trouble"] *,
-    [data-quiet] *
-  ) {
-    --slab: var(--off);
+    --thumb-ink: var(--solid);
   }
   .ui-slab[data-answer]:where([data-volume="calm"] *) {
-    --slab: var(--raised);
+    --thumb-ink: var(--ground);
   }
   .ui-slab[data-answer="yes"] {
-    --thumb-fill: var(--success);
+    --thumb-fill: var(--solid-go);
   }
   .ui-slab[data-answer="perhaps"] {
-    --thumb-fill: var(--warning);
+    --thumb-fill: var(--solid-warning);
   }
   .ui-slab[data-answer="no"] {
-    --thumb-fill: var(--snow);
+    --thumb-fill: var(--solid-ink);
   }
   .ui-slab[data-lead] {
     --lead: 0.6;
@@ -82,7 +80,7 @@
     font-stretch: 90%;
     text-align: center;
     cursor: pointer;
-    outline-offset: -4px;
+    outline-offset: calc(-4px - var(--rim));
     touch-action: manipulation;
     opacity: 1;
   }
@@ -111,7 +109,7 @@
     margin: 0;
     appearance: none;
     border-radius: inherit;
-    outline-offset: -4px;
+    outline-offset: calc(-4px - var(--rim));
     opacity: 1;
     cursor: inherit;
   }
@@ -151,6 +149,22 @@
     translate: calc((var(--i) + var(--lead)) * 100%) 0;
     transition: translate var(--time-layer-out) var(--spring-settle);
   }
+  /* Cut inside the rim, or the fill shows at the bar's round corners. */
+  .ui-slab__thumb {
+    clip-path: inset(2px -40px);
+  }
+  .ui-slab__thumb[data-first] {
+    clip-path: inset(2px -40px 2px calc(var(--lead) * -100% + 2px) round 6px);
+  }
+  .ui-slab__thumb[data-last] {
+    clip-path: inset(2px 2px 2px -40px round 6px);
+  }
+  .ui-slab[data-tall] > .ui-slab__thumb {
+    clip-path: inset(2px round 6px);
+  }
+  .ui-slab:is([data-off], :where([data-volume="calm"] *)) > .ui-slab__thumb {
+    clip-path: none;
+  }
   .ui-slab__thumb > i {
     position: absolute;
     inset: 0 -5px;
@@ -175,6 +189,21 @@
   .ui-slab[data-answer]:where([data-volume="calm"] *) > .ui-slab__thumb > i {
     box-shadow: none;
   }
+  /* The bar goes on all round what is pressed, so no fill ever meets the field. */
+  .ui-slab::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border: var(--rim) solid var(--slab);
+    border-radius: var(--radius);
+    outline: 2px solid var(--slab-edge);
+    outline-offset: -2px;
+    pointer-events: none;
+  }
+  .ui-slab:is([data-off], :where([data-volume="calm"] *))::after {
+    content: none;
+  }
 
   /* Nothing chosen yet: the seam stands between all of them. */
   .ui-slab[data-none] > .ui-slab__option + .ui-slab__option::before {
@@ -184,7 +213,7 @@
     inset-inline-start: -2px;
     inline-size: 4px;
     transform: skewX(var(--slant));
-    background: var(--block);
+    background: var(--solid-seam);
   }
 
   .ui-slab[data-tall] {
@@ -215,10 +244,57 @@
     transform: none;
   }
 
+  /* Views never stand on one another. */
+  .ui-slab[data-views] {
+    grid-auto-columns: minmax(max-content, 1fr);
+    overflow: auto hidden;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+  }
+  .ui-slab[data-views] .ui-slab__words {
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+  .ui-slab[data-views] > .ui-slab__thumb {
+    inline-size: var(--wide, 0px);
+    translate: var(--at, 0px) 0;
+  }
+  /* The cut is clipped rather than skewed, so no end reaches past the row. */
+  .ui-slab[data-views]:where(:not([data-volume="calm"] *))
+    > .ui-slab__thumb
+    > i {
+    --lean: calc(var(--slab-height) * var(--tan));
+    inset: 0 calc(var(--lean) / -2);
+    transform: none;
+    clip-path: polygon(
+      var(--lean) 0,
+      100% 0,
+      calc(100% - var(--lean)) 100%,
+      0 100%
+    );
+  }
+  .ui-slab[data-views]:where(:not([data-volume="calm"] *))
+    > .ui-slab__thumb[data-first]
+    > i {
+    inset-inline-start: 0;
+    clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%);
+  }
+  .ui-slab[data-views]:where(:not([data-volume="calm"] *))
+    > .ui-slab__thumb[data-last]
+    > i {
+    inset-inline-end: 0;
+    clip-path: polygon(var(--lean) 0, 100% 0, 100% 100%, 0 100%);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .ui-slab[data-views] > .ui-slab__thumb {
+      transition: translate var(--time-layer-out) var(--spring-settle);
+    }
+  }
+
   /* What was pressed is not confirmed: a stroke runs under it. */
   .ui-slab__wait {
     position: absolute;
-    inset: auto 0 6px;
+    inset: auto 0 calc(var(--rim) + 3px);
     inline-size: 26%;
     block-size: 3px;
     margin-inline: auto;
@@ -289,6 +365,12 @@
   @media (forced-colors: active) {
     .ui-slab {
       border: 1px solid ButtonText;
+    }
+    .ui-slab::after {
+      content: none;
+    }
+    .ui-slab > .ui-slab__thumb:is(*, [data-first], [data-last]) {
+      clip-path: none;
     }
     .ui-slab__option[data-on] {
       --focus: HighlightText;
