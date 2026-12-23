@@ -62,6 +62,7 @@ export function grindPlaces(
       {
         ...entry("icon:calendar-days", "Sessions", link(grindPaths.sessions)),
         words: "schedule repeat import upcoming",
+        also: [grindPaths.schedule, grindPaths.import],
       },
       {
         ...entry("icon:history", "Past sessions", link(grindPaths.history)),

@@ -23,7 +23,8 @@ export function placeOf(
   const shown = new URLSearchParams(search);
   let found: { entry: Entry; rank: number[] } | undefined;
   for (const entry of entries) {
-    const path = trimmed(entry.to.replace(/[?#].*$/, ""));
+    const own = trimmed(entry.to.replace(/[?#].*$/, ""));
+    const path = entry.also?.includes(here) ? here : own;
     if (here !== path && (path === "/" || !here.startsWith(`${path}/`)))
       continue;
     const asked = [...asks(entry)];
