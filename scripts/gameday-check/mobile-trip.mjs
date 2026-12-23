@@ -168,6 +168,8 @@ export async function run(h, size) {
     );
     await h.shot(t, "mobile-home");
     await page.goto(lineup);
+    // What the phone does for the lineup stands in its setup.
+    await button(page, "Lineup setup").click();
     await bench.waitFor();
     await follow.waitFor();
     assert.deepEqual(
@@ -189,8 +191,17 @@ export async function run(h, size) {
     assert.equal((await command(page, "print")).plan, plan.id);
     await follow.click();
     await button(page, "Stop following").waitFor();
+    await page.keyboard.press("Escape");
+    await bench.waitFor({ state: "hidden" });
     plan.roll.active = true;
-    await h.step(t, "roll").click();
+    // Roll call is a row of today, reached without leaving the app.
+    if (size[1] < 1100) await button(page, "Details").click();
+    await page.getByRole("link", { name: "Change game", exact: true }).click();
+    if (size[1] < 1100) await button(page, "Details").first().click();
+    await page
+      .locator(".rally-day__pane")
+      .getByRole("link", { name: /^Roll call/ })
+      .click();
     // Below the desktop width the trip's button stands beside roll call, behind Details.
     if (size[1] < 1100) await button(page, "Details").click();
     await button(page, "Stop following").click();
@@ -226,7 +237,11 @@ export async function run(h, size) {
     // The side draws its other groups with the team's data.
     await page.locator(".calendar-schedule [data-job]").first().waitFor();
     await toPlace(page, "Settings");
-    await button(page, "Team schedule").waitFor();
+    const settings = page.getByRole("heading", {
+      name: "Settings",
+      exact: true,
+    });
+    await settings.waitFor();
     const panel = await openAccount(page);
     assert.equal(
       await panel.getByRole("link", { name: /My apps|Back/ }).count(),
@@ -255,7 +270,7 @@ export async function run(h, size) {
       .and(page.locator(":focus"))
       .waitFor();
     await page.goBack();
-    await button(page, "Team schedule").waitFor();
+    await settings.waitFor();
     assert.equal(
       await page
         .getByRole("link", { name: /Switch apps|My apps|Account|Back/ })
@@ -272,6 +287,8 @@ export async function run(h, size) {
     assert.equal(await button(page, "Find ice").count(), 0);
     await h.shot(t, "mobile-settings");
     await accountControls(page, (name) => h.shot(t, `mobile-${name}`));
+    // The phone's copy of the schedule opens from the game's own page.
+    await page.goto(`${h.url("/g1")}&tab=game`);
     await button(page, "Team schedule").click();
     const sheet = page.getByRole("dialog");
     await sheet.getByText("Locker room 2 · Light jersey").waitFor();
@@ -317,7 +334,9 @@ export async function run(h, size) {
     assert.equal((await command(page, "save")).plan, plan.id);
     await page.keyboard.press("Escape");
     await button(page, "Notifications").waitFor();
-    await (await openPhoneRows(await openAccount(page)))
+    await (
+      await openPhoneRows(await openAccount(page))
+    )
       .getByRole("link", { name: "Notifications" })
       .click();
     await sheet
@@ -326,7 +345,9 @@ export async function run(h, size) {
     assert.equal(await sheet.getByText(/leave|trip/i).count(), 0);
     await page.keyboard.press("Escape");
     await button(page, "Calendar sync").waitFor();
-    await (await openPhoneRows(await openAccount(page)))
+    await (
+      await openPhoneRows(await openAccount(page))
+    )
       .getByRole("link", { name: "Calendar sync" })
       .click();
     await button(sheet, "Calendar choices").click();
