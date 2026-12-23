@@ -1,5 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useMemo, useRef } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { matchupName } from "../../../src/copy";
 import { ApiError, post } from "../../client";
 import { toast } from "../../ui";
@@ -137,6 +144,7 @@ export function useAnswers(
 ) {
   const client = useQueryClient();
   const remove = useRef<(ops: string[]) => void>(undefined);
+  const [stopped, setStopped] = useState<Error>();
   const { queue, ops } = useOfflineQueue<unknown>(
     "player",
     `${guild}:${viewer ?? ""}:answers`,
@@ -152,7 +160,11 @@ export function useAnswers(
     },
     {
       classify,
+      onHold(_op, error) {
+        setStopped(error as Error);
+      },
       onResult(_op, _answer, awaited) {
+        setStopped(undefined);
         // The screen that waits for the answer reads again itself.
         if (!awaited)
           void client.invalidateQueries({
@@ -160,6 +172,7 @@ export function useAnswers(
           });
       },
       onDrop(op, error) {
+        setStopped(undefined);
         const { gone, words } = refused(
           op,
           latest.current,
@@ -177,9 +190,14 @@ export function useAnswers(
   const latest = useRef(ops);
   latest.current = ops;
   remove.current = (gone) => void queue.remove(gone);
+  const resend = useCallback(() => {
+    setStopped(undefined);
+    void queue.replay();
+  }, [queue]);
   return useMemo(
     () => ({
       ops,
+      held: stopped && ops.length ? { error: stopped, resend } : undefined,
       /** Undefined while it waits. Throws what the server refuses at once. */
       send: (change: Said) =>
         queue.send({
@@ -187,13 +205,14 @@ export function useAnswers(
           about: names.get(change.gameId),
         }),
     }),
-    [ops, queue],
+    [ops, queue, stopped, resend],
   );
 }
 export type Answers = ReturnType<typeof useAnswers>;
 
 const NONE: Answers = {
   ops: [],
+  held: undefined,
   send: () => Promise.reject(new Error("Couldn’t save that.")),
 };
 export const AnswersContext = createContext<Answers>(NONE);

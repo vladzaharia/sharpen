@@ -195,6 +195,7 @@ export default async function ({ browser, origin, output }) {
 
   await answers(browser, origin);
   await lateReads(browser, origin);
+  await heldAnswer(browser, origin);
   await movedUnseen(browser, origin);
   await nobody(browser, origin);
   await rinkPressable(browser, origin);
@@ -281,6 +282,29 @@ async function lateReads(browser, origin) {
   await (await film).finished();
   await page.waitForLoadState("networkidle");
   assert.equal(await note.inputValue(), "Bringing the pucks");
+  await context.close();
+}
+
+/** An answer that is refused for now stays, and says what to do about it. */
+async function heldAnswer(browser, origin) {
+  const { page, state, context, main } = await open(browser, origin, 390);
+  let refuses = true;
+  await page.route(
+    (url) => url.pathname === "/api/player/action",
+    (route) =>
+      refuses
+        ? route.fulfill({ status: 403, json: { error: "Not on this team." } })
+        : route.fallback(),
+  );
+  await main.getByText("Running late", { exact: true }).first().click();
+  await main.getByText("10", { exact: true }).first().click();
+  await page.getByRole("alert").getByText("Not on this team.").waitFor();
+  refuses = false;
+  const done = actionDone(page, (action) => action.action === "running-late");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await done;
+  await page.getByText("Not on this team.").waitFor({ state: "detached" });
+  assert.equal(state.actions.at(-1).minutes, 10);
   await context.close();
 }
 

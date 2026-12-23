@@ -51,6 +51,7 @@ import { HoneStyles } from "../hone/styles";
 import type { GameBack } from "../shell";
 import { playerPlan } from "./ahead";
 import { AnswersContext, useAnswers } from "./answers";
+import { HeldAnswers } from "./answers-held";
 import {
   homeQuery,
   meQuery,
@@ -411,6 +412,7 @@ export function StrideFrame() {
             ) : (
               <Outlet />
             )}
+            <HeldAnswers held={answers.held} />
           </AnswersContext.Provider>
         </PlayerIdentity.Provider>
       </PageTells>
