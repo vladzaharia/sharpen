@@ -21,6 +21,14 @@
     }
   }
 
+  /* Setup has nothing beside the page, so an open answer pane takes room of its own. */
+  @media (min-width: 68.75em) {
+    .office-frame[data-setup]
+      .shell-shell[data-wing="over"]
+      > .shell-shell__main {
+      padding-inline-end: var(--wing);
+    }
+  }
   .office-frame[data-alone] {
     & .shell-shell {
       --nav: 0px;

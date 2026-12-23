@@ -6,7 +6,10 @@
     gap: 24px;
   }
   .office-setup__body {
-    min-height: 60dvh;
+    min-height: calc(100dvh - var(--head) - var(--safe-top) - 40px);
+    @media (width < 48em) {
+      min-height: calc(100dvh - var(--head) - var(--safe-top) - 168px);
+    }
   }
   .office-setup .list-row__lead,
   .office-setup__modules svg {
@@ -60,10 +63,8 @@
       gap: var(--space);
       width: 100%;
     }
-    label > span:has(svg) {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space);
+    strong {
+      margin-inline-end: auto;
     }
   }
   .office-setup__checks li {
@@ -283,6 +284,7 @@
       list-style: none;
       overflow: hidden;
       border: 2px solid var(--rink-line);
+      background: var(--surface);
     }
     li {
       position: relative;
@@ -291,9 +293,7 @@
       min-width: 0;
       min-height: 0;
     }
-    li[data-done] {
-      background: var(--surface);
-    }
+    li[data-done],
     li[data-now] {
       background: var(--raised);
     }
@@ -339,6 +339,45 @@
         flex-direction: column;
         border-inline-end: 0;
         border-radius: 72px 0 0 72px;
+      }
+      /* The paint on the ice: a crease at each end and the circle at centre. */
+      li:nth-child(2) button::before,
+      li:nth-last-child(2) button::after,
+      li:nth-child(4) button::before {
+        content: "";
+        position: absolute;
+        inset-inline-start: 74%;
+        translate: -50% 0;
+        border: 1.5px solid var(--line-strong);
+        pointer-events: none;
+      }
+      li:nth-child(2) button::before {
+        inset-block-start: 0;
+        width: 48px;
+        height: 24px;
+        border-block-start: 0;
+        border-radius: 0 0 24px 24px;
+      }
+      li:nth-last-child(2) button::after {
+        inset-block-end: 0;
+        width: 48px;
+        height: 24px;
+        border-block-end: 0;
+        border-radius: 24px 24px 0 0;
+      }
+      li:nth-child(4) button::before {
+        inset-block-start: 0;
+        translate: -50% -50%;
+        width: 104px;
+        height: 104px;
+        border-radius: 50%;
+      }
+      li:nth-child(2)[data-done] button::before,
+      li:nth-last-child(2)[data-done] button::after {
+        border-color: var(--ice-red);
+      }
+      li:nth-child(4)[data-done] button::before {
+        border-color: var(--accent);
       }
       li[data-now]::before {
         content: "";

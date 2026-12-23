@@ -2,7 +2,6 @@
 @import "./apps/native.css";
 @import "./settings/controls.css";
 @import "./settings/style.css";
-@import "./setup/style.css";
 
 @layer base {
   .lookup-results :focus-visible {
