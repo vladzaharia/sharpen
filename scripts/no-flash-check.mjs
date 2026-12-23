@@ -50,7 +50,7 @@ function look() {
     ["heading", "h1"],
     ["poster", ".ui-poster, .ui-band__name"],
     ["title", "h2, h3, .ui-group__name"],
-    ["button", ".button--primary"],
+    ["button", "button, a[href], summary"],
     ["paint", "[data-paint]"],
   ])
     for (const element of document.querySelectorAll(selector)) {
@@ -248,12 +248,10 @@ async function one(entry, order) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     reads = await gate(page);
     await page.goto(entry.url);
-    // The first draw has asked for something or shown something.
-    let now = await settle(
-      page,
-      reads,
-      (items) => reads.held.length > 0 || items.some(drawn),
-    );
+    // The page has asked for something or shown something, now and after each answer:
+    // a busy machine is still at the script that does it.
+    const under = (items) => reads.held.length > 0 || items.some(drawn);
+    let now = await settle(page, reads, under);
     /** Everything drawn so far, where it was first drawn. */
     let seen = now.items;
     let address = seen.length ? now.address : undefined;
@@ -268,7 +266,7 @@ async function one(entry, order) {
       const answered = read.request.response();
       read.open();
       await answered.then((response) => response?.finished()).catch(() => {});
-      now = await settle(page, reads);
+      now = await settle(page, reads, under);
       const { faults, came } = broken(seen, now);
       if (address && sent(address, now.address))
         faults.push(`address: ${address} -> ${now.address}`);
