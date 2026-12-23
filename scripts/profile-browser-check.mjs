@@ -1109,16 +1109,39 @@ try {
           },
         });
       if (u.pathname === "/api/team/discipline") {
-        assert.equal(u.searchParams.get("team"), team.id);
+        // A player's pane reads the player's own team; the fixture has rulings for one.
+        const asked = u.searchParams.get("team");
+        assert.ok(
+          [team.id, ...playersFixture.teams.map((row) => row.id)].includes(
+            asked,
+          ),
+          `discipline read for an unknown team: ${asked}`,
+        );
         return route.fulfill({
           json: {
             ...disciplineFixture,
+            ...(asked !== team.id && { teamId: asked, suspensions: [] }),
             ...clubClock,
             guildId,
           },
         });
       }
       if (u.pathname === "/api/team/team") {
+        // A player's pane reads each of the player's own teams for the rank.
+        const other = playersFixture.teams.find(
+          (row) => row.id === u.searchParams.get("id") && row.id !== team.id,
+        );
+        if (other)
+          return route.fulfill({
+            json: {
+              ...common,
+              team: other,
+              administrator: operator,
+              manager: operator,
+              members: [],
+              history: [],
+            },
+          });
         assert.equal(u.searchParams.get("id"), team.id);
         if (typeof teamState === "number")
           return route.fulfill({
@@ -2509,7 +2532,11 @@ try {
       });
       assert.equal(await playerRows.count(), playersFixture.players.length);
       assert.equal(
-        await players.getByText("Conflict", { exact: true }).count(),
+        await players
+          .getByText(
+            /^(Linked to .+|Also matches .+|\d+ possible matches|Conflict)$/,
+          )
+          .count(),
         3,
       );
       const reviewRows = playersFixture.players.filter(
@@ -2610,22 +2637,15 @@ try {
       const second =
         joinable.find((row) => row !== first && !row.discord) ??
         joinable.find((row) => row !== first);
-      const label = (row) => `${row.name} #${row.number}`;
+      const label = (row) => `${row.name} ${row.number}`;
       await players
         .getByRole("checkbox", { name: `Select ${first.name}`, exact: true })
         .check();
       await page
         .getByRole("button", { name: "Join with another record", exact: true })
         .click();
-      const joinSheet = page.getByRole("dialog", {
-        name: "Join with another record",
-      });
+      const joinSheet = task(`Join ${label(first)} with`);
       await joinSheet.waitFor();
-      await joinSheet.getByRole("combobox").click();
-      await page
-        .getByRole("option", { name: new RegExp(`^${second.name}`) })
-        .click();
-      await joinSheet.getByRole("radio").nth(1).check();
       // A failed preview must never permit an unreviewed join.
       await page.route(
         "**/api/team/players/join?*",
@@ -2637,42 +2657,57 @@ try {
         { times: 1 },
       );
       await joinSheet
-        .getByRole("button", { name: "Review join", exact: true })
+        .getByRole("button", { name: new RegExp(second.name) })
         .click();
-      const joinDialog = page.getByRole("dialog", {
-        name: `Join ${label(first)} into ${label(second)}?`,
-      });
+      const joinDialog = task("Review join");
       await joinDialog.getByText("Couldn’t check records.").waitFor();
-      assert.equal(
-        await joinDialog
-          .getByRole("button", { name: "Join", exact: true })
-          .isDisabled(),
-        true,
-      );
+      const joinNow = joinDialog.getByRole("button", {
+        name: "Join",
+        exact: true,
+      });
+      assert.equal(await joinNow.isDisabled(), true);
+      // The record with the Discord account stays; only two without one are a choice.
+      if (second.discord)
+        assert.equal(await joinDialog.getByRole("radio").count(), 0);
+      else await joinDialog.getByRole("radio", { name: label(second) }).check();
+      assert.equal(await joinNow.isDisabled(), true);
       await joinDialog
         .getByRole("button", { name: "Try again", exact: true })
         .click();
       await joinDialog
         .getByText("This cannot be undone.", { exact: true })
         .waitFor();
+      const records = joinDialog.getByRole("list", { name: "Records" });
+      assert.match(
+        await records.locator("li", { hasText: "Stays" }).textContent(),
+        new RegExp(second.name),
+      );
+      assert.match(
+        await records.locator("li", { hasText: "Joins it" }).textContent(),
+        new RegExp(first.name),
+      );
+      assert.equal(
+        await records.getByText("Has the Discord account").count(),
+        second.discord ? 1 : 0,
+      );
       assert.deepEqual(
         await joinDialog
-          .locator("dl > div")
-          .evaluateAll((pairs) =>
-            pairs.map((pair) => [
-              pair.querySelector("dt").textContent,
-              pair.querySelector("dd").textContent,
+          .getByRole("list", { name: "Moves" })
+          .locator("li")
+          .evaluateAll((rows) =>
+            rows.map((row) => [
+              row.querySelector(".office-pane__who b").textContent,
+              row.querySelector(".office-pane__end").textContent,
             ]),
           ),
         [
-          ...(second.discord ? [["Discord account", label(second)]] : []),
           ["Teams", "1"],
-          ["Answers", "5"],
           ["Game records", "3"],
-          ["Suspensions", "1"],
+          ["Answers", "5"],
           ["Lineup spots", "2"],
-          ["League link", "Moves"],
+          ["Suspensions", "1"],
           ["Phone number", "Moves"],
+          ["League link", "Moves"],
         ],
       );
       await joinDialog
@@ -2686,9 +2721,7 @@ try {
         await screenshot("players-join-1440");
         await page.setViewportSize({ width, height });
       }
-      const joined = await written(() =>
-        joinDialog.getByRole("button", { name: "Join", exact: true }).click(),
-      );
+      const joined = await written(() => joinNow.click());
       assert.equal(joined.action, "player-join");
       assert.equal(joined.keepId, second.personId);
       assert.equal(joined.dropId, first.personId);
@@ -2705,7 +2738,8 @@ try {
         leagueLink: true,
         lineupSpots: 2,
       });
-      await page.getByRole("dialog").first().waitFor({ state: "detached" });
+      await joinDialog.waitFor({ state: "detached" });
+      assert.equal(await page.getByRole("dialog").count(), 0);
       // Import positions: choose the file, read the preview, import.
       await page.getByRole("button", { name: "More", exact: true }).click();
       await page
@@ -2764,22 +2798,50 @@ try {
         await players.getByRole("button", { name }).first().click();
         await page.getByRole("dialog").waitFor();
         if (name === "Jane Doe") {
-          // Either side of midnight on the server, still the same Pacific date.
+          // Either side of midnight on the server, two days there and one for the device.
           const player = page.getByRole("dialog");
-          await player.getByText(/Jan 1(?:,| at) 11:30\sPM EST/).waitFor();
-          await player.getByText(/Jan 2(?:,| at) 12:30\sAM EST/).waitFor();
+          await player
+            .getByRole("radio", { name: "Account", exact: true })
+            .check();
+          await player
+            .getByRole("button", { name: "Record history", exact: true })
+            .click();
+          await player.getByText(/^Jan 1(, 2026)?$/).waitFor();
+          await player.getByText(/^Jan 2(, 2026)?$/).waitFor();
         }
         await screenshot(shot);
+        // Escape steps out of the record first, then closes the player.
+        if (name === "Jane Doe") {
+          await page.keyboard.press("Escape");
+          await page
+            .getByRole("dialog")
+            .getByRole("radio", { name: "Account", exact: true })
+            .waitFor();
+        }
         await page.keyboard.press("Escape");
         await page.getByRole("dialog").waitFor({ state: "detached" });
       }
       // Link account on a league-only player: the Merge profiles choice, then Unlink.
-      await players.getByRole("button", { name: "Jamie Holt" }).first().click();
-      const sheet = page.getByRole("dialog", { name: "Jamie Holt" });
-      await sheet.waitFor();
-      await sheet.getByRole("combobox", { name: "Link account" }).click();
-      await page.getByRole("option", { name: "Jamie H", exact: true }).click();
-      const mergeDialog = page.getByRole("dialog", { name: "Merge profiles" });
+      const openJamie = () =>
+        players.getByRole("button", { name: "Jamie Holt" }).first().click();
+      const sheet = task("Jamie Holt");
+      const accountPart = async (of) => {
+        await of.waitFor();
+        await of.getByRole("radio", { name: "Account", exact: true }).check();
+      };
+      const linkPane = task("Link account");
+      const pickAccount = async (name) => {
+        await linkPane.getByRole("combobox", { name: "Account" }).click();
+        await page.getByRole("option", { name, exact: true }).click();
+        await linkPane
+          .getByRole("button", { name: "Link account", exact: true })
+          .click();
+      };
+      await openJamie();
+      await accountPart(sheet);
+      await sheet.getByRole("button", { name: "Link account" }).click();
+      await pickAccount("Jamie H");
+      const mergeDialog = task("Merge profiles");
       await mergeDialog.waitFor();
       assert.equal(await mergeDialog.locator("fieldset").count(), 2);
       assert.equal(
@@ -2813,15 +2875,17 @@ try {
       await page.locator(".toast").waitFor();
       await assertToastClear(page, `${device} players toast`);
       await screenshot("players-toast");
-      await players.getByRole("button", { name: "Jamie Holt" }).first().click();
-      await sheet.waitFor();
-      await sheet.getByText("Merged", { exact: true }).waitFor();
+      await openJamie();
+      await accountPart(sheet);
       assert.equal(
-        await sheet.getByRole("combobox", { name: "Link account" }).count(),
+        await sheet.getByRole("button", { name: "Link account" }).count(),
         0,
       );
+      await sheet.getByRole("button", { name: "Record history" }).click();
+      const record = task("Jamie Holt's record");
+      await record.getByText("Merged with Jamie H", { exact: true }).waitFor();
       await screenshot("players-merged");
-      await sheet
+      await record
         .getByRole("button", { name: "Undo merge", exact: true })
         .click();
       const unlinkDialog = page.getByRole("dialog", {
@@ -2842,9 +2906,10 @@ try {
         discordId: "100000000000000407",
       });
       await unlinkDialog.waitFor({ state: "detached" });
-      await sheet.waitFor({ state: "detached" });
-      await players.getByRole("button", { name: "Jamie Holt" }).first().click();
-      await sheet.getByRole("combobox", { name: "Link account" }).waitFor();
+      await record.waitFor({ state: "detached" });
+      await openJamie();
+      await accountPart(sheet);
+      await sheet.getByRole("button", { name: "Link account" }).waitFor();
       await page.keyboard.press("Escape");
       await sheet.waitFor({ state: "detached" });
       // Add player: the field errors, Add anyway, the saved row, then Remove from team with its confirmation.
@@ -2929,7 +2994,7 @@ try {
         .getByRole("button", { name: "Jane Doe", exact: true })
         .last()
         .click();
-      const handSheet = page.getByRole("dialog", { name: "Jane Doe" });
+      const handSheet = task("Jane Doe");
       await handSheet.waitFor();
       await handSheet
         .getByRole("button", { name: "Remove from team", exact: true })
@@ -2953,22 +3018,21 @@ try {
       await screenshot("players-removed");
       // Link account on a league-only row asks first, naming the link it replaces.
       await players.getByRole("button", { name: "Sam Ilves" }).first().click();
-      const leagueSheet = page.getByRole("dialog", { name: "Sam Ilves" });
-      await leagueSheet.waitFor();
+      const leagueSheet = task("Sam Ilves");
+      await accountPart(leagueSheet);
       const writesBefore = writes.length;
-      await leagueSheet.getByRole("combobox", { name: "Link account" }).click();
-      await page.getByRole("option", { name: "Rae Holm", exact: true }).click();
+      await leagueSheet.getByRole("button", { name: "Link account" }).click();
+      await pickAccount("Rae Holm");
       const linkDialog = page.getByRole("dialog", {
         name: "Link Rae Holm to Sam Ilves?",
       });
       await linkDialog.getByText("Replaces Rae Holm.").waitFor();
       assert.equal(writes.length, writesBefore);
       await screenshot("players-link-confirm");
-      await linkDialog.getByRole("button", { name: "Cancel" }).click();
+      await linkDialog.getByRole("button", { name: "Back" }).click();
       await linkDialog.waitFor({ state: "detached" });
       assert.equal(writes.length, writesBefore);
-      await leagueSheet.getByRole("combobox", { name: "Link account" }).click();
-      await page.getByRole("option", { name: "Rae Holm", exact: true }).click();
+      await pickAccount("Rae Holm");
       const relink = await written(() =>
         linkDialog.getByRole("button", { name: "Link", exact: true }).click(),
       );

@@ -158,9 +158,23 @@ export async function checkPlayerDecisions({
     assert.equal(writes.length, before + 1);
     return writes.at(-1);
   };
+  // A task sits beside the list on a wide screen and over it on a narrow one.
+  const pane = (name) =>
+    page.getByRole(page.viewportSize().width >= 1100 ? "region" : "dialog", {
+      name,
+    });
+  const part = (target, name) =>
+    target.getByRole("radio", { name, exact: true }).check();
+  const keepSwitch = async (target) => {
+    const before = writes.length;
+    await target.getByRole("switch", { name: "Keep on team" }).click();
+    await closed(target);
+    assert.equal(writes.length, before + 1);
+    return writes.at(-1);
+  };
   const open = async (name) => {
     await button(list, name).first().click();
-    const target = dialog(name);
+    const target = pane(name);
     await target.waitFor();
     return target;
   };
@@ -193,11 +207,11 @@ export async function checkPlayerDecisions({
     assert.equal((await submit(matches, "Accept 1")).expectedMatches, "second");
     const rae = await open("Rae Holm");
     await screenshot("players-keep");
-    const kept = await submit(rae, "Keep");
+    const kept = await keepSwitch(rae);
     assert.equal(kept.flag, "non-league");
     assert.equal(kept.clear, false);
     await open("Rae Holm");
-    assert.equal((await submit(rae, "Stop keeping")).clear, true);
+    assert.equal((await keepSwitch(rae)).clear, true);
     await page.getByRole("checkbox", { name: "Select Rae Holm" }).check();
     await page
       .getByRole("group", { name: "Show" })
@@ -251,7 +265,7 @@ export async function checkPlayerDecisions({
     const theo = await open("Theodore Brandt");
     await button(theo, "Move link").click();
     const moving = dialog(/^Move Theo Brandt/);
-    await moving.getByText(/^Jane Doe #17/).waitFor();
+    await moving.getByText(/^Jane Doe 17\b/).waitFor();
     await moving.getByText("Theodore Brandt", { exact: true }).waitFor();
     await assertLayerFits(moving, "Move link");
     await screenshot("players-move");
@@ -271,13 +285,14 @@ export async function checkPlayerDecisions({
     await separate.getByText("Passes over Jane Dow.").waitFor();
     await assertLayerFits(separate, "Separate league player");
     await screenshot("players-separate");
-    await button(separate, "Cancel").click();
+    await button(separate, "Back").click();
     await closed(separate);
     assert.equal(writes.at(-1), movedLink);
     await button(sam, "Add as player").click();
     await button(separate, "Add as player").click();
     await closed(separate);
     assert.deepEqual(writes.at(-1).expectedCandidates, ["pq"]);
+    await part(sam, "Account");
     await sam.getByText("Sam Irving", { exact: true }).waitFor();
     await button(sam, "Add as player").click();
     await separate.getByText("Passes over Sam Irving.").waitFor();
@@ -295,16 +310,17 @@ export async function checkPlayerDecisions({
     assert.deepEqual(resolved.expectedCandidates, ["pd", "pe"]);
     assert.equal("move" in resolved, false);
     const jane = await open("Jane Doe");
-    const link = new URL(
+    // The pane is the profile; its Account part leads to the person's Discord.
+    await part(jane, "Account");
+    assert.equal(
       await jane
-        .getByRole("link", { name: "View profile" })
+        .getByRole("link", { name: /^Open in Discord/ })
         .getAttribute("href"),
-      origin,
+      `https://discord.com/users/${get("pa").discord.id}`,
     );
-    assert.equal(link.pathname, "/profile");
-    assert.equal(link.searchParams.get("id"), get("pa").discord.id);
-    assert.equal(link.searchParams.get("guild"), guildId);
-    await button(jane, "Unlink").click();
+    await jane.getByRole("button", { name: /^League/ }).click();
+    const league = pane("League");
+    await button(league, "Unlink").click();
     const unlink = dialog("Unlink Jane Doe from the league?");
     await unlink.waitFor();
     await screenshot("players-unlink");
@@ -314,36 +330,44 @@ export async function checkPlayerDecisions({
     );
     await selected("Jane Doe").check();
     await button(page, "Join with another record").click();
-    const join = dialog("Join with another record");
-    const chooser = join.getByRole("combobox");
-    await pick(chooser, /Cara Lind/);
-    await join.getByText(/Both players have a Discord account/).waitFor();
-    assert.ok(await button(join, "Review join").isDisabled());
+    const join = pane(/^Join .+ with$/);
+    const records = join.getByRole("list", { name: "Players" }).locator("li");
+    const cara = records.filter({ hasText: "Cara Lind" });
+    await cara
+      .getByText("Both have a Discord account", { exact: true })
+      .waitFor();
+    await cara.getByText("Blocked", { exact: true }).waitFor();
+    assert.equal(
+      await join
+        .getByRole("button", { name: /Cara Lind/, disabled: false })
+        .count(),
+      0,
+    );
     await screenshot("players-join-blocked");
-    await pick(chooser, /Jane Doe/);
-    assert.ok(await join.getByRole("radio").last().isDisabled());
-    await screenshot("players-join-choice");
-    await button(join, "Review join").click();
-    const review = dialog("Join these records?");
+    await records.filter({ hasText: "Jane Doe" }).getByRole("button").click();
+    const review = pane("Review join");
+    // The record with the Discord account stays: there is no choice to make.
+    assert.equal(await review.getByRole("radio").count(), 0);
     await review.getByText("This cannot be undone.").waitFor();
-    await review.getByText("Jane Doe #17 · 2 games").waitFor();
-    await review
-      .getByText("Jane Doe #17 · Discord account · 6 games")
+    const sides = review.getByRole("list", { name: "Records" }).locator("li");
+    await sides
+      .filter({ hasText: /Jane Doe.*17.*2 games|17.*Jane Doe.*2 games/ })
+      .waitFor();
+    await sides
+      .filter({ hasText: "Has the Discord account, 6 games" })
+      .filter({ hasText: "17" })
       .waitFor();
     await assertLayerFits(review, "Join with duplicate names");
-    assert.equal(await review.evaluate((node) => node.scrollTop), 0);
     await screenshot("players-join-same");
     await button(review, "Join").click();
     await review
       .getByText("These records changed. Review them again.")
       .waitFor();
-    assert.ok(await button(review, "Join").isDisabled());
+    assert.equal(await button(review, "Join").count(), 0);
     await screenshot("players-join-stale");
-    await button(review, "Review changes").click();
-    await closed(review);
-    await join.getByRole("radio", { name: /4 games/ }).waitFor();
-    await button(join, "Review join").click();
-    await review.getByText("Jane Doe #17 · 4 games").waitFor();
+    await button(review, "Review join").click();
+    await sides.filter({ hasText: "4 games" }).waitFor();
+    await review.getByRole("list", { name: "Moves" }).waitFor();
     const joined = await submit(review, "Join");
     assert.equal(joined.expectedJoin.drop.games, 4);
     assert.equal(joined.expectedJoin.moved.answers, 4);
