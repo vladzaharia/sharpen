@@ -40,13 +40,13 @@ import {
 import { recordOfferMessage } from "../team/offer-store";
 import { renderSession, upcomingMessage } from "./discord-session";
 import {
+  catalogueMessage,
   changeCheck,
   renderPanel,
+  type Shelf,
   slotCancelled,
   slotCard,
   slotForm,
-  catalogueMessage,
-  type Shelf,
 } from "./discord-slot";
 import { dayAndTime, listDay, type SessionPlace, sessionGame } from "./words";
 

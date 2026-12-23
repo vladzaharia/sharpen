@@ -97,6 +97,7 @@ import { publishedSpot, readRoster, slotKind, slotLine } from "./roster";
 import { usesPositions } from "./smartmatch/method";
 import { gameStatsHandler } from "./stats-discord";
 import {
+  answered,
   clashView,
   giveUp,
   type Line,
@@ -104,7 +105,6 @@ import {
   noteForm,
   redrawn,
   waitlisted,
-  answered,
 } from "./ticket/answers";
 import {
   captainName,

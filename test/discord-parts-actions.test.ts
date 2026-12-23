@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { messageRows } from "../src/discord-layout";
 import { type Action, press, row } from "../src/discord/parts";
+import { messageRows } from "../src/discord-layout";
 
 const emojiOf = (action: Action, to: string) =>
   (press(action, to) as { emoji?: { name?: string } }).emoji?.name?.replace(
