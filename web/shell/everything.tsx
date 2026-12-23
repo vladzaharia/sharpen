@@ -18,6 +18,7 @@ import { durations, media } from "../../packages/ui/src/tokens";
 import type { GroupId } from "../../src/shell/app";
 import type { Entry } from "../../src/shell/directory";
 import { HoneMark } from "../apps/hone/mark";
+import { SIDE, sideAt } from "./area";
 import { Find } from "./find";
 import { useFrame } from "./frame";
 import {
@@ -140,6 +141,12 @@ const Row = memo(function Row({
 
 /** The parts of a path as the router wants them. */
 export function placeAt(router: ReturnType<typeof useRouter>, path: string) {
+  // `?side=…` opens beside the page the person is on.
+  if (path.startsWith("?"))
+    return sideAt(
+      router,
+      new URLSearchParams(path).get(SIDE) ?? "",
+    ) as unknown as Parameters<typeof router.buildLocation>[0];
   const { pathname, search, hash } = new URL(path, "https://place.invalid");
   return {
     to: pathname,

@@ -17,6 +17,7 @@ import {
 } from "./routes";
 import { SetupEntry } from "./setup/entry";
 import { gated } from "./sharpening-gate";
+import { keepSide } from "./shell/area";
 import { browserHistory } from "./shell/history";
 import { connectLayers } from "./shell/layers";
 import { pageMoves } from "./shell/moves";
@@ -34,6 +35,7 @@ import {
 export type Search = Record<string, string | undefined>;
 const root = createRootRoute({
   validateSearch: (search: Search): Search => search,
+  search: { middlewares: [keepSide] },
   component: Workspace,
   notFoundComponent: NotFound,
 });

@@ -190,8 +190,16 @@ function LinkProvider({
   disabled: boolean;
 }) {
   const here = new URL(location.href);
-  const path = internalPath(here);
+  let path = internalPath(here);
   if (inApp) {
+    // The account stands beside any page of Stride, at Settings' old address.
+    if (
+      path.startsWith("/apps/player") &&
+      here.searchParams.get("side") === "account"
+    ) {
+      path = "/apps/player/settings";
+      here.searchParams.delete("side");
+    }
     // Installed versions compare a trusted provider tap with the exact
     // Settings origin, server and (in Rally) team. Section and duty filters
     // are page choices, outside that account-link contract.
