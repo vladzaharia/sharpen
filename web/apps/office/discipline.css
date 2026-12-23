@@ -6,7 +6,6 @@
     gap: 4px 10px;
     margin: 0;
     padding-block: 16px 4px;
-    font: 800 var(--t-lead, 1.25rem) / 1.1 var(--font-display);
   }
   .office-discipline__head > small {
     color: var(--muted);

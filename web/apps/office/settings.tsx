@@ -96,7 +96,7 @@ function Sheet({ entry, children }: { entry?: Entry; children: ReactNode }) {
       paint="snow"
       low
       sign={<PlaceSign sign={sign} name={title} />}
-      wide={!entry}
+      wide
     >
       <Styles href={css} />
       {children}

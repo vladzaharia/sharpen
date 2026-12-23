@@ -23,6 +23,7 @@ import {
   Dumbbell,
   Eye,
   Film,
+  Flag,
   GlassWater,
   Globe,
   Hash,
@@ -47,6 +48,7 @@ import {
   ScanLine,
   Search,
   Send,
+  Server,
   Share2,
   Shield,
   Shuffle,
@@ -62,6 +64,7 @@ import {
   UserPlus,
   UserRound,
   Users,
+  UserX,
 } from "lucide-react";
 import { createContext, type ReactElement, useContext } from "react";
 import { Crest, type CrestTeam, Plate } from "../../packages/ui/src";
@@ -92,6 +95,7 @@ const icons: Record<string, LucideIcon> = {
   dumbbell: Dumbbell,
   eye: Eye,
   film: Film,
+  flag: Flag,
   "glass-water": GlassWater,
   globe: Globe,
   hash: Hash,
@@ -115,6 +119,7 @@ const icons: Record<string, LucideIcon> = {
   "scan-line": ScanLine,
   search: Search,
   send: Send,
+  server: Server,
   "share-2": Share2,
   shield: Shield,
   shuffle: Shuffle,
@@ -129,6 +134,7 @@ const icons: Record<string, LucideIcon> = {
   upload: Upload,
   "user-plus": UserPlus,
   "user-round": UserRound,
+  "user-x": UserX,
   users: Users,
 };
 /** Drawn on the grid of the icons, for what they lack. */

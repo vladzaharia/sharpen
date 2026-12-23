@@ -213,7 +213,7 @@ export function Lanes({
           const said = !full
             ? null
             : full.suggestion
-              ? `${full.suggestion} suggested`
+              ? `${full.suggestion}?`
               : (full.current ??
                 (full.previous && data.previous
                   ? `${full.previous} in ${data.previous.name}`

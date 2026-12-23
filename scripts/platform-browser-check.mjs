@@ -1225,7 +1225,7 @@ try {
       await field.pressSequentially("ska", { delay: 20 });
       await page.waitForFunction(
         () =>
-          document.querySelectorAll(".platform-narrow tbody tr").length === 1,
+          document.querySelectorAll(".platform-accounts tbody tr").length === 1,
       );
       assert.deepEqual(accountQueries.slice(before), ["ska"]);
       await shot("search");

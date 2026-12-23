@@ -235,6 +235,12 @@
     scrollbar-width: thin;
     scrollbar-color: var(--steel) transparent;
   }
+  /* In a calm app the menu lies on the page's own ground, with one line between. */
+  .shell-shell__page[data-volume="calm"] [data-night] {
+    --ground: #0e1113;
+    --surface: #161b1e;
+    --raised: #23292d;
+  }
   .shell-shell__page[data-volume="calm"] .shell-shell__side {
     border-inline-start: 1px solid var(--rule);
     clip-path: none;

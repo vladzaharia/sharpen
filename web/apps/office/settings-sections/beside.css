@@ -7,10 +7,5 @@
   }
   .office-beside > h2 {
     margin: 0;
-    font-family: var(--heading);
-    font-size: 1.125rem;
-    font-weight: 800;
-    font-stretch: 88%;
-    line-height: 1.2;
   }
 }

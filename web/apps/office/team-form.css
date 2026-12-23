@@ -132,7 +132,6 @@
   }
   .office-team-form__jerseys h3 {
     margin: 0;
-    font-size: var(--text-md);
   }
   .office-team-form__jerseys fieldset {
     min-inline-size: 0;

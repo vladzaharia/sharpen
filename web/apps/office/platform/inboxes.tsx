@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useRouter } from "@tanstack/react-router";
-import { Inbox, Megaphone } from "lucide-react";
+import { Flag, UserX } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
   Button,
@@ -112,7 +112,7 @@ function Cases<
       {(data) => {
         const rows: Row[] = data[name];
         return (
-          <div className="platform-section platform-narrow">
+          <div className="platform-section">
             {rows.length ? (
               <ul className="platform-cases">
                 {rows.map((row) => (
@@ -152,41 +152,45 @@ function Report({ report, csrf }: { report: PlatformReport; csrf: string }) {
   );
   return (
     <>
-      <h2>
-        {report.kind === "user" ? "User" : "Team content"} ·{" "}
-        <bdi>{report.subject}</bdi>
-      </h2>
-      <p className="platform-id">
-        <bdi>{report.context}</bdi> · {day.format(report.submittedAt)}
-      </p>
-      <p className="platform-words" dir="auto">
-        {report.details}
-      </p>
-      <CopyRow label="Reporter’s Discord ID" value={report.discordId} />
-      <CopyRow label="Report ID" value={report.id} />
-      <form
-        className="platform-answer"
-        onSubmit={(event) => {
-          event.preventDefault();
-          answer.mutate({ report: report.id, outcome });
-        }}
-      >
-        <SelectField
-          label="Review outcome"
-          hideLabel
-          empty="Choose an outcome"
-          value={outcome}
-          onValueChange={setOutcome}
-          options={[
-            { value: "action", label: "Action taken" },
-            { value: "no-violation", label: "No violation" },
-            { value: "duplicate", label: "Duplicate" },
-          ]}
-        />
-        <Button type="submit" disabled={!outcome || answer.isPending}>
-          Resolve report
-        </Button>
-      </form>
+      <div className="platform-told">
+        <h2>
+          {report.kind === "user" ? "User" : "Team content"} ·{" "}
+          <bdi>{report.subject}</bdi>
+        </h2>
+        <p className="platform-id">
+          <bdi>{report.context}</bdi> · {day.format(report.submittedAt)}
+        </p>
+        <p className="platform-words" dir="auto">
+          {report.details}
+        </p>
+      </div>
+      <div className="platform-deal">
+        <CopyRow label="Reporter’s Discord ID" value={report.discordId} />
+        <CopyRow label="Report ID" value={report.id} />
+        <form
+          className="platform-answer"
+          onSubmit={(event) => {
+            event.preventDefault();
+            answer.mutate({ report: report.id, outcome });
+          }}
+        >
+          <SelectField
+            label="Review outcome"
+            hideLabel
+            empty="Choose an outcome"
+            value={outcome}
+            onValueChange={setOutcome}
+            options={[
+              { value: "action", label: "Action taken" },
+              { value: "no-violation", label: "No violation" },
+              { value: "duplicate", label: "Duplicate" },
+            ]}
+          />
+          <Button type="submit" disabled={!outcome || answer.isPending}>
+            Resolve report
+          </Button>
+        </form>
+      </div>
     </>
   );
 }
@@ -202,36 +206,41 @@ function Deletion({ asked, csrf }: { asked: PlatformDeletion; csrf: string }) {
   );
   return (
     <>
-      <h2>{day.format(asked.requestedAt)}</h2>
-      <CopyRow label="Account ID" value={asked.accountId} />
-      <CopyRow label="Discord ID" value={asked.discordId} />
-      {asked.removed ? (
-        <form
-          className="platform-answer"
-          onSubmit={(event) => {
-            event.preventDefault();
-            answer.mutate({ request: String(asked.id), done: "yes" });
-          }}
-        >
-          <Checkbox
-            label="I removed the account"
-            checked={removed}
-            onCheckedChange={setRemoved}
-          />
-          <Button type="submit" disabled={!removed || answer.isPending}>
-            Mark fulfilled
-          </Button>
-        </form>
-      ) : (
-        <p className="platform-problem">Account still exists</p>
-      )}
+      <div className="platform-told">
+        <h2>{day.format(asked.requestedAt)}</h2>
+        {!asked.removed && (
+          <p className="platform-problem">Account still exists</p>
+        )}
+      </div>
+      <div className="platform-deal">
+        <CopyRow label="Account ID" value={asked.accountId} />
+        <CopyRow label="Discord ID" value={asked.discordId} />
+        {asked.removed && (
+          <form
+            className="platform-answer"
+            onSubmit={(event) => {
+              event.preventDefault();
+              answer.mutate({ request: String(asked.id), done: "yes" });
+            }}
+          >
+            <Checkbox
+              label="I removed the account"
+              checked={removed}
+              onCheckedChange={setRemoved}
+            />
+            <Button type="submit" disabled={!removed || answer.isPending}>
+              Mark fulfilled
+            </Button>
+          </form>
+        )}
+      </div>
     </>
   );
 }
 
 export function ReportsPage() {
   return (
-    <Screen title="Reports" sign={<Megaphone size={22} aria-hidden />}>
+    <Screen title="Reports" sign={<Flag size={22} aria-hidden />}>
       <Cases<"reports", PlatformReport>
         name="reports"
         path={USER_REPORTS}
@@ -246,7 +255,7 @@ export function ReportsPage() {
 
 export function DeletionsPage() {
   return (
-    <Screen title="Deletion requests" sign={<Inbox size={22} aria-hidden />}>
+    <Screen title="Deletion requests" sign={<UserX size={22} aria-hidden />}>
       <Cases<"requests", PlatformDeletion>
         name="requests"
         path={DELETION_REQUESTS}

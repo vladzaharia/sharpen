@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { ChevronRight, RefreshCw } from "lucide-react";
+import { ChevronRight, RefreshCw, Server as ServerIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   Badge,
@@ -40,7 +40,8 @@ import { appHref, get, post } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
 import { accessRefused } from "../../../query-client";
 import { Task } from "../../../shell/side";
-import { STATUS, when } from "../../../ui";
+import { STATUS } from "../../../ui";
+import { lately } from "./days";
 import { FilmReview } from "./film";
 import { CopyRow, Facts, Refreshable, Screen, useGo } from "./parts";
 
@@ -303,9 +304,7 @@ function ToFix({
       ? "retry/notices"
       : undefined;
   const said = [
-    paused
-      ? `Paused since ${when((server.suspendedAt ?? 0) / 1000)}`
-      : undefined,
+    paused ? `Paused since ${lately(server.suspendedAt ?? 0)}` : undefined,
     ...problems(summary).map((item) => item.label),
   ].filter(Boolean);
   return (
@@ -347,9 +346,7 @@ function ToFix({
                 </Button>
               )
             )}
-            <Button variant="quiet" onClick={open}>
-              Details
-            </Button>
+            <Button onClick={open}>Details</Button>
           </span>
         }
       />
@@ -503,13 +500,15 @@ function Directory({
                   >
                     {face(server)}
                     <span>
-                      <bdi>{nameOf(server)}</bdi>
-                      {server.removedAt !== null && <Badge>Removed</Badge>}
-                      {server.suspendedAt !== null && (
-                        <Badge tone={STATUS.paused.tone}>
-                          {STATUS.paused.label}
-                        </Badge>
-                      )}
+                      <span className="platform-name">
+                        <bdi>{nameOf(server)}</bdi>
+                        {server.removedAt !== null && <Badge>Removed</Badge>}
+                        {server.suspendedAt !== null && (
+                          <Badge tone={STATUS.paused.tone}>
+                            {STATUS.paused.label}
+                          </Badge>
+                        )}
+                      </span>
                       {!!summary?.modulesOn.length && (
                         <small>
                           {summary.modulesOn.map(moduleName).join(", ")}
@@ -531,7 +530,7 @@ function Directory({
                   summary?.teams ?? "",
                   summary?.sessions ?? "",
                   summary?.lastInteractionAt
-                    ? when(summary.lastInteractionAt / 1000)
+                    ? lately(summary.lastInteractionAt)
                     : "",
                 ],
               };
@@ -633,7 +632,7 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
               [
                 live ? "Last active" : "Last report",
                 summary.lastInteractionAt
-                  ? when(summary.lastInteractionAt / 1000)
+                  ? lately(summary.lastInteractionAt)
                   : "—",
               ],
             ]}
@@ -739,7 +738,7 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
             <p className="platform-paused">
               {server.suspendedAt === null
                 ? STATUS.paused.label
-                : `Paused since ${when(server.suspendedAt / 1000)}`}
+                : `Paused since ${lately(server.suspendedAt)}`}
             </p>
           )}
         </div>
@@ -805,6 +804,7 @@ export function ServersPage({ open }: { open?: string }) {
   return (
     <Screen
       title="Servers"
+      sign={<ServerIcon size={22} aria-hidden />}
       fact={unread > 0 ? `${unread} to fix` : undefined}
       action={
         <span className="office-platform__do">

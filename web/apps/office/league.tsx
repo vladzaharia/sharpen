@@ -125,7 +125,7 @@ function League({ data }: { data: LeagueRead }) {
       at={at}
       data={data}
       traced={at === "teams" && traced}
-      upload={upload.able && at !== "teams" ? upload : undefined}
+      upload={upload.able && !only ? upload : undefined}
       leaving={upload.leaving}
       action={
         only ? (
@@ -261,12 +261,6 @@ function Teams({
         >
           {LEAGUE_NO_TEAM_LINKED(data.features.sources[0]?.name ?? "")}
         </Empty>
-      )}
-      {/* Under the teams and over the seasons, which come later: the page's head has no room on a phone. */}
-      {upload.able && sync.able && (
-        <div className="office-league__add">
-          <Button onClick={() => upload.open("")}>Add from a file</Button>
-        </div>
       )}
       {data.seasons
         ?.filter((season) => season.status === "running")

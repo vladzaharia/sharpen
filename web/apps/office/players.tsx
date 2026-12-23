@@ -373,15 +373,6 @@ function Players({
       <span className="sr-only" aria-live="polite">
         {!filtering && counted(shown.length, "player")}
       </span>
-      {review && (
-        <Button
-          className="office-players__review"
-          disabled={filtering || write.isPending}
-          onClick={() => show({ kind: "all", review })}
-        >
-          Review {counted(review.matches.length, "match", "matches")}
-        </Button>
-      )}
       <PlayerFilters
         data={data}
         everyone={everyone}
@@ -393,7 +384,16 @@ function Players({
           drop();
         }}
         apply={(nextTeam, nextStatus) => apply(nextTeam, nextStatus, text)}
-      />
+      >
+        {review && (
+          <Button
+            disabled={filtering || write.isPending}
+            onClick={() => show({ kind: "all", review })}
+          >
+            Review {counted(review.matches.length, "match", "matches")}
+          </Button>
+        )}
+      </PlayerFilters>
       {filtering ? (
         <Pending />
       ) : shown.length === 0 ? (

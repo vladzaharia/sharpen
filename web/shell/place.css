@@ -61,7 +61,21 @@
       )
       .ui-band--low
       > .ui-band__field {
-      padding-inline-end: calc(var(--pad-r, 28px) + 92px);
+      /* The header's own edge, the account and 16 px of air. */
+      padding-inline-end: calc(
+        max(var(--header-edge, 8px), env(safe-area-inset-right)) +
+        min(2rem, 38px) +
+        32px +
+        var(--bell, 0px)
+      );
+    }
+    .shell-shell:has(.shell-header__bell) .shell-place {
+      --bell: 44px;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .shell-place {
+      --header-edge: 16px;
     }
   }
 }

@@ -19,14 +19,20 @@
       );
     }
   }
-  /* Clear of the bell and the number. */
-  @media (min-width: 68.75em) {
-    .office-platform__do:is([data-wing="none"] *) {
-      margin-inline-end: 112px;
+  .office-platform .platform-who {
+    text-decoration: none;
+  }
+  @media (hover: hover) {
+    .office-platform .platform-who:hover bdi {
+      text-decoration: underline;
+      text-underline-offset: 3px;
     }
   }
-  .office-platform .platform-who .badge {
-    margin-inline-start: 8px;
+  .office-platform .platform-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
   }
   @container data-table (min-width: 40rem) {
     .office-platform .platform-who > span {
@@ -48,7 +54,6 @@
   .office-platform .platform-section h2,
   .office-platform .platform-head h2 {
     margin: 0;
-    font-size: 1.0625rem;
   }
   .office-platform .platform-head,
   .office-platform .platform-bar,
@@ -64,11 +69,6 @@
   }
   .office-platform .platform-bar > :first-child {
     flex: 1 1 14rem;
-    max-width: 24rem;
-  }
-  .office-platform .platform-narrow {
-    width: 100%;
-    max-width: 760px;
   }
   .office-platform .platform-faults,
   .office-platform .platform-cases,
@@ -79,7 +79,10 @@
   }
   .office-platform .platform-more {
     display: flex;
-    justify-content: center;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--muted);
   }
   .office-platform .platform-named,
   .office-platform .platform-who {
@@ -358,6 +361,27 @@
     min-width: 0;
     padding-block: 16px;
   }
+  .office-platform :is(.platform-told, .platform-deal) {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  /* What was asked on the left, what to do about it at the right edge. */
+  @container platform (min-width: 45rem) {
+    .office-platform .platform-case {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
+      align-items: start;
+      gap: 40px;
+    }
+    .office-platform .platform-deal {
+      gap: 0;
+    }
+    .office-platform .platform-deal > .platform-answer {
+      padding-block-start: 8px;
+    }
+  }
   .office-platform .platform-case:first-child {
     padding-top: 0;
   }
@@ -367,9 +391,6 @@
   .office-platform .platform-case :is(h2, p) {
     margin: 0;
     overflow-wrap: anywhere;
-  }
-  .office-platform .platform-case h2 {
-    font-size: 1.0625rem;
   }
   .office-platform .platform-case .platform-words {
     white-space: pre-wrap;

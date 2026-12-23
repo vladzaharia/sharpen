@@ -51,7 +51,7 @@ export function SyncHistory() {
   const query = useSyncHistory();
   if (!officeAccess(scope).server)
     return (
-      <Place id="office-sync" title="League" paint="snow" low>
+      <Place id="office-sync" title="Sync history" paint="snow" low>
         <Empty>Manager access required</Empty>
       </Place>
     );

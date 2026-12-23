@@ -25,6 +25,7 @@ export function Screen({
       title={title}
       paint="accent"
       low
+      wide
       sign={sign}
       fact={fact}
       action={action}

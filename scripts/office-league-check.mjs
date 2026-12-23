@@ -170,7 +170,8 @@ export async function checkLeagueControls({
     // The last change answered leaves the focus on what stands in its place.
     await page.locator(":focus", { hasText: "Nothing to decide" }).waitFor();
     await page.goto(url);
-    await button("Add from a file").click();
+    await button("More").click();
+    await page.getByRole("menuitem", { name: "Add from a file" }).click();
     const form = task("Add from a file");
     assert.ok(await form.getByRole("radio", { name: "Schedule" }).isDisabled());
     assert.ok(await form.getByRole("radio", { name: "Roster" }).isChecked());

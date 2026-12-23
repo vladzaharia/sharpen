@@ -641,7 +641,7 @@ try {
       });
       await assertTapTargets(postPanel);
       assert.equal(await postPanel.isChecked(), false);
-      if (!lone) await press(postPanel, true);
+      if (!lone) await postPanel.check();
       if (landscape) {
         await rotate(true);
         await next("Set up").click();
@@ -744,6 +744,11 @@ try {
       // server's settings stand under the week.
       const week = async () => {
         await heading("To fix");
+        // The menu folds the groups that have no room.
+        const fold = page.getByRole("button", { name: /^Settings/ });
+        await fold.first().waitFor();
+        if ((await fold.first().getAttribute("aria-expanded")) === "false")
+          await fold.first().click();
         const settings = page.getByRole("list", {
           name: "Settings",
           exact: true,
@@ -780,19 +785,6 @@ try {
   console.log(`setup-browser-check: screenshots in ${output}`);
 } finally {
   await browser.close();
-}
-
-/** Presses a box and waits for it to hold. React restores a controlled box for a
- * frame while the page's arrival is still committing, which `check()` reads as refused. */
-async function press(box, on) {
-  await box.click();
-  const element = await box.elementHandle();
-  await box
-    .page()
-    .waitForFunction(
-      ([node, wanted]) => node.checked === wanted,
-      [element, on],
-    );
 }
 
 async function setupRecovery({
@@ -963,7 +955,7 @@ async function setupRecovery({
     name: /Post the service panel/,
   });
   // Kept the fallback from the server basics. Reopening an editor does not opt out.
-  await press(consent, true);
+  await consent.check();
   await next("Back").click();
   await heading("Sharpening");
   await next("Continue").click();
@@ -977,10 +969,10 @@ async function setupRecovery({
   assert.equal(await consent.isChecked(), false);
   await point("channel-changed");
   kept.failPanel = true;
-  await press(consent, true);
+  await consent.check();
   await next("Recheck").click();
   await heading("Setup interrupted");
-  await press(consent, false);
+  await consent.uncheck();
   kept.clearFindings = true;
   await next("Try again").click();
   await next("Finish").click();

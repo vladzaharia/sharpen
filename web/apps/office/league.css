@@ -28,9 +28,6 @@
       white-space: nowrap;
     }
   }
-  .office-league__add {
-    display: flex;
-  }
 
   .office-league__places {
     display: flex;
@@ -322,9 +319,6 @@
     .office-league:is([data-wing="over"] *),
     .office-league__do:is([data-wing="over"] *) {
       margin-inline-end: calc(var(--wing) + var(--lean));
-    }
-    .office-league__do:is([data-wing="none"] *) {
-      margin-inline-end: 112px;
     }
   }
   @media (max-width: 40em) {

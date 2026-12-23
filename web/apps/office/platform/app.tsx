@@ -39,19 +39,14 @@ const entry = (
   sign: Entry["sign"],
   name: string,
   to: string,
-): Entry => ({ id, group: "settings", sign, name, to });
+): Entry => ({ id, group: "platform", sign, name, to });
 const ENTRIES: Entry[] = [
-  entry("servers", "icon:shield", "Servers", "/platform"),
+  entry("servers", "icon:server", "Servers", "/platform"),
   entry("accounts", "icon:users", "Accounts", "/platform/accounts"),
-  entry("reports", "icon:megaphone", "Reports", USER_REPORTS),
-  entry("deletions", "icon:inbox", "Deletion requests", DELETION_REQUESTS),
+  entry("reports", "icon:flag", "Reports", USER_REPORTS),
+  entry("deletions", "icon:user-x", "Deletion requests", DELETION_REQUESTS),
   entry("audit", "icon:history", "Audit", "/platform/audit"),
-  entry(
-    "promotions",
-    "icon:clipboard-list",
-    "Promotions",
-    "/platform/promotion",
-  ),
+  entry("promotions", "icon:megaphone", "Promotions", "/platform/promotion"),
 ];
 
 function Screen({ path }: { path: string }) {

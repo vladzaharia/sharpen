@@ -22,11 +22,6 @@
   }
   .office-form__group > h2 {
     margin: 0 0 10px;
-    font-family: var(--heading);
-    font-size: 1.125rem;
-    font-weight: 800;
-    font-stretch: 88%;
-    line-height: 1.2;
   }
   .office-form__row {
     position: relative;
@@ -357,9 +352,6 @@
   }
   .office-form .settings-group {
     margin-block-start: 24px;
-  }
-  .office-form .settings-group h2 {
-    font-size: 1.125rem;
   }
   /* The equipment source lines up with the rows above it. */
   @container office-form (inline-size >= 560px) {

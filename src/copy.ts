@@ -231,6 +231,7 @@ export const PLACE_GROUP_NAMES = {
   ice: "Ice Times",
   sharpening: MODULE_NAMES.sharpening,
   settings: "Settings",
+  platform: "Platform",
 } as const;
 export const TRAINING = "Training";
 /** Channel slots: the label and what the slot receives (`src/core/module-registry.ts`, settings design 3.2). */

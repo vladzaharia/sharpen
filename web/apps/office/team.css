@@ -102,7 +102,6 @@
   .office-team__page > header h3,
   .office-team__film h3 {
     margin: 0;
-    font-size: var(--text-lg);
   }
   .office-team__members a {
     color: var(--ink);

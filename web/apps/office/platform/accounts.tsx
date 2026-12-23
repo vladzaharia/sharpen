@@ -47,7 +47,7 @@ export function AccountPage({ open }: { open?: string }) {
   });
   return (
     <Screen title={ACCOUNTS_HEADING} sign={<Users size={22} aria-hidden />}>
-      <search className="platform-bar platform-narrow">
+      <search className="platform-bar">
         <SearchField
           label="Search accounts by name or Discord ID"
           hideLabel
@@ -98,7 +98,7 @@ export function AccountTable({
       <Refreshable>No accounts yet.</Refreshable>
     );
   return (
-    <div className="platform-narrow">
+    <div className="platform-accounts">
       <DataTable
         label={ACCOUNTS_HEADING}
         size={10000}

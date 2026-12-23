@@ -58,18 +58,18 @@ describe("the places of Front Office", () => {
     expect(team()).toEqual([
       "Players",
       "People",
-      "Suspended",
       "Teams",
       "Roles",
+      "Suspended",
     ]);
     expect(team(facts)).toEqual([
       "Players",
       "People",
-      "Suspended",
       "Teams",
       "Riptide",
       "Tidal",
       "Roles",
+      "Suspended",
     ]);
   });
 

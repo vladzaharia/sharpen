@@ -5,11 +5,6 @@
   }
   .office-league > h2 {
     margin: 0 0 10px;
-    font-family: var(--heading);
-    font-size: 1.125rem;
-    font-weight: 800;
-    font-stretch: 88%;
-    line-height: 1.2;
   }
   .office-league__rows {
     list-style: none;
