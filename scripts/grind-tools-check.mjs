@@ -3,10 +3,7 @@ import { publicUrl } from "../src/hosts.ts";
 import { openClubs } from "./account-controls.mjs";
 import { checkGrindLabels } from "./grind-labels-check.mjs";
 import { checkGrindReports } from "./grind-reports-check.mjs";
-import {
-  checkGrindStock,
-  checkUnreadRefresh,
-} from "./grind-stock-check.mjs";
+import { checkGrindStock, checkUnreadRefresh } from "./grind-stock-check.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
 /** Check scheduler + sharpener on the deployed app path, including duplicate delivery. */
@@ -667,9 +664,7 @@ async function checkSessionPage({ page, origin, by, guild, fixture, writes }) {
     ["**/api/profile-action**", act],
   ];
   for (const [path, handler] of routes) await page.route(path, handler);
-  await page.goto(
-    publicUrl(`/events/${session.id}?guild=${guild}`, origin),
-  );
+  await page.goto(publicUrl(`/events/${session.id}?guild=${guild}`, origin));
   const usage = by("region", "Ring usage");
   await usage.getByText("12 cycles", { exact: true }).first().waitFor();
   const list = by("list", "Reservations");

@@ -50,43 +50,6 @@
     gap: var(--space-sm) var(--space);
   }
   /* Keep the title and time together before the full-width primary action. */
-  @media (width < 44rem) and (height > 28rem), (max-width: 28rem) {
-    .sport-session:has(.session-grind, .grind-next) {
-      container: work-title / inline-size;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      column-gap: var(--space-sm);
-    }
-    .sport-session:has(.session-grind, .grind-next) .sport-session__actions {
-      display: contents;
-    }
-    .sport-session:has(.session-grind, .grind-next) h1 {
-      min-inline-size: 0;
-    }
-    .sport-session:has(.grind-next) h1 {
-      grid-column: 1 / -1;
-    }
-    .sport-session:has(.session-grind, .grind-next) .session-when {
-      grid-area: 2 / 1 / auto / -1;
-    }
-    .sport-session :is(.session-grind, .grind-next) {
-      grid-area: 3 / 1 / auto / -1;
-      margin-block-start: var(--space-xs);
-    }
-    .sport-session:has(.session-grind) .button--quiet {
-      padding-inline: var(--space-xs);
-    }
-    @container work-title (width < 13rem) {
-      .sport-session:has(.session-grind) .sport-session__actions {
-        display: flex;
-        grid-area: 3 / 1 / auto / -1;
-      }
-      .sport-session:has(.session-grind) .sport-session__actions .button {
-        flex: 1 1 auto;
-        margin: 0;
-      }
-    }
-  }
   /* Keep the hollow aligned in a dedicated column across all outcomes. */
   .roster-skates {
     background: var(--surface);
@@ -251,43 +214,6 @@
   }
 }
 @layer features {
-  .grind-camera {
-    display: grid;
-    min-block-size: calc(
-      100dvh -
-      var(--head) -
-      var(--safe-top) -
-      var(--app-nav-clearance)
-    );
-    position: relative;
-    isolation: isolate;
-  }
-  .grind-camera > video {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    display: block;
-    inline-size: 100%;
-    block-size: 100%;
-    object-fit: cover;
-  }
-  .grind-camera .app-dock {
-    max-block-size: 100%;
-    overflow-y: auto;
-  }
-  .grind-camera .scan-footer {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
-  }
-  .grind-camera .scan-footer > .button {
-    padding-inline: var(--space-sm);
-  }
-  .grind-camera .scan-cancel {
-    grid-column: 1 / -1;
-    background: var(--well);
-    color: var(--ink);
-  }
-}
-@layer features {
   .work-pane {
     --work-inset: clamp(16px, 1.7dvw, 24px);
     min-inline-size: 0;
@@ -444,9 +370,6 @@
   .work-hollows[open] summary::after {
     rotate: 180deg;
   }
-  .lookup-results .list-row__lead .jersey-disc {
-    --plate: 32px;
-  }
   .work-controls .hollow-value,
   .work-form .scan-hollows .hollow-value {
     white-space: normal;
@@ -534,11 +457,6 @@
 @layer features {
   /* In short landscape the date and action sit beside the session, clear
      of both pinned bars. Very narrow text columns stack in reading order. */
-  @media (orientation: landscape) and (max-height: 28rem) {
-    .grind-next {
-      padding-inline: var(--space-sm);
-    }
-  }
 }
 
 @layer features {
@@ -754,34 +672,11 @@
 }
 
 @layer features {
-  .hollow-requests .filter-bar {
-    margin-block-end: 0;
-  }
-  @container list-rows (14rem < width <= 34rem) {
-    .hollow-requests .list-row:has(.list-row__action) .list-row__text {
-      grid-column: 2 / -1;
-    }
-    .hollow-requests .list-row:has(.list-row__action) .list-row__last {
-      grid-area: 2 / -2;
-    }
-    .hollow-requests .list-row__end {
-      justify-content: end;
-    }
-  }
   .request-count {
     font-size: var(--text-sm);
   }
   .request-count > span {
     color: var(--muted);
-  }
-  .request-stock {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-  .request-stock > .notice {
-    flex: 1 1 12rem;
   }
 }
 

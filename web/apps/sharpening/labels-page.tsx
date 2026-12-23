@@ -50,7 +50,6 @@ import {
   cellsOf,
   inOrder,
   type LabelRow,
-  labelState,
   papersOf,
   playerLabels,
   tally,

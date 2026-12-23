@@ -70,13 +70,6 @@ function addSteps(route: TourStep["route"], prefix: string): TourStep[] {
   }));
 }
 
-const openPair: TourStep = {
-  route: bench,
-  anchor: "grind-open-pair",
-  kind: "do",
-  title: "Next pair",
-  body: "Check the name before opening.",
-};
 const receiptViews = [bench, walk, history] as const;
 
 export const GRIND_TOURS: readonly TourDescriptor[] = [
@@ -100,20 +93,6 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
         kind: "point",
         title: "Skate label",
         body: "Match the label to this session.",
-      },
-      {
-        route: bench,
-        anchor: "grind-roster-search",
-        kind: "point",
-        title: "Find a reservation",
-        body: "Search by name or exact jersey number.",
-      },
-      {
-        route: bench,
-        anchor: "grind-open-pair",
-        kind: "point",
-        title: "Up next",
-        body: "Start with this reservation.",
       },
       {
         route: bench,
@@ -143,13 +122,6 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
         title: "No reservation",
         body: "Walk-in adds a pair by jersey number.",
       },
-      {
-        route: bench,
-        anchor: "grind-empty-walk",
-        kind: "do",
-        title: "Add a pair",
-        body: "Walk-in adds a pair to this session.",
-      },
       // Walk-in has its own page and also stands on the bench.
       ...addSteps(walk, "grind"),
       ...addSteps(bench, "grind-add"),
@@ -160,7 +132,6 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
     id: "grindHollow",
     label: "Check the hollow",
     steps: [
-      openPair,
       ...pane(
         "grind-requested",
         "Booked hollow",
@@ -185,7 +156,6 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
     id: "grindFinish",
     label: "Finish a pair",
     steps: [
-      openPair,
       {
         route: bench,
         anchor: "grind-skater",
