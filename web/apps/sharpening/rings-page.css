@@ -58,6 +58,20 @@
     }
   }
 
+  @media (min-width: 768px) {
+    /* The name stays whole: beside the menu the two buttons stack instead. */
+    .grind-rings-page__place:has(.grind-rings-page__acts) .ui-band__field {
+      grid-template-columns: minmax(max-content, 1fr) auto;
+    }
+    .grind-rings-page__place .grind-rings-page__acts {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .grind-rings-page__place .grind-rings-page__acts > * {
+      white-space: nowrap;
+    }
+  }
+
   /* What a ring still cuts */
   .grind-rings-page__bar {
     display: flex;
