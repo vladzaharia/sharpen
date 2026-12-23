@@ -1244,19 +1244,34 @@ async function practiceDraft(t, traffic) {
   const { page } = t;
   const origin = page.url();
   await visitHone(page, "OnIce Training");
-  await button(page, "My plan").click();
+  /** @param {string} name */
+  const tab = (name) => page.getByRole("radio", { name, exact: true });
+  // A phone's way into a plan with no drills yet is beside the drills.
+  const mine = page.getByRole("button", { name: /^My plan/ });
+  const drills = async () => {
+    await tab("Drills").click();
+    await mine.waitFor();
+  };
+  // A tab is a step of its own inside the editor: Back over it asks nothing.
+  const sessions = async () => {
+    await page.evaluate(() => history.back());
+    await tab("Sessions").and(page.locator(":checked")).waitFor();
+  };
+  await drills();
+  await mine.click();
   const minutes = page.getByRole("spinbutton", {
     name: "Minutes",
     exact: true,
   });
   await minutes.fill("42");
   await page.goBack();
-  await button(page, "My plan").waitFor();
-  const training = page.url();
+  await mine.waitFor();
   await page.goForward();
   assert.equal(await minutes.inputValue(), "42");
   await page.goBack();
-  await button(page, "My plan").waitFor();
+  await mine.waitFor();
+  await sessions();
+  const training = page.url();
   // The first Back stays in the practice editor. Leaving it asks once.
   await page.evaluate(() => history.back());
   const discard = page.getByRole("dialog", {
@@ -1267,10 +1282,12 @@ async function practiceDraft(t, traffic) {
   await page.waitForURL(training);
   // The question took a history entry of its own, so nothing lies ahead: the
   // draft is reached through its button.
-  await button(page, "My plan").click();
+  await drills();
+  await mine.click();
   assert.equal(await minutes.inputValue(), "42");
   await button(page, "Back").click();
-  await button(page, "My plan").waitFor();
+  await mine.waitFor();
+  await sessions();
   await page.evaluate(() => history.back());
   await discard.getByRole("button", { name: "Discard", exact: true }).click();
   await page.waitForURL(origin);
