@@ -1,6 +1,7 @@
 // @ts-check
 
 import assert from "node:assert/strict";
+import { webkit } from "playwright";
 import { themeVariables } from "../src/core/theme.ts";
 // The two real apps share coaching screens but never share player and staff API grants.
 import { openAccount } from "./account-controls.mjs";
@@ -32,9 +33,14 @@ import {
   checkPictureDrag,
   checkScrimmageReplay,
   checkTealOnBlack,
+  chooseAngle,
+  frame,
+  near,
   privateScreen,
   frame as replayFrame,
   seconds as replaySeconds,
+  seconds,
+  seek,
 } from "./hone-replay-check.mjs";
 import { dates, gameId } from "./hone-replay-fixture.mjs";
 import { checkScouting } from "./hone-scout-check.mjs";
@@ -2088,7 +2094,55 @@ async function checkScrimmages(size) {
     await check(size, { archive: true, staff, tier: "plus" }, scrimmages);
 }
 
+/** The room in Safari's engine, which asks for a film by ranges and plays it
+ * through its own loader. */
+async function checkSafari() {
+  const safari = await webkit.launch();
+  const t = await open(sizes[2], undefined, {
+    timezoneId: zone,
+    engine: safari,
+  });
+  const { page } = t;
+  try {
+    const traffic = await mockHone(t, origin, { tier: "plus" });
+    await page.goto(
+      `${playerUrl(origin, "/hone")}&team=t1&section=replays&game=${gameId}`,
+    );
+    await page.waitForFunction(() => {
+      const clock = document.querySelector(".hone-keys__clock time");
+      return Number(clock?.getAttribute("datetime")?.slice(2, -1)) > 0;
+    });
+    await frame(page, "blue");
+    await chooseAngle(page, "Pano");
+    await frame(page, "red");
+    await chooseAngle(page, "Auto");
+    // The line lands where it is pressed, and the film plays on from there.
+    await seek(page, 86);
+    await page.waitForFunction(() => {
+      const clock = document.querySelector(".hone-keys__clock time");
+      const at = Number(clock?.getAttribute("datetime")?.slice(2, -1));
+      return at > 80 && at < 92;
+    });
+    const ways = page.getByRole("navigation", { name: "Ways to watch" });
+    await button(ways, "Events").click();
+    await button(page, "Completed pass").click();
+    await frame(page, "blue");
+    near(await seconds(page), 14);
+    assert.ok(traffic.replays.some((r) => r.kind === "movie"));
+    assert.deepEqual(t.errors, []);
+  } catch (error) {
+    await capture(t, "failed-safari").catch(() => {});
+    throw error;
+  } finally {
+    await safari.close();
+  }
+}
+
 async function runChecks() {
+  if (process.argv.length === 2 || process.argv.includes("--safari")) {
+    await parts.run("Hone film in Safari", checkSafari);
+    if (process.argv.includes("--safari")) return;
+  }
   if (process.argv.includes("--training")) return checkTraining();
   if (process.argv.includes("--draft"))
     return parts.run("Hone draft team", checkDraftTeam);

@@ -246,6 +246,7 @@ jobs:
         with:
           playwright: "true"
           firefox: ${{ matrix.group == 'components' }}
+          webkit: ${{ matrix.group == 'hone' }}
       - run: node scripts/build-client.mjs
       - name: Browser checks against the local preview
         run: |
