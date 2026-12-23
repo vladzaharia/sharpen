@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { nativeClient } from "../src/core/native-client";
 import { feel } from "./apps/device/feel";
 import { AppPending } from "./apps/shell";
+import { askAhead } from "./ask-ahead";
 import { clockFeature } from "./brand/clock-feature";
 import { registerWorker } from "./offline/register";
 import { queryClient } from "./query-client";
@@ -145,6 +146,7 @@ if (root) {
   ))
     sheet.dataset.precedence = "foundation";
   guardEdge();
+  askAhead(queryClient, new URL(location.href));
   createRoot(root).render(
     <ComponentProvider onLayer={onLayer} onFeel={feel}>
       <QueryClientProvider client={queryClient}>
