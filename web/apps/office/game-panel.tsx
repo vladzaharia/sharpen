@@ -83,6 +83,19 @@ export function GamePanel({ id }: { id: string }) {
       resetScroll: false,
     });
   const right = data?.guildId === guild && data.id === id;
+  // A closed game gives the focus back to its row, unless it went elsewhere.
+  useEffect(
+    () => () => {
+      focusSoon(() => {
+        const now = document.activeElement;
+        if (now !== document.body && !now?.closest("[data-leaving]")) return;
+        const list = document.querySelector<HTMLElement>(".office-games__list");
+        const link = list?.querySelector(`a[href*="/games/${CSS.escape(id)}"]`);
+        return link?.closest("tr") ?? list;
+      });
+    },
+    [id],
+  );
   return (
     <>
       <Styles href={css} />
@@ -108,6 +121,12 @@ export function GamePanel({ id }: { id: string }) {
     </>
   );
 }
+
+/** Focus after the pane that comes has placed its own on its title. */
+const focusSoon = (find: () => HTMLElement | null | undefined) =>
+  requestAnimationFrame(() =>
+    setTimeout(() => find()?.focus({ preventScroll: true })),
+  );
 
 type Dialog = "edit" | "result" | "cancel" | "restore" | "delete";
 
@@ -180,7 +199,23 @@ function Game({
     write.reset();
     setDialog(next);
   };
-  const layer = (part: string) => change({ part, line: undefined });
+  // The line that opened a step takes the focus again on the way back.
+  const opened = useRef<string>(undefined);
+  const layer = (part: string, line: string) => {
+    opened.current = line;
+    change({ part, line: undefined });
+  };
+  const { part } = search;
+  useEffect(() => {
+    const line = opened.current;
+    if (part || !line) return;
+    opened.current = undefined;
+    focusSoon(() =>
+      [...document.querySelectorAll<HTMLElement>(".office-game__line")].find(
+        (row) => row.querySelector("b")?.textContent === line,
+      ),
+    );
+  }, [part]);
   const back = () => change({ part: undefined, line: undefined }, true);
   if (dialog === "edit" && live)
     return (
@@ -308,7 +343,7 @@ function Game({
                     : `${seats.in} of ${seats.max}`
               }
               opens
-              onClick={() => layer("roster")}
+              onClick={() => layer("roster", played ? "Who played" : "Skaters")}
             />
           )}
           {roster.length > 0 && !played && (
@@ -332,7 +367,7 @@ function Game({
                 icon={Rows3}
                 name="Lineup"
                 opens
-                onClick={() => layer("lineup")}
+                onClick={() => layer("lineup", "Lineup")}
               />
             ) : (
               <GameLine icon={Rows3} name="Lineup" end="None yet" />
@@ -343,7 +378,7 @@ function Game({
               name="Goals"
               end={goals.length}
               opens
-              onClick={() => layer("goals")}
+              onClick={() => layer("goals", "Goals")}
             />
           )}
         </ul>
