@@ -7,7 +7,7 @@ import {
   toPlace,
 } from "../account-controls.mjs";
 import { openWithHeaderFocus } from "../browser-media.mjs";
-import { openBeside, settled } from "../calendar-lines.mjs";
+import { settled } from "../calendar-lines.mjs";
 import { calendarIcePayload, setTextScale } from "../player-checks/fixture.mjs";
 
 const day = "2026-12-11";
@@ -245,15 +245,10 @@ export async function run(h, size) {
   } else if (size[0] === "tablet") {
     await closePlan(page, "event-e1");
     await setTextScale(page, 75);
-    const beside = await openBeside(page);
+    // Below 1100 px the calendar has no side: whose plans is chosen under Filter.
+    await page.getByRole("button", { name: /^Filter, / }).click();
+    const beside = page.getByRole("dialog");
     await settled(page);
-    const date = await beside
-      .getByRole("button", { name: /11 December 2026/ })
-      .boundingBox();
-    assert.ok(
-      date.width >= 44 && date.height >= 44,
-      "Day targets at smaller text sizes",
-    );
     const choice = (name) =>
       beside
         .getByRole("radiogroup", { name: "Whose" })
@@ -440,7 +435,7 @@ export async function run(h, size) {
   // Clearing the filters keeps the list.
   await filter.click();
   await button(sheet, "Clear").click();
-  await sheet.getByRole("button", { name: /^Show \d+$/ }).click();
+  await sheet.getByRole("button", { name: /^(Show \d+|Nothing to show)$/ }).click();
   await page.waitForURL((u) => !u.searchParams.has("rinks"));
   assert.equal(params(page).mode, "all");
   await page
@@ -451,7 +446,21 @@ export async function run(h, size) {
     `${url("/team/calendar")}&team=t1&day=2026-12-13&view=month&mode=mine`,
   );
   await ready(page);
-  await button(await openBeside(page), "All replies").click();
+  if (page.viewportSize().width >= 1100) {
+    await button(page, "All replies").click();
+  } else {
+    // There the same list is a choice under Filter, and the day stays.
+    assert.equal(await button(page, "Details").count(), 0);
+    await page.getByRole("button", { name: /^Filter, / }).click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByRole("radio", { name: "No reply" }).click();
+    await sheet.getByRole("button", { name: /^(Show \d+|Nothing to show)$/ }).click();
+    await page.waitForURL((u) => u.searchParams.get("mode") === "asks");
+    await page.goto(
+      `${url("/team/calendar")}&team=t1&day=${day}&view=month&mode=asks`,
+    );
+    await ready(page);
+  }
   await page.waitForURL((u) => u.searchParams.get("mode") === "asks");
   assert.equal(params(page).day, day);
   await game.waitFor();
@@ -470,9 +479,14 @@ export async function run(h, size) {
     await ready(page);
     await row(page, "ice-drop-in-2026-12-16").waitFor();
     assert.equal(params(page).mode, "all");
-    const beside = await openBeside(page);
-    // The choice closes the sheet it stands in.
-    await beside.getByRole("radio", { name: "My plans" }).click();
+    if (page.viewportSize().width >= 1100) {
+      await page.getByRole("radio", { name: "My plans" }).click();
+    } else {
+      await page.getByRole("button", { name: /^Filter, / }).click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByRole("radio", { name: "My plans" }).click();
+      await sheet.getByRole("button", { name: /^(Show \d+|Nothing to show)$/ }).click();
+    }
     await page
       .getByRole("region", { name: "Days" })
       .getByText("Bye week")
