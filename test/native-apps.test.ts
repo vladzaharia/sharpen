@@ -49,6 +49,8 @@ describe("verified app domains", () => {
   it.each([
     ["stride", "/apps/player/hone", "section=0&detail=2s"],
     ["stride", "/apps/player/games/g1", "line=1&detail=lineup"],
+    ["stride", "/apps/player/rink-guides/iceplex", "place=2"],
+    ["rally", "/apps/gameday/rink-guides/iceplex", "place=2"],
     ["stride", "/apps/player/schedule", "kit=bag&trip=game-g2"],
     ["stride", "/apps/player/settings", "preference=trips.drive&trip=game-g1"],
     ["rally", "/apps/gameday/team/players", "player=p1"],
