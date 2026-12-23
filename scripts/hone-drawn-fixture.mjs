@@ -80,12 +80,22 @@ export const drawn = {
         value.opponentTeamLogo = logos.opponent;
         value.teamLogo = logos.team;
       }
-      // Every clip of the drawn game has its three pictures.
-      if (value.replay && value.angle === "rink")
+      // Every clip of the drawn game has its three pictures, and is about the
+      // reader: number 19, or 31 in the net.
+      if (value.replay && value.angle === "rink") {
         value.stills = { at: 1, before: 0, after: 2 };
+        value.print = {
+          number: data.next?.role === "goalie" ? 31 : 19,
+          color: 2,
+        };
+      }
       Object.values(value).forEach(walk);
     };
     walk(data);
+    for (const game of data.replays ?? []) {
+      game.myNumber = data.next?.role === "goalie" ? 31 : 19;
+      game.myColor = 2;
+    }
     for (const session of data.scrimmages?.sessions ?? []) {
       session.goals = [4, 12, 17, 27, 37, 46].map((at, i) => ({
         at,

@@ -5,14 +5,22 @@ import { topics } from "../../../../src/team/coaching/topics";
 import { Touches } from "../../../shell/side";
 import { plural } from "../../../team/format";
 import { when } from "../data";
-import { momentStills } from "../film";
+import { DrillStill, momentStills, type Playhead } from "../film";
 import type { HomeProps } from "../hub";
 import { dayName } from "../jobs";
 import { iceStyle } from "../lesson/ice";
 import { answerWords } from "../replay/answer-words";
+import { ClipIce } from "../replay/clip-ice";
 import { Still } from "../replay/clips-list";
 import { replayClock } from "../replay/timeline";
-import { type Clips, Fixes, Heading, type Shown } from "./clips";
+import {
+  type Clips,
+  drillOf,
+  Fixes,
+  fixesOf,
+  Heading,
+  type Shown,
+} from "./clips";
 import { planParts } from "./rest";
 
 /** Beside the open film: its drills and the other clips of the game. */
@@ -22,23 +30,38 @@ export function FilmTouches({
   jump,
   tools,
   film,
+  head,
   shown,
   show,
 }: HomeProps & {
   tools: ReactNode;
   film: Clips;
+  /** Where its film stands, when there is room for the ice beside it. */
+  head?: Playhead;
   shown: Shown;
   show(next: Shown): void;
 }) {
   const { game, list } = film;
   const day = dayName(game.startsAt, data.now);
   const current = list[Math.min(shown.index, list.length - 1)];
+  const { myNumber: number, myColor: color } = game;
+  const viewer = number === undefined ? undefined : { number, color };
+  const drill = (current && drillOf(current)) ?? fixesOf(list)[0];
   const others = list.flatMap((moment, index) =>
     moment === current ? [] : [{ moment, index }],
   );
   return (
     <Touches of="hone.clips" title={day} paint="plus" fact={game.opponent}>
       <div className="hone-home__side hone-home__side--film" style={iceStyle}>
+        {head && current && (
+          <ClipIce
+            film={head}
+            own={current.print ?? viewer}
+            label={`On the ice at ${replayClock(current.decision)}`}
+          >
+            {drill && <DrillStill drill={drill.x} />}
+          </ClipIce>
+        )}
         {current?.goalie && current.seen > 0 && (
           <Heading fact={`${current.hits} of ${current.seen}`}>
             {topics[current.key].name}

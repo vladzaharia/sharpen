@@ -851,7 +851,10 @@ async function finalReview(t, traffic) {
   assert.equal(replayUrl.searchParams.get("game"), gameId);
   assert.equal(replayUrl.searchParams.get("section"), "replays");
   assert.equal(replayUrl.searchParams.get("role"), "skater");
-  assert.deepEqual(traffic.replays, []);
+  assert.deepEqual(
+    traffic.replays.filter((read) => read.kind === "movie"),
+    [],
+  );
   await replay.click();
   await heading(page, gameName);
   await checkAutoplay(page, 0);
@@ -1216,7 +1219,11 @@ async function scene(size, options, run) {
     // The mock lists one team; a scenario may add to it.
     options.setup?.(t.server);
     await enter(t, options);
-    assert.deepEqual(traffic.replays, [], "The hub must not prefetch replays");
+    assert.deepEqual(
+      traffic.replays.filter((read) => read.kind === "movie"),
+      [],
+      "The hub must not prefetch film",
+    );
     await run(t, traffic, options);
   } catch (error) {
     await capture(t, `failed-${run.name}`).catch(() => {});

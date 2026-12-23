@@ -161,6 +161,10 @@
   .hone-home__side .hone-drills .hone-drills__still {
     background: var(--hone-ice);
   }
+  .hone-home .hone-drills .hone-drills__still > svg,
+  .hone-home__side .hone-drills .hone-drills__still > svg {
+    block-size: 124%;
+  }
   .hone-home__side .hone-still {
     inline-size: 112px;
   }
@@ -173,6 +177,33 @@
     --accent: var(--hone);
     --on-accent: var(--hone-ink);
     --on: var(--hone);
+  }
+  /* The play from above: from the long cut to the edge, under the bar. */
+  .hone-home__ice {
+    position: relative;
+    overflow: clip;
+    aspect-ratio: 118 / 92;
+    max-block-size: 52dvh;
+    margin: -8px calc(var(--layer-end) * -1) 0 calc(var(--layer-start) * -1);
+    background: var(--hone-ice);
+  }
+  .hone-home__ice > svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .hone-home__ice > .hone-drills__still {
+    inline-size: 100%;
+    block-size: 100%;
+    background: var(--hone-ice);
+  }
+  .hone-home__ice .hone-drills__still > * {
+    inset: 0;
+    block-size: 100%;
+    transform: none;
+  }
+  .hone-home__fix .hone-drills__still--cut {
+    --still: 104px;
   }
   .hone-home__library {
     display: grid;
