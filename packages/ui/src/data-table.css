@@ -178,10 +178,7 @@
     .ui-data-table .ui-data-table__extra {
       display: none;
     }
-    .ui-data-table :is(th, td) {
-      padding-inline: 6px;
-    }
-    .ui-data-table thead th {
+    .ui-data-table :is(thead, tbody) :is(th, td) {
       padding-inline: 6px;
     }
     .ui-data-table tbody :is(th, td) {

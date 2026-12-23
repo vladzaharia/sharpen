@@ -82,15 +82,26 @@ export async function checkInboxes(page, { origin, output, name, noOverflow }) {
 
   await page.goto(`${origin}/platform/reports`);
   await page.getByRole("heading", { name: "Reports", level: 1 }).waitFor();
-  await cases.first().waitFor();
-  assert.equal(await cases.count(), 2);
-  const resolve = cases.nth(1).getByRole("button", { name: "Resolve report" });
-  assert.equal(await resolve.isDisabled(), true);
+  // By its class: a sheet over the list hides the table from its role.
+  const rows = page.locator(".office-platform .ui-data-table tbody tr");
+  const open = (n) => rows.nth(n).getByRole("link").click();
+  // One report beside the list, or over it where there is no room beside.
+  const side = page.locator(".platform-report");
+  const resolve = button("Resolve report");
+  const choose = (label) =>
+    page.getByRole("radio", { name: label, exact: true }).click();
+  await page.getByRole("table", { name: "Reports" }).waitFor();
+  await rows.nth(1).waitFor();
+  assert.equal(await rows.count(), 2);
   await noOverflow("reports");
-  await targetSize(resolve);
   await shot("reports");
-  await cases.nth(1).getByRole("combobox", { name: "Review outcome" }).click();
-  await page.getByRole("option", { name: "Duplicate", exact: true }).click();
+  await open(1);
+  await side.getByText(reports[1].details).waitFor();
+  assert.equal(await resolve.isDisabled(), true);
+  await targetSize(resolve);
+  await noOverflow("a report");
+  await shot("report");
+  await choose("Duplicate");
   held = { reports: [reports[0]], requests };
   await resolve.click();
   await page.getByText("Report resolved").waitFor();
@@ -100,22 +111,31 @@ export async function checkInboxes(page, { origin, output, name, noOverflow }) {
     origin,
     fields: { csrf: "csrf-token", report: reports[1].id, outcome: "duplicate" },
   });
-  await cases.nth(1).waitFor({ state: "detached" });
+  // The next report takes its place where both have room, else the list is back.
+  if (page.viewportSize().width >= 1024)
+    await side.getByText("And a second paragraph.").waitFor();
+  else {
+    await side.waitFor({ state: "detached" });
+    await open(0);
+  }
+  await side.getByText("And a second paragraph.").waitFor();
+  await rows.nth(1).waitFor({ state: "detached" });
   // Closed by someone else: what is open is read again.
   held = { reports, requests };
   writeStatus = 409;
-  await cases.first().getByRole("combobox").click();
-  await page.getByRole("option", { name: "Action taken", exact: true }).click();
-  await cases.first().getByRole("button", { name: "Resolve report" }).click();
+  await choose("Action taken");
+  await resolve.click();
   await page.getByText("Report already closed.").waitFor();
-  await cases.nth(1).waitFor();
+  await rows.nth(1).waitFor({ state: "attached" });
   writeStatus = 200;
+  await page.goto(`${origin}/platform/reports`);
+  await rows.nth(1).waitFor();
   await button("Next").click();
   await page.waitForURL(`${origin}/platform/reports?page=2`);
   await button("Previous").waitFor();
-  await page.getByText(reports[1].details).waitFor();
+  await rows.first().getByText(reports[1].subject).waitFor();
   await button("Previous").click();
-  await cases.nth(1).waitFor();
+  await rows.nth(1).waitFor();
 
   held = { reports: [], requests: [] };
   more = false;

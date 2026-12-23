@@ -1232,6 +1232,16 @@ export async function operatorReads(page) {
             details: "The same words posted five times.",
             discordId: account.discordId,
           },
+          {
+            id: "20000000-0000-4000-8000-000000000002",
+            kind: "content",
+            subject: "Harbor Hockey crest",
+            context: "Team page",
+            submittedAt: now - 3 * 3600 * 1000,
+            details:
+              "The crest is our club's, taken from our site without asking.\n\nWe wrote to their captain twice and had no answer. Please take it down.",
+            discordId: account.discordId,
+          },
         ],
       },
     ],

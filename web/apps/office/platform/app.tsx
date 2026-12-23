@@ -28,7 +28,7 @@ import { AppFrame, OldPage } from "../../frame";
 import { AccountPage } from "./accounts";
 import { AuditPage } from "./audit";
 import { CreditsPage } from "./credits";
-import { DeletionsPage, ReportsPage } from "./inboxes";
+import { DeletionsPage, ReportsPage, reportSides } from "./inboxes";
 import styles from "./platform.css?url";
 import { ServersPage } from "./servers";
 
@@ -118,6 +118,7 @@ function Frame() {
           sign: <Server size={28} aria-hidden />,
         }}
         themeTeams={[]}
+        sides={reportSides}
         account={<Operator />}
       >
         <Screen path={path} />
