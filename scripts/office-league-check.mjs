@@ -47,7 +47,13 @@ export async function checkLeagueControls({
         json: { error: "That file isn't a roster.", field: "file" },
       });
     return route.fulfill({
-      json: { summary: "1 player added", warnings: ["Row 2 needs a name."] },
+      json: {
+        summary: "1 player added",
+        rows: 2,
+        added: 1,
+        skipped: 1,
+        warnings: ["Row 2 needs a name."],
+      },
     });
   };
   await page.route(league, read);
@@ -157,12 +163,17 @@ export async function checkLeagueControls({
     await form.getByText("That file isn't a roster.").waitFor();
     await screenshot("league-upload-error");
     await submit.click();
+    // The file is shown before anything is added.
+    await form.getByText("2 players in the file").waitFor();
+    assert.equal(uploads[1].check, true);
+    await form.getByRole("button", { name: "Add 1 player" }).click();
     const players = form.getByRole("link", { name: "Open players" });
     await players.waitFor();
     const target = new URL(await players.getAttribute("href"), origin);
     assert.equal(target.pathname, "/players");
     assert.equal(target.searchParams.get("team"), data.uploadTeams[0].id);
-    assert.equal(uploads[1].kind, "roster");
+    assert.equal(uploads[2].check, undefined);
+    assert.equal(uploads[2].kind, "roster");
     await screenshot("league-upload-roster");
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
