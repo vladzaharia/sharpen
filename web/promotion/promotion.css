@@ -15,6 +15,9 @@
     min-width: 0;
     margin: 0;
   }
+  .promo-head .ui-band__field {
+    padding-block: 0;
+  }
   .promo h2 {
     margin: 0 0 14px;
     font-size: var(--t-lead);
@@ -39,6 +42,7 @@
   }
   .promo-shelf button {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     width: 100%;
     padding: 0;
@@ -58,6 +62,7 @@
   .promo-thumb {
     display: block;
     width: 100%;
+    min-height: 0;
     aspect-ratio: var(--ratio);
     overflow: clip;
     background: var(--surface);
