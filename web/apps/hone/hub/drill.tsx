@@ -61,7 +61,7 @@ export function MoreDrills({
   const others = othersOf(selection, inTurn(selection, turn)?.i);
   if (!others.length) return null;
   return (
-    <div className="hone-home__row">
+    <div className="hone-home__row hone-home__others">
       <Heading>More drills</Heading>
       <DrillRow
         label="More drills"
