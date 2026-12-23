@@ -658,70 +658,46 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
     return result;
   }
   if (edition === "all-star") {
-    const starPosition: Record<Mark, Motif> = {
-      player: [12.45, 3.83, 3.96],
-      gameday: [10.68, 13.16, 3.6],
-      sharpening: [8, 7.23, 2.46],
-      dashboard: [14.98, 1.54, 2.77],
-      launcher: [14.7, 5.72, 2.6],
-      auth: [8, 3.1, 3.22],
+    // A shooting target hung in the corner the mark leaves open, its rings
+    // carried on across the board.
+    const targets: Record<Mark, Motif> = {
+      player: [13.2, 3.4, 6.2],
+      gameday: [12.6, 12.4, 6.2],
+      sharpening: [14.4, 1.6, 6.2],
+      dashboard: [2.2, 2.6, 6.2],
+      launcher: [13.8, 13.4, 6.2],
+      auth: [13.6, 2.4, 6.2],
     };
-    const [x, y, r] = starPosition[app];
-    function marquee(x: number, y: number, r: number) {
-      add("#080f21", star(x, y + r * 0.08, r * 1.25, 5, 0.51));
-      add("#cf4827", star(x, y + r * 0.1, r));
-      add(ink, star(x, y, r));
-      for (let i = 0; i < 5; i++) {
-        const a = i * Math.PI * 0.4,
-          b = a + Math.PI * 0.2;
-        add(
-          i > 1 ? "#fff9bf" : "#ff941c",
-          polygon(x, y, r, [
-            [0, 0],
-            [Math.sin(a), -Math.cos(a)],
-            [Math.sin(b) * 0.45, -Math.cos(b) * 0.45],
-          ]),
-        );
-      }
-    }
-    function outline() {
-      for (const [x, y] of [
-        [0.43, 0.99],
-        [-0.51, 0.5],
-        [0.45, -0.45],
-        [-0.4, -0.4],
-        [0.61, 0.32],
-      ] as const)
-        add("#080e22", move(body + detail, x, y));
-    }
-    // Arc of lights over centre ice
-    add("#082556", "M-8 -1Q8 -6 24 -1V10H-8Z");
-    add("#054681", "M-8 -1Q8 -6 24 -1V.3Q8 -4 -8 .3Z");
-    add("#155189", "M-.33 -1.32L13.9 11H1.44ZM16.33 -1.32L2.1 11H14.56Z");
-    add("#1e6ea5", "M-.33 -1.32L6 11H-.62ZM16.33 -1.32L10 11H16.62Z");
-    add("#2b75a9", "M8 5.9L13.62 11H2.38Z");
-    for (let i = -7; i <= 7; i++) {
-      const x = i * 1.62;
-      add("#dcfcff", disc(round(8 + x), round(-2.18 + 0.015 * x * x), 0.42));
-    }
-    add("#5cdcfe", shine(-0.12, -1.15, 1.48) + shine(16.12, -1.15, 1.48));
-    add("#0a1c40", "M-8 6Q8 4 24 6V12H-8Z");
-    add("#ce285d", "M-8 7Q8 4.9 24 7V7.48Q8 5.53 -8 7.48Z");
-    add("#487aad", "M-8 9.33Q8 7.77 24 9.33V24H-8Z");
-    add("#9cd9f2", "M-8 10.24Q8 8.48 24 10.24V24H-8Z");
-    add("#5798da", "M-8 11.5Q8 9.63 24 11.5V24H-8Z");
-    add("#154d98", "M-8 14Q8 19.88 24 14V24H-8Z");
-    add("#2e73c8", "M-8 24L7.76 9.87H8.24L24 24H21L8 10.4L-5 24Z");
-    add("#b7265c", "M7.78 10H8.22L8.98 24H7.02Z");
-    add("#638cda", "M-8 14.45Q8 20.43 24 14.45V14.65Q8 20.79 -8 14.65Z");
+    const [x, y, r] = targets[app];
+    add("#2b1fd1", "M-8 -8H24V24H-8Z");
+    for (const [ring, fill] of [
+      [3.4, "#3a2fe0"],
+      [2.8, "#2b1fd1"],
+      [2.2, "#3a2fe0"],
+      [1.6, "#2b1fd1"],
+    ] as const)
+      add(fill, disc(x, y, round(r * ring)));
+    for (const [ring, fill] of [
+      [1, "#ff8a2b"],
+      [0.76, "#f7f8ff"],
+      [0.52, "#ff8a2b"],
+      [0.27, "#2b1fd1"],
+    ] as const)
+      add(fill, disc(x, y, round(r * ring)));
     result.stage = layers.length;
-    add("#07357e", move(body + detail, 0.05, 1.35));
-    outline();
-    bevel("#df541b", ink, "#fffacd", body);
-    add("#ff951f", "M-1 10Q8 9 16 3V16H-1Z", body);
-    bevel("#2560ac", "#ebfaff", "#ffffff", detail);
-    add(accent, "M2 17L16 6V17Z", detail);
-    marquee(x, y, r);
+    for (const step of [1.2, 0.8, 0.4])
+      add("#0c0740", move(body + detail, step, step * 0.53));
+    for (const [dx, dy] of [
+      [-0.45, 0],
+      [0, -0.45],
+      [0, 0.45],
+      [-0.3, -0.3],
+      [-0.3, 0.3],
+      [0.3, -0.3],
+    ] as const)
+      add("#0c0740", move(body + detail, dx, dy));
+    add(ink, body);
+    add("#ff8a2b", detail);
     return result;
   }
   if (edition === "pride") {
