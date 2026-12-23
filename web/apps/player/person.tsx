@@ -136,7 +136,7 @@ function Ready({
   const games = lastGamesOf(
     person.lastGames.filter((game) => !team || game.teamId === team),
     zone,
-  ).slice(-5);
+  ).slice(-10);
   const numeral =
     (club && "numeral" in club && typeof club.numeral === "string"
       ? club.numeral

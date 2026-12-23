@@ -57,6 +57,9 @@ const shown = ({ pim: _pim, ...line }: StatsLine & { pim?: number }) => line;
 type LastGames = PlayerProfile["lastGames"];
 
 /** Each game's score in the words Discord uses, its outcome and the opponent's logo. */
+/** How many games a person's page goes back, on each shared team. */
+const PERSON_GAMES = 10;
+
 function withScores(
   ctx: PlayerCtx,
   teams: readonly PlayerTeam[],
@@ -67,8 +70,8 @@ function withScores(
     gamesOf(
       ctx,
       { teams, includeSubAsks: true },
-      `games.id IN (${games.map(() => "?").join(",")})`,
-      ...games.map((g) => g.gameId),
+      "games.id IN (SELECT value FROM json_each(?))",
+      JSON.stringify(games.map((g) => g.gameId)),
     ).map((row) => [row.id, row]),
   );
   const marks = teamMarks(
@@ -152,9 +155,11 @@ export function personView(
     lastGames: withScores(
       ctx,
       teams,
-      // Five of each shared team, so that one team's games never push out another's.
+      // Ten of each shared team, so that one team's games never push out another's.
       teams
-        .flatMap((team) => lastGames(ctx.sql, personId, 5, [team.id]))
+        .flatMap((team) =>
+          lastGames(ctx.sql, personId, PERSON_GAMES, [team.id]),
+        )
         .sort((a, b) => b.startsAt - a.startsAt),
     ),
     nextTogether: game

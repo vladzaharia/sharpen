@@ -23,7 +23,12 @@ import { isSkaterSlot } from "../team/lineup-slots";
 import { answersOf, clashingGames, outOtherLabel } from "../team/my-games";
 import { placeLine } from "../team/place";
 import { skaterRanksByPerson } from "../team/positions";
-import type { Rank } from "../team/ranks";
+import {
+  effectiveRank,
+  isOnTeam,
+  type Rank,
+  type RankRoles,
+} from "../team/ranks";
 import {
   mvpNames,
   RESULT_WAIT,
@@ -87,6 +92,8 @@ export type PlayerCtx = {
   sql: Sql;
   personId: string | undefined;
   rank: (teamId: string) => Rank | null;
+  /** Which roles make a Captain or Alternate, for the letters on Leaders; unset shows none. */
+  ranks?: RankRoles;
   now: number;
   /** The server's time zone, for lines with no game of their own. */
   zone: string;
@@ -748,14 +755,30 @@ function lineupFor(
 }
 
 /** Leaders with each player's jersey number and whether the row is the reader. */
-function leadersWithPeople(ctx: PlayerCtx, found: ReturnType<typeof leaders>) {
+function leadersWithPeople(
+  ctx: PlayerCtx,
+  teamId: string,
+  found: ReturnType<typeof leaders>,
+) {
   const names = people(ctx.sql);
+  // Only somebody still on the team wears its letter.
+  const letter = (personId: string): { letter?: "C" | "A" } => {
+    const { ranks, sql } = ctx;
+    if (!ranks || !isOnTeam(sql, ranks, personId, teamId)) return {};
+    const rank = effectiveRank(sql, ranks, personId, teamId);
+    if (rank === "captain") return { letter: "C" };
+    return rank === "alternate" ? { letter: "A" } : {};
+  };
   const extra = (personId: string) => ({
     numeral: names.get(personId)?.number ?? "",
     mine: personId === ctx.personId,
   });
   return {
-    points: found.points.map((p) => ({ ...p, ...extra(p.personId) })),
+    points: found.points.map((p) => ({
+      ...p,
+      ...extra(p.personId),
+      ...letter(p.personId),
+    })),
     goalies: found.goalies.map((g) => ({ ...g, ...extra(g.personId) })),
   };
 }
@@ -899,7 +922,7 @@ export function gamesView(
       ...base,
       seasons,
       season,
-      leaders: { teamId, ...leadersWithPeople(ctx, found) },
+      leaders: { teamId, ...leadersWithPeople(ctx, teamId, found) },
     };
   }
   if (segment === "upcoming") {

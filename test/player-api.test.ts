@@ -2669,7 +2669,7 @@ describe("Player app profile fields", () => {
       );
     });
     const ids = [await addGame(NOW - 30 * 86400, "t1", { status: "final" })];
-    for (let day = 1; day <= 6; day++)
+    for (let day = 1; day <= 11; day++)
       ids.push(await addGame(NOW - day * 86400, "t2", { status: "final" }));
     await inServer((sql) => {
       sql.exec(
@@ -2681,7 +2681,8 @@ describe("Player app profile fields", () => {
       id: "mate",
     })) as PlayerProfile;
     expect(mate.lastGames.map((game) => game.gameId)).toEqual([
-      ...ids.slice(1, 6),
+      // The eleventh-newest of that team is left out.
+      ...ids.slice(1, 11),
       ids[0],
     ]);
   });

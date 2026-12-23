@@ -245,4 +245,13 @@
   from {
     scale: 0 1;
   }
+  .stride-leaders__who b {
+    margin-inline-start: 6px;
+    color: var(--snow);
+  }
+  .stride-leaders__who small {
+    display: block;
+    font-weight: 400;
+    opacity: 0.7;
+  }
 }

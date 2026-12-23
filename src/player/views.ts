@@ -329,6 +329,10 @@ export type PlayerGames = GameDayFlag & {
       goals: number;
       assists: number;
       points: number;
+      /** Newest games in a row with a point; only from three. */
+      streak?: number;
+      /** Captain or Alternate of this team. */
+      letter?: "C" | "A";
       /** Player app fields. */
       numeral?: string;
       mine?: boolean;
