@@ -53,6 +53,9 @@ import { skate as begin, more, useAwake, useRun } from "./runner-clock";
 import { LiveIce } from "./runner-ice";
 import { dropSession, type Kept, keepSession } from "./runner-keep";
 
+/** Next and Done share a place: a press this soon after a change is its twin. */
+const TWICE = 500;
+
 const WATER: Paint = { team: "#82d4f7", second: ICE.ink };
 
 /** Over the whole screen, frame and all: on the ice there is one thing to press.
@@ -254,7 +257,13 @@ function Live({
     rotate(0);
     change((_, now) => begin(to, minutes[to] ?? 0, now));
   };
+  const shown = useRef({ at: `${step}:${rest}`, since: 0 });
+  useEffect(() => {
+    const at = `${step}:${rest}`;
+    if (shown.current.at !== at) shown.current = { at, since: Date.now() };
+  }, [step, rest]);
   function next() {
+    if (Date.now() - shown.current.since < TWICE) return;
     if (rest) go(step);
     else if (!last) go(step + 1);
     else if (staff) end();
