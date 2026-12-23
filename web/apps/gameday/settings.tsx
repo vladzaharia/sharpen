@@ -30,6 +30,7 @@ import { PlanPreferences } from "../device/app-preferences";
 import { usePhone } from "../device/context";
 import device from "../device/device.css?url";
 import { Credits, useCreditsKnown, useCreditTeams } from "../hone/credits";
+import { PageSheet } from "../page-actions";
 import look from "../player/settings.css?url";
 import { RulebookLink } from "../rulebook-link";
 import { AccountSettings } from "../shell";
@@ -141,6 +142,8 @@ export function Settings() {
         title={shown ? TITLES[shown] : "Settings"}
         paint="steel"
         className="stride-settings__sheet"
+        // In the address, so its sheet has the Share link it covers in the header.
+        sheet={PageSheet}
         // Back, Escape and Close lead where the person came from.
         onClose={() =>
           router.history.canGoBack()
