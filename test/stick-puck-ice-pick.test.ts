@@ -24,7 +24,14 @@ import {
   sessionKey,
   type WeekSnapshot,
 } from "../src/stick-puck/types";
-import { admin, interaction, nextId, verifyStored, workshop } from "./helpers";
+import {
+  admin,
+  interaction,
+  nextId,
+  sentJson,
+  verifyStored,
+  workshop,
+} from "./helpers";
 import { outbound } from "./setup";
 import {
   arenaWeek,
@@ -120,7 +127,7 @@ beforeEach(async () => {
     calls.push({
       method: String(init?.method),
       url: String(url),
-      body: init?.body ? JSON.parse(String(init.body)) : {},
+      body: init?.body ? sentJson(init.body) : {},
     });
     if (init?.method === "DELETE") return new Response(null, { status: 204 });
     return Response.json({ id: nextId() });

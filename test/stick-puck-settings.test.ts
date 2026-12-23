@@ -121,7 +121,8 @@ function discord(status = 200) {
       : Response.json({ id: nextId() });
   });
 }
-const pass = async (times = 3) => {
+// Eight pictures are drawn a pass: enough passes for both kinds of two weeks.
+const pass = async (times = 5) => {
   for (let i = 0; i < times; i++) {
     await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.setAlarm(Date.now()),

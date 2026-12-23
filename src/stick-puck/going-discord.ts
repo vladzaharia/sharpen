@@ -12,6 +12,7 @@ import {
   type Buttons,
   cut,
   list,
+  name,
   only,
   pick,
   press,
@@ -39,6 +40,7 @@ import {
   arenaVenues,
   dayLabel,
   goingButtonId,
+  namesSheet,
   roomsOf,
   siteOf,
   timeId,
@@ -106,12 +108,18 @@ const row = (...buttons: Button[]) => buttons as unknown as Buttons;
 const seen = ({ core }: Side, week: ArenaWeek) =>
   `Everyone who can read <#${kindChannel(core, week.kind)}> sees your name`;
 const goes = (time: IceTime, user: string) => club(time).includes(user);
-const others = (time: IceTime, user: string, skating: Skating) =>
+/** The others who go. `write` leaves a name as typed where Discord shows plain text. */
+const others = (
+  time: IceTime,
+  user: string,
+  skating: Skating,
+  write: (who: string) => string = name,
+) =>
   few(
     called(
       club(time).filter((id) => id !== user),
       skating,
-    ),
+    ).map(write),
   );
 const daysOf = (times: IceTime[], today: string) =>
   list([...new Set(times.map((time) => whenOf(time, today)))]);
@@ -312,7 +320,7 @@ function picker(
     );
   const shown = chosen ? times.filter(({ date }) => date === chosen) : times;
   const skating = skatingOf(side.core, week);
-  const sheets = new Set(shown.map(({ session }) => session.surface)).size > 1;
+  const sheets = namesSheet(week, shown);
   const select = (role: GoingRole, action: string) => {
     const mine = (time: IceTime) =>
       (role === "goalie" ? time.inGoal : time.skate).includes(user);
@@ -332,7 +340,7 @@ function picker(
                 min_values: 0,
                 max_values: open.length,
                 options: open.map((time) => {
-                  const who = others(time, user, skating);
+                  const who = others(time, user, skating, (typed) => typed);
                   const most = club(time).filter((one) => one !== user).length;
                   const note = [
                     upper(spotsOf(time, kind)),

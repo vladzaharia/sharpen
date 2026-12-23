@@ -26,7 +26,14 @@ import {
   sessionKey,
   type WeekSnapshot,
 } from "../src/stick-puck/types";
-import { admin, interaction, nextId, verifyStored, workshop } from "./helpers";
+import {
+  admin,
+  interaction,
+  nextId,
+  sentJson,
+  verifyStored,
+  workshop,
+} from "./helpers";
 import { outbound } from "./setup";
 import {
   arenaWeek,
@@ -65,8 +72,9 @@ afterAll(() => restore());
 type Call = { method: string; url: string; body: Record<string, unknown> };
 const calls: Call[] = [];
 const patches = () => calls.filter((c) => c.method === "PATCH");
+// Eight pictures are drawn a pass: enough passes for both kinds of two weeks.
 const pass = async () => {
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 5; i++) {
     await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.setAlarm(Date.now()),
     );
@@ -102,7 +110,7 @@ beforeEach(async () => {
     calls.push({
       method: String(init?.method),
       url: String(url),
-      body: init?.body ? JSON.parse(String(init.body)) : {},
+      body: init?.body ? sentJson(init.body) : {},
     });
     if (init?.method === "DELETE") return new Response(null, { status: 204 });
     return Response.json({ id: nextId() });

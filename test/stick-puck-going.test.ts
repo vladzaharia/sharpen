@@ -23,16 +23,17 @@ import {
   sessionKey,
   type WeekSnapshot,
 } from "../src/stick-puck/types";
-import { expectRich } from "./discord-expect";
 import {
   admin,
   failure,
   guildId,
   interaction,
   nextId,
+  sentJson,
   verifyStored,
   workshop,
 } from "./helpers";
+import { messageViolations } from "./message-rules";
 import { outbound } from "./setup";
 import { arenaWeek, fakeRinks } from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
@@ -80,7 +81,8 @@ const calls: Call[] = [];
 const sent = (method: string) => calls.filter((c) => c.method === method);
 const named = (call: Call) =>
   SEATTLE.rinks.find((r) => JSON.stringify(call.body).includes(r.name))?.id;
-const pass = async (times = 2) => {
+// Eight pictures are drawn a pass: enough passes for both kinds of two weeks.
+const pass = async (times = 5) => {
   for (let i = 0; i < times; i++) {
     await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.setAlarm(Date.now()),
@@ -103,7 +105,7 @@ beforeEach(async () => {
     calls.push({
       method: String(init?.method),
       url: String(url),
-      body: init?.body ? JSON.parse(String(init.body)) : {},
+      body: init?.body ? sentJson(init.body) : {},
     });
     if (init?.method === "DELETE") return new Response(null, { status: 204 });
     return Response.json({ id: nextId() });
@@ -121,6 +123,13 @@ beforeEach(async () => {
   calls.length = 0;
 });
 
+const NAMES: Record<string, string> = {
+  [MAYA]: "Kim",
+  [THEO]: "Rae",
+  [JUN]: "Tay",
+  [ROB]: "Bo",
+  [SAM]: "Dee",
+};
 const press = (
   custom_id: string,
   user: string,
@@ -135,7 +144,7 @@ const press = (
     type: 3,
     message: { id: nextId(), flags: source === "private" ? 64 : 0 },
     member: {
-      user: { id: user, username: "Skater" },
+      user: { id: user, username: NAMES[user] ?? "Skater" },
       roles: [],
       permissions: "0",
     },
@@ -175,7 +184,9 @@ const words = (reply: Reply) =>
   parts(reply)
     .filter((p) => p.type === 10)
     .map((p) => p.content)
-    .join("\n");
+    .join("\n")
+    // Times and counts are tied with hard spaces.
+    .replaceAll("\u00a0", " ");
 const buttons = (reply: Reply) => parts(reply).filter((p) => p.type === 2);
 const picksOf = (reply: Reply) =>
   selects(reply)
@@ -339,8 +350,11 @@ describe("the private Going message", () => {
     const open = await handled(press(BUTTON("kraken"), MAYA));
     expect(open.type).toBe(4);
     expect((open.data.flags as number) & 64).toBe(64);
-    expectRich(open.data as never);
-    expect(words(open)).toBe("## Kraken Community Iceplex\nNot going to any");
+    expect(messageViolations(open.data as never)).toEqual([]);
+    expect(words(open)).toContain("### Which times are you going to?");
+    expect(words(open)).toContain(
+      `Everyone who can read <#${CHANNEL}> sees your name`,
+    );
     const [menu, ...others] = selects(open);
     expect(others).toEqual([]);
     expect(menu?.custom_id).toBe(PICK("kraken"));
@@ -350,64 +364,76 @@ describe("the private Going message", () => {
     expect(picksOf(open)).toEqual([]);
   });
 
-  it("saves a pick in place, in words, with no list of sessions", async () => {
+  it("saves a pick in place and says what stands, without the list", async () => {
     const [a, b] = unstarted("kraken") as [string, string];
     const done = await handled(press(PICK("kraken"), MAYA, [a, b]));
     expect(done.type).toBe(7);
-    expectRich(done.data as never);
-    expect(words(done)).toMatch(
-      /^## Kraken Community Iceplex\n.* Going to 2 sessions$/,
-    );
-    expect(picksOf(done)).toEqual([a, b]);
+    expect(messageViolations(done.data as never)).toEqual([]);
+    expect(words(done)).toContain("**You're going tomorrow**");
+    expect(words(done)).toContain("Tomorrow at 5:00 AM\nTomorrow at 7:00 AM");
+    expect(selects(done)).toEqual([]);
+    expect(await rows()).toHaveLength(2);
     const one = await handled(press(PICK("kraken"), MAYA, [b]));
-    expect(words(one)).toMatch(/ Going to 1 session$/);
+    expect(words(one)).toContain("Spots are booked at the arena");
+    expect(await rows()).toEqual([{ session_key: b, user_id: MAYA }]);
     const none = await handled(press(PICK("kraken"), MAYA, []));
-    expect(words(none)).toBe("## Kraken Community Iceplex\nNot going to any");
+    expect(words(none)).toContain("You're not going");
     expect(await rows()).toEqual([]);
   });
 
   it("starts an arena with more than 25 sessions at the day, today first", async () => {
     const open = await handled(press(BUTTON("snoking-renton"), MAYA));
-    expectRich(open.data as never);
+    expect(messageViolations(open.data as never)).toEqual([]);
     const [menu, ...others] = selects(open);
     expect(others).toEqual([]);
     expect(menu?.custom_id).toBe(DAY("snoking-renton"));
     expect(menu?.options?.map((o) => o.label)).toEqual([
-      "Tue, Dec 15",
+      "Today, Dec 15",
       "Wed, Dec 16",
       "Thu, Dec 17",
       "Fri, Dec 18",
       "Sat, Dec 19",
       "Sun, Dec 20",
     ]);
-    expect(menu?.options?.[0]?.description).toBe("3 sessions");
-    expect(words(open)).toContain("Not going to any");
+    expect(menu?.options?.[0]?.description).toBe("3 times");
+    expect(words(open)).toContain("Which day?");
   });
 
-  it("shows the sessions of the chosen day with the picks ticked, and the day marked", async () => {
+  it("shows the chosen day's times with the picks ticked and a way back to the days", async () => {
     const day = await handled(
       press(DAY("snoking-renton"), MAYA, ["2026-12-17"]),
     );
     expect(day.type).toBe(7);
-    const [days, sessions] = selects(day);
-    expect(days?.options?.find((o) => o.default)?.value).toBe("2026-12-17");
+    expect(messageViolations(day.data as never)).toEqual([]);
+    const [sessions, ...others] = selects(day);
+    expect(others).toEqual([]);
     expect(sessions?.custom_id).toBe(PICK("snoking-renton", "2026-12-17"));
     expect(sessions?.options).toHaveLength(6);
+    expect(buttons(day).map((b) => b.custom_id)).toContain(
+      BUTTON("snoking-renton"),
+    );
     const first = sessions?.options?.[0]?.value as string;
-    const picked = await handled(
-      press(sessions?.custom_id as string, MAYA, [first]),
+    await handled(press(sessions?.custom_id as string, MAYA, [first]));
+    const reopened = await handled(
+      press(DAY("snoking-renton"), MAYA, ["2026-12-17"]),
     );
-    expect(words(picked)).toMatch(/ Going to 1 session$/);
-    expect(picksOf(picked)).toEqual([first]);
-    const again = await handled(
-      press(DAY("snoking-renton"), MAYA, ["2026-12-18"]),
+    expect(picksOf(reopened)).toEqual([first]);
+  });
+
+  it("marks a day the member goes to in the list of days", async () => {
+    const day = await handled(
+      press(DAY("snoking-renton"), MAYA, ["2026-12-17"]),
     );
+    await handled(
+      press(PICK("snoking-renton", "2026-12-17"), MAYA, [
+        selects(day)[0]?.options?.[0]?.value as string,
+      ]),
+    );
+    const again = await handled(press(BUTTON("snoking-renton"), MAYA));
     const marked = selects(again)[0]?.options?.find(
       (o) => o.value === "2026-12-17",
     );
-    expect(marked?.description).toBe("6 sessions · going to 1");
-    expect(marked?.emoji).toBeDefined();
-    expect(words(again)).toMatch(/ Going to 1 session$/);
+    expect(marked?.description).toBe("6 times, you go to 1");
   });
 
   it("ignores a day that has no sessions left", async () => {
@@ -415,6 +441,25 @@ describe("the private Going message", () => {
       press(DAY("snoking-renton"), MAYA, ["2026-12-14"]),
     );
     expect(selects(day)).toHaveLength(1);
+  });
+
+  it("escapes a name once in a post, and not at all in a picker", async () => {
+    const [a] = unstarted("kraken") as [string];
+    NAMES[MAYA] = "D_Kim";
+    try {
+      await handled(press(PICK("kraken"), MAYA, [a]));
+    } finally {
+      NAMES[MAYA] = "Kim";
+    }
+    await pass();
+    const post = JSON.stringify(sent("PATCH")[0]?.body);
+    // One backslash, written twice by JSON.
+    expect(post).toContain("D\\\\_Kim");
+    expect(post).not.toContain("D\\\\\\\\");
+    expect(post).toContain('"description":"D_Kim skates');
+    const open = await handled(press(BUTTON("kraken"), THEO));
+    const notes = selects(open)[0]?.options?.map((o) => o.description) ?? [];
+    expect(notes.join("\n")).toContain("D_Kim goes");
   });
 
   it("edits only the arena that was picked at, without a ping, on the next alarm", async () => {
@@ -425,23 +470,20 @@ describe("the private Going message", () => {
     expect(sent("POST")).toHaveLength(0);
     for (const call of sent("PATCH"))
       expect(call.body.allowed_mentions).toEqual({ parse: [] });
-    expect(JSON.stringify(sent("PATCH")[0]?.body)).toContain(`<@${MAYA}>`);
+    expect(JSON.stringify(sent("PATCH")[0]?.body)).toContain("Kim");
   });
 
-  it("refuses a session that has started and offers the picker again", async () => {
+  it("refuses a session that has started, keeps the picks and offers the list again", async () => {
     const [a] = unstarted("kraken") as [string];
     const [started] = sessionsOf("kraken").map(sessionKey) as [string];
     await handled(press(PICK("kraken"), MAYA, [a]));
     const refused = await handled(press(PICK("kraken"), MAYA, [a, started]));
     expect(refused.type).toBe(7);
-    expectRich(refused.data as never);
-    expect(words(refused)).toMatch(
-      /\*\*Already started\*\*\nYour picks didn’t change$/,
-    );
-    expect(picksOf(refused)).toEqual([a]);
-    expect(selects(refused)[0]?.options?.map((o) => o.value)).toEqual(
-      unstarted("kraken"),
-    );
+    expect(messageViolations(refused.data as never)).toEqual([]);
+    expect(words(refused)).toContain("You were not added");
+    expect(buttons(refused).map((b) => b.custom_id)).toEqual([
+      BUTTON("kraken"),
+    ]);
     expect(await rows()).toEqual([{ session_key: a, user_id: MAYA }]);
     expect(await rev("kraken")).toBe(1);
   });
@@ -451,10 +493,12 @@ describe("the private Going message", () => {
     const [other] = unstarted("lynnwood") as [string];
     for (const value of ["kraken:1:", other]) {
       const refused = await handled(press(PICK("kraken"), MAYA, [a, value]));
-      expect(words(refused)).toMatch(
-        /\*\*No longer scheduled\*\*\nYour picks didn’t change$/,
+      expect(words(refused)).toContain(
+        "This list is out of date. Nothing was saved",
       );
-      expect(selects(refused)).toHaveLength(1);
+      expect(buttons(refused).map((b) => b.custom_id)).toEqual([
+        BUTTON("kraken"),
+      ]);
     }
     expect(await rows()).toEqual([]);
   });
@@ -465,11 +509,11 @@ describe("the private Going message", () => {
     const refused = await handled(
       press(PICK("kraken", "2026-12-16"), MAYA, [c]),
     );
-    expect(words(refused)).toContain("No longer scheduled");
+    expect(words(refused)).toContain("out of date. Nothing was saved");
     expect(await rows()).toEqual([]);
   });
 
-  it("names the Everett entrance in each pick and excludes past sheets from the heading", async () => {
+  it("names the Everett sheet in each pick and the rooms in the answer, past sheets aside", async () => {
     feed.sessions = feed.sessions.map((s) =>
       s.rinkId === "everett"
         ? {
@@ -483,15 +527,18 @@ describe("the private Going message", () => {
     feed.version++;
     await pass();
     const reply = await handled(press(BUTTON("everett"), MAYA));
-    expectRich(reply.data as never);
-    expect(words(reply)).toContain("Angel of the Winds Arena");
+    expect(messageViolations(reply.data as never)).toEqual([]);
     const options = selects(reply)[0]?.options ?? [];
     expect(options.length).toBeGreaterThan(0);
     for (const option of options) {
-      expect(option.label).toContain(" · Main Rink");
-      expect(option.description).toBe("Locker rooms 1 & 3");
+      expect(option.label).toContain(", Main Rink");
+      expect(option.label).not.toContain("Community Rink");
       expect(option.label.length).toBeLessThanOrEqual(100);
     }
+    const saved = await handled(
+      press(PICK("everett"), MAYA, [options[0]?.value as string]),
+    );
+    expect(words(saved)).toContain("Main Rink, rooms 1 and 3");
   });
 
   it("answers a stale arena with the arena's site", async () => {
@@ -499,14 +546,15 @@ describe("the private Going message", () => {
     feed.version++;
     await pass();
     const stale = await handled(press(BUTTON("kraken"), MAYA));
-    expectRich(stale.data as never);
-    expect(words(stale)).toContain("Schedule not available");
+    expect(messageViolations(stale.data as never)).toEqual([]);
+    expect(words(stale)).toContain("can't be read right now");
     expect(buttons(stale).map((b) => (b as { label?: string }).label)).toEqual([
+      "Try again",
       "Arena site",
     ]);
     const inPlace = await handled(press(PICK("kraken"), MAYA, []));
     expect(inPlace.type).toBe(7);
-    expect(words(inPlace)).toContain("Schedule not available");
+    expect(words(inPlace)).toContain("can't be read right now");
   });
 
   it("answers a stale arena, a missing week and an ended week with a card that has the arena's site", async () => {
@@ -514,30 +562,31 @@ describe("the private Going message", () => {
     feed.version++;
     await pass();
     const none = await handled(press(BUTTON("kraken"), MAYA));
-    expectRich(none.data as never);
-    expect(words(none)).toContain("No sessions left");
+    expect(messageViolations(none.data as never)).toEqual([]);
+    expect(words(none)).toContain("No times are left this week");
     expect(buttons(none).map((b) => (b as { label?: string }).label)).toEqual([
       "Arena site",
     ]);
     const gone = await handled(press(`sp:going:2026-12-28:kraken`, MAYA));
-    expectRich(gone.data as never);
-    expect(words(gone)).toContain("Schedule not available");
+    expect(messageViolations(gone.data as never)).toEqual([]);
+    expect(words(gone)).toContain("can't be read right now");
     expect(buttons(gone).map((b) => (b as { label?: string }).label)).toEqual([
+      "Try again",
       "Arena site",
     ]);
     vi.setSystemTime(at("2026-12-21T17:00:00Z"));
     const ended = await handled(press(BUTTON("kraken"), MAYA));
-    expectRich(ended.data as never);
-    expect(words(ended)).toContain("This week has ended");
+    expect(messageViolations(ended.data as never)).toEqual([]);
+    expect(words(ended)).toContain("That week is over. Nothing was saved");
     expect(buttons(ended)).toHaveLength(1);
     const inPlace = await handled(press(PICK("kraken"), MAYA, []));
     expect(inPlace.type).toBe(7);
-    expect(words(inPlace)).toContain("This week has ended");
+    expect(words(inPlace)).toContain("That week is over. Nothing was saved");
   });
 
   it("answers an id it does not know with a card that leads to the profile", async () => {
     const expired = await handled(press(`sp:going:${WEEK}:nowhere`, MAYA));
-    expectRich(expired.data as never);
+    expect(messageViolations(expired.data as never)).toEqual([]);
     expect(words(expired)).toContain("This has expired");
     expect(JSON.stringify(expired)).toContain("tm:me:-:my-games");
   });
@@ -557,7 +606,7 @@ describe("the private Going message", () => {
         expect(reply.type).toBe(type);
         // An in-place update keeps the message it replaces private.
         if (type === 4) expect((reply.data.flags as number) & 64).toBe(64);
-        expectRich(reply.data as never);
+        expect(messageViolations(reply.data as never)).toEqual([]);
         expect(words(reply)).toContain("Ice times are off");
         expect(JSON.stringify(reply)).toContain("profile:view");
         expect(JSON.stringify(reply).includes("/settings")).toBe(manager);
@@ -586,7 +635,7 @@ describe("the private Going message", () => {
       expect(inPicker.type).toBe(7);
       expect((inPicker.data.flags as number) & 64).toBe(64);
       expect(words(inPicker)).toContain("This has expired");
-      expectRich(inPicker.data as never);
+      expect(messageViolations(inPicker.data as never)).toEqual([]);
     }
     expect(await rows()).toEqual([]);
   });
@@ -596,7 +645,7 @@ describe("the private Going message", () => {
       state.storage.kv.put("module-broken:stick-puck", true),
     );
     const reply = await handled(press(BUTTON("kraken"), MAYA));
-    expectRich(reply.data as never);
+    expect(messageViolations(reply.data as never)).toEqual([]);
     expect(words(reply)).toContain("Ice times are unavailable");
     expect(JSON.stringify(reply)).toContain("tm:me:-:my-games");
   });
@@ -722,83 +771,68 @@ describe("going end to end", () => {
     expect(left).toEqual(["other:1"]);
   });
 
-  it("shows three members and +1 more for the fourth", async () => {
+  it("names three people who skate and counts the rest from the fourth on", async () => {
     const [a] = unstarted("kraken") as [string];
     for (const user of [MAYA, THEO, JUN])
       await handled(press(PICK("kraken"), user, [a]));
-    const render = () =>
-      inCore((core) => {
-        const post = core.storage.sql
-          .exec<Post>("SELECT * FROM posts WHERE id = ?", `sp:${WEEK}:kraken`)
-          .one();
-        return JSON.stringify(spWeek.render(core, post));
-      });
-    expect(await render()).not.toContain("+1 more");
+    const first = async () =>
+      (await handled(press(PICK("kraken"), ROB, [a]))).data;
+    await first();
     await handled(press(PICK("kraken"), SAM, [a]));
-    const text = await render();
-    expect(text).toContain("+1 more");
-    expect(text).toContain(`<@${MAYA}> <@${THEO}> <@${JUN}>`);
-    expect(text).not.toContain(`<@${SAM}>`);
+    const post = await inCore((core) => {
+      const row = core.storage.sql
+        .exec<Post>("SELECT * FROM posts WHERE id = ?", `sp:${WEEK}:kraken`)
+        .one();
+      return JSON.stringify(spWeek.render(core, row));
+    });
+    expect(post).toContain("5 going");
+    // A post names people without telling them.
+    expect(post).toContain('"parse":[]');
+    expect(post).toContain("Kim, Rae and 3 more");
   });
 
-  it("adds a continuation when picks push an arena past the limit, with I’m going on the last part", async () => {
+  it("keeps a long arena's week in one message however many go", async () => {
     const renton = unstarted("snoking-renton");
-    // Four members on the first 16 sessions: three shown and "+1 more", still one message.
     await inCore((core) => {
-      for (const user of [MAYA, THEO, JUN, SAM])
+      for (const user of [MAYA, THEO, JUN, SAM, ROB])
         setPicks(
           core,
           WEEK,
           "snoking-renton",
           user,
           renton,
-          renton.slice(0, 16),
+          renton,
           Date.now(),
         );
     });
-    const ids = () =>
-      runInDurableObject(workshop(), (_instance, state) =>
-        state.storage.sql
-          .exec<{ id: string }>(
-            "SELECT id FROM posts WHERE id LIKE ? ORDER BY id",
-            `sp:${WEEK}:snoking-renton%`,
-          )
-          .toArray()
-          .map((r) => r.id),
-      );
-    expect(await ids()).toEqual([`sp:${WEEK}:snoking-renton`]);
-    await inCore((core) =>
-      setPicks(core, WEEK, "snoking-renton", ROB, renton, renton, Date.now()),
-    );
-    const before = await ids();
-    expect(before.length).toBeGreaterThan(1);
-    const shown = await inCore((core) =>
-      before.map((id) => {
-        const post = core.storage.sql
-          .exec<Post>("SELECT * FROM posts WHERE id = ?", id)
-          .one();
-        return JSON.stringify(spWeek.render(core, post));
-      }),
-    );
-    const last = shown.length - 1;
-    shown.forEach((text, i) => {
-      expect(text.includes(BUTTON("snoking-renton")), `part ${i + 1}`).toBe(
-        i === last,
-      );
-    });
     await pass();
-    expect(
-      sent("POST")
-        .concat(sent("PATCH"))
-        .every((c) => named(c) === "snoking-renton"),
-    ).toBe(true);
+    const ids = await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.sql
+        .exec<{ id: string }>(
+          "SELECT id FROM posts WHERE id LIKE ? ORDER BY id",
+          `sp:${WEEK}:snoking-renton%`,
+        )
+        .toArray()
+        .map((r) => r.id),
+    );
+    expect(ids).toEqual([`sp:${WEEK}:snoking-renton`]);
+    const post = await inCore((core) => {
+      const row = core.storage.sql
+        .exec<Post>("SELECT * FROM posts WHERE id = ?", ids[0] as string)
+        .one();
+      return spWeek.render(core, row);
+    });
+    expect(messageViolations(post as never)).toEqual([]);
+    expect(JSON.stringify(post)).toContain(BUTTON("snoking-renton"));
   });
 
   it("still shows a member who left the server as a mention, and nothing throws", async () => {
     const [a] = unstarted("kraken") as [string];
     // No member record exists for this id: the line is built from the id alone.
     const gone = "100000000000000999";
-    await handled(press(PICK("kraken"), gone, [a]));
+    await inCore((core) =>
+      setPicks(core, WEEK, "kraken", gone, [a], [a], Date.now()),
+    );
     const rendered = await inCore((core) => {
       const post = core.storage.sql
         .exec<Post>("SELECT * FROM posts WHERE id = ?", `sp:${WEEK}:kraken`)
@@ -830,7 +864,7 @@ describe("going end to end", () => {
     await pass();
     expect(await shown()).toEqual([]);
     const refused = await handled(press(PICK("kraken"), MAYA, [a]));
-    expect(words(refused)).toContain("No longer scheduled");
+    expect(words(refused)).toContain("out of date. Nothing was saved");
   });
 
   it("prunes the picks once the week has ended", async () => {

@@ -28,7 +28,14 @@ import {
   sessionKey,
   type WeekSnapshot,
 } from "../src/stick-puck/types";
-import { admin, interaction, nextId, verifyStored, workshop } from "./helpers";
+import {
+  admin,
+  interaction,
+  nextId,
+  sentJson,
+  verifyStored,
+  workshop,
+} from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import {
   arenaWeek,
@@ -103,7 +110,7 @@ function discord() {
     const call = {
       method: String(init?.method),
       url: String(url),
-      body: init?.body ? JSON.parse(String(init.body)) : {},
+      body: init?.body ? sentJson(init.body) : {},
     };
     calls.push(call);
     if (call.method === "DELETE") return new Response(null, { status: 204 });
@@ -158,7 +165,8 @@ const deletedIds = () =>
     .map((c) => c.url.split("/").pop() as string)
     .sort();
 /** Alarm passes: the tick pulls and writes the rows, the next pass publishes them. */
-const pass = async (times = 2) => {
+// Eight pictures are drawn a pass: enough passes for both kinds of two weeks.
+const pass = async (times = 5) => {
   for (let i = 0; i < times; i++) {
     await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.setAlarm(Date.now()),

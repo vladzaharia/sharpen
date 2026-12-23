@@ -18,6 +18,7 @@ import {
   type Fact,
   fact,
   list,
+  name,
   names,
   press,
   ticket,
@@ -130,6 +131,15 @@ export const showSurface = (rinkId: string, count: number) =>
 
 export const roomLabel = ({ lockerRooms }: Session) =>
   lockerRooms ? `${iceRoomHeading(lockerRooms)} ${lockerRooms}` : null;
+
+/** A message names the sheet when its times are on several, and always at
+ * Everett, whose sheets have their own entrances. */
+export const namesSheet = (
+  { rink }: Pick<ArenaWeek, "rink">,
+  times: readonly { session: Pick<Session, "surface"> }[],
+) =>
+  rink.id === "everett" ||
+  new Set(times.map(({ session }) => session.surface)).size > 1;
 
 /** Resolve only the sessions on this part of the post or page of the picker.
  * Several sheets at one entrance share a guide, with no sheet preselected. */
@@ -275,11 +285,13 @@ function drawn(
       : plural(open.length, "open time");
   return {
     face: "week",
-    alt: `${first.replace(/\.? ?(Who's going|Goalie)\?$/, "")}. ${kindName(week.kind)} at ${week.rink.name}, ${range}: ${open_}`,
+    alt: `${unescaped(first).replace(/\.? ?(Who's going|Goalie)\?$/, "")}. ${kindName(week.kind)} at ${week.rink.name}, ${range}: ${open_}`,
     data,
   };
 }
 const CHECK = "Check the rink";
+/** A picture's description is plain text. */
+const unescaped = (words: string) => words.replace(/\\([^A-Za-z0-9\s])/g, "$1");
 
 /** The time most of the club goes to, else the next one with a place to skate. */
 const pressed = (live: IceTime[]) =>
@@ -293,13 +305,13 @@ function firstLine(
   skating: Skating,
 ): { say: string; note?: string } {
   const kind = kindName(week.kind);
-  const { name } = week.rink;
+  const { name: rink } = week.rink;
   // A long rink name goes under the line.
   const at = (long: string, short: string) =>
-    long.length <= FIRST ? { say: long } : { say: short, note: name };
+    long.length <= FIRST ? { say: long } : { say: short, note: rink };
   if (!live.length)
     return at(
-      `${kind} at ${name} is over for this week`,
+      `${kind} at ${rink} is over for this week`,
       `${kind} is over for this week`,
     );
   const next = pressed(live);
@@ -314,7 +326,7 @@ function firstLine(
   if (best) {
     const going = club(best);
     const rest = `${going.length > 1 ? "skate" : "skates"} ${whenAt(best, week.today)}${noGoalie(best) ? ". Goalie?" : ""}`;
-    const who = few(called(going, skating));
+    const who = few(called(going, skating).map(name));
     const line = `${who} ${rest}`;
     return {
       say:
@@ -326,7 +338,7 @@ function firstLine(
   const open = next ?? live.find((time) => !shut(time));
   return open
     ? { say: `${kind} ${whenAt(open, week.today)}. Who's going?` }
-    : at(`${kind} at ${name} is full this week`, `${kind} is full this week`);
+    : at(`${kind} at ${rink} is full this week`, `${kind} is full this week`);
 }
 
 const byDay = (times: IceTime[]) =>
@@ -349,7 +361,7 @@ function lines(week: ArenaWeek, live: IceTime[], skating: Skating): string {
       )
       .join("\n");
   const even = same(live.map(({ minutes }) => minutes)) !== undefined;
-  const sheets = same(live.map(({ session }) => session.surface)) === undefined;
+  const sheets = namesSheet(week, live);
   const full = live.filter((time) => shut(time) && !club(time).length);
   const groups = live.reduce(
     (sum, { skate, inGoal }) => sum + +!!skate.length + +!!inGoal.length,

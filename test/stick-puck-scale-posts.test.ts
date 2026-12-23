@@ -25,7 +25,14 @@ import {
   type SessionKind,
   type WeekSnapshot,
 } from "../src/stick-puck/types";
-import { admin, guildId, nextId, verifyStored, workshop } from "./helpers";
+import {
+  admin,
+  guildId,
+  nextId,
+  sentJson,
+  verifyStored,
+  workshop,
+} from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { fakeRinks } from "./stick-puck-fixtures";
 import { SCALE, useScale } from "./support/rink-scale";
@@ -174,7 +181,9 @@ function installDiscord() {
         id,
         pass: discord.pass,
         rink:
-          /Scale rink (\d+)\b/.exec(String(init?.body))?.[1] ??
+          /Scale rink (\d+)\b/.exec(
+            JSON.stringify(sentJson(init?.body)),
+          )?.[1] ??
           discord.rinkOf.get(path.split("/").pop() ?? "") ??
           "",
       };

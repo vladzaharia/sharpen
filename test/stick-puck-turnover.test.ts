@@ -14,7 +14,7 @@ import { SEATTLE } from "../src/stick-puck/packs/index";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { stickPuckTick } from "../src/stick-puck/tick";
 import type { WeekSnapshot } from "../src/stick-puck/types";
-import { admin, nextId, verifyStored, workshop } from "./helpers";
+import { admin, nextId, sentJson, verifyStored, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { arenaWeek, fakeRinks } from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
@@ -56,7 +56,7 @@ beforeEach(async () => {
     const call = {
       method: String(init?.method),
       url: String(url),
-      body: String(init?.body ?? ""),
+      body: init?.body ? JSON.stringify(sentJson(init.body)) : "",
     };
     calls.push(call);
     // Next week's posts cannot be sent while `failNext` holds.
@@ -83,8 +83,9 @@ beforeEach(async () => {
   await verifyStored();
 });
 
+// Eight pictures are drawn a pass: enough passes for both kinds of two weeks.
 const pass = async () => {
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 5; i++) {
     await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.setAlarm(Date.now()),
     );
