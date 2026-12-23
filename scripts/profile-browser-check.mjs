@@ -4444,9 +4444,8 @@ try {
     await screenshot("no-source-teams");
     await page.goto(`${origin}/players?guild=${guildId}`);
     await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
-    await page.getByRole("button", { name: /^Suspended/ }).waitFor();
     await page.getByRole("button", { name: "Status", exact: true }).click();
-    await page.getByRole("menuitem").first().waitFor();
+    await page.getByRole("menuitem", { name: /^Suspended/ }).waitFor();
     assert.equal(
       await page.getByRole("menuitem", { name: /^Not on league/ }).count(),
       0,

@@ -186,7 +186,7 @@ const screens = [
     path: "/dashboard",
     only: "phone",
     role: "manager",
-    ready: (p) => text(p, "Server overview").waitFor(),
+    ready: (p) => text(p, "Recent syncs").waitFor(),
     act: (p) => openOfficeGroup(p, "Server"),
   },
   {
