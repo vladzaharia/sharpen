@@ -1,7 +1,7 @@
 import { Block } from "../../../packages/ui/src";
 import { useCurrentFilmAccess } from "../hone/entry";
 import { lastJob } from "./jobs";
-import type { LastOf } from "./next/stage";
+import type { Training } from "./next/opening";
 import { FilmBody, filmLook, latestFilm } from "./next/training";
 
 /** What waits last in Next of a team with Hone+: its latest film. Before there is film, the drill does. */
@@ -9,10 +9,12 @@ export function useFilmLast(
   team: string | undefined,
   person: string,
   goalie: boolean,
-): LastOf | undefined {
+): Training {
   const data = useCurrentFilmAccess(team, false);
-  const film = team ? latestFilm(data, person, goalie) : undefined;
-  if (!team || !film) return undefined;
+  if (!team) return null;
+  if (data === undefined) return undefined;
+  const film = latestFilm(data, person, goalie);
+  if (!film) return null;
   return {
     job: lastJob("film", team),
     draw: (job, turn) => (
