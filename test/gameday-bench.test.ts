@@ -2099,9 +2099,34 @@ describe("the sub list and who was asked", () => {
       ]);
       // They know: the message about it is not sent.
       expect(await deliver()).toEqual([]);
-      // From here it is an answer like any sub's.
-      expect(await own(id, "decline")).toBe("subbing");
+      // The same button again changes nothing; the other one is their no, and it counts.
+      expect(await own(id, "accept")).toBe("subbing");
       expect(await rows(g1)).toEqual(at);
+      expect(await own(id, "decline")).toBe("passed");
+      expect(await answerIn(g1, "s1")).toBe("out");
+      expect((await rows(g1)).people).toMatchObject([
+        { state: "declined", answered_by: null },
+        { state: "asked" },
+        { state: "waiting" },
+      ]);
+    });
+
+    it("takes a sub's no after their own yes, and counts both presses once", async () => {
+      const { g1, id } = await ask();
+      const same = uuid();
+      await Promise.all([
+        own(id, "accept"),
+        own(id, "decline", "s1", same),
+        own(id, "decline", "s1", same),
+      ]);
+      expect(await answerIn(g1, "s1")).toBe("out");
+      const at = await rows(g1);
+      expect(at.log).toBe(2);
+      expect(at.people.map((one) => one.state)).toEqual([
+        "declined",
+        "asked",
+        "waiting",
+      ]);
     });
 
     it("takes the sub's own yes after a no said for them while the spot is open", async () => {

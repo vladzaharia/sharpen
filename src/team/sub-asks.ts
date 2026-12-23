@@ -528,7 +528,7 @@ function spotTaken(sql: Sql, ask: AskRow) {
 }
 
 /**
- * A sub says no after someone said yes for them: they are out as by their own Out, and the ask goes on where it was
+ * A sub says no after a yes, their own or one said for them: they are out as by their own Out, and the ask goes on where it was
  * unless a waiting player has the spot now. Those who heard nothing yet are asked in their turn, the others may answer again.
  */
 function takeBack(
@@ -606,8 +606,8 @@ function takeBack(
 
 /**
  * A sub's answer. The first accept takes the spot and is seated as a guest In;
- * a later one hears the spot is taken. Repeating an answer changes nothing, but the
- * sub's own word replaces what a Captain or Alternate said for them.
+ * a later one hears the spot is taken. Repeating an answer changes nothing. The
+ * sub's own word replaces what a Captain or Alternate said for them, and their no takes back any yes.
  */
 export function replyAsk(
   sql: Sql,
@@ -634,7 +634,7 @@ export function replyAsk(
   if (!ask || !person) throw new InputError("This request is out of date.");
   // The sub's own word, where someone else had answered for them.
   const corrects = by === null && person.answered_by !== null;
-  if (corrects && person.state === "accepted" && reply === "decline") {
+  if (by === null && person.state === "accepted" && reply === "decline") {
     takeBack(sql, ask, personId, now, quiet);
     return { state: "passed" };
   }
