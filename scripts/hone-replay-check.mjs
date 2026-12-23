@@ -703,6 +703,13 @@ const bounds = async (page) => [
   Number(await line(page).getAttribute("aria-valuemax")),
 ];
 
+/** The question takes the focus that its own controls leave behind.
+ * @param {Page} page */
+const onQuestion = (page) =>
+  page.waitForFunction(
+    () => document.activeElement?.getAttribute("aria-label") === "Question",
+  );
+
 /** A question asks before it says anything: answered as a coach would.
  * "Which way does the puck go?" has no yes or no, only its answer to show.
  * @param {Page} page @param {"No"|"Show the answer"} [said] */
@@ -1085,12 +1092,14 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   await playback(page, "Play").waitFor();
   near(await seconds(page), 37);
   await button(page, "Next question").click();
+  await onQuestion(page);
   await frame(page, "green");
   assert.equal(
     await page.getByRole("group", { name: "The moment" }).count(),
     0,
   );
   await answer(page);
+  await onQuestion(page);
   await button(page, "Freeze at 1:32").click();
   await frame(page, "blue");
   await way(page, "Events");
