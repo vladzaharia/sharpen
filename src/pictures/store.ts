@@ -3,7 +3,12 @@ import { dataUrl } from "../core/team-logos";
 import { imageProblem, imageSize } from "../team/league/util";
 import { logoBytes, within } from "./club";
 import type { LogoImage, Pictures } from "./render";
-import { type PictureLogo, type PictureSpec, pictureKey } from "./spec";
+import {
+  type PictureClub,
+  type PictureLogo,
+  type PictureSpec,
+  pictureKey,
+} from "./spec";
 
 const KEEP_MS = 3 * 86_400_000;
 export const KEEP_BYTES = 8 * 1024 * 1024;
@@ -80,7 +85,7 @@ export async function picture(core: Core, spec: PictureSpec, painter: Painter) {
   const whole = kept(await pictureKey(spec));
   if (whole) return whole;
   const logos = new Map<string, LogoImage>();
-  const data = { ...spec.data };
+  const data: { us: PictureClub; them?: PictureClub } = { ...spec.data };
   for (const side of ["us", "them"] as const) {
     const club = data[side];
     if (!club?.logo) continue;
@@ -91,7 +96,7 @@ export async function picture(core: Core, spec: PictureSpec, painter: Painter) {
       data[side] = plain;
     }
   }
-  const drawing = { ...spec, data };
+  const drawing = { ...spec, data } as PictureSpec;
   const key = await pictureKey(drawing);
   const plain = kept(key);
   if (plain) return plain;

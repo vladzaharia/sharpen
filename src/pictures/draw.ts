@@ -7,7 +7,7 @@ export const WIDTH = 680;
 export const HEIGHT = 408;
 /** Where the stub starts. */
 export const STUB_X = 548;
-const TAN = 0.0875;
+export const TAN = 0.0875;
 export const INK = "#04182e";
 export const SNOW = "#f3f7f8";
 export const WHITE = "#ffffff";
@@ -32,7 +32,7 @@ export const escapeXml = (text: string) =>
           c
         ] as string,
     );
-const f1 = (n: number) => String(Math.round(n * 10) / 10);
+export const f1 = (n: number) => String(Math.round(n * 10) / 10);
 
 /* ---- colour */
 type Triple = [number, number, number];
@@ -43,7 +43,7 @@ const rgb = (hex: string): Triple => {
 };
 const linear = (v: number) =>
   v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-const luminance = (hex: string) => {
+export const luminance = (hex: string) => {
   const [r, g, b] = rgb(hex).map(linear) as Triple;
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
@@ -52,7 +52,7 @@ export const contrast = (a: string, b: string) => {
   const y = luminance(b);
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 };
-const mix = (a: string, b: string, t: number) => {
+export const mix = (a: string, b: string, t: number) => {
   const to = rgb(b);
   return `#${rgb(a)
     .map((v, i) =>
@@ -343,8 +343,8 @@ export function giant(text: string, h: number, w: number, gap = 11) {
 }
 
 /* ---- the ticket */
-type Point = [number, number];
-const polygon = (...points: Point[]) =>
+export type Point = [number, number];
+export const polygon = (...points: Point[]) =>
   `M${points.map(([x, y]) => `${f1(x)} ${f1(y)}`).join("L")}Z`;
 export const area = (color: string, ...points: Point[]) =>
   `<path fill="${color}" d="${polygon(...points)}"/>`;
@@ -375,8 +375,9 @@ export function holes() {
 }
 const punch = (id: string, body: string, cut: string) =>
   `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${WIDTH}" height="${HEIGHT}"><path fill="#fff" d="M0 0H${WIDTH}v${HEIGHT}H0Z"/><g fill="#000">${cut}</g></mask><g mask="url(#${id})">${body}</g>`;
-export const ticket = (body: string, stubbed: string) =>
-  punch("m", body + stubbed, holes());
+/** `cut` goes through the paper, like the holes. */
+export const ticket = (body: string, stubbed: string, cut = "") =>
+  punch("m", body + stubbed, holes() + cut);
 
 export type When = {
   day: string;
@@ -387,7 +388,11 @@ export type When = {
 };
 
 /** The stub: day, date and rink, in the same place on every face. A long rink takes two lines. */
-export function stub(game: When, bg: string, fg: string) {
+export function stub(
+  game: Pick<When, "day" | "date" | "rink">,
+  bg: string,
+  fg: string,
+) {
   const c = STUB_X + (WIDTH - STUB_X) / 2 + 2;
   const room = 112;
   const rink = writable(game.rink);

@@ -6,6 +6,7 @@ import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import wasm from "@resvg/resvg-wasm/index_bg.wasm";
 import type { Club, Logo } from "./draw";
 import { announced } from "./faces/announced";
+import { week } from "./faces/week";
 import type { PictureClub, PictureSpec } from "./spec";
 
 export const PICTURE_WIDTH = 1020;
@@ -104,15 +105,17 @@ export async function drawPicture(
     const tones = await logoTones(image.href, image.w, image.h);
     if (tones.length) logos.set(hash, { ...image, tones });
   }
-  const { us, them, ...when } = spec.data;
-  const svg = announced(
-    {
-      ...when,
-      us: club(us, logos),
-      them: them && club(them, logos),
-    },
-    spec.alt,
-  );
+  const svg =
+    spec.face === "week"
+      ? week({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt)
+      : announced(
+          {
+            ...spec.data,
+            us: club(spec.data.us, logos),
+            them: spec.data.them && club(spec.data.them, logos),
+          },
+          spec.alt,
+        );
   return raster(svg, PICTURE_WIDTH, (image) => image.asPng());
 }
 

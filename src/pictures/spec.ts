@@ -19,21 +19,46 @@ export type PictureClub = {
   secondary?: string;
   logo?: PictureLogo;
 };
-/** What a picture shows: plain JSON, never bytes and never an address. */
-export type PictureSpec = {
-  face: "announced";
-  alt: string;
-  data: {
-    us: PictureClub;
-    them?: PictureClub;
-    what?: string;
+export type GamePicture = {
+  us: PictureClub;
+  them?: PictureClub;
+  what?: string;
+  day: string;
+  date: string;
+  month: string;
+  time: string;
+  rink: string;
+};
+export type WeekPicture = {
+  us: PictureClub;
+  kind: "stick-puck" | "drop-in";
+  rink: string;
+  /** Seven days. A day that is over keeps its place and shows no times. */
+  days: {
     day: string;
     date: string;
-    month: string;
-    time: string;
-    rink: string;
-  };
+    today?: boolean;
+    over?: boolean;
+    times: { at: string; pm: boolean; full?: boolean; goalie?: boolean }[];
+  }[];
+  /** Where two or more of the club go: the day, the time in it, their numbers, and whether the net is empty. */
+  meet: { on: number; time: number; numbers: string[]; hole?: boolean }[];
+  /** What the stub says. */
+  next: { day: string; date: string };
+  /** Instead of the times, when there are none. */
+  word?: string;
+  /** The rink's times cannot be read. */
+  unread?: boolean;
+  /** The day under which an empty sweater hangs while no two go. */
+  wait?: number;
+  /** Every time is full. */
+  out?: boolean;
 };
+/** What a picture shows: plain JSON, never bytes and never an address. */
+export type PictureSpec = { alt: string } & (
+  | { face: "announced"; data: GamePicture }
+  | { face: "week"; data: WeekPicture }
+);
 
 export async function pictureKey(spec: PictureSpec): Promise<string> {
   const text = JSON.stringify([ART_VERSION, spec.face, spec.data]);
