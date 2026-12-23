@@ -341,12 +341,12 @@ function active(c: Training) {
 }
 function history(c: Training, complete?: string) {
   const log = c.practice.strength?.log ?? [];
-  const rows: MessageRows = [];
+  const picks = [];
   for (let i = 0; i < log.length; i += 25) {
     const part = log.slice(i, i + 25);
-    rows.push(
-      c.select(
-        "away-entry",
+    picks.push(
+      pick(
+        c.id("away-entry", i),
         log.length <= 25
           ? "Logged workouts"
           : `Workouts ${i + 1} to ${i + part.length}`,
@@ -359,27 +359,19 @@ function history(c: Training, complete?: string) {
             timeStyle: "short",
           }).format(item.at * 1000),
         })),
-        i,
       ),
     );
   }
-  rows.push(
-    row(
-      c.button("away", "Skater", "skater"),
-      c.button("away", "Goalie", "goalie"),
-      c.home,
-    ),
-  );
-  return c.page(
-    "Workout log",
-    [
-      complete ? `**Workout logged** ${escapeMarkdown(complete)}` : "",
+  return panel(c, {
+    title: "Workout log",
+    lines: [
+      complete ? `**Workout logged:** ${escapeMarkdown(complete)}` : "",
       log.length ? counted(log.length, "workout") : "No workouts logged",
     ],
-    rows,
-  );
+    body: picks,
+    back: c.id("away", "skater"),
+  });
 }
-
 export function awayAction(c: Training, action: string) {
   if (action !== "away" && !action.startsWith("away-")) return;
   check(c.data.plus && c.data.hone, `${TRAINING_TITLES.away} unavailable.`);

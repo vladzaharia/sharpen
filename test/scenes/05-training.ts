@@ -87,6 +87,13 @@ const scenes: Scene[] = [
     await bench.press("Set done", "Bo");
     return bench.press("Pause", "Bo");
   }),
+  scene("Workout log", async (bench) => {
+    await begun(bench);
+    await bench.press("Set done", "Bo");
+    await bench.press("Pause", "Bo");
+    await bench.press("Log completed sets", "Bo");
+    return bench.press(id("away-finish"), "Bo");
+  }),
   scene("A drill", opened),
   scene("Another part of it", async (bench) => {
     await opened(bench);

@@ -194,8 +194,6 @@ export const ACTIONS = {
   logsets: ["Log completed sets", "plain"],
   finishworkout: ["Finish workout", "main"],
   addexercise: ["Add exercise", "main"],
-  keeproutine: ["Save as a routine", "plain"],
-  workoutlog: ["Workout log", "plain"],
   moveup: ["Move up", "plain"],
   takeout: ["Take out", "plain"],
   clearnames: ["Clear names", "plain"],
