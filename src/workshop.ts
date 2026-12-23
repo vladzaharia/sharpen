@@ -8115,7 +8115,8 @@ export class Workshop extends DurableObject<Env> {
       .filter(
         (config) =>
           !config.cancelled &&
-          this.ctx.storage.kv.get(`bench-told:${config.id}`) === undefined,
+          this.ctx.storage.kv.get(`bench-told:${config.id}`) !==
+            config.startsAt,
       );
   }
   private waitingPairs(config: SessionConfig): number {
@@ -8154,17 +8155,17 @@ export class Workshop extends DurableObject<Env> {
       url: `https://discord.com/channels/${config.guildId}/${config.channelId}${post?.message_id ? `/${post.message_id}` : ""}`,
     });
   }
-  /** One list to each sharpener, once a session, an hour before it, if somebody has a slot. */
+  /** One list to each sharpener, once a session and time, an hour before it, if somebody has a slot. */
   private tellSharpeners(): void {
     const now = Math.floor(Date.now() / 1000);
     for (const config of this.untold()) {
       if (config.startsAt - BENCH_SECONDS > now || !this.waitingPairs(config))
         continue;
-      this.ctx.storage.kv.put(`bench-told:${config.id}`, true);
+      this.ctx.storage.kv.put(`bench-told:${config.id}`, config.startsAt);
       const message = this.benchMessage(config);
       for (const userId of this.sharpeners())
         this.notify(
-          `bench:${config.id}:${userId}`,
+          `bench:${config.id}:${config.startsAt}:${userId}`,
           userId,
           message,
           "dm.bench",
@@ -8175,7 +8176,7 @@ export class Workshop extends DurableObject<Env> {
     }
   }
   private sharpenerReady(noticeId: string): "send" | "drop" {
-    const [, sessionId = "", userId = ""] = noticeId.split(":");
+    const [, sessionId = "", drawnFor = "", userId = ""] = noticeId.split(":");
     const config = this.config(sessionId);
     const now = Math.floor(Date.now() / 1000);
     if (!config || config.cancelled || config.startsAt <= now) return "drop";
@@ -8184,7 +8185,12 @@ export class Workshop extends DurableObject<Env> {
       this.ctx.storage.kv.delete(`bench-told:${sessionId}`);
       return "drop";
     }
-    if (!this.sharpeners().includes(userId) || !this.waitingPairs(config))
+    // A move within the hour: the new time has its own notice.
+    if (
+      Number(drawnFor) !== config.startsAt ||
+      !this.sharpeners().includes(userId) ||
+      !this.waitingPairs(config)
+    )
       return "drop";
     this.ctx.storage.sql.exec(
       "UPDATE notices SET message = ? WHERE id = ?",

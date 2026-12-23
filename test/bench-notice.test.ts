@@ -122,6 +122,16 @@ describe("the sharpener's list an hour before a session", () => {
     expect(lists()).toHaveLength(1);
   });
 
+  it("goes again when the session is moved after it went", async () => {
+    const { session, startsAt } = await club();
+    await at(startsAt - 3600);
+    await change(session, "startsAt", startsAt + 86400);
+    await at(startsAt - 1800);
+    expect(lists()).toHaveLength(1);
+    await at(startsAt + 86400 - 3600);
+    expect(lists()).toHaveLength(2);
+  });
+
   it("never reaches a sharpener who turned it off", async () => {
     const { sharpener, startsAt } = await club();
     await inside((state) =>
