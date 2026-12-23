@@ -262,6 +262,7 @@ export function Lineup(props: ScreenProps) {
               paint={paintOf(props)}
               slot={enabled ? (seat?.slot ?? null) : null}
               frozen={!it.movable}
+              answerClosed={!lineupOpen}
               send={send}
               online={online}
               onAnswer={(status) => void it.answer(person, status)}
@@ -514,7 +515,7 @@ export function Lineup(props: ScreenProps) {
             )}
           </div>
         </Board>
-        {enabled && (
+        {(enabled || (beforeStart && !lineupOpen)) && (
           <p
             className="rally-board__posted"
             data-open={words.open || undefined}

@@ -142,6 +142,7 @@ export function PlayerSheet({
   paint,
   slot,
   frozen,
+  answerClosed = frozen,
   send,
   online,
   onAnswer,
@@ -158,6 +159,8 @@ export function PlayerSheet({
   paint?: Paint;
   slot: string | null;
   frozen: boolean;
+  /** An answer is recorded while changes are open, even when no place can move. */
+  answerClosed?: boolean;
   send: ScreenProps["send"];
   online: boolean;
   onAnswer: (status: AnswerStatus) => void;
@@ -198,7 +201,7 @@ export function PlayerSheet({
         label="Answer"
         options={ANSWERS}
         value={ANSWERS.find(({ value }) => value === status)?.value ?? null}
-        disabled={frozen}
+        disabled={answerClosed}
         onChange={onAnswer}
         answer
       />
