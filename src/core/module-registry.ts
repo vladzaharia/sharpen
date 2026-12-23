@@ -501,6 +501,8 @@ const CALLS: Record<string, Owner> = {
   ...owned("team", [
     "teamRefusal",
     "teams",
+    "teamFacts",
+    "teamSuspensions",
     "teamLinks",
     "teamUpload",
     "teamLeagueSources",
