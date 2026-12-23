@@ -28,7 +28,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Band, DateField, Page } from "../../../packages/ui/src";
+import { Band, DateField, Page, Pending } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { feel } from "../../../packages/ui/src/feel";
 import { Slab } from "../../../packages/ui/src/slab";
@@ -143,6 +143,14 @@ export function Plan() {
       />
     );
   const settled = !scheduler || data || refused;
+  // Nothing says yet what the page is, so nothing of it is promised.
+  if (!settled && !query.isFetched)
+    return (
+      <>
+        <Sheets />
+        <Pending page />
+      </>
+    );
   return (
     <StockPlace
       id={title}
@@ -174,21 +182,11 @@ export function Plan() {
             </a>
           )}
         </div>
-      ) : query.isError ? (
+      ) : (
         <Unread
           said="Couldn’t load the schedule."
           retry={() => void query.refetch()}
         />
-      ) : (
-        <div
-          className="grind-rings-page__ghosts"
-          role="status"
-          aria-label="Loading"
-        >
-          {[58, 42, 66, 48].map((width) => (
-            <i key={width} style={{ "--w": `${width}%` } as CSSProperties} />
-          ))}
-        </div>
       )}
     </StockPlace>
   );

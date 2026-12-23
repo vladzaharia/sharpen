@@ -21,6 +21,7 @@ import {
 import {
   Button,
   Chips,
+  Pending,
   SearchField,
   Table,
   toast,
@@ -552,6 +553,15 @@ function Inventory({ guild }: { guild: string }) {
         )}
     </div>
   );
+  // Nothing says yet what the page is, so nothing of it is promised.
+  if (!data && !inventory.isFetched && !refused)
+    return (
+      <>
+        <Styles href={ringsCss} />
+        <Styles href={css} />
+        <Pending page />
+      </>
+    );
   return (
     <div className="grind-labels-page">
       <StockPlace

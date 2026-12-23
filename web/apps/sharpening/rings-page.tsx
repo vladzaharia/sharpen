@@ -8,13 +8,14 @@ import {
   ListChecks,
   Plus,
 } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
   Button,
   Group,
   IconButton,
   Menu,
   MenuItem,
+  Pending,
   Table,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
@@ -51,19 +52,16 @@ const TITLE = "Hollows";
 export const useGrind = () =>
   useLocation({ select: (location) => isGrindPath(location.pathname) });
 
-/** The page before its data, without it, and for a person who may not see it. */
+/** Waits for the page's data, then draws the page, or says why it cannot. */
 export function StockGate({
   title,
   sign,
   unread,
-  action,
   children,
 }: {
   title: string;
   sign: typeof SIGN;
   unread: string;
-  /** The page's own button, which waits with it. */
-  action?: ReactNode;
   /** `failed`: the last read did not arrive, so what is shown is older. */
   children: (data: Dashboard, failed: boolean) => ReactNode;
 }) {
@@ -86,13 +84,17 @@ export function StockGate({
         {children(data, query.isError)}
       </Stale>
     );
+  // Nothing says yet what the page is, so nothing of it is promised.
+  if (!data && !query.isFetched)
+    return (
+      <>
+        <Styles href={css} />
+        <Styles href={lifeStyles} />
+        <Pending page />
+      </>
+    );
   return (
-    <StockPlace
-      id={title}
-      title={title}
-      sign={sign}
-      action={data || refused ? undefined : action}
-    >
+    <StockPlace id={title} title={title} sign={sign}>
       <Styles href={css} />
       <Styles href={lifeStyles} />
       {data || refused ? (
@@ -105,18 +107,8 @@ export function StockGate({
             My apps
           </a>
         </div>
-      ) : query.isError ? (
-        <Unread said={unread} retry={() => void query.refetch()} />
       ) : (
-        <div
-          className="grind-rings-page__ghosts"
-          role="status"
-          aria-label="Loading"
-        >
-          {[58, 42, 66, 48, 55].map((width) => (
-            <i key={width} style={{ "--w": `${width}%` } as CSSProperties} />
-          ))}
-        </div>
+        <Unread said={unread} retry={() => void query.refetch()} />
       )}
     </StockPlace>
   );
@@ -125,18 +117,7 @@ export function StockGate({
 export function Rings() {
   const { guild } = useWorkspace();
   return (
-    <StockGate
-      title={TITLE}
-      sign={SIGN}
-      unread="Couldn’t load the hollows."
-      action={
-        <div className="grind-rings-page__acts">
-          <Button variant="primary" disabled>
-            Record usage
-          </Button>
-        </div>
-      }
-    >
+    <StockGate title={TITLE} sign={SIGN} unread="Couldn’t load the hollows.">
       {(data) => <Stock key={guild} data={data} />}
     </StockGate>
   );
