@@ -132,7 +132,7 @@ export function FilmReview({
     );
   }
   return (
-    <Task title="Analysis review" onClose={close} busy={write.isPending}>
+    <Task links title="Analysis review" onClose={close} busy={write.isPending}>
       <PrivateRead query={query}>
         {({ reservations, csrf }) =>
           reservations.length ? (

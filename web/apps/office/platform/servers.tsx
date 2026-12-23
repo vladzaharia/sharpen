@@ -773,6 +773,7 @@ function ServerPane({ id }: { id: string }) {
   return (
     <>
       <Task
+        links
         title={server ? nameOf(server) : "Server"}
         fact={server && server.removedAt !== null ? "Removed" : undefined}
         onClose={() => go("/platform", true)}

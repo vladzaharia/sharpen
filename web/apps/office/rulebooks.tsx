@@ -375,6 +375,7 @@ function Chooser({
   };
   return (
     <Task
+      links
       title={from.name}
       onClose={onClose}
       busy={write.isPending}

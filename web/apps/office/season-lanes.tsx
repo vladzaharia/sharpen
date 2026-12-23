@@ -365,6 +365,7 @@ function Overlaps({
   );
   return (
     <Task
+      links
       title="Overlaps"
       fact={team}
       onClose={onClose}

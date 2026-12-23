@@ -1,3 +1,4 @@
+import { useBlocker } from "@tanstack/react-router";
 import { Ellipsis, X } from "lucide-react";
 import {
   createContext,
@@ -359,6 +360,8 @@ export type TaskProps = {
   unsaved?: boolean;
   /** Filled with the way out for something that would take this task's place. */
   leaving?: Ref<Leaving>;
+  /** Also asks before a link beside the pane takes the page away. Needs the router. */
+  links?: boolean;
   className?: string;
   /** What draws the sheet: a task with an address of its own passes `PageSheet`. */
   sheet?: typeof Sheet;
@@ -377,6 +380,35 @@ export function Task(props: TaskProps) {
   );
 }
 
+/** A link beside the pane leaves the page without closing the task, so it is asked about
+ * here. A step the task takes itself, as after a save, is not a press on such a link. */
+function LinkQuestion({
+  own,
+  stays,
+  unsaved,
+}: {
+  own: HTMLElement;
+  stays: () => boolean | Promise<boolean>;
+  unsaved: () => boolean;
+}) {
+  const link = useRef(false);
+  useEffect(() => {
+    const note = ({ target }: Event) => {
+      link.current =
+        target instanceof Element &&
+        !own.contains(target) &&
+        !!target.closest("a[href]");
+    };
+    document.addEventListener("click", note, true);
+    return () => document.removeEventListener("click", note, true);
+  }, [own]);
+  useBlocker({
+    enableBeforeUnload: unsaved,
+    shouldBlockFn: () => (link.current ? stays() : false),
+  });
+  return null;
+}
+
 /** Something to do and finish: a sheet below 1100 px, above it the side pane, over `Touches`. */
 function TaskFrame({
   title,
@@ -387,6 +419,7 @@ function TaskFrame({
   busy = false,
   unsaved,
   leaving,
+  links,
   className,
   sheet: Layer = Sheet,
   tools,
@@ -581,6 +614,19 @@ function TaskFrame({
         >
           <div className="shell-side__slot" ref={at.sheet} />
           {discard}
+          {links && inPane && (
+            <LinkQuestion
+              own={at.held.own}
+              stays={() => {
+                if (busy || !(unsaved ?? typed())) return false;
+                ask(onClose);
+                return new Promise<boolean>((resolve) => {
+                  answer.current = resolve;
+                });
+              }}
+              unsaved={() => unsaved ?? typed()}
+            />
+          )}
         </Layer>
       )}
       {!at.in("sheet") && discard}

@@ -744,6 +744,7 @@ function Versions({
   ];
   return (
     <Task
+      links
       title="Versions"
       onClose={onClose}
       footer={onNew && <Button onClick={onNew}>{RULES_NEW_VERSION}</Button>}

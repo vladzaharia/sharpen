@@ -189,6 +189,7 @@ function Account({ id }: { id: string }) {
   const missing = query.error instanceof ApiError && query.error.status === 404;
   return (
     <Task
+      links
       title={(!missing && account?.name) || "Account"}
       fact={!missing && account && !account.signedIn ? "Signed out" : undefined}
       onClose={close}

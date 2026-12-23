@@ -148,6 +148,7 @@ export function UploadFile({
   );
   return (
     <Task
+      links
       title={done && selected ? `${selected.name} ${kind}` : "Add from a file"}
       fact={done ? "Upload" : undefined}
       onClose={onClose}

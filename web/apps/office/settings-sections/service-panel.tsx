@@ -87,6 +87,7 @@ export function ServicePanel({ data }: { data: PageData }) {
       )}
       {visible && target !== undefined && !data.paused && (
         <Task
+          links
           title="Post service panel"
           onClose={close}
           busy={busy}

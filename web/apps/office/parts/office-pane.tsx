@@ -36,6 +36,7 @@ export function OfficePane({
   });
   return (
     <Task
+      links
       {...task}
       className={`office-pane ${className}`}
       footer={

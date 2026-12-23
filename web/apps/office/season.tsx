@@ -608,6 +608,7 @@ function Rename({
   const changed = value.trim() !== "" && value.trim() !== name;
   return (
     <Task
+      links
       title="Rename season"
       onClose={onClose}
       busy={busy}

@@ -134,6 +134,7 @@ function Grant({
     );
   return (
     <Task
+      links
       title="Grant credits"
       fact={recipient.name}
       onClose={close}
