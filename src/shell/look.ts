@@ -24,7 +24,7 @@ export function pageLook(
   const palette = productPalette(
     app,
     theme,
-    team === undefined ? startingTeam : (team ?? undefined),
+    team === undefined ? startingTeam(theme) : (team ?? undefined),
   );
   const themed = palette["--ground"];
   return {

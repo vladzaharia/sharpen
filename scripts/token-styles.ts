@@ -424,7 +424,7 @@ export function themeStyles() {
         ...(["team", "team-light", "team-dark"] as const).map((choice) =>
           rule(`:root[data-theme="${choice}"]`, {
             ...(choice === "team-light" && { "color-scheme": "light" }),
-            ...themeVariables("launcher", choice, startingTeam),
+            ...themeVariables("launcher", choice, startingTeam(choice)),
           }),
         ),
       ].join("\n"),

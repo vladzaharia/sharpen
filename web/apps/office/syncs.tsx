@@ -61,7 +61,7 @@ export function SyncHistory() {
       {query.isError ? (
         <Failure error={query.error} retry={() => void query.refetch()} />
       ) : (
-        <Pending page />
+        <Pending />
       )}
     </LeaguePlace>
   );

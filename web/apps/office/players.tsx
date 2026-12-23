@@ -16,7 +16,6 @@ import {
   IconButton,
   Menu,
   MenuItem,
-  Pending,
   Plate,
   toast,
 } from "../../../packages/ui/src";
@@ -28,6 +27,7 @@ import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { Place } from "../../shell/place";
 import type { Leaving } from "../../shell/side";
 import { Styles } from "../../shell/styles";
+import { Pending } from "../../ui";
 import { usePageDetail, usePageQuery } from "../../use-page-search";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -179,7 +179,7 @@ export function PlayersPage() {
             retry={() => void query.refetch()}
           />
         ) : (
-          <Pending page />
+          <Pending />
         )}
       </Frame>
     );

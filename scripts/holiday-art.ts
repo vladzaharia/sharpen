@@ -91,6 +91,43 @@ function pine(x: number, y: number, h: number) {
     [-0.115, -0.63],
   ]);
 }
+/** The way of a lace tied into a heart, twelve points to a curve: in from the
+ * left, up the right side, through the dip, down the left side and out. */
+function lace(x: number, y: number, r: number) {
+  const curves = [
+    [-0.7, 1.24, -0.42, 1.36, 0, 0.95],
+    [0.55, 0.4, 1.05, 0.1, 1.05, -0.35],
+    [1.05, -0.72, 0.8, -0.92, 0.52, -0.92],
+    [0.3, -0.92, 0.13, -0.76, 0, -0.52],
+    [-0.13, -0.76, -0.3, -0.92, -0.52, -0.92],
+    [-0.8, -0.92, -1.05, -0.72, -1.05, -0.35],
+    [-1.05, 0.1, -0.55, 0.4, 0, 0.95],
+    [0.42, 1.36, 0.7, 1.24, 1.9, 1.16],
+  ] as const;
+  const way: Point[] = [[-1.9, 1.3]];
+  for (const [a, b, c, d, e, f] of curves) {
+    const [px, py] = way.at(-1) ?? [0, 0];
+    for (let i = 1; i <= 12; i++) {
+      const t = i / 12,
+        u = 1 - t;
+      const on = (p: number, q: number, s: number, end: number) =>
+        u * u * u * p + 3 * u * u * t * q + 3 * u * t * t * s + t * t * t * end;
+      way.push([on(px, a, c, e), on(py, b, d, f)]);
+    }
+  }
+  return way.map(([a, b]): Point => [x + a * r, y + b * r]);
+}
+/** A line of one width along a way, as a filled shape. */
+function ribbon(way: readonly Point[], width: number) {
+  const side = (k: number) =>
+    way.map(([x, y], i): Point => {
+      const [a, b] = way[i - 1] ?? [x, y],
+        [c, d] = way[i + 1] ?? [x, y],
+        off = (k * width) / 2 / Math.hypot(c - a, d - b);
+      return [x - (d - b) * off, y + (c - a) * off];
+    });
+  return polygon(0, 0, 1, [...side(1), ...side(-1).reverse()]);
+}
 export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
   const layers: Shape[] = [];
   function add(fill: string, d: string, clip?: string) {
@@ -184,69 +221,40 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
     return result;
   }
   if (edition === "valentine") {
-    function heart(x: number, y: number, r: number) {
-      return move(
-        "M0 1C-.32 .69 -1.08 .12 -1.08 -.42C-1.08 -1 -.42 -1.22 0 -.62C.42 -1.22 1.08 -1 1.08 -.42C1.08 .12 .32 .69 0 1Z",
-        x,
-        y,
-        r,
-      );
-    }
-    function candy(side: string, face: string, edge: string) {
-      add(side, move(body + detail, 0.56, 0.86));
-      add(side, move(body + detail, -0.34, -0.24));
-      add(side, move(body + detail, 0.38, -0.32));
-      bevel("#d23160", face, edge, body);
-      add("#ffcbdd", "M-1 11Q9 12 16 3V16H-1Z", body);
-      bevel("#aa124d", accent, "#ffc4d8", detail);
-      add("#ff4768", "M-1 16L16 6V16H-1Z", detail);
-    }
-    // Heart-shaped skate tracks run across a lake at rose hour.
-    add("#b82d54", "M-8 3Q8 -6 24 -1V17H-8Z");
-    add("#fd6570", "M-8 7Q3 .59 24 0V17H-8Z");
-    add("#ff9c86", "M-8 9Q5 2 24 1V17H-8Z");
-    const moon: Record<Mark, Point> = {
-      player: [12.32, 2.06],
-      gameday: [12.62, 1.31],
-      sharpening: [14.68, 0.46],
-      launcher: [0.45, 0.27],
-      dashboard: [14.49, 0.61],
-      auth: [14.32, 0.79],
+    // A skate lace, crossed and pulled tight into a heart round the mark.
+    const deep = "#4a0520";
+    const cord = (way: readonly Point[]) => {
+      for (const [fill, width] of [
+        [deep, 2.3],
+        ["#fff1ee", 1.7],
+        ["#d21f55", 1],
+        ["#fff1ee", 0.42],
+      ] as const)
+        add(fill, ribbon(way, width));
     };
-    const [cx, cy] = moon[app];
-    add("#ffc49b", disc(cx, cy, 4.26));
-    add("#fff3cd", disc(cx, cy, 3.69));
-    add("#8b284b", "M-8 6L-1 2.03L5 6L8 4L14 7L19 1L24 6V12H-8Z");
-    add("#621633", "M-8 3L6 10L24 5V13H-8Z");
-    for (const [x, h] of [
-      [-3, 13],
-      [-1.35, 9.12],
-      [0.71, 6.1],
-      [3, 4.9],
-      [13, 2.75],
-      [14.8, 4.2],
-      [16.37, 6.3],
-      [18.88, 10.67],
-    ] as const)
-      add("#400e28", pine(x, 10.51, h));
-    add("#cf4a71", "M-8 10Q7 11 24 10V24H-8Z");
-    add("#fa6687", "M-8 11Q7 12 24 11V24H-8Z");
-    add("#ff90aa", "M-8 12H24L-8 14ZM-8 16L24 12L-8 18Z M-8 19L24 15V16Z");
-    add("#fbccd6", "M-8 20L24 16V24H-8Z");
-    add(
-      "#fff7e3",
-      "M7.96 18.54C6.36 18.21 -3.58 14.81 -2.42 12.8C-1.43 10.83 4.36 12.19 8 13.45C11.14 12.18 17.99 11.13 18.53 13C19.19 14.79 9.69 18.04 6.89 18.96L5.21 19.52C7.93 17.28 18.15 14.38 17.41 13.04C16.83 11.86 12.14 12.3 8 13.89C3.07 12.39 -.74 11.79 -1.38 13.1C-2.03 14.58 8.44 17.61 10.23 19.36Z",
-    );
+    const way = lace(8, 6.7, 9.2);
+    const tip = way.slice(12, 85);
+    add("#ff5c8a", polygon(0, 0, 1, tip));
+    cord(way.slice(0, 49));
+    cord(way.slice(48));
+    const [x, y] = way[48] ?? [8, 2];
+    add(deep, disc(x, y, 1.75));
+    add("#ff9ab4", disc(x, y, 1.5));
+    add("#3c0419", disc(x, y, 0.75));
     result.stage = layers.length;
-    candy("#6c1334", ink, "#ffffff");
-    add("#e52154", heart(cx, cy + 0.36, 2.07));
-    add("#ff4e75", heart(cx, cy + 0.25, 1.89));
-    add(
-      "#fff2e5",
-      shine(round(cx - 1.08), round(cy - 0.53), 0.65) +
-        shine(16.57, 13.21, 1.24) +
-        shine(0.09, 15.08, 0.86),
-    );
+    for (const step of [1.2, 0.8, 0.4])
+      add(deep, move(body + detail, step * 0.5, step));
+    for (const [dx, dy] of [
+      [-0.45, 0],
+      [0.45, 0],
+      [0, -0.45],
+      [-0.3, -0.3],
+      [0.3, -0.3],
+      [-0.3, 0.3],
+    ] as const)
+      add(deep, move(body + detail, dx, dy));
+    add(ink, body);
+    add("#ff9ab4", detail);
     return result;
   }
   if (edition === "thanksgiving") {
@@ -658,70 +666,46 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
     return result;
   }
   if (edition === "all-star") {
-    const starPosition: Record<Mark, Motif> = {
-      player: [12.45, 3.83, 3.96],
-      gameday: [10.68, 13.16, 3.6],
-      sharpening: [8, 7.23, 2.46],
-      dashboard: [14.98, 1.54, 2.77],
-      launcher: [14.7, 5.72, 2.6],
-      auth: [8, 3.1, 3.22],
+    // A shooting target hung in the corner the mark leaves open, its rings
+    // carried on across the board.
+    const targets: Record<Mark, Motif> = {
+      player: [13.2, 3.4, 6.2],
+      gameday: [12.6, 12.4, 6.2],
+      sharpening: [14.4, 1.6, 6.2],
+      dashboard: [2.2, 2.6, 6.2],
+      launcher: [13.8, 13.4, 6.2],
+      auth: [13.6, 2.4, 6.2],
     };
-    const [x, y, r] = starPosition[app];
-    function marquee(x: number, y: number, r: number) {
-      add("#080f21", star(x, y + r * 0.08, r * 1.25, 5, 0.51));
-      add("#cf4827", star(x, y + r * 0.1, r));
-      add(ink, star(x, y, r));
-      for (let i = 0; i < 5; i++) {
-        const a = i * Math.PI * 0.4,
-          b = a + Math.PI * 0.2;
-        add(
-          i > 1 ? "#fff9bf" : "#ff941c",
-          polygon(x, y, r, [
-            [0, 0],
-            [Math.sin(a), -Math.cos(a)],
-            [Math.sin(b) * 0.45, -Math.cos(b) * 0.45],
-          ]),
-        );
-      }
-    }
-    function outline() {
-      for (const [x, y] of [
-        [0.43, 0.99],
-        [-0.51, 0.5],
-        [0.45, -0.45],
-        [-0.4, -0.4],
-        [0.61, 0.32],
-      ] as const)
-        add("#080e22", move(body + detail, x, y));
-    }
-    // Arc of lights over centre ice
-    add("#082556", "M-8 -1Q8 -6 24 -1V10H-8Z");
-    add("#054681", "M-8 -1Q8 -6 24 -1V.3Q8 -4 -8 .3Z");
-    add("#155189", "M-.33 -1.32L13.9 11H1.44ZM16.33 -1.32L2.1 11H14.56Z");
-    add("#1e6ea5", "M-.33 -1.32L6 11H-.62ZM16.33 -1.32L10 11H16.62Z");
-    add("#2b75a9", "M8 5.9L13.62 11H2.38Z");
-    for (let i = -7; i <= 7; i++) {
-      const x = i * 1.62;
-      add("#dcfcff", disc(round(8 + x), round(-2.18 + 0.015 * x * x), 0.42));
-    }
-    add("#5cdcfe", shine(-0.12, -1.15, 1.48) + shine(16.12, -1.15, 1.48));
-    add("#0a1c40", "M-8 6Q8 4 24 6V12H-8Z");
-    add("#ce285d", "M-8 7Q8 4.9 24 7V7.48Q8 5.53 -8 7.48Z");
-    add("#487aad", "M-8 9.33Q8 7.77 24 9.33V24H-8Z");
-    add("#9cd9f2", "M-8 10.24Q8 8.48 24 10.24V24H-8Z");
-    add("#5798da", "M-8 11.5Q8 9.63 24 11.5V24H-8Z");
-    add("#154d98", "M-8 14Q8 19.88 24 14V24H-8Z");
-    add("#2e73c8", "M-8 24L7.76 9.87H8.24L24 24H21L8 10.4L-5 24Z");
-    add("#b7265c", "M7.78 10H8.22L8.98 24H7.02Z");
-    add("#638cda", "M-8 14.45Q8 20.43 24 14.45V14.65Q8 20.79 -8 14.65Z");
+    const [x, y, r] = targets[app];
+    add("#2b1fd1", "M-8 -8H24V24H-8Z");
+    for (const [ring, fill] of [
+      [3.4, "#3a2fe0"],
+      [2.8, "#2b1fd1"],
+      [2.2, "#3a2fe0"],
+      [1.6, "#2b1fd1"],
+    ] as const)
+      add(fill, disc(x, y, round(r * ring)));
+    for (const [ring, fill] of [
+      [1, "#ff8a2b"],
+      [0.76, "#f7f8ff"],
+      [0.52, "#ff8a2b"],
+      [0.27, "#2b1fd1"],
+    ] as const)
+      add(fill, disc(x, y, round(r * ring)));
     result.stage = layers.length;
-    add("#07357e", move(body + detail, 0.05, 1.35));
-    outline();
-    bevel("#df541b", ink, "#fffacd", body);
-    add("#ff951f", "M-1 10Q8 9 16 3V16H-1Z", body);
-    bevel("#2560ac", "#ebfaff", "#ffffff", detail);
-    add(accent, "M2 17L16 6V17Z", detail);
-    marquee(x, y, r);
+    for (const step of [1.2, 0.8, 0.4])
+      add("#0c0740", move(body + detail, step, step * 0.53));
+    for (const [dx, dy] of [
+      [-0.45, 0],
+      [0, -0.45],
+      [0, 0.45],
+      [-0.3, -0.3],
+      [-0.3, 0.3],
+      [0.3, -0.3],
+    ] as const)
+      add("#0c0740", move(body + detail, dx, dy));
+    add(ink, body);
+    add("#ff8a2b", detail);
     return result;
   }
   if (edition === "pride") {

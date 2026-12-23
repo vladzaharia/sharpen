@@ -1,11 +1,13 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, useRouterState } from "@tanstack/react-router";
-import { lazy, Suspense } from "react";
+import { lazy, type ReactNode, Suspense, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
+import { adoptWait, settleWait } from "../packages/ui/src/wait";
 import { nativeClient } from "../src/core/native-client";
 import { entryApp } from "../src/core/sweater";
 import { internalPath } from "../src/hosts";
 import { feel } from "./apps/device/feel";
+import { HomePending } from "./apps/first-frame";
 import { AppPending } from "./apps/shell";
 import { askAhead } from "./ask-ahead";
 import { clockFeature } from "./brand/clock-feature";
@@ -15,7 +17,7 @@ import { router } from "./router";
 import { guardEdge } from "./shell/edge";
 import { onLayer } from "./shell/layers";
 import { resetTheme } from "./theme";
-import { ComponentProvider, ErrorBoundary, Pending } from "./ui";
+import { ComponentProvider, ErrorBoundary } from "./ui";
 
 /** Use the same placement for keyboard and Dynamic Type changes. Centering
  * a multiline draft after the layer reflows can push its actions out again. */
@@ -127,6 +129,12 @@ const PlatformApp = lazy(async () => ({
 const platform =
   location.pathname === "/platform" ||
   location.pathname.startsWith("/platform/");
+/** Around the whole app, so that it has run after every banner of the first drawing. */
+function FirstDrawing({ children }: { children: ReactNode }) {
+  useLayoutEffect(settleWait, []);
+  return children;
+}
+
 /** The router draws nothing until it has its first matches, which would blank the frame the page
  * arrived with. */
 function Standing() {
@@ -137,7 +145,7 @@ function Standing() {
   const url = new URL(location.href);
   const app = entryApp(internalPath(url) + url.search);
   if (!none) return null;
-  return app ? <AppPending app={app} /> : <Pending page />;
+  return app ? <AppPending app={app} /> : <HomePending />;
 }
 
 const root = document.getElementById("root");
@@ -162,29 +170,32 @@ if (root) {
     sheet.dataset.precedence = "foundation";
   guardEdge();
   askAhead(queryClient, new URL(location.href));
+  adoptWait(root);
   createRoot(root).render(
-    <ComponentProvider onLayer={onLayer} onFeel={feel}>
-      <QueryClientProvider client={queryClient}>
-        <ErrorBoundary>
-          <Suspense
-            fallback={
-              platform ? <AppPending app="dashboard" /> : <Pending page />
-            }
-          >
-            {rinkPage ? (
-              <RinkPage />
-            ) : platform ? (
-              <PlatformApp />
-            ) : (
-              <>
-                <Standing />
-                <RouterProvider router={router} />
-              </>
-            )}
-          </Suspense>
-        </ErrorBoundary>
-      </QueryClientProvider>
-    </ComponentProvider>,
+    <FirstDrawing>
+      <ComponentProvider onLayer={onLayer} onFeel={feel}>
+        <QueryClientProvider client={queryClient}>
+          <ErrorBoundary>
+            <Suspense
+              fallback={
+                platform ? <AppPending app="dashboard" /> : <HomePending />
+              }
+            >
+              {rinkPage ? (
+                <RinkPage />
+              ) : platform ? (
+                <PlatformApp />
+              ) : (
+                <>
+                  <Standing />
+                  <RouterProvider router={router} />
+                </>
+              )}
+            </Suspense>
+          </ErrorBoundary>
+        </QueryClientProvider>
+      </ComponentProvider>
+    </FirstDrawing>,
   );
   registerWorker(() => queryClient.isFetching());
 }

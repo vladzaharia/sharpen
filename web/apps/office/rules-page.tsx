@@ -147,7 +147,7 @@ function Directory() {
   if (!data || query.isPending)
     return (
       <Frame>
-        <QueryContent query={query} accessAction={set && current}>
+        <QueryContent headed query={query} accessAction={set && current}>
           {() => null}
         </QueryContent>
       </Frame>
