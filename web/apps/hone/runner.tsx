@@ -51,6 +51,7 @@ import { type Editor, roles, type Skate } from "./practice/session";
 import css from "./runner.css?url";
 import { skate as begin, more, useAwake, useRun } from "./runner-clock";
 import { LiveIce } from "./runner-ice";
+import { dropSession, type Kept, keepSession } from "./runner-keep";
 
 const WATER: Paint = { team: "#82d4f7", second: ICE.ink };
 
@@ -116,7 +117,11 @@ const Bottle = ({ level }: { level: number }) => (
 type Props = {
   skate: Skate;
   editor: Editor;
+  /** Where it stood when the page was loaded again. */
+  kept?: Kept;
   back: () => void;
+  /** It ended without a log, whatever opens next. */
+  ended?: () => void;
   /** Moves on to what was done, and its minutes. */
   logged: (minutes: number) => void;
   /** Stands when the session was taken away. */
@@ -129,20 +134,34 @@ export function Runner({ gone, ...props }: Props) {
     drills.length > 0 &&
     drills.every((i) => validSetup(i, people, goalie)) &&
     (!shareId || props.editor.state.shared.some((s) => s.id === shareId));
+  useEffect(() => {
+    if (!there) dropSession();
+  }, [there]);
   return there ? <Live {...props} /> : gone;
 }
 
-function Live({ skate, editor, back, logged }: Omit<Props, "gone">) {
+function Live({
+  skate,
+  editor,
+  kept,
+  back,
+  ended,
+  logged,
+}: Omit<Props, "gone">) {
   const { send, busy, state, staff } = editor;
   const { drills, people, goalie } = skate;
-  const [started] = useState(() => Date.now());
-  const [offset, rotate] = useState(0);
+  const [started] = useState(() => kept?.started ?? Date.now());
+  const [offset, rotate] = useState(kept?.offset ?? 0);
   const [asking, ask] = useState(false);
   const [reading, read] = useState(false);
   const all = drills.map((i) => ({ i, x: activity(i, people, goalie) }));
   const minutes = all.map(({ x }) => x.minutes);
-  const { run, left, change } = useRun(minutes, asking || busy, () =>
-    feel("time"),
+  const waiting = asking || busy;
+  const { run, left, change } = useRun(
+    minutes,
+    waiting,
+    () => feel("time"),
+    kept?.run,
   );
   useAwake();
   const { step, rest } = run;
@@ -154,6 +173,12 @@ function Live({ skate, editor, back, logged }: Omit<Props, "gone">) {
   // The session is the person's work on the ice: every way out asks first.
   const protectPlan = useHonePages()?.protectPlan;
   const finished = useRef(false);
+  const self = state.self?.id;
+  useEffect(() => {
+    // A question holds the clock only until its answer.
+    if (!waiting && !finished.current)
+      keepSession({ skate, run, offset, started }, self);
+  }, [waiting, skate, run, offset, started, self]);
   const going = useRef<HTMLButtonElement>(null);
   const leaving = useRef<(cancel: boolean) => void>(undefined);
   useEffect(() => {
@@ -184,7 +209,10 @@ function Live({ skate, editor, back, logged }: Omit<Props, "gone">) {
   function end() {
     stopPlayback();
     finished.current = true;
-    if (!answer(false)) back();
+    dropSession();
+    const elsewhere = answer(false);
+    ended?.();
+    if (!elsewhere) back();
   }
   async function log(count: number) {
     const elapsed = Math.floor((Date.now() - started) / 1000);
@@ -200,6 +228,7 @@ function Live({ skate, editor, back, logged }: Omit<Props, "gone">) {
       })
     ) {
       finished.current = true;
+      dropSession();
       answer(true);
       logged(
         known

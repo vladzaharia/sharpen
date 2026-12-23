@@ -61,15 +61,27 @@ export function turn(run: Run, minutes: readonly number[], now: number): Run {
   return { ...run, left: 0, end: undefined };
 }
 
+/** Every turn the clock took while nobody looked, each at its own time, and
+ * when it came to stand if it did. */
+export function catchUp(run: Run, minutes: readonly number[], now: number) {
+  let stood: number | undefined;
+  while (run.end !== undefined && run.end <= now) {
+    stood = run.end;
+    run = turn(run, minutes, stood);
+  }
+  return { run, stood: run.end === undefined ? stood : undefined };
+}
+
 /** The clock of a session. It starts by itself: Start was pressed before. While
  * `asked` it stands, and goes on after the answer if it ran. */
 export function useRun(
   minutes: readonly number[],
   asked: boolean,
   onZero: () => void,
+  kept?: Run,
 ) {
   const [now, setNow] = useState(() => Date.now());
-  const [run, setRun] = useState(() => skate(0, minutes[0] ?? 0, now));
+  const [run, setRun] = useState(() => kept ?? skate(0, minutes[0] ?? 0, now));
   const latest = useRef({ minutes, onZero });
   const ran = useRef(false);
   useEffect(() => {
@@ -100,7 +112,7 @@ export function useRun(
       setNow(at);
       if (at < end) return;
       latest.current.onZero();
-      setRun((run) => turn(run, latest.current.minutes, at));
+      setRun((run) => catchUp(run, latest.current.minutes, at).run);
     };
     const timer = window.setInterval(tick, 250);
     document.addEventListener("visibilitychange", tick);

@@ -1,5 +1,5 @@
 import { Layers, Route, TrendingUp } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, ConfirmDialog, toast } from "../../../../packages/ui/src";
 import { GOALIE_TRAINING, TRAINING_TITLES } from "../../../../src/copy";
 import type { Learning } from "../../../../src/team/coaching/learning-types";
@@ -19,6 +19,7 @@ import { type Nested, useHonePages } from "../pages";
 import { type Origin, restoreOrigin, saveOrigin } from "../return";
 import { Runner } from "../runner";
 import { RunnerDone } from "../runner-done";
+import { keptSession } from "../runner-keep";
 import { setupCode } from "../training-choice";
 import type { Selection, TrainingPage } from "./catalog";
 import { Heading } from "./drill";
@@ -180,7 +181,12 @@ function Workspace(props: Props) {
     top: 0,
     ...props.origin,
   }));
-  const view = pages?.current?.practice ?? initial;
+  const [kept, forget] = useState(() => keptSession(state.self?.id));
+  const resumed = useMemo<PracticeView | undefined>(
+    () => kept && { page: kept.skate, top: 0 },
+    [kept],
+  );
+  const view = pages?.current?.practice ?? resumed ?? initial;
   const { page } = view;
   const [filters, changeFilters] = useState(() =>
     props.start === "basics" ? { ...allDrills, category: "Basics" } : allDrills,
@@ -391,9 +397,14 @@ function Workspace(props: Props) {
       return (
         <Runner
           skate={page}
+          kept={page === kept?.skate ? kept : undefined}
           editor={editor}
           back={back}
-          logged={(finished) => go({ ...page, finished }, "replace")}
+          ended={() => forget(undefined)}
+          logged={(finished) => {
+            forget(undefined);
+            go({ ...page, finished }, "replace");
+          }}
           gone={
             <GonePage
               title="Session unavailable"
