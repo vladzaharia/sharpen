@@ -11,6 +11,7 @@ import {
 import { initScrimmageRoster } from "./coaching/scrimmage-roster";
 import { initSweaters } from "./coaching/scrimmage-sweaters";
 import {
+  filmEndTriggers,
   initAnalysis,
   initReplayCleanup,
   initReviewedFrames,
@@ -2102,6 +2103,7 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         side TEXT NOT NULL CHECK (side IN ('left','right')),
         PRIMARY KEY (team_id, game, person_id)
       )`);
+      filmEndTriggers(sql);
     },
   },
 ];
