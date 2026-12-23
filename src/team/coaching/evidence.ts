@@ -20,11 +20,14 @@ import {
 import { printColor, printKey, printNumber, validColor } from "./replay-print";
 import { stillsPath } from "./resources";
 import {
+  clipStillBytes,
+  clipStillLimit,
   type StillAsk,
   type StillGrant,
   savedStills,
   stillAt,
   stillMoments,
+  validStills,
 } from "./stills";
 import {
   type Angle,
@@ -461,7 +464,9 @@ export function saveEvidence(
       c.score,
       now + 30 * 86400,
       Number(c.sourceOnly === true),
-      c.stills ? JSON.stringify(c.stills) : null,
+      validStills(c.stills, clipStillBytes, c.start, c.end, clipStillLimit)
+        ? JSON.stringify(c.stills)
+        : null,
     );
     for (const read of accepted) {
       const own = b.side === read.side;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { endpoint, post, request } from "../../../client";
+import { ApiError, endpoint, post, request } from "../../../client";
 import { uploadVideo } from "../upload";
 import { feedsFor } from "./media";
 
@@ -167,6 +167,15 @@ describe("Goalie clip charge", () => {
     expect(new Set(sent("finish").map((body) => body.id)).size).toBe(1);
     expect(charged.size).toBe(1);
     expect(vi.mocked(post).mock.calls.at(-1)?.[0]).toBe(goalie);
+  });
+
+  it("keeps the upload when it is refused while going on after a lost answer", async () => {
+    lost = 4;
+    expect(await settled(uploadVideo(clip("34")))).toBe("lost");
+    vi.mocked(post).mockRejectedValueOnce(new ApiError("Busy", 409));
+    expect(await settled(uploadVideo(clip("34")))).toBe("done");
+    expect(sent("abort")).toEqual([]);
+    expect(sent("start")).toHaveLength(1);
   });
 
   it("takes a new id for changed settings", async () => {

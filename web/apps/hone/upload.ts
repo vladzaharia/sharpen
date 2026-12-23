@@ -70,7 +70,7 @@ export async function uploadVideo({
     );
   }
   // A lost answer says nothing about the charge: ask again about the same upload.
-  async function finishClip(id: string) {
+  async function finishClip(id: string, lost = false) {
     const ask = () =>
       post<{ ok: true }>(path, guild, csrf, { team, id, action: "finish" });
     attempt.sent = true;
@@ -81,7 +81,7 @@ export async function uploadVideo({
         break;
       } catch (error) {
         // After a lost answer a refusal may only mean the first one still runs.
-        if (n === 0 && refused(error)) {
+        if (!lost && n === 0 && refused(error)) {
           await abort(id);
           throw error;
         }
@@ -95,7 +95,7 @@ export async function uploadVideo({
     return id;
   }
 
-  if (attempt.sent && attempt.upload) return finishClip(attempt.upload);
+  if (attempt.sent && attempt.upload) return finishClip(attempt.upload, true);
 
   const { id, chunk } = await post<{ id: string; chunk: number }>(
     path,

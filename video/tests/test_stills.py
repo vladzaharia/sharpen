@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import subprocess
 import tempfile
@@ -311,6 +312,15 @@ class FrameTests(unittest.TestCase):
         )
         self.assertEqual([e[0] for e in pack.entries][-3:], ats)
         self.assertIn(len(pack.entries), (5, 6))
+
+    def test_a_frame_that_claims_too_much_is_refused_without_the_memory(self) -> None:
+        tracemalloc.start()
+        self.addCleanup(tracemalloc.stop)
+        for claimed in (2**32 - 1, stills._FRAME + 1, 6, 0):
+            self.assertIsNone(
+                stills._picture(io.BytesIO(b"BM" + claimed.to_bytes(4, "little") + b"\0" * 64))
+            )
+        self.assertLess(tracemalloc.get_traced_memory()[1], 1024**2)
 
     def test_a_change_of_size_in_the_middle(self) -> None:
         parts = [
