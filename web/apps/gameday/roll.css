@@ -1,8 +1,8 @@
 /* A sweater that takes the focus stops clear of the bars at the foot: the page's own scroll. */
 @layer held {
-  html:has(.rally-roll__foot--marks) {
+  html:has(.rally-roll__foot--marks, .rally-wrap-up__choose) {
     /* Enlarged text never claims more of a short screen than the bars do. */
-    scroll-padding-block-end: min(8.5rem, 46vh);
+    scroll-padding-block-end: min(8.5rem + var(--nav, 0px), 46vh);
   }
 }
 @layer screens {
@@ -132,11 +132,22 @@
     gap: 8px;
     margin-block-start: 14px;
   }
-  .rally-roll__foot--marks {
+  .rally-roll__foot:has(> .rally-wrap-up__choose) {
+    background: var(--block);
+  }
+  .rally-roll__foot--marks,
+  .rally-roll__foot:has(> .rally-wrap-up__choose) {
     position: sticky;
     /* Above the phone's bar, which lies over the page. */
     inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px));
+    padding-block-end: 8px;
     z-index: 1;
+  }
+  /* Details hangs below the buttons, so it may lie under the bar. */
+  @media (max-width: 68.74em) {
+    .rally-roll__foot:has(> .rally-wrap-up__choose) {
+      inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px) - 60px);
+    }
   }
   .rally-roll__row {
     display: flex;

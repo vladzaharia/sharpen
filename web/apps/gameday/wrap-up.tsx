@@ -779,10 +779,9 @@ export function WrapUp(props: ScreenProps) {
         <GameSuspensions guild={guild} game={game} />
         <div className="rally-roll__foot rally-roll__foot--beside">
           <div className="rally-roll__row rally-wrap-up__choose">
-            {!game.penalties.league && (
+            {canAddPenalty(game, ops) && (
               <Button
                 className="rally-roll__main"
-                disabled={!canAddPenalty(game, ops)}
                 onClick={() => setAdding("")}
               >
                 Add penalty
