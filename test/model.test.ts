@@ -109,7 +109,15 @@ describe("Pacific times and Discord contracts", () => {
       "profile",
       "sharpen",
       "team",
+      "next",
+      "calendar",
+      "everything",
       "rules",
+      // The commands held on a person or a message.
+      "Stats",
+      "Ask to sub",
+      "Answer for them",
+      "Take as an answer",
     ]);
     // A command with no handler is deleted from Discord, never left registered.
     for (const name of [
