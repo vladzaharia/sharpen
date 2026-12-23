@@ -130,6 +130,7 @@ export function offerEnded(
   sessionId: string,
   userId: string,
   dm: boolean,
+  guildId?: string,
 ) {
   const reserved =
     sql
@@ -144,7 +145,12 @@ export function offerEnded(
     whole(
       reserved
         ? reservedParts(sql, sessionId, userId, dm)
-        : endedTail(config, !!config && freeSlots(sql, config) > 0, dm),
+        : endedTail(
+            config,
+            !!config && freeSlots(sql, config) > 0,
+            dm,
+            guildId,
+          ),
     ),
   );
 }
@@ -160,7 +166,13 @@ export function noThanks(context: TeamContext) {
       recordOfferMessage(sql, sessionId, actor.id, i.channel_id, i.message.id);
     // The offer is the presser's: a forwarded or guessed id finds no offer of theirs.
     if (!declineOffer(core.storage, sessionId, actor.id, now))
-      return offerEnded(sql, sessionId, actor.id, dm);
+      return offerEnded(
+        sql,
+        sessionId,
+        actor.id,
+        dm,
+        core.storage.kv.get<string>("guild-id"),
+      );
     sql.exec(
       "UPDATE offer_messages SET edited_at = ? WHERE session_id = ? AND user_id = ?",
       now,

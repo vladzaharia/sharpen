@@ -279,17 +279,25 @@ export const endedTail = (
   config: SessionConfig | undefined,
   open: boolean,
   dm: boolean,
+  /** Where a direct message asks about a session that is gone. */
+  guildId?: string,
 ): Parts =>
   tail(
     "Offer ended",
     "You have no slot",
-    config &&
-      ([
-        ...(open && !dm
-          ? [press("reserve", `sharpen:reserve:${config.id}`)]
-          : []),
-        others(config, dm),
-      ] as unknown as Buttons),
+    config
+      ? ([
+          ...(open && !dm
+            ? [press("reserve", `sharpen:reserve:${config.id}`)]
+            : []),
+          others(config, dm),
+        ] as unknown as Buttons)
+      : [
+          press(
+            "sessions",
+            dm ? `sharpen:dm:${guildId}:-:sessions` : "sharpen:upcoming",
+          ),
+        ],
   );
 
 /* ---- the hollows */

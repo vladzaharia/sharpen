@@ -363,6 +363,8 @@ export class Bench {
           : Object.values(CHANNELS).map((id) => ({ id })),
       );
     if (method === "DELETE") return new Response(null, { status: 204 });
+    if (method === "PUT" && /\/pins\/\d+$/.test(path))
+      return new Response(null, { status: 204 });
     throw new Error(`The bench has no answer for ${method} ${path}`);
   }
 
