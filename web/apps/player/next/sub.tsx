@@ -153,14 +153,6 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
               <LaterAction {...turn} />
               <DirectionsAction rink={game.rink} />
               <DetailsPlace />
-              <BlockButton
-                more
-                guild={guild}
-                target={{ source: "ask", askId: ask.askId }}
-                onBlocked={() =>
-                  void client.invalidateQueries({ queryKey: playerKey(guild) })
-                }
-              />
             </>
           )}
         </Actions>
@@ -187,6 +179,16 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
           )}
           <ComingUp rows={ahead} />
           <IceNear />
+          {/* Behind "Details" on a phone, so the page has one set of three dots. */}
+          <Actions>
+            <BlockButton
+              guild={guild}
+              target={{ source: "ask", askId: ask.askId }}
+              onBlocked={() =>
+                void client.invalidateQueries({ queryKey: playerKey(guild) })
+              }
+            />
+          </Actions>
         </Touches>
       )}
     </>
