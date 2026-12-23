@@ -1,5 +1,7 @@
 // The only file that knows the renderer. The wasm module is started at the
 // first drawing and kept for the life of the isolate.
+
+import { WorkerEntrypoint } from "cloudflare:workers";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import wasm from "@resvg/resvg-wasm/index_bg.wasm";
 import type { Club, Logo } from "./draw";
@@ -7,6 +9,9 @@ import { announced } from "./faces/announced";
 import type { PictureClub, PictureSpec } from "./spec";
 
 export const PICTURE_WIDTH = 1020;
+
+/** A logo that was read, before anything is known of its colours. */
+export type LogoImage = Omit<Logo, "tones">;
 
 let started: Promise<void> | undefined;
 const start = () => {
@@ -40,7 +45,7 @@ async function raster<T>(
 }
 
 /** The colours that cover most of a logo; none when nothing of it can be seen. */
-export function logoTones(href: string, w: number, h: number) {
+function logoTones(href: string, w: number, h: number) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><image width="${w}" height="${h}" href="${href}"/></svg>`;
   return raster(svg, 32, ({ pixels }) => {
     const found = new Map<number, [number, number, number, number]>();
@@ -89,11 +94,16 @@ const club = (of: PictureClub, logos: Map<string, Logo>): Club => {
   };
 };
 
-/** `logos` holds the readable logos of the spec's clubs by their hash. */
-export function drawPicture(
+/** `images` holds the readable logos of the spec's clubs by their hash. */
+export async function drawPicture(
   spec: PictureSpec,
-  logos: Map<string, Logo> = new Map(),
+  images: Map<string, LogoImage> = new Map(),
 ): Promise<Uint8Array> {
+  const logos = new Map<string, Logo>();
+  for (const [hash, image] of images) {
+    const tones = await logoTones(image.href, image.w, image.h);
+    if (tones.length) logos.set(hash, { ...image, tones });
+  }
   const { us, them, ...when } = spec.data;
   const svg = announced(
     {
@@ -104,4 +114,14 @@ export function drawPicture(
     spec.alt,
   );
   return raster(svg, PICTURE_WIDTH, (image) => image.asPng());
+}
+
+/**
+ * Drawing runs here, outside the server's Durable Object, so that a picture which
+ * is slow or too large costs no one else their turn. Nothing is kept or read.
+ */
+export class Pictures extends WorkerEntrypoint {
+  draw(spec: PictureSpec, images: Map<string, LogoImage>) {
+    return drawPicture(spec, images);
+  }
 }

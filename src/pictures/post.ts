@@ -3,7 +3,7 @@
 import type { Core } from "../core/module";
 import { DiscordError, type DiscordFile } from "../discord";
 import { PICTURE_FILE, type PictureSpec } from "./spec";
-import { hasPicture, picture } from "./store";
+import { hasPicture, type Painter, picture } from "./store";
 
 const REFUSED = "picture-refused:";
 const REFUSED_MS = 86_400_000;
@@ -21,6 +21,7 @@ export async function postPicture(
   channel: string,
   spec: PictureSpec | undefined,
   budget: { left: number },
+  painter: Painter,
 ): Promise<Drawn | null | "later"> {
   if (!spec) return null;
   const refused = core.storage.kv.get<number>(`${REFUSED}${channel}`);
@@ -30,7 +31,7 @@ export async function postPicture(
       if (budget.left <= 0) return "later";
       budget.left--;
     }
-    const { key, bytes, cached } = await picture(core, spec);
+    const { key, bytes, cached } = await picture(core, spec, painter);
     console.log(
       JSON.stringify({
         event: "picture_drawn",
@@ -45,14 +46,28 @@ export async function postPicture(
       file: { name: PICTURE_FILE, description: spec.alt.slice(0, 1024), bytes },
     };
   } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: "picture_failed",
-        face: spec.face,
-        error: error instanceof Error ? error.message : String(error),
-      }),
-    );
+    failed(spec.face, error);
     return null;
+  }
+}
+
+const failed = (face: PictureSpec["face"], error: unknown) =>
+  console.error(
+    JSON.stringify({
+      event: "picture_failed",
+      face,
+      error: error instanceof Error ? error.message : String(error),
+    }),
+  );
+
+/** A spec that cannot be built leaves the message in words, as a failed drawing does. */
+export function orWords(
+  build: () => PictureSpec | undefined,
+): PictureSpec | undefined {
+  try {
+    return build();
+  } catch (error) {
+    failed("announced", error);
   }
 }
 

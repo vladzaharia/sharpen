@@ -310,6 +310,7 @@ import {
 import { officeSummary } from "./office-home";
 import { type Drawn, postPicture, refusesFile } from "./pictures/post";
 import { outgoing } from "./pictures/spec";
+import type { Painter } from "./pictures/store";
 import type { FilmConfirmation, FilmResult } from "./platform-film";
 import {
   type PlayerEnv,
@@ -11880,6 +11881,7 @@ export class Workshop extends DurableObject<Env> {
         post.channel_id,
         message.pictures[0],
         drawings,
+        this.ctx.exports.Pictures as unknown as Painter,
       );
       if (made === "later") return;
       drawn = made;

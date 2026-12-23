@@ -48,6 +48,23 @@ export function teamClub(core: Core, teamId: string): PictureClub | undefined {
   };
 }
 
+const LOGO_MS = 3000;
+
+/** The result of `work`, or a failure after `ms`. */
+export async function within<T>(work: PromiseLike<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Took too long")), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Where a logo's bytes are: this object's store, else the league source's own. */
 export async function logoBytes(
   core: Core,
@@ -58,7 +75,10 @@ export async function logoBytes(
   const feeds = core.env?.LEAGUE_FEEDS;
   if (!feeds) return null;
   for (const provider of ref.provider ? [ref.provider] : LEAGUE_SOURCE_IDS) {
-    const image = await feeds.getByName(provider).image(ref.hash);
+    const image = await within(
+      feeds.getByName(provider).image(ref.hash),
+      LOGO_MS,
+    );
     if (image) return image;
   }
   return null;

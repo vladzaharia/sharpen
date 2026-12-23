@@ -1,13 +1,13 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core, Post } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
 import { TeamLogos } from "../src/core/team-logos";
 import { contrast, paint, STUB_X, sign, WIDTH } from "../src/pictures/draw";
-import { drawPicture, PICTURE_WIDTH } from "../src/pictures/render";
+import { drawPicture, PICTURE_WIDTH, Pictures } from "../src/pictures/render";
 import { type PictureSpec, pictureKey } from "../src/pictures/spec";
-import { KEEP_BYTES, picture } from "../src/pictures/store";
+import { KEEP_BYTES, type Painter, picture } from "../src/pictures/store";
 import { teamModule } from "../src/team/module";
 import { planGamePosts } from "../src/team/posts";
 import { channelId, due, guildId, nextId, workshop } from "./helpers";
@@ -85,7 +85,14 @@ const LOGOS = {
 const decode = (text: string) =>
   Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
-const drawn = (of: PictureSpec) => inServer((core) => picture(core, of));
+const drawn = (of: PictureSpec) =>
+  runInDurableObject(workshop(), (_, state) =>
+    picture(
+      { storage: state.storage } as Core,
+      of,
+      state.exports.Pictures as unknown as Painter,
+    ),
+  );
 
 /** Teams on with one team per name, each with a channel and one game. */
 const seed = (teams: string[] = ["Ice Owls"]) =>
@@ -457,6 +464,121 @@ describe("the card's picture", () => {
     await pass();
     expect(calls()[1]?.[1].method).toBe("PATCH");
     expect(payload(calls()[1] as Call).attachments).toEqual([]);
+  });
+
+  /** A pass during which the drawing never answers, until its time is up. */
+  const slowPass = async (draw: { mock: { calls: unknown[] } }) => {
+    await due();
+    await runInDurableObject(workshop(), async (instance) => {
+      const running = instance.alarm();
+      await vi.waitFor(() => expect(draw.mock.calls).not.toHaveLength(0));
+      await vi.advanceTimersByTimeAsync(10_000);
+      await running;
+    });
+  };
+  const never = () => new Promise<Uint8Array>(() => {});
+
+  it.each([
+    ["does not answer", () => never()],
+    [
+      "is stopped at a limit",
+      () => Promise.reject(new Error("Worker exceeded CPU time limit.")),
+    ],
+  ])(
+    "goes in words when the drawing, outside the server's object, %s",
+    { timeout: 60_000 },
+    async (_, reply) => {
+      expectLogs("picture_failed");
+      await seed();
+      answered();
+      const draw = vi
+        .spyOn(Pictures.prototype, "draw")
+        .mockImplementationOnce(reply);
+      await slowPass(draw);
+      expect(calls()).toHaveLength(1);
+      expect(calls()[0]?.[1].body).not.toBeInstanceOf(FormData);
+      expect(await posts()).toMatchObject([{ active: 1, attempts: 0 }]);
+      // A failure that was seen is no reason to leave the drawing alone.
+      await change();
+      await pass();
+      expect(draw).toHaveBeenCalledTimes(2);
+      expect(calls()[1]?.[1].body).toBeInstanceOf(FormData);
+    },
+  );
+
+  it("is not drawn again for a day after a drawing that never ended", {
+    timeout: 60_000,
+  }, async () => {
+    expectLogs("picture_failed");
+    await seed();
+    answered();
+    const draw = vi
+      .spyOn(Pictures.prototype, "draw")
+      .mockImplementationOnce(never);
+    const lost = pass().catch(() => {});
+    await vi.waitFor(() => expect(draw).toHaveBeenCalled());
+    await evictDurableObject(workshop());
+    await lost;
+    await pass();
+    expect(draw).toHaveBeenCalledTimes(1);
+    expect(calls()).toHaveLength(1);
+    expect(calls()[0]?.[1].body).not.toBeInstanceOf(FormData);
+    vi.advanceTimersByTime(86_400_000);
+    await change();
+    await pass();
+    expect(calls()[1]?.[1].body).toBeInstanceOf(FormData);
+  });
+
+  it("goes in words when the game's picture cannot be put together", {
+    timeout: 60_000,
+  }, async () => {
+    expectLogs("picture_failed");
+    await seed();
+    answered();
+    await inServer((_, sql) => {
+      sql.exec("ALTER TABLE games RENAME COLUMN opponent_team_id TO away");
+    });
+    await pass();
+    expect(calls()).toHaveLength(1);
+    expect(JSON.stringify(payload(calls()[0] as Call))).toContain("Northshore");
+    expect(await posts()).toMatchObject([{ active: 1, picture_key: null }]);
+  });
+
+  it("shows letters while a logo does not come, and the logo once it does", {
+    timeout: 60_000,
+  }, async () => {
+    expectLogs("picture_logo_failed");
+    const image = vi.fn((): Promise<unknown> => new Promise<unknown>(() => {}));
+    const of = spec({
+      us: {
+        name: "Ice Owls",
+        short: "IO",
+        logo: { hash: "far", from: "league", provider: "far" },
+      },
+    });
+    const draw = () =>
+      runInDurableObject(workshop(), async (_, state) => {
+        const running = picture(
+          {
+            storage: state.storage,
+            env: { LEAGUE_FEEDS: { getByName: () => ({ image }) } },
+          } as unknown as Core,
+          of,
+          state.exports.Pictures as unknown as Painter,
+        );
+        await vi.waitFor(() => expect(image).toHaveBeenCalled());
+        await vi.advanceTimersByTimeAsync(4000);
+        return running;
+      });
+    const letters = await draw();
+    expect(letters.key).not.toBe(await pictureKey(of));
+    image.mockImplementation(async () => ({
+      bytes: decode(LOGOS.png).buffer,
+      mime: "image/png",
+    }));
+    const logo = await draw();
+    expect(logo.key).toBe(await pictureKey(of));
+    expect(logo.bytes).not.toEqual(letters.bytes);
   });
 
   it("draws at most eight new pictures a pass, and none twice", {
