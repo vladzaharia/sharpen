@@ -3013,7 +3013,9 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     expect(paused.has("Set done")).toBe(false);
     const resumed = await click(paused.id("Go on"));
     const confirm = await also(resumed, "Log completed sets");
-    const log = await click(confirm.id("Log workout"));
+    const finished = await click(confirm.id("Log workout"));
+    expect(finished.text).toContain("After work, done in");
+    const log = await click(finished.id("Workout log"));
     const entry = await choose(log, "Logged workouts");
     expect(entry.text).toContain("12.5 kg × 9 reps");
     expect(entry.text).toContain("After work");
@@ -3070,8 +3072,9 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const firstSet = await click(exercise.id("Start exercise"));
     const finalSet = await click(firstSet.id("Set done"));
     const last = await click(finalSet.id("Skip the rest"));
-    const log = await click(last.id("Finish workout"));
-    expect(log.text).toContain("Workout logged");
+    const done = await click(last.id("Finish workout"));
+    expect(done.text).toContain("Bodyweight squat, done in");
+    const log = await click(done.id("Workout log"));
     const entry = await choose(log, "Logged workouts");
     const remove = await click(entry.id("Remove from log"));
     expect((await state()).strength?.log).toHaveLength(1);

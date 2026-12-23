@@ -202,6 +202,8 @@ export const ACTIONS = {
   openapp: ["Open in app", "plain"],
   person: ["Player", "plain"],
   logmore: ["Log something else", "main"],
+  routine: ["Save as a routine", "plain"],
+  workoutlog: ["Workout log", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 

@@ -25,12 +25,15 @@ import { awaySkill } from "../../training/away/skills";
 import {
   doseText,
   elapsedSeconds,
+  type LoadUnit,
   limits,
   measure,
   movementFor,
   previousSet,
+  recorded,
   secondsLeft,
   setCount,
+  type Workout,
 } from "../../training/away/workout";
 import { ratingText } from "../../training/platform";
 import { awayLibrary, browse, movements } from "./discord-away-library";
@@ -183,6 +186,49 @@ function myPlan(c: Training) {
   return c.page("My plan", lines, rows);
 }
 
+const doneTitle = (name: string, seconds?: number) =>
+  seconds === undefined
+    ? `${name}, done`
+    : `${name}, done in ${counted(Math.max(1, Math.round(seconds / 60)), "minute")}`;
+const doneLines = (sheet: Workout, unit: LoadUnit) =>
+  sheet.lines.map((line) => {
+    const x = movementFor(line.id);
+    const sets = line.sets.map((d) => doseText(x, d, unit));
+    const summary = sets.every((s) => s === sets[0])
+      ? `${sets.length} × ${sets[0]}`
+      : counted(sets.length, "set");
+    return `**${x.title}:** ${summary}`;
+  });
+/** "Split squat, 3 sets of 8", where the set just done was an exercise's last. */
+function finished(sheet: Workout) {
+  const order = (line: Workout["lines"][number]) =>
+    Math.max(0, ...line.sets.map((s) => s.order ?? 0));
+  const line = [...sheet.lines].sort((a, b) => order(b) - order(a))[0];
+  const first = line?.sets[0];
+  if (!line || !first || line.sets.some((s) => s.order === undefined)) return;
+  const x = movementFor(line.id);
+  const seconds = measure(x).timed ? " seconds" : "";
+  return `${x.title}, ${counted(line.sets.length, "set")} of ${first.value}${seconds}`;
+}
+/** A workout just logged: how long it took and what was done. */
+function logged(c: Training, id?: string) {
+  const state = c.practice.strength;
+  const item = state?.log.find((w) => w.id === id) ?? state?.log[0];
+  const sheet = item && loggedSheet(item);
+  if (!item || !sheet) return history(c);
+  return panel(c, {
+    title: doneTitle(escapeMarkdown(sheet.name), elapsedSeconds(item, item.at)),
+    lines: doneLines(sheet, state?.unit ?? item.unit ?? "kg"),
+    body: [
+      some(
+        press("routine", c.id("away-keep", c.stamp(keyOf(item.id)))),
+        press("workoutlog", c.id("away-log")),
+      ),
+    ],
+    back: c.id("away", "skater"),
+  });
+}
+
 /** A choice that answers as the button of the same action would. */
 const choice = (label: string, action: string, arg = "") => ({
   label,
@@ -251,22 +297,29 @@ function active(c: Training) {
   ];
   const more = pick(c.id("away-also"), "More on this workout", options);
   const note = escapeText(sheet.note ?? "");
+  if (!step && run.done > 0)
+    return panel(c, {
+      title: doneTitle(name, elapsedSeconds(run, c.data.now)),
+      lines: [note, ...doneLines(recorded(sheet), unit)],
+      body: [
+        some(
+          press("logit", c.id("away-finish", c.stamp())),
+          press("routine", c.id("away-keep", c.stamp("active"))),
+          undo,
+          end,
+        ),
+        more,
+      ],
+      back,
+    });
   if (!step)
     return panel(c, {
       title: name,
-      lines: [
-        note,
-        sheet.lines.length
-          ? `${counted(run.done, "set")} completed`
-          : "No exercises yet",
-        ...overview(sheet, unit),
-      ],
+      lines: [note, "No exercises yet"],
       body: [
         some(
-          run.done > 0
-            ? press("finishworkout", c.id("away-finish", c.stamp()))
-            : sheet.lines.length < limits.exercises &&
-                press("addexercise", c.id("away-insert", c.stamp())),
+          sheet.lines.length < limits.exercises &&
+            press("addexercise", c.id("away-insert", c.stamp())),
           undo,
           end,
         ),
@@ -298,6 +351,7 @@ function active(c: Training) {
   if (left > 0)
     return panel(c, {
       title: `Rest, then ${x.title.toLowerCase()}, set ${n} of ${line.sets.length}`,
+      done: finished(sheet),
       picture,
       lines: [
         ...of,
@@ -339,7 +393,7 @@ function active(c: Training) {
     back,
   });
 }
-function history(c: Training, complete?: string) {
+function history(c: Training) {
   const log = c.practice.strength?.log ?? [];
   const picks = [];
   for (let i = 0; i < log.length; i += 25) {
@@ -364,10 +418,7 @@ function history(c: Training, complete?: string) {
   }
   return panel(c, {
     title: "Workout log",
-    lines: [
-      complete ? `**Workout logged:** ${escapeMarkdown(complete)}` : "",
-      log.length ? counted(log.length, "workout") : "No workouts logged",
-    ],
+    lines: [log.length ? counted(log.length, "workout") : "No workouts logged"],
     body: picks,
     back: c.id("away", "skater"),
   });
@@ -396,7 +447,7 @@ export function awayAction(c: Training, action: string) {
         },
         c.stamp(),
       );
-      return action === "away-go" ? active(c) : history(c, sheet.name);
+      return action === "away-go" ? active(c) : logged(c);
     }
     case "away-build":
     case "away-generate":
@@ -510,8 +561,7 @@ export function awayAction(c: Training, action: string) {
               : "set";
       c.change({ op: "strength", key, move }, c.stamp(key));
       if (move === "stop") return browse(c, plan?.role ?? "skater", "away");
-      if (move === "set" && !c.practice.strength?.active)
-        return history(c, live?.name ?? plan?.title);
+      if (move === "set" && !c.practice.strength?.active) return logged(c);
       return active(c);
     }
     case "away-log":

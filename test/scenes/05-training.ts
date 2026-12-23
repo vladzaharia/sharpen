@@ -58,6 +58,15 @@ const begun = async (bench: Bench) => {
   return bench.press("Start workout", "Bo");
 };
 
+const done = async (bench: Bench) => {
+  await begun(bench);
+  await bench.press("Set done", "Bo");
+  await bench.press("Pause", "Bo");
+  await bench.press("Log completed sets", "Bo");
+  bench.at("2026-12-18T12:42");
+  return bench.press(id("away-finish"), "Bo");
+};
+
 const scenes: Scene[] = [
   scene("Without Hone+: Training: The morning after", home),
   scene("My plan, nothing yet", (bench) => more(bench, "plan")),
@@ -87,12 +96,10 @@ const scenes: Scene[] = [
     await bench.press("Set done", "Bo");
     return bench.press("Pause", "Bo");
   }),
+  scene("Done", done),
   scene("Workout log", async (bench) => {
-    await begun(bench);
-    await bench.press("Set done", "Bo");
-    await bench.press("Pause", "Bo");
-    await bench.press("Log completed sets", "Bo");
-    return bench.press(id("away-finish"), "Bo");
+    await done(bench);
+    return bench.press("Workout log", "Bo");
   }),
   scene("A drill", opened),
   scene("Another part of it", async (bench) => {
