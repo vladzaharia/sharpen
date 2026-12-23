@@ -230,14 +230,6 @@ async function open({ browser, origin, output }, width, platform) {
   return { page, context, agenda, state, url, output, origin, errors };
 }
 
-async function openSetting(page, name) {
-  if (await sheet(page).count()) {
-    await page.keyboard.press("Escape");
-    await sheet(page).waitFor({ state: "detached" });
-  }
-  await button(page, name).click();
-  await page.getByRole("dialog", { name, exact: true }).waitFor();
-}
 const finder = (page) => page.locator(".calendar-find-ice");
 /** The roles the open skate offers: those that fit the way there and back. */
 const roles = (page) =>
@@ -1212,6 +1204,8 @@ export default async function run(options) {
       assert.equal(await button(t.page, "Phone").count(), 0);
       if (platform) await gameDay(t);
       await toPlace(t.page, "All settings");
+      // The browser reads no trips until a player opens them.
+      if (!platform) assert.equal(t.state.tripReads ?? 0, 0);
       await t.page.getByRole("link", { name: "Trips and alarms" }).click();
       await t.page.getByRole("form", { name: "Travel times" }).waitFor();
       await snap(t, platform ? "settings" : "web-settings");
@@ -1225,16 +1219,21 @@ export default async function run(options) {
       if (!platform) {
         assert.equal(await button(t.page, "Phone features").count(), 0);
         const trips = t.page.url();
-        await t.page.goto(`${trips.split("tab=trips")[0]}tab=account`);
+        // Trips stand over the calendar; the account is a view of settings.
+        const account = new URL(t.url("/settings"));
+        account.searchParams.set("tab", "account");
+        await t.page.goto(account.href);
         await button(t.page, "Add email").waitFor();
         await button(t.page, "Link Google").waitFor();
         await t.page.goto(trips);
-        await openSetting(t.page, "Travel times");
-        await button(sheet(t.page), "Save times").waitFor();
-        assert.equal(t.state.tripReads ?? 0, 0);
+        await button(
+          t.page.getByRole("form", { name: "Travel times" }),
+          "Save times",
+        ).waitFor();
+        const reads = t.state.tripReads;
         await openTrip(t.page);
         await time(t.page, "Leave", "6:15 PM");
-        assert.equal(t.state.tripReads, 1);
+        assert.equal(t.state.tripReads, reads + 1);
         await pane(t.page, async () =>
           assert.equal(await button(t.page, "Add to calendar").count(), 0),
         );
