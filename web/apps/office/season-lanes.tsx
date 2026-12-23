@@ -251,7 +251,7 @@ export function Lanes({
                 aria-label={[
                   `${team.name}: ${count.toLowerCase()}`,
                   own && seasonDates(own.first, own.last, data.timeZone),
-                  held && `${held} to decide`,
+                  held && `${plural(held, "league change")}`,
                   own?.overlaps && plural(own.overlaps, "overlap"),
                 ]
                   .filter(Boolean)
@@ -292,7 +292,9 @@ export function Lanes({
                     {plural(own.overlaps, "overlap")}
                   </Button>
                 ) : held ? (
-                  <small className="is-warn">{held} to decide</small>
+                  <small className="is-warn">
+                    {plural(held, "league change")}
+                  </small>
                 ) : data.status === "running" && own && games.length > 0 ? (
                   <small>{left} left</small>
                 ) : null}

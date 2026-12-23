@@ -20,6 +20,7 @@ import {
   LEAGUE_UPDATE_NOW,
   LINK_A_TEAM,
 } from "../../../src/copy";
+import { ApiError } from "../../client";
 import { Styles } from "../../shell/styles";
 import { plural } from "../../team/format";
 import { InFlight } from "../../ui";
@@ -64,7 +65,11 @@ export function LeaguePage() {
     : query.isError
       ? query
       : undefined;
-  if (query.data?.guildId === guild && !failed)
+  // A failed reread keeps the page already read; a refusal does not.
+  const refused =
+    failed?.error instanceof ApiError &&
+    [401, 403, 404].includes(failed.error.status);
+  if (query.data?.guildId === guild && !refused)
     return <League key={guild} data={query.data} />;
   return (
     <LeaguePlace
@@ -114,29 +119,35 @@ function League({ data }: { data: LeagueRead }) {
       at={at}
       data={data}
       traced={at === "teams" && traced}
-      upload={upload.able && !only ? upload : undefined}
+      upload={upload.able && at !== "teams" ? upload : undefined}
       action={
         only ? (
           <Button variant="primary" onClick={() => upload.open("")}>
             Add from a file
           </Button>
         ) : (
-          at === "teams" &&
-          sync.able && (
-            <Button
-              variant="primary"
-              data-tour="league-update"
-              aria-busy={sync.checking || undefined}
-              disabled={sync.checking || !sync.ready}
-              onClick={() => void sync.every()}
-            >
-              {sync.checking && (
-                <InFlight>
-                  <span className="sr-only">Updating</span>
-                </InFlight>
+          at === "teams" && (
+            <>
+              {upload.able && (
+                <Button onClick={() => upload.open("")}>Add from a file</Button>
               )}
-              {LEAGUE_UPDATE_ALL}
-            </Button>
+              {sync.able && (
+                <Button
+                  variant="primary"
+                  data-tour="league-update"
+                  aria-busy={sync.checking || undefined}
+                  disabled={sync.checking || !sync.ready}
+                  onClick={() => void sync.every()}
+                >
+                  {sync.checking && (
+                    <InFlight>
+                      <span className="sr-only">Updating</span>
+                    </InFlight>
+                  )}
+                  {LEAGUE_UPDATE_ALL}
+                </Button>
+              )}
+            </>
           )
         )
       }

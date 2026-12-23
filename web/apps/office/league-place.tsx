@@ -15,10 +15,10 @@ import { UploadFile } from "./upload";
 export type LeagueAt = "teams" | "review" | "seasons" | "history";
 
 const PLACES = {
-  teams: { title: "League sync", word: "Sync", sign: <RefreshCw /> },
-  review: { title: "League changes", word: "Changes", sign: <Shuffle /> },
-  seasons: { title: "Seasons", word: "Seasons", sign: <Trophy /> },
-  history: { title: "Sync history", word: "History", sign: <History /> },
+  teams: { title: "League", word: "Sync", sign: <RefreshCw /> },
+  review: { title: "League", word: "Changes", sign: <Shuffle /> },
+  seasons: { title: "League", word: "Seasons", sign: <Trophy /> },
+  history: { title: "League", word: "History", sign: <History /> },
 } as const;
 
 /** The league as its manager reads it. Not every server has one. */

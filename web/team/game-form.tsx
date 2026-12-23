@@ -190,7 +190,7 @@ export function AddGameForm({
   onSubmit: (fields: Record<string, unknown>) => void;
 }) {
   const [team, setTeam] = useState(initialTeam);
-  const [kind, setKind] = useState("scrimmage");
+  const [kind, setKind] = useState("game");
   const [opponentTeam, setOpponentTeam] = useState("");
   const [opponent, setOpponent] = useState("");
   const schedule = useSchedule(error, { date: initialDate ?? "", time: "" });
