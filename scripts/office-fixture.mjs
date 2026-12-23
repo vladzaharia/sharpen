@@ -12,7 +12,7 @@ const fixture = await read("../test/fixtures/dashboard.json");
 fixture.panels ??= [];
 const settingsFixture = await read("../test/fixtures/settings.json");
 /** The posts as the server builds them: `npm run generate:post-examples` writes them anew. */
-const postExamples = await read("./fixtures/post-examples.json");
+export const postExamples = await read("./fixtures/post-examples.json");
 for (const [id, name] of [
   ["100000000000000501", "ice-owls"],
   ["100000000000000511", "ice-times"],

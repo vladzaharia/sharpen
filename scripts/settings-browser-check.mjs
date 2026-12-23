@@ -8,7 +8,12 @@ import fs from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { assertLayerFits } from "./browser-media.mjs";
 import { chromium, webkit } from "./browsers.mjs";
-import { messagesFixture, nextGames, team } from "./office-fixture.mjs";
+import {
+  messagesFixture,
+  nextGames,
+  postExamples,
+  team,
+} from "./office-fixture.mjs";
 import { assertTapTargets } from "./office-navigation.mjs";
 import { administrator } from "./staff-fixture.mjs";
 
@@ -479,13 +484,15 @@ try {
           : r.fulfill({ json: read() }),
       );
       await page.route(`${origin}/api/settings**`, async (route) => {
-        if (route.request().method() !== "POST")
+        if (route.request().method() !== "POST") {
+          const asked = new URL(route.request().url()).searchParams;
           // The office counts failed imports beside the page: a list of its own.
           return route.fulfill({
-            json: new URL(route.request().url()).searchParams.has("sync")
+            json: asked.has("sync")
               ? []
-              : read(),
+              : (postExamples[asked.get("example")] ?? read()),
           });
+        }
         const payload = route.request().postDataJSON();
         writes.push(payload);
         if (behaviour.revoke) {

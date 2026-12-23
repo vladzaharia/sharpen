@@ -5,6 +5,7 @@ import { OPEN_IN_DISCORD, POST_EXAMPLE } from "../../../src/copy";
 import type { ExamplePart, PostExample } from "../../../src/post-example";
 import { get, workspaceKey } from "../../client";
 import type { PageData } from "../../settings/data";
+import { useFrame } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { stamp } from "../../team/format";
@@ -227,6 +228,7 @@ export function Example({
   channel,
   out,
   below,
+  heading,
   fallback = null,
 }: {
   values: Record<string, string>;
@@ -240,10 +242,13 @@ export function Example({
   /** Stands under the post in place of the answer's own times. */
   out?: ReactNode;
   fallback?: ReactNode;
+  /** Names the post in the pane, where the form is about nothing else. A sheet has its title. */
+  heading?: boolean;
   /** Stands after the times. */
   below?: ReactNode;
 }) {
   const { guild } = useWorkspace();
+  const { pane } = useFrame();
   const read = useQuery({
     queryKey: [...workspaceKey(guild), "post-example", values, saved],
     queryFn: async ({ signal }) => {
@@ -265,7 +270,10 @@ export function Example({
       <Styles href={css} />
       <div className="office-post-example">
         {data?.post && (
-          <Post post={data.post} channel={name} timeZone={data.timeZone} />
+          <section>
+            {heading && pane && <h2>{POST_EXAMPLE.title}</h2>}
+            <Post post={data.post} channel={name} timeZone={data.timeZone} />
+          </section>
         )}
         {!read.isPending && (
           <>

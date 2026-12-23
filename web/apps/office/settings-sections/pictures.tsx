@@ -283,6 +283,7 @@ export function sectionPicture(
       body: null,
       instead: (
         <Example
+          heading
           values={{
             example: "session",
             ...(values.timeZone ? { zone: String(values.timeZone) } : {}),
@@ -308,6 +309,7 @@ export function sectionPicture(
     ...drawn,
     instead: (
       <Example
+        heading
         values={{
           example: "week",
           postDay: String(values.postDay),

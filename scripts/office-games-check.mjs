@@ -476,6 +476,51 @@ const parts = {
     await page.getByText("Using defaults.", { exact: true }).waitFor();
     await assertTouchLink(link);
   },
+
+  // The post beside the settings is the one that the choice made last is about.
+  async examples({ page, screenshot }) {
+    const asked = [];
+    page.on("request", (request) => {
+      const query = new URL(request.url()).searchParams;
+      if (query.has("example")) asked.push(query);
+    });
+    await page.route(`${origin}/api/team/action*`, (route) =>
+      route.fulfill({ json: { saved: true } }),
+    );
+    const top = async (locator) => (await locator.boundingBox()).y;
+    await page.goto(at("/settings/channels"));
+    const beside = page.locator(".shell-side__rest h2").first();
+    await beside.waitFor();
+    const start = await top(beside);
+    await page.goto(at("/settings/teams?part=messages"));
+    const post = page.getByRole("img", { name: "Example of the post" });
+    const pick = (group, choice) =>
+      page
+        .getByRole("group", { name: group, exact: true })
+        .getByRole("radio", { name: choice, exact: true })
+        .check();
+    await post.getByText("5 in:").waitFor();
+    assert.equal(await top(post), start, "the post starts where a pane does");
+    assert.equal(await post.locator("a, button, input, [tabindex]").count(), 0);
+    await page
+      .getByRole("radiogroup", { name: "Team" })
+      .getByRole("radio", { name: team.name })
+      .check();
+    await screenshot("example-team");
+    assert.equal(asked.at(-1).get("team"), team.id);
+    for (const [group, choice, kind, words] of [
+      ["Nudge players who haven't answered", "2 days", "nudge", "You haven't"],
+      ["Players get a game-day reminder", "3 hours", "reminder", "Game today"],
+      ["Players get the lineup", "2 hours", "lineup", "Line 2"],
+      ["Players get the Who's in card", "3 days", "card", "5 in:"],
+    ]) {
+      await pick(group, choice);
+      await post.getByText(words).waitFor();
+      assert.equal(asked.at(-1).get("example"), kind);
+      assert.equal(asked.at(-1).get("team"), team.id);
+      await screenshot(`example-${kind}`);
+    }
+  },
 };
 
 const only = process.env.GAMES_ONLY;
