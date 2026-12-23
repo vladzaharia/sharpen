@@ -177,6 +177,31 @@ const isProvider = (method: OwnMethod) =>
 const providerAction = (path: string, origin: string) =>
   new URL(path, new URL(publicUrl("/signin", origin), origin)).href;
 
+/** What each phone app lets the account-link address name. */
+const APP_NAMES: Record<string, string[]> = {
+  "/apps/player/settings": ["guild", "sig"],
+  "/apps/gameday/team/settings": ["guild", "sig", "team"],
+};
+
+/** Where an installed app comes back to after linking. Installed versions compare a
+ * trusted provider tap with the exact Settings origin, server and (in Rally) team,
+ * so a side, a section or what the page under the account names is left out. */
+export function appReturn(address: URL) {
+  const here = new URL(address);
+  let path = internalPath(here);
+  // The account stands beside any page of Stride, at Settings' old address.
+  if (
+    path.startsWith("/apps/player") &&
+    here.searchParams.get("side") === "account"
+  )
+    path = "/apps/player/settings";
+  const names = APP_NAMES[path];
+  if (names)
+    for (const key of [...here.searchParams.keys()])
+      if (!names.includes(key)) here.searchParams.delete(key);
+  return path + here.search;
+}
+
 /** The web form stays on Auth. An installed app opens an ordinary link
  * with a real tap, after its one-use ticket is available. */
 function LinkProvider({
@@ -190,26 +215,8 @@ function LinkProvider({
   csrf: string;
   disabled: boolean;
 }) {
-  const here = new URL(location.href);
-  let path = internalPath(here);
   if (inApp) {
-    // The account stands beside any page of Stride, at Settings' old address.
-    if (
-      path.startsWith("/apps/player") &&
-      here.searchParams.get("side") === "account"
-    ) {
-      path = "/apps/player/settings";
-      here.searchParams.delete("side");
-    }
-    // Installed versions compare a trusted provider tap with the exact
-    // Settings origin, server and (in Rally) team. Section and duty filters
-    // are page choices, outside that account-link contract; so is all that
-    // the page under the account names.
-    if (path === "/apps/player/settings")
-      for (const key of [...here.searchParams.keys()])
-        if (key !== "guild" && key !== "sig") here.searchParams.delete(key);
-    if (path === "/apps/gameday/team/settings") here.searchParams.delete("tab");
-    const next = path + here.search;
+    const next = appReturn(new URL(location.href));
     return (
       <PhoneLink
         key={next}
@@ -220,6 +227,8 @@ function LinkProvider({
       />
     );
   }
+  const here = new URL(location.href);
+  const path = internalPath(here);
   const next = path + here.search;
   return (
     <form
