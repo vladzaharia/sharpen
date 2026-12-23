@@ -12,6 +12,10 @@
       0 100%
     );
   }
+  /* The drawing runs under the heading and takes none of its presses. */
+  .stride-skates__hero svg {
+    pointer-events: none;
+  }
   .stride-skates__slope {
     position: relative;
     margin-top: calc(100cqi * var(--tan, 0));
