@@ -1,4 +1,4 @@
-import { counted, REVIEW_ROSTER_MATCH } from "../../copy";
+import { counted, REVIEW_ROSTER_MATCH, TRAINING_TITLES } from "../../copy";
 import { isReviewGuild } from "../../core/review-scope";
 import { refused } from "../../discord/refusals";
 import { escapeMarkdown } from "../../discord-layout";
@@ -336,6 +336,31 @@ export function training(
             ? [c.button("ice", "Open ice")]
             : []),
           c.home,
+        ),
+      ]);
+    // A second press in a workout leads back into it, not to the ice.
+    const action = (context.target.action ?? "").replace(
+      /^(train|group)-?/,
+      "",
+    );
+    const running = c?.practice.strength?.active;
+    if (
+      c &&
+      action.startsWith("away-") &&
+      /^(Your (plan|workout) changed|Open your current workout)/.test(
+        error.message,
+      ) &&
+      (running || /^away-(set|undo|stop|go|pause|skip|extend)$/.test(action))
+    )
+      return refuse("Your workout changed.", [
+        row(
+          running
+            ? c.button("away-resume", "Go on")
+            : c.button(
+                "away",
+                TRAINING_TITLES.away,
+                c.practice.position ?? "skater",
+              ),
         ),
       ]);
     return refuse(

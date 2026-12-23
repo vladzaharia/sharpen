@@ -315,18 +315,19 @@ export function panel(
       body: [
         text(`### ${title}`),
         ...(words ? [text(words)] : []),
-        ...(body.filter(Boolean) as never[]),
+        ...(body.flat().filter(Boolean) as never[]),
       ],
       ways: ways(c, back, planned),
     }),
   );
 }
-/** A row of the buttons that are there, if any is. */
+/** The buttons that are there, in as many rows as they need. */
 export const some = (...buttons: (object | false | undefined)[]) => {
   const given = buttons.filter(Boolean);
-  return given.length
-    ? row(given.slice(0, 4) as unknown as Buttons)
-    : undefined;
+  const size = given.length > 4 ? 3 : 4;
+  return Array.from({ length: Math.ceil(given.length / size) }, (_, i) =>
+    row(given.slice(i * size, i * size + size) as unknown as Buttons),
+  );
 };
 
 const ways = (c: Training, back: string, planned: boolean): Buttons => {

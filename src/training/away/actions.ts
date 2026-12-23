@@ -265,7 +265,11 @@ export function recordWorkout(
     valid(active.paused !== undefined, "Your workout is already running.");
     return { ...state, active: resumed(active, now) };
   }
-  valid(active.paused === undefined, "Resume your workout first.");
+  // Undo takes back a completed set whether or not the clock is stopped.
+  valid(
+    active.paused === undefined || move === "uncheck",
+    "Resume your workout first.",
+  );
   if (move === "pause") {
     valid((active.pauses?.length ?? 0) < 200 && now >= active.at);
     return { ...state, active: { ...active, sheet: current, paused: now } };

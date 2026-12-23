@@ -3121,8 +3121,32 @@ describe("Skills, coaching and TrainAway in private messages", () => {
   it("counts a set once when its old button is pressed again", async () => {
     const begin = await beginWorkout();
     await click(begin.id("Set done"));
-    await click(begin.id("Set done"));
+    const again = await click(begin.id("Set done"));
+    expect(again.text).toContain("Your workout changed");
+    expect(again.has("Go on")).toBe(true);
     expect((await state()).strength?.active?.done).toBe(1);
+  });
+  it("reaches the next set with one press after a rest has run out", async () => {
+    const begin = await beginWorkout();
+    const rest = await click(begin.id("Set done"));
+    vi.setSystemTime(Date.now() + 3_600_000);
+    try {
+      for (const button of ["Skip the rest", "15 seconds more"])
+        expect((await click(rest.id(button))).text).toContain("set 2 of 2");
+      expect((await state()).strength?.active?.done).toBe(1);
+      await click(rest.id("Set done"));
+      expect((await state()).strength?.active?.done).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("undoes a set on a paused workout", async () => {
+    const begin = await beginWorkout();
+    const rest = await click(begin.id("Set done"));
+    const paused = await click(rest.id("Pause"));
+    await click(paused.id("Undo"));
+    const run = (await state()).strength?.active;
+    expect([run?.done, run?.paused !== undefined]).toEqual([0, true]);
   });
   it("picks a workout up again after a day", async () => {
     const begin = await beginWorkout();

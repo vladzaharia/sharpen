@@ -17,6 +17,7 @@ import {
   limits,
   measure,
   movementFor,
+  secondsLeft,
   setCount,
   type Workout,
   weightText,
@@ -187,11 +188,13 @@ export function editWorkout(c: Training, action: string) {
     case "away-pause":
       apply({ move: "pause" });
       return;
+    // A rest that ran out has nothing left to skip or extend: show the set.
     case "away-skip":
-      apply({ move: "skip-rest" });
-      return;
     case "away-extend":
-      apply({ move: "extend-rest" });
+      if (secondsLeft(run, c.data.now))
+        apply({
+          move: action === "away-skip" ? "skip-rest" : "extend-rest",
+        });
       return;
     case "away-title":
       return modal(

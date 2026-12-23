@@ -382,11 +382,11 @@ function active(c: Training) {
       ],
       body: [
         some(
+          press(last ? "finishworkout" : "setdone", c.id("away-set", stamp)),
           press("skiprest", c.id("away-skip", c.stamp())),
           press("more15", c.id("away-extend", c.stamp())),
-          undo,
-          press("pause", c.id("away-pause", c.stamp())),
         ),
+        some(undo, press("pause", c.id("away-pause", c.stamp()))),
         more,
       ],
       back,
