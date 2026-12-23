@@ -130,7 +130,11 @@ export function renderSession(
     (r) => r.completed_at && r.outcome !== "not-sharpened",
   );
   const not = bookings.filter((r) => r.outcome === "not-sharpened");
-  if (lifecycle === "complete")
+  // The night is over once its time is, or once every pair on the list is settled.
+  if (
+    lifecycle === "complete" ||
+    (lifecycle === "working" && bookings.length && bookings.every(settled))
+  )
     return post({
       word: "Finished",
       over: true,
@@ -212,7 +216,7 @@ export function upcomingMessage(
   create: boolean,
   dm?: string,
 ): Message {
-  const browse = press("browse", "hollows:catalog:common");
+  const browse = press("browse", "hollows:browse");
   // In a direct message the only way on is the history: the rest is the server's.
   const past = press(
     "past",

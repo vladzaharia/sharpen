@@ -79,6 +79,8 @@ const DATA = [
   /#\d+/g,
   // Days are proper nouns.
   /\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b/g,
+  // The players of the seeded club (test/scenes/club.ts).
+  /\b(?:Kim|Rae|Bo|Tay|Nik|Sam)\b/g,
   // A person's name, where a line says who has the skates.
   /(?<=still with )\p{Lu}[^.\n]*/gu,
   // A month is a proper noun.

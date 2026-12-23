@@ -1160,8 +1160,12 @@
     "rows": [
       [
         {
-          "label": "{{e:servers}} Open the session",
-          "style": 5
+          "label": "Sharpening history",
+          "style": 2
+        },
+        {
+          "label": "Next",
+          "style": 2
         }
       ]
     ]
@@ -1174,6 +1178,10 @@
         {
           "label": "{{e:servers}} Open the session",
           "style": 5
+        },
+        {
+          "label": "Other sessions",
+          "style": 2
         }
       ]
     ]

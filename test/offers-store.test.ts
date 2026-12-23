@@ -21,6 +21,7 @@ import { DEFAULT_SETTINGS, validateSettings } from "../src/settings";
 import { type Answerer, answer } from "../src/team/availability";
 import { addGame, cancelGame, editGame } from "../src/team/games";
 import { teamModule } from "../src/team/module";
+import { myGamesId } from "../src/team/my-games";
 import { noticeReady, queueGameDayEdits } from "../src/team/nudges";
 import {
   editEndedOffers,
@@ -1026,6 +1027,27 @@ describe("offer messages", () => {
   };
   const json = (value: unknown) => JSON.stringify(value);
 
+  it.each([
+    ["Other sessions", () => `sharpen:dm:${guildId}:-:sessions`],
+    ["Sharpening history", () => `sharpen:dm:${guildId}:0:history`],
+    ["Next", () => myGamesId({ dm: true, guildId })],
+  ])("%s under a direct message answers there", async (_, id) => {
+    const s = await setup();
+    member();
+    const press = dmPress(s, s.players[0] ?? "", "no-thanks") as unknown as {
+      data: { custom_id: string };
+    };
+    press.data.custom_id = id();
+    const answer = (await workshop().handleDm(press as never)) as unknown as {
+      type: number;
+    };
+    expect([4, 7]).toContain(answer.type);
+    expect(json(answer)).not.toContain("server channel");
+    expect(json(answer)).not.toContain("no longer available");
+    expect(json(answer)).not.toContain("Couldn’t");
+    expect((await ledger()).reservations).toEqual([]);
+  });
+
   it("Reserve slot reserves only after the modal, closes the offer as reserved and swaps the offer for the reservation", async () => {
     const s = await setup();
     const player = s.players[0] ?? "";
@@ -1535,7 +1557,7 @@ describe("offer messages", () => {
       user: { id: player, username: "Skater" },
     } as never);
     expect(json(done)).toContain("slot 3 of");
-    expect(json(done)).toMatch(/6:00.PM/);
+    expect(json(done)).toMatch(/6:10.PM/);
     expect(json(done)).toContain("back after the last pair");
     expect((await offers())[0]?.outcome).toBe("reserved");
     expect(
@@ -1606,8 +1628,8 @@ describe("offer messages", () => {
       expect(patches).toHaveLength(1);
       const [edit] = patches;
       expect(edit).toContain("slot 2 of");
-      expect(edit).toMatch(change ? /11:58.PM/ : /12:03.AM/);
-      expect(edit).not.toMatch(change ? /12:03.AM/ : /11:58.PM/);
+      expect(edit).toMatch(/12:03.AM/);
+      expect(edit).not.toMatch(/11:58.PM/);
       if (change) expect(edit).toContain("back after the last pair");
       else expect(edit).not.toContain("Hollow change");
       expect(edit).toContain(

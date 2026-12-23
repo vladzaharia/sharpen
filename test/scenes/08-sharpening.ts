@@ -1,5 +1,7 @@
+import { runInDurableObject } from "cloudflare:test";
 import { vi } from "vitest";
 import { setModule } from "../../src/core/module-registry";
+import { HOLLOW_CATALOG } from "../../src/hollows";
 import { workshop } from "../helpers";
 import { type Bench, clock, stored } from "./bench";
 import {
@@ -66,25 +68,8 @@ const jo = async (b: Bench, says: string, change: Record<string, unknown>) => {
 const session = (b: Bench) =>
   b.inServer((_, sql) => String(sql.exec("SELECT id FROM sessions").one().id));
 /** The shop calls the night off. */
-const callOff = async (b: Bench) => {
-  await named(b);
-  const answer = await workshop().submit(
-    {
-      id: PEOPLE.Kim.id,
-      name: "Kim",
-      roles: PEOPLE.Kim.roles,
-      permissions: "32",
-    },
-    String(await b.inServer(({ storage }) => storage.kv.get("guild-id"))),
-    {
-      requestId: crypto.randomUUID(),
-      action: "cancel-session",
-      sessionId: await session(b),
-    },
-  );
-  if ("error" in answer) throw new Error(String(answer.error));
-  await b.alarm();
-};
+const callOff = async (b: Bench) =>
+  dashboard(b, { action: "cancel-session", sessionId: await session(b) });
 /** The session as the sharpener set it up. */
 const set = (b: Bench, facts: Record<string, unknown>) =>
   b.inServer((_, sql) =>
@@ -110,23 +95,27 @@ const posted = (
   title: string,
   given: Parameters<typeof sharpening>[0] = {},
   act?: (b: Bench) => Promise<unknown>,
+  when = "2026-12-17T10:07",
 ) =>
   at(
     title,
     async (b) => {
       await named(b);
+      // Later than the post itself, so that what changed since goes out as an edit.
+      b.at(when);
       await act?.(b);
       await b.alarm();
       return post(b);
     },
     club(night, game(), sharpening(given), skates("Bo")),
   );
+/** In the order of their slots. */
 const five: Partial<Record<Person, string>> = {
   Kim: "radius-1_2",
   Rae: "radius-5_8",
-  Tay: "radius-7_16",
-  Nik: "radius-1_2",
   Bo: "radius-1_2",
+  Tay: "radius-1_2",
+  Sam: "radius-1_2",
 };
 /** The sharpener works down the list. */
 const done = async (b: Bench, slots: number, not?: number) => {
@@ -159,6 +148,46 @@ const nextView = (b: Bench) => b.press("Next");
 const takeOffer = async (b: Bench) => {
   await b.press("Reserve a slot");
   return b.submit({ hollow: "radius-1_2" });
+};
+
+const request = async (b: Bench) => {
+  await b.press("hollows:browse");
+  await b.press("hollows:request");
+  return b.submit({ hollow: "radius-5_16" });
+};
+/** The sharpener's dashboard: an action there, and the alarm that sends what came of it. */
+const dashboard = async (b: Bench, payload: Record<string, unknown>) => {
+  await named(b);
+  const answer = await workshop().submit(
+    {
+      id: PEOPLE.Kim.id,
+      name: "Kim",
+      roles: PEOPLE.Kim.roles,
+      permissions: "32",
+    },
+    String(await b.inServer(({ storage }) => storage.kv.get("guild-id"))),
+    { requestId: crypto.randomUUID(), ...payload },
+  );
+  if ("error" in answer) throw new Error(String(answer.error));
+  await b.alarm();
+};
+/** The pinned hollows, as the dashboard's button queues them. */
+const panel = async (b: Bench) => {
+  await runInDurableObject(workshop(), (server) =>
+    (server as unknown as { queuePanel(id: string): void }).queuePanel(
+      CHANNELS.sharpening,
+    ),
+  );
+  await b.alarm();
+};
+const answered = async (b: Bench, outcome: string) => {
+  await dashboard(b, {
+    action: "request-resolve",
+    userId: PEOPLE.Bo.id,
+    hollow: "radius-5_16",
+    outcome,
+  });
+  return b.out.findLast((one) => one.reader === "Bo" && one.message);
 };
 
 const scenes: Scene[] = [
@@ -207,7 +236,14 @@ const scenes: Scene[] = [
   }),
   {
     ...at("Sharpening is off here", async (b) => {
-      await named(b);
+      await reserve(b);
+      b.at("2026-12-17T20:13");
+      await jo(b, "skates are done", {
+        action: "profile-complete",
+        slot: 2,
+        hollow: "radius-1_2",
+        cyclesPerBlade: 4,
+      });
       await b.inServer(({ storage }) => {
         setModule(storage, "sharpening", false, PEOPLE.Kim.id, Date.now());
       });
@@ -220,18 +256,19 @@ const scenes: Scene[] = [
     reserved: {},
     config: {
       priorityRoleId: teamRole,
-      publicAt: clock("2026-12-16T18:00"),
+      publicAt: clock("2026-12-17T18:00"),
     },
   }),
   posted("Full", { reserved: five }),
-  posted("For one role only", {
+  posted("Sharpening: For one role only", {
     reserved: {},
     config: { bookingRoleId: teamRole },
   }),
   posted(
-    "Reservations closed",
+    "Sharpening: Reservations closed",
     { config: { bookingCloseAt: clock("2026-12-17T19:30") } },
-    async (b) => b.at("2026-12-17T19:40"),
+    undefined,
+    "2026-12-17T19:40",
   ),
   posted("At the machine", { reserved: five }, async (b) => {
     b.at("2026-12-17T20:16");
@@ -239,9 +276,9 @@ const scenes: Scene[] = [
   }),
   posted("After the last pair", { reserved: five }, async (b) => {
     b.at("2026-12-17T20:40");
-    await done(b, 5, 4);
+    await done(b, 5, 3);
   }),
-  posted("Cancelled", { reserved: five }, async (b) => {
+  posted("Sharpening: Cancelled", { reserved: five }, async (b) => {
     await callOff(b);
   }),
   at("Right after In", inFor),
@@ -256,13 +293,14 @@ const scenes: Scene[] = [
   }),
   at("Full before he answered", async (b) => {
     await inFor(b);
+    b.at("2026-12-17T10:20");
     for (const name of ["Tay", "Nik", "Sam"] as const) {
       await skates(name)(b);
       await b.press("sharpen:reserve", name);
       await b.submit({ hollow: "radius-1_2" }, name);
     }
-    await b.alarm();
-    return b.out.findLast((one) => one.reader === "Bo" && one.message);
+    // He finds out when he takes the offer that is still under his answer.
+    return b.press("Reserve a slot");
   }),
   at("The session is cancelled", async (b) => {
     await inFor(b);
@@ -271,7 +309,7 @@ const scenes: Scene[] = [
   }),
   at("No thanks, or the time for it is over", async (b) => {
     await inFor(b);
-    return b.out.at(-1);
+    return b.press("No thanks");
   }),
   at("On the day it is the first line", async (b) => {
     await inFor(b);
@@ -356,6 +394,53 @@ const scenes: Scene[] = [
   at("No requests", async (b) => {
     await b.press("hollows:browse");
     return b.press("hollows:mine");
+  }),
+  at("Pinned in the channel", async (b) => {
+    await panel(b);
+    return post(b);
+  }),
+  at("Nothing to pick from", async (b) => {
+    await b.inServer((_, sql) => {
+      for (const { id } of HOLLOW_CATALOG)
+        sql.exec(
+          "INSERT OR REPLACE INTO hollows (id, enabled) VALUES (?, 0)",
+          id,
+        );
+    });
+    await panel(b);
+    return post(b);
+  }),
+  at("The hollow he asked for", async (b) => {
+    await request(b);
+    await named(b);
+    await b.inServer((_, sql) =>
+      sql.exec(
+        "INSERT OR REPLACE INTO hollows (id, enabled) VALUES ('radius-5_16', 1)",
+      ),
+    );
+    await b.alarm();
+    return b.out.findLast((one) => one.reader === "Bo" && one.message);
+  }),
+  at("Request done", async (b) => {
+    await request(b);
+    return answered(b, "resolved");
+  }),
+  at("Request dismissed", async (b) => {
+    await request(b);
+    return answered(b, "dismissed");
+  }),
+  at(
+    "Nothing planned",
+    async (b) => {
+      // The way there with nothing planned is the pinned list's button.
+      await panel(b);
+      return b.press("sharpen:upcoming");
+    },
+    club(night, game(), skates("Bo")),
+  ),
+  at("Already reserved", async (b) => {
+    await reserve(b);
+    return b.press("sharpen:reserve");
   }),
   at("What is coming", async (b) => {
     await b.press("hollows:browse");

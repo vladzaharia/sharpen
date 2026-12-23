@@ -349,6 +349,7 @@ const INTERACTIONS: Record<string, Owner> = {
       "dm",
     ].map((action) => `sharpen:${action}`),
     ...[
+      "browse",
       "catalog",
       "configure",
       "configure-submit",

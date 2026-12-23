@@ -372,7 +372,16 @@ export function playerRoute(
   if (i.type === 3 && action === "reserve" && own)
     return show(ownCard(h, config, own));
   if (i.type === 3 && (action === "reserve" || action === "change")) {
-    canBook(h, config, actor, action === "change");
+    try {
+      canBook(h, config, actor, action === "change");
+    } catch (error) {
+      // Taken from the offer under his answer: that offer now says it is full.
+      const message =
+        hasOffer(i.message?.components ?? [], config.id) &&
+        fullOffer(h, i, actor, config.id, error, false);
+      if (!message) throw error;
+      return { type: 7, data: message };
+    }
     if (!h.profiles.read(actor.id).registered_at)
       return registrationModal(
         h.profiles.read(actor.id),
@@ -586,7 +595,7 @@ export function dmReserve(
       )
       .toArray().length
   )
-    return offerEnded(sql, sessionId, actor.id, true);
+    return offerEnded(sql, sessionId, actor.id, true, guildId);
   // Only a press on the offer message itself says where the offer is; a confirmation or Go Back is another message.
   const onOffer = hasOffer(i.message?.components ?? [], sessionId);
   if (onOffer && i.message?.id && i.channel_id)
