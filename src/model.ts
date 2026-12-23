@@ -97,11 +97,11 @@ export function parseSession(
     capacity < 1 ||
     capacity > 20
   ) {
-    throw new InputError("Choose between 1 and 20 slots.");
+    throw new InputError("Choose between 1 and 20 slots.", "slots");
   }
   const startsAt = parseLocalTime(`${date} ${time}`, timezone);
   if (startsAt <= now)
-    throw new InputError("Choose a sharpening time in the future.");
+    throw new InputError("Choose a sharpening time in the future.", "date");
   const priorityRoleId = values.get("priority_role") ?? null;
   const publicInput = values.get("public_at") ?? null;
   if ((priorityRoleId === null) !== (publicInput === null)) {

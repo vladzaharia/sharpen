@@ -208,9 +208,61 @@ describe("the sharpener's queue", () => {
     expect(await press(done)).toContain("No hollow requests");
     expect(await stored("SELECT * FROM requests")).toEqual([]);
     expect(
-      await stored(
-        "SELECT id FROM notices WHERE id LIKE 'request-resolved:%'",
-      ),
+      await stored("SELECT id FROM notices WHERE id LIKE 'request-resolved:%'"),
     ).toHaveLength(1);
+  });
+
+  it("reads a day and a time as typed, and refuses a day there is none of", async () => {
+    await club();
+    const sharpener = {
+      user: { id: operator.id, username: "Sharpener" },
+      roles: operator.roles,
+      permissions: "8",
+    };
+    const submit = async (date: string, time: string) => {
+      await registeredHandle(
+        interaction({
+          type: 3,
+          member: sharpener,
+          data: { custom_id: "sharpen:new" },
+        }),
+      );
+      return JSON.stringify(
+        await registeredHandle(
+          interaction({
+            type: 5,
+            member: sharpener,
+            data: {
+              custom_id: "sharpen:create",
+              components: Object.entries({
+                date,
+                time,
+                description: "Ice Owls vs Wolves",
+                slots: "8",
+                post_days_before: "2",
+              }).map(([custom_id, value]) => ({
+                type: 18,
+                component:
+                  custom_id === "post_days_before"
+                    ? { type: 3, custom_id, values: [value] }
+                    : { type: 4, custom_id, value },
+              })),
+            },
+          }),
+        ),
+      );
+    };
+    await submit("Dec 31, 2030", "7:00 PM");
+    expect(
+      await stored(
+        "SELECT json_extract(config, '$.startsAt') AS at FROM sessions ORDER BY at DESC LIMIT 1",
+      ),
+    ).toEqual([{ at: Date.parse("2031-01-01T03:00:00Z") / 1000 }]);
+    const made = await stored("SELECT id FROM sessions");
+    expect(await submit("Dec 32", "7:00 PM")).toContain(
+      "Dec 32, 7:00 PM” is not a date and time",
+    );
+    expect(await submit("Nov 3, 2030", "1:30 AM")).toContain("ambiguous");
+    expect(await stored("SELECT id FROM sessions")).toEqual(made);
   });
 });

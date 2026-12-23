@@ -234,12 +234,15 @@ import { todaysInteraction } from "./discord/old-ids";
 import {
   type Buttons,
   name,
+  only,
   press,
   row,
+  sentence,
   name as shownName,
 } from "./discord/parts";
 import { outsideServer, refuse, refused, says } from "./discord/refusals";
 import { type Clock, type NoticeRing, rung, waitsUntil } from "./discord/rings";
+import { readDay } from "./discord/views/calendar";
 import {
   escapeMarkdown,
   forServer,
@@ -257,6 +260,7 @@ import {
   hollowModal,
   modalValue,
   onPrivate,
+  postWhen,
   privateMessage,
   privateReply,
   richMessage,
@@ -7041,6 +7045,41 @@ export class Workshop extends DurableObject<Env> {
     );
     if (i.type === 5 && createForm) {
       const value = (id: string) => modalValue(i, id);
+      const settings = this.settings();
+      const date = value("date")?.value ?? "";
+      const time = value("time")?.value ?? "";
+      const description = value("description")?.value ?? "";
+      // A form opened before slots were typed still sends a choice.
+      const slots = value("slots")?.value ?? value("slots")?.values?.[0] ?? "";
+      const days = Number(value("post_days_before")?.values?.[0]);
+      const start = readStart(date, time, settings.timeZone);
+      if (canSchedule(actor, settings, this.sharpeningOn())) {
+        if (!start) {
+          const reopen = hold(this.ctx.storage.sql, actor.id, i, Date.now());
+          if (reopen)
+            return privateMessage(
+              refuse(
+                "no_session",
+                {
+                  date,
+                  time,
+                  what: description,
+                  slots,
+                  posted: postWhen(days).replace(/^[AN]/, (c) =>
+                    c.toLowerCase(),
+                  ),
+                },
+                { reopen },
+              ),
+            );
+        }
+        const count = Number(slots);
+        if (!Number.isInteger(count) || count < 1 || count > settings.maxSlots)
+          throw new InputError(
+            `Choose between 1 and ${settings.maxSlots} slots.`,
+            "slots",
+          );
+      }
       return this.route(
         {
           ...i,
@@ -7051,23 +7090,11 @@ export class Workshop extends DurableObject<Env> {
               ...(createForm[1]
                 ? [{ name: "channel", type: 7, value: createForm[1] }]
                 : []),
-              { name: "date", type: 3, value: value("date")?.value ?? "" },
-              { name: "time", type: 3, value: value("time")?.value ?? "" },
-              {
-                name: "description",
-                type: 3,
-                value: value("description")?.value ?? "",
-              },
-              {
-                name: "slots",
-                type: 4,
-                value: Number(value("slots")?.values?.[0]),
-              },
-              {
-                name: "post_days_before",
-                type: 4,
-                value: Number(value("post_days_before")?.values?.[0]),
-              },
+              { name: "date", type: 3, value: start?.date ?? date },
+              { name: "time", type: 3, value: start?.time ?? time },
+              { name: "description", type: 3, value: description },
+              { name: "slots", type: 4, value: Number(slots) },
+              { name: "post_days_before", type: 4, value: days },
             ],
           },
         },
@@ -7526,36 +7553,28 @@ export class Workshop extends DurableObject<Env> {
       );
       if (days === undefined && config.channelId === i.channel_id)
         return { type: 5 };
+      const zone = this.settings().timeZone;
+      const shown = (at: number, options: Intl.DateTimeFormatOptions) =>
+        new Intl.DateTimeFormat("en-US", { timeZone: zone, ...options }).format(
+          at * 1000,
+        );
+      const where =
+        config.channelId === i.channel_id
+          ? "here"
+          : `in <#${config.channelId}>`;
       return this.queue(
         i,
-        richMessage(
-          "Session scheduled",
-          [
-            this.escape(config.description),
-            `Starts <t:${config.startsAt}:F> · ${counted(config.capacity, "slot")}`,
-            `Posts <t:${config.publishAt}:F> in <#${config.channelId}>`,
-          ],
-          [
-            {
-              type: 1,
-              components: [
-                {
-                  type: 2,
-                  ...(config.channelId === i.channel_id
-                    ? {
-                        style: 2 as const,
-                        label: "Manage session",
-                        custom_id: `sharpen:manage:${config.id}`,
-                      }
-                    : {
-                        style: 5 as const,
-                        label: "Open channel",
-                        url: `https://discord.com/channels/${config.guildId}/${config.channelId}`,
-                      }),
-                },
-              ],
-            },
-          ],
+        only(
+          sentence({
+            say: `Sharpening is set for ${shown(config.startsAt, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).replace(/ at /, ", ")}`,
+            note: `${counted(config.capacity, "slot")}. Posted ${where}${config.publishAt > Date.now() / 1000 ? ` on ${shown(config.publishAt, { month: "short", day: "numeric" })}` : ""}`,
+            buttons: [
+              press("slots", `sharpen:manage:${config.id}`, {
+                label: "Open the list",
+              }),
+              press("callsession", `sharpen:close:${config.id}`),
+            ],
+          }),
         ),
       );
     }
@@ -12208,5 +12227,36 @@ export class Workshop extends DurableObject<Env> {
       times.push(Math.max(now + 100, replies.expires_at));
     if (times.length) await this.ctx.storage.setAlarm(Math.min(...times));
     else await this.ctx.storage.deleteAlarm();
+  }
+}
+
+/** "Dec 31, 2026" and "7:00 PM" as the date and clock time they name; nothing where the date is none. */
+function readStart(date: string, time: string, zone: string) {
+  const words = date.trim();
+  const [, rest = words, year] = /^(.*?),? +(\d{4})$/.exec(words) ?? [];
+  const today = Temporal.Now.plainDateISO(zone);
+  const day = readDay(rest, today);
+  const clock = /^(\d{1,2})(?::(\d{2}))? *(?:([ap])\.?m\.?)?$/i.exec(
+    time.trim(),
+  );
+  if (!day) return undefined;
+  const [, typed, minute, half] = clock ?? [];
+  let hour = Number(typed);
+  const read =
+    clock &&
+    (half ? hour >= 1 && hour <= 12 : minute !== undefined && hour <= 23) &&
+    Number(minute ?? 0) <= 59;
+  if (half) hour = (hour % 12) + (half.toLowerCase() === "p" ? 12 : 0);
+  try {
+    return {
+      date: (year
+        ? day.with({ year: Number(year) }, { overflow: "reject" })
+        : day
+      ).toString(),
+      // A time that cannot be read goes on as typed, to be refused as a time.
+      time: read ? `${String(hour).padStart(2, "0")}:${minute ?? "00"}` : time,
+    };
+  } catch {
+    return undefined;
   }
 }

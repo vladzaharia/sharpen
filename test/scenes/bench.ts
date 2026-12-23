@@ -156,7 +156,11 @@ export class Bench {
   }
 
   /** Sends the open form as it stands, with these fields changed, by their custom ids. */
-  submit(fields: Record<string, string | string[]> = {}, who: Person = "Bo") {
+  submit(
+    fields: Record<string, string | string[]> = {},
+    who: Person = "Bo",
+    permissions = "0",
+  ) {
     const open = this.out.at(-1);
     if (!open?.form) throw new Error("No form is open");
     const components = open.form.components.flatMap(
@@ -186,6 +190,7 @@ export class Bench {
       Object.values(fields).includes(one.id),
     );
     return this.handle(who, open.channel, {
+      permissions,
       type: 5,
       data: {
         custom_id: open.form.custom_id,

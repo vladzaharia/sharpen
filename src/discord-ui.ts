@@ -28,6 +28,7 @@ import {
 
 export { richMessage } from "./discord-layout";
 
+import { F, form } from "./discord/parts";
 import {
   commonHollowIds,
   HOLLOW_CATALOG,
@@ -82,62 +83,41 @@ export const privateReply = (
   rows: MessageRows = [],
   body?: string,
 ) => privateMessage(refused(content, rows, body));
+/** "Now", "2 days before", "A week before": when a session is posted, in words. */
+export const postWhen = (days: number) =>
+  days === 0
+    ? "Now"
+    : days === 7
+      ? "A week before"
+      : `${days} ${days === 1 ? "day" : "days"} before`;
+
 export function sessionModal(settings: Settings, channelId?: string) {
-  const input = (
-    id: string,
-    label: string,
-    max: number,
-    placeholder?: string,
-  ) => {
-    const text = new TextInputBuilder()
-      .setCustomId(id)
-      .setStyle(1)
-      .setRequired(true)
-      .setMinLength(1)
-      .setMaxLength(max);
-    if (placeholder) text.setPlaceholder(placeholder);
-    return new LabelBuilder().setLabel(label).setTextInputComponent(text);
-  };
-  const slots = new StringSelectMenuBuilder()
-    .setCustomId("slots")
-    .setRequired(true)
-    .addOptions(
-      Array.from({ length: settings.maxSlots }, (_, index) => ({
-        label: `${index + 1} ${index ? "slots" : "slot"}`,
-        value: String(index + 1),
-        default: index + 1 === Math.min(5, settings.maxSlots),
-      })),
-    );
-  const announcement = new StringSelectMenuBuilder()
-    .setCustomId("post_days_before")
-    .setRequired(true)
-    .addOptions(
-      [...new Set([0, 1, 2, 3, 7, 14, 30, 60, settings.announcementDaysBefore])]
-        .sort((a, b) => a - b)
-        .map((days) => ({
-          label:
-            days === 0
-              ? "Post now"
-              : `${days} ${days === 1 ? "day" : "days"} before`,
-          value: String(days),
-          default: days === settings.announcementDaysBefore,
-        })),
-    );
-  const modal = new ModalBuilder()
-    .setCustomId(`sharpen:create${channelId ? `:${channelId}` : ""}`)
-    .setTitle("Create session")
-    .addLabelComponents(
-      input("date", "Date", 10, "YYYY-MM-DD"),
-      input("time", `Time (${zoneName(settings.timeZone)})`, 5, "18:30"),
-      input("description", "Game, team, or class", 200),
-      new LabelBuilder()
-        .setLabel("Available slots")
-        .setStringSelectMenuComponent(slots),
-      new LabelBuilder()
-        .setLabel("Announcement")
-        .setStringSelectMenuComponent(announcement),
-    );
-  return { type: 9, data: modal.toJSON() };
+  const usual = settings.announcementDaysBefore;
+  return form(
+    `sharpen:create${channelId ? `:${channelId}` : ""}`,
+    "Create session",
+    [
+      F.write("date", "Date", { must: true, max: 20 }),
+      F.write("time", "Time", { must: true, max: 10 }),
+      F.write("description", "Game, team or class", { must: true, max: 200 }),
+      F.write("slots", "Slots", {
+        must: true,
+        max: 2,
+        value: String(Math.min(8, settings.maxSlots)),
+      }),
+      F.select(
+        "post_days_before",
+        "Post it in the channel",
+        [...new Set([0, 2, 7, usual])]
+          .sort((a, b) => a - b)
+          .map((days) => ({
+            label: postWhen(days),
+            value: String(days),
+            on: days === usual,
+          })),
+      ),
+    ],
+  );
 }
 
 function _cycleField(cycles: number) {

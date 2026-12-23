@@ -37,6 +37,25 @@ const booked = sharpening({
     Tay: "radius-7_16",
   },
 });
+/** Jo types a session into the form and sends it. */
+const make =
+  (date: string): Add =>
+  async (bench) => {
+    bench.at("2026-12-17T12:01");
+    await bench.command("sharpen", [], "Jo");
+    await bench.submit(
+      {
+        date,
+        time: "7:00 PM",
+        description: "Ice Owls vs Wolves",
+        slots: "8",
+        post_days_before: "2",
+      },
+      "Jo",
+      // View the channel and send messages in it.
+      "3072",
+    );
+  };
 const asked: Add = (bench) =>
   bench.inServer((_, sql) => {
     for (const [at, player, note] of [
@@ -217,6 +236,9 @@ export default [
   ),
   scene("Nobody left", open, ...times(8), press("sharpen:bench-more", ["no"])),
   ...eight.map((title, at) => full(title, ...times(at))),
+  scene("Create a session", (bench) => bench.command("sharpen", [], "Jo")),
+  scene("Session created", make("Dec 31, 2026")),
+  scene("A day nobody can read", make("Dec 32")),
   scene(
     "Hollow requests",
     asked,

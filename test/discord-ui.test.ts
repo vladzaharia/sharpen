@@ -89,7 +89,8 @@ describe("rich Discord interactions", () => {
     expect(modal.data.components).toHaveLength(5);
     const json = JSON.stringify(modal);
     expect(json).toContain('"value":"11","default":true');
-    expect(json).toContain('"label":"3 slots","value":"3","default":true');
+    expect(json).toContain('"custom_id":"slots"');
+    expect(json).toContain('"value":"3"');
   });
   it("keeps the service panel compact and gives every catalogue hollow its own guidance and thumbnail", () => {
     const panel = renderPanel(stock);
@@ -723,7 +724,7 @@ describe("player flows in Discord", () => {
 describe("the session form's time label", () => {
   it("names the zone as people say it", () => {
     const labels = JSON.stringify(sessionModal(DEFAULT_SETTINGS));
-    expect(labels).toContain("Time (Pacific)");
+    expect(labels).toContain('"label":"Time"');
     expect(labels).not.toContain("America/Los_Angeles");
   });
 });
