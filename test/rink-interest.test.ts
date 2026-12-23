@@ -634,7 +634,7 @@ describe("interest", () => {
         rinkId,
         Date.now(),
       );
-      return JSON.stringify(week && arenaMessage(week, 1, 1, []));
+      return JSON.stringify(week && arenaMessage(week));
     };
 
     it("tells the feed what the server follows, and shows a rink the feed has not loaded as not available", async () => {
