@@ -166,7 +166,9 @@ const team = createRoute({
 const labels = createRoute({
   getParentRoute: () => root,
   path: "/labels",
-  component: gated(nested(async () => (await import("./labels")).Labels)),
+  component: gated(
+    nested(async () => (await import("./apps/sharpening/labels-page")).Labels),
+  ),
 });
 const ScannerPage = gated(
   nested(async () => (await import("./apps/sharpening/scan-setup")).Scanner),

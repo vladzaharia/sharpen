@@ -22,6 +22,26 @@ export type Sticker = {
   height: number;
 };
 
+/** The sticker of one label as a batch prints it. */
+export function batchSticker({
+  code,
+  label,
+}: {
+  code: string;
+  label: string;
+}): Sticker {
+  const [width, height] = labelSize("compact");
+  return { key: code, code, width, height, source: drawnSticker(code, label) };
+}
+
+/** The plain sticker, drawn here: a batch prints it, and a draft shows it before it is saved. */
+export const drawnSticker = (
+  code: string,
+  label: string,
+  size: LabelHeight = 1.25,
+) =>
+  `data:image/svg+xml;charset=utf-8,${encodeURIComponent(labelSvg(null, code, "compact", undefined, undefined, size, label, "light"))}`;
+
 export async function batchStickers(
   guild: string,
   batch: string,
@@ -38,14 +58,7 @@ export async function batchStickers(
     (label) => label.batch_id === batch && !label.revoked_at,
   );
   if (!labels.length) throw new Error("No active labels in this batch.");
-  const [width, height] = labelSize("compact");
-  return labels.map((label) => ({
-    key: label.code,
-    code: label.code,
-    width,
-    height,
-    source: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(labelSvg(null, label.code, "compact", undefined, undefined, 1.25, label.label, "light"))}`,
-  }));
+  return labels.map(batchSticker);
 }
 
 export async function stickerImage(
