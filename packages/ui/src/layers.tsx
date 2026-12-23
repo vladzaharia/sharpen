@@ -436,7 +436,14 @@ function Layer({
   return (
     <Dialog.Root
       open
-      onOpenChange={(open) => {
+      onOpenChange={(open, details) => {
+        // A question may not have taken focus yet, or is not this one's child:
+        // the key still belongs to the top layer alone, which hears it next.
+        if (details.reason === "escape-key" && topLayer() !== popup.current) {
+          details.cancel();
+          details.allowPropagation();
+          return;
+        }
         if (!open && !busy) onClose();
       }}
     >
