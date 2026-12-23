@@ -103,21 +103,18 @@ const jpeg = (width: number, height: number) =>
     0x11,
     0,
   ]);
-const gif = (width: number, height: number) =>
+const two = (n: number) => [n & 255, n >> 8];
+/** One frame at the left top corner, as wide and high as the picture unless told otherwise. */
+const gif = (width: number, height: number, frame = [width, height]) =>
   Uint8Array.from([
-    0x47,
-    0x49,
-    0x46,
-    0x38,
-    0x39,
-    0x61,
-    width & 255,
-    width >> 8,
-    height & 255,
-    height >> 8,
-    0,
-    0,
-    0,
+    ...[0x47, 0x49, 0x46, 0x38, 0x39, 0x61],
+    ...two(width),
+    ...two(height),
+    ...[0, 0, 0],
+    ...[0x21, 0xf9, 4, 0, 0, 0, 0, 0],
+    ...[0x2c, 0, 0, 0, 0],
+    ...frame.flatMap(two),
+    ...[0, 2, 1, 0x44, 0, 0x3b],
   ]);
 const pad = (n: number) => Array.from({ length: n }, () => 1);
 const binary = (bytes: Uint8Array) =>
@@ -132,6 +129,23 @@ describe("image checks", () => {
     expect(imageProblem(png(100, 100))).toBeNull();
     expect(imageProblem(jpeg(100, 86))).toBeNull();
     expect(imageProblem(gif(100, 100))).toBeNull();
+  });
+  it("refuses a picture that is not what its header says", () => {
+    const scan = [0xff, 0xda, 0, 2];
+    const scans = (n: number) =>
+      Uint8Array.from([
+        ...jpeg(100, 86),
+        ...Array.from({ length: n }, () => scan).flat(),
+      ]);
+    expect(imageProblem(scans(10))).toBeNull();
+    expect(imageProblem(scans(33))).toBe("too many scans");
+    expect(imageProblem(gif(100, 100, [40, 60]))).toBeNull();
+    expect(imageProblem(gif(100, 100, [101, 100]))).toBe(
+      "a frame outside the image",
+    );
+    expect(imageProblem(gif(100, 100).slice(0, 21))).toBe(
+      "a frame outside the image",
+    );
   });
   it("refuses a file that is too large, too small, too big a picture or has no header", () => {
     expect(imageProblem(png(100, 100, pad(256 * 1024)))).toBe("too large");

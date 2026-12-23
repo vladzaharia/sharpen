@@ -354,8 +354,10 @@ function scan(
       found.push(`${path}: forbidden text in "${value.slice(0, 80)}"`);
     if (!methodTextAllowed && METHOD_TEXT.test(value))
       found.push(`${path}: a method name in "${value.slice(0, 80)}"`);
+    // A Discord id (a person's, a message's, an emoji's) may hold any four digits in a row.
+    const words = value.replace(/\d{17,20}/g, "");
     for (const text of secrets.strings)
-      if (value.includes(text))
+      if (words.includes(text))
         found.push(`${path}: the text ${text} is a stored rating value`);
   } else if (Array.isArray(value)) {
     value.forEach((item, at) => {

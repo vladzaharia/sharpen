@@ -2,6 +2,7 @@ import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { safeReturnPath } from "../src/auth";
 import { PHONE_REFUSED } from "../src/copy";
+import { EMOJI_PLACES, TEAM_LOGO_BUDGET } from "../src/core/team-logos";
 import { teamModule } from "../src/team/module";
 import { setPhone } from "../src/team/phone";
 import {
@@ -325,7 +326,8 @@ describe("profile and label HTTP boundaries", () => {
     const cookie = await login();
     const membership = outbound.getMockImplementation();
     if (!membership) throw new Error("Missing membership fixture");
-    const builtIn = Array.from({ length: 261 }, (_, i) => ({
+    const drawn = EMOJI_PLACES - TEAM_LOGO_BUDGET;
+    const builtIn = Array.from({ length: drawn }, (_, i) => ({
       id: String(200000000000000000n + BigInt(i)),
       name: `built_in_${i}`,
     }));
@@ -334,7 +336,7 @@ describe("profile and label HTTP boundaries", () => {
         id: String(300000000000000000n + BigInt(i)),
         name: `t${(i % 0xfffffffff).toString(16).padStart(10, "0")}_x_${i}`,
       }));
-    let items = [...builtIn, ...logos(1688)];
+    let items = [...builtIn, ...logos(TEAM_LOGO_BUDGET - 1)];
     outbound.mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith(`/guilds/${guildId}/emojis`)) return Response.json([]);
@@ -361,9 +363,9 @@ describe("profile and label HTTP boundaries", () => {
           image: `data:image/png;base64,${image}`,
         }),
       });
-    // 1688 logos plus 261 built in: the 1689th logo still fits.
+    // One place is left beside the built-in set: the last logo still fits.
     expect((await upload("YQ==")).status).toBe(200);
-    // 1689 logos: the budget is spent.
+    // The budget is spent.
     const full = await upload("Yg==");
     expect(full.status).toBe(400);
     expect(await full.json()).toEqual({
