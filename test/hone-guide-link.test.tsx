@@ -17,6 +17,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   Link: () => null,
   useLocation: () => ({}),
   useNavigate: () => () => undefined,
+  useRouter: () => ({}),
   useSearch: () => ({ part: "film" }),
 }));
 vi.mock("../web/workspace", async (original) => ({
@@ -41,6 +42,26 @@ vi.mock("../web/use-write", () => ({
 /** An administrator's team page. Only an invited team has the Hone+ field. */
 const page = (plus: { honePlusEnabled?: boolean }) => {
   const client = new QueryClient();
+  // What the pane waits for besides the team itself.
+  client.setQueryData([...workspaceKey("g"), "teams"], {
+    teams: [{ id: "t1", name: "Ice Owls" }],
+    links: [],
+    channels: [],
+    roles: [],
+  });
+  client.setQueryData([...workspaceKey("g"), "team-discipline", "t1"], {
+    teamId: "t1",
+    csrf: "c",
+    manager: true,
+    lengths: [],
+    rows: [],
+    people: [],
+    games: [],
+    suspensions: [],
+    reviews: [],
+    warnings: [],
+    standing: {},
+  });
   client.setQueryData([...workspaceKey("g"), "team", "t1"], {
     guildId: "g",
     csrf: "c",

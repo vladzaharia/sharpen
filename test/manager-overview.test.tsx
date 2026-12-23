@@ -107,8 +107,8 @@ vi.mock("@tanstack/react-query", async (original) => ({
   },
 }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children }: { children: React.ReactNode }) => (
-    <span>{children}</span>
+  Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
+    <a href={to}>{children}</a>
   ),
   useSearch: () => ({}),
 }));
@@ -144,9 +144,9 @@ describe("Front Office home by grant", () => {
       "office-home",
       "sync-history",
       "team-overview-games",
-      "settings",
       "team-league",
       "team-players",
+      "settings",
     ]);
     for (const visible of ["To fix", "This week", "2 league changes"])
       expect(html, visible).toContain(visible);
@@ -189,7 +189,7 @@ describe("Front Office home by grant", () => {
         <OfficeWeek />
       </QueryClientProvider>,
     );
-    expect(html).toContain("Choose modules");
+    expect(html).toMatch(/<a href="\/settings"[^>]*>Choose what’s on<\/a>/);
     expect(html).not.toMatch(/Clean sheet|This week/);
   });
 

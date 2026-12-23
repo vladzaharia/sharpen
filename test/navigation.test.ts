@@ -55,6 +55,7 @@ const teams = [
   "Team list",
   "Players",
   "Games",
+  "Suspended",
   "League sync",
   "League changes",
   "Seasons",
