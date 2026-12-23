@@ -857,8 +857,14 @@ function LabelEditor({
         title={player ? nameOf(player) : "Unassigned"}
         fact={menu}
         busy={busy}
-        // Height, design and copies are for this printing: nothing to lose.
-        unsaved={dirty}
+        // Height, design and copies are for this printing, and the player a
+        // link suggested comes back with it: nothing to lose.
+        unsaved={
+          dirty &&
+          (name.trim() !== label.label ||
+            (player?.discord_id ?? null) !==
+              (label.profile_id ?? initialPlayer?.discord_id ?? null))
+        }
         onClose={onClose}
         footer={
           <div className="grind-labels-page__foot">
