@@ -65,7 +65,9 @@ function suggested(c: Training, offset: number) {
         ? [{ i, x }]
         : [];
     });
-  const day = Math.floor(c.actor.now / 86400);
+  // A new drill at the club's midnight, not at UTC's.
+  const { year, month, day: date } = local(c.actor.now);
+  const day = Date.UTC(year, month - 1, date) / 86_400_000;
   return all[(day + offset) % all.length];
 }
 
@@ -110,7 +112,10 @@ export function home(c: Training, picker: object[]) {
     ...(cameraMenu(c).length
       ? [{ label: "Net camera", value: "net-games" }]
       : []),
-    ...(c.actor.review ? [] : [{ label: "Credits", value: "usage" }]),
+    // Credits are Hone+'s: nothing to show a team without it.
+    ...(c.actor.review || !c.data.plus
+      ? []
+      : [{ label: "Credits", value: "usage" }]),
   ];
   const extra: Button[] = [
     ...(c.captain
