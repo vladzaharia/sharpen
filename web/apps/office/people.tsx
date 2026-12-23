@@ -1,5 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  useNavigate,
+  useRouter,
+  useSearch,
+} from "@tanstack/react-router";
 import { Ellipsis, UserRound } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import {
@@ -70,6 +75,7 @@ export function PeoplePage({
   const { sharpening, people } = officeAccess(scope);
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
+  const router = useRouter();
   const detail = usePageDetail("player");
   const open = person ?? detail.value;
   const { swap, Held } = useSwap();
@@ -188,13 +194,16 @@ export function PeoplePage({
               onClose={
                 person
                   ? () =>
-                      void navigate({
-                        to: "/profiles",
-                        search: scopedSearch(search, guild, {
-                          ...filters(q, registered, offset),
-                          id: undefined,
-                        }),
-                      })
+                      // Back returns to the page whose link led to this person.
+                      router.history.canGoBack()
+                        ? router.history.back()
+                        : void navigate({
+                            to: "/profiles",
+                            search: scopedSearch(search, guild, {
+                              ...filters(q, registered, offset),
+                              id: undefined,
+                            }),
+                          })
                   : detail.close
               }
             />

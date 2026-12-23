@@ -94,6 +94,7 @@
   .office-discipline__end .office-discipline__warn {
     color: var(--warning);
   }
+  .office-discipline__danger,
   .office-discipline__end.office-discipline__danger {
     color: var(--danger);
   }

@@ -1,5 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  useNavigate,
+  useRouter,
+  useSearch,
+} from "@tanstack/react-router";
 import {
   ArrowLeft,
   CalendarClock,
@@ -14,7 +19,14 @@ import {
   Upload,
   Users,
 } from "lucide-react";
-import { type ReactElement, type ReactNode, useState } from "react";
+import {
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useRef,
+  useState,
+} from "react";
 import { Sweater } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import { APP_NAMES } from "../../../src/core/app-names";
@@ -125,7 +137,11 @@ function Line({
   under?: string;
   end?: ReactNode;
 } & (
-  | { onClick: () => void; disabled?: boolean }
+  | {
+      onClick: () => void;
+      disabled?: boolean;
+      ref?: Ref<HTMLButtonElement>;
+    }
   | { render: (body: ReactNode) => ReactElement }
 )) {
   const body = (
@@ -178,7 +194,15 @@ function Team({
   const editable = manager && scope.administrator && data.administrator;
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
+  const router = useRouter();
   const detail = usePageDetail("detail");
+  // Closing History puts the focus back on the row that opened it.
+  const fromHistory = useRef(false);
+  const historyRow = useCallback((row: HTMLButtonElement | null) => {
+    if (!row || !fromHistory.current) return;
+    fromHistory.current = false;
+    row.focus();
+  }, []);
   const denied = useRosterDenial(guild, "team");
   const write = useWrite(guild, data.csrf, "team");
   const [open, setOpen] = useState<Open | "upload">();
@@ -232,23 +256,6 @@ function Team({
   const wanted = detail.value === "usage" ? "film" : part;
   const shown: Tab =
     TABS.find((tab) => tab === wanted && (tab !== "film" || plus)) ?? "team";
-
-  if (open && open !== "upload" && teams)
-    return (
-      <TeamDialog
-        data={teams}
-        dialog={open}
-        retry={retry}
-        onClose={close}
-        onDeleted={() =>
-          void navigate({
-            to: "/teams",
-            replace: true,
-            search: scopedSearch(search, guild),
-          })
-        }
-      />
-    );
 
   if (part === "discipline")
     return (
@@ -365,7 +372,11 @@ function Team({
             <Line
               sign={<History aria-hidden />}
               name="History"
-              onClick={() => detail.open("history")}
+              ref={historyRow}
+              onClick={() => {
+                fromHistory.current = true;
+                detail.open("history");
+              }}
             />
           )}
           <Line
@@ -469,9 +480,15 @@ function Team({
     ),
   };
   const linked = !!link || !!messages;
+  // Back from a page inside the pane, a phone's Back included, returns to the team.
+  const leave =
+    part && page === part
+      ? () =>
+          router.history.canGoBack() ? router.history.back() : go(undefined)
+      : onClose;
 
   return (
-    <OfficePane title={name} onClose={onClose} className="office-team">
+    <OfficePane title={name} onClose={leave} className="office-team">
       <Styles href={css} />
       <link rel="stylesheet" href={mark} precedence="hone-mark" />
       <RosterStyles />
@@ -525,6 +542,21 @@ function Team({
           </div>
           {parts[shown]()}
         </>
+      )}
+      {open && open !== "upload" && teams && (
+        <TeamDialog
+          data={teams}
+          dialog={open}
+          retry={retry}
+          onClose={close}
+          onDeleted={() =>
+            void navigate({
+              to: "/teams",
+              replace: true,
+              search: scopedSearch(search, guild),
+            })
+          }
+        />
       )}
       {manager && open === "upload" && (
         <UploadFile

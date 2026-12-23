@@ -10,6 +10,7 @@ import {
 } from "../../../src/copy";
 import type { Member } from "../../../src/team/page";
 import type { Rank } from "../../../src/team/ranks";
+import { EmptyRowMenu } from "../../list";
 import { RowMenu, RowMenuItem } from "../../row-menu";
 import { Empty, StatusBadge } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -108,6 +109,9 @@ function MemberRow({
         )}
       </span>
       {member.inactive && <StatusBadge status="not-on-team" />}
+      {!canChange && editable && (
+        <EmptyRowMenu label={`${CHANGE_RANK}: ${member.name}`} />
+      )}
       {canChange && (
         <RowMenu label={`${CHANGE_RANK}: ${member.name}`}>
           {member.inactive ? (

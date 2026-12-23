@@ -244,6 +244,8 @@ describe("discipline through the routes", () => {
           name: "Skater 2",
           teamId: "t1",
           team: "Blue Team",
+          logoEmojiId: null,
+          kind: null,
           openEnded: false,
           remaining: 2,
         },

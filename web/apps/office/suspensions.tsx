@@ -1,19 +1,35 @@
-import { Link, useSearch } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Ban } from "lucide-react";
-import { Empty, Failure, Pending } from "../../../packages/ui/src";
+import { DataTable, Empty, Failure, Pending } from "../../../packages/ui/src";
 import { gamesLeft } from "../../../src/copy";
+import { RosterStyles } from "../../office-roster";
 import { Place } from "../../shell/place";
 import { Styles } from "../../shell/styles";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import css from "./discipline.css?url";
+import { NameCell, PersonCellStyles, TeamCell } from "./parts/person-cells";
 import { useSuspended } from "./suspended-data";
 
 /** Who is sitting out, whichever team they play for. A row opens their record. */
 export function SuspensionsPage() {
   const scope = useWorkspace();
   const search = useSearch({ strict: false });
+  const navigate = useNavigate();
   const query = useSuspended(scope.guild, scope.manager);
   const rows = query.data;
+  const open = (personId: string) => {
+    const row = rows?.find((one) => one.personId === personId);
+    if (!row) return;
+    void navigate({
+      to: "/teams/$teamId",
+      params: { teamId: row.teamId },
+      search: {
+        ...scopedSearch(search, scope.guild),
+        part: "discipline",
+        player: personId,
+      },
+    });
+  };
   return (
     <Place
       id="office-suspensions"
@@ -22,8 +38,11 @@ export function SuspensionsPage() {
       low
       sign={<Ban />}
       fact={rows?.length || undefined}
+      wide
     >
       <Styles href={css} />
+      <RosterStyles />
+      <PersonCellStyles />
       {!rows ? (
         query.isError ? (
           <Failure error={query.error} retry={() => void query.refetch()} />
@@ -33,30 +52,41 @@ export function SuspensionsPage() {
       ) : rows.length === 0 ? (
         <Empty>Nobody is suspended</Empty>
       ) : (
-        <ul className="office-discipline__rows" aria-label="Suspended">
-          {rows.map((row) => (
-            <li key={row.personId}>
-              <Link
-                className="office-discipline__press"
-                to="/teams/$teamId"
-                params={{ teamId: row.teamId }}
-                search={{
-                  ...scopedSearch(search, scope.guild),
-                  part: "discipline",
-                  player: row.personId,
-                }}
-              >
-                <span className="office-discipline__who">
-                  <b>{row.name}</b>
-                  <small>{row.team}</small>
-                </span>
-                <span className="office-discipline__end office-discipline__danger">
-                  {gamesLeft(row.openEnded ? null : row.remaining)}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <DataTable
+          label="Suspended"
+          columns={[
+            { key: "player", label: "Player" },
+            { key: "team", label: "Team" },
+            { key: "kind", label: "Suspension", extra: true },
+            { key: "left", label: "Left", num: true },
+          ]}
+          rows={rows.map((row) => ({
+            id: row.personId,
+            name: row.name,
+            cells: [
+              <NameCell
+                key="player"
+                name={row.name}
+                onOpen={() => open(row.personId)}
+              />,
+              <TeamCell
+                key="team"
+                teams={[
+                  {
+                    id: row.teamId,
+                    name: row.team,
+                    logo_emoji_id: row.logoEmojiId,
+                  },
+                ]}
+              />,
+              row.kind ?? "",
+              <span key="left" className="office-discipline__danger">
+                {gamesLeft(row.openEnded ? null : row.remaining)}
+              </span>,
+            ],
+          }))}
+          onOpen={(id) => open(String(id))}
+        />
       )}
     </Place>
   );

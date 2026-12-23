@@ -13,6 +13,7 @@ import { Fragment, type ReactNode, useState } from "react";
 import { Button, Empty, SelectField } from "../../../packages/ui/src";
 import {
   appealSent,
+  counted,
   DISC_REASONS,
   GAMES_SERVED,
   MAJORS,
@@ -22,6 +23,7 @@ import {
   THREE_PENALTY_GAMES,
 } from "../../../src/copy";
 import { AppealDeadline } from "../../appeal-deadline";
+import { RosterStyles, TeamCrest } from "../../office-roster";
 import { Styles } from "../../shell/styles";
 import { dateLabel as day } from "../../team/format";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -232,48 +234,82 @@ export function RecordPane({
           only={personId}
         />
       )}
+      <RosterStyles />
       {warnings.map((row) => (
-        <section key={row.id}>
-          <h3 className="office-discipline__head">
-            Likely suspension
-            <small>
-              {row.opponent}, {day(row.localDate)}
-            </small>
-          </h3>
-          <ul className="office-discipline__rows office-discipline__rows--dense">
-            {row.penalties.map((line) => (
-              <Row
-                key={`${line.period}-${line.clock}-${line.infraction}`}
-                name={`${penaltyPeriod(line.period)}, ${line.clock}`}
-                under={[
-                  line.infraction,
-                  penaltyClass(line.class).toLowerCase(),
-                  line.seconds !== null &&
-                    `${Math.round(line.seconds / 60)} min`,
-                ]
-                  .filter(Boolean)
-                  .join(", ")}
-                end={
-                  line.sheetDiffers ? (
-                    <span className="office-discipline__warn">
-                      Sheet differs
-                    </span>
-                  ) : (
-                    PENALTY_SOURCE_NAMES[line.source]
-                  )
-                }
-              />
-            ))}
-            {data.manager && !warning && (
-              <Row
-                sign={<X aria-hidden size={20} />}
-                name="Dismiss"
-                disabled={busy}
-                onPress={() => ask({ kind: "dismiss", id: row.id })}
-              />
-            )}
-          </ul>
-        </section>
+        <Fragment key={row.id}>
+          <section>
+            <h3 className="office-discipline__head">
+              Likely suspension
+              <small>
+                {row.opponent}, {day(row.localDate)}
+              </small>
+            </h3>
+            <ul className="office-discipline__rows office-discipline__rows--dense">
+              {row.penalties.map((line) => (
+                <Row
+                  key={`${line.period}-${line.clock}-${line.infraction}`}
+                  name={`${penaltyPeriod(line.period)}, ${line.clock}`}
+                  under={[
+                    line.infraction,
+                    penaltyClass(line.class).toLowerCase(),
+                    line.seconds !== null &&
+                      `${Math.round(line.seconds / 60)} min`,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                  end={
+                    line.sheetDiffers ? (
+                      <span className="office-discipline__warn">
+                        Sheet differs
+                      </span>
+                    ) : (
+                      PENALTY_SOURCE_NAMES[line.source]
+                    )
+                  }
+                />
+              ))}
+              {data.manager && !warning && (
+                <Row
+                  sign={<X aria-hidden size={20} />}
+                  name="Dismiss"
+                  disabled={busy}
+                  onPress={() => ask({ kind: "dismiss", id: row.id })}
+                />
+              )}
+            </ul>
+          </section>
+          {row.wouldMiss.length > 0 && (
+            <section>
+              <h3 className="office-discipline__head">
+                Would miss
+                <small>
+                  {row.games === null
+                    ? "Until the league rules"
+                    : counted(row.games, "game")}
+                </small>
+              </h3>
+              <ul className="office-discipline__rows">
+                {row.wouldMiss.map((id) => {
+                  const game = data.games[id];
+                  return (
+                    game && (
+                      <Row
+                        key={id}
+                        sign={
+                          <TeamCrest
+                            team={{ name: game.opponent, logo_emoji_id: null }}
+                          />
+                        }
+                        name={game.opponent}
+                        end={day(game.localDate)}
+                      />
+                    )
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+        </Fragment>
       ))}
       {dismissed.length > 0 && (
         <section>
@@ -370,7 +406,9 @@ export function RecordPane({
             </section>
           )}
           <section>
-            <h3 className="office-discipline__head">Suspension</h3>
+            <h3 className="office-discipline__head">
+              {row.kind || "Suspension"}
+            </h3>
             <ul className="office-discipline__rows">
               <Row
                 sign={<Calendar aria-hidden size={20} />}

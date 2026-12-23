@@ -5,7 +5,6 @@ import { factorKeys, premiumFactor } from "../src/team/coaching/factors.ts";
 import { assertLayerFits } from "./browser-media.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
-/** @typedef {import("playwright").Locator} Locator */
 /** @typedef {import("../src/team/coaching/video-api").VideoOptions} VideoOptions */
 /** @typedef {{page:import("playwright").Page, origin:string, guildId:string, team:{id:string,name:string}, screenshot:(name:string)=>Promise<void>}} Context */
 
@@ -192,48 +191,73 @@ export async function checkOfficeHone({
       .waitFor();
   };
   const ranking = button("Ranking sources");
-  const budget = button("Video usage");
-  const sources = page.getByRole("dialog", { name: "Ranking sources" });
-  const sheet = page.getByRole("dialog", { name: "Video usage" });
+  // The team's pane: beside the list on a wide screen, a sheet over it on a phone.
+  const pane = page
+    .getByRole("dialog", { name: team.name, exact: true })
+    .or(page.getByRole("region", { name: team.name, exact: true }));
+  const views = page.getByRole("radiogroup", { name: "Team sections" });
+  /** @param {string} name */
+  const view = async (name) => {
+    const option = views.getByRole("radio", { name, exact: true });
+    // The words are what a person presses; the radio under them is one pixel.
+    await option.locator("xpath=..").click();
+    await option.and(page.locator(":checked")).waitFor();
+  };
+  const plusView = views.getByRole("radio", { name: "Hone+", exact: true });
+  const budget = page.getByRole("heading", {
+    name: "Video usage",
+    exact: true,
+  });
+  const sources = page.locator(".office-team__page").filter({
+    has: page.getByRole("heading", { name: "Ranking sources", exact: true }),
+  });
+  const film = page.locator(".office-team__film");
   const ordinaryOnly = async () => {
     const premium =
       /Hone\+|Video usage|Video strengths|Opponent matchups|Recent analysis|Game film updated|LiveBarn/i;
     assert.equal(await toggle("Hone+").count(), 0);
+    assert.equal(await plusView.count(), 0);
     assert.equal(await budget.count(), 0);
-    assert.equal(await page.getByText(premium).count(), 0);
+    assert.deepEqual(await page.getByText(premium).allTextContents(), []);
     assert.equal(await page.getByLabel(premium).count(), 0);
   };
-  /** @param {Locator} dialog */
-  const close = async (dialog) => {
-    await page.keyboard.press("Escape");
-    await dialog.waitFor({ state: "hidden" });
+  const back = async () => {
+    const page_ = page.locator(".office-team__page");
+    await pane.getByRole("button", { name: "Back", exact: true }).click();
+    await page_.waitFor({ state: "hidden" });
   };
   await page.route(api, mock);
   try {
     await page.goto(`${origin}/teams/${team.id}?guild=${guildId}`);
+    await view("Lineups");
     await ranking.waitFor();
     assert.ok(await toggle("Allow Hone").isChecked());
     assert.ok(await toggle("Team lineups").isChecked());
     assert.ok(await toggle("Match positions").isChecked());
-    const method = page.getByRole("combobox", { name: "Lineup method" });
-    assert.match((await method.textContent()) ?? "", /Hone/);
+    const method = page.getByRole("radiogroup", { name: "Lineup method" });
+    assert.ok(
+      await method
+        .getByRole("radio", { name: "Hone", exact: true })
+        .isChecked(),
+    );
     await ordinaryOnly();
     await screenshot("team-hone-ordinary");
-    await button("Team actions").click();
-    await page.getByRole("menuitem", { name: "History" }).click();
+    await view("Team");
+    await pane.getByRole("button", { name: /^History/ }).click();
     const history = page.getByRole("list", { name: "History" });
     await history.getByText("Roles changed").waitFor();
     assert.equal(new URL(page.url()).searchParams.get("detail"), "history");
     await ordinaryOnly();
-    await close(history);
+    await back();
     assert.equal(reads, 0);
+    await view("Lineups");
     await ranking.click();
-    await sources.getByRole("heading", { name: "SmartMatch" }).waitFor();
+    await sources.getByRole("switch").first().waitFor();
     assert.equal(new URL(page.url()).searchParams.get("detail"), "sources");
     await page.goBack();
     await sources.waitFor({ state: "hidden" });
     await page.goForward();
-    await sources.getByRole("heading", { name: "SmartMatch" }).waitFor();
+    await sources.getByRole("switch").first().waitFor();
     assert.equal(await sources.getByRole("switch").count(), 4);
     await ordinaryOnly();
     for (const name of [
@@ -245,7 +269,7 @@ export async function checkOfficeHone({
       assert.ok(await toggle(name).isChecked());
     await flip("Time together", false);
     assert.deepEqual(disabled, ["chemistry"]);
-    await close(sources);
+    await back();
     await flip("Allow Hone", false);
     assert.equal((await method.count()) + (await ranking.count()), 0);
     await ordinaryOnly();
@@ -256,11 +280,12 @@ export async function checkOfficeHone({
     // An explicit false grants the switch without exposing video usage.
     access.eligible = true;
     await page.reload();
-    await ranking.waitFor();
+    await view("Hone+");
     assert.ok(!(await toggle("Hone+").isChecked()));
     assert.equal(await budget.count(), 0);
     await flip("Hone+", true);
     await budget.waitFor();
+    await view("Lineups");
     await ranking.click();
     await toggle("Video strengths").waitFor();
     assert.equal(await sources.getByRole("switch").count(), 6);
@@ -268,20 +293,24 @@ export async function checkOfficeHone({
     await flip("Video strengths", false);
     await flip("Opponent matchups", false);
     assert.deepEqual(disabled, ["chemistry", "video", "matchup"]);
-    await assertLayerFits(sources, "Team ranking sources");
+    await assertLayerFits(pane, "Team ranking sources");
     await screenshot("team-ranking-sources");
-    await close(sources);
+    await back();
 
     // An ordinary edit must omit both hidden choices. Restore them on opt-in.
+    await view("Hone+");
     await flip("Hone+", false);
     assert.equal(await budget.count(), 0);
+    await view("Lineups");
     await ranking.click();
     await toggle("Time together").waitFor();
     assert.equal(await sources.getByRole("switch").count(), 4);
     await flip("Time together", true);
     assert.deepEqual(disabled, ["video", "matchup"]);
-    await close(sources);
+    await back();
+    await view("Hone+");
     await flip("Hone+", true);
+    await view("Lineups");
     await ranking.click();
     await toggle("Video strengths").waitFor();
     assert.ok(!(await toggle("Video strengths").isChecked()));
@@ -301,29 +330,29 @@ export async function checkOfficeHone({
     assert.ok(await toggle("Scoring balance").isChecked());
     await flip("Video strengths", true);
     assert.deepEqual(disabled, ["equalTime", "matchup"]);
-    await close(sources);
+    await back();
 
     const before = ids.size;
-    // Keep the previous settings confirmation out of the usage sheet.
+    // Keep the previous settings confirmation off the usage pictures.
     await page
       .getByRole("button", { name: "Dismiss", exact: true })
       .evaluateAll((buttons) => {
         for (const button of buttons)
           if (button instanceof HTMLButtonElement) button.click();
       });
-    await budget.click();
-    await sheet.getByText("Video analysis is off.").waitFor();
-    assert.equal(await sheet.getByText("Video sources").count(), 0);
-    const refresh = sheet.getByRole("button", { name: "Refresh" });
+    await view("Hone+");
+    await film.getByText("Video analysis is off").waitFor();
+    assert.equal(await film.getByText("Comes from").count(), 0);
+    const refresh = film.getByRole("button", { name: "Refresh", exact: true });
     processing = true;
     await refresh.click();
-    await sheet.getByText("Uploads and LiveBarn").waitFor();
-    await sheet.getByRole("heading", { name: "January 2030 · PT" }).waitFor();
+    await film.getByText("Uploads and LiveBarn").waitFor();
+    await film.getByText("January 2030 · PT").waitFor();
     assert.doesNotMatch(
-      (await sheet.textContent()) ?? "",
+      (await film.textContent()) ?? "",
       /\$|USD|cost|budget|credit|OpenAI|Anthropic/i,
     );
-    const rows = await sheet
+    const rows = await film
       .locator("dt")
       .evaluateAll((nodes) =>
         nodes.map((node) => [
@@ -332,54 +361,71 @@ export async function checkOfficeHone({
         ]),
       );
     assert.deepEqual(rows, [
-      ["Video sources", "Uploads and LiveBarn"],
-      ["Video time", "120 min used"],
-      ["Recording blocks", "4 used"],
-      ["Recording time", "120 min used"],
+      ["Video", "120 min"],
+      ["Recording", "120 min"],
+      ["Recording blocks", "4"],
+      ["Comes from", "Uploads and LiveBarn"],
     ]);
-    const recent = sheet.getByRole("list", { name: "Recent analysis" });
+    const recent = film.getByRole("list", { name: "Came in" });
     const entry = (await recent.textContent()) ?? "";
     assert.match(entry, /Basic scouting/);
     assert.match(entry, /Needs review/);
-    assert.doesNotMatch((await sheet.textContent()) ?? "", /Private/);
+    assert.doesNotMatch((await film.textContent()) ?? "", /Private/);
     assert.equal(
-      await sheet.locator("form, input, a, select, video, textarea").count(),
+      await film.locator("form, input, a, select, video, textarea").count(),
       0,
     );
-    assert.equal(await sheet.getByRole("button").count(), 2);
+    assert.equal(await film.getByRole("button").count(), 1);
     for (const { width, height } of [
       { width: 390, height: 844 },
       { width: 820, height: 1180 },
       { width: 1280, height: 900 },
     ]) {
       await page.setViewportSize({ width, height });
-      await assertLayerFits(sheet, `Team usage at ${width}`);
+      await refresh.waitFor();
+      // The pane is a sheet below 1100 and a region beside the list above it.
+      const shape = page.getByRole(width >= 1100 ? "region" : "dialog", {
+        name: team.name,
+        exact: true,
+      });
+      await shape.waitFor();
+      await assertLayerFits(shape, `Team usage at ${width}`);
       await screenshot(`team-hone-usage-${width}`);
     }
+    if (previous) await page.setViewportSize(previous);
     await recent.scrollIntoViewIfNeeded();
     await screenshot("team-hone-recent");
-    // Loss of eligibility must discard an open usage sheet even with a saved opt-in.
+    // Loss of eligibility must discard an open usage view even with a saved opt-in.
     access.eligible = false;
     await refresh.click();
-    await sheet.getByText("Team access changed.").waitFor();
-    assert.equal(await sheet.getByRole("meter").count(), 0);
+    const changed = page.getByText("Team access changed", { exact: true });
+    await changed.waitFor();
+    assert.equal(await film.getByRole("meter").count(), 0);
     assert.equal(await recent.count(), 0);
-    await sheet.getByRole("button", { name: "Refresh team" }).click();
-    await sheet.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "Refresh team" }).click();
+    await plusView.waitFor({ state: "detached" });
     await budget.waitFor({ state: "detached" });
+    await views.getByRole("radio", { name: "Team", exact: true }).waitFor();
     await ordinaryOnly();
     assert.equal(ids.size, before);
 
     access.eligible = true;
     await page.reload();
+    await view("Hone+");
     await budget.waitFor();
     assert.ok(await toggle("Hone+").isChecked());
+    await view("Lineups");
     await flip("Allow Hone", false);
+    await view("Hone+");
     assert.ok(await toggle("Hone+").isDisabled());
-    assert.equal((await ranking.count()) + (await budget.count()), 0);
+    assert.equal(await budget.count(), 0);
+    await view("Lineups");
+    assert.equal(await ranking.count(), 0);
     await flip("Allow Hone", true);
+    await view("Hone+");
     await budget.waitFor();
     assert.ok(await toggle("Hone+").isChecked());
+    await view("Lineups");
     const requests = reads;
     access.server = false;
     await page.reload();
@@ -394,9 +440,10 @@ export async function checkOfficeHone({
     ])) {
       access[grant] = false;
       await page.reload();
-      await page.getByRole("combobox", { name: "Lineup method" }).waitFor();
+      await method.waitFor();
       assert.equal(await toggle("Allow Hone").count(), 0);
       assert.equal(await toggle("Hone+").count(), 0);
+      assert.equal(await plusView.count(), 0);
       assert.equal((await ranking.count()) + (await budget.count()), 0);
       access[grant] = true;
     }

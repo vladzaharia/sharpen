@@ -519,6 +519,8 @@ export const disciplineFixture = {
       minimum: 1,
       openEnded: false,
       leagueDecides: false,
+      games: 1,
+      wouldMiss: ["g2"],
       penalties: [
         {
           period: "2",
@@ -532,6 +534,7 @@ export const disciplineFixture = {
       ],
     },
   ],
+  dismissed: [],
   games: {
     g1: {
       opponent: "Fog Hawks",
