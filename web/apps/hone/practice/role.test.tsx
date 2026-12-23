@@ -10,7 +10,7 @@ import { Practice } from "./index";
 import { draftOf } from "./session";
 
 vi.mock("./practice.css?url", () => ({ default: "/practice.css" }));
-vi.mock("./planner.css?url", () => ({ default: "/planner.css" }));
+vi.mock("../plan.css?url", () => ({ default: "/plan.css" }));
 vi.mock("./drill.css?url", () => ({ default: "/drill.css" }));
 vi.mock("./library.css?url", () => ({ default: "/rows.css" }));
 vi.mock("../runner.css?url", () => ({ default: "/runner.css" }));

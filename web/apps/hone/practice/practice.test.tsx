@@ -23,7 +23,7 @@ import {
 } from "./session";
 
 vi.mock("./practice.css?url", () => ({ default: "/practice.css" }));
-vi.mock("./planner.css?url", () => ({ default: "/planner.css" }));
+vi.mock("../plan.css?url", () => ({ default: "/plan.css" }));
 vi.mock("./drill.css?url", () => ({ default: "/drill.css" }));
 vi.mock("./library.css?url", () => ({ default: "/library.css" }));
 vi.mock("../runner.css?url", () => ({ default: "/runner.css" }));
@@ -201,7 +201,9 @@ describe("Practice planning", () => {
     });
     expect(audience(pair, state, false)).toEqual([]);
     expect(audience(pair, state, true)).toHaveLength(2);
-    expect(markup("plan")).toContain("Share session");
+    expect(markup("plan")).toMatch(
+      /<button(?![^>]*disabled)[^>]*>(?:(?!<\/button>).)*Share</s,
+    );
     expect(markup("log")).not.toContain("Player G");
   });
   it("keeps the goalie in G and switches only skaters in every catalog setup", () => {

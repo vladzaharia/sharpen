@@ -1,0 +1,181 @@
+import { Copy, History, Layers, Play, Route, Users } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import {
+  Action,
+  Actions,
+  Band,
+  Button,
+  ConfirmDialog,
+  Poster,
+} from "../../../packages/ui/src";
+import type { SharedSkate } from "../../../src/team/coaching/practice-api";
+import { PageBack } from "../../shell/back";
+import { useTop } from "../../shell/stage";
+import { Styles } from "../../shell/styles";
+import { stamp } from "../../team/format";
+import css from "./library.css?url";
+import { GonePage } from "./library-session";
+import { useSide } from "./library-side";
+import { Strip } from "./library-strip";
+import { drillsOf, groupWord } from "./library-words";
+import planCss from "./plan.css?url";
+import {
+  duration,
+  type Editor,
+  label,
+  type OpenDrill,
+  type Skate,
+} from "./practice/session";
+
+/** The sessions that name you, and the ones you share yourself. */
+export function SharedPage({
+  editor,
+  side,
+  open,
+  viewPlan,
+  library,
+  log,
+  start,
+  replace,
+  copy,
+  back,
+}: {
+  editor: Editor;
+  side: ReactNode;
+  open: OpenDrill;
+  viewPlan: () => void;
+  library: () => void;
+  log: () => void;
+  start: (skate: Skate) => void;
+  /** A plan already stands: copying takes its place. */
+  replace: boolean;
+  copy: (id: string) => void;
+  back: () => void;
+}) {
+  const { state, staff, busy, send } = editor;
+  const wide = useSide();
+  const [asked, ask] = useState<SharedSkate>();
+  useTop(state.shared.length ? "accent" : "steel");
+  if (!state.shared.length)
+    return (
+      <GonePage
+        name="Shared practice"
+        title="No shared sessions"
+        sign={<Users />}
+        action="View plan"
+        go={viewPlan}
+        back={back}
+        side={side}
+        also={[
+          { name: "Drill library", sign: <Route />, go: library },
+          ...(staff
+            ? []
+            : [{ name: "Training log", sign: <History />, go: log }]),
+        ]}
+      />
+    );
+  const names = (plan: SharedSkate) =>
+    plan.participants
+      .map((p, index) => label(p) + (plan.goalie && !index ? " (G)" : ""))
+      .join(", ");
+  return (
+    <article className="hone-library">
+      <Styles href={css} />
+      <Styles href={planCss} />
+      <PageBack onBack={back} disabled={busy} />
+      {side}
+      <Band
+        paint="accent"
+        className="hone-library__top"
+        sign={<Users />}
+        name={staff ? "Group ice" : "OnIce"}
+      >
+        <Poster as="h1" lines={["Shared practice"]} cap={0.2} />
+        {!wide && (
+          <Actions>
+            <Action sign={<Layers />} disabled={busy} onClick={viewPlan}>
+              View plan
+            </Action>
+          </Actions>
+        )}
+      </Band>
+      <div className="hone-library__list">
+        <ul className="hone-library__rows">
+          {state.shared.map((plan) => {
+            const { id, owner, mine, at, people, goalie, minutes } = plan;
+            const drills = drillsOf(plan.drills, plan);
+            const used = duration(plan.drills);
+            return (
+              <li key={id} className="hone-plan__shared">
+                <h2>{mine ? "Shared by you" : `Shared by ${owner}`}</h2>
+                <em>
+                  {minutes} <small>min</small>
+                </em>
+                <Strip drills={drills} open={open} />
+                <p>
+                  <b>{names(plan) || groupWord(people, goalie)}</b>
+                  <span>{drills.map(({ x }) => x.title).join(", ")}</span>
+                  <small>
+                    {used} min of drills · {minutes - used} min for warm-up and
+                    resets
+                  </small>
+                  <small>{stamp(at)}</small>
+                </p>
+                <div className="hone-plan__do">
+                  <Button
+                    variant="primary"
+                    disabled={busy}
+                    onClick={() =>
+                      start({
+                        shareId: id,
+                        drills: plan.drills,
+                        people,
+                        goalie,
+                        participants: plan.participants.map((p) => p.id),
+                      })
+                    }
+                  >
+                    <Play aria-hidden />
+                    {staff ? "Run practice" : "Start session"}
+                  </Button>
+                  <Button
+                    disabled={busy}
+                    onClick={() => (replace ? ask(plan) : copy(id))}
+                  >
+                    <Copy aria-hidden />
+                    Copy to plan
+                  </Button>
+                  {mine && (
+                    <Button
+                      variant="quiet"
+                      disabled={busy}
+                      onClick={() => send({ op: "unshare", id })}
+                    >
+                      Stop sharing
+                    </Button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      {asked && state.shared.some((s) => s.id === asked.id) && (
+        <ConfirmDialog
+          title="Replace your plan?"
+          confirm="Copy to plan"
+          busy={busy}
+          onClose={() => ask(undefined)}
+          onConfirm={() => {
+            ask(undefined);
+            copy(asked.id);
+          }}
+        >
+          <p>
+            {names(asked)} · {asked.minutes} min
+          </p>
+        </ConfirmDialog>
+      )}
+    </article>
+  );
+}

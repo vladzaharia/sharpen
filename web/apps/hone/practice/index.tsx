@@ -1,6 +1,6 @@
 import { Layers, Route, TrendingUp } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Button, ConfirmDialog, toast } from "../../../../packages/ui/src";
+import { ConfirmDialog, toast } from "../../../../packages/ui/src";
 import { GOALIE_TRAINING, TRAINING_TITLES } from "../../../../src/copy";
 import type { Learning } from "../../../../src/team/coaching/learning-types";
 import { guidedSession } from "../../../../src/team/coaching/lesson-links";
@@ -16,16 +16,15 @@ import { GonePage, SessionPage } from "../library-session";
 import { Beside, PlanSide } from "../library-side";
 import type { SessionFilters } from "../library-words";
 import { type Nested, useHonePages } from "../pages";
+import { PlanPage } from "../plan-page";
+import { SharedPage } from "../plan-shared";
 import { type Origin, restoreOrigin, saveOrigin } from "../return";
 import { Runner } from "../runner";
 import { RunnerDone } from "../runner-done";
 import { keptSession } from "../runner-keep";
 import { setupCode } from "../training-choice";
 import type { Selection, TrainingPage } from "./catalog";
-import { Heading } from "./drill";
-import { Shared } from "./history";
 import { allDrills } from "./library";
-import { Planner } from "./planner";
 import styles from "./practice.css?url";
 import {
   canSave,
@@ -295,7 +294,6 @@ function Workspace(props: Props) {
     update(toggleDrill(plan, choice, !dirty && !state.plan));
   }
   const actions = { plan, open: go, toggle, busy };
-  const title = staff ? "Group ice" : "My ice time";
   const planName = staff ? "Group plan" : "My plan";
   const side = (
     <PlanSide
@@ -478,63 +476,50 @@ function Workspace(props: Props) {
           offIce={props.offIce}
         />
       );
-    const titles = { plan: title, shared: "Shared practice" };
+    if (page === "shared")
+      return (
+        <SharedPage
+          editor={editor}
+          side={beside}
+          open={go}
+          viewPlan={viewPlan}
+          library={() => go("library")}
+          log={() => go("log")}
+          start={go}
+          replace={dirty || !!state.plan}
+          copy={async (id) => {
+            if (await send({ op: "copy", id })) viewPlan();
+          }}
+          back={back}
+        />
+      );
     return (
-      <>
-        <Heading title={titles[page]} back={back} busy={busy}>
-          {page === "shared" && state.shared.length > 0 && (
-            <Button variant="quiet" onClick={viewPlan}>
-              {planName}
-            </Button>
-          )}
-        </Heading>
-        {page === "plan" && (
-          <Planner
-            editor={editor}
-            actions={actions}
-            dirty={dirty}
-            change={change}
-            update={update}
-            save={() => send(plan)}
-            reset={() => stage(undefined)}
-            build={() =>
-              send({
-                op: "build",
-                setup: plan.setup,
-                participants: plan.participants,
-              })
-            }
-            start={go}
-            library={() => go("library")}
-            shared={() => go("shared")}
-            log={() => go("log")}
-          />
-        )}
-        {page === "shared" && (
-          <Shared
-            editor={editor}
-            open={go}
-            viewPlan={viewPlan}
-            start={go}
-            replace={dirty || !!state.plan}
-            copy={async (id) => {
-              if (await send({ op: "copy", id })) viewPlan();
-            }}
-          />
-        )}
-      </>
+      <PlanPage
+        name={planName}
+        editor={editor}
+        actions={actions}
+        dirty={dirty}
+        change={change}
+        update={update}
+        save={() => void send(plan)}
+        reset={() => stage(undefined)}
+        build={() =>
+          send({
+            op: "build",
+            setup: plan.setup,
+            participants: plan.participants,
+          })
+        }
+        start={go}
+        library={() => go("library")}
+        shared={() => go("shared")}
+        log={() => go("log")}
+        back={back}
+      />
     );
   }
   return (
-    <div
-      className={
-        page === "plan" || page === "shared"
-          ? "app-content hone-practice"
-          : "hone-practice--page"
-      }
-      ref={root}
-      tabIndex={-1}
-    >
+    <div className="hone-practice--page" ref={root} tabIndex={-1}>
       <link rel="stylesheet" href={styles} precedence="hone-practice" />
       <DrillJerseys.Provider
         value={{ self: staff ? undefined : props.state.self?.number }}

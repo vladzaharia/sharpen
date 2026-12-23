@@ -69,8 +69,7 @@
   .hone-practice .hp-actions > .button.hp-wrist {
     flex-basis: 13.5rem;
   }
-  .hone-practice
-    :is(.hp-columns, .hp-history, .hp-stack, .hp-rule, .hp-fields) {
+  .hone-practice :is(.hp-columns, .hp-history, .hp-stack, .hp-fields) {
     display: grid;
     align-content: start;
     grid-template-columns: minmax(0, 1fr);
@@ -95,7 +94,6 @@
   .hone-practice .hp-fields .button[aria-expanded="true"] > svg {
     transform: rotate(180deg);
   }
-  .hone-practice .hp-rule,
   .hone-practice .hp-compare {
     border-block-start: 1px solid var(--line);
     padding-block-start: var(--space);
@@ -121,10 +119,6 @@
     color: var(--muted);
     font-size: var(--text-sm);
     font-weight: var(--body-weight);
-  }
-  .hone-practice .hp-warning {
-    color: var(--warning);
-    font-size: var(--text-action);
   }
   .hone-practice .list-rows:has(.list-row + .list-row),
   .hone-practice .hp-history {

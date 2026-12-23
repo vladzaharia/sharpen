@@ -158,6 +158,7 @@ export function SessionPage({
 
 /** A session or a drill that is no longer there. */
 export function GonePage({
+  name = "Drill library",
   sign,
   title,
   action,
@@ -166,6 +167,7 @@ export function GonePage({
   also,
   side,
 }: {
+  name?: string;
   sign: ReactElement;
   title: string;
   action: string;
@@ -180,12 +182,7 @@ export function GonePage({
       <Styles href={css} />
       <PageBack onBack={back} />
       {side}
-      <Band
-        paint="steel"
-        className="hone-library__top"
-        sign={sign}
-        name="Drill library"
-      >
+      <Band paint="steel" className="hone-library__top" sign={sign} name={name}>
         <DimRink />
         <Poster as="h1" lines={posterLines(title)} cap={0.24} />
         <div className="hone-library__gone">
