@@ -1,10 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { Editor, Skate } from "./session";
-import { TimedSkate } from "./skate";
+import { previewDrill } from "../../../src/training/practice";
+import { DrillNotes } from "./drill-page";
+import type { Editor, Skate } from "./practice/session";
+import { Runner } from "./runner";
 
-vi.mock("./drill.css?url", () => ({ default: "/drill.css" }));
-vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
+vi.mock("./runner.css?url", () => ({ default: "/runner.css" }));
+vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 
 const roster = ["Ari", "Lee", "Jo"].map((name) => ({ id: name, name }));
 const editor: Editor = {
@@ -26,7 +28,7 @@ const noop = () => {};
 
 function skate(drills: number[], extra: Partial<Skate> = {}) {
   return renderToStaticMarkup(
-    <TimedSkate
+    <Runner
       editor={editor}
       skate={{
         drills,
@@ -37,37 +39,43 @@ function skate(drills: number[], extra: Partial<Skate> = {}) {
       }}
       back={noop}
       logged={noop}
+      gone="Session unavailable"
     />,
   );
 }
 
-describe("On-ice timer", () => {
-  it("identifies the current drill, its duration and the next setup", () => {
+/** What the Steps sheet of a running drill says. */
+function notes(i: number) {
+  const x = previewDrill(i, { count: 3, net: false });
+  if (!x) throw new Error(`No drill ${i} for three skaters.`);
+  return renderToStaticMarkup(<DrillNotes i={i} x={x} />);
+}
+
+describe("A running session", () => {
+  it("identifies the current drill, its time and who does what", () => {
     const html = skate([31, 7], { goalie: true });
     expect(html).toContain("Drill 1 of 2");
-    expect(html).toContain("8:00");
-    expect(html).toContain('role="timer"');
-    expect(html).toContain("<progress");
-    expect(html).toContain("Next · Post to angle");
-    expect(html).toContain("G · Goalie");
+    expect(html).toMatch(/role="timer"[^>]*aria-label="8 minutes"/);
+    expect(html).toContain("End session");
+    expect(html).toMatch(/Goalie/);
     expect(html).toContain("Switch roles");
-    expect(html).toContain("Complete drill");
+    expect(html).toContain("Steps");
   });
 
   it("keeps long routes single file and separate stations parallel", () => {
     const lane = skate([16]);
-    expect(lane).toContain("One skater at a time.");
+    expect(notes(16)).toContain("One skater at a time.");
     expect(lane.match(/Wait outside</g)).toHaveLength(2);
     expect(lane).toContain("Switch roles");
     const parallel = skate([8]);
-    expect(parallel).toContain("With one puck, take turns.");
+    expect(notes(8)).toContain("With one puck, take turns.");
     expect(parallel).not.toContain("Switch roles");
   });
 
   it("withholds controls and names for revoked or invalid sessions", () => {
     for (const html of [skate([31]), skate([8], { shareId: "revoked" })]) {
       expect(html).toContain("Session unavailable");
-      expect(html).not.toMatch(/Ari|Start timer|Complete drill/);
+      expect(html).not.toMatch(/Ari|Pause|Done/);
     }
   });
 });

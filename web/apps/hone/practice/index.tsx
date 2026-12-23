@@ -14,8 +14,11 @@ import { DrillJerseys } from "../lesson/jersey";
 import { TrainingLibrary } from "../library";
 import { GonePage, SessionPage } from "../library-session";
 import { Beside, PlanSide } from "../library-side";
+import type { SessionFilters } from "../library-words";
 import { type Nested, useHonePages } from "../pages";
 import { type Origin, restoreOrigin, saveOrigin } from "../return";
+import { Runner } from "../runner";
+import { RunnerDone } from "../runner-done";
 import { setupCode } from "../training-choice";
 import type { Selection, TrainingPage } from "./catalog";
 import { Heading } from "./drill";
@@ -35,8 +38,6 @@ import {
   samePlan,
   toggleDrill,
 } from "./session";
-import type { SessionFilters } from "./sessions";
-import { TimedSkate } from "./skate";
 
 type Page =
   | TrainingPage
@@ -45,7 +46,7 @@ type Page =
   | "shared"
   | "missing"
   | DrillChoice
-  | Skate;
+  | (Skate & { finished?: number });
 
 export type PracticeView = { page: Page; top?: number; focus?: string };
 
@@ -373,12 +374,37 @@ function Workspace(props: Props) {
             start={go}
           />
         );
+      if (page.finished !== undefined) {
+        const { finished, ...skate } = page;
+        return (
+          <RunnerDone
+            skate={skate}
+            finished={finished}
+            entry={state.log[0]}
+            side={beside}
+            back={back}
+            again={() => go(skate, "replace")}
+            log={() => go("log", "replace")}
+          />
+        );
+      }
       return (
-        <TimedSkate
+        <Runner
           skate={page}
           editor={editor}
           back={back}
-          logged={() => go("log", "replace")}
+          logged={(finished) => go({ ...page, finished }, "replace")}
+          gone={
+            <GonePage
+              title="Session unavailable"
+              sign={tabs.sessions.sign}
+              action="My plan"
+              go={() => go("plan")}
+              back={back}
+              also={[tabs.sessions, tabs.drills]}
+              side={beside}
+            />
+          }
         />
       );
     }
@@ -491,9 +517,7 @@ function Workspace(props: Props) {
   return (
     <div
       className={
-        page === "plan" ||
-        page === "shared" ||
-        (typeof page === "object" && "drills" in page)
+        page === "plan" || page === "shared"
           ? "app-content hone-practice"
           : "hone-practice--page"
       }

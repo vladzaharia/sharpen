@@ -660,6 +660,15 @@
     color: var(--muted);
     font: 600 0.875rem / 1.1 var(--body);
   }
+  .hone-library__done {
+    flex: none;
+    color: var(--success);
+  }
+  .hone-library__tag:has(> .hone-library__done) {
+    inline-size: auto;
+    min-inline-size: 46cqi;
+    max-inline-size: 66cqi;
+  }
   .hone-library__tag > b {
     font: 900 2.25rem / 0.8 var(--heading);
     font-stretch: 64%;
@@ -682,6 +691,8 @@
   }
   /* The one thing to do stays under the thumb. */
   .hone-library__foot {
+    display: grid;
+    gap: 8px;
     position: sticky;
     z-index: 5;
     inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px));

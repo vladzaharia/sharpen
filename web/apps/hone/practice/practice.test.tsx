@@ -26,6 +26,7 @@ vi.mock("./practice.css?url", () => ({ default: "/practice.css" }));
 vi.mock("./planner.css?url", () => ({ default: "/planner.css" }));
 vi.mock("./drill.css?url", () => ({ default: "/drill.css" }));
 vi.mock("./library.css?url", () => ({ default: "/library.css" }));
+vi.mock("../runner.css?url", () => ({ default: "/runner.css" }));
 vi.mock("../library.css?url", () => ({ default: "/hone-library.css" }));
 vi.mock("../drill-page.css?url", () => ({ default: "/drill-page.css" }));
 vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
@@ -80,8 +81,8 @@ function markup(start: PracticeProps["start"], data: PracticeState = state) {
 }
 
 describe("A running session", () => {
-  it("stands in the page's frame, not under the header", () => {
-    expect(markup("skate")).toContain('class="app-content hone-practice"');
+  it("covers the page and its bar while it runs", () => {
+    expect(markup("skate")).toMatch(/class="hone-runner[^"]*"/);
   });
 });
 

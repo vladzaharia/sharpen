@@ -584,12 +584,10 @@ async function practice(t, traffic) {
       .textContent(),
     "19",
   );
-  await button(page, "Start timer").click();
   await t.context.clock.fastForward("01:00");
-  await button(page, "Pause timer").click();
-  await button(page, "Complete drill").click();
-  await heading(page, "OnIce Training");
-  await radio(page, "Log").click();
+  await button(page, "Done").click();
+  await page.getByText("In the log", { exact: true }).waitFor();
+  await button(page, "Log").click();
   await page.locator(".hone-library__ses").first().click();
   await page
     .locator("button.hone-library__row")
@@ -639,8 +637,9 @@ async function savedSession(t, traffic) {
   await button(page, "Back").click();
   await hubHeading(page, "Training");
   await button(page, "Run practice").click();
-  await heading(page, first);
-  await button(page, "Back").click();
+  await page.getByRole("heading", { name: /^Drill 1 of/ }).waitFor();
+  await page.getByText(first, { exact: true }).first().waitFor();
+  await button(page, "End practice").click();
   await page
     .getByRole("dialog", { name: "End practice?" })
     .getByRole("button", { name: "End practice", exact: true })
@@ -1577,10 +1576,9 @@ async function checkHealth(platform, staff) {
     assert.equal(await button(page, "Send to Apple Watch").count(), 0);
     if (staff) {
       await button(page, "Time drill").click();
-      await button(page, "Start timer").click();
       await context.clock.fastForward("03:00");
       await capture(t, `practice-${platform}-rally`);
-      await button(page, "End practice").click();
+      await button(page, "Done").click();
       await button(page, "Time drill").waitFor();
       assert.equal(await save.count(), 0);
       assert.deepEqual(await workouts(), []);
@@ -1589,9 +1587,11 @@ async function checkHealth(platform, staff) {
       return;
     }
     await button(page, "Start drill").click();
-    await button(page, "Start timer").waitFor();
+    await button(page, "Pause").waitFor();
     await context.clock.fastForward("03:00");
-    await button(page, "Complete drill").click();
+    await button(page, "Done").click();
+    await save.waitFor();
+    await button(page, "Log").click();
     await page.locator(".hone-library__log summary").first().click();
     await save.waitFor();
     await capture(t, `health-${platform}-ice`);
@@ -1914,24 +1914,25 @@ async function checkWatch(staff) {
 /** A running session asks before the menu or the browser's Back takes it away,
  * and staying keeps it with its time. @param {Harness} t */
 async function asksBeforeLeaving({ page, context }) {
-  const time = page.getByRole("timer", { name: "Time left" });
-  const full = await time.textContent();
-  await button(page, "Start timer").click();
+  const time = page.getByRole("timer");
+  const full = await time.getAttribute("aria-label");
   await context.clock.fastForward("00:05");
-  await button(page, "Pause timer").click();
-  const left = await time.textContent();
+  await button(page, "Pause").click();
+  const left = await time.getAttribute("aria-label");
   assert.notEqual(left, full);
   const address = page.url();
   const asked = page.getByRole("dialog", { name: "End practice?" });
   for (const leave of [
-    () => places(page).getByRole("link").first().click(),
+    () => button(page, "End practice").click(),
     () => page.evaluate(() => history.back()),
   ]) {
     await leave();
-    await asked.getByRole("button", { name: "Continue", exact: true }).click();
+    await asked
+      .getByRole("button", { name: "Keep going", exact: true })
+      .click();
     await asked.waitFor({ state: "hidden" });
     assert.equal(page.url(), address);
-    assert.equal(await time.textContent(), left);
+    assert.equal(await time.getAttribute("aria-label"), left);
   }
 }
 
@@ -1952,13 +1953,13 @@ async function teamPractice(t, traffic) {
   await button(page, "Switch roles").click();
   await capture(t, "rally-running");
   await asksBeforeLeaving(t);
-  await button(page, "Next drill").click();
-  await button(page, "Back").click();
-  await page.getByRole("dialog", { name: "End practice?" }).waitFor();
-  assert.equal(await button(page, "Log completed drills").count(), 0);
-  await button(page, "Continue").click();
-  await button(page, "Next drill").click();
+  await button(page, "Next").click();
   await button(page, "End practice").click();
+  await page.getByRole("dialog", { name: "End practice?" }).waitFor();
+  assert.equal(await button(page, "Log what you did").count(), 0);
+  await button(page, "Keep going").click();
+  await button(page, "Next").click();
+  await button(page, "Done").click();
   await heading(page, "Give and go");
   await button(page, "Back").click();
   await radio(page, "Drills").click();

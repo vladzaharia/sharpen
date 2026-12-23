@@ -12,7 +12,6 @@ const basics = /** @type {const} */ ({
   filter: "Basics",
   count: 8,
   title: "Basics at the boards",
-  group: "1 skater",
   drills: [
     "Three-point handles",
     "Flat pass through a gate",
@@ -23,7 +22,6 @@ const goalie = /** @type {const} */ ({
   filter: "Goalie",
   count: 21,
   title: "Goalie and two skaters",
-  group: "1 goalie + 2 skaters",
   drills: ["Post to angle", "Shuffle and set", "Across and set"],
 });
 
@@ -87,7 +85,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   ]);
   await groups.getByRole("button", { name: "Any", exact: true }).click();
   await button("Show 34 sessions").click();
-  const { filter, title, group, drills, count } = staff ? goalie : basics;
+  const { filter, title, drills, count } = staff ? goalie : basics;
   if (staff) await visitHone(page, "Goalie practice");
   else await button(filter).click();
   await heading(`${count} sessions`, 2);
@@ -108,17 +106,12 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   );
 
   await button(staff ? "Run practice" : "Start session").click();
-  await heading(drills[0]);
-  await page
-    .getByRole("progressbar", { name: `Drill 1 of 3 · ${group}`, exact: true })
-    .waitFor();
-  await page.getByText(`Next · ${drills[1]}`, { exact: true }).waitFor();
-  await button(staff ? "Next drill" : "Complete drill").click();
-  await heading(drills[1]);
-  await page
-    .getByRole("progressbar", { name: `Drill 2 of 3 · ${group}`, exact: true })
-    .waitFor();
-  await button("Back").click();
+  await heading("Drill 1 of 3");
+  await page.getByText(drills[0], { exact: true }).first().waitFor();
+  await button("Next").click();
+  await heading("Drill 2 of 3");
+  await page.getByText(drills[1], { exact: true }).first().waitFor();
+  await button(staff ? "End practice" : "End session").click();
   await page
     .getByRole("dialog", { name: staff ? "End practice?" : "End session?" })
     .getByRole("button", {

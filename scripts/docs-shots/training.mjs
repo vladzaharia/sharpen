@@ -168,14 +168,13 @@ export async function playerTraining(browser) {
       await button(page, "Start session").waitFor();
       await shot("ice-session");
       await tap("Start session");
-      await button(page, "Start timer").waitFor();
+      await button(page, "Pause").waitFor();
       await rinkPhone(page);
       await shot("ice-clock");
-      await tap("Complete drill");
-      await button(page, "Start timer").waitFor();
-      await tap("Complete drill");
-      await tap("Back");
-      await button(page, "Log completed drills").waitFor();
+      await tap("Next");
+      await tap("Next");
+      await tap("End session");
+      await button(page, "Log what you did").waitFor();
       await shot("ice-end");
     },
   );
@@ -227,11 +226,10 @@ export async function playerTraining(browser) {
     async (page, shot, tap) => {
       await tap("Goalie and shooter");
       await tap("Start session");
-      await button(page, "Start timer").waitFor();
+      await button(page, "Pause").waitFor();
       await rinkPhone(page);
       await shot("ice-watch");
-      await tap("Complete drill");
-      await button(page, "Start timer").waitFor();
+      await tap("Next");
       await shot("ice-shooter");
     },
     { goalie: true },
@@ -267,9 +265,7 @@ export async function captainTraining() {
       await shot("ice-preset");
       await button(page, "Run practice").click();
       await rinkPhone(page);
-      await button(page, "Start timer").click();
-      await page.clock.setFixedTime((pinned + 60) * 1000);
-      await page.locator('progress[value="60"]').waitFor({ state: "attached" });
+      await button(page, "Pause").waitFor();
       await button(page, "Switch roles").click();
       await shot("ice-timer");
     },
@@ -308,8 +304,7 @@ export async function captainTraining() {
       await rinkPhone(page);
       await button(page, "Switch roles").click();
       await shot("ice-rotate");
-      await button(page, "Next drill").click();
-      await button(page, "Start timer").waitFor();
+      await button(page, "Next").click();
       await shot("ice-next");
     },
   );

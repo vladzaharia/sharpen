@@ -20,6 +20,7 @@ import {
   groupWord,
   nearest,
   posterLines,
+  type SessionFilters,
   type SessionRow,
   type SkillRow,
   sessionRows,
@@ -44,7 +45,6 @@ import {
   type PlanActions,
   type Skate,
 } from "./practice/session";
-import type { SessionFilters } from "./practice/sessions";
 
 const TABS = {
   sessions: "Sessions",
