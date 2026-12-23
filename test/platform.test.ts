@@ -603,6 +603,7 @@ describe("a paused server", () => {
     teamRink: "read",
     teamGame: "read",
     teamDiscipline: "read",
+    teamSuspensions: "read",
     profileDiscipline: "read",
     teamPlayers: "read",
     teamJoinPeople: "read",
