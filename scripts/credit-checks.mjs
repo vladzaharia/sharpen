@@ -85,12 +85,16 @@ const texts = async (rows) =>
   (await rows.allTextContents()).map((text) =>
     text.replace(/\s+/g, " ").trim(),
   );
-export async function checkUsage(page, player, path) {
+export async function checkUsage(
+  page,
+  player,
+  path,
+  // What the band calls itself: in a side the title has said "Credits", and it names the team.
+  named = player ? "Credits" : "Team credits",
+) {
   const credits = page.locator(".hone-credits");
   const balance = credits.getByRole("region", { name: "Balance" });
-  await balance
-    .getByText(player ? "Credits" : "Team credits", { exact: true })
-    .waitFor();
+  await balance.getByText(named, { exact: true }).waitFor();
   assert.deepEqual(
     await texts(balance.locator(".hone-credits__key li")),
     player
