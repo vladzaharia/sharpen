@@ -4,8 +4,8 @@
   .rally-roster.stride-season {
     margin-block-start: 0;
   }
-  .rally-roster .stride-season__hero {
-    --bar: calc(var(--head) + var(--safe-top) + 48px);
+  .rally-roster__all {
+    margin-inline-start: auto;
   }
   /* Slanted with the racks, from the page's own edge. */
   .rally-roster__counts {
@@ -149,9 +149,6 @@
     color: var(--ice-red);
   }
   @media (min-width: 1100px) {
-    .rally-roster .stride-season__hero {
-      --bar: 72px;
-    }
     .rally-roster__counts {
       margin-block-start: calc(var(--rise) * 0.8);
     }

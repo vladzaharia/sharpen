@@ -23,6 +23,7 @@ import {
   racksOf,
   rankWord,
 } from "./roster-words";
+import { SeasonTabs } from "./season-tabs";
 
 const NO_CONTACT = "No contact";
 
@@ -53,6 +54,7 @@ export function RosterFrame({
         data-full={!beside || undefined}
       >
         <div className="stride-season__over" {...paintProps(paint)}>
+          <SeasonTabs value="team" className="stride-season__tabs" />
           {line && <div className="stride-season__row">{line}</div>}
         </div>
         <div className="stride-season__hero" {...paintProps(paint)}>

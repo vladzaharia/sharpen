@@ -1,0 +1,7 @@
+/* The results and the leaders of the season, in the parts of web/parts/season. */
+@layer screens {
+  /* The page already stands under the header. */
+  .rally-season.calendar-results {
+    margin-block-start: 0;
+  }
+}

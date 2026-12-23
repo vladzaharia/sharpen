@@ -88,6 +88,8 @@ export function RallyFrame() {
   const now = serverNowMs(day?.serverClock) / 1000;
   const next = teamGame(day?.games, known?.id);
   const { counts, roll } = told;
+  const record =
+    told.record?.team === known?.id ? told.record?.record : undefined;
   // The text stays the same between two reads of the same facts, so the places do too.
   const game =
     day &&
@@ -132,13 +134,14 @@ export function RallyFrame() {
           team: known?.id,
           coaching,
           counts,
+          record,
           blocked,
           calendar: JSON.parse(calendar) as Search,
           game: game ? JSON.parse(game) : undefined,
         },
         level,
       ),
-    [link, known?.id, coaching, counts, blocked, calendar, game, level],
+    [link, known?.id, coaching, counts, record, blocked, calendar, game, level],
   );
   // Every page reads the day, some a moment after the frame. Without a signal nothing comes.
   const reading = !list.data && !list.isError && list.fetchStatus !== "paused";

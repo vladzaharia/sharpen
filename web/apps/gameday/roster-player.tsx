@@ -1,18 +1,31 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Shirt } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
-import { Group, Plate } from "../../../packages/ui/src";
-import { move } from "../../../packages/ui/src/motion";
+import { type ReactNode, useEffect, useRef } from "react";
+import { Group } from "../../../packages/ui/src";
 import type { GamedayPlayer } from "../../../src/team/gameday-home";
-import { Art, Foot } from "../../parts/season/card";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
+import { ApiError } from "../../client";
+import { Art, Foot, Scrub, ScrubWaits, Sums } from "../../parts/season/card";
+import { figureOf, inGoal, lastGamesOf, lineOf } from "../../parts/season/log";
 import type { Look } from "../../parts/season/look";
+import {
+  Crew,
+  LastGames,
+  NextRow,
+  togetherWords,
+  useArrival,
+} from "../../parts/season/person";
+import { FailedStrip } from "../../parts/season/top";
 import { Styles } from "../../shell/styles";
+import { gamesQuery, personQuery } from "../player/api";
 import person from "../player/person.css?url";
+import { retryRead } from "./data";
 import { ReliabilityRows } from "./duties";
 import { PhoneRow } from "./phone";
 import { PlayerDiscipline } from "./player-discipline";
 import { RosterFrame, usePlayerLink } from "./roster";
-import { firstName, positionWords, rankWord } from "./roster-words";
+import { positionWords, rankWord } from "./roster-words";
 import { RemovePlayer } from "./team-ops";
 
 /** One player: how to reach them first, and what a Captain keeps about them beside it. */
@@ -43,26 +56,35 @@ export function PlayerPage({
   const id = player.personId;
   const card = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
-  const seen = useRef<string>(undefined);
   useEffect(() => {
-    const before = seen.current;
-    seen.current = id;
-    if (before === id) return;
-    if (!before) {
-      window.scrollTo(0, 0);
-      title.current?.focus({ preventScroll: true });
-      return;
-    }
-    // Another player: their sweater comes up from the boards.
-    const sweater = card.current?.querySelector<HTMLElement>(
-      ".stride-season__card-sweater",
-    );
-    if (sweater)
-      move(sweater, [{ translate: "0 0", opacity: 1 }], {
-        from: { translate: "0 60px", opacity: 0 },
-        ms: 440,
-      });
-  }, [id]);
+    window.scrollTo(0, 0);
+    title.current?.focus({ preventScroll: true });
+  }, []);
+  useArrival(card, id);
+  const to = usePlayerLink(open);
+  const read = useQuery({ ...personQuery(guild, id), retry: retryRead });
+  const profile = read.data;
+  const line = profile ? lineOf(profile.stats, team) : null;
+  const goalie = !!line && inGoal(profile?.kind ?? null, line);
+  const games = profile
+    ? lastGamesOf(
+        profile.lastGames.filter((game) => game.teamId === team),
+        profile.timeZone ?? DEFAULT_TIMEZONE,
+      ).slice(-5)
+    : [];
+  const together = profile?.nextTogether;
+  const season = useQuery({
+    ...gamesQuery(guild, { segment: "leaders", team }),
+    enabled: !!line,
+    select: ({ seasons }) => seasons?.[0]?.name,
+  }).data;
+  const mine = id === me;
+  /** Without a signal nothing comes. */
+  const waits = read.isPending && !read.isPaused;
+  // Someone the league does not know yet has no numbers. That is no failure.
+  const failed =
+    read.isError &&
+    !(read.error instanceof ApiError && read.error.status === 404);
   const rank = rankWord(player);
   const positions = positionWords(player);
   // One word beside the sweater; the rest stand under Record.
@@ -70,6 +92,8 @@ export function PlayerPage({
     ...player,
     positions: player.positions.slice(0, 1),
   });
+  // The large word says the position while there are no numbers.
+  const beside = line || waits ? first : rank;
   return (
     <>
       <Styles href={person} />
@@ -78,13 +102,30 @@ export function PlayerPage({
         of={id}
         paint={look.hero}
         line={
-          <button type="button" className="rally-roster__all" onClick={onClose}>
-            <Shirt aria-hidden />
-            All {players.length}
-          </button>
+          <>
+            {line && season && <p>{season}</p>}
+            <button
+              type="button"
+              className="rally-roster__all"
+              onClick={onClose}
+            >
+              <Shirt aria-hidden />
+              All {players.length}
+            </button>
+          </>
         }
         beside={
           <div className="rally-roster__beside">
+            {profile && together && (
+              <NextRow
+                name={mine ? "Next" : togetherWords(together.game.kind)}
+                game={together.game}
+                answer={together.answer}
+                mine={mine}
+                serverClock={profile.serverClock}
+              />
+            )}
+            <LastGames games={games} clubs={[]} />
             {children}
             <Group name="Record">
               <dl className="rally-roster__facts">
@@ -119,10 +160,27 @@ export function PlayerPage({
           </div>
         }
       >
-        <div className="stride-season__card" ref={card}>
+        {failed && (
+          <FailedStrip
+            retry={() => void read.refetch()}
+            words="Couldn’t load the season."
+          />
+        )}
+        <div
+          className="stride-season__card"
+          aria-busy={waits || undefined}
+          ref={card}
+        >
           <div className="stride-season__card-side" data-side>
             <Art
-              figure={{ number: player.number, of: first }}
+              key={id}
+              figure={
+                line
+                  ? figureOf(line, goalie)
+                  : waits
+                    ? undefined
+                    : { number: player.number, of: first }
+              }
               person={{ name: player.name, numeral: player.number }}
               colors={look.light}
               named={
@@ -131,11 +189,22 @@ export function PlayerPage({
                   ref={title}
                   tabIndex={-1}
                 >
-                  {player.name} {rank && <small>{rank}</small>}
+                  {player.name} {beside && <small>{beside}</small>}
                 </h2>
               }
             />
             <Foot look={look}>
+              {line && <Sums line={line} goalie={goalie} />}
+              {line && games.length > 0 ? (
+                <Scrub
+                  key={`${id}/${team}`}
+                  games={games}
+                  goalie={goalie}
+                  played={line.games}
+                />
+              ) : (
+                (line || waits) && <ScrubWaits sums={waits} />
+              )}
               <div className="rally-roster__reach">
                 <PhoneRow
                   key={id}
@@ -143,54 +212,24 @@ export function PlayerPage({
                   csrf={csrf}
                   team={team}
                   personId={id}
+                  mine={mine}
                 />
               </div>
-              <Crew players={players} current={id} me={me} open={open} />
+              <Crew
+                mates={players.map((mate) => ({
+                  personId: mate.personId,
+                  name: mate.personId === me ? "You" : mate.name,
+                  numeral: mate.number,
+                }))}
+                current={id}
+                link={(personId, rest) => (
+                  <Link {...rest} {...to(personId)} resetScroll={false} />
+                )}
+              />
             </Foot>
           </div>
         </div>
       </RosterFrame>
     </>
-  );
-}
-
-/** The others of the team, one tap away. */
-function Crew({
-  players,
-  current,
-  me,
-  open,
-}: {
-  players: GamedayPlayer[];
-  current: string;
-  me?: string | null;
-  open: (id: string) => void;
-}) {
-  const row = useRef<HTMLUListElement>(null);
-  const to = usePlayerLink(open);
-  // Only the row moves, never the page.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another player or a longer row moves the middle.
-  useLayoutEffect(() => {
-    const on = row.current?.querySelector<HTMLElement>("[aria-current]");
-    if (row.current && on)
-      row.current.scrollLeft =
-        on.offsetLeft - (row.current.clientWidth - on.offsetWidth) / 2;
-  }, [current, players.length]);
-  if (players.length < 2) return null;
-  return (
-    <ul ref={row} className="stride-person__crew" aria-label="Teammates">
-      {players.map((mate) => (
-        <li key={mate.personId}>
-          <Link
-            {...to(mate.personId)}
-            resetScroll={false}
-            aria-current={mate.personId === current ? "page" : undefined}
-          >
-            <Plate number={mate.number || null} size={36} />
-            <span>{mate.personId === me ? "You" : firstName(mate.name)}</span>
-          </Link>
-        </li>
-      ))}
-    </ul>
   );
 }

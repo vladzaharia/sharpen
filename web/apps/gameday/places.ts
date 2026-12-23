@@ -22,6 +22,8 @@ export type RallySnapshot = {
     roll?: { here: number; total: number };
   };
   counts?: { players: number; subs: number; week: number };
+  /** The record of the season, once it is read and has a score. */
+  record?: string | null;
   /** How many people this person blocked, once read. */
   blocked?: number;
   /** The search of the calendar, with its filters. */
@@ -101,6 +103,14 @@ export function rallyPlaces(
     now.counts?.week ? `${now.counts.week} this week` : undefined,
   );
   if (!now.team) return entries;
+  add(
+    "games",
+    "icon:chart-column",
+    "Season",
+    link(view("season")),
+    "results leaders record standings",
+    now.record ?? undefined,
+  );
   add(
     "games",
     "icon:book-open",

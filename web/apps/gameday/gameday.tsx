@@ -105,6 +105,7 @@ const VIEW_NAMES: Record<string, string> = {
   hone: "Hone",
   players: "Players",
   rules: RULEBOOK,
+  season: "Season",
   settings: "Settings",
   subs: SUBS,
 };
@@ -197,7 +198,7 @@ function TeamView({ view }: { view: string }) {
   const list = useToday(guild);
   const calendar = view === "calendar";
   /** They paint their own field up to the header. */
-  const field = view === "players" || view === "rules";
+  const field = ["players", "rules", "season"].includes(view);
   const detail = view === "find-sub" || view === "discipline";
   // Reconfirm the captain's grant on a fresh entry. A failed request must
   // never leave a private team's name, menu or actions on screen.

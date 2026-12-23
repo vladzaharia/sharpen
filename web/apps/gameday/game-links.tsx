@@ -19,6 +19,17 @@ export type RallyBack = GameBack & {
   to: "/apps/gameday" | "/apps/gameday/team/$view" | "/apps/gameday/$gameId";
 };
 
+/** The page of the season a game was opened on. */
+function openedOn({ origin, segment, season, back }: Search): {
+  origin?: "season" | "players";
+  segment?: string;
+  season?: string;
+  back?: string;
+} {
+  if (origin === "season") return { origin, segment, season };
+  return origin === "players" ? { origin, back } : {};
+}
+
 export function gameBack(
   search: Search,
   guild: string,
@@ -37,6 +48,19 @@ export function gameBack(
       label: "Calendar",
     };
   }
+  const { origin, back, ...season } = openedOn(search);
+  if (team && origin)
+    return {
+      to: "/apps/gameday/team/$view",
+      params: { view: origin },
+      search: scopedSearch(search, guild, {
+        team,
+        ...season,
+        ...(back && { player: back }),
+      }),
+      replace: true,
+      label: origin === "season" ? "Season" : "Players",
+    };
   return { to: "/apps/gameday", search: scopedSearch(search, guild, { team }) };
 }
 
@@ -52,7 +76,9 @@ export function gameLink(
     params: { gameId: game.id },
     search: scopedSearch(search, guild, {
       team: game.teamId,
-      ...(fromCalendar && { origin: "schedule", ...rallySelection(search) }),
+      ...(fromCalendar
+        ? { origin: "schedule", ...rallySelection(search) }
+        : openedOn(search)),
       tab,
     }),
   };
