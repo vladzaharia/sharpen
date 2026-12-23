@@ -1,34 +1,34 @@
 /* Promotions: the whole set, then one piece with what can be chosen on it. */
 @layer screens {
-  .promo {
+  .promotion-page {
     container: promo / inline-size;
     min-width: 0;
   }
-  .promo-head {
+  .promotion-page__head {
     display: flex;
     align-items: center;
     gap: 8px;
     margin-bottom: 20px;
   }
-  .promo-head > :last-child {
+  .promotion-page__head > :last-child {
     --band-min: 0px;
     min-width: 0;
     margin: 0;
   }
-  .promo-head .ui-band__field {
+  .promotion-page__head .ui-band__field {
     padding-block: 0;
   }
-  .promo h2 {
+  .promotion-page h2 {
     margin: 0 0 14px;
     font-size: var(--t-lead);
     font-weight: 700;
   }
 
-  .promo-shelves {
+  .promotion-page__shelves {
     display: grid;
     gap: 36px;
   }
-  .promo-shelf {
+  .promotion-page__shelf {
     display: grid;
     grid-template-columns: 1fr 1fr;
     align-items: end;
@@ -37,10 +37,10 @@
     padding: 0;
     list-style: none;
   }
-  .promo-shelf > li {
+  .promotion-page__shelf > li {
     min-width: 0;
   }
-  .promo-shelf button {
+  .promotion-page__shelf button {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
@@ -54,12 +54,12 @@
     cursor: pointer;
     outline-offset: 6px;
   }
-  .promo-shelf b {
+  .promotion-page__shelf b {
     font-weight: 650;
     line-height: 1.25;
     overflow-wrap: anywhere;
   }
-  .promo-thumb {
+  .promotion-page__thumb {
     display: block;
     width: 100%;
     min-height: 0;
@@ -69,112 +69,106 @@
     transition: translate 180ms var(--ease);
   }
   /* A dark sheet still ends somewhere on a dark page. */
-  :is(.promo-thumb, .promo-art):not(.promo-said) {
+  .promotion-page__thumb:not(.promotion-page__said),
+  .promotion-page__art {
     outline: 1px solid var(--rule);
     outline-offset: 0;
   }
-  .promo-thumb img {
+  .promotion-page__thumb img {
     display: block;
     width: 100%;
     height: 100%;
     object-fit: contain;
   }
-  .promo-said.promo-thumb {
+  .promotion-page__said.promotion-page__thumb {
     aspect-ratio: 0.8;
     padding: 12px;
     font-size: 0.75rem;
   }
   @media (hover: hover) {
-    .promo-shelf button:hover .promo-thumb {
+    .promotion-page__shelf button:hover .promotion-page__thumb {
       translate: 0 -5px;
     }
   }
 
-  .promo-said {
+  .promotion-page__said {
     width: 100%;
     max-width: 640px;
     padding: 16px;
     border-radius: 8px;
-    background: #313338;
-    color: #dbdee1;
+    background: var(--surface);
     line-height: 1.4;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  .promo-said strong {
-    color: #f2f3f5;
+  .promotion-page__said strong {
     font-weight: 700;
   }
-  .promo-said u {
-    color: #00a8fc;
+  .promotion-page__said u {
+    color: var(--accent);
     text-decoration: none;
   }
-  .promo-said code {
+  .promotion-page__said code {
     padding: 1px 4px;
     border-radius: 4px;
-    background: #1e1f22;
+    background: var(--raised);
     font-size: 0.875em;
   }
 
-  .promo-studio {
+  .promotion-page__studio {
     display: grid;
     gap: 22px 32px;
     align-items: start;
   }
-  .promo-stage {
+  .promotion-page__stage {
     display: grid;
     gap: 18px;
     justify-items: center;
     min-width: 0;
   }
-  .promo-stage > .failure,
-  .promo-words {
+  .promotion-page__stage > .failure,
+  .promotion-page__words {
     width: 100%;
     max-width: 640px;
   }
-  .promo-art {
+  .promotion-page__art {
     display: block;
     width: min(100%, var(--ratio) * 62dvh);
     height: auto;
     aspect-ratio: var(--ratio);
   }
-  .promo-art[data-wide] {
+  .promotion-page__art[data-wide] {
     width: min(100%, 640px);
   }
-  .promo-wait {
+  .promotion-page__wait {
     display: grid;
     place-items: center;
     background: var(--surface);
   }
-  .promo-video {
+  .promotion-page__video {
     display: block;
     width: min(100%, max(240px, (100dvh - 350px) * 0.5625));
     height: auto;
     aspect-ratio: 9 / 16;
-    background: #000;
+    background: var(--surface);
   }
-  .promo-side {
+  .promotion-page__side {
     display: contents;
   }
-  .promo-controls {
+  .promotion-page__controls {
     display: grid;
     gap: 18px;
     order: 2;
     min-width: 0;
   }
-  .promo-controls > * {
+  .promotion-page__controls > * {
     min-width: 0;
   }
   /* What is typed in stays above the downloads. */
-  .promo-controls :is(input, button, a) {
+  .promotion-page__controls :is(input, button, a) {
     scroll-margin-block-end: calc(var(--nav, 0px) + 90px);
   }
-  @media (max-width: 739px) {
-    :root:has(.promo-actions:not(:empty)) .toast-viewport {
-      bottom: calc(var(--nav, 0px) + env(safe-area-inset-bottom) + 65px);
-    }
-  }
-  .promo-actions {
+  .promotion-page__actions {
     position: sticky;
     z-index: 3;
     bottom: calc(var(--nav, 0px) + var(--safe-bottom, 0px));
@@ -182,27 +176,29 @@
     flex-wrap: wrap;
     gap: 8px;
     order: 3;
-    padding-block: 10px;
+    /* A notice lies on the foot of the bar, under the buttons. */
+    padding-block: 10px
+      calc(10px + var(--toast, 0px) + min(var(--toast, 0px), 16px));
     border-top: 1px solid var(--rule);
     background: var(--ground);
   }
-  .promo-actions:empty {
+  .promotion-page__actions:empty {
     display: none;
   }
-  .promo-actions > * {
+  .promotion-page__actions > * {
     flex: 1 1 auto;
     min-width: fit-content;
   }
-  .promo-posts {
+  .promotion-page__posts {
     display: none;
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .promo-posts li + li {
+  .promotion-page__posts li + li {
     border-top: 1px solid var(--rule);
   }
-  .promo-posts button {
+  .promotion-page__posts button {
     width: 100%;
     min-height: 44px;
     padding: 10px 12px;
@@ -214,36 +210,36 @@
     text-align: left;
     cursor: pointer;
   }
-  .promo-posts button[aria-current] {
+  .promotion-page__posts button[aria-current] {
     border-left-color: var(--accent);
     font-weight: 650;
   }
 
-  .promo-stores h2 {
+  .promotion-page__stores h2 {
     margin-bottom: 4px;
   }
-  .promo-stores table {
+  .promotion-page__stores table {
     width: 100%;
     margin-bottom: 12px;
     border-collapse: collapse;
   }
-  .promo-stores :is(th, td) {
+  .promotion-page__stores :is(th, td) {
     height: 44px;
     padding: 0 8px 0 0;
     border-bottom: 1px solid var(--rule);
     font-weight: 500;
     text-align: left;
   }
-  .promo-stores thead th {
+  .promotion-page__stores thead th {
     height: 30px;
     color: var(--muted);
     font-size: var(--t-small);
   }
-  .promo-stores td {
+  .promotion-page__stores td {
     width: 28%;
     color: var(--muted);
   }
-  .promo-stores a {
+  .promotion-page__stores a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -253,66 +249,66 @@
   }
 
   @container promo (min-width: 700px) {
-    .promo-shelf {
+    .promotion-page__shelf {
       display: flex;
       flex-wrap: wrap;
       gap: 26px 24px;
     }
-    .promo-shelf .promo-thumb {
+    .promotion-page__shelf .promotion-page__thumb {
       width: auto;
       height: 296px;
     }
-    .promo-shelf [data-material="card"] .promo-thumb {
+    .promotion-page__shelf [data-material="card"] .promotion-page__thumb {
       height: 178px;
     }
-    .promo-shelf [data-material="square"] .promo-thumb {
+    .promotion-page__shelf [data-material="square"] .promotion-page__thumb {
       height: 214px;
     }
-    .promo-shelf .promo-said.promo-thumb {
+    .promotion-page__shelf .promotion-page__said.promotion-page__thumb {
       width: 280px;
       height: 214px;
       aspect-ratio: auto;
     }
-    .promo-studio {
+    .promotion-page__studio {
       grid-template-columns: minmax(0, 1fr) 300px;
     }
-    .promo-side {
+    .promotion-page__side {
       display: grid;
       gap: 18px;
     }
-    .promo-actions {
+    .promotion-page__actions {
       position: static;
       order: 0;
       padding: 0;
       border: 0;
       background: none;
     }
-    .promo-art {
+    .promotion-page__art {
       width: min(100%, var(--ratio) * (100dvh - 100px));
     }
-    .promo-video {
+    .promotion-page__video {
       width: min(100%, (100dvh - 170px) * 0.5625);
     }
   }
   @container promo (min-width: 1000px) {
-    .promo-studio {
+    .promotion-page__studio {
       grid-template-columns: minmax(0, 1fr) 340px;
     }
-    .promo-studio:has(> .promo-posts) {
+    .promotion-page__studio:has(> .promotion-page__posts) {
       grid-template-columns: 230px minmax(0, 1fr) 320px;
     }
-    .promo-posts {
+    .promotion-page__posts {
       display: block;
     }
-    .promo-post-select {
+    .promotion-page__post-select {
       display: none;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .promo-thumb {
+    .promotion-page__thumb {
       transition: none;
     }
-    .promo-shelf button:hover .promo-thumb {
+    .promotion-page__shelf button:hover .promotion-page__thumb {
       translate: none;
     }
   }

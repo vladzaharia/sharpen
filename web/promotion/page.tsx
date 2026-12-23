@@ -47,7 +47,7 @@ import androidPoster from "./media/widget-video-android.webp";
 import iphoneMovie from "./media/widget-video-iphone.mp4";
 import iphonePoster from "./media/widget-video-iphone.webp";
 import { messages, promotionTeam } from "./messages";
-import styles from "./promotion.css?url";
+import styles from "./page.css?url";
 import type { Phone } from "./steps";
 
 const materials = {
@@ -250,7 +250,7 @@ function Words({
   field: React.RefObject<HTMLTextAreaElement | null>;
 }) {
   return (
-    <div className="promo-words">
+    <div className="promotion-page__words">
       <TextArea
         label={label}
         rows={5}
@@ -314,8 +314,11 @@ function Stores({
   refresh: () => void;
 }) {
   return (
-    <section className="promo-stores" aria-labelledby="promo-stores">
-      <h2 id="promo-stores">Stores</h2>
+    <section
+      className="promotion-page__stores"
+      aria-labelledby="promotion-page__stores"
+    >
+      <h2 id="promotion-page__stores">Stores</h2>
       <table>
         <thead>
           <tr>
@@ -389,15 +392,15 @@ function Studio({
   busy?: boolean;
 }) {
   return (
-    <div className="promo-studio" aria-busy={busy}>
+    <div className="promotion-page__studio" aria-busy={busy}>
       {list}
-      <div className="promo-stage">
+      <div className="promotion-page__stage">
         {stage}
         {words}
       </div>
-      <div className="promo-side">
-        <div className="promo-actions">{actions}</div>
-        <div className="promo-controls">{controls}</div>
+      <div className="promotion-page__side">
+        <div className="promotion-page__actions">{actions}</div>
+        <div className="promotion-page__controls">{controls}</div>
       </div>
     </div>
   );
@@ -447,7 +450,7 @@ function DiscordPosts({
   return (
     <Studio
       list={
-        <ul className="promo-posts">
+        <ul className="promotion-page__posts">
           {posts.map((p) => (
             <li key={p.id}>
               <button
@@ -462,7 +465,7 @@ function DiscordPosts({
         </ul>
       }
       stage={
-        <div className="promo-said">
+        <div className="promotion-page__said">
           <Said body={active.body} />
         </div>
       }
@@ -518,7 +521,7 @@ function DiscordPosts({
               })
             }
           />
-          <div className="promo-post-select">
+          <div className="promotion-page__post-select">
             <SelectField
               label="Post"
               options={posts.map((p) => ({ value: p.id, label: p.title }))}
@@ -597,7 +600,7 @@ function WidgetVideo({
           <>
             <video
               key={phone}
-              className="promo-video"
+              className="promotion-page__video"
               ref={player}
               aria-busy={movie.isPending}
               poster={video.poster}
@@ -737,7 +740,7 @@ function PrintAndShare({
           <QueryFailure error={art.error} retry={() => void art.refetch()} />
         ) : svg ? (
           <img
-            className="promo-art"
+            className="promotion-page__art"
             data-wide={shape > 1.2 || undefined}
             style={ratio(shape)}
             width={Math.round(width)}
@@ -747,7 +750,7 @@ function PrintAndShare({
           />
         ) : (
           <div
-            className="promo-art promo-wait"
+            className="promotion-page__art promotion-page__wait"
             data-wide={shape > 1.2 || undefined}
             style={ratio(shape)}
           >
@@ -830,7 +833,7 @@ function Shelf({ open }: { open: (material: Material) => void }) {
   const row = (title: string, list: Material[]) => (
     <section>
       <h2>{title}</h2>
-      <ul className="promo-shelf">
+      <ul className="promotion-page__shelf">
         {list.map((material) => {
           const src = material === "video" ? iphonePoster : thumbs[material];
           return (
@@ -841,12 +844,15 @@ function Shelf({ open }: { open: (material: Material) => void }) {
                 onClick={() => open(material)}
               >
                 {material === "discord" ? (
-                  <span className="promo-said promo-thumb" aria-hidden>
+                  <span
+                    className="promotion-page__said promotion-page__thumb"
+                    aria-hidden
+                  >
                     <Said body={post} />
                   </span>
                 ) : (
                   <span
-                    className="promo-thumb"
+                    className="promotion-page__thumb"
                     style={ratio(RATIO[material] ?? 1020 / 1320)}
                   >
                     {src && <img src={src} alt="" />}
@@ -861,7 +867,7 @@ function Shelf({ open }: { open: (material: Material) => void }) {
     </section>
   );
   return (
-    <div className="promo-shelves" aria-busy={art.isPending}>
+    <div className="promotion-page__shelves" aria-busy={art.isPending}>
       {row("Print", PRINT)}
       {row("Share", SHARE)}
     </div>
@@ -889,7 +895,7 @@ function usePiece() {
     if (!before && piece) {
       window.scrollTo(0, 0);
       document
-        .querySelector<HTMLElement>(".promo-head button")
+        .querySelector<HTMLElement>(".promotion-page__head button")
         ?.focus({ preventScroll: true });
     }
   }, [piece]);
@@ -1071,9 +1077,9 @@ export default function Promotions() {
     controls: all,
   };
   return (
-    <div className="promo">
+    <div className="promotion-page">
       <Styles href={styles} />
-      <div className="promo-head">
+      <div className="promotion-page__head">
         {piece && (
           <IconButton label="All promotions" onClick={leave}>
             <ArrowLeft size={20} aria-hidden />
