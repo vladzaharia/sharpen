@@ -13,6 +13,7 @@ import {
   Coins,
   Flag,
   KeyRound,
+  UserRound,
 } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useRef } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
@@ -206,6 +207,19 @@ export function Settings() {
                         to="/apps/gameday/team/$view"
                         params={{ view: "blocked" }}
                         search={own}
+                      />
+                    }
+                  />
+                )}
+                {moduleOn(scope, "team") && (
+                  <ListRow
+                    name="Reminders and sub requests"
+                    lead={<UserRound size={21} aria-hidden />}
+                    open={
+                      <a
+                        href={appHref(
+                          `/apps/player/settings?guild=${encodeURIComponent(guild)}`,
+                        )}
                       />
                     }
                   />
