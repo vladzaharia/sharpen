@@ -1486,6 +1486,21 @@ export function joinPlayers(
         keepId,
         row.ask_id as string,
       );
+  // An "I'm in" still waits to be read, whichever record it came from.
+  if (exists(sql, "sub_ask_people"))
+    for (const row of sql
+      .exec<Row>(
+        "SELECT ask_id, tapped_at FROM sub_ask_people WHERE person_id = ? AND tapped_at IS NOT NULL",
+        dropId,
+      )
+      .toArray())
+      sql.exec(
+        "UPDATE sub_ask_people SET tapped_at = ? WHERE person_id = ? AND ask_id = ? AND IFNULL(tapped_at, 0) < ?",
+        row.tapped_at as number,
+        keepId,
+        row.ask_id as string,
+        row.tapped_at as number,
+      );
   const ranks = exists(sql, "team_rank_overrides")
     ? sql
         .exec<Row>(
