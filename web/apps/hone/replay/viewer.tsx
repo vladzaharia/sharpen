@@ -28,6 +28,7 @@ import { currentStudy, type ReplayLessons } from "./film-practice";
 import { isHighlightId } from "./game-log";
 import { Player } from "./player";
 import { type Heading, NoFilm } from "./room";
+import { refused } from "./route-load";
 import type { ReviewFrame } from "./stops";
 import { type Jump, ranges, validIndex, type Window } from "./timeline";
 
@@ -120,40 +121,44 @@ export function Viewer(props: ViewProps) {
       if (!clip && initial.headers.get("X-Replay-Highlights") === "1") {
         // Only a final, full archive can advertise play landmarks.
         const puck = index.lens && initial.headers.get("X-Replay-Puck") === "1";
-        const annotations = load(
-          id,
-          puck ? { highlights: 1, puck: 1 } : { highlights: 1 },
-          signal,
-        ).then(async (r) => {
-          if (signal.aborted) return;
-          if (!r.ok) throw Error();
-          const data: unknown = await r.json();
-          if (signal.aborted) return;
-          const combined =
-            puck && data && typeof data === "object" ? data : undefined;
-          const items =
-            combined && "highlights" in combined ? combined.highlights : data;
-          const paths =
-            combined && "puckPaths" in combined
-              ? combined.puckPaths
-              : undefined;
-          if (validHighlights(items, index))
-            setHighlights({
-              id,
-              items,
-              paths:
-                validPuckPaths(paths, index) && paths.length
-                  ? paths
-                  : undefined,
-            });
-        });
+        const annotate = () =>
+          load(
+            id,
+            puck ? { highlights: 1, puck: 1 } : { highlights: 1 },
+            signal,
+          ).then(async (r) => {
+            if (signal.aborted) return;
+            if (!r.ok) throw Error();
+            const data: unknown = await r.json();
+            if (signal.aborted) return;
+            const combined =
+              puck && data && typeof data === "object" ? data : undefined;
+            const items =
+              combined && "highlights" in combined ? combined.highlights : data;
+            const paths =
+              combined && "puckPaths" in combined
+                ? combined.puckPaths
+                : undefined;
+            if (validHighlights(items, index))
+              setHighlights({
+                id,
+                items,
+                paths:
+                  validPuckPaths(paths, index) && paths.length
+                    ? paths
+                    : undefined,
+              });
+          });
         // The deck takes its initial cue once. Wait for the current grant's
         // markers only when restoring a particular highlight.
-        if (resumeHighlight) await annotations;
-        else
-          void annotations.catch(() => {
-            if (!signal.aborted) fail(failure());
+        const late = () =>
+          void annotate().catch((error) => {
+            if (signal.aborted) return;
+            if (refused(error)) return fail(failure());
+            addEventListener("online", late, { once: true, signal });
           });
+        if (resumeHighlight) await annotate();
+        else late();
       }
       if (signal.aborted) return;
       update({ id, index });

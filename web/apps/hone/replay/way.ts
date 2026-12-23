@@ -7,8 +7,13 @@ export type Way = "film" | "question" | "line" | "heat" | "events";
 
 /** The film, unless a page that was left for a drill comes back to another
  * way. The heat map opens only from a control that names it. */
-export function firstWay(chart: ReplayReturn["chart"], studying: boolean): Way {
+export function firstWay(
+  chart: ReplayReturn["chart"],
+  studying: boolean,
+  left?: Way,
+): Way {
   if (studying) return "question";
+  if (left && left !== "question") return left;
   return chart?.mode ?? "film";
 }
 

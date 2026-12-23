@@ -16,6 +16,7 @@ import {
 } from "../../../../src/team/coaching/replay-sightings";
 import type { ScrimmageSkater } from "../../../../src/team/coaching/scrimmage-types";
 import type { ReadReplay } from "./access";
+import { refused } from "./route-load";
 import type { JerseyList } from "./surface";
 import { replayClock, type Window } from "./timeline";
 
@@ -54,6 +55,8 @@ export function useSightings(
       ? data.list
       : undefined;
   const reject = useEffectEvent(unavailable);
+  const [again, setAgain] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `again` asks again
   useEffect(() => {
     if (!enabled || list) return;
     const controller = new AbortController();
@@ -74,13 +77,18 @@ export function useSightings(
             index,
             list: validSightings(rows, index) ? byNumber(rows) : none,
           });
-      } catch {
-        if (!signal.aborted) reject();
+      } catch (error) {
+        if (signal.aborted) return;
+        if (refused(error)) return reject();
+        addEventListener("online", () => setAgain((n) => n + 1), {
+          once: true,
+          signal,
+        });
       }
     }
     void request();
     return () => controller.abort();
-  }, [enabled, id, load, index, list]);
+  }, [enabled, id, load, index, list, again]);
   return {
     catalog: enabled ? (list ?? none) : none,
     loading: enabled && !list,

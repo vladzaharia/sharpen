@@ -58,6 +58,12 @@ export type ReplayReturn = {
   step?: number;
   read?: string;
   study?: string;
+  /** How the film was being watched. */
+  way?: "film" | "question" | "line" | "heat" | "events";
+  angle?: "pano" | "net" | "both";
+  rate?: string;
+  /** Where a zoomed picture was held: yaw, pitch and field of view. */
+  zoom?: import("./replay/lens").Pose;
 };
 export type Visit = {
   page: Screen;

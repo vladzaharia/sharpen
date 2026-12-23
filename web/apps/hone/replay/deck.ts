@@ -232,6 +232,18 @@ function release(slot?: Slot) {
 
 /** One displayed part and at most one authenticated successor. All public
  * positions are game seconds. Only the media element uses part-local time. */
+/** The second to show when film that was lost comes back: the held one only
+ * for the same range. */
+export function rejoin(
+  lost: { seconds: number; asked?: number },
+  then?: { start: number; end: number },
+  now?: { start: number; end: number },
+) {
+  if (lost.asked !== undefined) return lost.asked;
+  if (then?.start === now?.start && then?.end === now?.end) return lost.seconds;
+  return now?.start ?? lost.seconds;
+}
+
 export class Deck {
   private current?: Slot;
   private next?: Slot;
@@ -250,6 +262,8 @@ export class Deck {
     seconds: number;
     playing: boolean;
     rate: number;
+    /** Where the game line was moved to while the film was gone. */
+    asked?: number;
   };
 
   constructor(private readonly options: DeckOptions) {
@@ -314,7 +328,11 @@ export class Deck {
   }
 
   seek(seconds: number) {
-    if (this.disposed || !Number.isFinite(seconds)) return;
+    if (!Number.isFinite(seconds)) return;
+    if (this.disposed) {
+      if (this.lost) this.lost.asked = seconds;
+      return;
+    }
     const at = Math.max(this.start, seconds);
     const parts = this.options.index.parts;
     const part = parts.find(

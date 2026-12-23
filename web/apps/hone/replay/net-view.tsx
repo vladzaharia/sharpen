@@ -134,9 +134,12 @@ export function useNetView(
   rate: number,
   spans: Window[],
   go: (at: number) => void,
+  left?: NetAngle,
 ) {
   const angles = useContext(AngleContext);
-  const [selected, choose] = useState<NetAngle>(preferred ? "net" : "rink");
+  const [selected, choose] = useState<NetAngle>(
+    left ?? (preferred ? "net" : "rink"),
+  );
   const [failed, fail] = useState<string>();
   const cuts = useMemo(
     () => playableCuts(angles?.tracks.get(id) ?? [], spans, preferred),

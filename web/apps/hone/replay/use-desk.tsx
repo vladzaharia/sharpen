@@ -19,7 +19,7 @@ import type { ReplayReturn } from "../data";
 import { playExclusively } from "../lesson/playback";
 import type { ReadReplay } from "./access";
 import { sameExposure } from "./clock";
-import { Deck, type DeckState } from "./deck";
+import { Deck, type DeckState, rejoin } from "./deck";
 import { nextMoment, readFilter, reviewEvents } from "./event-filter";
 import {
   activeControl,
@@ -44,6 +44,7 @@ import { Passed } from "./strip";
 import type { JerseyList, ReplaySurfaceHandle } from "./surface";
 import { events, type Jump, ranges, seekable } from "./timeline";
 import type { ViewProps } from "./viewer";
+import { firstWay } from "./way";
 
 export type DeskProps = ViewProps & {
   load: ReadReplay;
@@ -98,7 +99,9 @@ export function useDesk({
   const picture = useRef<HTMLDivElement>(null);
   const detailPanel = useRef<HTMLDivElement>(null);
   const returnTarget = useRef<{ from: HTMLElement; row: string } | null>(null);
-  const [view, angle] = useState("auto");
+  const [view, angle] = useState(bookmark?.angle === "pano" ? "pano" : "auto");
+  /** The page says how the film is being watched. */
+  const ways = useRef<ReplayReturn["way"]>(undefined);
   const startMap = !!(
     (bookmark?.chart === undefined ? playerView : bookmark.chart) &&
     !clip &&
@@ -124,7 +127,7 @@ export function useDesk({
   const [following, follow] = useState(false);
   const [searching, search] = useState<number | null>();
   const [wide, expand] = useState(false);
-  const [rate, speed] = useState("1");
+  const [rate, speed] = useState(bookmark?.rate ?? "1");
   const [extended, context] = useState(false);
   const [inspection, inspect] = useState<{ id: string; time: number }>();
   const fromStart = !!bookmark?.study && !bookmark.paused;
@@ -273,6 +276,8 @@ export function useDesk({
     contextWindow ??
     scope ??
     (extended ? undefined : clip);
+  const cued = useRef(range);
+  cued.current = range;
   const [resume] = useState(() =>
     bookmark && range ? { start: range.start, end: range.end } : undefined,
   );
@@ -577,7 +582,7 @@ export function useDesk({
   // Film lost to the signal leaves the page standing, and returns with it.
   const [lost, setLost] = useState(false);
   const [again, setAgain] = useState(0);
-  const held = useRef<Deck["lost"]>(undefined);
+  const held = useRef<{ lost: Deck["lost"]; range: typeof range }>(undefined);
   useEffect(() => {
     if (!lost) return;
     const back = () => {
@@ -624,21 +629,22 @@ export function useDesk({
       error: (reason) => {
         if (reason === "blocked") return;
         if (navigator.onLine) return failed();
-        held.current = d.lost;
+        held.current = { lost: d.lost, range: cued.current };
         setLost(true);
       },
     });
     deck.current = d;
     choose(undefined);
-    const from = held.current;
+    const from = held.current?.lost;
+    const then = held.current?.range;
     held.current = undefined;
-    if (from) {
-      d.speed(from.rate);
-      d.cue(from.start, from.end, from.seconds);
-    } else if (clip) d.cue(clip.start, clip.end);
+    d.speed(Number(rate));
+    if (from) d.cue(range?.start ?? 0, range?.end, rejoin(from, then, range));
+    else if (clip) d.cue(clip.start, clip.end);
     else if (resume)
       d.cue(resume.start, resume.end, fromStart ? resume.start : at);
     else d.seek(seekable(ranges(index), at));
+    if (!from && bookmark?.zoom) image.current?.hold?.(bookmark.zoom);
     if ((from?.playing ?? autoplay) && !document.hidden) d.play();
     const suspend = () => {
       if (document.hidden) d.pause();
@@ -977,25 +983,42 @@ export function useDesk({
     context(!extended);
   }
   function capture(): Omit<ReplayReturn, "game"> {
+    const zoom = image.current?.held?.();
+    const angle =
+      net && net.selected !== "rink"
+        ? net.selected
+        : view === "pano"
+          ? view
+          : undefined;
+    const way = ways.current;
+    const chart =
+      own && index.lens
+        ? showPlayer
+          ? {
+              ...((mode === "line" || mode === "heat") && {
+                mode: mode as "line" | "heat",
+              }),
+              selection:
+                selection === undefined
+                  ? bookmark?.chart?.selection
+                  : selection,
+              marks: overlay,
+              trail: line,
+            }
+          : null
+        : undefined;
     return {
+      // Only what the rest of the bookmark would not bring back by itself.
+      ...(way &&
+        way !== firstWay(chart, !!(study || moment || highlight)) && { way }),
+      ...(angle && { angle }),
+      ...(rate !== "1" && { rate }),
+      ...(zoom && { zoom }),
       at: step?.seconds ?? state.seconds,
       paused: true,
       ...(eventFilter !== "all" && { eventFilter }),
       ...(shift !== undefined && { shift }),
-      ...(own &&
-        index.lens && {
-          chart: showPlayer
-            ? {
-                ...((mode === "line" || mode === "heat") && { mode }),
-                selection:
-                  selection === undefined
-                    ? bookmark?.chart?.selection
-                    : selection,
-                marks: overlay,
-                trail: line,
-              }
-            : null,
-        }),
+      ...(chart !== undefined && { chart }),
       ...(study && {
         start: study.play.start,
         playIndex: plays.indexOf(study.play),
@@ -1021,8 +1044,14 @@ export function useDesk({
     deck.current?.cue(first, last);
     deck.current?.play();
   }
-  const net = useNetView(id, netId, state, Number(rate), spans, (t) =>
-    go(t, true),
+  const net = useNetView(
+    id,
+    netId,
+    state,
+    Number(rate),
+    spans,
+    (t) => go(t, true),
+    bookmark?.angle === "pano" ? "rink" : bookmark?.angle,
   );
   const lockedCamera = fixed || !!net?.netOnly;
   const side = !!(log.entries.length || study || showPlayer || report);
@@ -1035,6 +1064,7 @@ export function useDesk({
   }
   return {
     lost,
+    ways,
     showJersey,
     id,
     index,

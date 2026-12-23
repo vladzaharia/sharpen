@@ -13,6 +13,20 @@ import {
 } from "../../../../src/team/coaching/replay-print";
 import type { ReadReplay } from "./access";
 
+/** An answer that says no. Anything that never came is asked for again when
+ * the signal returns, with the player left standing. */
+export function refused(error: unknown) {
+  if (navigator.onLine === false) return false;
+  const status = (error as { status?: unknown } | undefined)?.status;
+  if (typeof status === "number")
+    return status >= 400 && status < 500 && status !== 408 && status !== 429;
+  return !(
+    error instanceof TypeError ||
+    error instanceof SyntaxError ||
+    error instanceof DOMException
+  );
+}
+
 export async function loadRoute(
   id: string,
   load: ReadReplay,
@@ -62,6 +76,8 @@ export function useMotion(
     rows: MotionPoint[];
   }>();
   const failed = useEffectEvent(unavailable);
+  const [again, setAgain] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `again` asks again
   useEffect(() => {
     if (key === undefined) {
       save(undefined);
@@ -73,11 +89,16 @@ export function useMotion(
       .then((rows) => {
         if (!signal.aborted) save({ id, load, index, key, rows });
       })
-      .catch(() => {
-        if (!signal.aborted) failed();
+      .catch((error) => {
+        if (signal.aborted) return;
+        if (refused(error)) return failed();
+        addEventListener("online", () => setAgain((n) => n + 1), {
+          once: true,
+          signal,
+        });
       });
     return () => controller.abort();
-  }, [id, load, index, key]);
+  }, [id, load, index, key, again]);
   if (
     saved &&
     saved.id === id &&

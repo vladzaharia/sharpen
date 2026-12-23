@@ -84,6 +84,9 @@ export type ReplaySurfaceHandle = {
   clear(join?: boolean): void;
   zoom(direction: 1 | -1): void;
   reset(): void;
+  /** Where the viewer holds the picture, when they moved it. */
+  held?(): Pose | undefined;
+  hold?(pose: Pose): void;
 };
 
 export type ReplayFocus = {
@@ -1236,6 +1239,15 @@ export function mountSurface(
     clear,
     reset,
     zoom,
+    held: () => manual,
+    hold: (pose: Pose) => {
+      // The first picture may not be drawn yet: `choose` would refuse it.
+      if (!settings.lens) return;
+      opening = false;
+      manual = camera(settings.lens, pose)?.pose;
+      settings.onManualChange?.(!!manual);
+      paint();
+    },
     selectPano(target: PanoTarget) {
       return !!(
         current &&
@@ -1535,6 +1547,8 @@ export function ReplaySurface({
       },
       zoom: (direction) => surface.current?.zoom(direction),
       reset: () => surface.current?.reset(),
+      held: () => surface.current?.held?.(),
+      hold: (pose) => surface.current?.hold?.(pose),
     }),
     [],
   );
