@@ -86,11 +86,16 @@ export function SharpeningPage() {
   const { guild } = useWorkspace();
   const query = useQuery({ ...sharpeningQuery(guild), retry: false });
   const { data } = query;
+  // How many teams I have decides what a session says: the page waits for it, once.
+  const who = usePlayerIdentity();
+  const [drawn, setDrawn] = useState("");
+  const quiet = drawn !== guild && who.isLoading;
+  if (data && !quiet && drawn !== guild) setDrawn(guild);
   return (
     <>
       <Styles href={styles} />
       <Styles href={rest} />
-      {data ? (
+      {data && !quiet ? (
         <GameClock value={data.serverClock}>
           <Loaded key={guild} data={data} />
         </GameClock>
