@@ -310,16 +310,14 @@ export async function rally({
     // The goalie finder opens from the board: its tour is offered there.
     await button(page, "Goal, open").click();
     await start("Find a goalie");
-    await cue("gd-goalie-gap", "1 of 3");
+    await cue("gd-goalie-options", "1 of 2");
     await next();
-    await cue("gd-goalie-options", "2 of 3");
-    await next();
-    await cue("gd-goalie-mode", "3 of 3");
+    await cue("gd-goalie-mode", "2 of 2");
     await uncovered("gd-goalie-mode");
     await done();
     assert.equal(
-      await button(page, "Ask all").getAttribute("aria-pressed"),
-      "true",
+      await page.getByRole("radio", { name: "All at once" }).isChecked(),
+      true,
     );
     assert.deepEqual(server.bench.state.posts, []);
 
@@ -403,17 +401,29 @@ export async function rally({
       .waitFor();
     assert.equal(state.progress.rallyScore.status, "done");
 
-    if (width === 390) {
+    const unavailable = async (...labels) => {
+      const picker = await chooseTour(page);
+      await button(picker, "Run a game").waitFor();
+      for (const label of labels)
+        assert.equal(await button(picker, label).count(), 0, label);
+      await page.goBack();
+      await picker.waitFor({ state: "detached" });
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("dialog", { name: "Switch apps" })
+        .waitFor({ state: "detached" });
+    };
+
+    // Beside the board the header stays within reach, so a tour is asked for over an open finder.
+    if (width === 1440) {
       server.current = draft("G1");
       await show("lineup");
       await button(page, "Goal, open").click();
-      await button(page, "Ask in order").click();
+      await page.getByRole("radio", { name: "In order" }).check();
       await chooseTour(page, "Find a goalie");
-      await checkCue(page, "gd-goalie-gap", "1 of 3");
+      await checkCue(page, "gd-goalie-options", "1 of 2");
       await next();
-      await checkCue(page, "gd-goalie-options", "2 of 3");
-      await next();
-      await cue("gd-goalie-order", "3 of 3");
+      await cue("gd-goalie-order", "2 of 2");
       await done();
 
       const { state: subs, who } = server.bench;
@@ -439,6 +449,47 @@ export async function rally({
       await done();
       subs.asks = [];
 
+      server.current = { ...draft("G1"), startsAt: now + 15 * 60 };
+      await show("lineup");
+      await button(page, "Goal, open").click();
+      await page.getByText("Too close to the game to ask.").waitFor();
+      assert.ok(await button(page, "Start asking").isDisabled());
+      await unavailable("Find a goalie");
+
+      server.current = draft("G1");
+      const sub = server.bench.state;
+      const goalies = sub.candidates.goalie;
+      sub.candidates.goalie = goalies.map((row) => ({ ...row, off: true }));
+      await show("lineup");
+      await button(page, "Goal, open").click();
+      await page.getByText("Requests off").first().waitFor();
+      // With nobody to ask, the sheet offers no start at all.
+      assert.equal(await button(page, "Start asking").count(), 0);
+      await unavailable("Find a goalie");
+      sub.candidates.goalie = goalies;
+
+      sub.asks = [
+        {
+          askId: "pending",
+          kind: "goalie",
+          state: "asking",
+          asked: 1,
+          of: 1,
+          current: null,
+          acceptedBy: null,
+          askedPeople: [],
+          next: [],
+          skipped: [],
+        },
+      ];
+      await show("lineup");
+      await button(page, "Goal, open").click();
+      await button(page, "Stop asking").waitFor();
+      await unavailable("Find a goalie");
+      sub.asks = [];
+    }
+
+    if (width === 390) {
       server.current = before();
       await show("lineup");
       await chooseTour(page, "Build a lineup");
@@ -527,20 +578,6 @@ export async function rally({
 
     // Eligibility changes must remove unavailable tasks without writing progress.
     if (width === 390) {
-      const unavailable = async (...labels) => {
-        const picker = await chooseTour(page);
-        await button(picker, "Run a game").waitFor();
-        for (const label of labels)
-          assert.equal(await button(picker, label).count(), 0, label);
-        await page.goBack();
-        await picker.waitFor({ state: "detached" });
-        await page.keyboard.press("Escape");
-        await page
-          .getByRole("dialog", { name: "Switch apps" })
-          .waitFor({ state: "detached" });
-      };
-      const sub = server.bench.state;
-
       // A captain who chooses Traditional sees advice about the selected method.
       server.current = { ...draft(), method: "traditional" };
       await show("lineup");
@@ -552,40 +589,6 @@ export async function rally({
       await coach(page).waitFor({ state: "detached" });
 
       const saved = state.writes.length;
-      server.current = { ...draft("G1"), startsAt: now + 15 * 60 };
-      await show("lineup");
-      await page.getByText("Too close to the game to ask.").waitFor();
-      assert.ok(await button(page, "Start asking").isDisabled());
-      await unavailable("Find a goalie");
-
-      server.current = draft("G1");
-      const goalies = sub.candidates.goalie;
-      sub.candidates.goalie = goalies.map((row) => ({ ...row, off: true }));
-      await show("lineup");
-      await page.getByText("Requests off").first().waitFor();
-      assert.ok(await button(page, "Start asking").isDisabled());
-      await unavailable("Find a goalie");
-      sub.candidates.goalie = goalies;
-
-      sub.asks = [
-        {
-          askId: "pending",
-          kind: "goalie",
-          state: "asking",
-          asked: 1,
-          of: 1,
-          current: null,
-          acceptedBy: null,
-          askedPeople: [],
-          next: [],
-          skipped: [],
-        },
-      ];
-      await show("lineup");
-      await button(page, "Stop asking").waitFor();
-      await unavailable("Find a goalie");
-      sub.asks = [];
-
       server.current = { ...draft(), startsAt: now + 2 * 86400 };
       await show("lineup");
       await page.getByText(/Lineup edits open/).waitFor();
@@ -634,7 +637,7 @@ export async function rally({
       state.available = ["gameday-captain"];
       server.current = draft("G1");
       await show("lineup");
-      await target(page, "gd-goalie-gap").waitFor();
+      await button(page, "Goal, open").waitFor();
       await unavailable(
         "Build a lineup",
         "Find a goalie",

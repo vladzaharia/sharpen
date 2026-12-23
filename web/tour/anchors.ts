@@ -30,7 +30,7 @@ export function target(name: string) {
 
 export const shown = (step: TourStep) =>
   target(step.anchor) ??
-  (step.narrowAnchor && target(step.narrowAnchor)) ??
+  (step.narrowAnchor ? target(step.narrowAnchor) : undefined) ??
   null;
 
 export const over = (anchor: Element | null) => {
@@ -38,13 +38,16 @@ export const over = (anchor: Element | null) => {
   return !!top && !(anchor && top.contains(anchor));
 };
 
-export const interrupted = () =>
+/** Whether an invitation would be in the way. A dialog that holds its anchor is where the person
+ * is, and a chosen option is not typing. */
+export const interrupted = (anchor: Element | null = null) =>
+  over(anchor) ||
   Boolean(
     document.querySelector(
-      `${DIALOG}, ${POPUP}, [data-tour-silent], video[autoplay], .gd-roll, .pending, [aria-busy=true]:not(.coach)`,
+      `${POPUP}, [data-tour-silent], video[autoplay], .gd-roll, .pending, [aria-busy=true]:not(.coach)`,
     ) ||
       document.activeElement?.matches(
-        "input, textarea, select, [contenteditable=true]",
+        "input:not([type=radio], [type=checkbox]), textarea, select, [contenteditable=true]",
       ),
   );
 

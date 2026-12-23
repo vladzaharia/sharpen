@@ -28,7 +28,7 @@ import {
 } from "../../src/core/tours";
 import { ApiError, get, post, workspaceKey } from "../client";
 import type { Search } from "../router";
-import { interrupted, shown } from "./anchors";
+import { DIALOG, interrupted, over, shown } from "./anchors";
 import { TourBindings, TourContext, type TourPlan } from "./context";
 import { canEnter, matches, offerFor, planTour } from "./plan";
 
@@ -77,23 +77,33 @@ function demoOn() {
 
 /** Watch only current-page controls, including late reads and responsive replacements. */
 function useTargets(names: string) {
-  const [snapshot, set] = useState({ anchors: "", silent: true });
+  const [snapshot, set] = useState({ anchors: "", covered: "", silent: true });
   useLayoutEffect(() => {
     const steps = JSON.parse(names) as TourDescriptor["steps"];
     if (!steps.length) {
-      set({ anchors: "", silent: true });
+      set({ anchors: "", covered: "", silent: true });
       return;
     }
     const read = () => {
-      const anchors = steps
-        .filter(shown)
-        .map((s) => s.anchor)
+      const found = steps.flatMap((step) => {
+        const node = shown(step);
+        return node ? [{ name: step.anchor, node }] : [];
+      });
+      const anchors = found.map(({ name }) => name).join(" ");
+      // Behind an open dialog: it may be chosen later, but nothing invites to it now.
+      const covered = found
+        .filter(({ node }) => over(node))
+        .map(({ name }) => name)
         .join(" ");
-      const silent = interrupted();
+      const silent = interrupted(
+        found.find(({ node }) => node.closest(DIALOG) && !over(node))?.node,
+      );
       set((old) =>
-        old.anchors === anchors && old.silent === silent
+        old.anchors === anchors &&
+        old.covered === covered &&
+        old.silent === silent
           ? old
-          : { anchors, silent },
+          : { anchors, covered, silent },
       );
     };
     read();
@@ -133,6 +143,7 @@ function useTargets(names: string) {
   }, [names]);
   return {
     visible: new Set(snapshot.anchors.split(" ").filter(Boolean)),
+    covered: new Set(snapshot.covered.split(" ").filter(Boolean)),
     silent: snapshot.silent,
   };
 }
@@ -220,7 +231,7 @@ export function TourProvider({
   const current = local.flatMap((tour) =>
     tour.steps.filter((step) => matches(step, location)),
   );
-  const { visible, silent } = useTargets(JSON.stringify(current));
+  const { visible, covered, silent } = useTargets(JSON.stringify(current));
   const product = surface ?? "dashboard";
   const context = JSON.stringify([
     guild,
@@ -275,7 +286,14 @@ export function TourProvider({
   );
   const due =
     !chooser && !silent && !requested && !running && data && handled !== context
-      ? offerFor(jobs, plans, registry, data.progress, location, visible)
+      ? offerFor(
+          jobs,
+          plans,
+          registry,
+          data.progress,
+          location,
+          new Set([...visible].filter((anchor) => !covered.has(anchor))),
+        )
       : undefined;
   const activePlan = running ? plans[running.tour.id] : undefined;
   const ended =
