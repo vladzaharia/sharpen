@@ -454,6 +454,8 @@ export function askDrop(
 
 const who = (bookings: readonly Reservation[]) => {
   const names = bookings.slice(0, 20).map(said);
+  if (bookings.length > names.length)
+    names.push(`${bookings.length - names.length} more`);
   return names.length < 2
     ? (names[0] ?? "")
     : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
