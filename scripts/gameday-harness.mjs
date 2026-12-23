@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { Temporal } from "@js-temporal/polyfill";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import { fixtureMedia, seenEditions, serverIcon } from "./browser-media.mjs";
 import { creditFixture } from "./credit-checks.mjs";
 import { game, logo, now, people, slots } from "./gameday-fixture.mjs";
@@ -31,7 +31,8 @@ export const clubDate = (seconds) =>
     .toString();
 
 const calledOff = (item) => ["cancelled", "postponed"].includes(item.status);
-export const browser = await chromium.launch({ headless: true });
+const engine = process.env.SHARPEN_BROWSER === "webkit" ? webkit : chromium;
+export const browser = await engine.launch({ headless: true });
 
 export async function open(
   size,

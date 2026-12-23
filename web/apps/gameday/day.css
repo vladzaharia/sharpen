@@ -276,6 +276,21 @@
   .rally-day__word {
     margin-block-start: 12px;
   }
+  /* A task lies over the page here, which keeps its width: the gate takes what is left. */
+  .rally-day:is(.shell-shell[data-wing="over"] *)
+    :is(
+      .rally-day__word,
+      .rally-day__word + .facts-row,
+      .rally-day__foot:has(.ui-actions-row)
+    ) {
+    max-inline-size: calc(100cqi - var(--wing) - var(--lean) - 2 * var(--pad));
+  }
+  /* Its button and its actions stand side by side only where both fit. */
+  .rally-day:is(.shell-shell[data-wing="over"] *)
+    .rally-day__foot:has(> .ui-actions-row:not(:only-child)) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    row-gap: 22px;
+  }
   .rally-day .rally-day__word + .facts-row {
     margin-block-start: 16px;
   }

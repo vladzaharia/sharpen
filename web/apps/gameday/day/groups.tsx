@@ -185,7 +185,7 @@ export function Who() {
 
 export function Duties() {
   const { online } = useDay();
-  const { duties: held, props, give } = useNight();
+  const { game, duties: held, props, give } = useNight();
   const { read, duties, nameOf } = held;
   if (read.error instanceof ApiError && read.error.status === 403) return null;
   if ((read.error || read.isPaused) && !read.data)
@@ -197,7 +197,21 @@ export function Duties() {
         />
       </Group>
     );
-  if (!duties?.length) return null;
+  if (!duties?.length) {
+    // The game already says how many it has, so their rows are held while they load.
+    const count = read.data ? 0 : (game.information?.duties ?? 0);
+    if (!count) return null;
+    return (
+      <Group name={DUTIES_HEADING} aria-busy="true">
+        <RowList label={DUTIES_HEADING} cells={FACT} aria-hidden="true">
+          {Array.from({ length: count }, (_, at) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a held place is only its place
+            <ListRow key={at} lead={<span />} name={"\u00a0"} data-waiting="" />
+          ))}
+        </RowList>
+      </Group>
+    );
+  }
   const needed = duties.filter(({ skipped }) => !skipped);
   const given = needed.filter(({ holder }) => holder).length;
   return (

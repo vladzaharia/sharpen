@@ -148,7 +148,6 @@ function holder() {
 function useMoving(wanted: Spot | null) {
   const [held] = useState(holder);
   const [placed, setPlaced] = useState(wanted);
-  const [stood, setStood] = useState(false);
   const slots = useRef<Partial<Record<Spot, Element>>>({});
   const latest = useRef(wanted);
   latest.current = wanted;
@@ -158,7 +157,6 @@ function useMoving(wanted: Spot | null) {
       if (latest.current !== spot) return;
       held.take(node);
       setPlaced(spot);
-      setStood(true);
     },
     [held],
   );
@@ -184,7 +182,6 @@ function useMoving(wanted: Spot | null) {
   return {
     held,
     placed,
-    stood,
     pane,
     sheet,
     in: (spot: Spot) => wanted === spot || (wanted !== null && placed === spot),
@@ -367,8 +364,14 @@ export type TaskProps = {
   /** Filled with the way out for something that would take this task's place. */
   leaving?: Ref<Leaving>;
   className?: string;
+  /** The task that stands over this one. It comes once this one is there, so it is on top for a
+   * keyboard and a screen reader too, also when a link opens both. */
+  over?: ReactNode;
   children: ReactNode;
 };
+
+/** False while the sheet under a task is not yet in the page. */
+const UnderStands = createContext(true);
 
 /** A task brings its stylesheets with it. The first time, the commit waits for them: the wait is
  * the task's own, or React would hide the page under it and the reading place would be lost. */
@@ -391,18 +394,19 @@ function TaskFrame({
   unsaved,
   leaving,
   className,
+  over,
   children,
 }: TaskProps) {
+  const under = useContext(UnderStands);
+  // What opens over this one comes a commit later: in the pane too, the keys and Back go by the
+  // order the two came in.
+  const [ran, setRan] = useState(false);
+  useEffect(() => setRan(true), []);
   const { wide, pane } = useLastPane();
   const at = useMoving(wide ? "pane" : "sheet");
-  // A frame after its place: a sheet hides what is around it once it is drawn, and would hide a
-  // layer that opened with it.
-  const [stands, setStands] = useState(false);
-  useEffect(() => {
-    if (!at.stood) return;
-    const frame = requestAnimationFrame(() => setStands(true));
-    return () => cancelAnimationFrame(frame);
-  }, [at.stood]);
+  // A sheet hides what is around it once it is drawn, and would hide a layer that opened with it.
+  const [sheetStands, setSheetStands] = useState(false);
+  const stands = at.in("sheet") ? sheetStands : ran;
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
@@ -583,11 +587,12 @@ function TaskFrame({
           </section>,
           pane,
         )}
-      {at.in("sheet") && (
+      {at.in("sheet") && under && (
         <PageSheet
           title={title}
           paint={paint}
           fact={fact}
+          onStand={setSheetStands}
           footer={footer}
           busy={busy}
           addressed={!!addressed}
@@ -599,6 +604,7 @@ function TaskFrame({
         </PageSheet>
       )}
       {!at.in("sheet") && discard}
+      {over && ran && <UnderStands value={stands}>{over}</UnderStands>}
     </>
   );
 }
