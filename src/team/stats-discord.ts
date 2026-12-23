@@ -609,7 +609,7 @@ function board(
     : !mine || figure === "goalies"
       ? `${escapeMarkdown(first.name)} leads the ${escapeMarkdown(team.name)}`
       : at === 0
-        ? `You are first in ${figure}`
+        ? `You are first in ${figure}${rows[1]?.value === mine.value ? `, tied with ${escapeMarkdown(rows[1].name)}` : ""}`
         : `You are ${place(at)} in ${figure}, ${first.value === mine.value ? "tied with" : `${first.value - mine.value} behind`} ${escapeMarkdown(first.name)}`;
   const lines = rows
     .slice(0, LEADERS_SHOWN)

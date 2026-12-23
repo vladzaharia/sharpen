@@ -122,4 +122,22 @@ describe("My season in Discord", () => {
       },
     );
   });
+
+  it("says who the leader is level with", async () => {
+    await run(club(FRIDAY, played("m1", "2026-11-05T21:00")), async (b) => {
+      await b.inServer((_, sql) => {
+        sql.exec(
+          `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, person_id, goalie, goals, assists, pim, source, sheet_hash, fetched_at)
+           VALUES ('team', ?, 'm1', 'Rae', ?, 'Rae', 'Rae', 0, 1, 1, 0, 'upload', 'h', 0)`,
+          TEAM,
+          TEAM,
+        );
+      });
+      await open(b);
+      await b.press("tm:me:-:leaders");
+      expect(JSON.stringify(b.out.at(-1)?.message)).toContain(
+        "You are first in points, tied with ",
+      );
+    });
+  });
 });
