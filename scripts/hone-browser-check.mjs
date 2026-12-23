@@ -1577,7 +1577,7 @@ async function checkHealth(platform, staff) {
       .getByRole("button", { name: "Finish workout" })
       .click();
     await page
-      .getByRole("list", { name: "Workout log" })
+      .getByRole("list", { name: "Workouts" })
       .getByRole("button", { name: "My workout", exact: true })
       .click();
     await save.waitFor();
