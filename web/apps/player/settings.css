@@ -180,4 +180,7 @@
   .stride-settings__back {
     margin-block-end: 14px;
   }
+  .stride-settings__hold:where(.shell-side--sheet *) {
+    min-block-size: 100dvh;
+  }
 }

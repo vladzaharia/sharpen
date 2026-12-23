@@ -222,7 +222,12 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
     body = !teamOn ? (
       <More />
     ) : read.isPending && !read.isPaused ? (
-      <Pending />
+      // Credits are tall: their sheet stands at full height before they arrive.
+      <div
+        className={inner === "credits" ? "stride-settings__hold" : undefined}
+      >
+        <Pending />
+      </div>
     ) : !me ? (
       <Failure
         error={
