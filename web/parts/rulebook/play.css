@@ -1,152 +1,165 @@
 /* A rule on the ice: the play, its time, its cases, and the rule's own numbers as a table or bars. */
 @layer screens {
-  .rulebook__play {
-    overflow: clip;
-    color: #0b0d10;
+  .parts-play__play:not([data-small]) {
+    position: relative;
+    flex: 1 1 auto;
+    min-block-size: clamp(240px, 34dvh, 460px);
+    background: var(--rink-floor);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
   }
-  .rulebook__play > svg {
+  .parts-play__play {
+    overflow: clip;
+    color: var(--black);
+  }
+  .parts-play__play > svg {
     position: absolute;
     inset: 0;
     inline-size: 100%;
     block-size: 100%;
     fill: none;
   }
-  .rulebook__play [data-ice] {
-    fill: #f4f9fb;
+  .parts-play__play [data-ice] {
+    fill: var(--rink-ice);
   }
-  .rulebook__play [data-red] {
-    stroke: #cf1f32;
+  .parts-play__play [data-red] {
+    stroke: var(--ice-red);
   }
-  .rulebook__play [data-blue] {
-    stroke: #1c50a8;
+  .parts-play__play [data-blue] {
+    stroke: var(--rink-blue);
   }
-  .rulebook__play [data-crease] {
-    fill: #a7d8f2;
-    stroke: #cf1f32;
+  .parts-play__play [data-crease] {
+    fill: var(--rink-crease);
+    stroke: var(--ice-red);
   }
-  .rulebook__play [data-net] {
-    fill: #ffffff;
-    stroke: #cf1f32;
+  .parts-play__play [data-net] {
+    fill: var(--white);
+    stroke: var(--ice-red);
   }
-  .rulebook__play :is([data-dot], [data-spot]) {
-    fill: #cf1f32;
+  .parts-play__play :is([data-dot], [data-spot]) {
+    fill: var(--ice-red);
   }
-  .rulebook__play [data-boards] {
-    stroke: #5d6a72;
+  .parts-play__play [data-boards] {
+    stroke: var(--rink-boards);
   }
-  .rulebook__play [data-zone] {
-    fill: #7fd6f7;
+  .parts-play__play [data-zone] {
+    fill: var(--rink-zone);
     opacity: 0.62;
     mix-blend-mode: multiply;
   }
-  .rulebook__play [data-flash] {
-    stroke: #ff5a3c;
+  .parts-play__play [data-flash] {
+    stroke: var(--rink-call);
   }
-  .rulebook__play[data-ok] [data-flash] {
-    stroke: #1ba676;
+  .parts-play__play[data-ok] [data-flash] {
+    stroke: var(--rink-fair);
   }
-  .rulebook__play [data-road] {
-    stroke: #12355f;
+  .parts-play__play [data-road] {
+    stroke: var(--rink-us);
     stroke-linecap: round;
     stroke-linejoin: round;
     opacity: 0.34;
   }
-  .rulebook__play [data-road="them"] {
-    stroke: #d6551f;
+  .parts-play__play [data-road="them"] {
+    stroke: var(--rink-them);
     opacity: 0.4;
   }
-  .rulebook__play [data-road="puck"] {
-    stroke: #0b0d10;
+  .parts-play__play [data-road="puck"] {
+    stroke: var(--black);
     stroke-dasharray: 1.6 1.5;
     stroke-linecap: butt;
     opacity: 0.7;
   }
-  .rulebook__play [data-light] {
-    fill: #ff5a3c44;
-    stroke: #ff5a3c;
+  .parts-play__play [data-light] {
+    fill: var(--rink-call);
+    fill-opacity: 0.27;
+    stroke: var(--rink-call);
     stroke-width: 0.8;
   }
-  .rulebook__play [data-puck] {
-    fill: #0b0d10;
+  .parts-play__play [data-puck] {
+    fill: var(--black);
   }
-  .rulebook__shirt {
+  .parts-play__shirt {
     position: absolute;
     inset-block-start: 0;
     inset-inline-start: 0;
     pointer-events: none;
   }
-  .rulebook__shirt > .ui-sweater {
+  .parts-play__shirt > .ui-sweater {
     inline-size: 100%;
   }
-  .rulebook__play > b {
+  .parts-play__play > b {
     position: absolute;
     z-index: 1;
     padding: 5px 11px;
-    background: #0b0d10;
-    color: #ffffff;
+    background: var(--black);
+    color: var(--white);
     font: 800 1.0625rem / 1.1 var(--heading);
     font-stretch: 80%;
     white-space: nowrap;
     clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
     translate: -50% -50%;
   }
-  .rulebook__play[data-called] > [data-kind="tag"] {
-    background: #ff5a3c;
-    color: #0b0d10;
+  .parts-play__play[data-called] > [data-kind="tag"] {
+    background: var(--rink-call);
+    color: var(--black);
   }
-  .rulebook__play[data-ok] > [data-kind="tag"] {
-    background: #0b5c3f;
+  .parts-play__play[data-ok] > [data-kind="tag"] {
+    background: var(--rink-fair-tag);
   }
-  .rulebook__play > [data-kind="zone"] {
+  .parts-play__play > [data-kind="zone"] {
     padding: 0;
     background: none;
-    color: #0b0d10;
+    color: var(--black);
     font-size: var(--t-lead);
     font-weight: 850;
     clip-path: none;
   }
 
   /* ---------- the play's time ---------- */
-  .rulebook__time {
+  .parts-play__time {
     position: relative;
     z-index: 1;
     display: flex;
     flex: none;
-    background: #000000;
+    background: var(--black);
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }
-  .rulebook__time > button {
+  .parts-play__time > button {
     display: grid;
     flex: none;
     place-items: center;
     inline-size: 60px;
     padding: 0;
     border: 0;
-    background: #20272b;
-    color: #ffffff;
+    background: var(--tile);
+    color: var(--white);
     clip-path: polygon(0 0, 100% 0, calc(100% - 7px * var(--lip)) 100%, 0 100%);
     outline-offset: -5px;
     cursor: pointer;
   }
-  .rulebook__time > button > svg {
+  .parts-play__time > button > svg {
     inline-size: 24px;
     block-size: 24px;
     fill: currentColor;
   }
-  .rulebook__time > .ui-ruler {
+  .parts-play__time > .ui-ruler {
     flex: 1;
     min-inline-size: 0;
   }
-  .rulebook__time .ui-ruler__strip {
+  .parts-play__time .ui-ruler__strip {
     margin: 0;
     padding-inline: 16px 26px;
     background: none;
-    color: #f3f7f8;
+    color: var(--white);
     transform: none;
   }
   /* What happens when: a mark on the ruler, and its name below it. */
-  .rulebook__time > ol {
+  .parts-play__time > ol {
     position: absolute;
     inset-block: 0;
     inset-inline: 76px 26px;
@@ -156,48 +169,45 @@
     font: 750 0.9375rem / 19px var(--body);
     pointer-events: none;
   }
-  .rulebook__time > ol > li {
+  .parts-play__time > ol > li {
     position: absolute;
     inset-block-start: 100%;
     padding: 5px 6px 0 7px;
     border-inline-start: 2px solid;
     white-space: nowrap;
   }
-  .rulebook__time > ol > li::before {
+  .parts-play__time > ol > li::before {
     content: "";
     position: absolute;
     inset-block-end: 100%;
     inset-inline-start: -3px;
     inline-size: 4px;
     block-size: 27px;
-    background: #f3f7f8;
+    background: var(--white);
   }
-  .rulebook__time > ol > li[data-left] {
+  .parts-play__time > ol > li[data-left] {
     border-inline-start: 0;
     border-inline-end: 2px solid;
     translate: -100% 0;
   }
-  .rulebook__time > ol > li[data-left]::before {
+  .parts-play__time > ol > li[data-left]::before {
     inset-inline: auto -3px;
   }
-  .rulebook__rule[data-played] {
-    padding-block-start: 34px;
-  }
-  .rulebook__cases {
+  .parts-play__cases {
     max-inline-size: 560px;
     margin-block-start: 14px;
   }
-  .rulebook__others > summary {
+  .parts-play__others > summary {
     cursor: pointer;
     list-style: none;
   }
-  .rulebook__others > summary::-webkit-details-marker {
+  .parts-play__others > summary::-webkit-details-marker {
     display: none;
   }
-  .rulebook__others[open] > summary > svg {
-    rotate: 180deg;
+  .parts-play__others[open] > summary > svg {
+    scale: 1 -1;
   }
-  .rulebook__others > ul {
+  .parts-play__others > ul {
     margin: 0;
     padding: 0 14px 6px;
     border-end-start-radius: 6px;
@@ -205,14 +215,14 @@
     background: var(--solid);
     list-style: none;
   }
-  .rulebook__others[open] > summary {
+  .parts-play__others[open] > summary {
     border-end-start-radius: 0;
     border-end-end-radius: 0;
   }
-  .rulebook__others li + li {
-    border-block-start: 1px solid var(--solid-rule, #ffffff2e);
+  .parts-play__others li + li {
+    border-block-start: 1px solid var(--rule);
   }
-  .rulebook__others li > a {
+  .parts-play__others li > a {
     display: flex;
     align-items: center;
     min-block-size: 44px;
@@ -221,26 +231,26 @@
     text-decoration: none;
   }
   @media (hover: hover) {
-    .rulebook__others li > a:hover {
+    .parts-play__others li > a:hover {
       text-decoration: underline;
       text-underline-offset: 3px;
     }
   }
 
   /* ---------- the rule's own numbers ---------- */
-  .rulebook__chart {
+  .parts-play__chart {
     max-inline-size: 620px;
     margin-block-start: 18px;
     container-type: inline-size;
   }
-  .rulebook__spans {
+  .parts-play__spans {
     inline-size: 100%;
     border-collapse: collapse;
     table-layout: fixed;
     font: 800 1.0625rem / 1.1 var(--heading);
     font-stretch: 80%;
   }
-  .rulebook__spans :is(th, td) {
+  .parts-play__spans :is(th, td) {
     block-size: 34px;
     padding: 0;
     background: none;
@@ -248,10 +258,10 @@
     font-weight: 800;
     text-align: start;
   }
-  .rulebook__spans tr > :first-child {
+  .parts-play__spans tr > :first-child {
     inline-size: 6.6rem;
   }
-  .rulebook__spans b {
+  .parts-play__spans b {
     display: flex;
     align-items: center;
     min-inline-size: 34px;
@@ -262,13 +272,13 @@
     background: var(--solid);
     color: var(--solid-ink);
     font-weight: 850;
-    transform: skewX(calc(var(--slant, 8deg) * -1));
+    transform: skewX(calc(var(--slant) * -1));
   }
-  .rulebook__bars {
+  .parts-play__bars {
     display: grid;
     margin: 0;
   }
-  .rulebook__bars > div {
+  .parts-play__bars > div {
     display: grid;
     grid-template-columns: 7.6rem minmax(0, 1fr);
     align-items: center;
@@ -276,34 +286,34 @@
     font: 800 1.0625rem / 1.1 var(--heading);
     font-stretch: 80%;
   }
-  .rulebook__bars dd {
+  .parts-play__bars dd {
     display: flex;
     align-items: center;
     margin: 0;
   }
-  .rulebook__bars i {
+  .parts-play__bars i {
     flex: none;
     inline-size: calc(var(--part) * (100% - 5.2rem));
     block-size: 22px;
     margin-inline-end: 12px;
     background: var(--solid);
-    transform: skewX(calc(var(--slant, 8deg) * -1));
+    transform: skewX(calc(var(--slant) * -1));
   }
-  .rulebook__bars b {
+  .parts-play__bars b {
     font-weight: 850;
     white-space: nowrap;
   }
-  .rulebook__bars [data-dim] i {
+  .parts-play__bars [data-dim] i {
     opacity: 0.34;
   }
-  .rulebook__tally {
+  .parts-play__tally {
     display: flex;
     gap: 8px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .rulebook__tally > li {
+  .parts-play__tally > li {
     display: grid;
     flex: 1;
     place-items: center;
@@ -311,21 +321,21 @@
     background: var(--off);
     font: 850 1.375rem / 1 var(--heading);
     font-stretch: 75%;
-    transform: skewX(calc(var(--slant, 8deg) * -1));
+    transform: skewX(calc(var(--slant) * -1));
   }
-  .rulebook__tally > [data-out] {
+  .parts-play__tally > [data-out] {
     background: var(--solid);
     color: var(--solid-ink);
   }
-  .rulebook__tally span {
-    transform: skewX(var(--slant, 8deg));
+  .parts-play__tally span {
+    transform: skewX(var(--slant));
   }
-  .rulebook__roster {
+  .parts-play__roster {
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 40px));
     gap: 3px;
   }
-  .rulebook__roster > i {
+  .parts-play__roster > i {
     display: grid;
     place-items: center;
     block-size: 40px;
@@ -333,12 +343,12 @@
     font: 850 1rem / 1 var(--heading);
     font-stretch: 75%;
   }
-  .rulebook__roster > [data-least] {
+  .parts-play__roster > [data-least] {
     background: var(--solid);
     color: var(--solid-ink);
   }
   @container (width < 18em) {
-    .rulebook__bars i {
+    .parts-play__bars i {
       display: none;
     }
   }

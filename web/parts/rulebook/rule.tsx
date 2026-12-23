@@ -78,7 +78,7 @@ function Words({
   const book = data.groups.find((one) => one.id === rule.rule_set_id);
   const number = numberOf(rule, data.facts?.claims);
   return (
-    <div className="rulebook__rule" data-played={played || undefined}>
+    <div className="parts-rulebook__rule" data-played={played || undefined}>
       <div ref={heading as Ref<HTMLDivElement>} tabIndex={-1}>
         <Poster
           as="h2"
@@ -92,19 +92,19 @@ function Words({
           }
           cap={number ? 0.3 : pane ? 0.18 : 0.17}
         />
-        {number?.fine && <p className="rulebook__fine">{number.fine}</p>}
+        {number?.fine && <p className="parts-front__fine">{number.fine}</p>}
       </div>
       <Differs rule={rule} />
       {cases}
       <RuleChart rule={rule} facts={data.facts} />
-      <p className="rulebook__text">{rule.body}</p>
+      <p className="parts-rulebook__text">{rule.body}</p>
       {rule.decides && (
-        <p className="rulebook__decides">
+        <p className="parts-rulebook__decides">
           <Info aria-hidden />
           {GAME_LEAGUE_DECIDES}
         </p>
       )}
-      <div className="rulebook__foot">
+      <div className="parts-rulebook__foot">
         <p>
           {[book?.title, rule.citation].filter(Boolean).join(", ")}
           {rule.edited && ` (${RULES_EDITED.toLowerCase()})`}
@@ -134,7 +134,7 @@ function Differs({ rule }: { rule: Rule }) {
   if (!first) return null;
   if (!more.length)
     return (
-      <Link className="rulebook__other" {...to(first)}>
+      <Link className="parts-rulebook__other" {...to(first)}>
         <span>
           {first.label}: {first.title}
         </span>
@@ -142,8 +142,8 @@ function Differs({ rule }: { rule: Rule }) {
       </Link>
     );
   return (
-    <details className="rulebook__others">
-      <summary className="rulebook__other">
+    <details className="parts-play__others">
+      <summary className="parts-rulebook__other">
         <span>
           {first.label}: {first.title}, {more.length} more
         </span>

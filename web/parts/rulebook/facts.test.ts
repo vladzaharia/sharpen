@@ -1,10 +1,26 @@
 import { expect, test } from "vitest";
-import khl from "../../../src/team/rules/books/khl/2026-09-15-r2.json";
+import { BOOKS } from "../../../src/team/rules/books/books";
 import usah from "../../../src/team/rules/books/usah/2025-29-r2.json";
 import type { RuleFacts } from "../../../src/team/rules/facts";
 import { claimOf, FACT_RULES, frontFacts, numberOf } from "./facts";
 
-const entries = (set: string, file: typeof khl | typeof usah) =>
+interface BookFile {
+  entries: { key: string; title: string; summary: string }[];
+  claims: Record<string, { value?: unknown }>;
+}
+/** The newest book of the first league that has one. */
+const leagueId = BOOKS.find((book) => book.kind === "league")?.id;
+const files = import.meta.glob<BookFile>(
+  "../../../src/team/rules/books/*/*.json",
+  { eager: true, import: "default" },
+);
+const [newest] = Object.keys(files)
+  .filter((path) => path.includes(`/books/${leagueId}/`))
+  .sort()
+  .reverse();
+const book = files[newest ?? ""] as BookFile;
+
+const entries = (set: string, file: Pick<BookFile, "entries">) =>
   file.entries.map((entry) => ({
     key: entry.key,
     rule_set_id: set,
@@ -12,13 +28,13 @@ const entries = (set: string, file: typeof khl | typeof usah) =>
     body: entry.summary,
     edited: false,
   }));
-const league = entries("league", khl);
+const league = entries("league", book);
 const national = entries("usah", usah);
 const claims = {
-  penalty_length: { set: "league", value: khl.claims.penalty_length.value },
+  penalty_length: { set: "league", value: book.claims.penalty_length?.value },
   three_penalty_limit: {
     set: "league",
-    value: khl.claims.three_penalty_limit.value,
+    value: book.claims.three_penalty_limit?.value,
   },
   start_minimum: { set: "usah", value: usah.claims.start_minimum.value },
 } as RuleFacts["claims"];

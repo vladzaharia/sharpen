@@ -10,7 +10,7 @@ function Bars({ label, bars }: { label: string; bars: Bar[] }) {
   const most = Math.max(...bars.map((bar) => bar.value));
   const lit = bars.some((bar) => bar.lit);
   return (
-    <dl className="rulebook__bars" aria-label={label}>
+    <dl className="parts-play__bars" aria-label={label}>
       {bars.map((bar) => (
         <div key={bar.name} data-dim={(lit && !bar.lit) || undefined}>
           <dt>{bar.name}</dt>
@@ -51,7 +51,7 @@ export function RuleChart({
     const { early, late } = lengths;
     return (
       <Chart>
-        <table className="rulebook__spans">
+        <table className="parts-play__spans">
           <caption className="sr-only">Minutes by period</caption>
           <thead>
             <tr>
@@ -101,7 +101,7 @@ export function RuleChart({
   if (limit)
     return (
       <Chart>
-        <ol className="rulebook__tally" aria-label="Penalties in a game">
+        <ol className="parts-play__tally" aria-label="Penalties in a game">
           {Array.from({ length: limit.limit }, (_, at) => (
             <li
               key={ordinal(at + 1)}
@@ -167,7 +167,7 @@ export function RuleChart({
     return (
       <Chart>
         <div
-          className="rulebook__roster"
+          className="parts-play__roster"
           role="img"
           aria-label={`${skaters.min} to ${skaters.max} skaters`}
         >
@@ -204,5 +204,5 @@ export function RuleChart({
 }
 
 const Chart = ({ children }: { children: ReactNode }) => (
-  <div className="rulebook__chart">{children}</div>
+  <div className="parts-play__chart">{children}</div>
 );

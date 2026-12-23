@@ -1,6 +1,6 @@
 import { ChevronDown, Search, TriangleAlert, X } from "lucide-react";
 import { type ComponentType, type ReactNode, type Ref, useId } from "react";
-import { Poster } from "../../../packages/ui/src";
+import { Net, Poster } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { RULEBOOK, RULES_SEARCH } from "../../../src/copy";
@@ -65,15 +65,15 @@ export function BookFrame({
       <Styles href={front} />
       <Styles href={play} />
       <div
-        className="stride-season rulebook"
+        className="stride-season parts-rulebook"
         data-view={view}
         data-full={!beside || (pane && !side) || undefined}
       >
         <div
-          className="stride-season__over rulebook__over"
+          className="stride-season__over parts-rulebook__over"
           {...paintProps(paint)}
         >
-          <search className="rulebook__find">
+          <search className="parts-rulebook__find">
             <Search aria-hidden />
             <input
               ref={seek?.ref}
@@ -119,7 +119,7 @@ export function BookFrame({
             ) : (
               <p>{RULEBOOK}</p>
             )}
-            {back && <span className="rulebook__back">{back}</span>}
+            {back && <span className="parts-rulebook__back">{back}</span>}
             {(topics || !seek) && !(pane && view === "none") && (
               <button
                 type="button"
@@ -138,7 +138,7 @@ export function BookFrame({
             {children}
           </div>
         )}
-        {under && <div className="rulebook__under">{under}</div>}
+        {under && <div className="parts-rulebook__under">{under}</div>}
         {beside && !side && (
           <div className="stride-season__rest">{beside.body}</div>
         )}
@@ -153,7 +153,11 @@ export function BookFrame({
 }
 
 /** The ice where nothing stands: a blue line and a circle, seen low. */
-export const Sheet = () => <span className="rulebook__ice" aria-hidden />;
+export const Sheet = ({ children }: { children?: ReactNode }) => (
+  <div className="parts-rulebook__ice" aria-hidden>
+    {children}
+  </div>
+);
 
 /** Nothing to read here: what is so, large, and the one thing to do. */
 export function Nothing({
@@ -178,9 +182,13 @@ export function Nothing({
           {trouble}
         </div>
       )}
-      {!plain && <Sheet />}
+      {!plain && (
+        <Sheet>
+          <Net>{null}</Net>
+        </Sheet>
+      )}
       <div
-        className="rulebook__nothing"
+        className="parts-rulebook__nothing"
         data-plain={plain || undefined}
         {...paintProps("black")}
       >

@@ -245,7 +245,7 @@ export function RuleIce({
   return (
     <div
       ref={box}
-      className="rulebook__play"
+      className="parts-play__play"
       role="img"
       aria-label={[one.name, tag?.says, zone?.name].filter(Boolean).join(". ")}
       data-called={called || undefined}
@@ -316,7 +316,7 @@ export function RuleIce({
             return (
               <span
                 key={id}
-                className="rulebook__shirt"
+                className="parts-play__shirt"
                 style={{
                   inlineSize: size,
                   transform: `translate(${a}px, ${b}px) translate(-50%, -50%)`,
@@ -393,7 +393,7 @@ export function PlayRuler({ drill }: { drill: Playing }) {
   if (!play.seconds) return null;
   const marks = one.marks ?? [];
   return (
-    <div className="rulebook__time">
+    <div className="parts-play__time">
       <button
         type="button"
         aria-label={playing ? "Pause" : "Play"}
@@ -430,7 +430,7 @@ export function PlayCases({ drill }: { drill: Playing }) {
   if (cases.length < 2) return null;
   return (
     <Slab
-      className="rulebook__cases"
+      className="parts-play__cases"
       label="Play"
       buttons
       options={cases.map((one, index) => ({

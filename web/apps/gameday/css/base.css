@@ -354,9 +354,6 @@
   .rally-page.rally-field > .gd-home {
     display: contents;
   }
-  .rally-field:has(.rulebook) .old-page__back {
-    display: none;
-  }
   .rally-page.old-page--own > .gd-home {
     padding-inline: max(1rem, env(safe-area-inset-left))
       max(1rem, env(safe-area-inset-right));

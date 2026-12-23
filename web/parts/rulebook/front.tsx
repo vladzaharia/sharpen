@@ -5,6 +5,7 @@ import { Clock, Net, Poster, Sweater } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { ruleKey } from "../../../src/mobile/model";
 import type { RuleFacts } from "../../../src/team/rules/facts";
+import { RULE_TOPICS } from "../../../src/team/rules/seed/types";
 import { clock, type Fact } from "./facts";
 import { useRuleTo } from "./lists";
 import { jerseysOf } from "./play";
@@ -68,7 +69,7 @@ export function Scene({
   return (
     <div
       ref={box}
-      className="rulebook__scene"
+      className="parts-front__scene"
       data-scene={scene}
       data-small={small || undefined}
       aria-hidden
@@ -77,19 +78,19 @@ export function Scene({
       {scene === "box" && (
         <>
           {!small && (
-            <span className="rulebook__seat">
+            <span className="parts-front__seat">
               <Sweater number="8" colors={us} />
             </span>
           )}
-          {!small && <span className="rulebook__glass" />}
-          <span className="rulebook__board">
+          {!small && <span className="parts-front__glass" />}
+          <span className="parts-front__board">
             <Clock time={clock(left)} unlit />
           </span>
         </>
       )}
       {(scene === "pucks" || scene === "games") && (
         <span
-          className="rulebook__pucks"
+          className="parts-front__pucks"
           style={{
             ["--many" as string]: scene === "pucks" ? count : count / 2,
           }}
@@ -117,7 +118,7 @@ export function Scene({
           </Net>
         ))}
       {scene === "bench" && (
-        <span className="rulebook__bench">
+        <span className="parts-front__bench">
           {small ? (
             <Sweater number={String(count)} colors={us} />
           ) : (
@@ -148,9 +149,9 @@ export function FactPage({
   return (
     <>
       <Scene key={`scene ${fact.name}`} fact={fact} facts={facts} />
-      <div className="rulebook__words" key={fact.name}>
+      <div className="parts-front__words" key={fact.name}>
         <Poster as="h2" lede={fact.over} lines={fact.lines} cap={0.135} />
-        {fact.fine && <p className="rulebook__fine">{fact.fine}</p>}
+        {fact.fine && <p className="parts-front__fine">{fact.fine}</p>}
         <Link
           {...to(fact.rule)}
           data-rule={ruleKey(fact.rule)}
@@ -190,7 +191,7 @@ export function FactStrip({
       });
   };
   return (
-    <div className="rulebook__strip">
+    <div className="parts-front__strip">
       {/* biome-ignore lint/a11y/useSemanticElements: these are buttons to choose with, not fields of a form. */}
       <div ref={rail} role="group" aria-label="Facts">
         {all.map((fact, index) => (
@@ -205,7 +206,7 @@ export function FactStrip({
           </button>
         ))}
       </div>
-      <div className="rulebook__step">
+      <div className="parts-front__step">
         <button
           type="button"
           aria-label="Previous"
@@ -226,3 +227,27 @@ export function FactStrip({
     </div>
   );
 }
+
+/** The places of the facts while the book is on its way. */
+export const Waiting = () => (
+  <div className="parts-front__strip" aria-hidden>
+    <div data-waiting>
+      <span />
+      <span />
+      <span />
+      <span />
+    </div>
+  </div>
+);
+
+/** The rows of the topics, not read yet. */
+export const WaitingTopics = () => (
+  <div aria-hidden>
+    <h2 className="parts-rulebook__head">Topics</h2>
+    <ul className="parts-rulebook__ghosts">
+      {RULE_TOPICS.map((topic) => (
+        <li key={topic} />
+      ))}
+    </ul>
+  </div>
+);

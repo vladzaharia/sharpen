@@ -21,7 +21,7 @@ import { useLinkedEntries, type useRuleLink } from "../../team/rule-link";
 import { usePageDetail } from "../../use-page-search";
 import { frontFacts } from "./facts";
 import { BookFrame, Nothing, Sheet } from "./frame";
-import { FactPage, FactStrip } from "./front";
+import { FactPage, FactStrip, Waiting, WaitingTopics } from "./front";
 import {
   Books,
   Found,
@@ -113,14 +113,34 @@ export function RulebookPage({
   ) {
     if (!failed)
       return (
-        <BookFrame {...stand} view="book" paint="accent">
+        <BookFrame
+          {...stand}
+          view="book"
+          paint="accent"
+          under={<Waiting />}
+          beside={{ title: "Topics", body: <WaitingTopics /> }}
+        >
           <Sheet />
-          <div className="rulebook__name" role="status" aria-label="Loading">
+          <div
+            className="parts-rulebook__name"
+            role="status"
+            aria-label="Loading"
+          >
             <Poster as="h2" lines={[RULEBOOK]} cap={0.14} />
           </div>
         </BookFrame>
       );
     const { error } = read;
+    if (error instanceof ApiError && error.status === 403)
+      return (
+        <BookFrame {...stand} view="none" paint="steel">
+          <Nothing
+            lines={["Members", "only"]}
+            says={error.message}
+            action={{ name: "Try again", act: () => void read.refetch() }}
+          />
+        </BookFrame>
+      );
     return (
       <BookFrame {...stand} view="none" paint="steel">
         <Nothing
@@ -172,7 +192,7 @@ export function RulebookPage({
   );
   const index = (
     <>
-      {pane && <h2 className="rulebook__head">Topics</h2>}
+      {pane && <h2 className="parts-rulebook__head">Topics</h2>}
       {list}
       <Books data={data} />
     </>
@@ -259,7 +279,7 @@ export function RulebookPage({
           {fact ? (
             <FactPage fact={fact} facts={data.facts} />
           ) : (
-            <div className="rulebook__name">
+            <div className="parts-rulebook__name">
               <Poster as="h2" lines={[RULEBOOK]} cap={0.14} />
             </div>
           )}

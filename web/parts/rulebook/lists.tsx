@@ -145,7 +145,7 @@ export function Found({
   let left = all ? rules.length : FIRST;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys move between links that work without them.
-    <div className="rulebook__found" onKeyDown={walk}>
+    <div className="parts-rulebook__found" onKeyDown={walk}>
       {groups.map((book) => {
         const own = rules.filter((rule) => rule.rule_set_id === book.id);
         const shown = own.slice(0, left);
@@ -153,7 +153,7 @@ export function Found({
         if (!shown.length) return null;
         return (
           <Group key={book.id} name={book.title} fact={own.length}>
-            <ul className="rulebook__rows">
+            <ul className="parts-rulebook__rows">
               {shown.map((rule) => (
                 <li key={ruleKey(rule)}>
                   <Link {...to(rule)} data-rule={ruleKey(rule)}>
@@ -177,7 +177,7 @@ export function Found({
       {!all && rules.length > FIRST && (
         <button
           type="button"
-          className="button button--secondary rulebook__all"
+          className="button button--secondary parts-rulebook__all"
           onClick={() => setAll(true)}
         >
           Show all {rules.length}
@@ -201,7 +201,7 @@ export function Topics({
 }) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys move between buttons that work without them.
-    <div className="rulebook__topics" onKeyDown={walk}>
+    <div className="parts-rulebook__topics" onKeyDown={walk}>
       <RowList label="Topics" cells={{ lead: true, fact: true }}>
         {topics.map((one) => {
           const Icon = ICONS[one];
@@ -211,7 +211,9 @@ export function Topics({
               key={one}
               name={
                 one === topic ? (
-                  <span className="rulebook__open">{ruleTopicName(one)}</span>
+                  <span className="parts-rulebook__open">
+                    {ruleTopicName(one)}
+                  </span>
                 ) : (
                   ruleTopicName(one)
                 )
@@ -279,7 +281,7 @@ export function Nearby({
     <Group name={ruleTopicName(rule.topic)} fact={all.length}>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys move between links that work without them. */}
       <div onKeyDown={walk}>
-        <ul className="rulebook__near">
+        <ul className="parts-rulebook__near">
           {shown.map((one) => (
             <li key={ruleKey(one)}>
               <Link
@@ -303,7 +305,7 @@ export function Nearby({
       {shown.length < all.length && (
         <button
           type="button"
-          className="button button--secondary rulebook__all"
+          className="button button--secondary parts-rulebook__all"
           onClick={() => choose(rule.topic)}
         >
           All {all.length}
