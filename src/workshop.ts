@@ -6466,8 +6466,6 @@ export class Workshop extends DurableObject<Env> {
       ),
     );
   }
-  // Channels the member can see, set just before a route lists or opens sessions.
-  private viewable?: Set<string>;
   private visibleChannels(i: Interaction, actor: Actor): Promise<Set<string>> {
     return this.visibleChannelsIn(i.guild_id ?? "", actor, i.channel_id);
   }
@@ -6615,10 +6613,10 @@ export class Workshop extends DurableObject<Env> {
     // The channel Discord delivered this interaction from is in this server.
     if (destination === interaction.channel_id)
       recordVerified(this.ctx.storage, [destination]);
-    this.viewable = undefined;
     const custom = interaction.data?.custom_id ?? "";
     // A session post opened from another channel is checked against the member's view of its channel.
     const target = SESSION_ACTION.exec(custom);
+    let viewable: Set<string> | undefined;
     if (
       (interaction.type === 3 &&
         [
@@ -6629,7 +6627,7 @@ export class Workshop extends DurableObject<Env> {
       (target &&
         this.config(target[2] ?? "")?.channelId !== interaction.channel_id)
     )
-      this.viewable = await this.visibleChannels(interaction, actor);
+      viewable = await this.visibleChannels(interaction, actor);
     // Sync Now from a button needs the day's league counts, read before the synchronous route.
     this.syncStatus = await this.syncStatusFor(custom);
     let response: object;
@@ -6648,7 +6646,7 @@ export class Workshop extends DurableObject<Env> {
         if (late) return late;
         const answer = withWebOrigin(origin, interaction.guild_id, () =>
           this.withEquipmentReply(interaction.id, () =>
-            this.route(interaction, actor),
+            this.route(interaction, actor, viewable),
           ),
         );
         this.keepForm(interaction, actor, answer);
@@ -6676,8 +6674,6 @@ export class Workshop extends DurableObject<Env> {
     const user = interaction.user;
     // The last button's league counts belong to that interaction, never to this one.
     this.syncStatus = null;
-    // Nothing an earlier interaction could see carries over to this one.
-    this.viewable = undefined;
     // A refusal never names a server: the person may not belong to the one the button carries.
     const reply = (title: string, body?: string) =>
       withWebOrigin(origin, "", () => privateReply(title, dmRows(), body));
@@ -6700,8 +6696,7 @@ export class Workshop extends DurableObject<Env> {
     const seen = prior();
     if (seen) return seen.in_place ? { type: 6 } : deferredPrivate;
     let member:
-      | (MemberStatus & { nick?: string | null; roles?: string[] })
-      | null;
+      (MemberStatus & { nick?: string | null; roles?: string[] }) | null;
     try {
       member = await discordRequest(
         "GET",
@@ -6732,8 +6727,9 @@ export class Workshop extends DurableObject<Env> {
         reopen(this.ctx.storage.sql, actor.id, form, Date.now()) ??
         reply(says("form_gone", {}))
       );
-    if (String(interaction.data?.custom_id).endsWith(":sessions"))
-      this.viewable = await this.visibleChannelsIn(guildId, actor);
+    const viewable = String(interaction.data?.custom_id).endsWith(":sessions")
+      ? await this.visibleChannelsIn(guildId, actor)
+      : undefined;
     let response: object;
     try {
       response = this.ctx.storage.transactionSync(() => {
@@ -6751,7 +6747,7 @@ export class Workshop extends DurableObject<Env> {
           origin,
           guildId,
           () =>
-            dmReserve(this.playerHost(), interaction, actor, guildId) ??
+            dmReserve(this.playerHost(viewable), interaction, actor, guildId) ??
             owner?.route(
               {
                 storage: this.ctx.storage,
@@ -6913,11 +6909,12 @@ export class Workshop extends DurableObject<Env> {
     }
   }
 
-  private playerHost(): PlayerHost {
+  /** `viewable`: the channels this member can see, when the press lists or opens sessions. */
+  private playerHost(viewable?: ReadonlySet<string>): PlayerHost {
     return {
       storage: this.ctx.storage,
       profiles: this.profiles,
-      viewable: this.viewable,
+      viewable,
       stock: () => this.stock(),
       settings: () => this.settings(),
       config: (id) => this.config(id),
@@ -6938,7 +6935,11 @@ export class Workshop extends DurableObject<Env> {
       postUrl: (config) => this.postUrl(config),
     };
   }
-  private route(i: Interaction, actor: Actor): object {
+  private route(
+    i: Interaction,
+    actor: Actor,
+    viewable?: ReadonlySet<string>,
+  ): object {
     const owner = this.moduleFor(i);
     if (owner)
       return owner.route(
@@ -6990,6 +6991,7 @@ export class Workshop extends DurableObject<Env> {
           },
         },
         actor,
+        viewable,
       );
     }
     const name = i.data?.name;
@@ -7090,7 +7092,7 @@ export class Workshop extends DurableObject<Env> {
       this.undoSettled(config.id, undo[2] ?? "", Number(undo[3]), actor.id);
       return this.respond(i, this.jobCard(config, actor));
     }
-    const played = playerRoute(this.playerHost(), i, actor);
+    const played = playerRoute(this.playerHost(viewable), i, actor);
     if (played) return played;
     const registration =
       /^profile:register(?::(request|reserve:[a-zA-Z0-9-]{1,40}))?$/.exec(
@@ -7194,6 +7196,7 @@ export class Workshop extends DurableObject<Env> {
                 },
         },
         actor,
+        viewable,
       );
     const stats = /^sharpen:stats:(overview|hollows|people|member)$/.exec(
       custom,
@@ -7203,9 +7206,7 @@ export class Workshop extends DurableObject<Env> {
       const message = statisticsMessage(
         this.snapshot(actor),
         (stats?.[1] === "member" ? "people" : (stats?.[1] ?? "overview")) as
-          | "overview"
-          | "hollows"
-          | "people",
+          "overview" | "hollows" | "people",
         stats?.[1] === "member" ? i.data?.values?.[0] : undefined,
       );
       return privateMessage(message, i);
@@ -7492,11 +7493,7 @@ export class Workshop extends DurableObject<Env> {
       const message = catalogueMessage(
         this.stock(),
         (catalogue?.[1] ?? "common") as
-          | "common"
-          | "radius"
-          | "fire"
-          | "radius-more"
-          | "radius-last",
+          "common" | "radius" | "fire" | "radius-more" | "radius-last",
         this.profiles.read(actor.id).current_hollow,
       );
       return privateMessage(message, i);

@@ -122,6 +122,33 @@ it("the sessions in a direct message are those of the presser's own channels", a
   expect(after).not.toContain(name);
 });
 
+it("two people pressing at once each see their own channels", async () => {
+  await registeredHandle(creation());
+  outbound.mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.endsWith("/roles"))
+      return Response.json([{ id: guildId, permissions: "1024" }]);
+    if (url.endsWith("/channels"))
+      return Response.json([
+        {
+          id: channelId,
+          permission_overwrites: [
+            { id: outsider, type: 1, allow: "0", deny: "1024" },
+          ],
+        },
+      ]);
+    return Response.json({ id: nextId() });
+  });
+  const [reader, other] = await Promise.all(
+    [userId, outsider].map((id) =>
+      workshop().handle(inServer("sharpen:upcoming", id)),
+    ),
+  );
+  const name = "session to come";
+  expect(JSON.stringify(reader)).toContain(name);
+  expect(JSON.stringify(other)).not.toContain(name);
+});
+
 it("a request's note has a limit, also in its first line", async () => {
   const me: Actor = {
     id: outsider,

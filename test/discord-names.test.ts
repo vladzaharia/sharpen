@@ -85,3 +85,12 @@ describe.skipIf(brokenMode)("typed names in messages", () => {
     },
   );
 });
+
+it("a very long run of dots stays words, in an address or out of one", () => {
+  const dots = ".".repeat(100_000);
+  expect(escapeText(dots)).toBe(dots);
+  expect(escapeText(`https://a.example/${dots}a`)).toBe(
+    `https:\u200b//a.example/${dots}a`,
+  );
+  expect(escapeText("https://a.example/b...")).toBe("<https://a.example/b>...");
+});

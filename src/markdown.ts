@@ -10,16 +10,20 @@ export const escapeMarkdown = (value: string) =>
     .replace(/@|:(?=\/\/)|discord\.gg(?=\/)/gi, "$&\u200b");
 // A plain address, with any brackets it opens itself.
 const ADDRESS = /(https:\/\/(?:[^\s<>()[\]`|]|\([^\s<>()[\]`|]*\))+)/;
+/** Past this, a part is words: the trimming pattern takes too long on a long run of signs. */
+const ADDRESS_LIMIT = 2000;
 /** One line of a text: the odd parts of the split are addresses. */
 const textLine = (line: string) =>
   line
     .split(ADDRESS)
     .map((part, index) => {
+      if (!(index % 2) || part.length > ADDRESS_LIMIT)
+        return escapeMarkdown(part);
       const address = part.replace(/[.,:;"'!?*_~]+$/, "");
       // An address that was cut short would open somewhere else.
-      return index % 2 && !address.endsWith("…")
-        ? `<${address}>${escapeMarkdown(part.slice(address.length))}`
-        : escapeMarkdown(part);
+      return address.endsWith("…")
+        ? escapeMarkdown(part)
+        : `<${address}>${escapeMarkdown(part.slice(address.length))}`;
     })
     .join("");
 /**
