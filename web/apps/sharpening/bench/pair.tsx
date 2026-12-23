@@ -238,6 +238,14 @@ export function PairBody({
     !(error instanceof ApiError && error.status < 500);
   const unconfirmed =
     (write.isError && mayHaveSaved(write.error)) || (!!held && write.isIdle);
+  // The bench dropped the attempt: the pair showed as recorded in the meantime.
+  const over = unconfirmed && !bench.attempts.has(player);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the attempt is dropped
+  useEffect(() => {
+    if (!over) return;
+    write.reset();
+    setHeld(undefined);
+  }, [over]);
   const denied =
     (work.profile.data && !work.authorized) ||
     (work.profile.error instanceof ApiError &&
@@ -278,12 +286,18 @@ export function PairBody({
           : ringChanged
             ? {
                 said: "Ring changed",
-                fix: again("Use current ring", () => setSeen(fresh)),
+                fix: again("Use current ring", () => {
+                  write.reset();
+                  setSeen(fresh);
+                }),
               }
             : hollowsChanged
               ? {
                   said: "Hollows changed",
-                  fix: again("Use latest", () => setSeen(fresh)),
+                  fix: again("Use latest", () => {
+                    write.reset();
+                    setSeen(fresh);
+                  }),
                 }
               : work.profile.error
                 ? { said: "Not loaded", fix: again("Retry", reread) }

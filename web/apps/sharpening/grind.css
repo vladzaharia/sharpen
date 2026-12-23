@@ -360,17 +360,13 @@
 }
 
 @layer features {
-  .grind-labels,
-  .grind-tools .label-inventory {
+  .grind-labels {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
     align-items: start;
     gap: 12px;
     min-inline-size: 0;
-  }
-  .grind-tools:has(.grind-labels) {
-    container: grind-labels / inline-size;
   }
   .grind-labels .grind-batches {
     display: none;

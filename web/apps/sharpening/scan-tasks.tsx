@@ -8,6 +8,7 @@ import {
   useId,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { Button, Plate } from "../../../packages/ui/src";
 import { WALK_IN } from "../../../src/copy";
@@ -27,7 +28,9 @@ import { Failure, Field, Form, formData, Pending, toast } from "../../ui";
 import { useWrite } from "../../use-write";
 import { Alert } from "./alert";
 import { inches } from "./bench/art";
-import { finishedWork } from "./jobs";
+import { waitingOf } from "./bench/pair";
+import { keptFor } from "./bench-view";
+import { draftFor, finishedWork } from "./jobs";
 import { PairWork } from "./pair";
 import { useWorkProfile } from "./player-query";
 import { changedMeanwhile, parseCode } from "./scan-code";
@@ -129,7 +132,7 @@ function timeOf(player: string, roster?: EventRoster) {
   if (!roster) return;
   const done = finishedWork(roster).find((item) => item.player === player);
   if (done)
-    return `${done.sharpened ? "done" : "not sharpened"} ${clock(done.at, roster.timeZone)}`;
+    return `${done.sharpened ? "done" : "not sharpened"} ${clock(done.at / 1000, roster.timeZone)}`;
   const booked = roster.reservations.find(({ user_id }) => user_id === player);
   return (
     booked &&
@@ -342,7 +345,7 @@ export function AssignTask({
   onRefresh: () => Promise<void>;
   onClose: () => void;
 }) {
-  const write = useWrite(guild, csrf, true);
+  const write = useWrite(guild, csrf, true, "always");
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<{ player: string; said: string }>();
   const [changed, setChanged] = useState(false);
@@ -412,7 +415,9 @@ export function ScanReview({
   onDenied,
   onClose,
   onSaved,
+  onUndoFailed,
   onNext,
+  late,
 }: {
   player: string;
   guild: string;
@@ -423,16 +428,33 @@ export function ScanReview({
   onDenied: () => void;
   onClose: () => void;
   onSaved: (sharpened: boolean, name: string, undo?: () => void) => void;
+  /** An Undo pressed after this closed did not go through. */
+  onUndoFailed: (error: Error, booked: boolean) => void;
   onNext?: () => void;
+  /** Opens on the correction. */
+  late?: boolean;
 }) {
   const client = useQueryClient();
   const event = target.kind === "event" ? roster : undefined;
   const csrf = useWorkProfile(guild, player, event).profile.data?.csrf ?? "";
   const write = useWrite(guild, csrf, true, "always");
+  // What is set on the pair is the bench's too, both ways.
+  const kept = keptFor(`${guild}:${event?.id ?? ""}`);
+  useSyncExternalStore(kept.watch, kept.edition);
+  const booked = (event && waitingOf(event, player)?.hollow_id) || "";
   return (
     <PairWork
       player={player}
       event={event}
+      late={late}
+      {...(event && {
+        draft: draftFor(kept.drafts.get(player), booked).draft,
+        tries: kept.attempts,
+        keep: (draft) => {
+          kept.drafts.set(player, { ...draft, booked });
+          kept.redraw();
+        },
+      })}
       stop={
         error
           ? { said: "Not loaded", fix: { label: "Retry", run: retry } }
@@ -446,7 +468,11 @@ export function ScanReview({
       }}
       onClose={onClose}
       onNext={onNext}
-      onDone={(_, said, name, completedAt) =>
+      onDone={(outcome, said, name, completedAt) => {
+        if (outcome !== "corrected") {
+          kept.drafts.delete(player);
+          kept.redraw();
+        }
         onSaved(
           said === "sharpened",
           name,
@@ -460,10 +486,10 @@ export function ScanReview({
                     sessionId: event.id,
                     completedAt,
                   })
-                  .catch((error: Error) => toast(error.message, "error"))
+                  .catch((error: Error) => onUndoFailed(error, !!booked))
             : undefined,
-        )
-      }
+        );
+      }}
     />
   );
 }

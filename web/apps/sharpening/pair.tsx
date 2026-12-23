@@ -122,6 +122,7 @@ export function PairWork({
         draft={kept ?? own}
         tries={tries}
         keep={keepIt ?? setOwn}
+        held={!!keepIt}
       />
     );
   const shown = {

@@ -1,16 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { ArrowRight, ScanLine, UserRound, X } from "lucide-react";
-import {
-  type FormEvent,
-  type KeyboardEvent,
-  type ReactNode,
-  useDeferredValue,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { ArrowRight, ScanLine, UserRound } from "lucide-react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import {
   cycles as cycleLabel,
   HOLLOW_CHANGE_NEEDS,
@@ -25,13 +15,7 @@ import { DEFAULT_SETTINGS } from "../src/settings";
 import { bookedWork, bookingOutcome } from "../src/sharpening/work";
 import { SelectedTours } from "./apps/sharpening/work-tours";
 import { JerseyDisc } from "./brand";
-import {
-  ApiError,
-  directoryQuery,
-  type Hollow,
-  type ProfileContext,
-} from "./client";
-import { ListRow, RowList } from "./list";
+import { ApiError, type Hollow, type ProfileContext } from "./client";
 import { ScanFooter } from "./scan-result";
 import { type ServerClock, serverNowMs } from "./server-clock";
 import { sessionZone } from "./session-clock";
@@ -48,14 +32,11 @@ import {
 import {
   Avatar,
   Button,
-  Empty,
   Failure,
   formData,
   HollowSelect,
   HollowValue,
-  IconButton,
   Notice,
-  Pending,
   StatusBadge,
   toast,
   when,
@@ -123,168 +104,6 @@ export function HollowReadout({
         </dd>
       </div>
     </dl>
-  );
-}
-
-export function PlayerPicker({
-  guild,
-  title = "Search for a player",
-  onPick,
-  focusOnMount = false,
-}: {
-  guild: string;
-  title?: string;
-  onPick: (profile: Profile) => void;
-  focusOnMount?: boolean;
-}) {
-  const [input, setInput] = useState("");
-  const [committed, setCommitted] = useState<string>();
-  const picker = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (focusOnMount) picker.current?.querySelector("input")?.focus();
-  }, [focusOnMount]);
-  const deferred = useDeferredValue(input.trim());
-  const q = committed ?? deferred;
-  const search = useQuery({
-    ...directoryQuery(guild, q),
-    enabled: Boolean(guild && q),
-  });
-  const ready = q === input.trim() && !search.error;
-  const list = ready ? (search.data?.profiles ?? []) : [];
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const value = input.trim();
-    if (
-      value === q &&
-      list.length === 1 &&
-      (search.data?.total ?? 1) === 1 &&
-      list[0]
-    )
-      onPick(list[0]);
-    else setCommitted(value);
-  }
-  function selectWithKeys(event: KeyboardEvent) {
-    if (
-      event.nativeEvent.isComposing ||
-      !["ArrowDown", "ArrowUp"].includes(event.key)
-    )
-      return;
-    const focusable = Array.from(
-      picker.current?.querySelectorAll<HTMLElement>(
-        "input, .lookup-results button",
-      ) ?? [],
-    );
-    const current = focusable.indexOf(document.activeElement as HTMLElement);
-    if (current < 0 || focusable.length < 2) return;
-    event.preventDefault();
-    focusable[
-      (current + (event.key === "ArrowDown" ? 1 : -1) + focusable.length) %
-        focusable.length
-    ]?.focus();
-  }
-  return (
-    <search
-      className="stack"
-      ref={picker}
-      onKeyDown={selectWithKeys}
-      aria-label={title}
-    >
-      <form className="search-row search-row--clearable" onSubmit={submit}>
-        <input
-          type="search"
-          value={input}
-          onChange={(event) => {
-            setInput(event.target.value);
-            setCommitted(undefined);
-          }}
-          aria-label={title}
-          placeholder="Name, jersey or team"
-          enterKeyHint="search"
-          maxLength={100}
-        />
-        {input && (
-          <IconButton
-            label="Clear search"
-            variant="quiet"
-            onClick={() => {
-              setInput("");
-              setCommitted(undefined);
-              picker.current?.querySelector("input")?.focus();
-            }}
-          >
-            <X size={17} aria-hidden />
-          </IconButton>
-        )}
-      </form>
-      {q && search.isPending && <Pending />}
-      {search.error && (
-        <Failure error={search.error} retry={() => void search.refetch()} />
-      )}
-      {ready &&
-        search.data &&
-        q &&
-        (list.length ? (
-          <div className="lookup-results">
-            <WorkStyles />
-            <RowList label="Players" cells={{ lead: true, last: true }}>
-              {list.map((person) => {
-                const name = person.person.name || person.discord_name;
-                const similar = list.some(
-                  (other) =>
-                    other.discord_id !== person.discord_id &&
-                    (other.person.name || other.discord_name) === name,
-                );
-                const ring = playerHollow(person);
-                return (
-                  <ListRow
-                    key={person.discord_id}
-                    open={
-                      <button type="button" onClick={() => onPick(person)} />
-                    }
-                    lead={
-                      person.person.number ? (
-                        <JerseyDisc number={person.person.number} />
-                      ) : (
-                        <Avatar
-                          name={name}
-                          src={
-                            person.avatar
-                              ? `/avatars/${person.discord_id}/${person.avatar}.png`
-                              : undefined
-                          }
-                          size={32}
-                        />
-                      )
-                    }
-                    name={
-                      <>
-                        {name}
-                        {person.person.number && (
-                          <span className="sr-only">
-                            , jersey {person.person.number}
-                          </span>
-                        )}
-                      </>
-                    }
-                    meta={[
-                      similar &&
-                        person.discord_name !== name &&
-                        person.discord_name,
-                      person.team_name ||
-                        (person.registered_at ? "No team" : "Unregistered"),
-                      ring && hollowLabel(ring),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  />
-                );
-              })}
-            </RowList>
-          </div>
-        ) : (
-          <Empty>No matching players.</Empty>
-        ))}
-    </search>
   );
 }
 

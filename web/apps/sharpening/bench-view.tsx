@@ -9,8 +9,8 @@ import {
   type ReactElement,
   type ReactNode,
   useEffect,
-  useReducer,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { Block } from "../../../packages/ui/src";
 import { WALK_IN } from "../../../src/copy";
@@ -51,15 +51,27 @@ import {
 } from "./work-tours";
 
 // Kept by session, so a look at the rings does not lose what was set on a pair.
-const sessionsKept = new Map<
-  string,
-  { drafts: Map<string, Draft>; attempts: Map<string, Attempt> }
->();
-export function keptFor(key: string) {
-  const kept = sessionsKept.get(key) ?? {
-    drafts: new Map(),
-    attempts: new Map(),
+const sessionsKept = new Map<string, ReturnType<typeof newKept>>();
+function newKept() {
+  const watchers = new Set<() => void>();
+  let edition = 0;
+  return {
+    drafts: new Map<string, Draft>(),
+    attempts: new Map<string, Attempt>(),
+    /** The bench and the scanner's sheet draw the same drafts. */
+    redraw: () => {
+      edition += 1;
+      for (const watcher of watchers) watcher();
+    },
+    edition: () => edition,
+    watch: (watcher: () => void) => {
+      watchers.add(watcher);
+      return () => void watchers.delete(watcher);
+    },
   };
+}
+export function keptFor(key: string) {
+  const kept = sessionsKept.get(key) ?? newKept();
   sessionsKept.set(key, kept);
   return kept;
 }
@@ -107,11 +119,18 @@ export function BenchView({
   const navigate = useNavigate();
   const { history } = useRouter();
   const [adding, setAdding] = useState(walkIn);
-  const { drafts, attempts } = keptFor(`${guild}:${event?.id ?? ""}`);
-  const [edition, redraw] = useReducer((n: number) => n + 1, 0);
+  const kept = keptFor(`${guild}:${event?.id ?? ""}`);
+  const { drafts, attempts, redraw } = kept;
+  const edition = useSyncExternalStore(kept.watch, kept.edition);
   const [late, setLate] = useState<string>();
   // A pair just added is not listed until the roster is read again.
   const [wanted, setWanted] = useState<string>();
+  // A save that was not answered and shows as recorded is over: nothing is left to try again.
+  useEffect(() => {
+    if (!event || !attempts.size) return;
+    for (const { player } of finishedWork(event))
+      if (!event.order.includes(player)) attempts.delete(player);
+  });
   const ends = event && workEndsAt(event);
   const now = useSessionClock(
     event && ends
