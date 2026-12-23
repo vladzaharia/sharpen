@@ -411,11 +411,17 @@ function useServerChoice() {
 
 function ProfileWay({ guild }: { guild?: string }) {
   const search = useSearch({ strict: false });
+  const { pathname } = useLocation();
+  const server = guild ?? search.guild ?? "";
   return (
     <Link
       className="button button--secondary"
-      to="/profile"
-      search={scopedSearch(search, guild ?? search.guild ?? "")}
+      {...ownProfileDoor(
+        undefined,
+        server,
+        scopedSearch(search, server),
+        pathname,
+      )}
     >
       <UserRound aria-hidden /> {MY_PROFILE}
     </Link>
@@ -1062,7 +1068,9 @@ function WorkspaceScope() {
                   className="button"
                   {...ownProfileDoor(
                     own.data?.player,
+                    guild,
                     scopedSearch(search, guild),
+                    pathname,
                   )}
                 >
                   {MY_PROFILE}

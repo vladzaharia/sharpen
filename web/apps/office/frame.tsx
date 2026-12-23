@@ -223,6 +223,7 @@ export function OfficeFrame({
             ...values,
           }),
         facts,
+        embedded,
       ),
     [scope, router, kept, labelsFor, pathname, facts],
   );

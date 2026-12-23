@@ -235,7 +235,7 @@ describe("redirect table", () => {
     // profile and labels
     [
       "https://sharpen.here/profile",
-      "https://stride.sharpen.here/",
+      "https://home.sharpen.here/?from=app&side=profile",
       301,
       "apex profile",
     ],

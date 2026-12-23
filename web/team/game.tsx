@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
+  useLocation,
   useNavigate,
   useParams,
   useSearch,
@@ -34,7 +35,7 @@ import { type Fact, GameHero, gameMatchup } from "../brand";
 import { ApiError, appHref, get, workspaceKey } from "../client";
 import { QueryContent, QueryFailure } from "../dashboard";
 import { ListRow, PageActions, RowList } from "../list";
-import { useOwnProfilePath } from "../own-profile";
+import { personalLink, useOwnProfilePath } from "../own-profile";
 import { RowMenuItem } from "../row-menu";
 import { useSessionClock, withServerClock } from "../session-clock";
 import { useTourPlan } from "../tour/context";
@@ -84,6 +85,7 @@ export function GamePage() {
   const { guild, manager } = useWorkspace();
   const search = useSearch({ strict: false });
   const mine = useOwnProfilePath(guild);
+  const { pathname } = useLocation();
   const query = useQuery({
     enabled: manager,
     queryKey: [...workspaceKey(guild), "team-game", gameId],
@@ -121,8 +123,10 @@ export function GamePage() {
         action={
           <Link
             className="button"
-            to={mine}
-            search={scopedSearch(search, guild)}
+            {...personalLink(guild, pathname, {
+              to: mine,
+              search: scopedSearch(search, guild),
+            })}
           >
             My profile
           </Link>

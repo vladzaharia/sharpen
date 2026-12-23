@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
+  useLocation,
   useNavigate,
   useParams,
   useSearch,
@@ -30,7 +31,7 @@ import { ApiError, appHref, get, workspaceKey } from "../client";
 import { QueryContent, QueryFailure } from "../dashboard";
 import { EmptyRowMenu, ListRow, PageActions, RowList } from "../list";
 import { RosterStyles, useRosterDenial } from "../office-roster";
-import { useOwnProfilePath } from "../own-profile";
+import { personalLink, useOwnProfilePath } from "../own-profile";
 import { RowMenu, RowMenuItem } from "../row-menu";
 import { type TeamEditorKind, TeamTools } from "../teams";
 import {
@@ -72,6 +73,7 @@ export function TeamPage() {
   const { teamId } = useParams({ from: "/teams/$teamId" });
   const { guild, manager } = useWorkspace();
   const mine = useOwnProfilePath(guild);
+  const { pathname } = useLocation();
   const search = useSearch({ strict: false });
   const query = useQuery({
     queryKey: [...workspaceKey(guild), "team", teamId],
@@ -96,8 +98,12 @@ export function TeamPage() {
         action={
           <Link
             className="button"
-            to={manager ? "/teams" : mine}
-            search={scopedSearch(search, guild)}
+            {...(manager
+              ? { to: "/teams", search: scopedSearch(search, guild) }
+              : personalLink(guild, pathname, {
+                  to: mine,
+                  search: scopedSearch(search, guild),
+                }))}
           >
             {manager ? "Teams" : "My profile"}
           </Link>
