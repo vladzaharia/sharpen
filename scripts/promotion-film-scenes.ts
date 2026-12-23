@@ -20,7 +20,7 @@ function cut(word: string, base: number, size: number, apart: number) {
   const drawn = climb(write(word, 50, base, size, VIVID.ink));
   const half = (id: string, from: number, to: number, x: number) =>
     `<clipPath id="${id}"><path d="M-2000 ${from + 2000 * SLOPE}L3000 ${from - 3000 * SLOPE}V${to - 3000 * SLOPE}L-2000 ${to + 2000 * SLOPE}Z"/></clipPath><g transform="translate(${x} ${-x * SLOPE})"><g clip-path="url(#${id})">${drawn}</g></g>`;
-  return `${half("over", -900, middle, -apart)}${half("under", middle, 2400, apart)}`;
+  return `${half("over", -900, middle + 2, -apart)}${half("under", middle, 2400, apart)}`;
 }
 
 function moment(index: number, t: number, first: boolean) {
@@ -60,9 +60,9 @@ function setup(phone: Phone, t: number) {
   });
   return `${climb(write("Add a", 50, 664 - size * CAP - 44, 230, VIVID.ink))}
     ${cut("widget", 640, size, apart)}${lines.join("")}
-    ${qr(widgetUrl(phone), 90, 1370, 330)}
-    ${write("Widget guide", 470, 1520, 64, VIVID.white, { face: "name" })}
-    ${write(widgetSetup[phone].label, 470, 1580, 42, VIVID.white, type)}`;
+    ${qr(widgetUrl(phone), 90, 1316, 310)}
+    ${write("Widget guide", 450, 1458, 64, VIVID.white, { face: "name" })}
+    ${write(widgetSetup[phone].label, 450, 1518, 42, VIVID.white, type)}`;
 }
 
 export function frame(phone: Phone, index: number, t: number) {
