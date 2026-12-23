@@ -180,10 +180,14 @@ export function usePairWork({
       here.current = false;
     };
   }, []);
+  // A second press can come before the first has locked the buttons.
+  const sending = useRef(false);
   async function send(
     input: object,
     outcome: "sharpened" | "skipped" | "hollows",
   ) {
+    if (sending.current) return;
+    sending.current = true;
     try {
       const sent = requestOf(tries?.get(player), outcome, name, input);
       if (sent.tried) tries?.set(player, sent.tried);
@@ -219,6 +223,8 @@ export function usePairWork({
       feel("failure");
       if (!here.current)
         toast(`${name}, not saved`, "error", { scope: `pair-${player}` });
+    } finally {
+      sending.current = false;
     }
   }
   // A lost answer may follow a record that was made: the same request is sent, word for word.

@@ -25,6 +25,9 @@
     padding: 0;
     overflow-wrap: anywhere;
   }
+  .grind-pair__group > header button {
+    flex: none;
+  }
   .grind-pair__facts {
     display: grid;
     gap: 14px;

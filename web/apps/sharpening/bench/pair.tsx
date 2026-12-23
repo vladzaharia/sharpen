@@ -307,7 +307,11 @@ export function PairBody({
   const gone = !!context && pair.booked && !booking;
   const locked = write.isPending || saved || !!trouble || !!bench.fault;
 
+  // A second press can come before the first has locked the buttons.
+  const sending = useRef(false);
   async function send(attempt: Attempt) {
+    if (sending.current) return;
+    sending.current = true;
     bench.attempts.set(player, attempt);
     try {
       const result = (await write.mutateAsync(attempt.input)) as {
@@ -369,6 +373,8 @@ export function PairBody({
               }),
           },
         });
+    } finally {
+      sending.current = false;
     }
   }
   const attempt = (outcome: Outcome, input: object) =>

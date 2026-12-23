@@ -4,6 +4,7 @@ import {
   Clock3,
   ExternalLink,
   History,
+  Shirt,
   UserCheck,
   UserMinus,
   UserPlus,
@@ -124,6 +125,7 @@ export function PairPage({
   const { trouble, busy, locked, booking, pair, at, known } = work;
   const ready = !!booking || known;
   const team = profile.team;
+  const { number } = profile.person;
   const time = (seconds: number) =>
     clock(seconds, zone) +
     (zone === Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -171,6 +173,7 @@ export function PairPage({
       <div className="grind-pair__facts" data-tour="grind-identity">
         <Facts
           items={[
+            { icon: Shirt, text: number && `#${number}` },
             at && booking
               ? {
                   icon: Clock3,
@@ -307,7 +310,7 @@ export function PairPage({
       {layer === "changed" && (
         <HollowConfirmation
           name={name}
-          number={profile.person.number}
+          number={number}
           booked={booking?.hollow_id ?? work.holes.current}
           actual={work.hollow}
           passes={work.passes}
