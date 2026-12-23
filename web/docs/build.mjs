@@ -38,10 +38,10 @@ import { CANONICAL_ORIGIN } from "../../src/origin.ts";
 import { downloadLinks, platformMark } from "../download-links.ts";
 import { emojiDefs } from "../site/emoji.mjs";
 import { icon as lineIcon } from "../site/home/parts.mjs";
-import { icePlayback, renderIceScene, sceneStyles } from "../site/ice/art.mjs";
 import { buildDevelopment } from "./development/build.mjs";
 import { frame, marks, plain, start } from "./frame.mjs";
 import { homeStyles, prune } from "./look.mjs";
+import { PLUS_MARK } from "./plus-mark.mjs";
 
 /** The live examples and the layers they open, which bring their own styles. */
 const EXAMPLES = "article *, :where([data-base-ui-portal] *)";
@@ -64,6 +64,11 @@ const GROUPS = [
   ["development", "Development"],
 ];
 const GROUP_NAMES = new Map(GROUPS);
+// The Hone+ guide is public and unlisted: it links only to itself, and no list names it.
+const UNLISTED = "plus";
+const UNLISTED_NAMES = new Map([[UNLISTED, "Hone+"]]);
+const PLUS_STYLE =
+  ".hplus{display:inline-flex;padding:10px 14px;background:#000;color:#12e8ca}.hplus svg{width:auto;height:28px;fill:currentColor}";
 const FIELDS = ["title", "description", "group", "order"];
 /** The pages outside /docs that a guide may link to. */
 const SITE_ROUTES = new Set([
@@ -120,6 +125,7 @@ function readPage(file) {
   if (
     meta.group !== "home" &&
     meta.group !== "none" &&
+    meta.group !== UNLISTED &&
     !GROUP_NAMES.has(meta.group)
   )
     fail(
@@ -152,6 +158,38 @@ const compact = (code, loader) =>
 const ui = await buildUi();
 const generated = join(ROOT, "web/generated");
 const stage = mkdtempSync(join(generated, ".guide-"));
+/** A phone picture that follows words stands beside them, not alone under them. */
+function besidePhones(html) {
+  const parts = [];
+  let depth = 0;
+  let start = 0;
+  for (const tag of html.matchAll(/<(\/?)([a-z][\w-]*)[^<>]*?(\/?)>/g)) {
+    const [text, close, name, self] = tag;
+    const alone = self || /^(?:br|hr|img|input|source|wbr)$/.test(name);
+    if (depth === 0) start = tag.index;
+    if (!alone) depth += close ? -1 : 1;
+    if (depth === 0)
+      parts.push({ name, start, end: tag.index + text.length, open: text });
+  }
+  let out = "";
+  let done = 0;
+  parts.forEach((part, at) => {
+    if (
+      part.name !== "figure" ||
+      !/class="shot phone"/.test(html.slice(part.start, part.end).split(">")[0])
+    )
+      return;
+    let first = at;
+    // A table arrives wrapped in its own box, which counts as words too.
+    const words = /^<(?:p|ol|ul|table|div class="tbl)[\s>"]/;
+    while (first > 0 && words.test(html.slice(parts[first - 1].start))) first--;
+    if (first === at || parts[first].start < done) return;
+    out += `${html.slice(done, parts[first].start)}<div class="beside"><div>${html.slice(parts[first].start, part.start)}</div>${html.slice(part.start, part.end)}</div>`;
+    done = part.end;
+  });
+  return out + html.slice(done);
+}
+
 async function renderer() {
   const outfile = join(stage, "frame.mjs");
   try {
@@ -169,7 +207,7 @@ async function renderer() {
     rmSync(stage, { recursive: true, force: true });
   }
 }
-const { replay, symbols, messageExamples } = await renderer();
+const { faceoff, symbols, messageExamples } = await renderer();
 const {
   pages: examples,
   files,
@@ -218,6 +256,8 @@ const groups = GROUPS.map(([key, name]) => ({
   name,
   pages: listed(key),
 })).filter((g) => g.pages.length);
+const unlisted = listed(UNLISTED);
+const unlistedNavigation = [{ key: UNLISTED, name: "Hone+", pages: unlisted }];
 /** Reading order for previous and next: the home, then each guide in sidebar order. */
 const sequence = [byPath.get("/docs"), ...groups.flatMap((g) => g.pages)];
 // The two source documents are direct links, outside the article sequence and sitemap.
@@ -491,7 +531,7 @@ const clockFaces = postcss
   .parse(readFileSync(join(DIR, "../../packages/ui/src/segment.css"), "utf8"))
   .nodes.filter((node) => node.type === "atrule" && node.name === "font-face")
   .join("\n");
-// A drawn scene and the download buttons still use the package's tokens and buttons.
+// The download buttons still use the package's tokens and buttons.
 const articleStyles = postcss.parse(
   guideStyles(ui.stylesFor(["tokens-old", "tokens", "buttons"])),
 );
@@ -563,16 +603,9 @@ for (const page of pages) {
   const scripts = page.scripts ?? [];
   if (scripts.length !== (dev ? 2 : 0))
     fail(page.file, "unexpected example scripts");
-  const shown = new Set();
   const { html: withEmoji, used } = dev
     ? { html: page.body, used: new Set() }
     : expandEmoji(page.file, messageExamples(page.body));
-  function draw(name) {
-    shown.add(name);
-    const drawing = expandEmoji(page.file, renderIceScene(name));
-    for (const emoji of drawing.used) used.add(emoji);
-    return `<div class="guide-scene" data-replay-scene>${drawing.html}${replay(name)}</div>`;
-  }
   // Keep example source and server-rendered React untouched. Only extract the headings.
   let body, toc;
   if (dev) {
@@ -591,39 +624,47 @@ for (const page of pages) {
         />([^<]*)</g,
         (_, t) => `>${t.replace(/(\d:\d\d) (AM|PM)\b/g, "$1\u00a0$2")}<`,
       )
-      .replace(/\{\{scene:([a-z-]+)\}\}/g, (_, name) => draw(name));
-    body = text;
+      .replaceAll("{{rink:faceoff}}", faceoff);
+    body = besidePhones(text);
   }
-  const at = sequence.indexOf(page);
+  const hidden = page.group === UNLISTED;
+  const order = hidden ? unlisted : sequence;
+  const at = order.indexOf(page);
   const shell = (
     home
       ? start({ page, groups: homeNavigation, every: navigation })
       : frame({
           page,
-          groups: navigation,
-          names: GROUP_NAMES,
+          groups: hidden ? unlistedNavigation : navigation,
+          names: hidden ? UNLISTED_NAMES : GROUP_NAMES,
           toc,
-          prev: sequence[at - 1],
-          next: at < 0 ? undefined : sequence[at + 1],
+          prev: order[at - 1],
+          next: at < 0 ? undefined : order[at + 1],
           hasShots: !dev && body.includes('class="zoom"'),
         })
-  ).replace("{{slot:body}}", () => (dev ? "{{slot:body}}" : body));
+  ).replace("{{slot:body}}", () =>
+    dev ? "{{slot:body}}" : (hidden ? PLUS_MARK : "") + body,
+  );
   // An example brings its own base rules; the frame around it keeps the site's.
   const look = homeStyles(shell, dev ? EXAMPLES : "");
   const whole = dev ? shell.replace("{{slot:body}}", () => body) : shell;
-  const packaged =
-    !dev && (shown.size > 0 || body.includes('class="download-links"'));
+  const packaged = !dev && body.includes('class="download-links"');
   const fill = {
     title: home ? "Sharpen guides" : `${esc(page.title)} | Sharpen guides`,
     description: esc(page.description),
     canonical: publicUrl(page.path, CANONICAL_ORIGIN),
     theme: appGround("launcher"),
-    shareImage: publicUrl("/brand/sharpen-og.png", CANONICAL_ORIGIN),
+    shareImage: publicUrl(
+      hidden ? "/brand/hone-plus-og.png" : "/brand/sharpen-og.png",
+      CANONICAL_ORIGIN,
+    ),
     alternate: page.markdown
       ? `<link rel="alternate" type="text/markdown" href="${esc(page.markdown)}">`
       : "",
     robots:
-      page.group === "none" ? '<meta name="robots" content="noindex">\n' : "",
+      page.group === "none" || hidden
+        ? '<meta name="robots" content="noindex">\n'
+        : "",
     style: compact(
       [
         packaged && articleStyles.toString(),
@@ -633,19 +674,15 @@ for (const page of pages) {
           prune(discord, whole, { script, within: ".dc" }),
         body.includes('class="download-links"') && downloads,
         body.includes("ice-digits") && clockFaces,
-        shown.size && sceneStyles(shown),
         page.css,
+        hidden && PLUS_STYLE,
       ]
         .filter(Boolean)
         .join("\n"),
       "css",
     ),
     script: compact(
-      shown.size
-        ? `${script}\n${icePlayback}\ndocument.addEventListener("DOMContentLoaded", () => window.sharpenIce.mount());`
-        : page.bookmarks
-          ? `if (!${page.bookmarks}) { ${script} }`
-          : script,
+      page.bookmarks ? `if (!${page.bookmarks}) { ${script} }` : script,
       "js",
     ),
     sheet: page.sheet ? exampleStyles(page, page.sheet) : "",
@@ -692,7 +729,7 @@ for (const page of pages) {
     ...(page.sheet ? { sheet: page.sheet.src } : {}),
   };
   built[page.path] = html;
-  if (page.group !== "none") index.push(page.path);
+  if (page.group !== "none" && !hidden) index.push(page.path);
 }
 
 // Every internal link and #fragment lands somewhere.
@@ -827,5 +864,19 @@ function save(name, contents) {
 }
 save(
   "docs.json",
-  JSON.stringify({ pages: built, index, csp, files, archive, starter, tags }),
+  JSON.stringify({
+    pages: built,
+    index,
+    csp,
+    // What the offline worker may name.
+    offline: Object.fromEntries(
+      Object.entries(csp).filter(
+        ([path]) => byPath.get(path)?.group !== UNLISTED,
+      ),
+    ),
+    files,
+    archive,
+    starter,
+    tags,
+  }),
 );

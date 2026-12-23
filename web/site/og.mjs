@@ -1,12 +1,13 @@
-// The share picture, drawn from the parts of the home page.
+// The share pictures, drawn from the parts of the pages they stand for.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { CANONICAL_ORIGIN } from "../../src/origin.ts";
 import { sharePage } from "./home/build.mjs";
 import { root } from "./ice/compile.mjs";
+import { plusShare } from "./plus/build.mjs";
 
-const html = await sharePage((name) => {
+const home = await sharePage((name) => {
   const path = [name, `sharpen_${name}`]
     .map((file) => join(root, "assets/emojis", `${file}.svg`))
     .find(existsSync);
@@ -15,30 +16,36 @@ const html = await sharePage((name) => {
 });
 const browser = await chromium.launch();
 try {
-  const page = await browser.newPage({
-    viewport: { width: 1200, height: 630 },
-    reducedMotion: "reduce",
-  });
-  // Fonts come from the repository. Nothing else is fetched.
-  const missing = [];
-  await page.route("**/*", (route) => {
-    const url = new URL(route.request().url());
-    if (url.origin === CANONICAL_ORIGIN && url.pathname === "/")
-      return route.fulfill({ contentType: "text/html", body: html });
-    const path = join(root, "public", url.pathname);
-    if (
-      url.origin === CANONICAL_ORIGIN &&
-      /^\/fonts\/[\w-]+\.woff2$/.test(url.pathname) &&
-      existsSync(path)
-    )
-      return route.fulfill({ path });
-    missing.push(url.href);
-    return route.abort();
-  });
-  await page.goto(CANONICAL_ORIGIN);
-  await page.evaluate(() => document.fonts.ready);
-  if (missing.length) throw new Error(`Missing art: ${missing.join(", ")}`);
-  await page.screenshot({ path: join(root, "public/brand/sharpen-og.png") });
+  for (const [name, html] of [
+    ["sharpen-og", home],
+    ["hone-plus-og", await plusShare()],
+  ]) {
+    const page = await browser.newPage({
+      viewport: { width: 1200, height: 630 },
+      reducedMotion: "reduce",
+    });
+    // Fonts and film come from the repository. Nothing else is fetched.
+    const missing = [];
+    await page.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin === CANONICAL_ORIGIN && url.pathname === "/")
+        return route.fulfill({ contentType: "text/html", body: html });
+      const path = join(root, "public", url.pathname);
+      if (
+        url.origin === CANONICAL_ORIGIN &&
+        /^\/(?:fonts\/[\w-]+\.woff2|hone\/[\w-]+\.webp)$/.test(url.pathname) &&
+        existsSync(path)
+      )
+        return route.fulfill({ path });
+      missing.push(url.href);
+      return route.abort();
+    });
+    await page.goto(CANONICAL_ORIGIN);
+    await page.evaluate(() => document.fonts.ready);
+    if (missing.length) throw new Error(`Missing art: ${missing.join(", ")}`);
+    await page.screenshot({ path: join(root, `public/brand/${name}.png`) });
+    await page.close();
+  }
 } finally {
   await browser.close();
 }
