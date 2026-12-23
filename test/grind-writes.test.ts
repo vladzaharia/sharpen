@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 const sources = import.meta.glob<string>(
-  [
-    "../web/apps/sharpening/{plan,sessions,ring-panes,requests-page,labels-page,label-panes}.tsx",
-  ],
+  "../web/apps/sharpening/{plan,sessions,ring-panes,requests-page,labels-page,label-panes}.tsx",
   { eager: true, query: "?raw", import: "default" },
 );
 

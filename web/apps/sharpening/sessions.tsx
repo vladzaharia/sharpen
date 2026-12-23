@@ -94,6 +94,12 @@ import {
 import css from "./sessions.css?url";
 import { StockPlace } from "./stock-parts";
 
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    grindChange?: { guild: string; id: string; kind: SessionChange["kind"] };
+  }
+}
+
 export function Sessions() {
   const { guild } = useWorkspace();
   const { pathname } = useLocation();
