@@ -423,6 +423,8 @@ function Remaining({ ring, close, data, ...rest }: PaneProps & { ring: Ring }) {
     <Pane
       title={label}
       busy={rest.busy}
+      // A retired form can save nothing, so leaving it loses nothing.
+      unsaved={rest.stale ? false : undefined}
       onClose={close}
       footer={
         <Save
@@ -545,6 +547,8 @@ function Usage({
     <Pane
       title={label}
       busy={rest.busy}
+      // A retired form can save nothing, so leaving it loses nothing.
+      unsaved={rest.stale ? false : undefined}
       onClose={close}
       footer={
         <Save
@@ -677,6 +681,8 @@ function Offer({
       title="Hollows on offer"
       fact={`${on.size} on`}
       busy={rest.busy}
+      // A retired form can save nothing, so leaving it loses nothing.
+      unsaved={rest.stale ? false : undefined}
       onClose={close}
       footer={
         <Save
