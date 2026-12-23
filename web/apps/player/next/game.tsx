@@ -54,6 +54,7 @@ import {
 import {
   dayWord,
   isPractice,
+  leaveWords,
   leftWords,
   nameOf,
   openNet,
@@ -157,10 +158,7 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
   const leave = home.tripOf(game)?.leave;
   if (leave)
     return {
-      lede:
-        leave > home.now
-          ? `Leave in ${leftWords(leave - home.now)}`
-          : "Leave now",
+      lede: leaveWords(leave, home.now),
       lines: [timeParts(leave, timeZone).time],
     };
   return {
