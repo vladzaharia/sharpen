@@ -47,7 +47,8 @@ const SOURCE = {
 
 type Props = {
   title: string;
-  onClose: () => void;
+  /** Without it the task is a page of its own. */
+  onClose?: () => void;
   kind: "skater" | "goalie";
   position: string | null;
   zone: string;
@@ -78,65 +79,96 @@ type Props = {
   children: ReactNode;
 };
 
-/** Ask for a sub beside the page: how, whom and in what order, and then how each answered. */
+/** Ask for a sub: how, whom and in what order, and then how each answered. Beside the page, or as a page of its own. */
 export function AskTask(props: Props) {
-  const { accepted, asking, closed, until, pool, mode } = props;
+  const { accepted, asking, closed, until, pool, mode, onClose } = props;
   const shown = accepted ?? asking;
   const askable = pool.filter((who) => !who.off);
   const off = pool.filter((who) => who.off);
-  return (
+  const fact = closed || accepted ? undefined : `By ${until}`;
+  const foot = (
+    <Foot className="gd-ask-foot">
+      <AskFoot {...props} askable={askable.length} />
+    </Foot>
+  );
+  const body = (
+    <div className="gd-ask">
+      {shown ? (
+        <Answers {...props} ask={shown} />
+      ) : (
+        <>
+          {!closed && (
+            <div
+              data-tour={
+                props.tour
+                  ? mode === "order"
+                    ? "gd-goalie-order"
+                    : "gd-goalie-mode"
+                  : undefined
+              }
+            >
+              <Slab<AskMode>
+                label={ASK_MODE_LABEL}
+                value={mode}
+                options={[
+                  { value: "order", label: ASK_ORDER },
+                  { value: "all", label: ASK_ALL },
+                ]}
+                disabled={props.starting}
+                onChange={props.setMode}
+              />
+            </div>
+          )}
+          {pool.length === 0 && <Empty>{ASK_NOBODY}</Empty>}
+          {askable.length > 0 && (
+            <Pool {...props} people={askable} label={props.title} />
+          )}
+          {off.length > 0 && (
+            <Pool {...props} people={off} label={ASK_REQUESTS_OFF} />
+          )}
+        </>
+      )}
+      {props.children}
+    </div>
+  );
+  return onClose ? (
     <Task
       title={props.title}
       paint="trouble"
-      fact={closed || accepted ? undefined : `By ${until}`}
-      onClose={props.onClose}
-      footer={
-        <Foot className="gd-ask-foot">
-          <AskFoot {...props} askable={askable.length} />
-        </Foot>
-      }
+      fact={fact}
+      onClose={onClose}
+      footer={foot}
     >
-      <div className="gd-ask">
-        {shown ? (
-          <Answers {...props} ask={shown} />
-        ) : (
-          <>
-            {!closed && (
-              <div
-                data-tour={
-                  props.tour
-                    ? mode === "order"
-                      ? "gd-goalie-order"
-                      : "gd-goalie-mode"
-                    : undefined
-                }
-              >
-                <Slab<AskMode>
-                  label={ASK_MODE_LABEL}
-                  value={mode}
-                  options={[
-                    { value: "order", label: ASK_ORDER },
-                    { value: "all", label: ASK_ALL },
-                  ]}
-                  disabled={props.starting}
-                  onChange={props.setMode}
-                />
-              </div>
-            )}
-            {pool.length === 0 && <Empty>{ASK_NOBODY}</Empty>}
-            {askable.length > 0 && (
-              <Pool {...props} people={askable} label={props.title} />
-            )}
-            {off.length > 0 && (
-              <Pool {...props} people={off} label={ASK_REQUESTS_OFF} />
-            )}
-          </>
-        )}
-        {props.children}
-      </div>
+      {body}
     </Task>
+  ) : (
+    <AskPage title={props.title} fact={fact} tour={props.tour}>
+      {body}
+      {foot}
+    </AskPage>
   );
 }
+
+/** The same task as a page: the seat it is for, and until when it can be asked. */
+export const AskPage = ({
+  title,
+  fact,
+  tour,
+  children,
+}: {
+  title: string;
+  fact?: string;
+  tour?: boolean;
+  children: ReactNode;
+}) => (
+  <section className="gd-ask-page">
+    <header>
+      <h2 data-tour={tour ? "gd-goalie-gap" : undefined}>{title}</h2>
+      {fact && <span>{fact}</span>}
+    </header>
+    {children}
+  </section>
+);
 
 /** The plate of a person, after his turn when they are asked in order. */
 const Lead = ({

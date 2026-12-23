@@ -1,0 +1,561 @@
+import { Link, useSearch } from "@tanstack/react-router";
+import { CalendarDays, MessageSquare, Plus, Undo2, Users } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import {
+  Action,
+  Actions,
+  Crest,
+  Facts,
+  Foot,
+  Group,
+  Plate,
+  Poster,
+  Sweater,
+} from "../../../../packages/ui/src";
+import { buttonClass } from "../../../../packages/ui/src/buttons";
+import type { Paint } from "../../../../packages/ui/src/paint";
+import {
+  DUTIES_HEADING,
+  DUTY_OPEN,
+  DUTY_SAVING,
+  DUTY_SKIPPED,
+  DUTY_TOLD,
+} from "../../../../src/copy";
+import { ApiError } from "../../../client";
+import { useSessionClock } from "../../../session-clock";
+import { Place } from "../../../shell/place";
+import { Styles } from "../../../shell/styles";
+import { Button, InFlight } from "../../../ui";
+import { usePageDetail } from "../../../use-page-search";
+import { scopedSearch } from "../../../workspace";
+import { Meanwhile, OneBlock } from "../bench";
+import { type Home, useGameRead, useHome } from "../data";
+import { dutySign } from "../day/glyphs";
+import { gameLine, TheirCrest, theirCrest } from "../day/parts";
+import { against, dayWord, isPractice, lastName, titleOf } from "../day/words";
+import {
+  dutyName,
+  dutyWord,
+  GiveDuty,
+  heldWords,
+  useDuties,
+  useGiving,
+} from "../duties";
+import { useOnline, type ViewProps } from "../gameday";
+import type { DayGame } from "../jobs";
+import roll from "../roll.css?url";
+import styles from "./duties.css?url";
+
+export const title = DUTIES_HEADING;
+
+type Match = DayGame | Home["upcoming"][number];
+const NOBODY: never[] = [];
+const PLAIN = { sign: <Users aria-hidden />, name: DUTIES_HEADING };
+
+/** The day as a button says it: "Tonight", "Wed 23". */
+const shortDay = (at: number, now: number, zone: string) => {
+  const word = dayWord(at, now, zone);
+  if (/^To/.test(word)) return word;
+  const day = new Intl.DateTimeFormat("en-US", {
+    day: "numeric",
+    timeZone: zone,
+  }).format(at * 1000);
+  return `${word.split(" ")[0]} ${day}`;
+};
+
+/** A game's duties with the numbers of the people who may have them: today's come with Home. */
+function useGameDuties(guild: string, home: Home, game: Match) {
+  const today = home.today?.id === game.id ? home.today : undefined;
+  const read = useGameRead(guild, today ? undefined : game.id);
+  const people = today?.people ?? read.data?.people ?? NOBODY;
+  const all = useDuties({
+    guild,
+    team: home.team.id,
+    gameId: game.id,
+    people,
+  });
+  return { all, people };
+}
+
+/** What each game needs brought and done, and who has it. */
+export default function Duties({ team, guild }: ViewProps) {
+  const home = useHome(guild, team.id);
+  const { data } = home;
+  const now = useSessionClock([], data?.timeZone, data?.serverClock, true);
+  const [picked, setPicked] = useState<string>();
+  const giving = usePageDetail("detail");
+  if (!data)
+    return (
+      <Page paint="steel">
+        <Blank
+          failed={!!home.error || home.isPaused}
+          retry={() => void home.refetch()}
+        />
+      </Page>
+    );
+  const games: Match[] = [
+    ...(data.today && data.today.status === "scheduled"
+      ? [data.today as unknown as DayGame]
+      : []),
+    ...data.upcoming.slice(0, 1),
+  ];
+  const game =
+    games.find(({ id }) => id === picked) ??
+    games.find(({ startsAt }) => startsAt > now) ??
+    games[0];
+  if (!game)
+    return (
+      <Page paint="steel">
+        <Poster lines={["No games"]} />
+        <GameDay team={team.id} guild={guild} />
+      </Page>
+    );
+  return (
+    <Band
+      key={game.id}
+      home={data}
+      guild={guild}
+      game={game}
+      games={games}
+      now={now}
+      duty={giving.value ?? null}
+      give={(id, duty) => {
+        setPicked(id);
+        giving.open(duty);
+      }}
+      close={giving.close}
+      show={setPicked}
+    />
+  );
+}
+
+/** The page is one field from edge to edge; what follows it stands on the ground. */
+function Page({
+  paint,
+  opened = PLAIN,
+  full,
+  below,
+  children,
+}: {
+  paint: Paint;
+  opened?: Parameters<typeof OneBlock>[0]["opened"];
+  full?: boolean;
+  below?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="rally-duties" data-full={full || undefined}>
+      <Styles href={roll} />
+      <Styles href={styles} />
+      <Place id="duties" title={DUTIES_HEADING} paint={paint} bare>
+        <div className="shell-next__jobs">
+          <OneBlock
+            id="duties"
+            heading={DUTIES_HEADING}
+            paint={paint}
+            opened={opened}
+          >
+            {children}
+          </OneBlock>
+        </div>
+        {below}
+      </Place>
+    </div>
+  );
+}
+
+/** While the read is out, or when it failed: the slats without a name on them. */
+function Blank({
+  count = 4,
+  failed,
+  words = "Couldn’t load duties",
+  retry,
+}: {
+  count?: number;
+  failed: boolean;
+  words?: string;
+  retry?: () => void;
+}) {
+  return (
+    <>
+      {failed ? (
+        <Meanwhile
+          answers={retry ? [{ label: "Try again", onClick: retry }] : []}
+        >
+          {words}
+        </Meanwhile>
+      ) : (
+        <span className="sr-only" role="status">
+          Loading
+        </span>
+      )}
+      <span className="rally-duties__bar" aria-hidden />
+      <span className="rally-duties__bar" aria-hidden />
+      <div className="rally-duties__crates" aria-hidden>
+        {Array.from({ length: count }, (_, at) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: identical placeholders
+          <span className="rally-duties__crate" data-state="blank" key={at}>
+            <i />
+          </span>
+        ))}
+      </div>
+    </>
+  );
+}
+
+const GameDay = ({ team, guild }: { team: string; guild: string }) => {
+  const search = useSearch({ strict: false });
+  return (
+    <Foot>
+      <Link
+        className={buttonClass({ variant: "primary", size: "big", wide: true })}
+        to="/apps/gameday"
+        search={scopedSearch(search, guild, { team })}
+      >
+        Game day
+      </Link>
+    </Foot>
+  );
+};
+
+function Band({
+  home,
+  guild,
+  game,
+  games,
+  now,
+  duty,
+  give,
+  close,
+  show,
+}: {
+  home: Home;
+  guild: string;
+  game: Match;
+  games: Match[];
+  now: number;
+  duty: string | null;
+  give: (game: string, duty: string) => void;
+  close: () => void;
+  show: (game: string) => void;
+}) {
+  const online = useOnline();
+  const search = useSearch({ strict: false });
+  const { all, people } = useGameDuties(guild, home, game);
+  const [first, setFirst] = useState<string>();
+  const [fresh, setFresh] = useState<string>();
+  const choose = useGiving(all, (which, holder) =>
+    setFirst(`${heldWords(which, holder)} already`),
+  );
+  const zone = home.timeZone;
+  const { read, duties, eligible, nameOf } = all;
+  const day = shortDay(game.startsAt, now, zone);
+  const line = gameLine(game, home, {
+    sign: <TheirCrest game={game} />,
+    name: isPractice(game) ? titleOf(game) : `vs ${against(game)}`,
+    fact: dayWord(game.startsAt, now, zone),
+  });
+  const other = games.find(({ id }) => id !== game.id);
+  const turn = other && {
+    tonight: other.startsAt < game.startsAt,
+    word: shortDay(other.startsAt, now, zone),
+    go: () => show(other.id),
+  };
+  if (!duties) {
+    const barred = read.error instanceof ApiError && read.error.status === 403;
+    return (
+      <Page paint="steel" opened={line}>
+        <Blank
+          count={game.standing.duties || 4}
+          failed={!!read.error || read.isPaused}
+          words={barred ? read.error?.message : undefined}
+          retry={barred ? undefined : () => void read.refetch()}
+        />
+      </Page>
+    );
+  }
+  if (!duties.length)
+    return (
+      <Page paint="steel" full>
+        <Poster lines={["No duties", "on this team"]} />
+        <div className="rally-duties__crates" aria-hidden>
+          {["beer", "pucks", "water", "scorekeeper"].map((none) => (
+            <span className="rally-duties__crate" data-state="none" key={none}>
+              <i />
+              {dutySign(none)}
+            </span>
+          ))}
+        </div>
+        <GameDay team={home.team.id} guild={guild} />
+      </Page>
+    );
+
+  const open = duties.filter((row) => !row.holder && !row.skipped);
+  const waiting = duties.some((row) => row.pending);
+  const before = game.startsAt > now;
+  const may = before && duties.some((row) => row.mayEdit);
+  const none = before && eligible.length === 0;
+  const next = open.find((row) => row.mayEdit);
+  const lines = none
+    ? ["Nobody", "in yet"]
+    : open.length > 1
+      ? [`${open.length} open`]
+      : open[0]
+        ? [
+            `${open[0].duty === "scorekeeper" ? "Score" : dutyName(open[0].duty)} is`,
+            "open",
+          ]
+        : ["All set"];
+  const chosen = may && duties.find((row) => row.duty === duty && row.mayEdit);
+  const sent: typeof choose = async (row, to) => {
+    const words = await choose(row, to);
+    if (!words) setFresh(to ? row.duty : undefined);
+    return words;
+  };
+  return (
+    <>
+      <Page
+        paint={none || open.length ? "accent" : "snow"}
+        opened={line}
+        below={
+          games.length > 1 && (
+            <div className="rally-duties__below">
+              <Group name="Games">
+                <table className="rally-duties__table">
+                  <thead>
+                    <tr>
+                      <th scope="col">
+                        <span className="sr-only">Game</span>
+                      </th>
+                      {duties.map((row) => (
+                        <th scope="col" key={row.duty}>
+                          {row.duty === "scorekeeper"
+                            ? "Score"
+                            : dutyName(row.duty)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {games.map((one) => (
+                      <GameRow
+                        key={one.id}
+                        home={home}
+                        guild={guild}
+                        game={one}
+                        now={now}
+                        on={one.id === game.id}
+                        columns={duties.map((row) => row.duty)}
+                        give={give}
+                        show={show}
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </Group>
+            </div>
+          )
+        }
+      >
+        {first && (
+          <Meanwhile
+            answers={[{ label: "OK", onClick: () => setFirst(undefined) }]}
+          >
+            {first}
+          </Meanwhile>
+        )}
+        <div
+          className="rally-duties__say"
+          data-rose={(!open.length && fresh) || undefined}
+        >
+          <Poster lines={lines} />
+        </div>
+        <div className="rally-duties__crates">
+          {duties.map((row) => {
+            const name =
+              row.duty === "scorekeeper" ? "Score" : dutyName(row.duty);
+            const holder = row.holder ? nameOf(row.holder) : "";
+            const person = people.find(({ id }) => id === row.holder);
+            const says = row.pending
+              ? DUTY_SAVING
+              : holder || (row.skipped ? DUTY_SKIPPED : DUTY_OPEN);
+            return (
+              <button
+                type="button"
+                className="rally-duties__crate"
+                key={row.duty}
+                data-state={
+                  row.pending
+                    ? "asked"
+                    : row.holder
+                      ? "held"
+                      : row.skipped
+                        ? "none"
+                        : "open"
+                }
+                data-fresh={fresh === row.duty || undefined}
+                aria-label={`${dutyName(row.duty)}, ${says.toLowerCase() === says ? says : row.holder && !row.pending ? holder : says.toLowerCase()}`}
+                disabled={none || !before || !row.mayEdit}
+                onClick={() => give(game.id, row.duty)}
+              >
+                <i />
+                {dutySign(row.duty)}
+                {row.holder ? (
+                  <Sweater
+                    number={person?.number ?? ""}
+                    name={lastName(holder)}
+                    colors={home.team.jerseyColors?.home ?? undefined}
+                  />
+                ) : (
+                  <strong>{row.skipped ? DUTY_SKIPPED : DUTY_OPEN}</strong>
+                )}
+                <span>{name}</span>
+              </button>
+            );
+          })}
+        </div>
+        {waiting && <InFlight>{DUTY_SAVING}</InFlight>}
+        <Foot>
+          {none ? (
+            <Link
+              className={buttonClass({
+                variant: "primary",
+                size: "big",
+                wide: true,
+              })}
+              to="/apps/gameday/$gameId"
+              params={{ gameId: game.id }}
+              search={scopedSearch(search, guild, {
+                team: home.team.id,
+                tab: "lineup",
+              })}
+            >
+              <Users aria-hidden /> Who’s in, {day}
+            </Link>
+          ) : may && next ? (
+            <Button
+              variant="primary"
+              size="big"
+              wide
+              aria-haspopup="dialog"
+              onClick={() => give(game.id, next.duty)}
+            >
+              Give {dutyWord(next.duty)}
+            </Button>
+          ) : (
+            turn && (
+              <Button variant="primary" size="big" wide onClick={turn.go}>
+                {turn.tonight ? turn.word : `Next, ${turn.word}`}
+              </Button>
+            )
+          )}
+          {turn && (none || (may && next)) && (
+            <Actions>
+              <Action
+                sign={
+                  turn.tonight ? (
+                    <Undo2 aria-hidden />
+                  ) : (
+                    <CalendarDays aria-hidden />
+                  )
+                }
+                onClick={turn.go}
+              >
+                {turn.word}
+              </Action>
+            </Actions>
+          )}
+        </Foot>
+        {may && next && !none && (
+          <Facts
+            items={[
+              { icon: MessageSquare, text: DUTY_TOLD.replace(/\.$/, "") },
+            ]}
+          />
+        )}
+        {!online && <span className="sr-only">Offline</span>}
+      </Page>
+      {chosen && (
+        <GiveDuty
+          key={chosen.duty}
+          duty={chosen}
+          day={day}
+          all={all}
+          people={people}
+          choose={sent}
+          onClose={close}
+        />
+      )}
+    </>
+  );
+}
+
+/** One game across the duties. An open one is given from here too. */
+function GameRow({
+  home,
+  guild,
+  game,
+  now,
+  on,
+  columns,
+  give,
+  show,
+}: {
+  home: Home;
+  guild: string;
+  game: Match;
+  now: number;
+  on: boolean;
+  columns: string[];
+  give: (game: string, duty: string) => void;
+  show: (game: string) => void;
+}) {
+  const { all, people } = useGameDuties(guild, home, game);
+  const day = shortDay(game.startsAt, now, home.timeZone);
+  return (
+    <tr data-now={on || undefined}>
+      <th scope="row">
+        <button type="button" aria-pressed={on} onClick={() => show(game.id)}>
+          {isPractice(game) ? null : (
+            <Crest team={theirCrest(game)} size={28} decorative />
+          )}
+          <span>
+            <b>{day}</b>
+            <span className="sr-only"> {titleOf(game)}</span>
+          </span>
+        </button>
+      </th>
+      {columns.map((duty) => {
+        const row = all.duties?.find((one) => one.duty === duty);
+        if (!row) return <td key={duty} />;
+        const holder = row.holder ? all.nameOf(row.holder) : "";
+        const cell = row.holder ? (
+          <Plate
+            number={people.find(({ id }) => id === row.holder)?.number}
+            size={34}
+          />
+        ) : (
+          <i>{!row.skipped && <Plus aria-hidden />}</i>
+        );
+        const says = `${day}, ${dutyName(duty)}, ${holder || (row.skipped ? DUTY_SKIPPED : DUTY_OPEN).toLowerCase()}`;
+        return (
+          <td key={duty}>
+            {row.mayEdit && game.startsAt > now && all.eligible.length > 0 ? (
+              <button
+                type="button"
+                aria-label={says}
+                onClick={() => give(game.id, duty)}
+              >
+                {cell}
+              </button>
+            ) : (
+              <span role="img" aria-label={says}>
+                {cell}
+              </span>
+            )}
+          </td>
+        );
+      })}
+    </tr>
+  );
+}
