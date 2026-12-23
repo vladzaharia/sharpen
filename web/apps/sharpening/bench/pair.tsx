@@ -94,6 +94,9 @@ const changes = (pair: Waiting) => Boolean(pair.hollow_change);
 const notes = (pair: Waiting) =>
   [...new Set([pair.note, pair.last_note])].filter(Boolean) as string[];
 
+/** Past this a name can reach over the time that stands under it on a phone. */
+const LONG_NAME = 12;
+
 export function pairLook(event: EventRoster, pair: Waiting) {
   const sign = <Plate number={pair.number} letter={pair.letter} />;
   const at =
@@ -130,7 +133,10 @@ export function pairLook(event: EventRoster, pair: Waiting) {
       sign,
       name: pair.name,
       fact: (
-        <span data-tour="grind-skater">
+        <span
+          data-tour="grind-skater"
+          data-long={pair.name.length > LONG_NAME ? "" : undefined}
+        >
           {face ? <Clock time={face.time} suffix={face.suffix} /> : WALK_IN}
         </span>
       ),

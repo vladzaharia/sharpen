@@ -114,6 +114,10 @@
     font-weight: 900;
     line-height: 0.95;
   }
+  /* Keeps the time clear of the letters that hang below a long name. */
+  .grind-bench [data-job^="pair-"] .ui-strip__words:has([data-long]) {
+    row-gap: 8px;
+  }
   .grind-bench__hollow figcaption {
     margin-block-start: 4px;
     font: 800 min(var(--t-lead), 22px) / 1.05 var(--heading);
