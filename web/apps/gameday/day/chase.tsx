@@ -41,6 +41,7 @@ import {
   ourPaint,
   TabAction,
   TheirCrest,
+  useReplyTour,
 } from "./parts";
 import { Tonight } from "./tonight";
 import {
@@ -135,10 +136,11 @@ export function replyLook(job: Reply, { home }: Day): Look {
 /** Who has not said. One player stands there in person, several stand on a board. */
 export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
   const day = useDay();
-  const { online, home } = day;
+  const { online, home, now } = day;
   const { mark } = useNight();
   const { game, people, count } = job;
   const { nudge, busy } = useNudge(game.id);
+  useReplyTour(game, online, now);
   const one = alone(job);
   const [picked, setPicked] = useState<Unanswered>();
   const { target, gone } = nudgeAim(people, count, picked);
@@ -150,9 +152,13 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
     <>
       <div className="rally-day__first" data-tour="gd-who">
         {alone1 ? (
-          <Poster lede="In or out," lines={[`${firstName(alone1.name)}?`]} />
+          <div data-tour="gd-reply-counts">
+            <Poster lede="In or out," lines={[`${firstName(alone1.name)}?`]} />
+          </div>
         ) : (
-          <Poster lede="No reply" lines={[plural(count, "player")]} />
+          <div data-tour="gd-reply-counts">
+            <Poster lede="No reply" lines={[plural(count, "player")]} />
+          </div>
         )}
       </div>
       {alone1 ? (

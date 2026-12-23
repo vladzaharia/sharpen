@@ -9,6 +9,7 @@ export const RALLY_PAGES = {
     "apps/gameday/game-actions.tsx",
     "apps/gameday/steps.tsx",
     "apps/gameday/day/chase.tsx",
+    "apps/gameday/day/week.tsx",
     "apps/gameday/day/parts.tsx",
     "apps/gameday/day/roll.tsx",
   ],
@@ -48,6 +49,8 @@ function arrivals(route: typeof game): TourStep[] {
     {
       route,
       anchor: "gd-roll-filter",
+      // Below the desktop the filters are behind the count of who is left, which opens them.
+      narrowAnchor: "gd-roll-left",
       kind: "point",
       title: "Still expected",
       body: "Filter to players without a mark.",
@@ -56,8 +59,8 @@ function arrivals(route: typeof game): TourStep[] {
       route,
       anchor: "gd-roll-status",
       kind: "point",
-      title: "Player status",
-      body: "Check the name.",
+      title: "Mark as",
+      body: "Choose a mark, then press a number.",
     },
   ];
 }
@@ -81,7 +84,7 @@ export const RALLY_TOURS: readonly TourDescriptor[] = [
         anchor: "gd-reply-counts",
         kind: "point",
         title: "Who’s in",
-        body: "Count yes replies.",
+        body: "Check who has answered.",
       },
       {
         route: home,

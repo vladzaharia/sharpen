@@ -377,4 +377,10 @@
       transition: none;
     }
   }
+
+  /* The tour points at the start of a game, so it needs a box of its own. */
+  .rally-day__time {
+    display: grid;
+    justify-items: end;
+  }
 }

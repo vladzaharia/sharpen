@@ -23,11 +23,13 @@ import {
   ACTION,
   Face,
   gameLine,
+  gameTime,
   inAction,
   LaterAction,
   TabAction,
   TheirCrest,
   useGameLink,
+  useReplyTour,
 } from "./parts";
 import { against, dayWord, isPractice, teamPaint } from "./words";
 
@@ -42,7 +44,9 @@ export const weekLook = ({ game }: Week, { home, now }: Day): Look => {
       fact: day,
     },
     opened: gameLine(game, home, {
-      fact: <Face at={game.startsAt} zone={home.timeZone} word={day} />,
+      fact: gameTime(
+        <Face at={game.startsAt} zone={home.timeZone} word={day} />,
+      ),
     }),
   };
 };
@@ -64,25 +68,28 @@ export function CalendarAction() {
 
 /** The next game: how many are in, and a word to those who have not said. */
 export function WeekBody({ job, turn }: { job: Week; turn: Turn }) {
-  const { home, guild, online, plus } = useDay();
+  const { home, guild, online, plus, now } = useDay();
   const { game } = job;
   const { standing } = game;
   const { nudge, busy } = useNudge(game.id);
   const open = useGameLink(game);
+  useReplyTour(game, online, now);
   const silent = standing.nudge.count;
   const place =
     rallyPlaceLink(guild, home.team.id, game, "hero", game.rink) ?? game.rink;
   return (
     <>
       <div className="rally-day__first">
-        <Poster
-          lede="Players in"
-          lines={[
-            home.players >= standing.in && home.players
-              ? `${standing.in} of ${home.players}`
-              : String(standing.in),
-          ]}
-        />
+        <div data-tour="gd-reply-counts">
+          <Poster
+            lede="Players in"
+            lines={[
+              home.players >= standing.in && home.players
+                ? `${standing.in} of ${home.players}`
+                : String(standing.in),
+            ]}
+          />
+        </div>
       </div>
       <Facts
         items={[
@@ -98,11 +105,7 @@ export function WeekBody({ job, turn }: { job: Week; turn: Turn }) {
             ? [
                 {
                   icon: UserRoundX,
-                  text: (
-                    <span data-tour="gd-reply-counts">
-                      {standing.noReply} no reply
-                    </span>
-                  ),
+                  text: `${standing.noReply} no reply`,
                 },
               ]
             : []),

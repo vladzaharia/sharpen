@@ -2,7 +2,6 @@ import { type ReactNode, useSyncExternalStore } from "react";
 import { startShort } from "../../../src/copy";
 import { clubCrest, GameHero, gameMatchup } from "../../brand";
 import { useSessionClock } from "../../session-clock";
-import { useTourPlan } from "../../tour/context";
 import type { Game } from "./ops";
 import { readShort, subscribeShort } from "./roll-bar";
 
@@ -52,38 +51,16 @@ export function Hero({
   game,
   rinkAction,
   showEnd,
-  replies,
 }: {
   game: HeroGame;
   rinkAction?: ReactNode;
   showEnd?: boolean;
-  replies?: { nudge: { count: number } };
 }) {
   const now = useSessionClock([], game.timeZone, game.serverClock, 1);
   const short = useSyncExternalStore(subscribeShort, readShort);
-  const check =
-    replies &&
-    game.kind !== "practice" &&
-    game.status === "scheduled" &&
-    !game.result &&
-    now < game.startsAt;
-  useTourPlan(
-    "rallyReplies",
-    check
-      ? {
-          subject: `${game.id}:${replies.nudge.count > 0}`,
-          steps: [
-            "gd-game-time",
-            "gd-reply-counts",
-            ...(replies.nudge.count ? ["gd-no-reply"] : []),
-          ],
-        }
-      : { steps: [] },
-  );
   return (
     <GameHero
       heading="h2"
-      tour={check ? "gd-game-time" : undefined}
       {...heroMatchup(game)}
       startsAt={game.startsAt}
       endsAt={game.endsAt}

@@ -250,7 +250,12 @@ export function RollMarks({
             <ChevronRight aria-hidden />
           </button>
         ) : words ? (
-          <button type="button" className="rally-day__rest" onClick={list}>
+          <button
+            type="button"
+            className="rally-day__rest"
+            data-tour="gd-roll-left"
+            onClick={list}
+          >
             <span role={mark.tooEarly ? "alert" : undefined}>{words}</span>
             <ChevronRight aria-hidden />
           </button>

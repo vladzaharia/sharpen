@@ -15,6 +15,7 @@ import { Action, type Fact } from "../../../../packages/ui/src";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { contrast } from "../../../../packages/ui/src/palette";
 import { Crest, clubCrest } from "../../../brand";
+import { useTourPlan } from "../../../tour/context";
 import { ACTION, Face, inAction } from "../../player/next/parts";
 import type { Home } from "../data";
 import { gameLink, rallyPlaceLink } from "../game-links";
@@ -82,6 +83,29 @@ export function ourDeepPaint(home: Home): Paint {
   return typeof paint === "string" ? paint : { ...paint, deep: true };
 }
 
+/** "Check replies" runs on the open job that asks who is coming. */
+export function useReplyTour(
+  game: Match & { id: string; standing: DayGame["standing"] },
+  online: boolean,
+  now: number,
+) {
+  const check = online && !isPractice(game) && now < game.startsAt;
+  const nudge = game.standing.nudge.count > 0;
+  useTourPlan("rallyReplies", {
+    subject: `${game.id}:${nudge}`,
+    steps: check
+      ? ["gd-game-time", "gd-reply-counts", ...(nudge ? ["gd-no-reply"] : [])]
+      : [],
+  });
+}
+
+/** The start of a game, as the tour points at it. */
+export const gameTime = (face: ReactNode) => (
+  <span className="rally-day__time" data-tour="gd-game-time">
+    {face}
+  </span>
+);
+
 /** An open game: who plays, and when the puck drops. */
 export const gameLine = (
   game: Match,
@@ -99,13 +123,15 @@ export const gameLine = (
     </>
   )) as ReactElement,
   name: name ?? titleOf(game),
-  fact: fact ?? (
-    <Face
-      at={game.startsAt}
-      zone={home.timeZone}
-      word={isPractice(game) ? "On the ice" : "Puck drop"}
-    />
-  ),
+  fact:
+    fact ??
+    gameTime(
+      <Face
+        at={game.startsAt}
+        zone={home.timeZone}
+        word={isPractice(game) ? "On the ice" : "Puck drop"}
+      />,
+    ),
 });
 
 export const useGameLink = (game: { id: string; teamId?: string }) => {
