@@ -365,7 +365,7 @@ function lines(week: ArenaWeek, live: IceTime[], skating: Skating): string {
         `**${day(time)}** ${tied(time.clock)}${even ? "" : ` to ${tied(time.end)}`}`,
         sheets && session.surface && tied(session.surface),
         name,
-        tied(spotsOf(time, week.kind)),
+        spotsOf(time, week.kind),
         audience && tied(audience),
       ]
         .filter(Boolean)
@@ -510,7 +510,7 @@ export function arenaMessage(
     `${textEmoji("rink")} ${[kind, sheet ?? name, rooms].filter(Boolean).join(", ")}`,
     !many && same(sessions.map(gearOf)),
     minutes !== undefined && `${hours(minutes)} each`,
-    many && "Open spots are in Another time",
+    many && `${textEmoji("calendar")} Open spots are in Another time`,
     through,
     !buttons.some((one) => "url" in one) &&
       `${textEmoji("venue")} [Arena site](${siteOf(week)})`,

@@ -387,6 +387,24 @@ export type When = {
   rink: string;
 };
 
+/** A name's words over two lines, as even as they go. */
+function halves(parts: string[]): [string, string] {
+  let best: [string, string] = [parts.join(" "), ""];
+  let length = 1e9;
+  for (let i = 1; i < parts.length; i++) {
+    const cut: [string, string] = [
+      parts.slice(0, i).join(" "),
+      parts.slice(i).join(" "),
+    ];
+    const longer = Math.max(cut[0].length, cut[1].length);
+    if (longer < length) {
+      length = longer;
+      best = cut;
+    }
+  }
+  return best;
+}
+
 /** The stub: day, date and rink, in the same place on every face. A long rink takes two lines. */
 export function stub(
   game: Pick<When, "day" | "date" | "rink">,
@@ -399,23 +417,18 @@ export function stub(
   const centred = { wide: 80, align: "middle" as const, level: true };
   let foot = words(rink, c, 330, 27, room, fg, centred);
   if (rink.includes(" ") && line(rink, 62).w * (27 / cap()) > room) {
-    const parts = rink.split(" ");
-    let best = 1;
-    let length = 1e9;
-    for (let i = 1; i < parts.length; i++) {
-      const m = Math.max(
-        parts.slice(0, i).join(" ").length,
-        parts.slice(i).join(" ").length,
-      );
-      if (m < length) {
-        length = m;
-        best = i;
-      }
-    }
+    // A line too long even when small loses the name's first words, not its last.
+    let parts = rink.split(" ");
+    while (
+      parts.length > 2 &&
+      halves(parts).some((half) => line(half, 62).w * (20 / cap()) > room)
+    )
+      parts = parts.slice(1);
+    const [upper, lower] = halves(parts);
     const two = { ...centred, small: 20 };
     foot =
-      words(parts.slice(0, best).join(" "), c, 324, 23, room, fg, two) +
-      words(parts.slice(best).join(" "), c, 358, 23, room, fg, two);
+      words(upper, c, 324, 23, room, fg, two) +
+      words(lower, c, 358, 23, room, fg, two);
   }
   return (
     `<path fill="${bg}" d="M${STUB_X} 0H${WIDTH}V${HEIGHT}H${STUB_X}Z"/>` +

@@ -72,6 +72,12 @@ export const fact = (emoji: EmojiName, label: string, value: string) =>
   `${textEmoji(emoji)} **${label}:** ${value}`;
 
 /* ---- buttons */
+/** The links whose own emoji their address does not tell. */
+const LINK: Partial<Record<Action, EmojiName | false>> = {
+  post: false,
+  site: "venue",
+  guide: "rink",
+};
 const LOOK = { main: 1, plain: 2, yes: 3, danger: 4 } as const;
 /** What every button is called, and how it looks. A word stands here once. */
 export const ACTIONS = {
@@ -122,7 +128,8 @@ export function press(
 ): Button {
   const words = cut(label ?? ACTIONS[action][0], 80);
   if (to.startsWith("https://")) {
-    const emoji = componentEmoji(linkEmoji(to));
+    const name = LINK[action] ?? linkEmoji(to);
+    const emoji = name && componentEmoji(name);
     return {
       type: 2,
       style: 5,
@@ -132,7 +139,12 @@ export function press(
     };
   }
   // "Open the game" says neither word of the manage emoji, so it carries none.
-  const icon = action === "open" ? undefined : actionEmoji(to);
+  const icon =
+    action === "open"
+      ? undefined
+      : action === "again"
+        ? "sync"
+        : actionEmoji(to);
   const emoji = icon && componentEmoji(icon);
   return {
     type: 2,

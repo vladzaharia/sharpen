@@ -148,10 +148,10 @@ export const plural = (count: number, one: string) =>
 export function spotsOf(time: IceTime, kind: SessionKind): string {
   const { left, goalies } = time;
   if (kind !== "drop-in")
-    return left === undefined ? "" : left ? plural(left, "spot") : "full";
+    return left === undefined ? "" : left ? tied(plural(left, "spot")) : "full";
   if (left === 0 && !goalies) return "full";
   if (left && goalies)
-    return `${left} skater and ${plural(goalies, "goalie spot")}`;
+    return `${left} skater and ${tied(plural(goalies, "goalie spot"))}`;
   return [
     left === undefined
       ? ""
