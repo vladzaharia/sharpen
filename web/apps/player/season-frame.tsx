@@ -89,6 +89,7 @@ export function SeasonFrame({
         <div className="stride-season__over" {...paintProps(paint)}>
           <Slab
             className="stride-season__tabs"
+            views
             label="Season"
             options={VIEWS}
             value={view}

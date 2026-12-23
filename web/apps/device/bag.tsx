@@ -103,7 +103,14 @@ export default function BagPage({ kind }: { kind: KitKind }) {
         {calendar}
       </>,
     );
-  const { agenda, snapshot, failed } = phone;
+  const { agenda, snapshot, failed, unavailable } = phone;
+  if (unavailable)
+    return alone(
+      <>
+        <Poster lines={["No games here"]} />
+        <Notice tone="warning">{unavailable}</Notice>
+      </>,
+    );
   if (failed)
     return alone(
       <Failure

@@ -51,6 +51,15 @@
   .device-bag__slats > button:nth-child(3n):last-child {
     grid-column: span 3;
   }
+  /* Enlarged text: two slats beside one another, so no word is cut in two. */
+  @container shell-main (width < 18rem) {
+    .device-bag__slats > button:nth-child(n) {
+      grid-column: span 3;
+    }
+    .device-bag__slats > button:nth-child(odd):last-child {
+      grid-column: span 6;
+    }
+  }
   .device-bag__slats > button::before {
     position: absolute;
     z-index: -1;

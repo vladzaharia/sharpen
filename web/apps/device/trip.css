@@ -43,6 +43,10 @@
     gap: 8px;
     margin-block-start: 14px;
   }
+  /* The notice is dark on whatever paint stands behind it. */
+  .device-trip__trouble button {
+    color: inherit;
+  }
   .device-trip__choices {
     margin-block: 18px;
   }

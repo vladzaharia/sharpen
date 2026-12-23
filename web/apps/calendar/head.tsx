@@ -86,6 +86,7 @@ export function CalendarHead({
       </div>
       <div className="calendar-schedule__head-tools">
         <Slab
+          views
           label="Calendar view"
           options={[
             { value: "agenda", label: "Agenda" },

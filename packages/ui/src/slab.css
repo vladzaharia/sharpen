@@ -215,6 +215,53 @@
     transform: none;
   }
 
+  /* Views never stand on one another. */
+  .ui-slab[data-views] {
+    grid-auto-columns: minmax(max-content, 1fr);
+    overflow: auto hidden;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+  }
+  .ui-slab[data-views] .ui-slab__words {
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+  .ui-slab[data-views] > .ui-slab__thumb {
+    inline-size: var(--wide, 0px);
+    translate: var(--at, 0px) 0;
+  }
+  /* The cut is clipped rather than skewed, so no end reaches past the row. */
+  .ui-slab[data-views]:where(:not([data-volume="calm"] *))
+    > .ui-slab__thumb
+    > i {
+    --lean: calc(var(--slab-height) * var(--tan));
+    inset: 0 calc(var(--lean) / -2);
+    transform: none;
+    clip-path: polygon(
+      var(--lean) 0,
+      100% 0,
+      calc(100% - var(--lean)) 100%,
+      0 100%
+    );
+  }
+  .ui-slab[data-views]:where(:not([data-volume="calm"] *))
+    > .ui-slab__thumb[data-first]
+    > i {
+    inset-inline-start: 0;
+    clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%);
+  }
+  .ui-slab[data-views]:where(:not([data-volume="calm"] *))
+    > .ui-slab__thumb[data-last]
+    > i {
+    inset-inline-end: 0;
+    clip-path: polygon(var(--lean) 0, 100% 0, 100% 100%, 0 100%);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .ui-slab[data-views] > .ui-slab__thumb {
+      transition: translate var(--time-layer-out) var(--spring-settle);
+    }
+  }
+
   /* What was pressed is not confirmed: a stroke runs under it. */
   .ui-slab__wait {
     position: absolute;
