@@ -25,7 +25,6 @@ import { useSessionClock } from "../../session-clock";
 import { ModulesSection } from "../../settings/modules";
 import { Place } from "../../shell/place";
 import { Styles } from "../../shell/styles";
-import { fetchLeague } from "../../team/league";
 import { Empty, Failure } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarDay } from "../calendar/dates";
@@ -33,6 +32,7 @@ import { booked } from "../sharpening/session-status";
 import { Fixes } from "./fix";
 import { jobCount, officeJobs, weekTitle } from "./jobs";
 import { type Lane, Lanes, weekDays } from "./lanes";
+import { fetchLeague } from "./league-changes";
 import { Quiet } from "./quiet";
 import css from "./week.css?url";
 

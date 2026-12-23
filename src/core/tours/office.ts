@@ -34,7 +34,7 @@ export const OFFICE_PAGES = {
     "apps/office/player-filters.tsx",
     "team/player-sheet.tsx",
   ],
-  "/league": ["team/league.tsx"],
+  "/league": ["apps/office/league.tsx"],
 } as const;
 
 // Organizers without equipment access start directly in the form. Only a

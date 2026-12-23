@@ -6,12 +6,6 @@ import styles from "./office-overview.css?url";
 import { Badge, when } from "./ui";
 import { scopedSearch, useWorkspace } from "./workspace";
 
-declare module "@tanstack/react-router" {
-  interface HistoryState {
-    syncList?: boolean;
-  }
-}
-
 export type SyncSummary = ReturnType<typeof syncOverview>;
 type Source = SyncSummary["sources"][number];
 
@@ -19,7 +13,7 @@ export function OverviewStyles() {
   return <link rel="stylesheet" href={styles} precedence="office-overview" />;
 }
 
-export function SyncOutcome({ status }: { status: Source["status"] }) {
+function SyncOutcome({ status }: { status: Source["status"] }) {
   if (status === "Failed" || status === "Retrying" || status === "Unavailable")
     return (
       <Badge tone={status === "Failed" ? "error" : "warning"}>{status}</Badge>
@@ -60,28 +54,11 @@ export function priority(a: Source, b: Source) {
   return order(a) - order(b) || (b.latest?.at ?? 0) - (a.latest?.at ?? 0);
 }
 
-export function SyncList({
-  rows,
-  zone,
-  compact = false,
-  failed = false,
-  selected,
-  wide,
-}: {
-  rows: Source[];
-  zone?: string;
-  compact?: boolean;
-  failed?: boolean;
-  selected?: string;
-  wide?: boolean;
-}) {
+export function SyncList({ rows, zone }: { rows: Source[]; zone?: string }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   return (
-    <RowList
-      label={compact ? "Recent syncs" : "Sources"}
-      cells={{ last: true }}
-    >
+    <RowList label="Recent syncs" cells={{ last: true }}>
       {rows.map(({ id, name, task, status, latest, attempts }) => (
         <ListRow
           key={id}
@@ -90,11 +67,6 @@ export function SyncList({
             <span className="office-source">
               <span>
                 {name} · {task}
-                {!compact && latest && (
-                  <span className="office-source-time">
-                    {when(latest.at / 1000, zone)}
-                  </span>
-                )}
                 {latest?.retryAt != null && (
                   <span className="office-source-time">
                     Next attempt {when(latest.retryAt / 1000, zone)}
@@ -110,14 +82,7 @@ export function SyncList({
           open={
             <Link
               to="/sync-history"
-              search={scopedSearch(search, guild, {
-                source: id,
-                status: failed ? "failed" : undefined,
-              })}
-              aria-current={id === selected ? "true" : undefined}
-              aria-haspopup={!wide && !compact ? "dialog" : undefined}
-              state={!compact && !wide ? { syncList: true } : {}}
-              resetScroll={compact}
+              search={scopedSearch(search, guild, { source: id })}
             />
           }
         />

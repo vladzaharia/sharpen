@@ -334,6 +334,8 @@ export function OfficeFrame({
           own={
             isCurrent("/dashboard", shownPath) ||
             shownPath === "/rules" ||
+            shownPath === "/league" ||
+            shownPath === "/sync-history" ||
             shownPath === "/players" ||
             shownPath === "/games" ||
             shownPath.startsWith("/games/") ||

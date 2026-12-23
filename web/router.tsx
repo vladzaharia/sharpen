@@ -68,7 +68,10 @@ const dashboard = createRoute({
 const historyPage = createRoute({
   getParentRoute: () => root,
   path: "/sync-history",
-  component: lazyRouteComponent(() => import("./sync-history"), "SyncHistory"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/syncs"),
+    "SyncHistory",
+  ),
 });
 const sessions = createRoute({
   getParentRoute: () => root,
@@ -155,7 +158,10 @@ const league = createRoute({
   getParentRoute: () => root,
   path: "/league",
   // LeaguePage checks availability after the workspace has verified the server and role.
-  component: lazyRouteComponent(() => import("./team/league"), "LeaguePage"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/league"),
+    "LeaguePage",
+  ),
 });
 const rules = createRoute({
   getParentRoute: () => root,
