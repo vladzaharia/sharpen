@@ -2,6 +2,7 @@ import { teamMemberIds } from "./card";
 import { todayIn } from "./discipline";
 import type { GamedayLinks } from "./gameday";
 import { failedGamePosts, readableTeams, type Who } from "./games";
+import { lacksGoalie, listSeats } from "./list-seats";
 import { fixtureHome, opponentMark, teamMarks } from "./team-marks";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -92,6 +93,7 @@ export function overviewGames(
       .toArray())
       lineups.set(roster.game_id, roster.state);
   }
+  const seats = listSeats(sql, rows);
   const members = new Map(
     teams.map((team) => [team.id, teamMemberIds(sql, team.id)]),
   );
@@ -131,6 +133,7 @@ export function overviewGames(
           ).length,
         },
         lineup: lineups.get(row.id) ?? null,
+        noGoalie: lacksGoalie(seats.get(row.id)),
         postFailed: failed.has(row.id),
       };
     }),

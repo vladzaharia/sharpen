@@ -1,4 +1,6 @@
 import { WRITE_REFUSAL } from "../copy";
+import { listSeats } from "./list-seats";
+import { maximums } from "./waitlist";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
 import { postDelivery } from "../core/post-state";
@@ -1210,7 +1212,7 @@ function calendarGames(
     shown.length > 1 ||
     Boolean(
       only &&
-        refs.some((row) => row.season_ref && keyOf(row) !== seasonKey(only)),
+      refs.some((row) => row.season_ref && keyOf(row) !== seasonKey(only)),
     );
   const selected = chooseSeason
     ? filter.season === undefined
@@ -1338,6 +1340,17 @@ export function gamesView(
       "held",
     );
   }
+  // Only a game still to be played says who is coming.
+  const ahead = games.filter(
+    (game) => game.status === "scheduled" && game.ends_at >= now,
+  );
+  const seats = listSeats(sql, ahead);
+  const most = new Map(
+    [...new Set(ahead.map((game) => game.team_id))].map((id) => [
+      id,
+      maximums(sql, id).skaters,
+    ]),
+  );
   return {
     manager: who.access.manager,
     now,
@@ -1352,6 +1365,9 @@ export function gamesView(
       const live = game.status === "scheduled" || game.status === "postponed";
       return {
         ...game,
+        seats: seats.has(game.id)
+          ? { ...seats.get(game.id)!, most: most.get(game.team_id) ?? null }
+          : null,
         seasonKey: keyOf(game),
         problem:
           problems.get(game.id) ??

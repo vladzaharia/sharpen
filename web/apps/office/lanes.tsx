@@ -13,6 +13,8 @@ export type LaneItem = {
   /** The opponent's crest. */
   mark?: ReactElement;
   under?: string;
+  /** The line under says what the game lacks. */
+  short?: boolean;
   /** The time that waits for an answer. */
   moved?: number;
   open: ReactElement<{ className?: string }>;
@@ -115,7 +117,11 @@ export function Lanes({
                           {item.mark}
                           <span>{item.name}</span>
                         </span>
-                        {item.under && <small>{item.under}</small>}
+                        {item.under && (
+                          <small data-short={item.short || undefined}>
+                            {item.under}
+                          </small>
+                        )}
                       </item.open.type>
                     ))}
                 </div>

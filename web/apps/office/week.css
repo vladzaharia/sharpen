@@ -263,6 +263,10 @@
       color: var(--muted);
       font-size: inherit;
     }
+    .office-week__lane-item > small[data-short] {
+      color: var(--danger);
+      font-weight: 700;
+    }
     /* Now, through every lane. It never takes a click. */
     .office-week__lanes-now {
       position: relative;

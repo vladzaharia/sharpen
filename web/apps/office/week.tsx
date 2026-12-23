@@ -3,7 +3,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { CalendarClock } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { Group } from "../../../packages/ui/src";
-import { MODULE_NAMES, SERVER_PAUSED } from "../../../src/copy";
+import { MODULE_NAMES, NO_GOALIE, SERVER_PAUSED } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { officeAccess, officeAttention } from "../../../src/core/office";
 import type { overviewGames } from "../../../src/team/overview-games";
@@ -278,7 +278,8 @@ export function OfficeWeek() {
               decorative
             />
           ),
-        under: `${game.counts.in} in`,
+        under: game.noGoalie ? NO_GOALIE : `${game.counts.in} in`,
+        short: game.noGoalie,
         moved:
           league.data?.held.find(
             (row) =>
