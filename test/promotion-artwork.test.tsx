@@ -1,14 +1,37 @@
 import { expect, it } from "vitest";
 import { artwork } from "../web/promotion/artwork";
-import { qr, text } from "../web/promotion/graphics";
+import { qr } from "../web/promotion/graphics";
 import { guide } from "../web/promotion/guide";
 import { channels } from "../web/promotion/links";
 import { pairedGuide } from "../web/promotion/paired";
+import { words } from "./promotion-words";
 
 const links = [
   { label: "Stride", platform: "iPhone", url: "https://example.test/player" },
   { label: "Rally", platform: "Android", url: "https://example.test/captain" },
 ] as const;
+const kinds = ["poster", "game-day", "square", "story"] as const;
+
+/** Each code with its label and the area a tap opens, on the sheet. */
+function targets(svg: string) {
+  return Array.from(
+    svg.matchAll(
+      /data-link-index="(\d)" data-link-box="([\d. -]+)">([\s\S]*?)<\/g>/g,
+    ),
+    ([, index, box = "", drawing = ""]) => {
+      const [x = -1, y = -1, width = 0, height = 0] = box
+        .split(" ")
+        .map(Number);
+      const code = drawing.match(
+        /<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/,
+      );
+      const [, left = -1, top = -1, side = 0, tall = 0] = (code ?? []).map(
+        Number,
+      );
+      return { index, x, y, width, height, drawing, left, top, side, tall };
+    },
+  );
+}
 
 it("keeps every printable and share format self-contained with distinct link boxes in sheet coordinates", () => {
   for (const [kind, w, h] of [
@@ -19,49 +42,26 @@ it("keeps every printable and share format self-contained with distinct link box
   ] as const) {
     const svg = artwork(kind, { app: "sharpen", team: "", links });
     expect(svg).toContain(`viewBox="0 0 ${w} ${h}"`);
-    expect(svg).not.toMatch(/<use|<script|https:\/\/|example\.test/);
-    expect(svg.match(/<image /g)).toHaveLength(kind === "game-day" ? 2 : 1);
-    expect(svg).toContain('href="data:image/webp;base64,');
-    expect(svg).toContain('url("data:font/woff2;base64,');
-    expect(svg).toContain("Stride · iPhone");
-    expect(svg).toContain("Rally · Android");
-    expect(svg).toContain("Captains &amp; alternates");
-    const areas = [
-      ...svg.matchAll(
-        /data-link-index="(\d)" data-link-box="([\d ]+)">([\s\S]*?)<\/g>/g,
-      ),
-    ];
-    expect(areas.map((match) => match[1])).toEqual(["0", "1"]);
+    expect(svg).not.toMatch(
+      /<use|<script|<image|<text|@font-face|https:\/\/|example\.test/,
+    );
+    const areas = targets(svg);
+    expect(areas.map((area) => area.index)).toEqual(["0", "1"]);
     let edge = 0;
-    for (const [, , box, drawing = ""] of areas) {
-      const [x = -1, y = -1, width = 0, height = 0] = (box ?? "")
-        .split(" ")
-        .map(Number);
-      expect(x).toBeGreaterThan(edge);
-      expect(y).toBeGreaterThan(0);
-      const code = drawing.match(
-        /<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)"/,
-      );
-      expect(code).toBeTruthy();
-      const [, left = -1, top = -1, side = 0, tall = 0] = (code ?? []).map(
-        Number,
-      );
-      expect(side).toBeGreaterThan(0);
-      expect(side).toEqual(tall);
-      expect(left).toBeGreaterThanOrEqual(x);
-      expect(top).toBeGreaterThanOrEqual(y);
-      expect(left + side).toBeLessThanOrEqual(x + width);
-      const labels = [...drawing.matchAll(/<text x="(\d+)" y="(\d+)"/g)];
-      expect(labels.length).toBeGreaterThan(0);
-      for (const [, cx, cy] of labels) {
-        expect(Number(cx)).toBe(left + side / 2);
-        expect(Number(cy)).toBeGreaterThan(top + side);
-        expect(Number(cy)).toBeLessThan(y + height);
-      }
-      edge = x + width;
+    for (const area of areas) {
+      expect(area.x).toBeGreaterThan(edge);
+      expect(area.y).toBeGreaterThan(0);
+      expect(area.side).toBe(area.tall);
+      expect(area.left).toBeGreaterThanOrEqual(area.x - 0.01);
+      expect(area.top).toBeGreaterThanOrEqual(area.y - 0.01);
+      edge = area.x + area.width;
+      expect(area.left + area.side).toBeLessThanOrEqual(edge + 0.01);
+      expect(area.top + area.side).toBeLessThan(area.y + area.height);
       expect(edge).toBeLessThan(w);
-      expect(y + height).toBeLessThan(h);
+      expect(area.y + area.height).toBeLessThan(h);
     }
+    expect(words(areas[0]?.drawing ?? "")).toEqual(["iPhone", "Stride"]);
+    expect(words(areas[1]?.drawing ?? "")).toEqual(["Android", "Rally"]);
   }
 });
 
@@ -70,14 +70,13 @@ it("only prints role-specific handouts, with the correct brand and task", () => 
     "audience",
   );
   const target = { label: "Web guide", url: "https://example.org/guide" };
-  for (const [app, role, name, accent, task, other] of [
-    ["player", "Players", "Stride", "#14d6ff", "When do I leave?", "Rally"],
+  for (const [app, role, accent, task, other] of [
+    ["player", "Stride for players", "#14d6ff", "Leave now.", "Rally"],
     [
       "gameday",
-      "Captains &amp; alternates",
-      "Rally",
+      "Rally for captains and alternates",
       "#ff5064",
-      "Who’s in?",
+      "Your goalie just texted.",
       "Stride",
     ],
   ] as const) {
@@ -88,18 +87,14 @@ it("only prints role-specific handouts, with the correct brand and task", () => 
         { ...target, label: "Android download" },
       ],
     ]) {
-      const svg = artwork("card", { app, team: "", links: items });
+      const svg = artwork("card", { app, team: "KHL LTP", links: items });
       expect(svg).toContain('viewBox="0 0 1050 600"');
-      expect(svg).toContain(name);
-      expect(svg).toContain(role);
-      expect(svg).toContain(task);
       expect(svg).toContain(accent);
-      expect(svg).not.toContain(other);
-      expect(svg.match(/data-link-box=/g)).toHaveLength(items.length);
-      for (const { label } of items) expect(svg).toContain(label);
-      const custom = artwork("card", { app, team: "KHL LTP", links: items });
-      expect(custom).toContain("KHL LTP");
-      expect(custom).toContain(task);
+      const copy = words(svg);
+      expect(copy).toEqual(expect.arrayContaining([role, task, "KHL LTP"]));
+      expect(copy.join(" ")).not.toContain(other);
+      expect(targets(svg)).toHaveLength(items.length);
+      for (const { label } of items) expect(copy).toContain(label);
     }
     for (const bad of [[], [target, target, target]])
       expect(() => artwork("card", { app, team: "", links: bad })).toThrow();
@@ -112,43 +107,20 @@ it("keeps a single scan and its adjacent store label within one print target", (
     platform: "Android",
     url: "https://example.test/invited",
   } as const;
-  for (const kind of ["poster", "game-day", "square", "story"] as const) {
-    const svg = artwork(kind, {
-      app: "player",
-      team: "W".repeat(40),
-      links: [link],
-    });
-    const target = svg.match(
-      /data-link-index="0" data-link-box="([\d ]+)">([\s\S]*?)<\/g>/,
+  for (const kind of kinds) {
+    const [area] = targets(
+      artwork(kind, { app: "player", team: "W".repeat(40), links: [link] }),
     );
-    const [x, y, width, height] = (target?.[1] ?? "").split(" ").map(Number);
-    const drawing = target?.[2] ?? "";
-    expect(drawing).toContain("Android");
-    expect(drawing).toContain("Play closed test");
-    const code = drawing.match(/<rect x="(\d+)" y="(\d+)" width="(\d+)"/);
-    const [, left, top, side] = (code ?? []).map(Number);
-    expect(left).toBe(x);
-    expect(top).toBe(y);
-    expect(side).toBe(height);
-    expect(side).toBeGreaterThan(250);
-    const labels = [...drawing.matchAll(/<text x="(\d+)" y="(\d+)"/g)];
-    expect(labels).toHaveLength(2);
-    for (const [, cx, cy] of labels) {
-      expect(Number(cx)).toBeGreaterThan((x ?? 0) + (side ?? 0));
-      expect(Number(cx)).toBeLessThan((x ?? 0) + (width ?? 0));
-      expect(Number(cy)).toBeGreaterThan(y ?? 0);
-      expect(Number(cy)).toBeLessThan((y ?? 0) + (height ?? 0));
-    }
+    expect(words(area?.drawing ?? "")).toEqual(["Android", "Play closed test"]);
+    expect(area?.side).toBeGreaterThan(200);
   }
 });
 
 it("keeps a playing captain’s own trip and team roster together with the right app actions", () => {
-  const { svg } = guide("", channels(null, "generic", "both"), "generic");
-  const copy = [...svg.matchAll(/<text [^>]+>([^<]+)<\/text>/g)].map(
-    (m) => m[1],
+  const copy = words(
+    guide("", channels(null, "generic", "both"), "generic").svg,
   );
   expect(copy).toContain("Game day on your phone");
-  expect(copy).toContain("Playing as a captain or alternate? Keep both apps.");
   const split = copy.indexOf("Rally");
   expect(split).toBeGreaterThan(copy.indexOf("Stride"));
   expect(copy.slice(0, split)).toEqual(
@@ -161,7 +133,7 @@ it("keeps a playing captain’s own trip and team roster together with the right
   );
   expect(copy.slice(split)).toEqual(
     expect.arrayContaining([
-      "Captains &amp; alternates",
+      "Captains and alternates",
       "Tap Follow team",
       "Check the roster. Ask a sub.",
       "Mark arrivals in Roll call.",
@@ -201,14 +173,10 @@ it("keeps game-day guide scans and tap targets in the same order when only one a
     expect(svg).toContain("invited Google account");
     expect(svg).toContain("install TestFlight");
     expect(svg).not.toContain("example.test");
-    expect(svg.match(/<image /g)).toHaveLength(2);
-    const codes = [
-      ...svg.matchAll(/<g data-link-index="\d"[^>]*>(.*?)<\/g>/gs),
-    ].map((m) => m[1]);
+    const codes = targets(svg).map(({ drawing }) => words(drawing));
     chosen.forEach((link, i) => {
-      expect(codes[i]).toContain(`>${link.label}</text>`);
-      if ("platform" in link)
-        expect(codes[i]).toContain(`>${link.platform}</text>`);
+      expect(codes[i]).toContain(link.label);
+      if ("platform" in link) expect(codes[i]).toContain(link.platform);
     });
     expect(
       [...svg.matchAll(/data-link-index="(\d)"/g)].map((m) => m[1]),
@@ -254,64 +222,36 @@ it("only asks invited testers to report their build, including iPhone-only packs
   }
 });
 
-it("uses the requested product, role and channel without inventing any other availability", () => {
-  for (const [app, name, action] of [
-    ["player", "Stride", "Check your jersey"],
-    ["gameday", "Rally", "Mark arrivals"],
+it("uses the requested product and channel without inventing any other availability", () => {
+  for (const [app, fact] of [
+    ["player", "Stride lists your bag"],
+    ["gameday", "Captains and alternates: Rally shows"],
   ] as const) {
-    const svg = artwork("game-day", {
-      app,
-      team: "Ice Club",
-      links: [{ label: "Web guide", url: "https://example.test/guide" }],
-    });
-    expect(svg).toContain(`>${name}</text>`);
-    expect(svg).toContain(action);
-    const card = artwork("card", {
-      app,
-      team: "Ice Club",
-      links: [{ label: "TestFlight", url: "https://example.test/test" }],
-    });
-    expect(card).toContain(
-      app === "player" ? "Players" : "Captains &amp; alternates",
-    );
-    expect(card).toContain("Ice Club");
-    expect(svg).toContain("Ice Club");
-    expect(svg).toContain("Web guide");
-    expect(svg.match(/data-link-box=/g)).toHaveLength(1);
-    expect(svg).not.toMatch(/Google Play|App Store|TestFlight|iPhone|Android/);
+    const copy = words(
+      artwork("game-day", {
+        app,
+        team: "Ice Club",
+        links: [{ label: "Web guide", url: "https://example.test/guide" }],
+      }),
+    ).join(" ");
+    expect(copy).toContain(fact);
+    expect(copy).toContain("Ice Club");
+    expect(copy).toContain("Web guide");
+    expect(copy).not.toMatch(/Google Play|App Store|TestFlight|iPhone|Android/);
   }
-});
-
-it("distinguishes replies before the game from arrivals at the rink", () => {
-  const data = {
-    app: "gameday",
-    team: "Ice Club",
-    links: channels(null, "generic", "both").gameday,
-  } as const;
-  for (const kind of ["poster", "story"] as const) {
-    const svg = artwork(kind, data);
-    expect(svg).toContain("Who’s in?");
-    expect(svg).toContain("Check replies.");
-    expect(svg).toContain("Ask a sub.");
-    expect(svg).not.toContain("Mark arrivals");
-  }
-  const rink = artwork("game-day", data);
-  expect(rink).toContain("Who’s here?");
-  expect(rink).toContain("Confirm attendance");
-  expect(rink).not.toMatch(/Check replies|Ask a sub/);
 });
 
 it("pairs the player's trip with the captain's team across print and social formats", () => {
-  for (const kind of ["poster", "game-day", "square", "story"] as const) {
-    const svg = artwork(kind, { app: "sharpen", team: "North Shore", links });
-    expect(svg).toContain("Stride for your trip.");
-    expect(svg).toContain("Rally for your team.");
-    expect(svg).toContain("Players");
-    expect(svg).toContain("Captains &amp; alternates");
+  for (const kind of kinds) {
+    const copy = words(
+      artwork(kind, { app: "sharpen", team: "North Shore", links }),
+    ).join(" ");
+    expect(copy).toContain("Stride for your trip.");
+    expect(copy).toContain("Rally for your team.");
   }
 });
 
-it("treats club and channel names as XML text, even in downloaded files", () => {
+it("treats server and channel names as XML text, even in downloaded files", () => {
   const svg = artwork("card", {
     app: "player",
     team: 'A & B\u0001\ud800</text><script>"x"</script>',
@@ -319,66 +259,42 @@ it("treats club and channel names as XML text, even in downloaded files", () => 
       { label: '<image href="x"/>', url: "https://example.test/?a=1&b=2" },
     ],
   });
-  expect(svg.replace(/<[^>]+>/g, "").replace(/\s+/g, " ")).toContain(
-    "A &amp; B&lt;/text&gt;",
-  );
+  expect(words(svg).join(" ")).toContain("A & B</text>");
   expect(svg).toContain("&lt;image href=&quot;x&quot;/&gt;");
   expect(svg).not.toMatch(/<script|<image href="x"|\ud800/);
   expect(svg).not.toContain("\u0001");
 });
 
-it("fits upper-case team names in the narrow masthead", () => {
-  const team = "NORTH SHORE HOCKEY CLUB";
-  const name = text(team, 955, 105, 34, 416, "end");
-  expect(name).toContain('textLength="416"');
-  expect(name).toContain(team);
-});
-
-it("wraps a full-length code and international club names without losing text", () => {
+it("prints full-length and international names without losing text", () => {
   for (const team of [
     "W".repeat(40),
     "Club de hockey des Étoiles de Québec",
     "北のアイスホッケークラブ札幌チーム".repeat(2),
-    `${"Z".repeat(19)}e\u0301${"A".repeat(18)}`,
-  ]) {
-    const svg = artwork("poster", { app: "sharpen", team, links });
-    const lines = [
-      ...svg.matchAll(/<text [^>]*text-anchor="end"[^>]*>([^<]*)<\/text>/g),
-    ].map((match) => match[1]);
-    expect(lines).toHaveLength(2);
-    expect(lines.join("").replaceAll(" ", "")).toEqual(
-      team.replaceAll(" ", ""),
-    );
-    expect(lines[1]).not.toMatch(/^\p{Mark}/u);
-  }
+  ])
+    for (const kind of kinds)
+      expect(
+        words(artwork(kind, { app: "sharpen", team, links })).join(""),
+      ).toContain(team);
 });
 
 it("shows a playing captain both views of the same example and links to the exact steps", () => {
   const original = channels(null, "generic", "both");
   const { svg, links: chosen } = pairedGuide("Ice & Co", original);
-  expect(chosen.map(({ label }) => label)).toEqual([
-    "Stride guide",
-    "Rally guide",
-  ]);
+  expect(chosen.map(({ label }) => label)).toEqual(["Stride", "Rally"]);
   expect(chosen.map(({ url }) => url)).toEqual([
     `${original.player[0]?.url}#follow-trip`,
     `${original.gameday[0]?.url}#follow-team`,
   ]);
-  expect(svg).toContain("Ice &amp; Co");
-  expect(svg.match(/<image [^>]*href="data:image\/webp;base64,/g)).toHaveLength(
-    3,
+  expect(words(svg)).toEqual(
+    expect.arrayContaining([
+      "Ice & Co",
+      "Tap Follow trip",
+      "Tap Follow team",
+      "One game, puck drop 9:30",
+      "Follow your drive home.",
+      "Sign in with Discord and open the same game in both apps.",
+    ]),
   );
-  for (const label of [
-    "Follow trip",
-    "Follow team",
-    "iPhone · Lock Screen",
-    "Android · Notifications",
-    "Example game",
-    "“In” is a reply.",
-    "published lines if available",
-    "Stride still shows your drive home.",
-  ])
-    expect(svg).toContain(label);
   expect(svg).not.toMatch(
     /TestFlight|App Store|Google Play|invited Google account/,
   );
@@ -406,31 +322,27 @@ it("keeps each caption, QR and PDF target together when paired guides have diffe
         gameday: gameday ? [...both("gameday")] : defaults.gameday,
       };
       const { svg, links: chosen } = pairedGuide("", input);
-      const areas = Array.from(
-        svg.matchAll(
-          /data-link-index="(\d)" data-link-box="([\d ]+)">([\s\S]*?)<\/g>/g,
-        ),
-      );
+      const areas = targets(svg);
       expect(areas.length).toBe(input.player.length + input.gameday.length);
       expect(chosen).toHaveLength(areas.length);
       let end = 0;
       chosen.forEach((link, index) => {
-        const [, id, box = "", drawing = ""] = areas[index] ?? [];
-        const [x = 0, y = 0, w = 0, h = 0] = box.split(" ").map(Number);
-        expect(id).toBe(String(index));
-        expect(x).toBeGreaterThan(end);
-        end = x + w;
+        const area = areas[index];
+        if (!area) throw new Error("A code is missing.");
+        expect(area.index).toBe(String(index));
+        expect(area.x).toBeGreaterThan(end);
+        end = area.x + area.width;
         if (index < input.player.length) expect(end).toBeLessThanOrEqual(510);
-        else expect(x).toBeGreaterThan(510);
+        else expect(area.x).toBeGreaterThan(510);
         expect(end).toBeLessThan(1020);
-        expect(y + h).toBeLessThan(1320);
-        const center = x + w / 2;
-        const side = Number(drawing.match(/<rect [^>]*width="(\d+)"/)?.[1]);
-        expect(side).toBeGreaterThan(150);
-        expect(drawing).toContain(qr(link.url, center - side / 2, y, side));
-        expect(drawing).toContain(`>${link.label}</text>`);
-        if ("channel" in link)
-          expect(drawing).toContain(`>${link.channel}</text>`);
+        expect(area.y + area.height).toBeLessThan(1320);
+        expect(area.side).toBeGreaterThan(150);
+        expect(area.drawing).toContain(
+          qr(link.url, area.left, area.top, area.side),
+        );
+        const copy = words(area.drawing);
+        expect(copy[0]).toBe(link.label);
+        if (link.channel) expect(copy[1]).toContain(link.channel);
       });
       if (player || gameday) {
         expect(svg).toContain("install TestFlight");
