@@ -1,4 +1,3 @@
-import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronRight, Hand } from "lucide-react";
 import {
   type ReactNode,
@@ -28,6 +27,7 @@ import { serverNowMs, useSessionClock } from "../../session-clock";
 import { ACCOUNT_TITLE, AccountDoor } from "../../shell/account/context";
 import { useSubWindow } from "../../shell/account/sub-window";
 import { cutoffs } from "../../shell/account/words";
+import { useSide } from "../../shell/area";
 import { Button, Switch } from "../../ui";
 import { rememberRun, runKey, storedRun } from "../run";
 import type { PlayerMe, Read } from "./api";
@@ -235,8 +235,8 @@ function Reminders({ data }: { data: Mine }) {
 const DUTIES = Object.keys(DUTY_NAMES) as (keyof typeof DUTY_NAMES)[];
 
 function Duties({ data }: { data: Mine }) {
-  const search = useSearch({ strict: false });
-  const navigate = useNavigate();
+  const side = useSide();
+  const [part, asked] = side.rest.split("/");
   const { isBusy, write } = useProfileWrite();
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [said, say] = useState("");
@@ -245,7 +245,8 @@ function Duties({ data }: { data: Mine }) {
   const [remembered] = useState(() =>
     storedRun(key, known, data.timeZone, data.serverClock),
   );
-  const chosen = known(search.team) ?? remembered;
+  const [picked, setPicked] = useState<string>();
+  const chosen = known(picked ?? asked) ?? remembered;
   const team = data.teams.find((club) => club.id === chosen) ?? data.teams[0];
   useEffect(() => {
     if (chosen) rememberRun(key, chosen, data.timeZone, data.serverClock);
@@ -284,14 +285,11 @@ function Duties({ data }: { data: Mine }) {
             label: club.name,
           }))}
           value={team.id}
-          onChange={(id) =>
-            void navigate({
-              to: ".",
-              search: { ...search, team: id },
-              replace: true,
-              resetScroll: false,
-            })
-          }
+          onChange={(id) => {
+            setPicked(id);
+            // Only here: elsewhere in the settings a new part would scroll to this one.
+            if (part === "duties") side.replace(`settings/duties/${id}`);
+          }}
         />
       )}
       <ul
@@ -317,14 +315,6 @@ function Duties({ data }: { data: Mine }) {
   );
 }
 
-/** Where older links lead. */
-const TABS: Record<string, string> = {
-  subs: "subs",
-  "discord-reminders": "reminders",
-  duties: "duties",
-  player: "positions",
-};
-
 /** What captains, Discord and the bench know about me. Each choice is saved when it is pressed. */
 export function Preferences({
   data,
@@ -335,7 +325,7 @@ export function Preferences({
   more: ReactNode;
   onUnsaved: (unsaved: boolean) => void;
 }) {
-  const { tab } = useSearch({ strict: false });
+  const [asked] = useSide().rest.split("/");
   const box = useRef<HTMLDivElement>(null);
   const parts: [string, string, ReactNode][] = [];
   if (data.prefs)
@@ -356,14 +346,12 @@ export function Preferences({
   );
   const part = (id: string) =>
     box.current?.querySelector<HTMLElement>(`[data-part="${id}"]`);
-  const asked = tab ? TABS[tab] : undefined;
-  const [first] = useState(asked);
   useLayoutEffect(() => {
-    if (first && first !== "subs")
+    if (asked && asked !== "subs")
       box.current
-        ?.querySelector(`[data-part="${first}"]`)
+        ?.querySelector(`[data-part="${asked}"]`)
         ?.scrollIntoView({ block: "start" });
-  }, [first]);
+  }, [asked]);
   return (
     <div ref={box}>
       <nav className="stride-settings__index" aria-label="Settings">

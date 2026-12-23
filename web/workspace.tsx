@@ -893,6 +893,8 @@ function WorkspaceScope() {
     server,
     servers: servers.filter((item) => item.operator),
   };
+  // What is open beside the page, when it is one of the phone's settings.
+  const sideName = search.side?.split("/")[0];
   const key = profileAccessKey(own.data);
   // The screens below start anew with this key, so nothing shows what another person or server left.
   rememberFor(`${guild}:${own.data.profile.discord_id}`);
@@ -1015,8 +1017,7 @@ function WorkspaceScope() {
             link={
               search.kit === "bag" ||
               search.kit === "rink" ||
-              ((pathname === playerPaths.settings ||
-                pathname === playerPaths.schedule) &&
+              ((sideName === "settings" || pathname === playerPaths.schedule) &&
                 (/^trips(\.|$)/.test(search.preference ?? "") ||
                   (moduleOn(scope, "stick-puck") &&
                     (search.preference === "ice" ||
@@ -1024,7 +1025,8 @@ function WorkspaceScope() {
             }
             preferences={
               !embedded &&
-              (pathname === playerPaths.settings ||
+              (sideName === "settings" ||
+                sideName === "account" ||
                 pathname === playerPaths.schedule ||
                 pathname === "/apps/gameday/team/settings")
             }

@@ -23,6 +23,7 @@ import {
   AccountDoor,
   AccountTheme,
 } from "../shell/account/context";
+import { SideArea, type Sides } from "../shell/area";
 import type { Tool } from "../shell/header";
 import { Place, useArrival } from "../shell/place";
 import { Shell, type ShellProps } from "../shell/shell";
@@ -88,11 +89,14 @@ export function useTell(facts: PageFacts) {
 }
 
 /** The shell with what every app opens from it: other apps, My account, the link of the page. */
+const NO_SIDES: Sides = {};
+
 export function AppFrame({
   jobs = NOBODY,
   themeTeams,
   themeTeamId,
   account,
+  sides = NO_SIDES,
   tools = [],
   children,
   ...shell
@@ -103,6 +107,8 @@ export function AppFrame({
   themeTeamId?: string | null;
   /** The account center. The number in the header opens it. */
   account: ReactNode;
+  /** What opens beside whichever page the person is on. */
+  sides?: Sides;
 }) {
   const { app } = shell;
   const { theme, granted } = useAppTheme({ app, themeTeams, themeTeamId });
@@ -142,6 +148,7 @@ export function AppFrame({
           }}
         >
           {children}
+          <SideArea sides={sides} />
           <AccountTheme.Provider value={theme}>{account}</AccountTheme.Provider>
         </Shell>
       </AccountDoor.Provider>

@@ -15,6 +15,9 @@ export const STRIDE_PAGES = {
     "apps/player/next/game.tsx",
     "apps/player/next/night.tsx",
     "apps/player/next/sub.tsx",
+    // Settings stand beside it.
+    "apps/player/settings.tsx",
+    "apps/player/preferences.tsx",
   ],
   [details]: [
     ...gameViews,
@@ -39,10 +42,6 @@ export const STRIDE_PAGES = {
     "apps/calendar/head.tsx",
     "apps/calendar/ice-day.tsx",
     "apps/calendar/day.tsx",
-  ],
-  "/apps/player/settings": [
-    "apps/player/settings.tsx",
-    "apps/player/preferences.tsx",
   ],
 } as const;
 
@@ -325,21 +324,24 @@ export const STRIDE_TOURS: readonly TourDescriptor[] = [
         body: "Choose game reminders.",
       },
       {
-        route: "/apps/player/settings",
+        route: "/apps/player",
+        search: { side: "settings" },
         anchor: "player-messages",
         kind: "point",
         title: "Test Discord",
         body: "Send yourself a test message.",
       },
       {
-        route: "/apps/player/settings",
+        route: "/apps/player",
+        search: { side: "settings" },
         anchor: "player-reminders",
         kind: "point",
         title: "Game updates",
         body: "Get lineups, changes and cancellations.",
       },
       {
-        route: "/apps/player/settings",
+        route: "/apps/player",
+        search: { side: "settings" },
         anchor: "player-sub-requests",
         kind: "point",
         title: "Sub requests",
