@@ -41,6 +41,8 @@ export const PEOPLE = {
   Ola: person(2),
   Theo: person(90),
   Robin: person(55),
+  "Bartholomew-James": person(41),
+  Wojciechowska: person(66),
 };
 export type Person = keyof typeof PEOPLE;
 export const CHANNELS = {
@@ -115,12 +117,13 @@ export const game =
     opponent = "Northshore",
     rink = "Rink 2",
     jersey = "dark",
+    kind = "game",
   } = {}): Add =>
   (bench) =>
     bench.inServer((core, sql) => {
       const [date, time] = at.split("T");
       sql.exec(
-        "INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, rink, jersey, source, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'America/Los_Angeles', ?, ?, ?, ?, ?, 'manual', 'scheduled', 0, 0)",
+        "INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, rink, jersey, kind, source, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'America/Los_Angeles', ?, ?, ?, ?, ?, ?, 'manual', 'scheduled', 0, 0)",
         id,
         TEAM,
         clock(at),
@@ -130,6 +133,7 @@ export const game =
         opponent,
         rink,
         jersey,
+        kind,
       );
       planGamePosts(core, Math.floor(Date.now() / 1000));
     });

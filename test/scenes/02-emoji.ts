@@ -1,8 +1,4 @@
-import {
-  type DmGame,
-  movedUpMessage,
-  nudgeMessage,
-} from "../../src/team/dm-messages";
+import { type DmGame, nudgeMessage } from "../../src/team/dm-messages";
 import type { Scene } from "./scene";
 
 // The design's cast: Thursday, December 17, 2026 at 9:30 PM in Los Angeles.
@@ -31,11 +27,6 @@ const scenes: Scene[] = [
     page: "01",
     title: "Two games without an answer",
     message: nudgeMessage(game, guild, null),
-  },
-  {
-    page: "01",
-    title: "A spot opens",
-    message: movedUpMessage(game, guild),
   },
 ];
 

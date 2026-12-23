@@ -1,146 +1,363 @@
-/** The ticket through the week, drawn by the real builders from the design's own cast. */
-import { row as controls, press } from "../../src/discord/parts";
-import { refused } from "../../src/discord/refusals";
-import type { Message } from "../../src/protocol";
-import {
-  deletedTwice,
-  giveUp,
-  moreView,
-  waitlisted,
-} from "../../src/team/ticket/answers";
-import { type TicketGame, weekTicket } from "../../src/team/ticket/week";
-import type { WhosIn, WhosInRow } from "../../src/team/whos-in";
+/** The ticket through the week, from the seeded club: its posts, and what a player reads after a press. */
+import { saveDutiesOn, setDuty } from "../../src/team/duties";
+import { savePositions } from "../../src/team/positions";
+import { planGamePosts } from "../../src/team/posts";
+import { SETTLE_MS } from "../../src/team/ticket/times";
+import { outbound } from "../setup";
+import { type Bench, clock, type Out, stored } from "./bench";
+import { answers, CHANNELS, club, game, type Person, TEAM } from "./club";
 import type { Scene } from "./scene";
 
-const START = 1797571800;
-const game: TicketGame = {
-  id: "g",
-  kind: "game",
-  opponent: "Northshore",
-  starts_at: START,
-  time_zone: "America/Los_Angeles",
-  rink: "Rink 2",
-  jersey: "dark",
-  previous_starts_at: null,
+type Add = (bench: Bench) => Promise<unknown>;
+
+/** The last message that carries this game's answer buttons. */
+const ticket =
+  (id = "northshore") =>
+  (bench: Bench) =>
+    [...bench.out]
+      .reverse()
+      .find((out) =>
+        JSON.stringify(out.message ?? "").includes(`tm:game:${id}:in`),
+      ) as Out;
+const card = ticket();
+const alarm: Add = (bench) => bench.alarm();
+const at =
+  (local: string): Add =>
+  async (bench) =>
+    bench.at(local);
+const then =
+  (...steps: Add[]): Add =>
+  async (bench) => {
+    for (const step of steps) await step(bench);
+  };
+const press =
+  (name: string, ...who: Person[]): Add =>
+  async (bench) => {
+    for (const person of who) await bench.press(name, person);
+  };
+
+/** Thursday's game, its card up since 9:00 AM a week before. */
+const up = (...adds: Add[]) =>
+  club("2026-12-10T09:00", game(), alarm, at("2026-12-10T18:10"), ...adds);
+const show = (seed: Add, pick: (bench: Bench) => Out = card) =>
+  stored(seed, async (bench) => pick(bench));
+const reply = (bench: Bench) => bench.out.at(-1) as Out;
+
+const MAYBE_TAY = answers({ Tay: "maybe" });
+const few = up(
+  press("In", "Kim", "Rae", "Bo", "Nik", "Dee"),
+  MAYBE_TAY,
+  press("In", "Kim"),
+);
+const boIn = up(
+  press("In", "Bo"),
+  (bench) =>
+    bench.inServer((_, sql) => {
+      saveDutiesOn(sql, TEAM, ["beer"], Math.floor(Date.now() / 1000));
+      setDuty(
+        sql,
+        { personId: "Kim", rank: () => "captain" },
+        "northshore",
+        "beer",
+        "Bo",
+        Math.floor(Date.now() / 1000),
+      );
+    }),
+  press("More", "Bo"),
+  press("Add a note", "Bo"),
+);
+
+/** Twelve skaters and a goalie, one spot each taken. */
+const limits: Add = (bench) =>
+  bench.inServer((_, sql) => {
+    sql.exec(
+      "INSERT INTO team_game_settings (team_id, max_dressed, goalies, max_skaters) VALUES (?, 16, 1, 12)",
+      TEAM,
+    );
+    const plays: Partial<Record<Person, string>> = {
+      Bo: "C",
+      Rae: "C",
+      Tay: "C",
+      Kim: "W",
+      Sam: "W",
+      Lu: "W",
+      Jo: "W",
+      Theo: "W",
+      Nik: "D",
+      Moe: "D",
+      Ola: "D",
+      Pat: "D",
+    };
+    for (const [name, position] of Object.entries(plays))
+      savePositions(
+        sql,
+        name,
+        {
+          kind: "skater",
+          ranking: { C: null, W: null, D: null, [position]: 1 },
+          C: null,
+          W: null,
+          D: null,
+          [position]: 1,
+        },
+        "self",
+        name,
+      );
+    savePositions(sql, "Dee", { kind: "goalie" }, "self", "Dee");
+  });
+const THIRTEEN = [
+  "Bo",
+  "Rae",
+  "Tay",
+  "Kim",
+  "Sam",
+  "Lu",
+  "Jo",
+  "Theo",
+  "Nik",
+  "Moe",
+  "Ola",
+  "Pat",
+  "Dee",
+] as const;
+const taken = (id = "northshore") =>
+  then(
+    press(`tm:game:${id}:in`, ...THIRTEEN),
+    press(`tm:game:${id}:out`, "Robin"),
+    press(`tm:game:${id}:in`, "Bartholomew-James", "Wojciechowska"),
+  );
+const full = (...adds: Add[]) =>
+  club(
+    "2026-12-10T09:00",
+    limits,
+    game(),
+    alarm,
+    at("2026-12-10T18:10"),
+    taken(),
+    ...adds,
+  );
+
+/** Tuesday's practice, our crest alone. */
+const practice = (...adds: Add[]) =>
+  club(
+    "2026-12-22T09:00",
+    game({
+      id: "practice",
+      at: "2026-12-29T20:15",
+      opponent: "",
+      rink: "Rink 1",
+      kind: "practice",
+    }),
+    alarm,
+    at("2026-12-22T18:10"),
+    ...adds,
+  );
+const pucks = ticket("practice");
+
+/** Discord no longer has the ticket: each edit of it is refused as gone. */
+const gone: Add = async () => {
+  const real = outbound.getMockImplementation();
+  outbound.mockImplementation(async (input, init) =>
+    init?.method === "PATCH"
+      ? Response.json({ code: 10008, message: "No" }, { status: 404 })
+      : (real as NonNullable<typeof real>)(input, init),
+  );
 };
-const practice: TicketGame = {
-  ...game,
-  kind: "practice",
-  opponent: "",
-  starts_at: 1798604100,
-  rink: "Rink 1",
-};
-const row = (name: string): WhosInRow =>
-  ({ personId: name, name, late: false, leavesEarly: false }) as WhosInRow;
-const who = (
-  groups: Partial<Record<WhosIn["groups"][number]["key"], string>>,
-  gap = false,
-): WhosIn =>
-  ({
-    header: {},
-    gap,
-    duties: [],
-    groups: Object.entries(groups).map(([key, names]) => ({
-      key,
-      rows: names.split(" ").map(row),
-    })),
-  }) as unknown as WhosIn;
-const full = {
-  C: "Bo Rae Tay",
-  W: "Kim Sam Lu Jo Theo",
-  D: "Nik Moe Ola Pat",
-  goalies: "Dee",
-  out: "Robin",
-  waitlist: "Bartholomew-James Wojciechowska",
-};
-const scene = (page: string, title: string, message: Message): Scene => ({
-  page,
-  title,
-  message,
-});
+const later =
+  (ms: number): Add =>
+  async (bench) => {
+    const { vi } = await import("vitest");
+    vi.setSystemTime(Date.now() + ms);
+    await bench.alarm();
+  };
+
+/** The game moves on Monday evening; the ticket is redrawn by the alarm. */
+const moved = (to: string) =>
+  up(
+    press("In", "Bo"),
+    at("2026-12-14T19:15"),
+    (bench) =>
+      bench.inServer(({ storage }, sql) => {
+        const [date, time] = to.split("T");
+        sql.exec(
+          "UPDATE games SET previous_starts_at = starts_at, moved_at = ?, starts_at = ?, ends_at = ?, local_date = ?, local_time = ? WHERE id = 'northshore'",
+          Math.floor(Date.now() / 1000),
+          clock(to),
+          clock(to) + 75 * 60,
+          date,
+          time,
+        );
+        planGamePosts({ storage } as never, Math.floor(Date.now() / 1000));
+      }),
+    later(SETTLE_MS),
+  );
+
+const scene = (
+  page: string,
+  title: string,
+  build: ReturnType<typeof stored>,
+): Scene => ({ page, title, ...build });
+
 export default [
   scene(
     "01",
     "The card arrives",
-    weekTicket({ game, state: "announced", who: who({}), roles: ["1"] }),
+    show(
+      club(
+        "2026-11-28T09:00",
+        game({ id: "earlier", at: "2026-12-05T21:30", opponent: "Northshore" }),
+        alarm,
+        at("2026-12-10T09:00"),
+        game(),
+        alarm,
+      ),
+    ),
   ),
   scene(
     "01",
     "The very first one in a club",
-    weekTicket({ game, state: "announced", who: who({}), first: true }),
+    show(club("2026-12-10T09:00", game(), alarm)),
   ),
-  scene(
-    "01",
-    "Names fill the card",
-    weekTicket({
-      game,
-      state: "announced",
-      who: who({ W: "Kim Rae Bo", D: "Nik", goalies: "Dee", maybe: "Tay" }),
-    }),
-  ),
+  scene("01", "Names fill the card", show(few)),
   scene(
     "01",
     "More, on the card",
-    moreView(
-      game,
-      {
-        status: "in",
-        late: false,
-        lateMinutes: null,
-        leavesEarly: false,
-        note: "Straight from work",
-      },
-      {
-        duties: [["duty_beer", "Beer is on you"]],
-        guide: "tm:game:g:rink-room",
-        next: "tm:me:-:my-games",
-      },
+    show(
+      then(boIn, async (bench) => {
+        await bench.submit({ note: "Straight from work" }, "Bo");
+        await bench.press("More", "Bo");
+      }),
+      reply,
+    ),
+  ),
+  scene("01", "Change your note", show(boIn, reply)),
+  scene(
+    "01",
+    "A suspended player presses In",
+    show(
+      up(
+        (bench) =>
+          bench.inServer((_, sql) => {
+            sql.exec(
+              "INSERT INTO suspensions (id, person_id, team_id, source, state, on_date, games, note, entered_by, created_at) VALUES ('s1', 'Bo', ?, 'entered', 'active', '2026-12-01', 2, '', 'Kim', 0)",
+              TEAM,
+            );
+          }),
+        press("In", "Bo"),
+      ),
+      reply,
     ),
   ),
   scene(
     "01",
     "Somebody deletes the ticket twice",
-    deletedTwice("Ice Owls", game, 11, "tm:dm:1:g:post-again"),
+    show(
+      up(
+        gone,
+        press("In", "Bo"),
+        later(SETTLE_MS),
+        later(120_000),
+        press("In", "Rae"),
+        later(SETTLE_MS),
+        later(120_000),
+      ),
+      (bench) =>
+        [...bench.out]
+          .reverse()
+          .find((out) =>
+            JSON.stringify(out.message ?? "").includes("deleted twice"),
+          ) as Out,
+    ),
   ),
-  scene(
-    "01",
-    "Thirteen in, two waiting",
-    weekTicket({ game, state: "full", who: who(full) }),
-  ),
-  scene(
-    "01",
-    "In, when every spot is taken",
-    waitlisted(game, 2, "tm:game:g:out"),
-  ),
+  scene("01", "Thirteen in, two waiting", show(full())),
+  scene("01", "In, when every spot is taken", show(full(), reply)),
   scene(
     "01",
     "Out or Maybe, when others wait for the spot",
-    giveUp(["Bartholomew-James", "Wojciechowska"], undefined, {
-      leave: "tm:game:g:drop",
-      stay: "tm:game:g:in",
-    }),
+    show(full(press("tm:game:northshore:out", "Theo")), reply),
   ),
   scene(
     "01",
-    "A suspended player presses In",
-    refused(
-      "You are suspended for Thu 9:30 PM. Your answer was not saved",
-      [controls([press("calendar", "tm:me:-:my-games")])],
-      "Game 1 of 2",
-    ) as unknown as Message,
+    "A spot opens",
+    show(
+      full(
+        at("2026-12-16T18:10"),
+        press("tm:game:northshore:out", "Theo"),
+        press("Drop out", "Theo"),
+        alarm,
+      ),
+      (bench) =>
+        [...bench.out]
+          .reverse()
+          .find(
+            (out) => !Object.values<string>(CHANNELS).includes(out.channel),
+          ) as Out,
+    ),
   ),
+  scene("01", "Moved", show(moved("2026-12-17T22:15"))),
+  scene("01", "The new date", show(moved("2026-12-20T21:30"))),
+  scene(
+    "01",
+    "Another rink",
+    show(
+      up(
+        press("In", "Bo"),
+        at("2026-12-14T19:15"),
+        (bench) =>
+          bench.inServer((_, sql) => {
+            sql.exec(
+              "UPDATE games SET rink = 'Rink 1' WHERE id = 'northshore'",
+            );
+            sql.exec(
+              "INSERT INTO game_changes (game_id, at, source, field, before, after) VALUES ('northshore', ?, 'manual', 'rink', 'Rink 2', 'Rink 1')",
+              Math.floor(Date.now() / 1000),
+            );
+          }),
+        press("In", "Rae"),
+      ),
+    ),
+  ),
+  scene("02", "The card in the channel", show(practice(), pucks)),
   scene(
     "02",
-    "The card in the channel",
-    weekTicket({ game: practice, state: "announced", who: who({}) }),
+    "Answered",
+    show(
+      practice(
+        press(
+          "tm:game:practice:in",
+          "Kim",
+          "Rae",
+          "Bo",
+          "Lu",
+          "Nik",
+          "Moe",
+          "Dee",
+        ),
+        press("tm:game:practice:maybe", "Tay"),
+        press("tm:game:practice:out", "Sam"),
+      ),
+      pucks,
+    ),
   ),
   scene(
     "02",
     "Full",
-    weekTicket({
-      game: practice,
-      state: "full",
-      who: who({ ...full, out: "Sam", waitlist: "Remy" }),
-    }),
+    show(
+      club(
+        "2026-12-22T09:00",
+        limits,
+        game({
+          id: "practice",
+          at: "2026-12-29T20:15",
+          opponent: "",
+          rink: "Rink 1",
+          kind: "practice",
+        }),
+        alarm,
+        at("2026-12-22T18:10"),
+        taken("practice"),
+      ),
+      pucks,
+    ),
   ),
 ] satisfies Scene[];
