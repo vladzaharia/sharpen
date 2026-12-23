@@ -68,12 +68,20 @@ export function timeAwaySchema(sql: Sql) {
 const MOST_TRIPS = 20;
 const DAY = 86_400;
 
+/** The Workshop asks even when the team module never installed the table. */
+const installed = (sql: Sql) =>
+  sql
+    .exec("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='time_away'")
+    .toArray().length > 0;
+
 /** Drops the trips that are over; run by the alarm and before a save. */
-export const forgetOldTrips = (sql: Sql, now: number) =>
-  sql.exec("DELETE FROM time_away WHERE ends_at <= ?", now);
+export const forgetOldTrips = (sql: Sql, now: number) => {
+  if (installed(sql)) sql.exec("DELETE FROM time_away WHERE ends_at <= ?", now);
+};
 
 /** When the alarm next drops a trip: the day boundary after the first one ends, epoch seconds. */
 export function oldTripsWake(sql: Sql) {
+  if (!installed(sql)) return null;
   const { next } = sql
     .exec<{ next: number | null }>("SELECT MIN(ends_at) AS next FROM time_away")
     .one();

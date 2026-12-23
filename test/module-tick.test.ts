@@ -25,6 +25,7 @@ import {
   due,
   nextId,
   registeredHandle,
+  sentJson,
   verifyPosted,
   workshop,
 } from "./helpers";
@@ -83,7 +84,7 @@ function discord(fail: (call: Call) => number | undefined = () => undefined) {
     const call = {
       method: String(init?.method),
       url: String(url),
-      body: init?.body ? JSON.parse(String(init.body)) : {},
+      body: init?.body ? sentJson(init.body) : {},
     };
     calls.push(call);
     const status = fail(call);

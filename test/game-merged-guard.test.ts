@@ -22,6 +22,8 @@ const NOT_MOVED: Record<string, string> = {
     "a captain chose the cue for one exact fixture and opponent. Cascade the absorbed game’s choice and preserve the survivor’s own selection",
   game_changes:
     "deleted with the absorbed game by `merge` itself: the league row's change history ends with it",
+  pending_notes:
+    "a note waiting for minutes on a question whose buttons name the absorbed game: they answer that it is gone, and the row expires",
 };
 
 /** Names every table with a `game_id` column that no handler moves and the list above does not excuse. */

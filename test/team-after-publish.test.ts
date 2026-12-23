@@ -504,10 +504,11 @@ describe("drop out after publish", () => {
     expect(r?.slots.find((s) => s.personId === other)?.slot).toBe("SC1");
     await detect();
     expect((await alerts()).every((a) => a.resolved_at !== null)).toBe(true);
-    const mine = await send(
-      click(`tm:game:${g}:in`, playerOf(other as string)),
-    );
-    expect(mine).toContain("Lineup is full");
+    const ask = () => send(click(`tm:game:${g}:in`, playerOf(other as string)));
+    // Kept off is still a draft: he hears of it from the published lineup only.
+    expect(await ask()).not.toContain("Lineup is full");
+    await publish(g);
+    expect(await ask()).toContain("Lineup is full");
   });
 });
 

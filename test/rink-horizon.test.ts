@@ -247,8 +247,9 @@ describe("the arena message of a listing horizon", () => {
         ...withHorizon(of("kraken", 0), "2026-12-16"),
         sessions: [],
       };
-      expect(text(whole(week))).toContain(none);
-      expect(text(whole(week))).toContain("Listed through Wed, Dec 16");
+      // The rest of the week may still come, so it never says there are none.
+      expect(text(whole(week))).not.toContain(none);
+      expect(text(whole(week))).toContain("is listed through Wed, Dec 16");
     }
   });
 
