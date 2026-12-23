@@ -18,7 +18,7 @@ import { Action } from "../../packages/ui/src/actions-row";
 import { Button, IconButton } from "../../packages/ui/src/buttons";
 import { layerOpener } from "../../packages/ui/src/focus-guards";
 import { topLayer, watchLayers } from "../../packages/ui/src/layer-stack";
-import { ConfirmDialog, Sheet } from "../../packages/ui/src/layers";
+import { ConfirmDialog, LayerBase, Sheet } from "../../packages/ui/src/layers";
 import { type Paint, paintProps } from "../../packages/ui/src/paint";
 import { PageSheet } from "../apps/page-actions";
 import { useFrame } from "./frame";
@@ -354,10 +354,6 @@ export const Addressed = createContext<false | ((to: string) => boolean)>(
   false,
 );
 
-/** Whether the task around has its sheet or pane. What opens a layer of its own from inside waits
- * for it, or the task's sheet would come later and stand over it. */
-export const Stands = createContext(true);
-
 export type TaskProps = {
   title: string;
   onClose: () => void;
@@ -380,9 +376,6 @@ export type TaskProps = {
   tools?: ReactNode;
   children: ReactNode;
 };
-
-/** False while the sheet under a task is not yet in the page. */
-const UnderStands = createContext(true);
 
 /** A task brings its stylesheets with it. The first time, the commit waits for them: the wait is
  * the task's own, or React would hide the page under it and the reading place would be lost. */
@@ -410,7 +403,6 @@ function TaskFrame({
   tools,
   children,
 }: TaskProps) {
-  const under = useContext(UnderStands);
   // What opens over this one comes a commit later: in the pane too, the keys and Back go by the
   // order the two came in.
   const [ran, setRan] = useState(false);
@@ -557,9 +549,9 @@ function TaskFrame({
       <Styles href={side} />
       {/* A task inside a side's body keeps its own entry for Back. */}
       {createPortal(
-        <Addressed value={false}>
-          <Stands value={stands}>{children}</Stands>
-        </Addressed>,
+        <LayerBase value={stands}>
+          <Addressed value={false}>{children}</Addressed>
+        </LayerBase>,
         at.held.own,
       )}
       {pane &&
@@ -596,7 +588,7 @@ function TaskFrame({
           </section>,
           pane,
         )}
-      {at.in("sheet") && under && (
+      {at.in("sheet") && (
         <Layer
           title={title}
           paint={paint}
@@ -613,7 +605,7 @@ function TaskFrame({
         </Layer>
       )}
       {!at.in("sheet") && discard}
-      {over && ran && <UnderStands value={stands}>{over}</UnderStands>}
+      {over && ran && <LayerBase value={stands}>{over}</LayerBase>}
     </>
   );
 }

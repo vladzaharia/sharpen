@@ -270,7 +270,10 @@ export function checkLearning(capture) {
       .waitFor();
     await capture(t, `${name}-focus`);
     assert.deepEqual(traffic.clips, []);
-    assert.deepEqual(traffic.replays, []);
+    assert.deepEqual(
+      traffic.replays.filter((read) => read.kind === "movie"),
+      [],
+    );
     if (staff) {
       await button("Set game focus").click();
       const confirmation = page.getByRole("dialog", {

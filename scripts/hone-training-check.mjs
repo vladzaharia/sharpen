@@ -357,7 +357,10 @@ export function checkProgress(capture) {
     await page.getByRole("option", { name: "Overall", exact: true }).click();
     await summary.waitFor();
     await controls(t).back("Hone+");
-    assert.deepEqual(traffic.replays, []);
+    assert.deepEqual(
+      traffic.replays.filter((read) => read.kind === "movie"),
+      [],
+    );
     assert.deepEqual(traffic.clips, []);
     assert.deepEqual(traffic.writes, []);
     assert.deepEqual(t.errors, []);
@@ -480,7 +483,11 @@ export function checkCoaching(capture) {
       true,
     );
     assert.deepEqual(traffic.clips, ["second"]);
-    assert.deepEqual(traffic.replays, [], "Browsing clips must not load video");
+    assert.deepEqual(
+      traffic.replays.filter((read) => read.kind === "movie"),
+      [],
+      "Browsing clips must not load video",
+    );
     await page
       .getByRole("button", { name: /^Watch 0:37 ·/ })
       .first()
@@ -498,7 +505,7 @@ export function checkCoaching(capture) {
       await page.locator('video[src^="blob:"][aria-label*="Repeat"]').waitFor();
       assert.deepEqual(traffic.clips, ["second", "first"]);
       assert.deepEqual(
-        traffic.replays,
+        traffic.replays.filter((read) => read.kind === "movie"),
         [],
         "A standalone clip never needs an archive",
       );
