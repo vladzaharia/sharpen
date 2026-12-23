@@ -6561,8 +6561,12 @@ export class Workshop extends DurableObject<Env> {
         return answer;
       });
     } catch (error) {
-      if (!(error instanceof InputError)) throw error;
-      response = this.refusedPress(interaction, actor, error);
+      response =
+        error instanceof InputError
+          ? this.refusedPress(interaction, actor, error)
+          : this.rolledBack(
+              this.errorControlsFor(interaction.data?.custom_id, actor),
+            );
     }
     await this.schedule();
     return response;
@@ -6650,8 +6654,10 @@ export class Workshop extends DurableObject<Env> {
         );
       });
     } catch (error) {
-      if (!(error instanceof InputError)) throw error;
-      response = reply(error.discord ?? error.message);
+      response =
+        error instanceof InputError
+          ? reply(error.discord ?? error.message)
+          : withWebOrigin(origin, "", () => this.rolledBack(dmRows()));
     }
     await this.schedule();
     return response;
@@ -6737,9 +6743,15 @@ export class Workshop extends DurableObject<Env> {
         const answer =
           (result.type === 4 || result.type === 7) && result.data
             ? result.data
-            : privateReply(
-                says("broke", {}),
-                this.errorControlsFor(interaction.data?.custom_id, actor),
+            : refuse(
+                "broke_after",
+                {},
+                {
+                  rows: this.errorControlsFor(
+                    interaction.data?.custom_id,
+                    actor,
+                  ),
+                },
               ).data;
         this.keepForm(interaction, actor, result);
         this.queue(interaction, answer);
@@ -11359,7 +11371,7 @@ export class Workshop extends DurableObject<Env> {
             await discordRequest(
               "PATCH",
               `/webhooks/${reply.application_id}/${reply.token}/messages/@original`,
-              privateReply(says("broke", {}), errorControls()).data,
+              refuse("broke_after", {}, { rows: errorControls() }).data,
             ).catch(() => {});
         } else
           this.ctx.storage.sql.exec(
@@ -11494,6 +11506,11 @@ export class Workshop extends DurableObject<Env> {
         { reopen },
       );
     return refuse("form", { why: error.discord ?? error.message }, { reopen });
+  }
+  /** The press's transaction threw and was rolled back: for certain, nothing was saved. */
+  private rolledBack(rows: MessageRows) {
+    console.error(JSON.stringify({ event: "interaction_failed" }));
+    return refuse("broke", {}, { rows });
   }
   private errorControlsFor(custom = "", actor?: Actor): MessageRows {
     const pending =

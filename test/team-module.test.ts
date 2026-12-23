@@ -810,7 +810,7 @@ describe("direct-message entry", () => {
       const body = await (
         await SELF.fetch(await signed(dm(dmId("check"))))
       ).text();
-      expect(body).toContain("Something of ours broke");
+      expect(body).toContain("Something broke on our end");
       expect(body).toContain('"url":"https://sharpen.example/"');
       expect(body).not.toContain("guild=");
     } finally {

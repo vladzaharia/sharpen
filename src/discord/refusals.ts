@@ -191,6 +191,12 @@ export const REASONS = {
     say: () => "Nothing was saved. Something of ours broke",
     next: "back",
   },
+  /** The change may have been saved: Discord refused only the answer, or nobody can tell. */
+  broke_after: {
+    say: () => "Something broke on our end",
+    note: () => "Check before you press again.",
+    next: "back",
+  },
   unreadable: {
     say: (f: { what: string }) =>
       `${f.what} can't be read right now. Nothing is lost`,

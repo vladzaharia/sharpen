@@ -100,7 +100,7 @@ import {
 import { isTheme, readAppearance, readTheme, themeCookie } from "./core/theme";
 import { creditRoute } from "./credits/routes";
 import { verifyDiscordRequest } from "./discord";
-import { says } from "./discord/refusals";
+import { refuse, says } from "./discord/refusals";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
 import type { Env } from "./env";
@@ -1259,7 +1259,7 @@ async function route(
     } catch {
       console.error(JSON.stringify({ event: "interaction_failed" }));
       return Response.json(
-        privateReply(says("broke", {}), openSharpen(url.origin)),
+        refuse("broke_after", {}, { rows: openSharpen(url.origin) }),
       );
     }
   if (
@@ -1284,9 +1284,10 @@ async function route(
       );
     console.error(JSON.stringify({ event: "interaction_failed" }));
     return Response.json(
-      privateReply(
-        says("broke", {}),
-        errorControls(interaction.data?.custom_id),
+      refuse(
+        "broke_after",
+        {},
+        { rows: errorControls(interaction.data?.custom_id) },
       ),
     );
   }
