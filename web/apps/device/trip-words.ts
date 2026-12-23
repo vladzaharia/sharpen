@@ -68,6 +68,18 @@ export function changedWords(
     aside: row.place || undefined,
   };
 }
+/** The same in one line, where a poster has no room. */
+export function changedLine(said: {
+  name?: string;
+  moved?: boolean;
+  lines: string[];
+  aside?: string;
+}) {
+  const what = [...said.lines, said.moved ? said.aside : undefined]
+    .filter(Boolean)
+    .join(", ");
+  return said.moved ? `${said.name} is now ${what}` : `${said.name}: ${what}`;
+}
 /** What is wrong with a trip under way: its game moved, or the spot is not held. */
 export function spotWords(confirmed: boolean, was: string) {
   const words = [

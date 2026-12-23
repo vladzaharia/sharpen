@@ -24,6 +24,8 @@ import { canEstimate, firstTrip, savedDrive, upcoming } from "./plans";
 import { usePreference } from "./preference";
 import { Filters, TravelForm } from "./preferences";
 import { PlanPicker } from "./timeline";
+import { useChangedWords } from "./trip-changed";
+import { changedLine } from "./trip-words";
 import { Trips } from "./trips";
 
 export default function PhoneSettings({
@@ -83,6 +85,14 @@ export default function PhoneSettings({
   const plan = selected
     ? options.find((p) => p.id === selected)
     : firstTrip(options);
+  const lost = !!selected && !plan;
+  const said = useChangedWords(
+    lost ? selected : undefined,
+    lost ? snapshot?.plans.find((p) => p.id === selected) : undefined,
+    agenda,
+    snapshot?.at ?? 0,
+  );
+  const changed = lost ? said : undefined;
   usePageDefaults({
     trip:
       !detail.beside &&
@@ -210,6 +220,7 @@ export default function PhoneSettings({
             ) : null}
             {page === "trips" || page === "schedule" || page === "drive" ? (
               <>
+                {changed && <Empty>{changedLine(changed)}</Empty>}
                 {options.length > 0 ? (
                   <>
                     <PlanPicker
@@ -222,9 +233,11 @@ export default function PhoneSettings({
                         setProblem("");
                       }}
                     />
-                    {!plan && <Empty>That plan changed. Choose another.</Empty>}
+                    {!plan && !changed && (
+                      <Empty>That plan changed. Choose another.</Empty>
+                    )}
                   </>
-                ) : (
+                ) : changed ? null : (
                   <Empty>
                     {page === "drive"
                       ? "No upcoming trips with a rink."
