@@ -1,29 +1,16 @@
+import { counted, penaltyClass } from "../copy";
 import { teamMemberIds } from "./card";
 import { todayIn } from "./discipline";
+import { openWarningPeople, teamRecord } from "./discipline-record";
 import type { GamedayLinks } from "./gameday";
 import { failedGamePosts, readableTeams, type Who } from "./games";
-import { lacksGoalie, listSeats } from "./list-seats";
+import { listSeats } from "./list-seats";
 import { fixtureHome, opponentMark, teamMarks } from "./team-marks";
 
 type Sql = Pick<SqlStorage, "exec">;
 
 /** Games the Overview draws from: enough for tonight across several teams and the next one after. */
 const LIMIT = 40;
-
-/** How far back "Last week" reads. */
-const PAST = 7 * 86400;
-
-type Result = {
-  id: string;
-  team_id: string;
-  starts_at: number;
-  opponent: string;
-  opponent_team_id: string | null;
-  goals_for: number | null;
-  goals_against: number | null;
-  decided_in: "REG" | "OT" | "SO" | null;
-  kind: string;
-};
 
 type Row = {
   id: string;
@@ -40,6 +27,33 @@ type Row = {
   jersey: "dark" | "light" | null;
   kind: string;
 };
+
+/** The open suspension warnings, one a player and team: a manager's to decide. */
+function likelySuspensions(sql: Sql, teams: Set<string>, today: string) {
+  const open = new Map(
+    openWarningPeople(sql, today).map((row) => [row.id, row.team_id]),
+  );
+  const { rows, warnings } = teamRecord(sql, today, (event) =>
+    teams.has(event.team_id),
+  );
+  const names = new Map(rows.map((row) => [row.personId, row.name]));
+  return warnings.flatMap((warning) => {
+    const teamId = open.get(warning.id);
+    if (!teamId) return [];
+    const [first, ...more] = warning.penalties;
+    return {
+      id: warning.id,
+      personId: warning.personId,
+      teamId,
+      name: names.get(warning.personId) ?? "",
+      offence:
+        first && !more.length
+          ? first.infraction || penaltyClass(first.class)
+          : counted(warning.penalties.length, "penalty", "penalties"),
+      date: warning.localDate,
+    };
+  });
+}
 
 /**
  * `/api/team/overview-games`: the upcoming games of every team the caller reads, with who is in,
@@ -77,21 +91,9 @@ export function overviewGames(
         )
         .toArray()
     : [];
-  // Played in the last seven days, newest first. A game with no score yet is among them.
-  const past = teams.length
-    ? sql
-        .exec<Result>(
-          `SELECT id, team_id, starts_at, opponent, opponent_team_id, provider, league_ref, season_ref, opponent_ref, goals_for, goals_against, decided_in, kind FROM games WHERE team_id IN (${teams.map(() => "?").join(",")}) AND archived_at IS NULL AND status IN ('scheduled', 'final', 'forfeit') AND kind != 'practice' AND ends_at < ? AND ends_at >= ? ORDER BY starts_at DESC, id LIMIT ?`,
-          ...teams.map((team) => team.id),
-          now,
-          now - PAST,
-          LIMIT,
-        )
-        .toArray()
-    : [];
   const opponents = teamMarks(
     sql,
-    [...rows, ...past].map((row) => row.opponent_team_id),
+    rows.map((row) => row.opponent_team_id),
   );
   const failed = new Set(
     rows.length ? failedGamePosts(sql).map((row) => row.id) : [],
@@ -124,23 +126,17 @@ export function overviewGames(
   const members = new Map(
     teams.map((team) => [team.id, teamMemberIds(sql, team.id)]),
   );
+  const today = todayIn(now, zone).toString();
   return {
-    today: todayIn(now, zone).toString(),
+    today,
+    likely: who.access.manager
+      ? likelySuspensions(sql, new Set(teams.map((team) => team.id)), today)
+      : [],
     teams: teams.map((team) => ({
       id: team.id,
       name: team.name,
       logo: team.logo_emoji_id,
       color: team.label_color,
-    })),
-    last: past.map((row) => ({
-      id: row.id,
-      teamId: row.team_id,
-      startsAt: row.starts_at,
-      opponent: row.opponent,
-      ...opponentMark(row, opponents, links?.opponentLogo),
-      goalsFor: row.goals_for,
-      goalsAgainst: row.goals_against,
-      decidedIn: row.decided_in,
     })),
     games: rows.map((row) => {
       const given = answers.get(row.id) ?? [];
@@ -170,7 +166,7 @@ export function overviewGames(
           ).length,
         },
         lineup: lineups.get(row.id) ?? null,
-        noGoalie: lacksGoalie(seats.get(row.id)),
+        seats: seats.get(row.id),
         postFailed: failed.has(row.id),
       };
     }),

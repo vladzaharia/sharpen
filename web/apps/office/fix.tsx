@@ -7,6 +7,7 @@ import {
   MapPin,
   MessageSquareWarning,
   Shield,
+  TriangleAlert,
   Trophy,
   Unplug,
   Users,
@@ -24,6 +25,7 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { answeredHere, gameName, type Job, jobId, jobTone } from "./jobs";
 import { dayName } from "./lanes";
 import { changeOf, type Held, type LeagueData } from "./league-changes";
+import { tellsLine } from "./told";
 import type { WeekGame, WeekTeam } from "./week";
 
 export type OfficeJob = Job<Held, WeekGame>;
@@ -201,6 +203,10 @@ export function Fixes({
         };
       case "change": {
         const words = changeOf(job.change, zone);
+        const tells =
+          answeredHere(job.change) && job.change.tells
+            ? tellsLine(job.change.tells, true)
+            : "";
         return {
           name: words.title,
           since: words.now ? (
@@ -209,9 +215,10 @@ export function Fixes({
               {answeredHere(job.change) &&
                 job.change.startsAt !== null &&
                 ` ${dayName(job.change.startsAt, zone)}`}
+              {tells && `. ${tells}`}
             </>
           ) : (
-            words.rest
+            [words.rest, tells].filter(Boolean).join(". ")
           ),
           sign: crest(
             teams.find((item) => item.name === job.change.team),
@@ -263,6 +270,27 @@ export function Fixes({
             first,
           ),
         };
+      case "likely": {
+        const { warning } = job;
+        return {
+          name: `Likely suspension: ${warning.name}`,
+          since: `${warning.offence}, ${dayLabel(Date.parse(`${warning.date}T12:00:00Z`) / 1000, "UTC")}`,
+          sign: crest(team(warning.teamId), <TriangleAlert />),
+          action: go(
+            "Review",
+            <Link
+              to="/teams/$teamId"
+              params={{ teamId: warning.teamId }}
+              search={{
+                ...link,
+                part: "discipline",
+                player: warning.personId,
+              }}
+            />,
+            first,
+          ),
+        };
+      }
       case "review":
         return {
           name: counted(

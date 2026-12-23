@@ -225,6 +225,26 @@ const unstarted = (rink: string) =>
     .map(sessionKey);
 
 describe("going picks", () => {
+  it("shows the club's coming saved times on the Front Office week", async () => {
+    const next = sessionsOf(RINKS[0] as string).find(
+      (session) => session.startsAt * 1000 > at(TUESDAY),
+    ) as Session;
+    const gone = sessionsOf(RINKS[0] as string)[0] as Session;
+    expect((await workshop().officeHome(admin))?.openIce).toBeUndefined();
+    await runInDurableObject(workshop(), (_instance, state) => {
+      for (const session of [gone, next])
+        state.storage.sql.exec(
+          "INSERT INTO sp_going (pack_id, week_start, rink_id, session_key, user_id, joined_at) VALUES ('seattle', ?, ?, ?, ?, 1)",
+          WEEK,
+          RINKS[0],
+          sessionKey(session),
+          MAYA,
+        );
+    });
+    expect((await workshop().officeHome(admin))?.openIce).toEqual([
+      { id: sessionKey(next), at: next.startsAt, name: "Stick and Puck" },
+    ]);
+  });
   it("labels sessions in the pack's zone and leaves out the ones that started", () => {
     const week = arenaWeek("kraken", 0);
     const early = arenaOptions(week, at("2026-12-13T00:00:00Z"));

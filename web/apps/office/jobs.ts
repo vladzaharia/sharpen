@@ -6,6 +6,16 @@ type SyncStatus = ReturnType<typeof syncOverview>["sources"][number];
 /** A league change as the League page lists it: what this page needs of it. */
 export type Change = { id: string | number; kind: string; field: string };
 export type FailedPost = { id: string; teamId: string };
+/** An open suspension warning. */
+export type Likely = {
+  id: string;
+  personId: string;
+  teamId: string;
+  name: string;
+  offence: string;
+  /** "2026-12-13". */
+  date: string;
+};
 
 /** One thing on this page that waits for a person. */
 export type Job<C extends Change = Change, P extends FailedPost = FailedPost> =
@@ -16,6 +26,7 @@ export type Job<C extends Change = Change, P extends FailedPost = FailedPost> =
   | { kind: "session-posts"; count: number }
   | { kind: "change"; change: C }
   | { kind: "changes"; count: number; more: boolean }
+  | { kind: "likely"; warning: Likely }
   | { kind: "review"; names: readonly string[] }
   | {
       kind: "requests";
@@ -41,6 +52,7 @@ const RANKS: Job["kind"][] = [
   "session-posts",
   "change",
   "changes",
+  "likely",
   "review",
   "requests",
   "rings",
@@ -65,7 +77,9 @@ export const jobId = (job: Job) =>
           ? `change ${job.change.id}`
           : job.kind === "requests"
             ? `requests ${job.hollow ?? "rest"}`
-            : job.kind;
+            : job.kind === "likely"
+              ? `likely ${job.warning.id}`
+              : job.kind;
 
 export const jobTone = (job: Job): "warning" | "error" =>
   BROKEN.includes(job.kind) ? "error" : "warning";
@@ -137,6 +151,7 @@ export function officeJobs<C extends Change, P extends FailedPost>(from: {
   held: number;
   /** The changes themselves, once they are read. */
   changes?: readonly C[];
+  likely?: readonly Likely[];
   /** The players a league suggestion is open for, once they are read. */
   review?: readonly string[];
   requests: number;
@@ -168,6 +183,9 @@ export function officeJobs<C extends Change, P extends FailedPost>(from: {
     ...(rest
       ? [{ kind: "changes", count: rest, more: shown.length > 0 } as const]
       : []),
+    ...(from.likely ?? []).map(
+      (warning) => ({ kind: "likely", warning }) as const,
+    ),
     ...(from.review?.length
       ? [{ kind: "review", names: from.review } as const]
       : []),

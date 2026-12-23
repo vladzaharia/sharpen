@@ -142,7 +142,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       if (pathname === "/api/setup") return json({ offered: false });
       // What This week reads before the walk leaves it.
       if (pathname === "/api/team/overview-games")
-        return json({ teams: [], games: [], last: [] });
+        return json({ teams: [], games: [], likely: [] });
       if (pathname === "/api/team/league")
         return json({ csrf: "", teams: [], held: [], features: {} });
       if (pathname === "/api/dashboard") return json(fixture);
@@ -223,7 +223,8 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     await action.waitFor({ state: "hidden" });
   };
   try {
-    await page.goto(`${origin}/dashboard?guild=${guildId}`);
+    // The server's totals stand on Reports.
+    await page.goto(`${origin}/sessions?guild=${guildId}&view=reports`);
     const registered = main.getByRole("link", {
       name: "Registered profiles",
       exact: true,
