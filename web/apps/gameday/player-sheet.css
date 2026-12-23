@@ -8,9 +8,9 @@
   .rally-player-sheet__where {
     display: grid;
     grid-template-columns: repeat(
-      auto-fit,
-      minmax(min(100%, max(9.5rem, 40%)), 1fr)
-    );
+        auto-fit,
+        minmax(min(100%, max(9.5rem, 40%)), 1fr)
+      );
     gap: 12px 14px;
   }
   .rally-player-sheet__where h3 {

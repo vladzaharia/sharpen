@@ -123,22 +123,30 @@
     flex-direction: column;
     justify-content: center;
     min-block-size: calc(
-      var(--rows) * (min(92cqi / var(--cols), 5.75rem) + 1.7rem)
+      var(--rows) *
+      (min(92cqi / var(--cols), 5.75rem) + 1.7rem)
     );
   }
   .rally-game__seats {
     --cols: var(--cols-narrow);
     --rows: var(--rows-narrow);
     --size: min(
-      (100cqi - (var(--cols) - 1) * 6px) / var(--cols),
-      100cqb / var(--rows) - 1.7rem
+      (100cqi - (var(--cols) - 1) * 6px) /
+      var(--cols),
+      100cqb /
+      var(--rows) -
+      1.7rem
     );
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     gap: 6px;
     inline-size: calc(
-      var(--cols) * var(--size) + (var(--cols) - 1) * 6px + 1px
+      var(--cols) *
+      var(--size) +
+      (var(--cols) - 1) *
+      6px +
+      1px
     );
     max-inline-size: 100%;
     margin: 0 auto;

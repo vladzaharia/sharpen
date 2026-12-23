@@ -158,8 +158,8 @@
     max-block-size: var(--puck);
   }
   .rally-wrap-up__goals b {
-    font: 850 clamp(0.75rem, 26cqi / var(--goals), var(--t-body)) / 1
-      var(--heading);
+    font:
+      850 clamp(0.75rem, 26cqi / var(--goals), var(--t-body)) / 1 var(--heading);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }

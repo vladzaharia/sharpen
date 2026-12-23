@@ -40,7 +40,7 @@ import { rallyRoom, type ScreenProps } from "../frame";
 import { GameChanges } from "../game-changes";
 import { rallyPlaceLink } from "../game-links";
 import type { DayGame } from "../jobs";
-import { type GameStep, stepAnchor, betweenWays } from "../steps";
+import { betweenWays, type GameStep, stepAnchor } from "../steps";
 import { Figures } from "./after";
 import { announced, benchWords } from "./places";
 import { RoomTask, roomWords } from "./room";

@@ -805,8 +805,11 @@
       --w: max(
         300px,
         min(
-          100% - var(--lean) * 0.75,
-          (var(--screen, 100dvh) - var(--rest)) * 1.27
+          100% -
+          var(--lean) *
+          0.75,
+          (var(--screen, 100dvh) - var(--rest)) *
+          1.27
         )
       );
       padding-block: calc(6px + var(--rise)) calc(var(--rise) * 0.5);

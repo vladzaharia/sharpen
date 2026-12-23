@@ -31,8 +31,8 @@ import {
   OneBlock,
   Queue,
   ShutBlock,
-  Ways,
   Unsent,
+  Ways,
 } from "./bench";
 import { MARKED, onBoard } from "./day/roll";
 import { firstName, markLetter, timeParts } from "./day/words";

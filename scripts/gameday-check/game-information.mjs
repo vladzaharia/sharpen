@@ -135,7 +135,9 @@ export async function run(h, size) {
           link.style.cssText = "inline-size: 1px; flex: none";
           const range = document.createRange();
           range.selectNodeContents(link.querySelector("span"));
-          const tops = [...range.getClientRects()].map((r) => Math.round(r.top));
+          const tops = [...range.getClientRects()].map((r) =>
+            Math.round(r.top),
+          );
           link.style.cssText = "";
           return new Set(tops).size;
         }),

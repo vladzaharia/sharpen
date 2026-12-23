@@ -294,9 +294,7 @@ export async function run(h, size) {
     });
     serve(t, origin, contact);
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await (
-      await h.openList(t)
-    )
+    await (await h.openList(t))
       .getByRole("button", { name: /Alex Wu/ })
       .click();
     const sheet = layer(t, "Alex Wu");

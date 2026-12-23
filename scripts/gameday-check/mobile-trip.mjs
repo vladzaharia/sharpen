@@ -328,9 +328,7 @@ export async function run(h, size) {
     const named = (name) => page.getByRole("dialog", { name, exact: true });
     // Below the desktop width the settings are a sheet again once a part is shut.
     await closeSettings(page);
-    await (
-      await openPhoneRows(await openAccount(page))
-    )
+    await (await openPhoneRows(await openAccount(page)))
       .getByRole("link", { name: "Notifications" })
       .click();
     await local
@@ -340,9 +338,7 @@ export async function run(h, size) {
     await page.keyboard.press("Escape");
     await named("Notifications").waitFor({ state: "hidden" });
     await closeSettings(page);
-    await (
-      await openPhoneRows(await openAccount(page))
-    )
+    await (await openPhoneRows(await openAccount(page)))
       .getByRole("link", { name: "Calendar sync" })
       .click();
     await button(local, "Calendar choices").click();

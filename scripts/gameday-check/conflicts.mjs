@@ -10,9 +10,7 @@ export async function run(h, size) {
     await t.page.goto(`${url("/g1")}&tab=after`);
     await h.sweater(t, "Kim Lee").waitFor();
     await t.context.setOffline(true);
-    await (
-      await h.findPlayer(t, "Kim Lee")
-    )
+    await (await h.findPlayer(t, "Kim Lee"))
       .getByRole("button", { name: "Here", exact: true })
       .click();
     await t.page.keyboard.press("Escape");

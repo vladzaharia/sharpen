@@ -185,9 +185,7 @@ async function completedScrimmage(h, size) {
       .locator('[data-place="r2"][data-sheet]')
       .waitFor();
     await page.keyboard.press("Escape");
-    await (
-      await openBeside(page)
-    )
+    await (await openBeside(page))
       .locator(".gd-game-extras")
       .locator(replay)
       .waitFor();

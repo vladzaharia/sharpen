@@ -45,7 +45,8 @@ export function RallyFrame() {
       setTold((known) => ({ ...known, ...next })),
   );
   const team = facts.team as
-    (Today["teams"][number] & { guildId: string }) | undefined;
+    | (Today["teams"][number] & { guildId: string })
+    | undefined;
   const last = useRef<typeof team>(undefined);
   const loading = !!facts.teamLoading;
   // A disabled query can still hold the roster from before a game refusal. Only a game asks here;

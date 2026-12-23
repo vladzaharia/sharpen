@@ -41,10 +41,10 @@ export function Figures({
 export const hasNight = ({ game, ops }: ScreenProps) =>
   Boolean(
     effectiveMvp(game, ops) ||
-    game.myLine ||
-    game.goalRows?.length ||
-    // "None" is said too.
-    game.penalties,
+      game.myLine ||
+      game.goalRows?.length ||
+      // "None" is said too.
+      game.penalties,
   );
 
 /** The MVP, our goals, the reader's own line and the penalties. */

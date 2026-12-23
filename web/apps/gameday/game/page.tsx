@@ -21,11 +21,11 @@ import { untilLine } from "../../player/game/words";
 import { useRollRows } from "../attendance";
 import {
   BenchPage,
+  ChangeGame,
   homeOf,
   paintOf,
   playedOn,
   useTabLink,
-  ChangeGame,
 } from "../bench";
 import type { Home } from "../data";
 import { type Day, DayProvider, type Night } from "../day/context";

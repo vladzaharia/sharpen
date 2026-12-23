@@ -199,8 +199,9 @@ export async function run(h, size) {
   await topics.waitFor();
   assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
   await page.goBack();
-  await (
-    size[0] === "desktop" ? page.locator("h1").first() : options
+  await (size[0] === "desktop"
+    ? page.locator("h1").first()
+    : options
   ).waitFor();
   const restored = new URL(page.url()).searchParams;
   assert.equal(restored.get("day"), "2026-12-12");
