@@ -165,10 +165,11 @@ function Hollows({ hollows }: { hollows: Dashboard["hollows"] }) {
   return (
     <>
       {total > 0 && (
-        <div className="grind-reports__share" aria-hidden="true">
+        <ul className="grind-reports__share" aria-label="Sharpened by hollow">
           {shared.map((item) => (
-            <div key={item.id} style={{ flexGrow: item.completed }}>
+            <li key={item.id} style={{ flexGrow: item.completed }}>
               <i
+                aria-hidden="true"
                 data-fire={isFire(hollowLabel(item.id)) || undefined}
                 style={{
                   ["--core" as string]: "#fff",
@@ -177,11 +178,12 @@ function Hollows({ hollows }: { hollows: Dashboard["hollows"] }) {
               />
               <b>{cutWords(item.id)}</b>
               <small>{Math.round((item.completed / total) * 100)}%</small>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-      <table className="grind-reports__table">
+      <section aria-label="Usage by hollow">
+<table className="grind-reports__table">
         <thead>
           <tr>
             <th scope="col">Hollow</th>
@@ -223,6 +225,7 @@ function Hollows({ hollows }: { hollows: Dashboard["hollows"] }) {
           })}
         </tbody>
       </table>
+</section>
     </>
   );
 }
@@ -237,7 +240,8 @@ function People({
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   return (
-    <table className="grind-reports__table">
+    <section aria-label="Sharpenings by person">
+<table className="grind-reports__table">
       <thead>
         <tr>
           <th scope="col">Person</th>
@@ -277,5 +281,6 @@ function People({
         ))}
       </tbody>
     </table>
+</section>
   );
 }

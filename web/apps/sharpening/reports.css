@@ -19,9 +19,11 @@
   .grind-reports__share {
     display: flex;
     gap: 4px;
-    margin-block-end: 22px;
+    margin: 0 0 22px;
+    padding: 0;
+    list-style: none;
   }
-  .grind-reports__share > div {
+  .grind-reports__share > li {
     flex: 1 1 0;
     min-inline-size: 2.1rem;
   }
