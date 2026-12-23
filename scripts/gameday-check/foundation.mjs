@@ -77,6 +77,24 @@ export async function run(h, size) {
       });
       await t.page.setViewportSize({ width: size[1], height: size[2] });
     }
+    // Left and right move between the three, Home and End reach the ends.
+    await way("Lineup").focus();
+    for (const [key, label] of [
+      ["ArrowRight", "Roll call"],
+      ["ArrowRight", "Wrap-up"],
+      ["ArrowRight", "Wrap-up"],
+      ["ArrowLeft", "Roll call"],
+      ["Home", "Lineup"],
+      ["ArrowLeft", "Lineup"],
+      ["End", "Wrap-up"],
+    ]) {
+      await t.page.keyboard.press(key);
+      assert.ok(
+        await way(label).evaluate((node) => node === document.activeElement),
+        `${name}: ${key} moves to ${label}`,
+      );
+    }
+    assert.equal(new URL(t.page.url()).searchParams.get("tab"), "game");
     // The keys reach the other two pages.
     for (const [label, step] of [
       ["Roll call", "roll"],

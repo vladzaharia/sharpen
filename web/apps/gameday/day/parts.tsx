@@ -162,6 +162,7 @@ export function TabAction({
     <Link
       className={ACTION}
       data-tour={tab === "lineup" ? "gd-step-lineup" : undefined}
+      data-way={tab}
       {...(tab !== "lineup" && stepAnchor(tab))}
       {...open(tab)}
     >

@@ -11,7 +11,7 @@ import {
   UserCheck,
   Users,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useState } from "react";
 import {
   Actions,
   Climb,
@@ -158,6 +158,23 @@ const TABS: GameStep[] = ["lineup", "roll", "after"];
 /** The page a Captain needs next, from how far the game has come. */
 const NEXT = { ahead: "lineup", on: "roll", played: "after" } as const;
 
+/** Left and right move between Lineup, Roll call and Wrap-up; Home and End reach the ends. */
+function betweenWays(event: KeyboardEvent<HTMLElement>) {
+  const ways = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>("[data-way]"),
+  ];
+  const at = ways.indexOf(event.target as HTMLElement);
+  const next = {
+    ArrowLeft: at - 1,
+    ArrowRight: at + 1,
+    Home: 0,
+    End: ways.length - 1,
+  }[event.key];
+  if (at < 0 || next === undefined) return;
+  event.preventDefault();
+  ways[Math.max(0, Math.min(next, ways.length - 1))]?.focus();
+}
+
 /** Who comes, where and when, and the way to the page that is due. */
 export function StartBody({
   props,
@@ -197,10 +214,11 @@ export function StartBody({
           </p>
         )}
       </div>
-      <Foot className="rally-game__foot">
+      <Foot className="rally-game__foot" onKeyDown={betweenWays}>
         {main ? (
           <Link
             className={buttonClass({ variant: "primary" })}
+            data-way={main}
             {...(main !== "lineup" && stepAnchor(main))}
             {...open(main)}
           >
