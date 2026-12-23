@@ -19,6 +19,7 @@ import {
   queueCancelled,
   queueGameDayEdits,
   queueMoved,
+  toldIds,
   toldPlayers,
 } from "./nudges";
 import { withdrawGameOffers } from "./offer-store";
@@ -395,6 +396,21 @@ export function toldBy(
         )
         .toArray().length > 0,
   };
+}
+
+/** How many players hear of these games taking new starts, each counted once. */
+export function toldByMoves(
+  sql: Sql,
+  moves: { gameId: string; to: number }[],
+  now: number,
+) {
+  const players = new Set<string>();
+  for (const move of moves) {
+    const game = one(sql, move.gameId);
+    if (game && messagesOf(sql, game, { ...game, starts_at: move.to }, now))
+      for (const id of toldIds(sql, move.gameId)) players.add(id);
+  }
+  return players.size;
 }
 
 /** Posts of the game re-render after every change. */

@@ -4,7 +4,7 @@ import type { Core } from "../../core/module";
 import { moduleOn, modulesOf } from "../../core/module-registry";
 import { InputError } from "../../errors";
 import { DEFAULT_TIMEZONE } from "../../zones";
-import { type GameRow, onChanged } from "../games";
+import { type GameRow, onChanged, toldByMoves } from "../games";
 import { OPPONENT_MAX, RINK_MAX } from "../limits";
 import { type MovedMany, movedManyKey } from "../nudges";
 import {
@@ -62,6 +62,8 @@ export type TeamUploadResult = {
   moves: string[];
   /** The same moves, to send back with the confirmation: only these are applied. */
   pending: ConfirmedMove[];
+  /** How many players those moves message. */
+  told: number;
   warnings: string[];
   complete: boolean;
   summary: string;
@@ -595,6 +597,7 @@ export function uploadForTeam(
     skipped: 0,
     moves: [],
     pending: [],
+    told: 0,
     warnings: [],
     complete: batch.coverage.complete,
     summary: "",
@@ -616,6 +619,7 @@ export function uploadForTeam(
       totals,
     );
   else uploadPlayers(core, teamId, batch.roster ?? [], now, out, totals);
+  out.told = toldByMoves(core.storage.sql, out.pending, now);
   totals.skipped += batch.warnings.length;
   out.warnings = [...batch.warnings, ...out.warnings];
   Object.assign(out, totals);

@@ -81,6 +81,7 @@ const result = (outcome: Awaited<ReturnType<typeof upload>>) => {
     skipped: number;
     rows: number;
     moves: string[];
+    told: number;
     pending: { gameId: string; from: number; to: number }[];
     warnings: string[];
   };
@@ -665,6 +666,8 @@ describe("a game people have answered", () => {
       "Wed, Jan 16, 7:00 PM vs Wolverines of the Northern Valley moves to Wed, Jan 16, 8:00 PM vs Wolverines of the Northern Valley",
     ]);
     expect(out.updated).toBe(0);
+    // One person answered both games: one player hears of the moves.
+    expect(out.told).toBe(1);
     expect(
       await rows("SELECT local_time FROM games ORDER BY starts_at"),
     ).toEqual([{ local_time: "19:00" }, { local_time: "19:00" }]);
