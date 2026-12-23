@@ -12,6 +12,12 @@ export type Picture = {
   last?: boolean;
 };
 
+/**
+ * For the page that will hold a picture. A stylesheet that first comes with a late read holds back
+ * every change until it is there, so a box pressed in that moment would jump back to unticked.
+ */
+export const BesideStyles = () => <Styles href={css} />;
+
 /** The one way a picture stands with a form: in the third pane when there is one, else in the page. */
 export function Beside({ title, body }: Picture) {
   const { pane } = useFrame();
@@ -19,7 +25,7 @@ export function Beside({ title, body }: Picture) {
   const picture = (
     <Suspense>
       <section className="office-beside">
-        <Styles href={css} />
+        <BesideStyles />
         <h2>{title}</h2>
         {body}
       </section>

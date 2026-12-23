@@ -10,7 +10,12 @@ import { registerHooks } from "node:module";
 import { publicUrl } from "../src/hosts.ts";
 import { chromium, webkit } from "./browsers.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
-import { assertTapTargets, officeLink } from "./office-navigation.mjs";
+import {
+  assertTapTargets,
+  closeOfficeMenu,
+  officeLink,
+  openOfficeGroup,
+} from "./office-navigation.mjs";
 import { administrator } from "./staff-fixture.mjs";
 
 // The app's own imports leave off ".ts" (the bundler resolves them); plain node needs it.
@@ -740,21 +745,14 @@ try {
       assert.equal(await finish.evaluate((link) => link.href), dashboard);
       await finish.click();
       await page.waitForURL(dashboard);
-      // This week is the first page: its title says what waits, and the
-      // server's settings stand under the week.
+      // This week is the first page: its title says what waits. The server's
+      // settings stand in the menu.
       const week = async () => {
         await heading("To fix");
-        // The menu folds the groups that have no room.
-        const fold = page.getByRole("button", { name: /^Settings/ });
-        await fold.first().waitFor();
-        if ((await fold.first().getAttribute("aria-expanded")) === "false")
-          await fold.first().click();
-        const settings = page.getByRole("list", {
-          name: "Settings",
-          exact: true,
-        });
-        for (const name of ["What’s on", "Roles", "Channels", "Time zone"])
+        const settings = await openOfficeGroup(page, "Server");
+        for (const name of ["Settings", "Channels", "Time zone", "Messages"])
           await settings.getByRole("link", { name, exact: true }).waitFor();
+        await closeOfficeMenu(settings);
         await page.getByText("No games this week", { exact: true }).waitFor();
         assert.equal(await page.getByRole("alert").count(), 0);
       };

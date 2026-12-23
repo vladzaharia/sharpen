@@ -69,7 +69,7 @@
         var(--bell, 0px)
       );
     }
-    .shell-shell:has(.shell-header__bell) .shell-place {
+    .shell-place:is(.shell-shell:has(.shell-header__bell) *) {
       --bell: 44px;
     }
   }

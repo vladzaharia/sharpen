@@ -23,7 +23,7 @@ import { problemOf, SettingRow, Stale } from "./form-fields";
 import { type Edit, type Edits, forget, keep, keptOn } from "./form-kept";
 import { type GroupView, rowsOf } from "./form-rows";
 import { Changes, Lost, outOfDate, SaveBar } from "./save-bar";
-import { Beside, type Picture } from "./settings-sections/beside";
+import { Beside, BesideStyles, type Picture } from "./settings-sections/beside";
 import {
   ConnectedServers,
   EquipmentPoolGroup,
@@ -283,6 +283,7 @@ export function SettingsForm({
   return (
     <div className="office-form">
       <Styles href={css} />
+      {picture && <BesideStyles />}
       <Lost diffs={lost} />
       {before}
       {drawn && !drawn.last && <Beside {...drawn} />}

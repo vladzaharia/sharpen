@@ -4,6 +4,7 @@ import { Styles } from "../../../shell/styles";
 import { Button } from "../../../ui";
 import { useWorkspace } from "../../../workspace";
 import { MyAppsLink } from "../../directory";
+import { BesideStyles } from "../settings-sections/beside";
 import css from "./setup.css?url";
 
 /** The buttons at the foot of a page of setup. */
@@ -28,6 +29,7 @@ export function SetupPlace({
   return (
     <>
       <Styles href={css} />
+      <BesideStyles />
       <Place
         id={`setup-${id}`}
         title={title}
