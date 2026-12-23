@@ -120,6 +120,9 @@ export async function run(browser) {
     await watch(page, "Events");
     await page.getByRole("radio", { name: "My shifts" }).check({ force: true });
     await button(page, /^Watch shift · /).waitFor();
+    // The sample film has no marks of its own, so rings would lie on empty ice.
+    await page.keyboard.press("m");
+    await page.evaluate(() => document.activeElement?.blur());
   });
   // One moment answered with No, turned to the better play on the rink.
   await scene(browser, "phone", "answer", {}, answered);
@@ -161,6 +164,20 @@ export async function run(browser) {
     async (page) => {
       const desk = await mockDesk(page, origin);
       desk.enabled = true;
+      // How much of a film was read is nobody's business in a guide.
+      await page.evaluate(() => {
+        const read = window.fetch;
+        window.fetch = async (input, init) => {
+          const answer = await read(input, init);
+          const { status, headers } = answer;
+          if (!headers.get("content-type")?.includes("application/json"))
+            return answer;
+          const body = JSON.parse(await answer.text(), (key, value) =>
+            key === "coverage" ? null : value,
+          );
+          return new Response(JSON.stringify(body), { status, headers });
+        };
+      });
       await visitHone(page, "Overview");
       await button(page, "Manage film").click();
       await button(page, "Check video").waitFor();
