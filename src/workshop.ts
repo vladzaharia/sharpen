@@ -6167,7 +6167,9 @@ export class Workshop extends DurableObject<Env> {
           continue;
         }
         const clock = this.clubClock(notice.starts_at);
-        const morning = waitsUntil(notice.ring, clock);
+        const morning = notice.attempts
+          ? undefined
+          : waitsUntil(notice.ring, clock);
         if (morning) {
           sql.exec(
             "UPDATE notices SET next_attempt = ? WHERE id = ?",
@@ -11997,7 +11999,9 @@ export class Workshop extends DurableObject<Env> {
       return;
     }
     const { ring, clock } = arrival.value;
-    if (!post.message_id && !post.original && !kind.chosenTime) {
+    // What was already tried is never held: by morning Discord no longer knows its nonce.
+    const tried = !!post.send_channel || post.attempts > 0;
+    if (!post.message_id && !post.original && !kind.chosenTime && !tried) {
       const morning = waitsUntil(ring, clock);
       if (morning) {
         this.ctx.storage.sql.exec(
@@ -12061,6 +12065,18 @@ export class Workshop extends DurableObject<Env> {
         );
       }
     }
+    // A repost waits as a whole, before the DELETE: the old card stays up for the night.
+    if (reposting && post.message_id && !kind.chosenTime && !post.attempts) {
+      const morning = waitsUntil(ring, clock);
+      if (morning) {
+        this.ctx.storage.sql.exec(
+          "UPDATE posts SET next_attempt = ? WHERE id = ?",
+          morning,
+          post.id,
+        );
+        return;
+      }
+    }
     // Only the first publish may mention; reposts and edits never ping.
     let mentions: AllowedMentions | undefined;
     if (!post.message_id && post.generation === 0) {
@@ -12089,8 +12105,10 @@ export class Workshop extends DurableObject<Env> {
           if (!(error instanceof DiscordError && error.status === 404))
             throw error;
         }
+        // The send counts as begun, so a restart does not hold it; and nothing is
+        // published any more, so a failed resend is tried again.
         this.ctx.storage.sql.exec(
-          "UPDATE posts SET message_id = NULL, generation = generation + 1, repost = 0, attempts = 0 WHERE id = ?",
+          "UPDATE posts SET message_id = NULL, generation = generation + 1, repost = 0, attempts = 0, send_channel = channel_id, published_revision = -1 WHERE id = ?",
           post.id,
         );
         post = {
@@ -12098,6 +12116,8 @@ export class Workshop extends DurableObject<Env> {
           message_id: null,
           generation: post.generation + 1,
           repost: 0,
+          send_channel: post.channel_id,
+          published_revision: -1,
         };
       }
       let messageId = post.message_id;

@@ -12,7 +12,7 @@ import {
   waitsUntil,
 } from "../src/discord/rings";
 import { channelId, deliveryMessage, due, nextId, workshop } from "./helpers";
-import { outbound } from "./setup";
+import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 const DAY = new Date("2030-01-01T20:00:00Z");
@@ -147,5 +147,79 @@ describe("the ring table", () => {
       waitsUntil("dm.toAnswer", { ...club, quietStart: "23:30" }),
     ).toBeUndefined();
     expect(rung("dm.night", club, {}).flags).toBe(0);
+  });
+});
+
+describe("what was already tried, or already has a card, at night", () => {
+  const LATE = new Date("2030-01-02T05:59:50Z"); // 9:59:50 PM in Los Angeles
+  const calls: string[] = [];
+  let failing = false;
+  function timesOut() {
+    calls.length = 0;
+    outbound.mockImplementation(async (url, init) => {
+      const posts =
+        init?.method === "POST" && String(url).endsWith("/messages");
+      if (posts || init?.method === "DELETE") calls.push(String(init?.method));
+      return posts && failing
+        ? new Response("{}", { status: 500 })
+        : Response.json({ id: nextId() });
+    });
+  }
+  const repost = () =>
+    runInDurableObject(workshop(), async (instance, { storage }) => {
+      storage.sql.exec("UPDATE posts SET repost = 1, next_attempt = 0");
+      await (instance as unknown as { schedule(): Promise<void> }).schedule();
+    });
+
+  it.each(["ticket.announced", "dm.toAnswer"] as const)(
+    "%s: a timeout before quiet hours is tried again inside them",
+    async (ring) => {
+      expectLogs("discord_delivery_retry");
+      failing = true;
+      timesOut();
+      vi.setSystemTime(LATE);
+      await queue(ring);
+      await alarm();
+      expect(calls).toEqual(["POST"]);
+      failing = false;
+      vi.setSystemTime(NIGHT);
+      await alarm();
+      expect(calls).toEqual(["POST", "POST"]);
+    },
+  );
+
+  it("keeps the old card all night and reposts in the morning", async () => {
+    failing = false;
+    timesOut();
+    vi.setSystemTime(DAY);
+    await queue("ticket.announced");
+    await alarm();
+    calls.length = 0;
+    vi.setSystemTime(NIGHT);
+    await repost();
+    await alarm();
+    expect(calls).toEqual([]);
+    vi.setSystemTime(MORNING);
+    await alarm();
+    expect(calls).toEqual(["DELETE", "POST"]);
+  });
+
+  it("sends the new card at night once the old one is deleted", async () => {
+    expectLogs("discord_delivery_retry");
+    failing = false;
+    timesOut();
+    vi.setSystemTime(DAY);
+    await queue("ticket.announced");
+    await alarm();
+    calls.length = 0;
+    failing = true;
+    vi.setSystemTime(LATE);
+    await repost();
+    await alarm();
+    expect(calls).toEqual(["DELETE", "POST"]);
+    failing = false;
+    vi.setSystemTime(NIGHT);
+    await alarm();
+    expect(calls).toEqual(["DELETE", "POST", "POST"]);
   });
 });
