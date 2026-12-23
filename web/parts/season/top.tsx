@@ -4,6 +4,16 @@ import { Menu, MenuItem } from "../../../packages/ui/src";
 type Season = { id: string; name: string };
 const ALL: Season = { id: "", name: "All seasons" };
 
+/** The pages of a season that both apps have. */
+export const SEASON_VIEWS: {
+  value: "results" | "leaders" | "team";
+  label: string;
+}[] = [
+  { value: "results", label: "Results" },
+  { value: "leaders", label: "Leaders" },
+  { value: "team", label: "Team" },
+];
+
 /** The season shown: its name, and a menu once there is another. */
 export function SeasonPick({
   seasons,
