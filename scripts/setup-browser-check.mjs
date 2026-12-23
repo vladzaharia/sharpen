@@ -475,7 +475,7 @@ try {
       );
       assert.equal(
         await page.locator("[aria-current=step]").textContent(),
-        { "Server basics": "Basics", "Choose modules": "Modules" }[name] ??
+        { "Server basics": "Basics", "Choose modules": "What’s on" }[name] ??
           name,
       );
       const buttons = await page

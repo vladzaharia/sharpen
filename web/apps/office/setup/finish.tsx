@@ -90,6 +90,10 @@ export function findings(data: SetupData) {
         key: `${role}:${slot}`,
         health,
         label: label + target,
+        // A role that is not set is named with what nobody can do without it.
+        missed: role
+          ? ROLE_SLOT_COPY[slot as keyof typeof ROLE_SLOT_COPY]?.grants
+          : undefined,
         field,
         section: section.id,
       },
@@ -267,12 +271,13 @@ export function Finish({
       }
     >
       <ul className="office-setup__faults">
-        {problems.map(({ key, label, health, field, section }) => {
+        {problems.map(({ key, label, missed, health, field, section }) => {
           const fix =
             field.kind === "channel" ? "Change channel" : "Change role";
           return (
             <li key={key}>
               <strong>{label}</strong>
+              {missed && <small>Not working: {missed}</small>}
               <StatusBadge status={health as keyof typeof SLOT_BADGE}>
                 {SLOT_BADGE[health as keyof typeof SLOT_BADGE]}
               </StatusBadge>
@@ -341,14 +346,18 @@ export function Finish({
               const item = state(key);
               const optional =
                 key === "panel" && panel && item?.status !== "done" && !checked;
+              // No tick while a role or channel still needs a hand.
+              const unfixed = key === "check" && problems.length > 0;
               const done =
-                item?.status === "done" && (!dirty || key !== "check");
+                item?.status === "done" &&
+                (!dirty || key !== "check") &&
+                !unfixed;
               const skipped = key === "panel" && checked && !done;
               const Sign = done
                 ? Check
                 : item?.status === "failed"
                   ? X
-                  : skipped
+                  : skipped || unfixed
                     ? Minus
                     : CircleDashed;
               return (
@@ -374,7 +383,7 @@ export function Finish({
                     </label>
                   ) : (
                     <strong>
-                      {done
+                      {done || (unfixed && item?.status === "done")
                         ? doneNames[key]
                         : skipped
                           ? "Panel skipped"

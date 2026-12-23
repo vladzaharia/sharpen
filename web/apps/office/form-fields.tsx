@@ -33,20 +33,18 @@ const isTime = (field: SectionField) =>
 const isNumber = (field: SectionField) =>
   field.kind === "integer" && field.id !== "postHour";
 
-/** How a row lies: a number with its steppers, a choice, a switch at the end, or the whole width. */
-export type Shape = "number" | "pick" | "switch" | "checks" | "text" | "wide";
+/** How a row lies: a number with its steppers, a choice, or a switch at the end. */
+export type Shape = "number" | "pick" | "switch" | "checks" | "text";
 export const shapeOf = (field: SectionField): Shape =>
-  field.kind === "messages"
-    ? "wide"
-    : field.kind === "boolean"
-      ? "switch"
-      : field.kind === "choices"
-        ? "checks"
-        : isNumber(field)
-          ? "number"
-          : field.kind === "text" && field.id !== "timeZone" && !isTime(field)
-            ? "text"
-            : "pick";
+  field.kind === "boolean"
+    ? "switch"
+    : field.kind === "choices"
+      ? "checks"
+      : isNumber(field)
+        ? "number"
+        : field.kind === "text" && field.id !== "timeZone" && !isTime(field)
+          ? "text"
+          : "pick";
 
 /** Why a typed value cannot be saved, in words; nothing when it can. */
 export function problemOf(field: SectionField, draft: unknown) {
@@ -350,14 +348,13 @@ export function SettingRow({
       : undefined;
   const state = {
     className: "office-form__row",
-    "data-shape": editable ? shape : shape === "wide" ? shape : "locked",
+    "data-shape": editable ? shape : "locked",
     "data-changed": altered || undefined,
     "data-row": field.id,
   };
   const control: ReactNode = (
     <Control props={{ ...props, error }} renderer={renderer} />
   );
-  if (shape === "wide") return <div {...state}>{control}</div>;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: leaving any control of the row checks what was typed
     <div {...state} onBlur={onBlur}>

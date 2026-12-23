@@ -47,7 +47,7 @@ export const setupQuery = (guild: string, lists = false) =>
 export type PageKey = "switches" | "basics" | ModuleId | "finish";
 export type Page = { key: PageKey; title: string; steps: StepView[] };
 
-export const MODULES_TITLE = "Modules";
+export const MODULES_TITLE = "What’s on";
 export const BASICS_TITLE = "Basics";
 export const FINISH_TITLE = "Final checks";
 

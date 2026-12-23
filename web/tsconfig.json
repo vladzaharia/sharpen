@@ -38,6 +38,7 @@
     "../test/web-states.test.tsx",
     "../test/team-scope.test.tsx",
     "../test/settings-modules.test.tsx",
+    "../test/office-messages-pending.test.tsx",
     "../test/overview.test.tsx",
     "../test/manager-overview.test.tsx",
     "../test/hone-guide-link.test.tsx",

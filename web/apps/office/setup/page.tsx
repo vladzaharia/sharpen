@@ -57,6 +57,7 @@ import { AnswerPane, type Ask, Picks } from "./answers";
 import {
   entryOf,
   fieldById,
+  MODULES_TITLE,
   type Page,
   type PageKey,
   pagesOf,
@@ -487,7 +488,7 @@ function Flow({ data, blocked }: { data: SetupData; blocked: ReactNode }) {
       : pages.map((item) => item.key);
   const zoneName = (key: PageKey) =>
     key === "switches"
-      ? "Modules"
+      ? MODULES_TITLE
       : key === "basics"
         ? "Basics"
         : key === "finish"
