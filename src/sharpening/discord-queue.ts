@@ -388,10 +388,15 @@ const who = (bookings: readonly Reservation[]) => {
     ? (names[0] ?? "")
     : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 };
+/** Those a cancellation takes the slot from, and tells. */
+const losing = (bookings: readonly Reservation[]) =>
+  bookings.filter((booking) => !booking.completed_at);
 const day = (config: SessionConfig, zone: string) =>
   sessionDay(config.startsAt, Date.now() / 1000, zone);
 
-export function askCancelSession({ config, zone, bookings }: Queue) {
+export function askCancelSession(queue: Queue) {
+  const { config, zone } = queue;
+  const bookings = losing(queue.bookings);
   return only(
     sentence({
       say: `Cancel ${day(config, zone)}'s sharpening?`,
@@ -406,7 +411,9 @@ export function askCancelSession({ config, zone, bookings }: Queue) {
   );
 }
 
-export function sessionCancelled({ config, zone, bookings }: Queue) {
+export function sessionCancelled(queue: Queue) {
+  const { config, zone } = queue;
+  const bookings = losing(queue.bookings);
   const when = day(config, zone);
   return only(
     sentence({

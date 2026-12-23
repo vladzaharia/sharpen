@@ -7836,7 +7836,7 @@ export class Workshop extends DurableObject<Env> {
       return privateMessage(askCancelSession(this.turnOf(config)));
     if (i.type === 3 && action === "confirm-close") {
       const before = this.turnOf(config);
-      this.close(config);
+      this.close(config, actor.id);
       return this.queue(i, sessionCancelled(before));
     }
     throw new InputError(
@@ -7923,10 +7923,17 @@ export class Workshop extends DurableObject<Env> {
     this.openSession(config);
     const booking = this.reservationOf(config, userId, slot);
     this.release(config, booking);
+    this.tellCancelled(config, booking, by);
+  }
+  private tellCancelled(
+    config: SessionConfig,
+    booking: Reservation,
+    by: string,
+  ) {
     const at = reservationArrival(config.startsAt, booking, config.slotMinutes);
     this.notify(
-      `cancelled:${config.id}:${userId}:${Date.now()}`,
-      userId,
+      `cancelled:${config.id}:${booking.user_id}:${Date.now()}`,
+      booking.user_id,
       cancelledNotice(
         config,
         this.sessionPlace(config),
@@ -8371,19 +8378,21 @@ export class Workshop extends DurableObject<Env> {
     if ((!original || original !== hollow) && (!confirmed || cycles < 10))
       throw new InputError(HOLLOW_CHANGE_NEEDS);
   }
-  private close(config: SessionConfig): void {
+  private close(config: SessionConfig, by: string): void {
     if (config.cancelled) return;
     if (sessionStatus(config) === "complete")
       throw new InputError("This session is complete.");
     for (const booking of this.bookings(config.id).filter(
       (r) => !r.completed_at,
-    ))
+    )) {
       this.record(
         "cancelled",
         config,
         booking.user_id,
         booking.hollow_id ?? "",
       );
+      this.tellCancelled(config, booking, by);
+    }
     this.ctx.storage.sql.exec(
       "DELETE FROM reservations WHERE session_id = ? AND completed_at IS NULL",
       config.id,
@@ -10663,8 +10672,8 @@ export class Workshop extends DurableObject<Env> {
             config.startsAt,
           )
           .toArray())
-          this.close(JSON.parse(row.config) as SessionConfig);
-      } else this.close(config);
+          this.close(JSON.parse(row.config) as SessionConfig, actor.id);
+      } else this.close(config, actor.id);
     } else if (payload.action === "panel") {
       const channelId = String(
         payload.channelId ||
