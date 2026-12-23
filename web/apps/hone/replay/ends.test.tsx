@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Ends, endsPicked } from "./ends";
+import { FilmSides } from "./sides";
 
 const noop = () => {};
 
@@ -31,5 +32,14 @@ describe("which way we shoot", () => {
 
   it("asks nothing of someone who cannot answer", () => {
     expect(renderToStaticMarkup(<Ends />)).toBe("");
+  });
+
+  it("takes no answer while another save runs", () => {
+    const html = renderToStaticMarkup(
+      <FilmSides value={{ busy: true }}>
+        <Ends ask={noop} />
+      </FilmSides>,
+    );
+    expect(html.match(/<button[^>]*disabled=""/g)).toHaveLength(2);
   });
 });

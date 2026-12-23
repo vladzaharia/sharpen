@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState } from "react";
-import type { FilmSide } from "./sides";
+import { useCallback, useContext, useRef, useState } from "react";
+import { type FilmSide, FilmSides } from "./sides";
 
 /** The end kept is the one we defend: the one we shoot away from. */
 export const endsPicked = (shoot: FilmSide): FilmSide =>
@@ -17,8 +17,9 @@ export function Ends({
   /** The rink stands upright: its ends are up and down. */
   tall?: boolean;
   /** Keeps an answer. Without it, the viewer cannot give one. */
-  ask?: (side: FilmSide) => void;
+  ask?: (side: FilmSide) => Promise<boolean> | void;
 }) {
+  const { busy } = useContext(FilmSides);
   const [again, setAgain] = useState(false);
   // A press replaces the control under the finger: focus goes to what replaced it.
   const pressed = useRef(false);
@@ -58,10 +59,11 @@ export function Ends({
           ref={shoot === "left" ? follow : undefined}
           type="button"
           className="button"
-          onClick={() => {
+          disabled={busy}
+          onClick={async () => {
             pressed.current = true;
-            setAgain(false);
-            ask(endsPicked(shoot));
+            // The question stands until the answer is kept.
+            if ((await ask(endsPicked(shoot))) !== false) setAgain(false);
           }}
         >
           {words[shoot]}

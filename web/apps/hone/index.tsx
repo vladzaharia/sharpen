@@ -518,8 +518,10 @@ function Workspace({ guild, team, staff, name, color }: Props) {
         <FilmSides
           value={{
             sides: data.filmSides,
-            save: (game, side) =>
-              void write({ action: "film-side", game, side }),
+            save: data.filmSides
+              ? (game, side) => write({ action: "film-side", game, side })
+              : undefined,
+            busy,
           }}
         >
           <Replays

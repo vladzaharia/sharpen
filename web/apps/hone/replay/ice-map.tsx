@@ -186,10 +186,8 @@ function Ground({
   now,
   seek,
   pick,
-  side,
 }: {
   route: Route;
-  side?: FilmSide;
   paths?: ReplayPuckPath[];
   line: boolean;
   /** Only where this skater had the puck. */
@@ -414,7 +412,7 @@ function RoutePanel({
 }: PuckLayer & {
   side?: FilmSide;
   /** Asks which end is the viewer's, when the film has no answer yet. */
-  ask?: (side: FilmSide) => void;
+  ask?: (side: FilmSide) => Promise<boolean> | void;
   mode: string;
   log: Log;
   seconds: number;
@@ -815,7 +813,7 @@ export function IceMap({
   ask,
 }: PuckLayer & {
   side?: FilmSide;
-  ask?: (side: FilmSide) => void;
+  ask?: (side: FilmSide) => Promise<boolean> | void;
   log: Log;
   seconds: number;
   shirt?: number;
