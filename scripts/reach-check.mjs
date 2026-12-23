@@ -4,6 +4,7 @@
 // and doubled text on a phone and a desktop.
 import { chromium, webkit } from "./browsers.mjs";
 import { emptyRally, emptyStride, PINNED_NOW } from "./empty-team-fixture.mjs";
+import { guildId } from "./player-checks/fixture.mjs";
 
 const origin =
   process.env.SHARPEN_PREVIEW_URL ??
@@ -47,6 +48,10 @@ const rally = [
   "/team/discipline",
   "/team/hone",
 ].map((path) => ({ app: "rally", path: `/apps/gameday${path}` }));
+const home = ["", "&side=profile"].map((side) => ({
+  app: "home",
+  path: `/apps?from=app&guild=${guildId}${side}`,
+}));
 const aheadOnly = [
   { app: "stride", path: "/apps/player/games/u1" },
   ...["game", "lineup", "roll", "after"].map((tab) => ({
@@ -194,6 +199,33 @@ async function visit(browser, engine, { places, app, ahead, failed }) {
       : route.abort(),
   );
   await (app === "rally" ? emptyRally : emptyStride)(page, origin, { ahead });
+  // Home lists the person's apps, and its profile reads what Stride's does.
+  if (app === "home")
+    await page.route(`${origin}/api/apps`, (route) =>
+      route.fulfill({
+        json: {
+          apps: [
+            {
+              id: "player",
+              name: "Stride",
+              route: "/apps/player",
+              embedded: "browser",
+              servers: [
+                {
+                  guildId,
+                  name: "Ice Owls",
+                  icon: null,
+                  context: "",
+                  today: false,
+                  identity: { name: "Kim", number: "19" },
+                },
+              ],
+            },
+          ],
+          dashboard: [],
+        },
+      }),
+    );
   // The empty team answers no block list: without this the page is only its failure.
   if (!failed)
     await page.route(`${origin}/api/people/blocks**`, (route) =>
@@ -294,6 +326,7 @@ for (const [engine, type] of engines) {
     [
       ["stride", stride],
       ["rally", rally],
+      ["home", home],
     ].map(([app, list]) => ({
       app,
       ahead,

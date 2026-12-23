@@ -7,7 +7,7 @@ import {
 } from "../src/copy";
 import { COMMON_HOLLOWS } from "../src/hollows";
 import { ApiError, type ProfileContext, personPhoneQuery } from "./client";
-import { ProfileForm } from "./profile-form";
+import { type FormLayer, ProfileForm } from "./profile-form";
 import { PhoneEditor } from "./profile-phone";
 import {
   Button,
@@ -116,7 +116,8 @@ export function EditProfile({
   teamOn,
   onClose,
   onSaved,
-}: Editor & { sharpening: boolean; teamOn: boolean }) {
+  layer,
+}: Editor & { sharpening: boolean; teamOn: boolean; layer?: FormLayer }) {
   const { profile, guildId, teams, hollows } = data;
   const registered = !!profile.registered_at;
   const write = useWrite(guildId, data.csrf, true);
@@ -151,6 +152,7 @@ export function EditProfile({
     <ProfileForm
       title={registered ? "Edit profile" : "Set up profile"}
       sheet={sheet}
+      layer={layer}
       busy={busy}
       disabled={unchanged || !valid}
       onClose={onClose}

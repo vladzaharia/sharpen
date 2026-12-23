@@ -46,18 +46,18 @@ import {
 import { accountHref } from "../../hosts";
 import { offlineOf } from "../../offline/attached";
 import { useSignal } from "../../offline/signal";
-import { ownProfileDoor } from "../../own-profile";
-import { playerPaths } from "../../routes";
 import { HomeAccount } from "../../shell/account/home";
 import { needsSignal } from "../../shell/account/phone";
 import { ThemeButton } from "../../shell/account/theme-button";
 import { homeProfile } from "../../shell/account/words";
 import { ServerChoice } from "../../shell/apps";
+import { SideArea } from "../../shell/area";
 import { Door } from "../../shell/door";
 import door from "../../shell/door.css?url";
 import { leave } from "../../shell/history";
 import { useArrival } from "../../shell/place";
 import place from "../../shell/place.css?url";
+import type { Leaving } from "../../shell/side";
 import signalStyle from "../../shell/signal.css?url";
 import { Styles } from "../../shell/styles";
 import { announceHoliday, useProductTheme } from "../../theme";
@@ -74,6 +74,13 @@ import { APP_PRELOAD } from "../registry";
 import apps from "./apps.css?url";
 import { factOf } from "./facts";
 import { backKit } from "./kit";
+import {
+  HomeSideContext,
+  homeSide,
+  homeSides,
+  noSides,
+  preloadProfile,
+} from "./sides";
 import { Back, Cloth } from "./sweater";
 
 type State = "loading" | "apps" | "none" | "unavailable" | "error" | "wait";
@@ -156,7 +163,8 @@ export function MyApps() {
     }
   }, [signal.on, failed, refresh]);
 
-  const choose = (id: string) => {
+  const leaving = useRef<Leaving>(null);
+  const go = (id: string) => {
     rememberServer(id);
     void navigate({
       to: "/apps",
@@ -165,7 +173,10 @@ export function MyApps() {
       resetScroll: false,
     });
   };
-  const hasStride = !!selected?.rows.some(({ app }) => app.id === "player");
+  // What is typed beside is asked about before the server changes under it.
+  const choose = (id: string) =>
+    leaving.current ? leaving.current(() => go(id)) : go(id);
+  const client = useQueryClient();
   const guest =
     selected && !identity && homeProfile(selected.rows) === "register";
   const handoff = useHandoff();
@@ -201,12 +212,7 @@ export function MyApps() {
         actions={
           <>
             {state === "apps" && !guest && (
-              <Link
-                {...ownProfileDoor(
-                  hasStride,
-                  scopedSearch(search, guild ?? ""),
-                )}
-              >
+              <Link {...homeSide("profile", guild ?? "")} {...preloadProfile}>
                 <UserRound size={20} strokeWidth={2.3} aria-hidden />
                 {MY_PROFILE}
               </Link>
@@ -276,6 +282,21 @@ export function MyApps() {
           installUrl={list?.installUrl}
           retry={refresh}
         />
+        {/* Nothing is dropped from the address before the list has answered. */}
+        {(state === "apps" || state === "none" || state === "unavailable") && (
+          <HomeSideContext.Provider
+            value={{
+              guild: guild ?? "",
+              title: guest ? "Register" : MY_PROFILE,
+              fact: clubs.length > 1 ? selected?.name : undefined,
+              leaving,
+              saved: () =>
+                void client.invalidateQueries({ queryKey: ["apps"] }),
+            }}
+          >
+            <SideArea sides={state === "apps" ? homeSides : noSides} />
+          </HomeSideContext.Provider>
+        )}
       </Door>
     </div>
   );
@@ -322,8 +343,6 @@ function Page({
   const root: { current: HTMLDivElement | null } = useArrival("apps", MY_APPS);
   const busy = useIsFetching({ queryKey: ["apps"] }) > 0;
   const poster = POSTERS[state];
-  // Inside Discord a link to another host opens outside, as the footer's do.
-  const Join = embedded ? ExternalLink : "a";
   // The answer to "Try again" is where the reader goes on: the first app, or the words that stayed.
   const asked = useRef<"pressed" | "sent">(undefined);
   useEffect(() => {
@@ -388,18 +407,17 @@ function Page({
           </p>
         )}
         {guest && club && (
-          <Join
+          <Link
+            {...homeSide("profile", club.guildId)}
+            {...preloadProfile}
             className={buttonClass(
               { variant: "primary", size: "big" },
               "home-apps__join",
             )}
-            href={appHref(
-              `${playerPaths.home}?${new URLSearchParams({ guild: club.guildId, side: "profile" })}`,
-            )}
             onClick={needsSignal("Registering needs a signal")}
           >
             Register
-          </Join>
+          </Link>
         )}
         {state === "apps" && club ? (
           <Hem key={club.guildId} club={club} />

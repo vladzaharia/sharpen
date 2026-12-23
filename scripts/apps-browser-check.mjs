@@ -315,7 +315,9 @@ try {
             .getByRole("link", { name: "Register", exact: true })
             .getAttribute("href");
           const register = new URL(href, origin);
-          assert.ok(register.pathname.endsWith("/apps/player"), href);
+          // Home's own address: a link to Stride's would open the installed app.
+          assert.equal(register.pathname, "/apps", href);
+          assert.equal(register.searchParams.get("from"), "app");
           assert.equal(register.searchParams.get("side"), "profile");
           assert.equal(register.searchParams.get("guild"), first);
           assert.equal(await profileLink(page).count(), 0);
@@ -639,6 +641,13 @@ try {
     await context.close();
     await checkChooser(size, { width, height });
   }
+  for (const [size, width, height] of [
+    ["phone", 390, 844],
+    ["tablet", 820, 1180],
+    ["laptop", 1100, 800],
+    ["desktop", 1440, 900],
+  ])
+    await checkHomeSide(size, { width, height });
   await checkMembership();
   await checkSaved();
   await checkThemeAccess();
@@ -762,6 +771,163 @@ async function checkSaved() {
 }
 
 /** Even a single alternative requires a choice when the link names a different server. */
+/** My profile and Register stand beside Home, on Home's address: a pane from 1100 px,
+ * a sheet below. */
+async function checkHomeSide(size, viewport) {
+  const context = await browser.newContext({
+    viewport,
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => failures.push(error.message));
+  const paths = [];
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) paths.push(new URL(frame.url()).pathname);
+  });
+  const scoped = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/player/me")
+      scoped.push(url.searchParams.get("guild"));
+  });
+  await fixtureMedia(page);
+  const wearing = (guildId, name) => ({
+    ...server(guildId, name, ""),
+    identity: { name: "Kim", number: "19" },
+  });
+  const both = [
+    player(wearing(first, "Ice Owls"), wearing(second, "Harbor Hockey")),
+  ];
+  await mockPlayer(page, origin, { apps: both });
+  const home = `${origin}/apps?from=app&guild=${first}`;
+  const sheet = viewport.width < 1100;
+  const task = sheet
+    ? page.getByRole("dialog", { name: "My profile" })
+    : page.getByRole("complementary", { name: "Details" });
+  const name = task.getByRole("textbox", { name: "Name", exact: true });
+  const side = () => new URL(page.url()).searchParams.get("side");
+  const closed = async () => {
+    await page.waitForURL((url) => !url.searchParams.has("side"));
+    await name.waitFor({ state: "detached" });
+  };
+  const fromHeader = async () => {
+    await openMore(page);
+    await headerLink(page, "My profile").click();
+    await name.waitFor();
+    assert.equal(side(), "profile");
+  };
+  await page.goto(home);
+  await playerName(page, "Kim", "19").waitFor();
+
+  await fromHeader();
+  await task.getByRole("heading", { name: "My profile" }).waitFor();
+  // Stride's season is Stride's page.
+  assert.equal(await task.getByRole("link", { name: "My season" }).count(), 0);
+  await page.screenshot({ path: `${output}/home-side-${size}.png` });
+  await page.goBack();
+  await closed();
+  await fromHeader();
+  await task.getByRole("button", { name: "Close", exact: true }).click();
+  await closed();
+  await fromHeader();
+  await page.reload();
+  await name.waitFor();
+  assert.equal(side(), "profile");
+
+  if (!sheet) {
+    // The server changes under the open profile, and typed words are asked about first.
+    await name.fill("Kim Two");
+    const toHarbor = async () => {
+      await switcher(page).click();
+      await picker(page)
+        .getByRole("button", { name: /Harbor Hockey/ })
+        .click();
+    };
+    const asking = page.getByRole("dialog", { name: "Discard changes?" });
+    await toHarbor();
+    await asking.getByRole("button", { name: "Cancel" }).click();
+    await asking.waitFor({ state: "detached" });
+    assert.equal(new URL(page.url()).searchParams.get("guild"), first);
+    assert.equal(await name.inputValue(), "Kim Two");
+    scoped.length = 0;
+    await toHarbor();
+    await asking.getByRole("button", { name: "Discard" }).click();
+    await page.waitForURL(
+      (url) =>
+        url.searchParams.get("guild") === second &&
+        url.searchParams.get("side") === "profile",
+    );
+    await page.waitForFunction(
+      (selector) => document.querySelector(selector)?.value !== "Kim Two",
+      "aside input",
+    );
+    await name.waitFor();
+    assert.deepEqual([...new Set(scoped)], [second]);
+  }
+  await task.getByRole("button", { name: "Close", exact: true }).click();
+  await closed();
+
+  // The account centre's door.
+  await myAccount(page).click();
+  await accountPanel(page)
+    .getByRole("link", { name: "My profile", exact: true })
+    .click();
+  await name.waitFor();
+  assert.equal(side(), "profile");
+  // An address of its own, as a reload or a saved link has.
+  await page.goto(`${home}&side=profile`);
+  await name.waitFor();
+  assert.deepEqual([...new Set(paths)], ["/apps"]);
+
+  // Without a signal the side says so.
+  await page.goto(home);
+  await playerName(page, "Kim", "19").waitFor();
+  await openMore(page);
+  await headerLink(page, "My profile").focus();
+  await page.waitForLoadState("networkidle");
+  await context.setOffline(true);
+  // A routed request is still answered offline, so the signal is cut there too.
+  await page.route(`${origin}/api/**`, (route) =>
+    route.abort("internetdisconnected"),
+  );
+  await headerLink(page, "My profile").click();
+  await task.getByRole("alert").waitFor();
+  assert.equal(await name.count(), 0);
+  await context.setOffline(false);
+  await page.unroute(`${origin}/api/**`);
+
+  // Without the team module the staff editor stands in the same side.
+  await mockPlayer(page, origin, {
+    apps: both,
+    enabledModules: ["sharpening"],
+  });
+  await page.goto(`${home}&side=profile`);
+  await task.getByRole("textbox", { name: "Jersey number" }).waitFor();
+  await task.getByRole("heading", { name: "My profile" }).waitFor();
+  await page.screenshot({ path: `${output}/home-side-no-team-${size}.png` });
+
+  // A player with no profile yet registers beside Home too.
+  await mockPlayer(page, origin, {
+    apps: [player(server(first, "Ice Owls", ""))],
+  });
+  await page.goto(home);
+  await page.getByRole("link", { name: "Register", exact: true }).click();
+  await name.waitFor();
+  assert.equal(side(), "profile");
+  await page.screenshot({ path: `${output}/home-side-register-${size}.png` });
+
+  // With no server there is nothing to open, and the name is dropped.
+  await mockPlayer(page, origin, { apps: [] });
+  await page.goto(`${origin}/apps?from=app&side=profile`);
+  await page
+    .getByRole("heading", { name: "No apps for this account" })
+    .waitFor();
+  await page.waitForURL((url) => !url.searchParams.has("side"));
+  assert.equal(await profileLink(page).count(), 0);
+  assert.deepEqual([...new Set(paths)], ["/apps"]);
+  await context.close();
+}
+
 async function checkMembership() {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },

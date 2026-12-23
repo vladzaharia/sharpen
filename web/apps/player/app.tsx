@@ -60,6 +60,7 @@ import {
   savedHeaderQuery,
 } from "./api";
 import { headerOf } from "./header";
+import { PlayerIdentity, usePlayerIdentity } from "./identity";
 import { strideJobs } from "./jobs";
 import { useJobsRead, useKept } from "./next/data";
 import { strideFacts } from "./notices";
@@ -73,17 +74,7 @@ import { strideSides } from "./sides";
 
 const TripPage = lazy(() => import("../device/trip"));
 
-// The header and the player’s spot belong to the same registration. A row
-// mounting after a failed read must not start that read again.
-const PlayerIdentity = createContext<{
-  data: Read<PlayerMe> | undefined;
-  isLoading: boolean;
-  preferredTeamId?: string;
-  /** Why the person could not be read, and reading them again. */
-  failed?: Error;
-  retry(): void;
-}>({ data: undefined, isLoading: false, retry: () => undefined });
-export const usePlayerIdentity = () => useContext(PlayerIdentity);
+export { usePlayerIdentity };
 
 function registrationPlan(me?: PlayerMe) {
   if (!me) return { steps: [] };

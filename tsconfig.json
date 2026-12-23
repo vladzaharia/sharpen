@@ -65,6 +65,7 @@
     "test/stride-rink-repairs.test.tsx",
     "test/shell-frame.test.tsx",
     "test/shell-pane.test.tsx",
+    "test/home-sides.test.ts",
     "test/shell-moves.test.ts",
     "test/blocked.test.ts",
     "test/celly.test.ts",

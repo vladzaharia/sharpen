@@ -237,14 +237,14 @@ const rallyPages = [
 ];
 
 /** A page with a browser context of its own. `routes` says what its reads answer. */
-function own(name, url, now, routes) {
+function own(name, url, now, routes, viewport = DESKTOP) {
   return {
     name,
-    width: DESKTOP.width,
+    width: viewport.width,
     url,
     async open({ browser }) {
       const context = await browser.newContext({
-        viewport: DESKTOP,
+        viewport,
         serviceWorkers: "block",
       });
       await context.clock.install({ time: now * 1000 });
@@ -286,6 +286,26 @@ const home = own(
         : route.fulfill({ status: 503, json: { error: "Offline." } }),
     );
   },
+);
+
+/** My profile beside Home, and its sheet on a phone: the list of apps, and the profile's reads. */
+const homeSide = [
+  ["home side", DESKTOP],
+  ["phone home side", PHONE],
+].map(([name, viewport]) =>
+  own(
+    name,
+    `${origin}/apps?from=app&guild=${guildId}&side=profile`,
+    PINNED_NOW,
+    async (page) => {
+      const player = server("player", "Blue Team");
+      player.servers[0].guildId = guildId;
+      player.servers[0].identity = { name: "Kim", number: "19" };
+      // It answers `/api/profile` and `/api/player/me` too.
+      await mockPlayer(page, origin, { apps: [player] });
+    },
+    viewport,
+  ),
 );
 
 const rinks = [
@@ -385,6 +405,7 @@ export const pages = [
   ...stridePages,
   ...rallyPages,
   home,
+  ...homeSide,
   ...rinks,
   ...grindPages,
 ];

@@ -627,6 +627,14 @@
     .home-apps .shell-door__actions > .home-apps__narrow {
       display: none;
     }
+    /* The one column above would leave what is open beside Home no room. */
+    .home-apps .shell-door:has(> .shell-door__side > *) {
+      grid-template-columns: minmax(0, 1fr) var(--wing);
+    }
+    .home-apps .shell-door:has(> .shell-door__side > *) > .shell-door__foot {
+      inset-inline-end: var(--wing);
+      padding-inline-end: var(--pad-r);
+    }
     .home-apps[data-state] {
       --axis: 0.235;
     }
