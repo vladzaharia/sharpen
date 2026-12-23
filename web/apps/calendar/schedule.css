@@ -1,4 +1,18 @@
 @layer screens {
+  /* Few days share the height of the screen. */
+  .rally-calendar.old-page--own:has(> .gd-home > .calendar-schedule) {
+    box-sizing: border-box;
+    grid-template-rows: minmax(0, 1fr);
+    min-block-size: calc(
+      var(--screen, 100dvh) -
+      var(--nav, 0px) -
+      var(--safe-bottom, 0px)
+    );
+  }
+  .gd-home:has(> .calendar-schedule) {
+    display: flex;
+    flex-direction: column;
+  }
   .calendar-schedule {
     position: relative;
     container-type: inline-size;
@@ -390,7 +404,7 @@
   .calendar-schedule__days .ui-stack__block[data-form="stripe"] {
     flex: 1 0 auto;
     min-block-size: calc(var(--rise) + 68px);
-    max-block-size: calc(var(--rise) + 7rem);
+    max-block-size: calc(var(--rise) + 12rem);
   }
   /* With large text on a phone a stripe is as tall as its lines. */
   @container (inline-size < 14rem) {
