@@ -67,7 +67,10 @@ describe("the Hone+ page for invited teams", () => {
     const links = [...page.matchAll(/href="([^"]*\/docs\/hone\+[^"]*)"/g)];
     expect(links).toHaveLength(2);
     for (const [, link] of links)
-      expect((await SELF.fetch(link ?? "")).status, link).toBe(200);
+      expect(
+        (await SELF.fetch(publicUrl(link ?? "", CANONICAL_ORIGIN))).status,
+        link,
+      ).toBe(200);
   });
 
   it("names the controls a team with Hone+ finds", () => {
