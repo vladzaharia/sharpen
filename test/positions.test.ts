@@ -359,13 +359,9 @@ describe("Positions in Discord", () => {
   it("lists each choice, saves one at a time and answers the older buttons and form", async () => {
     await registerPlayer();
     await teamsOn();
-    const card = text(
-      await workshop().handle(interaction({ data: { name: "profile" } })),
-    );
-    expect(card).toContain("tm:me:-:ranks");
-    expect(card).toContain("No positions set");
-
+    // Positions are chosen in Everything now; an older profile card's button still answers.
     const asked = text(await workshop().handle(press("tm:me:-:ranks")));
+    expect(asked).toContain("No positions set");
     for (const slot of [1, 2, 3])
       expect(asked).toContain(`tm:me:${slot}:ranks-pick`);
     expect(asked).not.toContain('"default":true');

@@ -276,11 +276,11 @@ function mySeason(
   // Newest first.
   const seasons = [...new Set(all.map((g) => g.seasonId).reverse())];
   // Games entered by hand have no season id, and a list takes no empty value.
-  const valueOf = (id: string) => id || "own";
+  const listValue = (id: string) => id || "own";
   const term =
     picked === "all"
       ? picked
-      : (seasons.find((id) => valueOf(id) === picked) ??
+      : (seasons.find((id) => listValue(id) === picked) ??
         (seasons[0] as string));
   const games = term === "all" ? all : all.filter((g) => g.seasonId === term);
   const sum = (of: (g: PlayedGame) => number) =>
@@ -373,9 +373,9 @@ function mySeason(
               [...seasons, "all"].map((id) => ({
                 label: id === "all" ? "All seasons" : label(id),
                 note: count(id),
-                value: valueOf(id),
+                value: listValue(id),
               })),
-              valueOf(term),
+              listValue(term),
             ),
           ]
         : []),
