@@ -38,6 +38,7 @@ function failedSync(storage: DurableObjectStorage, teams: boolean) {
           `SELECT t.name, g.at FROM league_sync_log g
            LEFT JOIN teams t ON t.id = g.team_id
            WHERE g.id IN (SELECT MAX(id) FROM league_sync_log GROUP BY team_id, kind)
+             AND g.kind NOT IN ('logo', 'preview', 'season-probe')
              AND g.outcome NOT IN ('applied', 'retry', 'skipped')
              AND (g.team_id IS NULL OR (t.id IS NOT NULL AND t.archived_at IS NULL))
            ORDER BY g.at DESC, g.id DESC LIMIT 1`,

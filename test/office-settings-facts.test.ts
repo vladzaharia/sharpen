@@ -151,6 +151,10 @@ describe("the last failed sync", () => {
       expect(failed()).toEqual({ name: "Blue Team", at: 100_000 });
       log("roster", "retry", 400);
       expect(failed()).toBeNull();
+      // A logo, a preview or a season probe is not a sync.
+      for (const kind of ["logo", "preview", "season-probe"])
+        log(kind, "failed", 450);
+      expect(failed()).toBeNull();
       storage.kv.put("member-history", [
         { id: "1", at: 500_000, outcome: "Failed" },
       ]);

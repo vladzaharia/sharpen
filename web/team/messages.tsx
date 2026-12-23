@@ -250,3 +250,9 @@ export function MessageFields({
 }
 
 /** The team page's Messages panel and its edit form (design 11.4). */
+
+/** What takes a save back: the old values, against the settings as the save left them. */
+export function reversal(before: GameSettings, patch: Record<string, unknown>) {
+  const base = { ...before, ...patch } as GameSettings;
+  return { patch: patchOf(base, toValues(before)), base };
+}

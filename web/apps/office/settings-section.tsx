@@ -49,7 +49,6 @@ export function SectionContent({
     ids.flatMap((id) => visible.filter((field) => field.id === id));
   const groups = (): GroupView[] => {
     switch (section) {
-      case "roles":
       case "channels":
         return [...new Set(visible.map((field) => field.group))].map((id) =>
           group(
@@ -69,7 +68,6 @@ export function SectionContent({
           return sources.data?.scoped && !sources.isError
             ? [group(byId("fetchScope"))]
             : [];
-        if (part === "messages") return [group(byId("messages"))];
         return [
           group(byId("maxSkaters", "maxGoalies", "autoRollover", "dutiesOn")),
         ];
@@ -102,49 +100,46 @@ export function SectionContent({
   const noArea = ice && part === "posts" && !ownOf(data)[section]?.area;
   return (
     <>
-      {noArea ? (
-        <NoArea />
-      ) : (
-        <SettingsForm
-          data={data}
-          section={SECTION_REGISTRY[section]}
-          title={label}
-          withPool={
-            part === "equipment" &&
-            data.scope === "manager" &&
-            !data.equipment.exclusive
-          }
-          groups={groups()}
-          picture={(values) =>
-            league
-              ? values.fetchScope === undefined
-                ? undefined
-                : {
-                    title: "Comes from the league",
-                    body: <LeagueComes level={String(values.fetchScope)} />,
-                    last: true,
-                  }
-              : section === "teams" && part !== "messages"
-                ? rosterPicture(
-                    Number(values.maxSkaters),
-                    Number(values.maxGoalies),
-                  )
-                : sectionPicture(data, values)
-          }
-        >
-          {league && (
-            <QueryContent query={sources}>
-              {(items) => (
-                <LeagueList
-                  key={String(data.paused)}
-                  data={items}
-                  paused={data.paused}
-                />
-              )}
-            </QueryContent>
-          )}
-        </SettingsForm>
-      )}
+      {noArea && <NoArea />}
+      <SettingsForm
+        data={data}
+        section={SECTION_REGISTRY[section]}
+        title={label}
+        withPool={
+          part === "equipment" &&
+          data.scope === "manager" &&
+          !data.equipment.exclusive
+        }
+        groups={groups()}
+        picture={(values) =>
+          league
+            ? values.fetchScope === undefined
+              ? undefined
+              : {
+                  title: "Comes from the league",
+                  body: <LeagueComes level={String(values.fetchScope)} />,
+                  last: true,
+                }
+            : section === "teams" && part !== "messages"
+              ? rosterPicture(
+                  Number(values.maxSkaters),
+                  Number(values.maxGoalies),
+                )
+              : sectionPicture(data, values)
+        }
+      >
+        {league && (
+          <QueryContent query={sources}>
+            {(items) => (
+              <LeagueList
+                key={String(data.paused)}
+                data={items}
+                paused={data.paused}
+              />
+            )}
+          </QueryContent>
+        )}
+      </SettingsForm>
       {part === "messages" &&
         data.scope === "manager" &&
         !data.messageDefaults && (

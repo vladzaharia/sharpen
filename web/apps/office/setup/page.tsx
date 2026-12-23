@@ -244,7 +244,11 @@ function Flow({ data, blocked }: { data: SetupData; blocked: ReactNode }) {
   const root = useFocusWhen(error ? "go" : null);
 
   if (blocked) return blocked;
-  if (!ran && (complete || (!data.offered && !data.steps.length)))
+  // Only an administrator stays for the end of a run they made.
+  if (
+    !(ran && administrator) &&
+    (complete || (!ran && !data.offered && !data.steps.length))
+  )
     return <Leave />;
   if (!page || (!administrator && at === "finish"))
     return <Halt title="Ask an administrator to finish setup" />;

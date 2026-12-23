@@ -17,7 +17,7 @@ import type { PageData } from "../../settings/data";
 import { Place } from "../../shell/place";
 import { Styles } from "../../shell/styles";
 import { dayLabel, plural, stamp } from "../../team/format";
-import { patchOf, toValues, type Values } from "../../team/messages";
+import { patchOf, reversal, toValues, type Values } from "../../team/messages";
 import { Button, ConfirmDialog, Notice, Pending, toast } from "../../ui";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -124,7 +124,10 @@ function choices(settings: GameSettings, flags: Required<Flags>) {
   return { posts: rows, lineup };
 }
 
-type Save = (patch: Record<string, unknown>) => Promise<unknown>;
+type Save = (
+  patch: Record<string, unknown>,
+  base: GameSettings,
+) => Promise<unknown>;
 
 /** The choices of one team or of the server. Each saves as it is made. */
 function Choices({
@@ -160,17 +163,13 @@ function Choices({
     setDraft(next);
     setRefusal(undefined);
     setBusy(true);
-    const before = toValues(settings);
-    const saved = {
-      ...settings,
-      ...patch,
-    } as GameSettings;
+    const undo = reversal(settings, patch);
     try {
-      await save(patch);
+      await save(patch, settings);
       setDraft(undefined);
       toast("Messages saved.", "success", {
         undo: () => {
-          void save(patchOf(saved, before)).catch((error: Error) =>
+          void save(undo.patch, undo.base).catch((error: Error) =>
             toast(error.message, "error"),
           );
         },
@@ -428,7 +427,7 @@ export function MessagesPage({
   const current = data.messageDefaults;
   const at = teams.findIndex((team) => team.id === chosen);
   const team = pages[at];
-  const save: Save = async (patch) => {
+  const save: Save = async (patch, base) => {
     const refetch = () =>
       client.invalidateQueries({ queryKey: settingsQuery(guild).queryKey });
     try {
@@ -436,7 +435,7 @@ export function MessagesPage({
         action: "settings-section",
         section: "teams",
         values: { messages: patch },
-        base: { messages: current },
+        base: { messages: base },
       });
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) await refetch();
