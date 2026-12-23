@@ -1300,7 +1300,8 @@ async function practiceDraft(t, traffic) {
 async function draftKeepsTeam(t) {
   const { page } = t;
   await visitHone(page, "OnIce practice");
-  await button(page, "Group plan").click();
+  await page.getByRole("radio", { name: "Drills", exact: true }).click();
+  await page.getByRole("button", { name: /^Group plan/ }).click();
   await page
     .getByRole("spinbutton", { name: "Minutes", exact: true })
     .fill("42");
