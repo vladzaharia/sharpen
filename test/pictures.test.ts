@@ -891,20 +891,24 @@ describe("an edit whose answer was lost", () => {
       "Discord answers with a server error",
       async () => Response.json({}, { status: 500 }),
     ],
-  ])("is sent again after the state goes back, when %s", {
-    timeout: 60_000,
-  }, async (_, lose) => {
-    expectLogs("discord_delivery_retry");
-    await lostEdit(lose);
-    await pass();
-    await sendsTheStateBack();
-  });
+  ])(
+    "is sent again after the state goes back, when %s",
+    {
+      timeout: 60_000,
+    },
+    async (_, lose) => {
+      expectLogs("discord_delivery_retry");
+      await lostEdit(lose);
+      await pass();
+      await sendsTheStateBack();
+    },
+  );
 
   it("is sent again after the state goes back, when a restart cuts it off", {
     timeout: 60_000,
   }, async () => {
-    const reached = await lostEdit(
-      () => scheduler.wait(3000).then(() => Response.json({})),
+    const reached = await lostEdit(() =>
+      scheduler.wait(3000).then(() => Response.json({})),
     );
     const lost = pass().catch(() => {});
     await vi.waitFor(() => expect(reached()).toBe(true));
@@ -928,6 +932,100 @@ describe("an edit whose answer was lost", () => {
     expect(calls()).toHaveLength(1);
     expect(await posts()).toMatchObject([{ active: 1, last_error: null }]);
   });
+});
+
+describe("a direct message's picture", () => {
+  const queued = () =>
+    inServer((_, sql) =>
+      sql
+        .exec<{ attempts: number; next_attempt: number }>(
+          "SELECT attempts, next_attempt FROM notices",
+        )
+        .toArray(),
+    );
+  /** One direct message with a picture waits, and Discord answers its first send like this. */
+  const sendAnswered = async (reply: () => Response) => {
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.put("guild-id", guildId);
+      state.storage.kv.put("modules", {
+        team: { on: true, at: 0, by: "test" },
+      });
+      state.storage.sql.exec(
+        "INSERT INTO notices (id, user_id, message, next_attempt, module) VALUES ('test:picture', '42', ?, 0, 'team')",
+        JSON.stringify(
+          view({
+            picture: spec(),
+            body: [text("In for Thursday")],
+            ways: [press("back", "sharpen:upcoming")],
+          }),
+        ),
+      );
+    });
+    answered();
+    firstWrite(reply);
+    await pass();
+  };
+
+  it.each([
+    [
+      "Discord asks to wait",
+      () => Response.json({ retry_after: 90 }, { status: 429 }),
+      90_000,
+    ],
+    ["Discord has a server error", () => Response.json({}, { status: 503 }), 1],
+    [
+      "the network fails",
+      () => {
+        throw new Error("Connection lost");
+      },
+      1,
+    ],
+  ])(
+    "waits and keeps its picture when %s",
+    {
+      timeout: 60_000,
+    },
+    async (_, reply, wait) => {
+      expectLogs("discord_delivery_retry");
+      await sendAnswered(reply);
+      expect(calls()).toHaveLength(1);
+      const [notice] = await queued();
+      expect(notice?.attempts).toBe(1);
+      expect(notice?.next_attempt).toBeGreaterThanOrEqual(Date.now() + wait);
+      vi.advanceTimersByTime(wait + 60_000);
+      await pass();
+      expect(calls()).toHaveLength(2);
+      expect(calls()[1]?.[1].body).toBeInstanceOf(FormData);
+      expect(await queued()).toEqual([]);
+    },
+  );
+
+  it.each([
+    [400, { code: 50035 }],
+    [403, { code: 50013 }],
+    [413, { code: 40005 }],
+  ])(
+    "goes in words alone when Discord refuses the file with %i",
+    {
+      timeout: 60_000,
+    },
+    async (status, body) => {
+      expectLogs("picture_refused");
+      await sendAnswered(() => Response.json(body, { status }));
+      expect(calls()).toHaveLength(2);
+      expect(calls()[1]?.[1].body).not.toBeInstanceOf(FormData);
+      expect(JSON.stringify(payload(calls()[1] as Call))).toContain(
+        "In for Thursday",
+      );
+      expect(await queued()).toEqual([]);
+      // A direct message is no channel of the server: there are no rights to ask about.
+      expect(
+        (outbound.mock.calls as unknown as Call[]).filter(([url]) =>
+          String(url).includes("/notices"),
+        ),
+      ).toEqual([]);
+    },
+  );
 });
 
 describe("a private view's picture", () => {

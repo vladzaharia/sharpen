@@ -309,7 +309,13 @@ import {
   type WalkIn,
 } from "./model";
 import { officeCounts, officeSummary } from "./office-home";
-import { type Drawn, postPicture, REPLIES, refusesFile } from "./pictures/post";
+import {
+  type Drawn,
+  NOTICES,
+  postPicture,
+  REPLIES,
+  refusesFile,
+} from "./pictures/post";
 import { outgoing } from "./pictures/spec";
 import type { Painter } from "./pictures/store";
 import type { FilmConfirmation, FilmResult } from "./platform-film";
@@ -6146,7 +6152,7 @@ export class Workshop extends DurableObject<Env> {
         const spec = (JSON.parse(notice.message) as Message).pictures?.[0];
         const drawn = await postPicture(
           core,
-          "notices",
+          NOTICES,
           spec,
           drawings,
           this.ctx.exports.Pictures as unknown as Painter,
@@ -6191,8 +6197,8 @@ export class Workshop extends DurableObject<Env> {
             payload(true),
             [drawn.file],
             this.env.DISCORD_BOT_TOKEN,
-          ).catch((error) => {
-            if (!refusesFile(core, "notices", error)) throw error;
+          ).catch(async (error) => {
+            if (!(await refusesFile(core, NOTICES, error))) throw error;
             return words();
           });
         };

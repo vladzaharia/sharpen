@@ -79,11 +79,15 @@ export function orWords<Spec extends PictureSpec>(
 const MISSING_RIGHT = 50013;
 /** The channel name of private answers, which have no channel rights of their own. */
 export const REPLIES = "replies";
+/** The same for direct messages. */
+export const NOTICES = "notices";
 
 /** Whether the bot may post in the channel, so that the right it lacks is the one to attach files. */
 async function mayPost(core: Core, channel: string): Promise<boolean> {
   const guildId = core.storage.kv.get<string>("guild-id");
-  if (channel === REPLIES || !core.env || !guildId) return true;
+  // Private answers and direct messages have no channel to ask about.
+  if (channel === REPLIES || channel === NOTICES || !core.env || !guildId)
+    return true;
   try {
     const { granted } = await botChannelPermissions(core.env, guildId, channel);
     return hasPostPermissions(granted);
