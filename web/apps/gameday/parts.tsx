@@ -1,4 +1,4 @@
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import type { ReactNode } from "react";
 import { JerseyDisc, type JerseySize } from "../../brand";
 import type { Game } from "./ops";
 
@@ -103,36 +103,3 @@ export function PlayerRow({
     </li>
   );
 }
-
-/** A panel of like rows: a heading with its count and one action, then rows with dividers. */
-export function GamePanel({
-  title,
-  count,
-  action,
-  children,
-}: {
-  title: string;
-  count?: number;
-  action?: ReactNode;
-  /** `PlayerRow`s, or any `li`. */
-  children: ReactNode;
-}) {
-  return (
-    <section className="player-panel gd-panel">
-      <header className="gd-panel-head">
-        <h3>
-          {title}
-          {count !== undefined && <span className="gd-count">{count}</span>}
-        </h3>
-        {action}
-      </header>
-      <ul className="player-rows">{children}</ul>
-    </section>
-  );
-}
-
-export type Fix = {
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-};

@@ -1,0 +1,470 @@
+@layer screens {
+  .rally-game {
+    display: contents;
+  }
+  .rally-game__face {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .rally-game__face > * {
+    flex: 1 0 auto;
+  }
+  .rally-game__clock {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    font: 850 1em / 0.8 var(--heading);
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .rally-game__clock small {
+    margin-block-start: 0.35em;
+    font: 800 var(--t-body) / 1 var(--heading);
+  }
+  .rally-game__clock[data-word] {
+    font-size: 8cqi;
+  }
+  .rally-game__clock[data-off] > :first-child {
+    opacity: 0.55;
+  }
+  .rally-game__clock[data-off]::after {
+    position: absolute;
+    inset: calc(50% - 2px) -4px auto;
+    block-size: 4px;
+    background: var(--ice-red);
+    content: "";
+    transform: skewY(var(--cut));
+  }
+  .rally-game__start,
+  .rally-game__facts,
+  .rally-game__lineup,
+  .rally-game__ice,
+  .rally-game__night,
+  .rally-game__told,
+  .rally-game__came {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    min-inline-size: 0;
+  }
+  .rally-game__trouble {
+    display: grid;
+    gap: 12px;
+  }
+  .rally-game__trouble:not(:has(*)) {
+    display: none;
+  }
+  /* A change to answer lies on the block itself. */
+  .rally-game__trouble .gd-decisions {
+    border-radius: 0;
+    background: none;
+  }
+  .rally-game__trouble .gd-decision {
+    padding-inline: 0;
+  }
+  .rally-game__trouble .gd-decision + .gd-decision {
+    border-color: var(--off);
+  }
+  .rally-game__trouble .gd-decision :is(h2, div > span),
+  .rally-game__trouble .gd-decision > svg {
+    color: inherit;
+  }
+  /* With large text the answer's button goes under its words. */
+  .rally-game__trouble .gd-decision {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .rally-game__trouble .gd-decision > svg + div {
+    flex: 1 1 6rem;
+    min-inline-size: 0;
+  }
+  .rally-game__trouble .gd-decision > svg + div ~ * {
+    margin-inline-start: auto;
+  }
+  .rally-game__night,
+  .rally-game__told {
+    gap: 18px;
+  }
+  /* The sweaters take what the block has left; the page scrolls, never the block. */
+  .rally-game__came,
+  .rally-game__them {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .rally-game__ghost {
+    position: absolute;
+    inline-size: 0;
+    block-size: 0;
+  }
+  .rally-game__stand {
+    --cols: var(--cols-narrow);
+    --rows: var(--rows-narrow);
+    container-type: size;
+    display: flex;
+    /* A basis of nothing: Chromium measures the block only then. */
+    flex: 1 0 0;
+    flex-direction: column;
+    justify-content: center;
+    min-block-size: calc(
+      var(--rows) *
+      (min(92cqi / var(--cols), 5.75rem) + 1.7rem)
+    );
+  }
+  .rally-game__seats {
+    --cols: var(--cols-narrow);
+    --rows: var(--rows-narrow);
+    --size: min(
+      (100cqi - (var(--cols) - 1) * 6px) /
+      var(--cols),
+      100cqb /
+      var(--rows) -
+      1.7rem
+    );
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    inline-size: calc(
+      var(--cols) *
+      var(--size) +
+      (var(--cols) - 1) *
+      6px +
+      1px
+    );
+    max-inline-size: 100%;
+    margin: 0 auto;
+    padding: 0;
+    list-style: none;
+  }
+  .rally-game__seats > li {
+    position: relative;
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    inline-size: var(--size);
+    font: 750 var(--t-small) / 1.2 var(--heading);
+  }
+  .rally-game__seats > li > .ui-sweater {
+    --sweater: var(--size);
+  }
+  .rally-game__seats > li > span:not([class]) {
+    overflow: hidden;
+    max-inline-size: 100%;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Across the hem, on the slope of the page. */
+  .rally-game__mark {
+    position: absolute;
+    inset: calc(var(--size) * 0.9 - 1.6rem) -4px auto;
+    display: flex;
+    justify-content: center;
+    rotate: var(--cut);
+  }
+  .rally-game__mark > * {
+    border: 2px solid var(--block);
+    white-space: nowrap;
+  }
+  .rally-game__seats > li[data-mark="none"] {
+    --seam: 5;
+    stroke-dasharray: 11 7;
+  }
+  .rally-game__seats > li[data-mark="none"] .ui-sweater svg > path {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 3;
+  }
+  .rally-game__seats
+    > li[data-mark="none"]
+    .ui-sweater
+    svg
+    > path[paint-order] {
+    fill: var(--ink);
+    stroke: none;
+  }
+  .rally-game__facts > .ui-climb {
+    margin: 0;
+    font: 850 var(--t-lead) / 1.1 var(--heading);
+  }
+  .rally-game__facts .facts-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 14px;
+  }
+  .rally-game__fact {
+    min-block-size: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+  .rally-game__facts .rink-place-link {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    color: inherit;
+  }
+  .rally-game__visitor,
+  .rally-game__visitor * {
+    color: var(--ink);
+    font-size: var(--t-small);
+  }
+  .rally-game__note {
+    display: flex;
+    gap: 10px;
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+  }
+  .rally-game__note > svg {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+  }
+  .rally-game__figures {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px 14px;
+    margin: 0;
+  }
+  .rally-game__figures dt {
+    font-size: var(--t-small);
+    font-weight: 600;
+    opacity: 0.85;
+  }
+  .rally-game__figures dd {
+    margin: 0;
+    font: 850 var(--t-title) / 1.1 var(--heading);
+    font-variant-numeric: tabular-nums;
+  }
+  .rally-game__in {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .rally-game__in > li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-inline-size: 0;
+    font-weight: 650;
+  }
+  .rally-game__in span:not([class]) {
+    overflow: hidden;
+    min-inline-size: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rally-game__edit {
+    margin-block-start: 14px;
+  }
+  .rally-game__stars {
+    display: flex;
+    gap: 6px;
+  }
+  .rally-game__mvp {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .rally-game__mvp > .ui-sweater {
+    flex: none;
+    inline-size: 112px;
+    block-size: auto;
+  }
+  .rally-game__mvp > p {
+    display: grid;
+    gap: 4px;
+    min-inline-size: 0;
+    margin: 0;
+  }
+  .rally-game__mvp p > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 750;
+  }
+  .rally-game__mvp p > span > svg {
+    inline-size: 18px;
+    block-size: 18px;
+  }
+  .rally-game__mvp strong {
+    font: 850 var(--t-title) / 1.05 var(--heading);
+    overflow-wrap: anywhere;
+  }
+  .rally-game__mvp small {
+    font-size: var(--t-small);
+  }
+  /* Its height follows its words, so large text makes the page longer. */
+  .rally-game__ace {
+    container-type: inline-size;
+    display: flex;
+    flex: 1 0 auto;
+    min-block-size: clamp(190px, 46cqi, 300px);
+    flex-direction: column;
+    justify-content: center;
+  }
+  .rally-game__ace-in {
+    display: grid;
+    align-items: center;
+    gap: 16px;
+  }
+  .rally-game__ace[data-number] > .rally-game__ace-in {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .rally-game__ace .ui-sweater--number {
+    inline-size: min(56cqi, 360px);
+  }
+  /* The numerals are in the ink of their color, which reads on it. */
+  .rally-game__ace .ui-sweater--number path {
+    fill: var(--ink);
+    stroke: none;
+  }
+  .rally-game__ace-words {
+    display: grid;
+    gap: 14px;
+    min-inline-size: 0;
+  }
+  .rally-game__ace h3 {
+    margin: 0;
+    font: 900 clamp(var(--t-title), 9cqi, 4rem) / 0.98 var(--heading);
+    font-stretch: 78%;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  .rally-game__ace:not([data-number]) h3 {
+    font-size: clamp(2.5rem, 17cqi, 7rem);
+  }
+  .rally-game__ace abbr {
+    text-decoration: none;
+  }
+  .rally-game__ace .rally-game__figures {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    justify-content: start;
+    gap: 8px 26px;
+  }
+  .rally-game__ace .rally-game__figures dd {
+    font-size: clamp(var(--t-title), 8cqi, 3.5rem);
+    line-height: 1;
+  }
+  .rally-game__ace:not([data-number]) .rally-game__figures {
+    grid-template-columns: repeat(4, auto);
+    justify-content: space-between;
+  }
+  /* Large text on a phone: the number stands over the words. */
+  @container (max-width: 18rem) {
+    .rally-game__ace[data-number] > .rally-game__ace-in {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .rally-game__leaders {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  .rally-game__leaders :is(th, td) {
+    block-size: 48px;
+    padding: 0 0 0 10px;
+    border-block-end: 1px solid var(--off);
+    background: none;
+    color: inherit;
+    text-align: end;
+  }
+  .rally-game__leaders :is(th, td):first-child {
+    padding-inline-start: 0;
+    text-align: start;
+  }
+  .rally-game__leaders thead th {
+    block-size: 30px;
+    font-size: var(--t-small);
+  }
+  .rally-game__leaders abbr {
+    text-decoration: none;
+  }
+  .rally-game__leaders th > span {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .rally-game__room {
+    display: grid;
+    justify-items: start;
+    gap: 12px;
+  }
+  /* Large text: fewer, larger sweaters, so that a mark leaves the number seen. */
+  @container (max-width: 16rem) {
+    .rally-game__seats {
+      --cols: 3;
+      --rows: var(--rows-large);
+    }
+    .rally-game__stand {
+      --cols: 3;
+      --rows: var(--rows-large);
+    }
+  }
+  @container (min-width: 500px) {
+    .rally-game__seats {
+      --cols: var(--cols-wide);
+      --rows: var(--rows-wide);
+    }
+  }
+  @media (min-width: 1100px) {
+    .rally-game__start {
+      gap: 20px;
+      padding-block-start: 10px;
+      padding-inline-end: 6%;
+    }
+    .rally-game__facts {
+      gap: 14px;
+    }
+    .rally-game__facts .facts-row {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .rally-game__start .rally-game__figures {
+      justify-content: flex-start;
+      gap: 8px 34px;
+    }
+    /* The line climbs over the picture, and both its ends stay on the page. */
+    .rally-game [data-cover] .ui-stack__inside > .ui-strip {
+      inset-block-start: 22px;
+    }
+    .rally-game__face {
+      min-block-size: 372px;
+    }
+    /* With figures under it the picture is low: the crests leave the line its room. */
+    .rally-game
+      [data-cover]:has(:is(.rally-game__figures, .gd-decision))
+      .ui-face-off {
+      --crest: min(22cqi, 34dvh, 330px);
+      padding-block-start: calc(var(--over, 0px) + var(--rise) * 0.8 + 18px);
+    }
+    .rally-game__ice {
+      gap: 16px;
+    }
+    .rally-game__night:has(> .rally-game__mvp) {
+      grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+      gap: 40px;
+    }
+    .rally-game__mvp > .ui-sweater {
+      inline-size: 160px;
+    }
+    .rally-game__them {
+      padding-inline-end: 4%;
+    }
+  }
+}

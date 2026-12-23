@@ -5,14 +5,10 @@ import {
   EVENT_ADDED,
   EVENT_CANCEL,
   EVENT_CANCEL_DONE,
-  EVENT_CANCELLED_BADGE,
-  EVENT_EDIT,
-  EVENT_EDIT_ROW,
   EVENT_KEEP,
   EVENT_KIND,
   EVENT_NO_MESSAGE,
   EVENT_SAVED,
-  EVENT_TO_SEND,
   eventCancelledElsewhere,
   eventChanged,
   eventChangedCancel,
@@ -26,14 +22,7 @@ import {
   useSessionClock,
 } from "../../session-clock";
 import { dayLabel } from "../../team/format";
-import {
-  Badge,
-  Button,
-  ConfirmDialog,
-  clearToasts,
-  Failure,
-  toast,
-} from "../../ui";
+import { ConfirmDialog, clearToasts, Failure, toast } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { calendarDay, calendarTime } from "../calendar/dates";
 import { useOfflineQueue } from "../queue";
@@ -108,46 +97,6 @@ const meta = (event: TeamEvent, zone: string) =>
   ]
     .filter(Boolean)
     .join(" · ");
-
-/** One event in the list of games: a day, the title, and what the person may do with it. */
-export function EventItem({
-  row,
-  zone,
-  onEdit,
-}: {
-  row: EventRow;
-  zone: string;
-  onEdit: () => void;
-}) {
-  const { event, pending } = row;
-  return (
-    <li className="gd-game gd-event" data-off={event.cancelled || undefined}>
-      <span className="gd-game-main">
-        <DayBlock
-          weekday={dayLabel(event.startsAt, zone).slice(0, 3)}
-          date={zoned(event.startsAt, zone).day}
-        />
-        <span className="gd-game-body">
-          <strong>{event.title}</strong>
-          <small>{meta(event, zone)}</small>
-        </span>
-      </span>
-      <span className="gd-game-end">
-        {pending && <Badge>{EVENT_TO_SEND}</Badge>}
-        {event.cancelled && !pending && <Badge>{EVENT_CANCELLED_BADGE}</Badge>}
-        {!event.cancelled && (
-          <Button
-            disabled={pending}
-            aria-label={`${EVENT_EDIT} ${event.title}`}
-            onClick={onEdit}
-          >
-            {EVENT_EDIT_ROW}
-          </Button>
-        )}
-      </span>
-    </li>
-  );
-}
 
 /** Cancel an event: which one, and that nobody is messaged. */
 function CancelEvent({

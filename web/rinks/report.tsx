@@ -1,14 +1,12 @@
 import { type QueryKey, useQueryClient } from "@tanstack/react-query";
-import { DoorOpen, Map as MapIcon } from "lucide-react";
-import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
+import { Map as MapIcon } from "lucide-react";
+import { type FormEvent, useId, useRef, useState } from "react";
 import { ROOM_MAX } from "../../src/copy";
-import { rinkGuideFor } from "../../src/core/rink-guides";
 import type { TeamRoom } from "../../src/team/rink/room";
 import { ApiError } from "../client";
 import { Task } from "../shell/side";
 import { Button, Form, TextField, toast } from "../ui";
 import { useMutationPost } from "../use-write";
-import { EventRink } from "./event";
 import { currentRoomName, type DisplayRoom, roomOrigin } from "./room";
 
 export type RoomContext = {
@@ -168,47 +166,5 @@ export function GuideLabel() {
       <MapIcon aria-hidden="true" size={17} />
       Rink guide
     </>
-  );
-}
-export function RinkActions({
-  context,
-  rink,
-  link,
-  compact = false,
-}: {
-  context: RoomContext;
-  rink?: string | null;
-  link: ReactNode;
-  compact?: boolean;
-}) {
-  const guide = rinkGuideFor(rink);
-  const room = displayRoom(context);
-  const origin = room?.label ? roomOrigin(room) : "";
-  const report = room &&
-    (compact || origin || !room.label || context.room?.canReport) && (
-      <div className="rg-game-actions">
-        {compact ? (
-          <>
-            <DoorOpen size={18} aria-hidden />
-            <span aria-live="polite">
-              <strong>{currentRoomName(room)}</strong>
-              {origin && <span>{origin}</span>}
-            </span>
-          </>
-        ) : (
-          <span aria-live="polite">
-            {room.label ? origin : (guide?.checkIn ?? "Check the screens.")}
-          </span>
-        )}
-        <RoomReport context={context} />
-      </div>
-    );
-  if (!guide || !rink) return report;
-  if (compact)
-    return <EventRink compact rink={rink} game={{ room, report, link }} />;
-  return (
-    <div className="app-content rg-game-venue">
-      <EventRink rink={rink} game={{ room, report, link }} />
-    </div>
   );
 }

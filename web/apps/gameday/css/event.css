@@ -21,38 +21,7 @@
       grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr);
     }
   }
-  .gd-event-options {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .gd-event-options li {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm);
-    padding-block: var(--space-sm);
-    overflow-wrap: anywhere;
-  }
-  .gd-event-options .button {
-    flex-shrink: 0;
-    min-inline-size: var(--control-height);
-  }
-  .gd-event-options li + li {
-    border-block-start: 1px solid var(--line);
-  }
-  .gd-event-context {
-    display: grid;
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
-  .gd-event-context small,
-  .gd-event-options small {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .gd-event-form > .button--quiet,
-  .gd-event-options .button {
+  .gd-event-form > .button--quiet {
     color: var(--accent);
     justify-self: start;
     padding-inline: var(--space-xs);

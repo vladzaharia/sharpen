@@ -1,17 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, MessageSquare } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
-import { Foot, Group, ListRow, Plate, RowList } from "../../../packages/ui/src";
+import { Foot, Plate } from "../../../packages/ui/src";
 import {
   ANSWERED,
-  DUTIES_HEADING,
   DUTY_FAILED,
   DUTY_NAMES,
   DUTY_NO_ONE_IN,
   DUTY_NOBODY,
-  DUTY_OPEN,
-  DUTY_SAVING,
-  DUTY_SKIPPED,
   DUTY_UNSKIP,
   dutyTold,
   dutyTurnsOf,
@@ -23,12 +19,11 @@ import type {
   duties as dutiesRead,
   playerReliability,
 } from "../../../src/team/gameday-bench";
-import { ApiError, get } from "../../client";
+import { get } from "../../client";
 import { Task } from "../../shell/side";
-import { Button, Failure, InFlight, Pending, toast } from "../../ui";
+import { Button, toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
-import { readFailure, retryRead } from "./data";
-import { dutySign } from "./day/glyphs";
+import { retryRead } from "./data";
 import { firstName, markLetter } from "./day/words";
 import { todayKey } from "./game-actions";
 import { classifyGameday } from "./ops";
@@ -458,96 +453,6 @@ export function GiveDuty({
         <p className="gd-give__told">{DUTY_NO_ONE_IN.replace(/\.$/, "")}</p>
       )}
     </Task>
-  );
-}
-
-/** A game's duties among its details: who has each, and a press to give it. */
-export function DutiesPanel({
-  guild,
-  team,
-  gameId,
-  count,
-  beforeStart,
-  people,
-}: {
-  guild: string;
-  team: string;
-  gameId: string;
-  /** How many duties the team has on, known from Home, so the list holds its height while its read is out. */
-  count: number;
-  beforeStart: boolean;
-  people: Person[];
-}) {
-  const all = useDuties({ guild, team, gameId, people });
-  const { read, duties, nameOf } = all;
-  const [picked, setPicked] = useState<string | null>(null);
-  const choose = useGiving(all, (duty, holder) =>
-    toast(heldWords(duty, holder), "neutral"),
-  );
-  if (read.error instanceof ApiError && read.error.status === 403) return null;
-  if (duties ? !duties.length : !count) return null;
-  const failed = (read.error || read.isPaused) && !read.data;
-  const giving =
-    beforeStart && duties?.find((duty) => duty.mayEdit && duty.duty === picked);
-  return (
-    <>
-      <Group name={DUTIES_HEADING}>
-        {failed ? (
-          <Failure
-            error={readFailure(read.error, !read.isPaused)}
-            retry={() => void read.refetch()}
-          />
-        ) : duties ? (
-          <RowList label={DUTIES_HEADING} cells={{ lead: true, fact: true }}>
-            {duties.map((duty) => {
-              const person = people.find((one) => one.id === duty.holder);
-              return (
-                <ListRow
-                  key={duty.duty}
-                  lead={dutySign(duty.duty)}
-                  name={dutyName(duty.duty)}
-                  meta={
-                    duty.holder
-                      ? nameOf(duty.holder)
-                      : duty.skipped
-                        ? DUTY_SKIPPED
-                        : DUTY_OPEN
-                  }
-                  fact={
-                    duty.pending ? (
-                      <InFlight>{DUTY_SAVING}</InFlight>
-                    ) : (
-                      duty.holder && <Plate number={person?.number} size={34} />
-                    )
-                  }
-                  open={
-                    beforeStart && duty.mayEdit ? (
-                      <button
-                        type="button"
-                        onClick={() => setPicked(duty.duty)}
-                      />
-                    ) : undefined
-                  }
-                />
-              );
-            })}
-          </RowList>
-        ) : (
-          <div className="gd-duties-hold" data-rows={count}>
-            <Pending />
-          </div>
-        )}
-      </Group>
-      {giving && (
-        <GiveDuty
-          duty={giving}
-          all={all}
-          people={people}
-          choose={choose}
-          onClose={() => setPicked(null)}
-        />
-      )}
-    </>
   );
 }
 

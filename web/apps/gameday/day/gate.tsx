@@ -46,6 +46,8 @@ import { ACTION, inAction } from "./parts";
 
 /** The crest at the head of a gate, once it is known whose page this is. */
 export const GateSign = createContext<ReactElement | undefined>(undefined);
+/** The page the gate stands in for. */
+export const GateName = createContext("Next");
 
 type Gate = Job & { kind: "gate" };
 const GATE: Gate[] = [
@@ -72,6 +74,7 @@ export function RallyGate({
   children?: ReactNode;
 }) {
   const sign = useContext(GateSign);
+  const name = useContext(GateName);
   return (
     <Next<Gate>
       jobs={GATE}
@@ -84,7 +87,7 @@ export function RallyGate({
             shut={{ sign: <CalendarX aria-hidden />, name: word }}
             opened={{
               sign: sign ?? <CalendarDays aria-hidden />,
-              name: "Next",
+              name,
             }}
           >
             <div className="rally-day__word" data-busy={busy || undefined}>

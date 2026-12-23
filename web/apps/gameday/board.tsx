@@ -13,7 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Board, Clock, Poster, Roll, toast } from "../../../packages/ui/src";
+import { Board, Clock, Poster, toast } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { FIND_SUB, findWho } from "../../../src/copy";

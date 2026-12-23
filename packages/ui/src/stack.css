@@ -79,6 +79,9 @@
     background: var(--waiting);
     color: var(--snow);
   }
+  .ui-stack__block[data-form="shut"] > .ui-stack__field .ui-segment {
+    --ink: var(--snow);
+  }
   /* The lit edge, on trouble and on anything quiet. Longer than the field
      below, so that only the cut ends it. */
   .ui-stack__block:is([data-paint="trouble"], [data-quiet]):not(

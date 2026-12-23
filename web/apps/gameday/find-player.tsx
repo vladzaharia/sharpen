@@ -3,10 +3,6 @@ import { Empty, Sheet } from "../../ui";
 import { type effectiveMarks, markWord, type RollRow } from "./ops";
 import { Jersey } from "./parts";
 
-/** True when every row of a group has the same position, which its heading already says. */
-export const samePosition = (rows: { position: string | null }[]) =>
-  rows.every((row) => row.position === rows[0]?.position);
-
 export function FindPlayer({
   rows,
   marks,
