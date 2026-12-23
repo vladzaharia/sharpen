@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { benchWords } from "./places";
+import { benchWords, skatersOf } from "./places";
 
 type Input = Parameters<typeof benchWords>[0];
 const people = ["Dee Roy", "Kim Lee", "Sam Fox", "Moe Day"].map((name, at) => ({
@@ -38,6 +38,18 @@ describe("who stands on the bench", () => {
         { slot: "L1W1", personId: "p1" },
       ]),
     ).toEqual({ goalie: "No goalie", skaters: "1 forward, 0 defense" });
+  });
+  it("leaves a maybe out of the skaters, on every screen that counts them", () => {
+    const maybe = [{ personId: "p1", status: "maybe" }] as Input["answers"];
+    const places = [
+      { slot: "L1W1", personId: "p1" },
+      { slot: "L1C", personId: "p2" },
+      { slot: "P1L", personId: "p3" },
+    ];
+    expect(skatersOf(places, maybe)).toEqual({ forwards: 1, defenders: 1 });
+    expect(
+      benchWords({ people, roster, answers: maybe } as Input, places).skaters,
+    ).toBe("1 forward, 1 defense");
   });
   it("counts who said yes while there is no lineup", () => {
     expect(

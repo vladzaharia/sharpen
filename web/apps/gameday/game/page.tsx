@@ -215,6 +215,7 @@ export function GameDetails(props: ScreenProps) {
     title &&
     (own.roster || (inside && (!off || own.fallbackLineup?.length)))
   ) {
+    const { forwards, defenders } = skatersOf(places, own.answers);
     const line = {
       sign: (<Users aria-hidden />) as ReactElement,
       name: title,

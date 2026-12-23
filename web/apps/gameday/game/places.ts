@@ -36,11 +36,28 @@ export function announced({
   ];
 }
 
-export const skatersOf = (places: readonly Spot[]) =>
-  places.filter(({ slot, personId }) => {
-    const kind = slotKind(slot);
-    return personId && (kind === "line" || kind === "pair");
-  }).length;
+/** Who has answered Out or Maybe. */
+const notIn = (answers: ScreenProps["game"]["answers"]) =>
+  new Set(
+    answers.flatMap(({ personId, status }) =>
+      status === "in" ? [] : [personId],
+    ),
+  );
+
+/** The one count of who skates, for Next and for the game's page. */
+export function skatersOf(
+  places: readonly Spot[],
+  answers: ScreenProps["game"]["answers"],
+) {
+  const away = notIn(answers);
+  const seats = places.filter(
+    ({ personId }) => personId && !away.has(personId),
+  );
+  return {
+    forwards: seats.filter(({ slot }) => slotKind(slot) === "line").length,
+    defenders: seats.filter(({ slot }) => slotKind(slot) === "pair").length,
+  };
+}
 
 /** "Dee in goal" and how many skate, by their places where the lineup has them. */
 export function benchWords(
@@ -54,12 +71,8 @@ export function benchWords(
     const name = game.people.find((person) => person.id === id)?.name;
     return name ? firstName(name) : "Player";
   };
-  // A place in a posted lineup is nobody's once its player is out.
-  const out = new Set(
-    game.answers.flatMap(({ personId, status }) =>
-      status === "out" ? [personId] : [],
-    ),
-  );
+  // A place in a posted lineup is nobody's once its player is no longer in.
+  const out = notIn(game.answers);
   const held = game.roster
     ? places.flatMap(({ slot, personId }) =>
         personId && !out.has(personId) ? [{ slot, personId }] : [],
@@ -70,11 +83,10 @@ export function benchWords(
         slotKind(slot) === "goal" ? [personId] : [],
       )
     : (game.fallbackGoalies ?? []).filter((id) => !out.has(id));
-  const count = (kind: string) =>
-    held.filter(({ slot }) => slotKind(slot) === kind).length;
   const numbered = held.some(({ slot }) => isSkaterSlot(slot));
+  const { forwards, defenders } = skatersOf(held, game.answers);
   const skaters = game.roster
-    ? skatersOf(held)
+    ? forwards + defenders
     : (game.fallbackLineup ?? []).filter(
         (id) => !goalies.includes(id) && !out.has(id),
       ).length;
@@ -82,7 +94,7 @@ export function benchWords(
     goalie: goalies[0] ? `${nameOf(goalies[0])} in goal` : NO_GOALIE,
     skaters:
       game.roster && !numbered
-        ? `${plural(count("line"), "forward")}, ${count("pair")} defense`
+        ? `${plural(forwards, "forward")}, ${defenders} defense`
         : plural(skaters, "skater"),
   };
 }
