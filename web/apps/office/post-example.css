@@ -1,0 +1,119 @@
+/* Front Office: the next post as Discord will get it. */
+@layer screens {
+  .office-post-example {
+    display: grid;
+    gap: var(--space-4, 1rem);
+    min-inline-size: 0;
+  }
+  .office-post-example figure {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .office-post-example figcaption {
+    color: var(--muted);
+  }
+  .office-post-example p {
+    margin: 0;
+    white-space: pre-wrap;
+  }
+  .office-post-example__head {
+    font-weight: 700;
+  }
+  .office-post-example__small {
+    color: var(--muted);
+    font-size: 0.875em;
+  }
+  .office-post-example img {
+    max-inline-size: 100%;
+    border-radius: 6px;
+  }
+  .office-post-example .office-post-example__emoji {
+    block-size: 1.2em;
+    inline-size: auto;
+    margin-inline-end: 0.2em;
+    vertical-align: -0.25em;
+    border-radius: 0;
+  }
+  .office-post-example__box {
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--rule);
+    border-inline-start: 4px solid var(--rule);
+    border-radius: 8px;
+  }
+  .office-post-example hr {
+    inline-size: 100%;
+    margin: 0;
+    border: 0;
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-post-example__section {
+    display: flex;
+    align-items: start;
+    gap: 12px;
+  }
+  .office-post-example__section > div {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .office-post-example__section > img {
+    inline-size: 64px;
+  }
+  .office-post-example__gallery {
+    display: grid;
+    gap: 6px;
+  }
+  .office-post-example__buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .office-post-example__buttons > span,
+  .office-post-example__select {
+    padding: 4px 10px;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    font-size: 0.875em;
+  }
+  .office-post-example__buttons > span[data-style="1"] {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .office-post-example__select {
+    display: flex;
+    justify-content: space-between;
+    color: var(--muted);
+  }
+  .office-post-example__select svg {
+    inline-size: 1em;
+    block-size: 1em;
+  }
+  .office-post-example__out h2 {
+    margin: 0 0 8px;
+  }
+  .office-post-example__out ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .office-post-example__out li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-block: 8px;
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-post-example__out li > span {
+    display: grid;
+    min-inline-size: 0;
+  }
+  .office-post-example__out small {
+    color: var(--muted);
+  }
+}

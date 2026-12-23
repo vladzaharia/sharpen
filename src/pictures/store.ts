@@ -90,6 +90,44 @@ function forget(sql: SqlStorage, now: number) {
   );
 }
 
+/** The spec as it can be drawn now, with the logos of its clubs that can be read. */
+async function ready(core: Core, spec: PictureSpec) {
+  const logos = new Map<string, LogoImage>();
+  if (!("us" in spec.data)) return { drawing: spec, logos };
+  const data: { us: PictureClub; them?: PictureClub } = { ...spec.data };
+  for (const side of ["us", "them"] as const) {
+    const club = data[side];
+    if (!club?.logo) continue;
+    const logo = await readyLogo(core, club.logo);
+    if (logo) logos.set(club.logo.hash, logo);
+    else {
+      const { logo: _, ...plain } = club;
+      data[side] = plain;
+    }
+  }
+  return { drawing: { ...spec, data } as PictureSpec, logos };
+}
+
+/** The picture of a spec for a look before it is sent: the kept one, else drawn and not kept. */
+export async function previewPicture(
+  core: Core,
+  spec: PictureSpec,
+  painter: Painter,
+): Promise<Uint8Array> {
+  const kept = async (of: PictureSpec) =>
+    core.storage.sql
+      .exec<{ bytes: ArrayBuffer }>(
+        "SELECT bytes FROM pictures WHERE key = ?",
+        await pictureKey(of),
+      )
+      .toArray()[0];
+  const whole = await kept(spec);
+  if (whole) return new Uint8Array(whole.bytes);
+  const { drawing, logos } = await ready(core, spec);
+  const plain = await kept(drawing);
+  return plain ? new Uint8Array(plain.bytes) : painter.draw(drawing, logos);
+}
+
 /**
  * The picture of a spec: from the table by its key, else drawn and kept. A club
  * whose logo cannot be read is drawn without one, under the key of that picture,
@@ -110,22 +148,7 @@ export async function picture(core: Core, spec: PictureSpec, painter: Painter) {
   };
   const whole = kept(await pictureKey(spec));
   if (whole) return whole;
-  const logos = new Map<string, LogoImage>();
-  let drawing = spec;
-  if ("us" in spec.data) {
-    const data: { us: PictureClub; them?: PictureClub } = { ...spec.data };
-    for (const side of ["us", "them"] as const) {
-      const club = data[side];
-      if (!club?.logo) continue;
-      const logo = await readyLogo(core, club.logo);
-      if (logo) logos.set(club.logo.hash, logo);
-      else {
-        const { logo: _, ...plain } = club;
-        data[side] = plain;
-      }
-    }
-    drawing = { ...spec, data } as PictureSpec;
-  }
+  const { drawing, logos } = await ready(core, spec);
   const key = await pictureKey(drawing);
   const plain = kept(key);
   if (plain) return plain;

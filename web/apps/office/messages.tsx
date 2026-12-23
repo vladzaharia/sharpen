@@ -11,6 +11,7 @@ import {
   OPEN_IN_DISCORD,
   SKATER_LINES,
 } from "../../../src/copy";
+import type { ExampleKind } from "../../../src/post-example";
 import type { GameSettings } from "../../../src/team/settings";
 import { ApiError, get, settingsQuery, workspaceKey } from "../../client";
 import type { PageData } from "../../settings/data";
@@ -23,9 +24,20 @@ import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { GoesOut, Lanes } from "./message-lanes";
 import css from "./messages.css?url";
+import { Example } from "./post-example";
 import type { TeamData } from "./team-data";
 import { TeamLogo } from "./team-logo";
 import { useTeams } from "./teams-data";
+
+/** The post a choice is about; the rest are about the Who’s in card. */
+const KIND_OF: Partial<Record<Key, ExampleKind>> = {
+  nudge: "nudge",
+  gameday: "reminder",
+  roster: "lineup",
+  max_lines: "lineup",
+  max_pairs: "lineup",
+  min_dressed: "lineup",
+};
 
 type Flags = { lineupEnabled?: boolean; matchPositions?: boolean };
 type Key = keyof Values;
@@ -136,12 +148,14 @@ function Choices({
   editable,
   note,
   save,
+  onTouch,
 }: {
   settings: GameSettings;
   flags?: Flags;
   editable: boolean;
   note: (key: Key) => ReactNode;
   save: Save;
+  onTouch?: (key: Key) => void;
 }) {
   // Only what was picked, so that another try never puts back what a colleague changed.
   const [draft, setDraft] = useState<Partial<Values>>();
@@ -155,6 +169,8 @@ function Choices({
   const { posts, lineup } = choices(settings, all);
 
   const put = async (picked: Partial<Values>) => {
+    const touched = (Object.keys(picked) as Key[]).at(-1);
+    if (touched) onTouch?.(touched);
     const patch = patchOf(settings, { ...toValues(settings), ...picked });
     if (!Object.keys(patch).length) {
       setDraft(undefined);
@@ -280,9 +296,16 @@ const columnOf = (key: Key) => COLUMN[key] ?? (key as keyof GameSettings);
 export function TeamMessages({
   data,
   editable,
+  kind,
+  onTouch,
+  channels,
 }: {
   data: TeamData;
   editable: boolean;
+  /** With it the post stands beside the choices; a team's own page shows none. */
+  kind?: ExampleKind;
+  onTouch?: (key: Key) => void;
+  channels?: PageData["channels"];
 }) {
   const { guild } = useWorkspace();
   const client = useQueryClient();
@@ -329,6 +352,42 @@ export function TeamMessages({
       <p className="office-messages__note">Default {word(key, fallback)}</p>
     ) : null;
   };
+  const coming = next && (
+    <section className="office-messages__panel">
+      <h2>
+        <Link
+          to="/games/$gameId"
+          params={{ gameId: next.id }}
+          search={scopedSearch({}, guild)}
+        >
+          {dayLabel(next.starts_at, data.timeZone)}
+          {next.opponent ? ` vs ${next.opponent}` : ""}
+        </Link>
+      </h2>
+      <ul className="office-messages__times">
+        {next.times.map((time) => (
+          <li key={time.key}>
+            <span>{time.label}</span>
+            <span>
+              {time.at === null
+                ? "After the game"
+                : stamp(time.at, data.timeZone)}
+            </span>
+            {data.guildId && time.channelId && time.messageId && (
+              <a
+                className="button"
+                href={`https://discord.com/channels/${data.guildId}/${time.channelId}/${time.messageId}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {OPEN_IN_DISCORD}
+              </a>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
   return (
     <div className="office-messages">
       <Styles href={css} />
@@ -339,42 +398,18 @@ export function TeamMessages({
         editable={editable}
         note={note}
         save={save}
+        onTouch={onTouch}
       />
-      {next && (
-        <section className="office-messages__panel">
-          <h2>
-            <Link
-              to="/games/$gameId"
-              params={{ gameId: next.id }}
-              search={scopedSearch({}, guild)}
-            >
-              {dayLabel(next.starts_at, data.timeZone)}
-              {next.opponent ? ` vs ${next.opponent}` : ""}
-            </Link>
-          </h2>
-          <ul className="office-messages__times">
-            {next.times.map((time) => (
-              <li key={time.key}>
-                <span>{time.label}</span>
-                <span>
-                  {time.at === null
-                    ? "After the game"
-                    : stamp(time.at, data.timeZone)}
-                </span>
-                {data.guildId && time.channelId && time.messageId && (
-                  <a
-                    className="button"
-                    href={`https://discord.com/channels/${data.guildId}/${time.channelId}/${time.messageId}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {OPEN_IN_DISCORD}
-                  </a>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
+      {kind ? (
+        <Example
+          values={{ example: kind, team: teamId }}
+          otherwise={{ example: "card", team: teamId }}
+          saved={settings}
+          channels={channels}
+          out={coming}
+        />
+      ) : (
+        coming
       )}
       {editable && overrides.length > 0 && (
         <Button
@@ -436,6 +471,8 @@ export function MessagesPage({
     queries: teams.map((team) => teamQuery(guild, team.id)),
   });
   const [chosen, setChosen] = useState("");
+  const [kind, setKind] = useState<ExampleKind>("card");
+  const touch = (key: Key) => setKind(KIND_OF[key] ?? "card");
   const current = data.messageDefaults;
   const at = teams.findIndex((team) => team.id === chosen);
   const team = pages[at];
@@ -531,15 +568,29 @@ export function MessagesPage({
                 editable={data.access.manager}
                 note={note}
                 save={save}
+                onTouch={touch}
               />
             </div>
-            <GoesOut pages={loaded} />
+            <Example
+              values={{ example: kind }}
+              otherwise={{ example: "card" }}
+              saved={current}
+              channels={data.channels}
+              out={
+                loaded.some((page) => page.messages?.next) && (
+                  <GoesOut pages={loaded} />
+                )
+              }
+            />
           </div>
         </div>
       ) : team?.data?.messages ? (
         <TeamMessages
           data={team.data}
           editable={team.data.manager && team.data.administrator}
+          kind={kind}
+          onTouch={touch}
+          channels={data.channels}
         />
       ) : (
         team?.isError && <Notice tone="error">Team unavailable.</Notice>

@@ -1861,3 +1861,10 @@ export const providerRemoved = (label: string) => `${label} removed.`;
 export const CHANNEL_MEMBER_REFUSED = "Choose a channel you can post in.";
 export const CLOSE = "Close";
 export const OPEN_WHERE_ASKED = "Open the link where you asked to sign in.";
+
+/** The names round the next post shown beside what sets it. */
+export const POST_EXAMPLE = {
+  title: "The post",
+  name: "Example of the post",
+  out: "Goes out",
+};
