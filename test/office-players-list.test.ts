@@ -60,7 +60,7 @@ describe("the player list", () => {
     const row = { name: "Sam", number: "7" };
     expect(leagueWords(row, row)).toBe("");
     expect(leagueWords(row, { name: "Samuel", number: "9" })).toBe(
-      "Samuel #9 in the league",
+      "Samuel 9 in the league",
     );
   });
 

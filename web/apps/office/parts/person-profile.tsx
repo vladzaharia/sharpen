@@ -35,7 +35,7 @@ import {
 import { HollowValue, StatusBadge, toast, when } from "../../../ui";
 import { scopedSearch, useWorkspace } from "../../../workspace";
 import { OfficePane, type PaneRow } from "./office-pane";
-import css from "./person.css?url";
+import css from "./person-pane.css?url";
 
 export type ProfileTaskKind =
   "edit" | "hollow" | "phone" | "sharpen" | "reservations" | "history";

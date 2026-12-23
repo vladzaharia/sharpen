@@ -21,6 +21,7 @@ import { patchOf, toValues, type Values } from "../../team/messages";
 import { Button, ConfirmDialog, Notice, toast } from "../../ui";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { GoesOut, Lanes } from "./message-lanes";
 import css from "./messages.css?url";
 import type { TeamData } from "./team-data";
 import { TeamLogo } from "./team-logo";
@@ -445,6 +446,9 @@ export function MessagesPage({
       queryKey: [...workspaceKey(guild), "team"],
     });
   };
+  const loaded = pages.flatMap((page) =>
+    page.data?.messages ? [page.data] : [],
+  );
   const note = (key: Key) => {
     const column = columnOf(key);
     const differing = pages.flatMap((page) => {
@@ -453,10 +457,21 @@ export function MessagesPage({
       const own = toValues(messages.settings)[key];
       return own === toValues(current)[key]
         ? []
-        : [`${page.data?.team.name}: ${word(key, own)}`];
+        : [{ team: page.data?.team, own }];
     });
     return differing.length ? (
-      <p className="office-messages__note">{differing.join(" · ")}</p>
+      <p className="office-messages__note">
+        {differing.map(({ team, own }) => (
+          <button
+            type="button"
+            key={team?.id}
+            onClick={() => setChosen(team?.id ?? "")}
+          >
+            <TeamLogo id={team?.logo_emoji_id} size={16} />
+            {team?.name}: {word(key, own)}
+          </button>
+        ))}
+      </p>
     ) : null;
   };
   return (
@@ -491,14 +506,20 @@ export function MessagesPage({
         </div>
       )}
       {at < 0 ? (
-        <div className="office-messages">
-          <Choices
-            key="server"
-            settings={current}
-            editable={data.access.manager}
-            note={note}
-            save={save}
-          />
+        <div className="office-messages__all">
+          <div className="office-messages__all-body">
+            <div className="office-messages">
+              {loaded.length > 0 && <Lanes pages={loaded} onPick={setChosen} />}
+              <Choices
+                key="server"
+                settings={current}
+                editable={data.access.manager}
+                note={note}
+                save={save}
+              />
+            </div>
+            <GoesOut pages={loaded} />
+          </div>
         </div>
       ) : team?.data?.messages ? (
         <TeamMessages

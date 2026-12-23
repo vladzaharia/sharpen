@@ -88,24 +88,21 @@ export const chipText = (
   player: Pick<Suggestion, "name" | "number" | "leagueTeam">,
 ) =>
   [
-    [player.name, player.number ? `#${player.number}` : ""]
-      .filter(Boolean)
-      .join(" "),
+    [player.name, player.number].filter(Boolean).join(" "),
     player.leagueTeam ?? "",
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 
 /** The league's own spelling and number, where they differ from the club's. */
 export function leagueWords(
   row: { name: string; number: string },
   league: { name: string; number: string },
 ) {
-  const said = [
-    league.name === row.name ? "" : league.name,
-    league.number === row.number || !league.number ? "" : `#${league.number}`,
-  ].filter(Boolean);
-  return said.length ? `${said.join(" ")} in the league` : "";
+  const number =
+    league.number === row.number || !league.number ? "" : league.number;
+  if (league.name === row.name && !number) return "";
+  return `${[league.name, number].filter(Boolean).join(" ")} in the league`;
 }
 
 /** The word beside a name. `quiet` asks for nothing. An ordinary row has none. */
