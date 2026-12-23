@@ -289,9 +289,8 @@ const FETCHED = [
 /** What the chosen level brings from the league. */
 export function LeagueComes({ level }: { level: string }) {
   return (
-    <section className="office-league office-league__comes">
+    <div className="office-league office-league__comes">
       <Styles href={css} />
-      <h2>Comes from the league</h2>
       <ul className="office-league__rows">
         {FETCHED.map(([name, levels]) => {
           const comes = (levels as readonly string[]).includes(level);
@@ -307,7 +306,7 @@ export function LeagueComes({ level }: { level: string }) {
           );
         })}
       </ul>
-    </section>
+    </div>
   );
 }
 

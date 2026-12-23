@@ -34,6 +34,7 @@ import { entryOf, type SetupData, setupQuery } from "./data";
 import { Deck, SetupPlace } from "./parts";
 import { leagueQuery } from "./reads";
 import { Sheet } from "./sheet";
+import { Wired } from "./wired";
 
 const doneNames: Record<InitStep, string> = {
   members: "Members loaded",
@@ -417,6 +418,7 @@ export function Finish({
             )}
           </nav>
         )}
+        <Wired />
         {write.error && !repair && <Failure error={write.error} />}
         <Deck>
           {onBack && !complete && !running && (

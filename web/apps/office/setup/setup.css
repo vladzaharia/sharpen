@@ -33,12 +33,6 @@
   .office-setup .list-row:has([aria-current="true"]) {
     box-shadow: inset 3px 0 0 var(--accent);
   }
-  .office-setup__out {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: var(--control-height);
-  }
 
   .office-setup__modules,
   .office-setup__checks,
@@ -254,7 +248,7 @@
       stroke: var(--ice-red);
     }
     .blue {
-      stroke: var(--accent);
+      stroke: var(--rink-blue);
       stroke-width: 1.6;
     }
     .red {
@@ -263,7 +257,7 @@
     }
     .center {
       fill: var(--surface);
-      stroke: var(--accent);
+      stroke: var(--rink-blue);
     }
     .spot {
       fill: var(--ice-red);
@@ -377,7 +371,7 @@
         border-color: var(--ice-red);
       }
       li:nth-child(4)[data-done] button::before {
-        border-color: var(--accent);
+        border-color: var(--rink-blue);
       }
       li[data-now]::before {
         content: "";
@@ -403,7 +397,7 @@
         inset-block-end: -4px;
       }
       li[data-done][data-line="blue"]::after {
-        border-block-end: 8px solid var(--accent);
+        border-block-end: 8px solid var(--rink-blue);
         inset-block-end: -4px;
       }
     }

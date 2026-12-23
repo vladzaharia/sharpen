@@ -158,6 +158,22 @@ export function askOf(props: ControlProps, renderer: Renderer): Ask {
     };
   }
   const text = String(draft ?? "");
+  if (field.id === "groups" && props.options) {
+    const options = props.options;
+    return {
+      ...base,
+      muted: !asList(draft).length,
+      body: (held, change) => (
+        <Picks
+          name={label}
+          limit={options.length}
+          options={options}
+          value={asList(held)}
+          onChange={change}
+        />
+      ),
+    };
+  }
   if (field.id === "timeZone")
     return {
       ...base,
