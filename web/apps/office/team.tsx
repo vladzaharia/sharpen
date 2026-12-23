@@ -90,6 +90,7 @@ export function TeamPane({
         key={`${guild}:${query.data.manager}:${query.data.administrator}`}
         data={query.data}
         teams={teams.data}
+        failed={manager && !teams.data ? teams.error : null}
         retry={() => void teams.refetch()}
         onClose={onClose}
       />
@@ -185,11 +186,14 @@ type Page = keyof typeof PAGES;
 function Team({
   data,
   teams,
+  failed,
   retry,
   onClose,
 }: {
   data: TeamData;
   teams?: Teams;
+  /** A manager's read of the teams failed: the lines that need it are missing. */
+  failed: Error | null;
   retry: () => void;
   onClose: () => void;
 }) {
@@ -484,7 +488,7 @@ function Team({
       />
     ),
   };
-  const linked = !!link || !!messages;
+  const linked = !!link || !!messages || !!failed;
   // Back from a page inside the pane, a phone's Back included, returns to the team.
   const leave =
     part && page === part
@@ -545,6 +549,9 @@ function Team({
               ]}
             />
           </div>
+          {failed && (shown === "team" || shown === "discord") && (
+            <QueryFailure error={failed} retry={retry} />
+          )}
           {parts[shown]()}
         </>
       )}
