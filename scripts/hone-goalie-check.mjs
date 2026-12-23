@@ -256,6 +256,14 @@ export function checkGoalie(capture) {
     });
     near(await seconds(page), 35.25);
     assert.deepEqual(traffic.clips, ["first", "first"]);
+    // The goalie view hides the rink film. A press on the clip still plays it.
+    await movie.click();
+    await page.waitForFunction(() => {
+      const v = document.querySelector('video[aria-label="Behind the net"]');
+      return v instanceof HTMLVideoElement && !v.paused && v.currentTime > 2.4;
+    });
+    await movie.click();
+    await button("Play the picture").waitFor();
     if (t.size[0] === "desktop") {
       /** @param {number=} at */
       const pausedFrame = (at) =>

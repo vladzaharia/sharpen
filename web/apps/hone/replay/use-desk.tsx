@@ -632,7 +632,9 @@ export function useDesk({
   }, [active, moment]);
   useLayoutEffect(() => {
     const d = deck.current;
-    if (!state.playing || !d || !picture.current) return;
+    // The stage, not the film in it: the goalie view hides the film.
+    const stage = box.current;
+    if (!state.playing || !d || !stage) return;
     const pause = () => d.pause();
     const release = playExclusively(pause);
     const observer =
@@ -649,7 +651,7 @@ export function useDesk({
             )
               pause();
           });
-    observer?.observe(picture.current);
+    observer?.observe(stage);
     return () => {
       observer?.disconnect();
       release();
