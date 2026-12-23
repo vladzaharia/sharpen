@@ -11,6 +11,7 @@ import { useReducedMotion } from "../../../../packages/ui/src";
 import { ICE } from "../../../../packages/ui/src/ice";
 import type { Scene } from "../../../../src/training/motion";
 import { useSignal } from "../../../offline/signal";
+import { rinkCue, useJerseys } from "../lesson/jersey";
 import type { usePlayback } from "../lesson/playback";
 import { Rink } from "../lesson/rink";
 import { LessonStyles } from "../lesson/styles";
@@ -193,9 +194,10 @@ export function DrillReel({
     observer.observe(element);
     return () => observer.disconnect();
   }, [plays, still, stage]);
-  const calls = scene.calls?.filter(
-    ({ from, to }) => time >= from && time <= to,
-  );
+  const kit = useJerseys();
+  const calls = scene.calls
+    ?.filter(({ from, to }) => time >= from && time <= to)
+    .map((call) => ({ ...call, text: rinkCue(call.text, scene, kit) }));
   return (
     <fieldset
       ref={stage}
