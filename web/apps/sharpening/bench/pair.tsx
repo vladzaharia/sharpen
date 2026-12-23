@@ -278,12 +278,18 @@ export function PairBody({
           : ringChanged
             ? {
                 said: "Ring changed",
-                fix: again("Use current ring", () => setSeen(fresh)),
+                fix: again("Use current ring", () => {
+                  write.reset();
+                  setSeen(fresh);
+                }),
               }
             : hollowsChanged
               ? {
                   said: "Hollows changed",
-                  fix: again("Use latest", () => setSeen(fresh)),
+                  fix: again("Use latest", () => {
+                    write.reset();
+                    setSeen(fresh);
+                  }),
                 }
               : work.profile.error
                 ? { said: "Not loaded", fix: again("Retry", reread) }
