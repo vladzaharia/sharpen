@@ -144,7 +144,6 @@ export function refreshRoom(sql: Sql, gameId: string) {
     gameId,
   );
   queueGameDayEdits(sql, gameId);
-  refreshGameCard(sql, gameId);
 }
 
 /** Called inside the Workshop transaction by the private Discord and web forms. */
@@ -190,5 +189,7 @@ export function reportRoom(
     now,
   );
   refreshRoom(sql, gameId);
+  // The team's ticket says the room. The rink's own change redraws every post of the game itself.
+  refreshGameCard(sql, gameId);
   return memberRoom(sql, gameId, personId, now, roles);
 }
