@@ -20,6 +20,12 @@ import {
   IconButton,
   Poster,
 } from "../../../packages/ui/src";
+import {
+  BUILD_PLAN,
+  SHARE_PLAN,
+  SHARED_PLANS,
+  START_SESSION,
+} from "../../../src/copy";
 import { activity, drills as known } from "../../../src/training/practice";
 import { fitsSession } from "../../../src/training/summary";
 import { PageBack } from "../../shell/back";
@@ -139,7 +145,7 @@ export function PlanPage({
         Drill library
       </Action>
       <Action sign={<Users />} disabled={busy} onClick={shared}>
-        Shared practice
+        {SHARED_PLANS}
       </Action>
       {!staff && (
         <Action sign={<History />} disabled={busy} onClick={log}>
@@ -205,7 +211,7 @@ export function PlanPage({
                     disabled={busy}
                     onClick={() => ask("setup")}
                   >
-                    Build a plan
+                    {BUILD_PLAN}
                   </Button>
                 )}
                 {changed}
@@ -294,7 +300,7 @@ export function PlanPage({
                   onClick={() => start({ ...setup, drills: ids, participants })}
                 >
                   <Play aria-hidden />
-                  {staff ? "Run practice" : "Start session"}
+                  {START_SESSION}
                 </Button>
               )}
             </div>
@@ -323,7 +329,7 @@ export function PlanPage({
                   disabled={busy}
                   onClick={() => ask("share")}
                 >
-                  Share
+                  {SHARE_PLAN}
                 </Action>
               )}
             </Actions>
@@ -351,7 +357,7 @@ export function PlanPage({
       )}
       {showing === "share" && (
         <ShareTask
-          title={staff ? "Share the plan" : "Share my plan"}
+          title={SHARE_PLAN}
           plan={plan}
           editor={editor}
           known={known}

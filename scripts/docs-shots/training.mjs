@@ -216,7 +216,7 @@ export async function playerTraining(browser) {
       await shot("ice-log");
       await tap("Drills");
       await tap("My plan");
-      await tap("Shared practice");
+      await tap("Shared plans");
       await button(page, "Copy to plan").waitFor();
       await shot("ice-shared");
     },
@@ -285,9 +285,9 @@ export async function captainTraining() {
         .getByRole("button", { name: /^Give and go/ })
         .first()
         .click();
-      await button(page, "Run practice").waitFor();
+      await button(page, "Start session").waitFor();
       await shot("ice-preset");
-      await button(page, "Run practice").click();
+      await button(page, "Start session").click();
       await rinkPhone(page);
       await button(page, "Pause").waitFor();
       await button(page, "Switch roles").click();
@@ -322,11 +322,11 @@ export async function captainTraining() {
       await shot("ice-names");
       await button(page, "Close").click();
       await first.waitFor({ state: "detached" });
-      await button(page, "Share").click();
-      await button(page, "Share session").waitFor();
+      await button(page, "Share plan").click();
+      await button(page, "Share plan").waitFor();
       await shot("ice-share");
       await button(page, "Close").click();
-      await button(page, "Run practice").click();
+      await button(page, "Start session").click();
       await rinkPhone(page);
       await button(page, "Switch roles").click();
       await shot("ice-rotate");

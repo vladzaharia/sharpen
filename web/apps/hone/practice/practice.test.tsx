@@ -202,7 +202,7 @@ describe("Practice planning", () => {
     expect(audience(pair, state, false)).toEqual([]);
     expect(audience(pair, state, true)).toHaveLength(2);
     expect(markup("plan")).toMatch(
-      /<button(?![^>]*disabled)[^>]*>(?:(?!<\/button>).)*Share</s,
+      /<button(?![^>]*disabled)[^>]*>(?:(?!<\/button>).)*Share plan</s,
     );
     expect(markup("log")).not.toContain("Player G");
   });

@@ -2,6 +2,7 @@ import { Play, Timer } from "lucide-react";
 import { useState } from "react";
 import { Band, Button, Poster, Toggle } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
+import { START_SESSION } from "../../../src/copy";
 import { effortLabels, levels } from "../../../src/training/platform";
 import { ratingFor } from "../../../src/training/practice";
 import { goaliePace } from "../../../src/training/summary";
@@ -186,7 +187,7 @@ function Sessions(props: View) {
                   }
                 >
                   <Play aria-hidden />
-                  {props.editor.staff ? "Run practice" : "Start session"}
+                  {START_SESSION}
                 </Button>
               )}
               <Button size="big" disabled={busy} onClick={props.viewPlan}>
@@ -222,7 +223,7 @@ function Sessions(props: View) {
                   }
                 >
                   <Play aria-hidden />
-                  {props.editor.staff ? "Run practice" : "Start session"}
+                  {START_SESSION}
                 </Button>
                 <Button size="big" onClick={() => props.openSession(lead.i)}>
                   See drills

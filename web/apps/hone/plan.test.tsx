@@ -126,7 +126,7 @@ describe("The plan", () => {
     expect(html).not.toContain("Add to plan");
     expect(html.match(/aria-label="Remove from plan/g)).toHaveLength(2);
     expect(control(html, "Reorder")).toBeDefined();
-    expect(control(html, "Run practice")).not.toContain("disabled");
+    expect(control(html, "Start session")).not.toContain("disabled");
   });
   it("offers the shortest workable setup and filters saved drills against space and time", () => {
     const solo = {
@@ -149,7 +149,7 @@ describe("The plan", () => {
     );
     expect(setup).toContain("No drills fit");
     expect(setup).toContain("Use 9 min");
-    expect(control(setup, "Build session")).toContain("disabled");
+    expect(control(setup, "Build a plan")).toContain("disabled");
     const drills = { ...draftOf(solo, false), drills: [16] };
     drills.setup = { ...drills.setup, minutes: 24 };
     const offered = fitting(drills, e.state).map(({ x }) => x.title);
@@ -158,7 +158,7 @@ describe("The plan", () => {
     ).toHaveLength(1);
     expect(offered).not.toContain("Low sweep shot");
     expect(render(e)).toContain("No drills yet");
-    expect(control(render(e), "Share")).toBeUndefined();
+    expect(control(render(e), "Share plan")).toBeUndefined();
   });
   it("keeps mismatched and unavailable drills removable but blocks the start", () => {
     const plan = { ...group, minutes: 17, drills: [31, 7, 16, 200] };
@@ -166,7 +166,7 @@ describe("The plan", () => {
     expect(saved).toContain("Skaters only");
     expect(saved).toContain("Remove from plan · Unavailable drill");
     expect(saved).toContain("Use 24 min");
-    expect(control(saved, "Run practice")).toContain("disabled");
+    expect(control(saved, "Start session")).toContain("disabled");
     const changed = render(editor(plan), true);
     expect(control(changed, "Save changes")).toContain("disabled");
     expect(control(changed, "Discard changes")).not.toContain("disabled");
@@ -177,7 +177,7 @@ describe("Sharing the plan", () => {
   function share(e: Editor, dirty = false) {
     return markup(
       <ShareTask
-        title="Share the plan"
+        title="Share plan"
         plan={draftOf(e.state.plan, e.staff)}
         editor={e}
         dirty={dirty}
@@ -189,8 +189,8 @@ describe("Sharing the plan", () => {
   }
   it("offers a saved plan whose players are all named, and nobody else's", () => {
     const staff = editor(group);
-    expect(control(render(staff), "Share")).not.toContain("disabled");
-    expect(control(share(staff), "Share session")).not.toContain("disabled");
+    expect(control(render(staff), "Share plan")).not.toContain("disabled");
+    expect(control(share(staff), "Share plan")).not.toContain("disabled");
     expect(share(staff)).toContain("Only the people named see");
     // The one who shares is not among the three.
     expect(share(editor(group, false))).toContain("Include yourself to share.");
@@ -202,9 +202,9 @@ describe("Sharing the plan", () => {
       share(editor({ ...group, participants: [] })),
       share({ ...staff, busy: true }),
     ])
-      expect(control(html, "Share session")).toContain("disabled");
+      expect(control(html, "Share plan")).toContain("disabled");
     // What is shared is what is saved.
-    expect(control(share(staff, true), "Share session")).toBeUndefined();
+    expect(control(share(staff, true), "Share plan")).toBeUndefined();
     expect(control(share(staff, true), "Save changes")).toBeDefined();
   });
   it("keeps a share its own when a name in the plan changes", () => {
@@ -225,7 +225,7 @@ describe("Sharing the plan", () => {
       { ...group, at, id: "mine", mine: true, owner: self.name },
     ];
     expect(control(share(staff), "Stop sharing")).toBeDefined();
-    expect(control(share(staff), "Share session")).toBeUndefined();
+    expect(control(share(staff), "Share plan")).toBeUndefined();
   });
   it("names who sees it, by the whole name where two share a first", () => {
     const sam = { id: "a", name: "Sam Reed" };

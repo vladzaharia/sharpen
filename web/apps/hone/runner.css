@@ -203,7 +203,7 @@
     font-weight: 750;
     overflow-wrap: anywhere;
   }
-  .hone-runner__who :is(small, .hone-runner__turns) {
+  .hone-runner__who small {
     font-size: 0.8125rem;
     font-weight: 600;
   }
@@ -291,7 +291,7 @@
     .hone-runner__who b {
       font-size: 1.5rem;
     }
-    .hone-runner__who :is(small, .hone-runner__turns) {
+    .hone-runner__who small {
       font-size: 1.0625rem;
     }
     .hone-runner__gloves > button {

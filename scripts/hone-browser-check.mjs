@@ -631,8 +631,8 @@ async function savedSession(t, traffic) {
   await button(page, "Group plan").click();
   await heading(page, /^No drills ?yet$/);
   await button(page, "Build a plan").click();
-  await button(page, "Build session").click();
-  await button(page, "Run practice").waitFor();
+  await button(page, "Build a plan").click();
+  await button(page, "Start session").waitFor();
   const named = await page
     .getByRole("list", { name: "Session plan", exact: true })
     .getByRole("button")
@@ -642,13 +642,13 @@ async function savedSession(t, traffic) {
   assert.ok(first);
   await button(page, "Back").click();
   await hubHeading(page, "Training");
-  await button(page, "Run practice").click();
+  await button(page, "Start session").click();
   await page.getByRole("heading", { name: /^Drill 1 of/ }).waitFor();
   await page.getByText(first, { exact: true }).first().waitFor();
-  await button(page, "End practice").click();
+  await button(page, "End session").click();
   await page
-    .getByRole("dialog", { name: "End practice?" })
-    .getByRole("button", { name: "End practice", exact: true })
+    .getByRole("dialog", { name: "End session?" })
+    .getByRole("button", { name: "End session", exact: true })
     .click();
   await hubHeading(page, "Training");
   assert.deepEqual(
@@ -1949,9 +1949,9 @@ async function asksBeforeLeaving({ page, context }) {
   const left = await time.getAttribute("aria-label");
   assert.notEqual(left, full);
   const address = page.url();
-  const asked = page.getByRole("dialog", { name: "End practice?" });
+  const asked = page.getByRole("dialog", { name: "End session?" });
   for (const leave of [
-    () => button(page, "End practice").click(),
+    () => button(page, "End session").click(),
     () => page.evaluate(() => history.back()),
   ]) {
     await leave();
@@ -1980,13 +1980,13 @@ async function teamPractice(t, traffic) {
     assert.equal(await radio(page, "Log").count(), 0);
   }
   await libraryRow(page, "Sessions", "Give and go").click();
-  await button(page, "Run practice").click();
+  await button(page, "Start session").click();
   await button(page, "Switch roles").click();
   await capture(t, "rally-running");
   await asksBeforeLeaving(t);
   await button(page, "Next").click();
-  await button(page, "End practice").click();
-  await page.getByRole("dialog", { name: "End practice?" }).waitFor();
+  await button(page, "End session").click();
+  await page.getByRole("dialog", { name: "End session?" }).waitFor();
   assert.equal(await button(page, "Log what you did").count(), 0);
   await button(page, "Keep going").click();
   await button(page, "Next").click();

@@ -36,6 +36,7 @@ import { feel } from "../../../packages/ui/src/feel";
 import { ICE } from "../../../packages/ui/src/ice";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { Plate } from "../../../packages/ui/src/plate";
+import { END_SESSION } from "../../../src/copy";
 import { activity } from "../../../src/training/practice";
 import { cueTime } from "../../../src/training/resources";
 import { validSetup } from "../../../src/training/summary";
@@ -329,7 +330,7 @@ function Live({
         <button
           type="button"
           className="hone-runner__close"
-          aria-label={staff ? "End practice" : "End session"}
+          aria-label={END_SESSION}
           disabled={busy}
           onClick={() => ask(true)}
         >
@@ -399,7 +400,6 @@ function Live({
                 </li>
               );
             })}
-            {x.rotation && <li className="hone-runner__turns">{x.rotation}</li>}
           </ul>
         )}
         {reading && (
@@ -485,7 +485,7 @@ function Live({
       </div>
       {asking && (
         <ConfirmDialog
-          title={staff ? "End practice?" : "End session?"}
+          title={`${END_SESSION}?`}
           cancel={null}
           paint="snow"
           initialFocus={going}
@@ -508,7 +508,7 @@ function Live({
               </Button>
             )}
             <Button disabled={busy} onClick={end}>
-              {staff ? "End practice" : "Leave without logging"}
+              {staff ? END_SESSION : "Leave without logging"}
             </Button>
           </div>
         </ConfirmDialog>

@@ -101,7 +101,7 @@ describe("Practice library on return from a lesson", () => {
       );
     }
     expect(open("onice", { detail: "log" }).words).toContain("Nothing logged");
-    expect(open("plan", { staff: true }, plan).html).toContain("Run practice");
+    expect(open("plan", { staff: true }, plan).html).toContain("Start session");
     expect(open("plan", { staff: true }, plan).html).not.toContain(
       "Training log",
     );

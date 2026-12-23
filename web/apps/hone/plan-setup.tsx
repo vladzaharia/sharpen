@@ -6,6 +6,7 @@ import {
   Segmented,
   Switch,
 } from "../../../packages/ui/src";
+import { BUILD_PLAN, REBUILD_PLAN } from "../../../src/copy";
 import type { IceSetup } from "../../../src/team/coaching/practice-api";
 import { fitsSession, summaries } from "../../../src/training/summary";
 import { Task } from "../../shell/side";
@@ -35,7 +36,7 @@ const SKILLS = [
 ];
 
 const wordOf = (draft: Draft) =>
-  draft.drills.length ? "Rebuild session" : "Build session";
+  draft.drills.length ? REBUILD_PLAN : BUILD_PLAN;
 
 /** Time, people and skills. They are the page's own draft: nothing here is
  * lost when the task closes. */
@@ -142,7 +143,7 @@ function SetupForm({
       {asked && possible && samePlan(asked, draft) && (
         <ConfirmDialog
           title="Replace the drills in your plan?"
-          confirm="Rebuild session"
+          confirm={REBUILD_PLAN}
           busy={busy}
           onClose={() => ask(undefined)}
           onConfirm={() => {
@@ -193,7 +194,7 @@ export function SetupTask({
   const { draft, editor } = props;
   return (
     <Task
-      title={draft.drills.length ? "Time and people" : "Build a plan"}
+      title={draft.drills.length ? "Time and people" : BUILD_PLAN}
       onClose={onClose}
       busy={editor.busy}
       unsaved={false}

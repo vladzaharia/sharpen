@@ -8,6 +8,11 @@ import {
   ConfirmDialog,
   Poster,
 } from "../../../packages/ui/src";
+import {
+  NO_SHARED_PLANS,
+  SHARED_PLANS,
+  START_SESSION,
+} from "../../../src/copy";
 import type { SharedSkate } from "../../../src/team/coaching/practice-api";
 import { PageBack } from "../../shell/back";
 import { useTop } from "../../shell/stage";
@@ -59,8 +64,8 @@ export function SharedPage({
   if (!state.shared.length)
     return (
       <GonePage
-        name="Shared practice"
-        title="No shared sessions"
+        name={SHARED_PLANS}
+        title={NO_SHARED_PLANS}
         sign={<Users />}
         action="View plan"
         go={viewPlan}
@@ -90,7 +95,7 @@ export function SharedPage({
         sign={<Users />}
         name={staff ? "Group ice" : "OnIce"}
       >
-        <Poster as="h1" lines={["Shared practice"]} cap={0.2} />
+        <Poster as="h1" lines={[SHARED_PLANS]} cap={0.2} />
         {!wide && (
           <Actions>
             <Action sign={<Layers />} disabled={busy} onClick={viewPlan}>
@@ -136,7 +141,7 @@ export function SharedPage({
                     }
                   >
                     <Play aria-hidden />
-                    {staff ? "Run practice" : "Start session"}
+                    {START_SESSION}
                   </Button>
                   <Button
                     disabled={busy}

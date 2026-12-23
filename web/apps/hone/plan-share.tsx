@@ -1,5 +1,6 @@
 import { CircleAlert, Eye, Lock } from "lucide-react";
 import { Button, Poster } from "../../../packages/ui/src";
+import { SHARE_PLAN } from "../../../src/copy";
 import type { PracticePerson } from "../../../src/team/coaching/practice-api";
 import { Task } from "../../shell/side";
 import { posterLines } from "./library-words";
@@ -73,11 +74,7 @@ export function ShareTask({
 }) {
   const { state, staff, busy, send } = editor;
   const existing = ownShare(plan, editor, known);
-  const people = audience(
-    existing ? draftOf(existing) : plan,
-    state,
-    staff,
-  );
+  const people = audience(existing ? draftOf(existing) : plan, state, staff);
   const missing = existing ? undefined : shareMissing(plan, editor);
   const words = missing ? "Who is skating?" : sharedWith(people, !!existing);
   return (
@@ -115,7 +112,7 @@ export function ShareTask({
             disabled={busy || !!missing || !canSave(plan)}
             onClick={() => void send({ op: "share" })}
           >
-            Share session
+            {SHARE_PLAN}
           </Button>
         )
       }
