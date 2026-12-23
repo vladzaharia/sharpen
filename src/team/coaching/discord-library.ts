@@ -496,7 +496,7 @@ export function libraryAction(c: Training, action: string) {
   if (!["drill", "part", "save", "unsave", "add", "remove"].includes(action))
     return;
   if (action === "part" && c.value === "log")
-    return logDrill(c, `0.${c.arg}`);
+    return logDrill(c, c.stamp(c.arg));
   // A part of the shown drill, or the same drill for another group.
   const other = action === "part" && !isPart(c.value) ? c.value : undefined;
   const raw =
