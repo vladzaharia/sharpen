@@ -103,7 +103,9 @@ vi.mock("./way", async (original) => ({
   firstWay: () => opens.way,
 }));
 vi.mock("./route-load", () => ({
-  useMotion: (): MotionPoint[] => [[2_000_000, 1, 40, 15, 0, 0]],
+  useMotion: (): { rows: MotionPoint[] } => ({
+    rows: [[2_000_000, 1, 40, 15, 0, 0]],
+  }),
 }));
 vi.mock("../../../../packages/ui/src/slab", async (original) => {
   const slab =

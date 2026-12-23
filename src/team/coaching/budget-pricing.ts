@@ -20,8 +20,11 @@ const refusals = {
 };
 
 export class BudgetError extends InputError {
-  constructor(readonly code: keyof typeof refusals) {
+  // Written out: the browser checks read this file without a compiler.
+  readonly code: keyof typeof refusals;
+  constructor(code: keyof typeof refusals) {
     super(refusals[code]);
+    this.code = code;
     this.name = "BudgetError";
   }
 }

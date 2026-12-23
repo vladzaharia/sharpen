@@ -283,6 +283,12 @@ export function Session(props: Details) {
           </Button>
         )}
       </div>
+      {requestable && (
+        <p className="hi-info">
+          Your team can watch. Only you, your Captain and Alternates see your
+          coaching.
+        </p>
+      )}
       <Jersey
         key={JSON.stringify([event.id, event.replay, event.version])}
         {...props}

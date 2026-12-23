@@ -118,12 +118,22 @@ const headers = {
   "X-Content-Type-Options": "nosniff",
 };
 
+/** WebKit gives a route no Cookie header: ask the jar what it would send.
+ * @param {import("playwright").Request} req */
+async function sentCookies(req) {
+  const header = await req.headerValue("cookie");
+  if (header !== null) return header.split("; ");
+  const context = req.frame().page().context();
+  return (await context.cookies(req.url())).map((c) => `${c.name}=${c.value}`);
+}
+
 /** @param {import("playwright").Route} route @param {Hub} data @param {ReplayRead[]} log @param {typeof import("./hone-drawn-fixture.mjs").drawn} [drawn] */
 export async function serveReplay(route, data, log, drawn) {
   const req = route.request();
   const params = new URL(req.url()).searchParams;
   assert.equal(params.get("guild"), data.guildId);
-  if (req.resourceType() === "media") {
+  // A film's own request: WebKit calls it "other".
+  if (["media", "other"].includes(req.resourceType())) {
     assert.ok(params.has("part") && !params.has("map") && !params.has("plays"));
   } else {
     assert.equal(req.resourceType(), "fetch");
@@ -131,11 +141,7 @@ export async function serveReplay(route, data, log, drawn) {
   }
   const id = params.get("id");
   assert.ok(data.plus && id);
-  if (
-    !(await req.headerValue("cookie"))
-      ?.split("; ")
-      .includes(`${viewer.name}=${viewer.value}`)
-  ) {
+  if (!(await sentCookies(req)).includes(`${viewer.name}=${viewer.value}`)) {
     log.push({ id, kind: "denied" });
     return route.fulfill({
       status: 403,

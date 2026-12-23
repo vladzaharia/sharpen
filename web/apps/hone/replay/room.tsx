@@ -32,7 +32,7 @@ import gameLineStyles from "./game-line.css?url";
 import { atEvent, controlLabels } from "./game-log";
 import { Stage } from "./glass";
 import glassStyles from "./glass.css?url";
-import { IceMap } from "./ice-map";
+import { IceMap, Missed } from "./ice-map";
 import { JerseyFrames } from "./jersey-frames";
 import jerseyStyles from "./jersey-frames.css?url";
 import { angleName, Keys, MiniBar } from "./keys";
@@ -57,6 +57,7 @@ import { useWide } from "./use-wide";
 import {
   firstWay,
   happened,
+  heldSwitch,
   nearestStudy,
   neighbor,
   outcome,
@@ -297,7 +298,15 @@ export function NoFilm({
 }
 
 /** The film page: the picture, what controls it, and the ways to watch. */
-export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
+export function Room({
+  desk,
+  heading,
+  unmarked,
+}: {
+  desk: Desk;
+  heading?: Heading;
+  unmarked?: () => void;
+}) {
   const { state, net, log, session, bookmark, own, index, studying } = desk;
   const asked = useAsked(desk);
   const [steps, setSteps] = useState<HTMLElement | null>(null);
@@ -344,7 +353,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
         desk.showMap(true);
         desk.track(true);
       }
-      if (next === "line") desk.trail(true);
+      if (next === "line" && !desk.untrailed) desk.trail(true);
     } else if (next === "film") {
       desk.showMap(false);
       if (stop) desk.back();
@@ -390,12 +399,21 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
       desk.angle(name === "Pano" ? "pano" : "auto");
     }
   };
+  /** Puts away Angle or Settings, and hands the focus to the key that opened it. */
+  function shut() {
+    const key = open === "angle" ? "[data-angle]" : "[data-settings]";
+    set(undefined);
+    document
+      .querySelector<HTMLElement>(`.hone-keys ${key}`)
+      ?.focus({ preventScroll: true });
+  }
   function press(event: {
     key: string;
     shiftKey: boolean;
     ctrlKey: boolean;
     metaKey: boolean;
     altKey: boolean;
+    repeat?: boolean;
     defaultPrevented: boolean;
     target: EventTarget | null;
     preventDefault(): void;
@@ -403,18 +421,15 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
     const { key, target } = event;
     if (event.defaultPrevented || event.ctrlKey || event.metaKey) return;
     if (event.altKey || !(target instanceof Element)) return;
-    // Escape leaves Settings from its radios and switches too, and hands the
-    // focus to the key that opened it. An open picker keeps its own Escape.
+    // Escape leaves Settings from its radios and switches too. An open picker
+    // keeps its own Escape.
     if (
       key === "Escape" &&
       open === "settings" &&
       !target.closest("select, option, dialog, [role=dialog]")
     ) {
       event.preventDefault();
-      set(undefined);
-      document
-        .querySelector<HTMLElement>(".hone-keys [data-settings]")
-        ?.focus({ preventScroll: true });
+      shut();
       return;
     }
     // Someone is typing, choosing or in a layer over the page.
@@ -471,7 +486,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
                 }),
           f: desk.fullscreen,
           Escape: open
-            ? () => set(undefined)
+            ? shut
             : desk.wide && !document.fullscreenElement
               ? () => desk.expand(false)
               : undefined,
@@ -479,7 +494,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
     const action = does[key.length === 1 ? key.toLowerCase() : key];
     if (!action) return;
     event.preventDefault();
-    action();
+    if (!heldSwitch(event)) action();
   }
   // Nothing on the page has to hold the focus for its keys to work.
   const loose = useEffectEvent((event: KeyboardEvent) => {
@@ -614,6 +629,9 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
             choose={desk.chooseMapJersey}
             catalog={desk.catalog}
             loading={desk.loadingJerseys}
+            missed={
+              desk.shirt !== undefined ? desk.retryPositions : desk.retryJerseys
+            }
             mode={way}
             settings={open === "settings"}
             now={now}
@@ -766,6 +784,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
             />
           )}
           <Keys desk={desk} open={open} set={set} playerView={playerView} />
+          {unmarked && <Missed what="Highlights" retry={unmarked} />}
         </div>
         {view === "answer" && (
           // biome-ignore lint/a11y/useSemanticElements: buttons, not a form
@@ -783,9 +802,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
         {aside && mapped && (
           <div className="hone-rink__stage" data-mode={way} ref={setIce} />
         )}
-        {open === "angle" && (
-          <Angles desk={desk} close={() => set(undefined)} />
-        )}
+        {open === "angle" && <Angles desk={desk} close={shut} />}
       </div>
       <div className="hone-room__block-body">
         {open === "settings" && <Knobs desk={desk} playerView={playerView} />}

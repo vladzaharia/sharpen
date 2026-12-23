@@ -112,7 +112,15 @@ export function useDesk({
     startMap && (bookmark?.chart?.marks ?? true),
   );
   const [puck, showPuck] = useState(false);
-  const [line, trail] = useState(startMap && !!bookmark?.chart?.trail);
+  const [line, setLine] = useState(startMap && !!bookmark?.chart?.trail);
+  // Turned off by hand, the line stays off when Skate line is opened again.
+  const [untrailed, setUntrailed] = useState(
+    bookmark?.chart?.mode === "line" && !bookmark.chart.trail,
+  );
+  function trail(on: boolean) {
+    setLine(on);
+    setUntrailed(!on);
+  }
   const [mode, setMode] = useState<string | undefined>(bookmark?.chart?.mode);
   const [map, showMap] = useState(startMap);
   const [eventFilter, setEventFilter] = useState(
@@ -328,7 +336,11 @@ export function useDesk({
   const canPick = !fixed && !state.loading && !state.ended;
   const paused = canPick && !state.playing;
   const readings = own && overlay && paused ? jerseys : undefined;
-  const { catalog, loading: loadingJerseys } = useSightings(
+  const {
+    catalog,
+    loading: loadingJerseys,
+    retry: retryJerseys,
+  } = useSightings(
     own && (overlay || map) && !!index.lens,
     id,
     load,
@@ -390,7 +402,7 @@ export function useDesk({
   // "In view" stays chosen away from the map, so the jersey stays read.
   const showPlayer =
     own && !!index.lens && (map || readFilter(eventFilter).view === "visible");
-  const observations = useMotion(
+  const { rows: observations, retry: retryPositions } = useMotion(
     id,
     load,
     index,
@@ -948,14 +960,15 @@ export function useDesk({
     const on = state.playing;
     deck.current?.pause();
     return () => {
-      if (on) deck.current?.play();
+      // Leaving the app ends a drag too, and film never starts unseen.
+      if (on && !document.hidden) deck.current?.play();
     };
   }
   function markSkaters(on: boolean) {
     target.current = undefined;
     choose(undefined);
     mapSeek.current = undefined;
-    if (!on) trail(false);
+    if (!on) setLine(false);
     track(on);
   }
   /** To any place of the recording, out of a clip or a shift too. */
@@ -1058,8 +1071,6 @@ export function useDesk({
     bookmark?.angle === "pano" ? "rink" : bookmark?.angle,
   );
   const lockedCamera = fixed || !!net?.netOnly;
-  const side = !!(log.entries.length || study || showPlayer || report);
-  const lens = index.lens;
   /** Stops where a jersey was read, and marks who wears it. */
   function showJersey(time: number) {
     freeze(time);
@@ -1074,16 +1085,9 @@ export function useDesk({
     index,
     clip,
     session,
-    openIce,
-    number,
-    playerView,
-    lessons,
     plays,
     highlights,
     bookmark,
-    review,
-    load,
-    jumps,
     deck,
     image,
     box,
@@ -1094,26 +1098,20 @@ export function useDesk({
     markSkaters,
     picture,
     detailPanel,
-    returnTarget,
     view,
     angle,
-    startMap,
     overlay,
     track,
     puck,
     showPuck,
     line,
     trail,
-    mode,
+    untrailed,
     setMode,
     map,
     showMap,
     eventFilter,
     setEventFilter,
-    selection,
-    showShirt,
-    mapSeek,
-    jerseys,
     setJerseys,
     picker,
     focusPicker,
@@ -1128,49 +1126,29 @@ export function useDesk({
     rate,
     speed,
     extended,
-    context,
-    inspection,
-    inspect,
-    fromStart,
     study,
-    open,
-    active,
-    select,
-    list,
-    pos,
     moment,
     current,
-    mark,
     state,
-    update,
     step,
     groups,
     windows,
     log,
-    piece,
-    showPiece,
     highlight,
-    contextWindow,
     shift,
-    showShift,
     scope,
     studying,
     opening,
     sequenceKey,
-    queue,
     setQueue,
     running,
     range,
-    resume,
     spans,
-    citation,
     stops,
-    witnessId,
     jersey,
     witness,
     first,
     last,
-    flat,
     fixed,
     own,
     canPick,
@@ -1178,44 +1156,34 @@ export function useDesk({
     readings,
     catalog,
     loadingJerseys,
+    retryJerseys,
+    retryPositions,
     skater,
     mine,
-    myColor,
     viewer,
     report,
     grounded,
-    suggested,
     shirt,
     picked,
-    choose,
     pickJersey,
     showPlayer,
     observations,
     next,
-    during,
-    inView,
     paths,
-    puckWindows,
     showTrail,
-    pathTimes,
     nextPath,
     puckFocus,
     points,
     mapLog,
     clockLog,
     selected,
-    allTimes,
     times,
     control,
-    target,
     choices,
-    autoplay,
     fullscreen,
-    unfreeze,
     go,
     preparePick,
     findPuck,
-    showScreen,
     chooseMapJersey,
     findJersey,
     findPosition,
@@ -1227,14 +1195,10 @@ export function useDesk({
     toggle,
     toggleUnseen,
     swap,
-    capture,
-    drill,
     training,
     watch,
     net,
     lockedCamera,
-    side,
-    lens,
     drawn,
     trouble: lost ? ("signal" as const) : undefined,
   };

@@ -321,11 +321,14 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/stills/replay" and status.get("stills"):
             path = self.server.root / "out" / "stills" / "replay"
             mime = "application/octet-stream"
-        elif self.path.startswith("/stills/") and any(
-            clip["id"] == self.path.removeprefix("/stills/") and clip.get("stills")
-            for clip in status.get("clips", [])
+        elif (
+            self.path.startswith("/stills/")
+            and NAME.fullmatch(pictured := self.path.removeprefix("/stills/"))
+            and any(
+                clip["id"] == pictured and clip.get("stills") for clip in status.get("clips", [])
+            )
         ):
-            path = self.server.root / "out" / "stills" / "clip" / key.removeprefix("/stills/")
+            path = self.server.root / "out" / "stills" / "clip" / pictured
             mime = "application/octet-stream"
         elif self.path == "/cache" and status.get("cache"):
             path = self.server.root / "packet"

@@ -28,10 +28,10 @@ function PlayKey({
   state,
   press,
 }: {
-  state: { playing: boolean; ended?: boolean; loading?: boolean };
+  state: { playing: boolean; ended?: boolean };
   press(): void;
 }) {
-  const { playing, ended, loading } = state;
+  const { playing, ended } = state;
   const label = playing ? "Pause" : ended ? "Play again" : "Play";
   const Sign = playing ? Pause : ended ? RotateCcw : Play;
   return (
@@ -40,7 +40,6 @@ function PlayKey({
       className="hone-keys__play"
       aria-label={label}
       title={label}
-      disabled={loading && !playing}
       onClick={press}
     >
       <Sign aria-hidden />
@@ -101,6 +100,7 @@ export function Keys({
         <button
           type="button"
           className="hone-keys__word"
+          data-angle
           aria-expanded={open === "angle"}
           aria-label={`Angle, ${angleName(desk)}`}
           onClick={() => set(open === "angle" ? undefined : "angle")}

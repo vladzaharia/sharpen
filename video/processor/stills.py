@@ -22,7 +22,7 @@ from reviewer.contract import Record
 from vision.confine import confined
 from vision.media import media_env
 
-from .director import HZ, _basis
+from .director import HEIGHT, HZ, WIDTH, _basis
 from .media import _LOCAL, _local
 
 ALLOWANCE = 120
@@ -33,6 +33,8 @@ CLIP_PACK = 4 * 1024**2
 REPLAY_PACK = 48 * 1024**2
 SMALL, LARGE = (384, 216), (1280, 720)
 _QUALITY = 80
+# The largest frame of published film, with a header and padded rows.
+_FRAME = 3 * WIDTH * HEIGHT + 64 * 1024
 
 Image = NDArray[np.uint8]
 Pose = tuple[float, float, float]
@@ -141,6 +143,8 @@ def _picture(pipe: IO[bytes]) -> Image | None:
     if len(head) < 6:
         return None
     length = int.from_bytes(head[2:], "little")
+    if not 6 < length <= _FRAME:
+        return None
     data = bytearray(length)
     data[:6] = head
     if pipe.readinto(memoryview(data)[6:]) < length - 6:

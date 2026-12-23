@@ -114,7 +114,7 @@ export async function checkUsage(page, player, path) {
   await page.screenshot({ path: `${path}.png` });
   // The sheet of this block, not the settings sheet it may stand in.
   const dialog = page.getByRole("dialog", {
-    name: /^(My activity|Team activity|Credit rates)$/,
+    name: /^(History|All costs)$/,
   });
   const close = dialog.getByRole("button", { name: "Close", exact: true });
   const history = credits.getByRole("button", { name: "History", exact: true });

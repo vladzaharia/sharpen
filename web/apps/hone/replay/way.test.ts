@@ -3,6 +3,7 @@ import {
   firstWay,
   gaps,
   happened,
+  heldSwitch,
   nearestStudy,
   neighbor,
   outcome,
@@ -125,5 +126,18 @@ describe("the ways to watch", () => {
     expect(nearestStudy(list, 12)?.name).toBe("Rush");
     expect(nearestStudy(list, 60)?.name).toBe("Rush");
     expect(nearestStudy([{ at: 1, name: "Goal" }], 0)).toBeUndefined();
+  });
+});
+
+describe("a key held down", () => {
+  it("turns a switch once", () => {
+    for (const key of [" ", "k", "f", "F", "m", "a", "s"]) {
+      expect(heldSwitch({ key, repeat: false })).toBe(false);
+      expect(heldSwitch({ key, repeat: true })).toBe(true);
+    }
+  });
+  it("goes on moving the film", () => {
+    for (const key of ["ArrowLeft", "ArrowRight", "j", "l", ",", ".", "+", "-"])
+      expect(heldSwitch({ key, repeat: true })).toBe(false);
   });
 });
