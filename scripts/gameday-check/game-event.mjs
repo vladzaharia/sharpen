@@ -36,16 +36,16 @@ export async function run(h, size) {
   });
   const games = [game, later];
   const before = structuredClone(game.answers);
-  const t = await h.open(size, (s) => {
-    s.games = games;
-    s.now = local(date, "21:37");
-    s.viewer.personId = "p1";
-  });
+  const t = await h.open(
+    size,
+    (s) => {
+      s.games = games;
+      s.now = local(date, "21:37");
+      s.viewer.personId = "p1";
+    },
+    { timezoneId: "America/New_York" },
+  );
   const { page, server } = t;
-  const cdp = await t.context.newCDPSession(page);
-  await cdp.send("Emulation.setTimezoneOverride", {
-    timezoneId: "America/New_York",
-  });
   await page.clock.install({ time: server.now * 1000 });
   const same = {
     id: "dinner",
