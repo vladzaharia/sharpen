@@ -175,7 +175,7 @@ const checks: Record<Metric, string> = {
     "Hold the middle until the pass leaves the blade, then step toward the far gate.",
   scout1: "Stay between the marked lane and the middle as you skate backward.",
   scout2:
-    "Start on the pass. Reach the shooting lane by the catch and stop 3 m short.",
+    "Start on the pass. Reach the shooting lane by the catch and stop 10 feet short.",
   scout3:
     "Stay outside the crease with your blade in the passing lane at release.",
   scout4: "Show your blade before the pass and take the puck in stride.",
@@ -193,7 +193,7 @@ const checks: Record<Metric, string> = {
   scout11:
     "At release, stay between the receiver and the net with your blade in the lane.",
   scout12:
-    "Finish with your blade flat in the shot lane, at least 3 m from the receiver.",
+    "Finish with your blade flat in the shot lane, at least 10 feet from the receiver.",
   scout13:
     "Without a call, keep the puck. Pass back only if the caller is open.",
   scout14:
@@ -206,7 +206,7 @@ const counterChecks: Partial<Record<Metric, string>> = {
   scout10:
     "Stop when the carrier stops. Count extra drifting steps before each restart.",
   scout11:
-    "Name the far threat and stop square to the receiver without drifting past.",
+    "Name the open player on the far side and stop square to the receiver without drifting past.",
   scout12: "Get square before the high player settles the puck. No shots.",
   scout13:
     "Wait for the open blade and keep the pass clear of the closed lane.",
@@ -270,7 +270,7 @@ const skaterStudies: Record<HighlightKind, Study> = {
     count: 3,
     cue: "Watch the space between the puck and the net before release.",
     check:
-      "On a pass, stop at least 3 m short with your blade in the lane. No shots.",
+      "On a pass, stop at least 10 feet short with your blade in the lane. No shots.",
   },
   takeaway: {
     i: 32,

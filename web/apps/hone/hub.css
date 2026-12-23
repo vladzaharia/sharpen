@@ -190,6 +190,8 @@
     inline-size: clamp(4rem, 22cqi, 5rem);
   }
   .hone-picks .list-row__lead svg {
+    display: block;
+    inline-size: 100%;
     block-size: auto;
     border-radius: var(--space-sm);
   }

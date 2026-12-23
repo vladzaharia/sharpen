@@ -2,7 +2,8 @@ import { StrictMode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { PracticeState } from "../../../src/team/coaching/practice-api";
-import { drills, groupFit, groupLabel } from "../../../src/training/practice";
+import { activity, drills, groupFit } from "../../../src/training/practice";
+import { StageContext } from "../../shell/stage";
 import { drillDestination } from "./bookmark";
 import { honeEntry, honeHistory, type Visit } from "./data";
 import { honeSearch, reviewTarget, viewPosition } from "./links";
@@ -32,7 +33,15 @@ vi.mock("@tanstack/react-router", async (original) => ({
 vi.mock("./review/review.css?url", () => ({ default: "/review.css" }));
 vi.mock("./practice/practice.css?url", () => ({ default: "/practice.css" }));
 vi.mock("./practice/drill.css?url", () => ({ default: "/drill.css" }));
+vi.mock("./library.css?url", () => ({ default: "/library.css" }));
+vi.mock("./drill-page.css?url", () => ({ default: "/drill-page.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
+vi.mock("./film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("./film/plus.css?url", () => ({ default: "/plus.css" }));
+vi.mock("./film/still.css?url", () => ({ default: "/still.css" }));
+vi.mock("./film/ruler.css?url", () => ({ default: "/ruler.css" }));
+vi.mock("./film/drills.css?url", () => ({ default: "/drills.css" }));
+vi.mock("../../shell/side.css?url", () => ({ default: "/side.css" }));
 
 describe("Hone navigation", () => {
   it("keeps a skater review in its own position through dates, examples, a reload and replays only", () => {
@@ -478,20 +487,33 @@ const state: PracticeState = {
   log: [],
 };
 
+const noop = () => {};
+const stage = {
+  setTop: noop,
+  setLit: noop,
+  setQuiet: noop,
+  name: noop,
+  arrive: noop,
+};
+/** What stands on the page, without the tags between the lines. */
+const words = (html: string) =>
+  html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 function lesson(section: string, detail?: string) {
   const entry = honeEntry({ section, detail });
   if (typeof entry.page !== "number") throw new Error("Expected a drill");
   return renderToStaticMarkup(
     <StrictMode>
-      <Practice
-        staff={false}
-        start={entry.page}
-        detail={entry.detail}
-        state={state}
-        busy={false}
-        onBack={() => {}}
-        send={async () => false}
-      />
+      <StageContext value={stage}>
+        <Practice
+          staff={false}
+          start={entry.page}
+          detail={entry.detail}
+          state={state}
+          busy={false}
+          onBack={noop}
+          send={async () => false}
+        />
+      </StageContext>
     </StrictMode>,
   );
 }
@@ -501,7 +523,9 @@ describe("Animated lesson links", () => {
     for (const count of [1, 2, 3])
       for (const goalie of [false, true]) {
         const group = `${count}${goalie ? "g" : "s"}`;
-        expect(lesson("7", group)).toContain(`>${groupLabel(count, goalie)}<`);
+        expect(lesson("7", group)).toContain(
+          activity(7, count, goalie).players,
+        );
       }
     expect(lesson("6", "2s")).toContain("t=172s");
     expect(lesson("6")).toContain("t=54s");
@@ -509,8 +533,8 @@ describe("Animated lesson links", () => {
 
   it("refuses invalid groups instead of quietly switching to the saved plan", () => {
     for (const detail of ["", "0s", "4g", "2", "2G", "1g", "2s.1g", "02s"])
-      expect(lesson("6", detail)).toContain("Drill unavailable");
-    expect(lesson("999", "1s")).toContain("Drill unavailable");
+      expect(words(lesson("6", detail))).toContain("Drill unavailable");
+    expect(words(lesson("999", "1s"))).toContain("Drill unavailable");
   });
 });
 

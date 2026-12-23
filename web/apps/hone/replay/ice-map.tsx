@@ -16,6 +16,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Button, IconButton, InFlight } from "../../../../packages/ui/src";
+import { RinkLines } from "../../../../packages/ui/src/rink-lines";
 import { Slab } from "../../../../packages/ui/src/slab";
 import type {
   LocatedPoint,
@@ -36,6 +37,7 @@ import {
 } from "../../../../src/team/coaching/replay-puck";
 import { Task } from "../../../shell/side";
 import { replayClock, stamp } from "./clock";
+import { Ends } from "./ends";
 import type { Log } from "./game-log";
 import { MotionChart } from "./motion-chart";
 import {
@@ -47,9 +49,9 @@ import {
   routeData,
   skatePath,
   stays,
-  zoneLabels,
   zoneOf,
 } from "./route-data";
+import { endNames, type FilmSide } from "./sides";
 import type { Jump, Window } from "./timeline";
 
 type Seek = (t: number) => void;
@@ -129,12 +131,9 @@ const Ice = memo(function Ice() {
         height={83.8}
         rx={27.4}
       />
-      <path data-wide="" d="M100 1.2V83.8" />
       <circle data-blue="" cx={100} cy={42.5} r={15} />
       {["", "translate(200 0) scale(-1 1)"].map((transform) => (
         <g key={transform} transform={transform || undefined}>
-          <path data-blue="" data-wide="" d="M74.5 1.2V83.8" />
-          <path d="M11 6.5V78.5" />
           <path data-net="" d="M11 39.5H7.4V45.5H11" />
           <path
             data-crease=""
@@ -143,18 +142,39 @@ const Ice = memo(function Ice() {
           {[20.5, 64.5].map((y) => (
             <g key={y} transform={`translate(31 ${y})`}>
               <circle r={15} />
-              <circle data-dot="" r={1} />
-              <circle data-dot="" cx={49} r={1} />
+              <circle r={1} />
+              <circle cx={49} r={1} />
               <path d="M-2-14.87v-2M2-14.87v-2M-2 14.87v2M2 14.87v2M-6-1.5h4v-3M6-1.5h-4v-3M-6 1.5h4v3M6 1.5h-4v3" />
             </g>
           ))}
         </g>
       ))}
+      <RinkLines px={0.22} />
     </g>
   );
 });
 /** The rink stands upright beside words and lies down where it has the width. */
 const upright = "translate(85 0) rotate(90)";
+
+/** Where the drawn line starts, and which way it was going where it stops. */
+function Heading({ path }: { path: { x: number; y: number }[] }) {
+  const start = path[0];
+  const tip = path.at(-1);
+  if (!start || !tip) return null;
+  const from = path.findLast((p) => Math.hypot(tip.x - p.x, tip.y - p.y) >= 4);
+  const back = from ?? start;
+  const turn = (Math.atan2(tip.y - back.y, tip.x - back.x) * 180) / Math.PI;
+  return (
+    <>
+      <circle className="hone-rink__from" cx={start.x} cy={start.y} r={2.6} />
+      <path
+        className="hone-rink__arrow"
+        d="M3 0 -4 -4 -2 0 -4 4Z"
+        transform={`translate(${tip.x} ${tip.y}) rotate(${turn})`}
+      />
+    </>
+  );
+}
 
 function Ground({
   route,
@@ -260,7 +280,8 @@ function Ground({
               />
             ))}
           </g>
-          {pos && (
+          {line && path.length > 1 && <Heading path={path.map(rinkPosition)} />}
+          {pos && !(line && path.length > 1) && (
             <circle className="hone-rink__now" cx={pos.x} cy={pos.y} r={4.2} />
           )}
           {paths && <PuckDots paths={paths} now={now} />}
@@ -386,7 +407,12 @@ function RoutePanel({
   children,
   slots = {},
   settings,
+  side,
+  ask,
 }: PuckLayer & {
+  side?: FilmSide;
+  /** Asks which end is the viewer's, when the film has no answer yet. */
+  ask?: (side: FilmSide) => Promise<boolean> | void;
   mode: string;
   log: Log;
   seconds: number;
@@ -412,11 +438,15 @@ function RoutePanel({
   // Settings open where the list stands over the side pane: the list leaves.
   if (listing && settings) setListing(false);
   const route = useMemo(
-    () => routeData(points, scope, log, shirt),
+    () => ({
+      ...routeData(points, scope, log, shirt),
+      names: endNames(),
+    }),
     [points, scope, log, shirt],
   );
   const { dots, rows, held, touches, mappedUs, heldUs, decisions } = route;
   const line = mode === "line";
+  const zoneLabels = endNames();
   const micros = Math.round(now * 1e6);
   const current = positionAt(rows, now);
   const puck = !line && only && held.length > 0;
@@ -471,9 +501,7 @@ function RoutePanel({
         >
           <ChevronLeft size={20} aria-hidden />
         </IconButton>
-        <span>
-          {current ? stamp(current[0] / 1e6, 1) : "Between positions"}
-        </span>
+        <span>{current ? stamp(current[0] / 1e6, 1) : "Out of view"}</span>
         <IconButton
           variant="quiet"
           label={`Next ${noun}`}
@@ -565,6 +593,7 @@ function RoutePanel({
         pick={pick}
         now={now}
       />
+      <Ends side={side} tall={tall} ask={ask} />
       {!line && (
         <div
           className="hone-rink__zones"
@@ -780,7 +809,11 @@ export function IceMap({
   children,
   slots,
   settings,
+  side,
+  ask,
 }: PuckLayer & {
+  side?: FilmSide;
+  ask?: (side: FilmSide) => Promise<boolean> | void;
   log: Log;
   seconds: number;
   shirt?: number;
@@ -859,6 +892,8 @@ export function IceMap({
     <section className="hone-rink" aria-label="Player view">
       {shirt !== undefined && points ? (
         <RoutePanel
+          side={side}
+          ask={ask}
           paths={paths}
           findPuck={findPuck}
           showPuck={showPuck}

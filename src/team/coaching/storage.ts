@@ -167,6 +167,30 @@ export function initSweaterColors(sql: Sql) {
     ${cleanupWithdrawn}`);
 }
 
+/** An answer is about one recording: it goes when the scrimmage does, or when
+ * another recording takes its date. */
+export function filmEndTriggers(sql: Sql) {
+  const forget = (row: "OLD" | "NEW") =>
+    `DELETE FROM hone_film_sides
+      WHERE team_id=${row}.team_id AND game='scrimmage-'||${row}.local_date`;
+  sql.exec(`CREATE TRIGGER IF NOT EXISTS hone_ends_history_deleted AFTER DELETE ON hone_scrimmages BEGIN
+    ${forget("OLD")};
+  END;
+  CREATE TRIGGER IF NOT EXISTS hone_ends_history_changed
+  AFTER UPDATE OF team_id,local_date,report ON hone_scrimmages
+  WHEN OLD.team_id<>NEW.team_id OR OLD.local_date<>NEW.local_date
+    OR ${recording("OLD")}<>${recording("NEW")} BEGIN
+    ${forget("OLD")};
+  END;
+  -- REPLACE can silently delete the old row without firing a delete trigger.
+  CREATE TRIGGER IF NOT EXISTS hone_ends_history_replaced BEFORE INSERT ON hone_scrimmages
+  WHEN EXISTS (SELECT 1 FROM hone_scrimmages s
+    WHERE s.team_id=NEW.team_id AND s.local_date=NEW.local_date
+      AND ${recording("s")}<>${recording("NEW")}) BEGIN
+    ${forget("NEW")};
+  END`);
+}
+
 /** The outbox must survive removal of both the job and its team. */
 export function initReplayCleanup(sql: Sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS hone_replay_cleanup (

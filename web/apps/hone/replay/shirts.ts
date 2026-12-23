@@ -1,5 +1,10 @@
 import type { ReplaySpot } from "../../../../src/team/coaching/replay-format";
-import { validColor } from "../../../../src/team/coaching/replay-print";
+import {
+  printColor,
+  printNumber,
+  shirtColors,
+  validColor,
+} from "../../../../src/team/coaching/replay-print";
 import { aboveSkates, targetSize } from "./follow";
 import type { Camera, Point } from "./lens";
 
@@ -116,6 +121,29 @@ function plate(
   }
 }
 
+/** The one spot wearing this print. Two that could be it are neither. */
+export function onlyPrint(spots: ReplaySpot[], print: number) {
+  const hits = spots.filter(
+    (s) =>
+      reading(s) &&
+      s[14] === printNumber(print) &&
+      (!validColor(s[8]) ||
+        !validColor(printColor(print)) ||
+        s[8] === printColor(print)),
+  );
+  return hits.length === 1 ? hits[0] : undefined;
+}
+
+/** Tag text. A number two players wear also says which sweater. */
+export function tagText(spot: ReplaySpot, spots: ReplaySpot[]) {
+  const shared = spots.some(
+    (o) => o !== spot && reading(o) && o[14] === spot[14] && o[8] !== spot[8],
+  );
+  return shared && validColor(spot[8])
+    ? `#${spot[14]} ${shirtColors[spot[8]]}`
+    : `#${spot[14]}`;
+}
+
 export function paintShirts(
   ctx: CanvasRenderingContext2D,
   spots: ReplaySpot[],
@@ -192,6 +220,7 @@ export function paintShirts(
   ctx.font = `700 ${size}px ${font}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  const written = new Set<string>();
   for (const player of players) {
     const { spot, head, feet, body, whole } = player;
     if (
@@ -205,7 +234,8 @@ export function paintShirts(
     )
       continue;
     const focus = spot === selected;
-    const text = `#${spot[14]}`;
+    const text = tagText(spot, spots);
+    if (written.has(text)) continue;
     const swatch = validColor(spot[8]) ? fabric[spot[8]] : undefined;
     const offset = swatch ? 6 : 0;
     const half =
@@ -241,6 +271,9 @@ export function paintShirts(
       )
         continue;
       busy.push(tag);
+      written.add(text);
+      // With one picked, everyone else steps back.
+      ctx.globalAlpha = selected && !focus ? 0.55 : 1;
       plate(ctx, x, half, top, bottom, focus ? accent : undefined, under);
       if (swatch) {
         ctx.beginPath();

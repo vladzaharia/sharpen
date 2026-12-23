@@ -62,3 +62,90 @@ export async function visitHone(page, destination) {
     await ((await everything.isVisible()) ? everything : training).click();
   await link.first().click();
 }
+
+/** The coaching home, by its spoken name: "Hone+", or "Training" without it.
+ * @param {import("playwright").Page} page @param {"Hone+" | "Training"} name */
+export async function hubHeading(page, name) {
+  await page
+    .locator(".hone-home")
+    .getByRole("heading", { name, level: 1, exact: true })
+    .waitFor();
+}
+
+/** From the home to a part of Hone: a tool that stands open on it, or a door of
+ * "Film and reviews" or of the drill library.
+ * @param {import("playwright").Page} page @param {string} name */
+export async function openDoor(page, name) {
+  const tools = page.locator(".hone-home__tools");
+  /** @param {string} tool */
+  const tool = (tool) => tools.getByRole("button", { name: tool, exact: true });
+  // Without Hone+ it stands alone in the side pane, outside the tools.
+  const library = page.getByRole("button", {
+    name: "Drill library",
+    exact: true,
+  });
+  await library.waitFor();
+  if (await tool(name).isVisible()) return tool(name).click();
+  if (await tool("Film and reviews").isVisible()) {
+    await tool("Film and reviews").click();
+    const door = room(page, "Film and reviews").getByRole("button", {
+      name,
+      exact: true,
+    });
+    await room(page, "Film and reviews").waitFor();
+    if (await door.isVisible()) return door.click();
+    await room(page, "Film and reviews")
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
+  }
+  await library.click();
+  await drillLibrary(page).getByRole("button", { name, exact: true }).click();
+}
+
+/** A sheet of the home, or a named part of the page where a pane stands beside it.
+ * @param {import("playwright").Page} page @param {string} name */
+const room = (page, name) =>
+  page.getByRole("dialog", { name }).or(page.getByRole("region", { name }));
+
+/** What the staff keep beside the drills: film, findings and reviews.
+ * @param {import("playwright").Page} page */
+export const filmPlace = (page) => room(page, "Film and reviews");
+
+/** The open drill library: a sheet, or a named part of the page where the frame has a
+ * pane beside it. @param {import("playwright").Page} page */
+export const drillLibrary = (page) => room(page, "Drill library");
+
+/** A drill's row in the library, by its title; the row's plan button is another.
+ * @param {import("playwright").Page} page @param {string} title */
+export const drillRow = (page, title) =>
+  page
+    .getByRole("list", { name: "Drills", exact: true })
+    .getByRole("button", { name: new RegExp(`^${title} (?!in my plan)`) });
+
+/** A session's or a skill's row in the library: its title, then what it holds.
+ * @param {import("playwright").Page} page @param {"Sessions" | "Skills"} list @param {string} title */
+export const libraryRow = (page, list, title) =>
+  page
+    .getByRole("list", { name: list, exact: true })
+    .getByRole("button", { name: new RegExp(`^${title} `) });
+
+/** The workouts' own place: its four lists, headed by the workout it offers.
+ * @param {import("playwright").Page} page */
+export async function workoutsPlace(page, offered = "A good first one") {
+  await page
+    .getByRole("navigation", { name: "Workouts", exact: true })
+    .getByRole("radio", { name: "Workouts", exact: true, checked: true })
+    .waitFor();
+  await page
+    .getByRole("heading", { name: offered, level: 1, exact: true })
+    .waitFor();
+}
+
+/** A list's heading and how many it holds.
+ * @param {import("playwright").Page} page @param {string} name @param {number | string} count */
+export const counted = (page, name, count) =>
+  page
+    .locator(".ui-group__head")
+    .filter({ has: page.getByRole("heading", { name, exact: true }) })
+    .getByText(String(count), { exact: true })
+    .waitFor();
