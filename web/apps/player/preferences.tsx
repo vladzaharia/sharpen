@@ -261,6 +261,9 @@ function Reminders({ data }: { data: Mine }) {
   );
 }
 
+/** The parts an address can lead to: the first one needs no scrolling. */
+const SCROLLED = ["reminders", "duties", "positions", "phone", "more"];
+
 const DUTIES = Object.keys(DUTY_NAMES) as (keyof typeof DUTY_NAMES)[];
 
 function Duties({ data }: { data: Mine }) {
@@ -493,9 +496,11 @@ export function Preferences({
   const part = (id: string) =>
     box.current?.querySelector<HTMLElement>(`[data-part="${id}"]`);
   useLayoutEffect(() => {
-    if (asked && asked !== "subs")
+    // Only a part of the list: the address is anybody's words.
+    const id = SCROLLED.find((name) => name === asked);
+    if (id)
       box.current
-        ?.querySelector(`[data-part="${asked}"]`)
+        ?.querySelector(`[data-part="${id}"]`)
         ?.scrollIntoView({ block: "start" });
   }, [asked]);
   return (
