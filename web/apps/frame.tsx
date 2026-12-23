@@ -282,7 +282,7 @@ function OwnHeading({
     <div ref={root} className="shell-place__bare">
       <div ref={arrival}>
         {children}
-        {unnamed && (
+        {unnamed && title && (
           <h1 className="sr-only" data-spoken>
             {title}
           </h1>

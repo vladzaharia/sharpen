@@ -27,6 +27,7 @@ import { Place } from "../../shell/place";
 import { Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { useTourPlan } from "../../tour/context";
+import { Pending } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import {
@@ -101,8 +102,11 @@ export function SharpeningPage() {
         />
       ) : (
         <>
-          <Place id="skates" title={TITLE} paint="steel" bare>
-            <Waiting />
+          <Place id="skates" title={TITLE} paint="black" bare>
+            {/* A bare place runs under the header, so the wait stands clear of it. */}
+            <div className="stride-skates__wait">
+              <Pending page />
+            </div>
           </Place>
           <Beside>
             <EmptyStall />
@@ -110,28 +114,6 @@ export function SharpeningPage() {
         </>
       )}
     </>
-  );
-}
-
-/** The first read: the page's own shape, without its facts. */
-function Waiting() {
-  return (
-    <div className="stride-skates" role="status" aria-label="Loading">
-      <Bare paint="steel" />
-      <div className="stride-skates__deck is-home">
-        <ol className="stride-skates__laps" aria-hidden>
-          {["a", "b", "c", "d", "e", "f"].map((id) => (
-            <li key={id}>
-              <span>
-                <i />
-              </span>
-            </li>
-          ))}
-        </ol>
-        <i className="stride-skates__ghost is-line" />
-        <i className="stride-skates__ghost is-button" />
-      </div>
-    </div>
   );
 }
 
@@ -325,7 +307,7 @@ function Unread({ retry, error }: { retry: () => void; error: Error }) {
     <SkatesProvider value={skates}>
       <Place id="skates" title={TITLE} paint="accent" bare>
         <div className="stride-skates">
-          <Bare paint="accent" />
+          <Bare />
           <Failure error={error} retry={retry} />
           {log.log && (
             <>

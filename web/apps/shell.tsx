@@ -44,10 +44,11 @@ import { appsQuery, embedded, type Server } from "../client";
 import { appWindow } from "../hosts";
 import { ProductIcon } from "../product-icon";
 import { accessRefused } from "../query-client";
-import { playerPaths } from "../routes";
+import type { playerPaths } from "../routes";
 import { AccountTheme } from "../shell/account/context";
 import { ThemeButton } from "../shell/account/theme-button";
 import { ServerChoice, ServerLabel } from "../shell/apps";
+import { SideLink } from "../shell/area";
 import { type ProductTheme, useProductTheme } from "../theme";
 import { useTours } from "../tour/context";
 import { Button, Empty, Failure, Pending, Sheet } from "../ui";
@@ -578,7 +579,7 @@ export function AccountSettings({ app }: { app: "player" | "gameday" }) {
                   search={{ ...search, team: current.team }}
                 />
               ) : (
-                <Link to={playerPaths.blocked} search={search} />
+                <SideLink side="blocked" replace />
               )
             }
           />

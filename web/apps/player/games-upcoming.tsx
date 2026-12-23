@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useContext } from "react";
+import { Poster } from "../../../packages/ui/src";
 import { matchupName, OPPONENT_FALLBACK } from "../../../src/copy";
 import { Crest, DayBlock, gameTime } from "../../brand";
 import { playerPaths } from "../../routes";
@@ -164,19 +165,16 @@ export function Upcoming({ data }: { data: PlayerGames }) {
   const now = useNow(useContext(GameClock));
   if (!data.games.length)
     return (
-      <PlayerEmpty
-        action={
-          <Link
-            className="button button--primary"
-            to={playerPaths.schedule}
-            search={clubSearch(guild)}
-          >
-            View calendar
-          </Link>
-        }
-      >
-        No games coming up.
-      </PlayerEmpty>
+      <div className="calendar-results__none">
+        <Poster as="h2" lines={["No games", "coming up"]} />
+        <Link
+          className="button button--primary"
+          to={playerPaths.schedule}
+          search={clubSearch(guild)}
+        >
+          Calendar
+        </Link>
+      </div>
     );
   const divider = data.divider;
   const before =

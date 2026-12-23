@@ -1,27 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  Link,
-  useNavigate,
-  useRouterState,
-  useSearch,
-} from "@tanstack/react-router";
+import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Ban, Car, Coins, Flag, KeyRound } from "lucide-react";
-import {
-  lazy,
-  type ReactNode,
-  Suspense,
-  useCallback,
-  useLayoutEffect,
-  useState,
-} from "react";
+import { lazy, type ReactNode, Suspense, useCallback, useState } from "react";
 import { Failure, ListRow, RowList } from "../../../packages/ui/src";
 import { BLOCKED_PEOPLE } from "../../../src/copy";
 import { REPORT_ABUSE } from "../../../src/core/app-head";
 import { moduleOn } from "../../../src/core/module-registry";
 import { ApiError, appHref, embedded } from "../../client";
 import { accountHref, appWindow } from "../../hosts";
-import type { Search } from "../../router";
-import { playerPaths } from "../../routes";
 import { needsSignal } from "../../shell/account/phone";
 import { SideLink, type SideProps, useSide } from "../../shell/area";
 import { Task } from "../../shell/side";
@@ -33,10 +19,10 @@ import device from "../device/device.css?url";
 import { ExtraUsage } from "../extra-usage";
 import { AccountSettings } from "../shell";
 import { meQuery, type PlayerMe, type Read } from "./api";
+import { HomePage } from "./next";
 import { Preferences } from "./preferences";
 import styles from "./settings.css?url";
-import { clubSearch } from "./shared";
-import { fromSettings } from "./sides";
+import { fromSettings, useSidePage } from "./sides";
 
 const MySignInMethods = lazy(() =>
   import("../home/sign-in").then((module) => ({
@@ -61,12 +47,7 @@ function More({ me }: { me?: Read<PlayerMe> }) {
         <ListRow
           name={TITLES.trips}
           lead={<Car size={21} aria-hidden />}
-          open={
-            <Link
-              to={playerPaths.schedule}
-              search={clubSearch(guild, { preference: "trips.times" })}
-            />
-          }
+          open={<SideLink side="settings/trips" replace />}
         />
       )}
       {me?.personId && me.teams.length > 0 && (
@@ -80,9 +61,7 @@ function More({ me }: { me?: Read<PlayerMe> }) {
         <ListRow
           name={BLOCKED_PEOPLE}
           lead={<Ban size={21} aria-hidden />}
-          open={
-            <Link to={playerPaths.blocked} search={clubSearch(guild, {})} />
-          }
+          open={<SideLink side="blocked" replace />}
         />
       )}
       <ListRow
@@ -128,22 +107,15 @@ function Credits({ me, rest }: { me: Read<PlayerMe>; rest: string }) {
   );
 }
 
-/** The old address: the same settings, beside the first page. */
+/** The old address: the same settings, beside the first page. While a sign-in is being linked
+ * the person stands here, and the frame draws the account over the first page. */
 export function SettingsPage() {
-  const navigate = useNavigate();
-  const search = useSearch({ strict: false });
   const linking = useRouterState({ select: (s) => s.location.state.linking });
-  // Read once: on the way there the address already changes.
-  const [there] = useState(() => fromSettings(search as Search, linking));
-  useLayoutEffect(() => {
-    void navigate({
-      to: playerPaths.home,
-      search: there,
-      state: true,
-      replace: true,
-    });
-  }, [navigate, there]);
-  return null;
+  return linking ? <HomePage /> : <Elsewhere />;
+}
+
+function Elsewhere() {
+  return useSidePage(fromSettings);
 }
 
 /** Settings open beside the page the person is on. */
@@ -163,12 +135,10 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
     refetchOnMount: "always",
   });
   const me = read.data;
-  // Linking a sign-in in an installed app takes the view out of the address.
-  const linking = useRouterState({ select: (s) => s.location.state.linking });
   const inner: Inner | undefined =
     name === "credits"
       ? "extra-usage"
-      : name === "account" || linking
+      : name === "account"
         ? "account"
         : rest.split("/")[0] === "trips"
           ? "trips"
@@ -221,13 +191,12 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
     ) : (
       <>
         <h2>No profile yet</h2>
-        <Link
-          to={playerPaths.profile}
-          search={clubSearch(guild)}
+        <SideLink
+          side="profile"
           className="button button--primary stride-settings__wide"
         >
           Open my profile
-        </Link>
+        </SideLink>
         <div className="stride-settings__part">
           <More />
         </div>

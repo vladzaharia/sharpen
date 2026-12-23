@@ -7,9 +7,13 @@
     /* Searching never moves the field under the thumb. */
     min-height: 70dvh;
     min-width: 0;
+    container-type: inline-size;
+  }
+  .shell-block section {
+    padding-block-start: 24px;
   }
   .shell-block section > h2 {
-    margin: 42px 0 10px;
+    margin: 18px 0 10px;
     font: 850 var(--t-title) / 1 var(--heading);
     font-stretch: 74%;
     transform: skewY(var(--cut));
@@ -22,7 +26,8 @@
   .shell-block .list-row .button {
     min-width: 78px;
   }
-  @media (min-width: 68.75em) {
+  /* By the room the list has: a side panel is narrow on any screen. */
+  @container (min-width: 44rem) {
     .shell-block .list-rows > ul {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       column-gap: 56px;

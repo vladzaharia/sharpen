@@ -388,6 +388,7 @@ async function agenda(browser, origin, output, width) {
   await button(page, "Filter, All events").waitFor();
   dialog = await filters(page);
   await dialog.getByLabel(/^Glacier/).waitFor();
+  await dialog.getByLabel(/^Iceplex/).check();
   await search.fill("kRa");
   await dialog.getByLabel(/^Kraken/).check();
   await search.clear();

@@ -54,7 +54,7 @@ export const teamKits = {
 };
 
 /** @param {{id:string,name:string,hone:Scenario["tier"]}} team @param {boolean} staff */
-function fixture(team, staff, jerseyFrames = false) {
+export function fixture(team, staff, jerseyFrames = false) {
   const plus = team.hone === "plus";
   /** @param {typeof upcoming & {myLine?:import("../src/team/stats").GameLine}} row */
   const match = (row) => ({

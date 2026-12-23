@@ -16,7 +16,13 @@
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut-rise)), 0 100%);
   }
   .stride-leaders__none {
+    display: grid;
+    justify-items: start;
+    gap: 24px;
     padding-block: 36px 40px;
+  }
+  .stride-leaders__none > .ui-poster {
+    justify-self: stretch;
   }
 
   .stride-leaders__art {

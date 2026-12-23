@@ -25,7 +25,7 @@ import {
   placeOf,
 } from "../../src/shell/places";
 import { PageBacks, usePageBacks } from "./back";
-import { Bar, Slats } from "./bar";
+import { Bar } from "./bar";
 import { Everything, placeAt, useEverything } from "./everything";
 import { FrameContext } from "./frame";
 import {
@@ -318,10 +318,7 @@ export function Shell({
                 if (link && plain(event)) toTop();
               }}
             >
-              <Everything
-                count={<Slats {...count} />}
-                head={side && stripAt("side")}
-              />
+              <Everything waiting={count.left} head={side && stripAt("side")} />
             </div>
             <main
               ref={main}

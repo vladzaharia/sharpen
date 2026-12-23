@@ -1,5 +1,5 @@
 import { hostMode, internalPath, ownerOf, publicUrl } from "../hosts.ts";
-import { playerPaths } from "./player-paths.ts";
+import { playerPaths, playerSides } from "./player-paths.ts";
 
 // Only navigation belongs in a copied link. In particular, never carry session
 // handoffs, Discord context, widget identifiers or an action into another app.
@@ -87,6 +87,11 @@ function sharingApp(path: string, search: string) {
   if (owner === "sharpening" && path.startsWith("/apps/")) return owner;
 }
 
+/** What stood open beside: only a side there is, written as one. */
+const isSide = (value: string) =>
+  /^[a-z]+(?:\/[\w-]{1,100}){0,2}$/.test(value) &&
+  playerSides.includes(value.split("/")[0] ?? "");
+
 /** The public Rally game URL is a bare UUID, while sign-in and the router
  * use the full path. Installed web apps may also be on a legacy origin. */
 export function devicePage(here: URL) {
@@ -108,6 +113,7 @@ export function devicePage(here: URL) {
       !labelFilter &&
       !selectors.has(key) &&
       !(staff && staffSelectors.has(key)) &&
+      !(key === "side" && app === "player" && isSide(value)) &&
       !(key === "skates" && value === "history")
     )
       continue;

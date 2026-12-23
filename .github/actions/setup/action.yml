@@ -7,6 +7,9 @@ inputs:
   firefox:
     description: Include Firefox in the Playwright installation.
     default: "false"
+  webkit:
+    description: Include WebKit in the Playwright installation.
+    default: "false"
 runs:
   using: composite
   steps:
@@ -30,9 +33,9 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
-        key: playwright-${{ inputs.firefox == 'true' && 'with-firefox-' || '' }}${{ runner.os }}-${{ steps.playwright.outputs.version }}
+        key: playwright-${{ inputs.firefox == 'true' && 'with-firefox-' || '' }}${{ inputs.webkit == 'true' && 'with-webkit-' || '' }}${{ runner.os }}-${{ steps.playwright.outputs.version }}
     - if: inputs.playwright == 'true' && steps.browsers.outputs.cache-hit != 'true'
-      run: npx playwright install chromium ${{ inputs.firefox == 'true' && 'firefox' || '' }}
+      run: npx playwright install chromium ${{ inputs.firefox == 'true' && 'firefox' || '' }} ${{ inputs.webkit == 'true' && 'webkit' || '' }}
       shell: bash
     # The runner image already carries what Chromium needs, so system packages are installed only when
     # it cannot start. That keeps a package mirror that fails to answer out of every browser job.
@@ -57,5 +60,11 @@ runs:
       run: |
         if ! node -e 'import("playwright").then(async ({ firefox }) => { const b = await firefox.launch(); await b.close(); })'; then
           npx playwright install-deps firefox
+        fi
+      shell: bash
+    - if: inputs.playwright == 'true' && inputs.webkit == 'true'
+      run: |
+        if ! node -e 'import("playwright").then(async ({ webkit }) => { const b = await webkit.launch(); await b.close(); })'; then
+          npx playwright install-deps webkit
         fi
       shell: bash

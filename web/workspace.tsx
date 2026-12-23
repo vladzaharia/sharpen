@@ -65,7 +65,7 @@ import {
 } from "./navigation";
 import { OfficeHeader } from "./office-navigation";
 import { offlineOf } from "./offline/attached";
-import { ownProfilePath } from "./own-profile";
+import { ownProfileDoor } from "./own-profile";
 import { accessLost } from "./query-client";
 import { mayPass } from "./refusals";
 import type { Search } from "./router";
@@ -917,8 +917,10 @@ function WorkspaceScope() {
               <>
                 <Link
                   className="button"
-                  to={ownProfilePath(own.data?.player)}
-                  search={scopedSearch(search, guild)}
+                  {...ownProfileDoor(
+                    own.data?.player,
+                    scopedSearch(search, guild),
+                  )}
                 >
                   {MY_PROFILE}
                 </Link>

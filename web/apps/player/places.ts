@@ -182,7 +182,7 @@ export function stridePlaces(
     "team",
     now.number ? `plate:${now.number}` : "icon:user-round",
     MY_PROFILE,
-    link(playerPaths.profile),
+    "?side=profile",
     "number positions phone record jersey sweater",
     now.position,
   );
@@ -200,7 +200,7 @@ export function stridePlaces(
       "team",
       "icon:ban",
       BLOCKED_PEOPLE,
-      link(playerPaths.blocked),
+      "?side=blocked",
       "report block unblock",
       now.blocked ? String(now.blocked) : undefined,
     );

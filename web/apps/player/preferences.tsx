@@ -1,9 +1,8 @@
-import { ChevronRight, CircleAlert, Hand } from "lucide-react";
+import { ChevronRight, Hand } from "lucide-react";
 import {
   type ReactNode,
   useContext,
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -15,10 +14,7 @@ import { toast } from "../../../packages/ui/src/toast";
 import {
   DUTY_NAMES,
   DUTY_ON_WORDS,
-  NO_FIRST_CHOICE,
-  PLAYER_KIND_NAMES,
   POSITION_NAMES,
-  RANK_WORDS,
   REMINDER_LEVELS,
   SUB_REQUEST_WORDS,
   SUB_REQUESTS,
@@ -27,12 +23,6 @@ import {
   TEST_DM_SENT,
   testDmWait,
 } from "../../../src/copy";
-import {
-  type PlayerKind,
-  type Ranking,
-  SKATER_POSITIONS,
-  type SkaterPosition,
-} from "../../../src/team/positions";
 import { serverNowMs, useSessionClock } from "../../session-clock";
 import { ACCOUNT_TITLE, AccountDoor } from "../../shell/account/context";
 import { useSubWindow } from "../../shell/account/sub-window";
@@ -41,31 +31,12 @@ import { useSide } from "../../shell/area";
 import { Button, Switch } from "../../ui";
 import { rememberRun, runKey, storedRun } from "../run";
 import type { PlayerMe, Read } from "./api";
+import { Positions } from "./positions";
 import { PhoneNumber } from "./settings-phone";
 import { useProfileWrite } from "./shared";
+import { useKept } from "./use-kept";
 
 type Mine = Read<PlayerMe>;
-
-/** What is saved, or what was pressed last until it is. Presses during a save are sent after it. */
-function useKept<T>(saved: T, send: (next: T) => Promise<unknown>) {
-  const [draft, setDraft] = useState<{ value: T }>();
-  const next = useRef<{ value: T }>(undefined);
-  const running = useRef(false);
-  const change = async (value: T) => {
-    next.current = { value };
-    setDraft({ value });
-    if (running.current) return;
-    running.current = true;
-    while (next.current) {
-      const now: { value: T } = next.current;
-      next.current = undefined;
-      await send(now.value);
-    }
-    running.current = false;
-    setDraft(undefined);
-  };
-  return [draft ? draft.value : saved, change] as const;
-}
 
 const SUB_AT = ["C", "W", "D", "G"] as const;
 
@@ -261,6 +232,9 @@ function Reminders({ data }: { data: Mine }) {
   );
 }
 
+/** The parts an address can lead to: the first one needs no scrolling. */
+const SCROLLED = ["reminders", "duties", "positions", "phone", "more"];
+
 const DUTIES = Object.keys(DUTY_NAMES) as (keyof typeof DUTY_NAMES)[];
 
 function Duties({ data }: { data: Mine }) {
@@ -344,123 +318,6 @@ function Duties({ data }: { data: Mine }) {
   );
 }
 
-const NONE: Ranking = { C: null, W: null, D: null };
-type Play = { kind: PlayerKind | null; ranks: Ranking };
-
-/** Older reads have only the ordered choices. Never add a position that was left out. */
-function ranking(data: PlayerMe): Ranking | null {
-  if (data.ranking !== undefined) return data.ranking;
-  if (data.kind === "goalie" || !data.positions.length) return null;
-  const choices: Ranking = { ...NONE };
-  data.positions.forEach((position, i) => {
-    choices[position] = i + 1;
-  });
-  return choices;
-}
-
-function Positions({ data }: { data: Mine }) {
-  const { write } = useProfileWrite();
-  const wrong = useId();
-  const [said, say] = useState("");
-  const [error, setError] = useState("");
-  const saved = ranking(data);
-  // A goalie's ranks stay here, so Skater brings them back.
-  const [last, setLast] = useState<Ranking>(saved ?? NONE);
-  const [kept, keep] = useKept<Play>(
-    { kind: data.kind ?? null, ranks: saved ?? last },
-    async ({ kind, ranks }) => {
-      const outcome = await write(
-        "positions",
-        "settings-save",
-        {
-          positions:
-            kind === "goalie" ? { kind } : { kind: "skater", ...ranks },
-        },
-        { waitForRead: true, inlineFailure: true },
-      );
-      if (outcome.ok) say("Positions saved");
-      else setError(outcome.message);
-    },
-  );
-  // Without a 1st choice nothing can be saved, so the choice waits here.
-  const [open, setOpen] = useState<Play>();
-  const shown = open ?? kept;
-  // The order holds while choosing: a row never moves away from the finger.
-  const [order] = useState(() =>
-    [...SKATER_POSITIONS].sort((a, b) => (saved?.[a] ?? 9) - (saved?.[b] ?? 9)),
-  );
-  const change = (next: Play) => {
-    say("");
-    setLast(next.ranks);
-    const first = SKATER_POSITIONS.some((p) => next.ranks[p] === 1);
-    if (next.kind === "skater" && !first) {
-      setOpen(next);
-      setError(NO_FIRST_CHOICE);
-      return;
-    }
-    setOpen(undefined);
-    setError("");
-    void keep(next);
-  };
-  const rank = (position: SkaterPosition, to: number | null) => {
-    const ranks = { ...shown.ranks };
-    const other = SKATER_POSITIONS.find((p) => to !== null && ranks[p] === to);
-    if (other) ranks[other] = ranks[position];
-    ranks[position] = to;
-    change({ kind: "skater", ranks });
-  };
-  return (
-    <>
-      <h2>Positions</h2>
-      <span className="sr-only" role="status">
-        {said}
-      </span>
-      <Slab
-        label="You play"
-        options={(["skater", "goalie"] as const).map((value) => ({
-          value,
-          label: PLAYER_KIND_NAMES[value],
-        }))}
-        value={shown.kind}
-        onChange={(kind) => change({ kind, ranks: shown.ranks })}
-      />
-      <Reveal when={shown.kind === "skater"} className="stride-settings__more">
-        <ul className="stride-settings__ranks">
-          {order.map((position) => (
-            <li key={position}>
-              <b aria-hidden>{POSITION_NAMES[position]}</b>
-              <Slab
-                label={POSITION_NAMES[position]}
-                options={[
-                  ...SKATER_POSITIONS.map((_, i) => ({
-                    value: String(i + 1),
-                    label: RANK_WORDS[i],
-                  })),
-                  { value: "no", label: "No" },
-                ]}
-                value={String(shown.ranks[position] ?? "no")}
-                onChange={(to) =>
-                  rank(position, to === "no" ? null : Number(to))
-                }
-              />
-            </li>
-          ))}
-        </ul>
-      </Reveal>
-      {error && (
-        <p
-          className="field-error stride-settings__error"
-          id={wrong}
-          role="alert"
-        >
-          <CircleAlert size={16} aria-hidden />
-          {error}
-        </p>
-      )}
-    </>
-  );
-}
-
 /** What captains, Discord and the bench know about me. Each choice is saved when it is pressed. */
 export function Preferences({
   data,
@@ -493,9 +350,11 @@ export function Preferences({
   const part = (id: string) =>
     box.current?.querySelector<HTMLElement>(`[data-part="${id}"]`);
   useLayoutEffect(() => {
-    if (asked && asked !== "subs")
+    // Only a part of the list: the address is anybody's words.
+    const id = SCROLLED.find((name) => name === asked);
+    if (id)
       box.current
-        ?.querySelector(`[data-part="${asked}"]`)
+        ?.querySelector(`[data-part="${id}"]`)
         ?.scrollIntoView({ block: "start" });
   }, [asked]);
   return (

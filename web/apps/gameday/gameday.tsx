@@ -342,6 +342,7 @@ function GameScreen({ id }: { id: string }) {
       game={game}
       back={exit}
       loading={query.isLoading || checking}
+      waiting={!game && !denied && !error}
       information={information}
     >
       {game ? (

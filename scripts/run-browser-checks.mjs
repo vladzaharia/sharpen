@@ -31,11 +31,13 @@ const suites = [
   "motion-parts-check",
   "offline-browser-check",
   "parts-shots --check",
+  "no-flash-check",
+  "reach-check",
 ];
 
 const groups = {
   profile: {
-    suites: ["profile-browser-check", "brand-kit-check"],
+    suites: ["profile-browser-check", "brand-kit-check", "no-flash-check"],
   },
   "gameday-1": {
     suites: ["gameday-browser-check"],
@@ -79,6 +81,7 @@ const groups = {
   },
   parts: { suites: ["parts-shots --check"] },
   settings: { suites: ["settings-browser-check"] },
+  reach: { suites: ["reach-check"] },
   guides: {
     suites: [
       "docs-browser-check",

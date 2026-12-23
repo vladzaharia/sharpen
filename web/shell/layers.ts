@@ -4,7 +4,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
-import type { Close, ShellHistory } from "./history";
+import type { Close, ShellHistory, Stays } from "./history";
 
 type Router = {
   subscribe(
@@ -49,6 +49,21 @@ export function useBackCloses(open: boolean, close: Close) {
   });
   useLayoutEffect(() => {
     if (open) return onLayer(() => latest.current());
+  }, [open]);
+}
+
+/** Close of a side with an address: back where it was opened on this page, otherwise in place. */
+export const closeSide = () => history?.closeSide();
+
+/** The question of the open side with an address, before a step takes it away or puts another in
+ * its place. `true` keeps it, and a promise is an answer somebody still has to give. */
+export function useSideQuestion(open: boolean, stays: Stays) {
+  const latest = useRef(stays);
+  useLayoutEffect(() => {
+    latest.current = stays;
+  });
+  useLayoutEffect(() => {
+    if (open) return history?.guardSide(() => latest.current());
   }, [open]);
 }
 

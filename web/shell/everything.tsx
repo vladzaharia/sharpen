@@ -1,4 +1,5 @@
-import { useLocation, useRouter } from "@tanstack/react-router";
+import { useLocation, useRouter, useRouterState } from "@tanstack/react-router";
+import { CheckCheck } from "lucide-react";
 import {
   type KeyboardEvent,
   type MouseEvent,
@@ -80,7 +81,10 @@ const stopsIn = (element: HTMLElement | null) =>
     (stop) => stop.getClientRects().length,
   );
 
-type Pick = (entry: Entry, event: MouseEvent) => void;
+type Pick = (
+  entry: { to: Entry["to"]; sheet?: Entry["sheet"] },
+  event: MouseEvent,
+) => void;
 
 const Row = memo(function Row({
   entry,
@@ -102,6 +106,14 @@ const Row = memo(function Row({
   const router = useRouter();
   const { show } = useLayer(entry.sheet ?? "");
   const { name, fact, sign, sheet } = entry;
+  // What is open beside the page is marked as well.
+  const beside = useRouterState({
+    select: ({ location }) => (location.search as { side?: string }).side,
+  });
+  const open =
+    entry.to.startsWith("?") &&
+    !!beside &&
+    new URLSearchParams(entry.to).get(SIDE) === beside;
   return (
     <li
       role={id && "presentation"}
@@ -114,7 +126,7 @@ const Row = memo(function Row({
         {...(id && { id, role: "option", tabIndex: -1, "aria-selected": top })}
         className="shell-everything__row"
         href={router.buildLocation(placeAt(router, entry.to)).publicHref}
-        aria-current={here ? "page" : undefined}
+        aria-current={here ? "page" : open ? "true" : undefined}
         aria-haspopup={sheet && !id ? "dialog" : undefined}
         onClick={(event) => {
           onPick(entry, event);
@@ -144,7 +156,6 @@ export function placeAt(router: ReturnType<typeof useRouter>, path: string) {
   // `?side=…` opens beside the page the person is on.
   if (path.startsWith("?"))
     return sideAt(
-      router,
       new URLSearchParams(path).get(SIDE) ?? "",
     ) as unknown as Parameters<typeof router.buildLocation>[0];
   const { pathname, search, hash } = new URL(path, "https://place.invalid");
@@ -158,11 +169,11 @@ export function placeAt(router: ReturnType<typeof useRouter>, path: string) {
 /** Every place there is, and the search over all of them. From 768 px the pane on the left, which
  * the search can spread over the screen; below that a page over the page. */
 export function Everything({
-  count,
+  waiting = 0,
   head,
 }: {
-  /** What stands beside Next: a slat for each job. */
-  count?: ReactNode;
+  /** How many jobs wait on Next. */
+  waiting?: number;
   /** What stands above Next from 768 px, such as the lost signal. */
   head?: ReactNode;
 }) {
@@ -450,7 +461,8 @@ export function Everything({
     };
   });
   const [pick] = useState<Pick>(
-    () => (entry: Entry, event: MouseEvent) => picked.current(entry, event),
+    () => (entry: Parameters<Pick>[0], event: MouseEvent) =>
+      picked.current(entry, event),
   );
 
   const fold = (id: GroupId) => {
@@ -491,37 +503,7 @@ export function Everything({
       aria-label={side ? "Places" : "Everything"}
       tabIndex={-1}
     >
-      {view === "pane" && (
-        <>
-          {head}
-          <a
-            className="shell-everything__next"
-            href={router.buildLocation(placeAt(router, bar.next)).publicHref}
-            aria-current={
-              !here &&
-              pathname.replace(/\/$/, "") ===
-                bar.next.replace(/[?#].*$/, "").replace(/\/$/, "")
-                ? "page"
-                : undefined
-            }
-            onClick={(event) => {
-              if (
-                event.button ||
-                event.metaKey ||
-                event.ctrlKey ||
-                event.shiftKey ||
-                event.altKey
-              )
-                return;
-              event.preventDefault();
-              router.navigate(placeAt(router, bar.next));
-            }}
-          >
-            <span>Next</span>
-            {count}
-          </a>
-        </>
-      )}
+      {view === "pane" && head}
       <Find
         ref={field}
         view={view === "away" ? "page" : view}
@@ -537,6 +519,37 @@ export function Everything({
         onClose={close}
       />
       <div ref={list} className="shell-everything__list">
+        {!finding && (
+          <ul className="shell-everything__first">
+            <li>
+              <a
+                className="shell-everything__row shell-everything__next"
+                href={
+                  router.buildLocation(placeAt(router, bar.next)).publicHref
+                }
+                aria-current={
+                  !here &&
+                  pathname.replace(/\/$/, "") ===
+                    bar.next.replace(/[?#].*$/, "").replace(/\/$/, "")
+                    ? "page"
+                    : undefined
+                }
+                onClick={(event) => pick({ to: bar.next }, event)}
+              >
+                <span className="shell-everything__sign">
+                  <CheckCheck aria-hidden="true" />
+                </span>
+                <span className="shell-everything__name">Next</span>
+                {waiting > 0 && (
+                  <span className="shell-everything__fact">
+                    {" "}
+                    {waiting} to do
+                  </span>
+                )}
+              </a>
+            </li>
+          </ul>
+        )}
         {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: It has a name only as a list of answers. */}
         <div
           id={`${own}list`}

@@ -66,8 +66,9 @@
     block-size: 14px;
     stroke-width: 2.6;
   }
+  /* Into the edge's padding rather than under the next one: each takes its own presses. */
   .shell-header__back {
-    margin-inline-end: -8px;
+    margin-inline-start: -8px;
   }
   .shell-header__back > svg {
     inline-size: 24px;

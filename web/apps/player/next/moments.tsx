@@ -39,6 +39,7 @@ import {
   ownTeam,
 } from "../shared";
 import { type Home, type JobOf, type Look, useHome } from "./context";
+import { IceNear } from "./ice-near";
 import { ComingUp, LastGame, MyLine, NightPane } from "./night";
 import {
   ACTION,
@@ -392,6 +393,7 @@ export function ClashBody({ job, turn }: { job: JobOf<"clash">; turn: Turn }) {
       >
         {hero && <MyLine hero={hero} />}
         <ComingUp rows={ahead} />
+        <IceNear />
         <LastGame />
       </Touches>
       {dialog}

@@ -38,7 +38,7 @@ import type {
 } from "./model";
 import { CalendarMonth } from "./month";
 import { CalendarPane } from "./pane";
-import { HoldReturn, useCalendarReturn } from "./return";
+import { HoldReturn, leftFrom, useCalendarReturn } from "./return";
 import styles from "./schedule.css?url";
 import { calendarDate, calendarSearch, calendarSelection } from "./search";
 import {
@@ -49,7 +49,7 @@ import {
   cleared,
   clearedFrom,
 } from "./selection";
-import { dayKey, useInSight, useRise, useSwipe, useTurn } from "./turn";
+import { dayKey, useRise, useSwipe, useTurn } from "./turn";
 import {
   dayStep,
   openAddress,
@@ -220,7 +220,14 @@ export function Calendar({
   useTurn(list, view === "agenda" ? day : "", !pending);
   useRise(list, view === "month" ? day : "");
   const [open, setOpen, openPlan] = useOpenDay(visible);
-  useInSight(list, open);
+  // A reader who comes back is put where they were, not at the plan's head.
+  const [left] = useState(leftFrom);
+  const asked = openKey(search);
+  const gone =
+    asked?.startsWith("ice-") &&
+    !pending &&
+    !incomplete &&
+    !ice.items.some(({ key }) => key === asked);
 
   return (
     <FindsIce value={findsIce}>
@@ -250,10 +257,11 @@ export function Calendar({
         >
           {actions}
         </CalendarHead>
-        {(notice || iceNotice) && (
+        {(notice || iceNotice || gone) && (
           <div className="calendar-schedule__notices">
             {notice}
             {iceNotice}
+            {gone && <p role="status">That session is no longer listed</p>}
           </div>
         )}
         {view === "month" && (
@@ -278,6 +286,7 @@ export function Calendar({
                 open={open}
                 onOpen={setOpen}
                 shuts
+                inView={{ ready: !pending, left }}
               >
                 {dayBlocks(visible, timeZone, range.today, open, nextIce?.key)}
               </Stack>
