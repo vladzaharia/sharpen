@@ -69,6 +69,8 @@ function collect() {
 function compare(scenes, art) {
   const main = document.createElement("main");
   main.className = "bench";
+  // Our own styles stand at the end of the body, which is emptied here.
+  document.head.append(document.querySelector("#bench"));
   document.body.replaceChildren(main);
   const add = (parent, tag, text = "") => {
     const node = parent.appendChild(document.createElement(tag));
@@ -172,7 +174,7 @@ function compare(scenes, art) {
   }
 }
 
-const style = `<style>
+const style = `<style id="bench">
   :root { color-scheme: dark; background: #0b0c0e; }
   body { margin: 0; }
   .bench { inline-size: max-content; color: #e6e7ea; font: 15px/21px system-ui, sans-serif; }
