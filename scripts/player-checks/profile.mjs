@@ -538,6 +538,7 @@ export default async function ({ browser, origin, output }) {
   await registerRoundTrip(browser, origin, output);
 
   await removedTeam(browser, origin, output);
+  await unreadSeason(browser, origin, output);
   await appealRoundTrip(browser, origin, output);
   await claimsChecks(browser, origin, output);
 
@@ -576,6 +577,36 @@ export default async function ({ browser, origin, output }) {
     assert.deepEqual(errors, []);
     await context.close();
   }
+}
+
+// An older season that cannot be read is not one without games.
+async function unreadSeason(browser, origin, output) {
+  const { page, context } = await open(browser, origin, 390, "skater");
+  let fails = true;
+  await page.route(`${origin}/api/player/games?*`, (route) =>
+    fails && new URL(route.request().url()).searchParams.get("season") === "s1"
+      ? route.fulfill({ status: 500, json: { error: "Couldn’t load that." } })
+      : route.fallback(),
+  );
+  const address = new URL(playerUrl(origin, "/profile"));
+  address.searchParams.set("season", "s1");
+  await page.goto(address.href, { waitUntil: "domcontentloaded" });
+  const failed = page.getByText("Couldn’t load your season.");
+  const again = page.getByRole("button", { name: "Try again" });
+  await failed.waitFor();
+  await again.waitFor();
+  await page.getByRole("button", { name: "This season" }).waitFor();
+  assert.equal(await page.getByText("No games that season").count(), 0);
+  await settled(page);
+  await page.screenshot({
+    path: `${output}/profile-unread-390.png`,
+    fullPage: true,
+  });
+  fails = false;
+  await again.click();
+  await page.getByRole("button", { name: "Turn the card over" }).waitFor();
+  await failed.waitFor({ state: "detached" });
+  await context.close();
 }
 
 // The saved team was removed: the choice is empty, says why and saves nothing until one is picked.
