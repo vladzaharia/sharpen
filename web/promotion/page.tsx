@@ -1,6 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { Copy, Download, RefreshCw } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Copy, Download, RefreshCw } from "lucide-react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { IconButton, Segmented } from "../../packages/ui/src";
 import { MOBILE_TEST_GROUP } from "../../src/copy";
 import { APP_NAMES } from "../../src/core/app-names";
 import { CANONICAL_ORIGIN } from "../../src/origin";
@@ -8,6 +16,7 @@ import type { Market, Promotion } from "../../src/promotion";
 import { get } from "../client";
 import { QueryFailure } from "../dashboard";
 import { PrivateRead } from "../platform-read";
+import { Styles } from "../shell/styles";
 import {
   Button,
   PageHeading,
@@ -19,11 +28,9 @@ import {
   toast,
 } from "../ui";
 import { ExternalLink } from "../workspace";
-import { type Artwork, artwork } from "./artwork";
+import type { Artwork } from "./artwork";
 import { caption } from "./caption";
 import { printPDF, sharePNG } from "./export";
-import type { PrintLayout } from "./export-pdf";
-import { guide } from "./guide";
 import {
   apps,
   artworkLinks,
@@ -40,31 +47,35 @@ import androidPoster from "./media/widget-video-android.webp";
 import iphoneMovie from "./media/widget-video-iphone.mp4";
 import iphonePoster from "./media/widget-video-iphone.webp";
 import { messages, promotionTeam } from "./messages";
-import { type Phone, phoneScreens, steps } from "./steps";
-import {
-  widgetCaption,
-  widgetEdition,
-  widgetExample,
-  widgetGuide,
-} from "./widgets";
+import styles from "./promotion.css?url";
+import type { Phone } from "./steps";
 
 const materials = {
-  guide: "Game-day guide",
-  paired: "Playing and captaining",
-  widgets: "Next game widgets",
-  video: "Widget video",
-  steps: "Game-day steps",
   poster: "App poster",
   "game-day": "Game-day poster",
+  guide: "Game-day guide",
+  paired: "Playing and captaining",
+  steps: "Game-day steps",
+  widgets: "Next game widgets",
   card: "Handout cards",
   square: "Square post",
   story: "Story",
+  video: "Widget video",
   discord: "Discord posts",
-} satisfies Record<
-  Artwork | "guide" | "paired" | "steps" | "widgets" | "video" | "discord",
-  string
->;
+};
 type Material = keyof typeof materials;
+type Drawn = Artwork | "guide" | "paired" | "steps" | "widgets";
+const PRINT: Material[] = [
+  "poster",
+  "game-day",
+  "guide",
+  "paired",
+  "steps",
+  "widgets",
+  "card",
+];
+const SHARE: Material[] = ["square", "story", "video", "discord"];
+
 const editions: Record<Edition, string> = {
   generic: "General guides",
   available: "Available downloads",
@@ -73,13 +84,93 @@ const editions: Record<Edition, string> = {
   closed: `${MOBILE_TEST_GROUP} closed test`,
 };
 const products: Record<Selection, string> = {
-  sharpen: "Both apps",
+  sharpen: "Both",
   player: APP_NAMES.player,
   gameday: APP_NAMES.gameday,
 };
 const audiences = { players: "Players", captains: "Captains and alternates" };
+const papers = { letter: "Letter", a4: "A4" };
+const cardSizes = {
+  "cards-letter": "Letter, 10 cards",
+  "cards-a4": "A4, 10 cards",
+  card: "One card, 3.5 × 2 in",
+  "card-bleed": "Print shop, ⅛ in bleed",
+};
+const videos = {
+  iPhone: { src: iphoneMovie, poster: iphonePoster },
+  Android: { src: androidMovie, poster: androidPoster },
+};
 
-function Choice<T extends string>({
+/** On the shelf every piece shows its own side, and opens as it was shown. */
+const SHOWN: Partial<Record<Material, Selection>> = {
+  poster: "gameday",
+  "game-day": "sharpen",
+  card: "player",
+  steps: "player",
+  square: "player",
+  story: "sharpen",
+};
+const RATIO: Partial<Record<Material, number>> = {
+  card: 1.75,
+  square: 1,
+  story: 0.5625,
+  video: 0.5625,
+};
+
+const byRole = (material: Material) =>
+  material === "card" || material === "steps";
+const illustrated = (material: Material) =>
+  material === "poster" ||
+  material === "game-day" ||
+  material === "square" ||
+  material === "story";
+const ratio = (value: number) => ({ "--ratio": value }) as CSSProperties;
+const picture = (svg: string) =>
+  `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+
+type Art = typeof import("./art");
+const useArt = () =>
+  useQuery({
+    queryKey: ["promotion-art"],
+    queryFn: async (): Promise<Art> => {
+      try {
+        return await import("./art");
+      } catch {
+        throw new Error("Couldn’t load the artwork.");
+      }
+    },
+    staleTime: Infinity,
+  });
+
+type Sheet = {
+  app: Selection;
+  team: string;
+  links: Channels;
+  edition: Edition;
+  phone: Phone;
+  paper: keyof typeof papers;
+};
+
+function draw(
+  art: Art,
+  material: Drawn,
+  { app, team, links, edition, phone, paper }: Sheet,
+) {
+  if (material === "guide") return art.guide(team, links, edition, paper);
+  if (material === "paired") return art.pairedGuide(team, links, paper);
+  if (material === "widgets")
+    return art.widgetGuide(team, links, { phone, paper });
+  if (material === "steps")
+    return art.steps(app as Product, team, links, { phone, paper });
+  const chosen = artworkLinks(app, links);
+  return {
+    svg: art.artwork(material, { app, team, paper, links: chosen }),
+    links: chosen,
+  };
+}
+
+/** Two to four choices, all in view. */
+function Slab<T extends string>({
   label,
   options,
   value,
@@ -91,16 +182,37 @@ function Choice<T extends string>({
   onChange: (next: T) => void;
 }) {
   return (
-    <SelectField
-      key={label}
+    <Segmented
       label={label}
       options={Object.entries<string | undefined>(options).flatMap(
         ([value, label]) => (label ? [{ value, label }] : []),
       )}
       value={value}
+      onValueChange={(next) => onChange(next as T)}
+    />
+  );
+}
+
+function Select<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: Record<T, string>;
+  value: T;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <SelectField
+      label={label}
+      options={Object.entries<string>(options).map(([value, label]) => ({
+        value,
+        label,
+      }))}
+      value={value}
       onValueChange={(next) => {
-        // Replacing the list (e.g. both phones to one) can clear the old
-        // selection. Only a choice in the new list is a valid preference.
         if (Object.hasOwn(options, next)) onChange(next as T);
       }}
     />
@@ -117,7 +229,82 @@ function save(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
-function Availability({
+async function copy(value: string, kind: "post" | "caption") {
+  try {
+    await navigator.clipboard.writeText(value);
+    toast(kind === "post" ? "Post copied" : "Caption copied");
+    return true;
+  } catch {
+    toast(`Copy the selected ${kind}`, "neutral");
+    return false;
+  }
+}
+
+function Words({
+  label,
+  value,
+  field,
+}: {
+  label: string;
+  value: string;
+  field: React.RefObject<HTMLTextAreaElement | null>;
+}) {
+  return (
+    <div className="promo-words">
+      <TextArea
+        label={label}
+        rows={5}
+        grow
+        readOnly
+        value={value}
+        ref={field}
+      />
+    </div>
+  );
+}
+
+function CopyCaption({
+  body,
+  disabled,
+  field,
+}: {
+  body: string;
+  disabled: boolean;
+  field: React.RefObject<HTMLTextAreaElement | null>;
+}) {
+  return (
+    <Button
+      disabled={disabled}
+      onClick={() =>
+        void copy(body, "caption").then((copied) => {
+          if (copied) return;
+          field.current?.focus();
+          field.current?.select();
+        })
+      }
+    >
+      <Copy size={16} aria-hidden />
+      Copy caption
+    </Button>
+  );
+}
+
+/** A post as Discord shows it: bold, code and links. */
+function Said({ body }: { body: string }) {
+  return body
+    .split(/(\*\*[^*]+\*\*|`[^`]+`|https:\/\/[^\s<>)]+)/g)
+    .map((part, index) => {
+      const key = `${index} ${part}`;
+      if (part.startsWith("**") && part.length > 4)
+        return <strong key={key}>{part.slice(2, -2)}</strong>;
+      if (part.startsWith("`") && part.length > 2)
+        return <code key={key}>{part.slice(1, -1)}</code>;
+      if (part.startsWith("https://")) return <u key={key}>{part}</u>;
+      return part;
+    });
+}
+
+function Stores({
   data,
   fetching,
   refresh,
@@ -127,12 +314,14 @@ function Availability({
   refresh: () => void;
 }) {
   return (
-    <div className="promotion-sources">
+    <section className="promo-stores" aria-labelledby="promo-stores">
+      <h2 id="promo-stores">Stores</h2>
       <table>
-        <caption className="sr-only">Download availability</caption>
         <thead>
           <tr>
-            <th scope="col">Channel</th>
+            <th scope="col">
+              <span className="sr-only">Store</span>
+            </th>
             {apps.map((app) => (
               <th scope="col" key={app}>
                 {APP_NAMES[app]}
@@ -179,6 +368,37 @@ function Availability({
         <RefreshCw size={16} aria-hidden />
         Refresh links
       </Button>
+    </section>
+  );
+}
+
+/** One piece: what leaves the printer, what is done with it, what can be chosen on it. */
+function Studio({
+  list,
+  stage,
+  words,
+  actions,
+  controls,
+  busy,
+}: {
+  list?: ReactNode;
+  stage: ReactNode;
+  words?: ReactNode;
+  actions: ReactNode;
+  controls: ReactNode;
+  busy?: boolean;
+}) {
+  return (
+    <div className="promo-studio" aria-busy={busy}>
+      {list}
+      <div className="promo-stage">
+        {stage}
+        {words}
+      </div>
+      <div className="promo-side">
+        <div className="promo-actions">{actions}</div>
+        <div className="promo-controls">{controls}</div>
+      </div>
     </div>
   );
 }
@@ -188,38 +408,27 @@ type Output = {
   links: Channels;
   filename: string;
   disabled: boolean;
+  controls: ReactNode;
 };
-
-async function copyMessage(
-  value: string,
-  field: HTMLTextAreaElement | null,
-  kind: "post" | "caption",
-) {
-  try {
-    await navigator.clipboard.writeText(value);
-    toast(kind === "post" ? "Post copied." : "Caption copied.");
-  } catch {
-    field?.focus();
-    field?.select();
-    toast(`Copy the selected ${kind}.`, "neutral");
-  }
-}
 
 type PostChoice = {
   audience: keyof typeof audiences;
   post: string;
   hone: boolean;
 };
+
 function DiscordPosts({
   team,
   links,
   filename,
   disabled,
+  controls,
   choice,
   onChange,
 }: Output & { choice: PostChoice; onChange: (next: PostChoice) => void }) {
   const { audience, post, hone } = choice;
   const field = useRef<HTMLTextAreaElement>(null);
+  const [refused, setRefused] = useState("");
   const posts = messages({
     origin: CANONICAL_ORIGIN,
     team,
@@ -227,84 +436,126 @@ function DiscordPosts({
     hone,
   }).filter((p) => p.audience === audience);
   const active = posts.find((p) => p.id === post) ?? posts[0];
+  const byHand = !!active && refused === active.body;
+  useEffect(() => {
+    if (!byHand) return;
+    field.current?.focus();
+    field.current?.select();
+  }, [byHand]);
   if (!active) return null;
-  function download() {
-    const body = posts
-      .map((p) => `${p.title}\n\n${p.body}`)
-      .join("\n\n────────────\n\n");
-    save(
-      new Blob([body], { type: "text/plain;charset=utf-8" }),
-      `${filename}-${audience}.txt`,
-    );
-  }
+  const choose = (post: string) => onChange({ ...choice, post });
   return (
-    <div className="promotion-output">
-      <Choice
-        label="Audience"
-        options={audiences}
-        value={audience}
-        onChange={(next) => {
-          onChange({
-            ...choice,
-            audience: next,
-            post: next === "players" ? "player-intro" : "captain-intro",
-          });
-        }}
-      />
-      <SelectField
-        label="Post"
-        options={posts.map((p) => ({ value: p.id, label: p.title }))}
-        value={active.id}
-        onValueChange={(post) => onChange({ ...choice, post })}
-      />
-      {audience === "captains" && (
-        <Switch
-          label="Include Hone in the lineup post"
-          checked={hone}
-          onCheckedChange={(hone) => onChange({ ...choice, hone })}
-        />
-      )}
-      <div className="promotion-actions">
-        <Button
-          variant="primary"
-          disabled={disabled}
-          onClick={() => void copyMessage(active.body, field.current, "post")}
-        >
-          <Copy size={16} aria-hidden />
-          Copy post
-        </Button>
-        <Button disabled={disabled} onClick={download}>
-          <Download size={16} aria-hidden />
-          Download {posts.length} posts
-        </Button>
-      </div>
-      <TextArea
-        ref={field}
-        label="Discord message"
-        hideLabel
-        grow
-        readOnly
-        value={active.body}
-        rows={8}
-      />
-    </div>
+    <Studio
+      list={
+        <ul className="promo-posts">
+          {posts.map((p) => (
+            <li key={p.id}>
+              <button
+                type="button"
+                aria-current={p.id === active.id || undefined}
+                onClick={() => choose(p.id)}
+              >
+                {p.title}
+              </button>
+            </li>
+          ))}
+        </ul>
+      }
+      stage={
+        <div className="promo-said">
+          <Said body={active.body} />
+        </div>
+      }
+      words={byHand && <Words label="Post" value={active.body} field={field} />}
+      actions={
+        <>
+          <Button
+            variant="primary"
+            disabled={disabled}
+            onClick={() =>
+              void copy(active.body, "post").then((copied) => {
+                setRefused(copied ? "" : active.body);
+                field.current?.focus();
+                field.current?.select();
+              })
+            }
+          >
+            <Copy size={16} aria-hidden />
+            Copy post
+          </Button>
+          <Button
+            disabled={disabled}
+            onClick={() =>
+              save(
+                new Blob(
+                  [
+                    posts
+                      .map((p) => `${p.title}\n\n${p.body}`)
+                      .join("\n\n────────────\n\n"),
+                  ],
+                  { type: "text/plain;charset=utf-8" },
+                ),
+                `${filename}-${audience}.txt`,
+              )
+            }
+          >
+            <Download size={16} aria-hidden />
+            Download {posts.length} posts
+          </Button>
+        </>
+      }
+      controls={
+        <>
+          <Slab
+            label="For"
+            options={{ players: "Players", captains: "Captains" }}
+            value={audience}
+            onChange={(next) =>
+              onChange({
+                ...choice,
+                audience: next,
+                post: next === "players" ? "player-intro" : "captain-intro",
+              })
+            }
+          />
+          <div className="promo-post-select">
+            <SelectField
+              label="Post"
+              options={posts.map((p) => ({ value: p.id, label: p.title }))}
+              value={active.id}
+              onValueChange={choose}
+            />
+          </div>
+          {audience === "captains" && (
+            <Switch
+              label="Include Hone in the lineup post"
+              checked={hone}
+              onCheckedChange={(hone) =>
+                onChange({
+                  ...choice,
+                  hone,
+                  post: posts.find((p) => p.id.includes("lineup"))?.id ?? post,
+                })
+              }
+            />
+          )}
+          {controls}
+        </>
+      }
+    />
   );
 }
-
-const videos = {
-  iPhone: { src: iphoneMovie, poster: iphonePoster },
-  Android: { src: androidMovie, poster: androidPoster },
-};
 
 function WidgetVideo({
   team,
   phone,
   links,
   disabled,
+  controls,
 }: Omit<Output, "filename"> & { phone: Phone }) {
   const field = useRef<HTMLTextAreaElement>(null);
-  const body = widgetCaption(team, links, phone);
-  const edition = widgetEdition(phone);
+  const art = useArt();
+  const body = art.data?.widgetCaption(team, links, phone) ?? "";
   const video = videos[phone];
   const player = useRef<HTMLVideoElement>(null);
   // Static assets can ignore Range. Use the same short file for a
@@ -331,179 +582,107 @@ function WidgetVideo({
     player.current.src = url;
     return () => URL.revokeObjectURL(url);
   }, [movie.data]);
+  const edition = art.data?.widgetEdition(phone) ?? phone;
+  const failed = movie.isError ? movie : art.isError ? art : null;
   return (
-    <div className="promotion-output">
-      <div className="promotion-actions">
-        <Button
-          variant="primary"
-          disabled={!movie.data}
-          onClick={() => {
-            if (movie.data)
-              save(
-                movie.data,
-                `Sharpen-widgets-${edition.replace(" ", "-")}.mp4`,
-              );
-          }}
-        >
-          <Download size={16} aria-hidden />
-          Download MP4
-        </Button>
-        <Button
-          disabled={disabled}
-          onClick={() => void copyMessage(body, field.current, "caption")}
-        >
-          <Copy size={16} aria-hidden />
-          Copy caption
-        </Button>
-      </div>
-      {movie.isError ? (
-        <QueryFailure error={movie.error} retry={() => void movie.refetch()} />
-      ) : (
-        <video
-          key={phone}
-          className="promotion-video"
-          ref={player}
-          aria-busy={movie.isPending}
-          poster={video.poster}
-          width={1080}
-          height={1920}
-          aria-label={`Next game widgets · ${edition}`}
-          aria-describedby="widget-sequence"
-          muted
-          controls={!movie.isPending}
-          playsInline
-          preload="metadata"
-        />
-      )}
-      <span className="sr-only" id="widget-sequence">
-        For a 9:30 PM game{phone === "Android" && " on Rink 2 at the Iceplex"},
-        Stride shows leave by 8:30, arrive by 9 and be dressed by 9:20. Rally
-        goes from one missing reply to four players marked here out of twelve.
-        At 9:18 the team is one short to start and the goalie is unmarked.
-        During play Stride shows the scheduled end at 10:45 and Rally opens the
-        team.
-      </span>
-      <TextArea
-        label="Social caption"
-        hideLabel
-        rows={4}
-        grow
-        readOnly
-        value={body}
-        ref={field}
-      />
-    </div>
-  );
-}
-
-type PhoneMaterial =
-  { material: "steps"; app: Product } | { material: "widgets"; app: "sharpen" };
-
-function PhoneHandout({
-  app,
-  phone,
-  ...output
-}: Output & {
-  app: Selection;
-  phone: Phone;
-  layout: PrintLayout;
-  edition: Edition;
-}) {
-  const screens = useQuery({
-    queryKey: ["promotion-screens", app, phone],
-    queryFn: () => phoneScreens(app, phone),
-    staleTime: Infinity,
-  });
-  if (screens.isError)
-    return (
-      <QueryFailure
-        error={screens.error}
-        retry={() => void screens.refetch()}
-      />
-    );
-  const handout: PhoneMaterial =
-    app === "sharpen"
-      ? { app, material: "widgets" }
-      : { app, material: "steps" };
-  return (
-    <PrintAndShare
-      {...output}
-      {...handout}
-      phone={phone}
-      image={screens.data}
+    <Studio
+      busy={movie.isPending}
+      stage={
+        failed ? (
+          <QueryFailure
+            error={failed.error ?? new Error("Couldn’t load the video.")}
+            retry={() => void failed.refetch()}
+          />
+        ) : (
+          <>
+            <video
+              key={phone}
+              className="promo-video"
+              ref={player}
+              aria-busy={movie.isPending}
+              poster={video.poster}
+              width={1080}
+              height={1920}
+              aria-label={`Next game widgets · ${edition}`}
+              aria-describedby="widget-sequence"
+              muted
+              controls={!movie.isPending}
+              playsInline
+              preload="metadata"
+            />
+            <span className="sr-only" id="widget-sequence">
+              7:30, at home: Stride says leave at 8:30, Rally has one player to
+              reply. 8:50, on the way: Stride says arrive at 9:00, Rally has 4
+              of 12 here. 9:18, at the rink: Stride says dressed at 9:20, Rally
+              is one short to start and the goalie is not marked. Then how to
+              add a widget.
+            </span>
+          </>
+        )
+      }
+      words={body && <Words label="Caption" value={body} field={field} />}
+      actions={
+        <>
+          <Button
+            variant="primary"
+            disabled={!movie.data}
+            onClick={() => {
+              if (movie.data)
+                save(
+                  movie.data,
+                  `Sharpen-widgets-${edition.replace(" ", "-")}.mp4`,
+                );
+            }}
+          >
+            <Download size={16} aria-hidden />
+            Download MP4
+          </Button>
+          <CopyCaption body={body} disabled={disabled || !body} field={field} />
+        </>
+      }
+      controls={controls}
     />
   );
 }
 
 function PrintAndShare({
-  edition,
-  phone,
-  image,
   material,
-  app,
-  team,
-  links,
   layout,
   filename,
   disabled,
-}: Output & {
-  edition: Edition;
-  layout: PrintLayout;
-} & (
-    | {
-        material: Artwork | "guide" | "paired";
-        app: Selection;
-        phone?: never;
-        image?: never;
-      }
-    | (PhoneMaterial & {
-        phone: Phone;
-        image: string | undefined;
-      })
-  )) {
-  const [busy, setBusy] = useState(false);
+  controls,
+  ...sheet
+}: Output &
+  Sheet & {
+    material: Drawn;
+    layout: keyof typeof papers | keyof typeof cardSizes;
+  }) {
+  const { app, team, links, edition, phone, paper } = sheet;
+  const [busy, setBusy] = useState<"pdf" | "png" | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  const paired = useQuery({
-    queryKey: ["promotion-screens", "paired"],
-    enabled: material === "paired",
-    queryFn: () => import("./paired"),
-    staleTime: Infinity,
-  });
-  const { svg, links: targets } = useMemo(() => {
-    if (material === "paired")
-      return paired.data?.pairedGuide(team, links) ?? { svg: null, links: [] };
-    if (material === "guide") return guide(team, links, edition);
-    if (material === "steps" || material === "widgets") {
-      if (!image) return { svg: null, links: [] };
-      return material === "widgets"
-        ? widgetGuide(team, links, { phone, image })
-        : steps(app, team, links, { phone, image });
-    }
-    const chosen = artworkLinks(app, links);
-    return {
-      svg: artwork(material, { app, team, links: chosen }),
-      links: chosen,
-    };
-  }, [app, links, material, team, edition, phone, image, paired.data]);
-  if (material === "paired" && paired.isError)
-    return (
-      <QueryFailure error={paired.error} retry={() => void paired.refetch()} />
-    );
+  const art = useArt();
+  const { svg, links: targets } = useMemo(
+    () =>
+      art.data
+        ? draw(art.data, material, { app, team, links, edition, phone, paper })
+        : { svg: "", links: [] },
+    [art.data, material, app, team, links, edition, phone, paper],
+  );
   const print = material !== "story" && material !== "square";
-  const body = !print ? caption(material, app, team, links) : "";
+  const body = print ? "" : caption(material, app, team, links);
   const title = [
     team,
     app === "sharpen" ? "Sharpen" : APP_NAMES[app],
-    (material === "card" || material === "steps") &&
+    byRole(material) &&
       (app === "player" ? audiences.players : audiences.captains),
     materials[material],
-    phone,
+    (material === "steps" || material === "widgets") && phone,
   ]
     .filter(Boolean)
     .join(" · ");
   const alt = [
     `${title}.`,
-    material === "widgets" && widgetExample,
+    material === "widgets" && art.data?.widgetExample,
     targets
       .map((link) =>
         link.channel ? `${link.label} · ${link.channel}` : link.label,
@@ -512,9 +691,15 @@ function PrintAndShare({
   ]
     .filter(Boolean)
     .join(" ");
+  const [, , width = 1020, height = 1320] = (
+    /viewBox="([^"]+)"/.exec(svg)?.[1] ?? ""
+  )
+    .split(/[\s,]+/)
+    .map(Number);
+  const shape = svg ? width / height : (RATIO[material] ?? 1020 / 1320);
   const download = async (format: "pdf" | "png") => {
-    if (!svg) return;
-    setBusy(true);
+    if (!svg || busy) return;
+    setBusy(format);
     try {
       if (format === "pdf")
         save(
@@ -532,69 +717,195 @@ function PrintAndShare({
     } catch {
       toast("Couldn’t save the file. Try again.", "error");
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
+  const off = disabled || !svg;
   return (
-    <div className="promotion-output" aria-busy={busy || !svg}>
-      <div className="promotion-actions">
-        {print && (
+    <Studio
+      busy={!!busy || art.isPending}
+      stage={
+        art.isError ? (
+          <QueryFailure error={art.error} retry={() => void art.refetch()} />
+        ) : svg ? (
+          <img
+            className="promo-art"
+            data-wide={shape > 1.2 || undefined}
+            style={ratio(shape)}
+            width={Math.round(width)}
+            height={Math.round(height)}
+            src={picture(svg)}
+            alt={alt}
+          />
+        ) : (
+          <div
+            className="promo-art promo-wait"
+            data-wide={shape > 1.2 || undefined}
+            style={ratio(shape)}
+          >
+            <Pending />
+          </div>
+        )
+      }
+      words={body && <Words label="Caption" value={body} field={field} />}
+      actions={
+        <>
+          {print && (
+            <Button
+              variant="primary"
+              disabled={off || busy === "png"}
+              aria-busy={busy === "pdf"}
+              onClick={() => void download("pdf")}
+            >
+              <Download size={16} aria-hidden />
+              Download PDF
+            </Button>
+          )}
           <Button
-            variant="primary"
-            disabled={disabled || busy || !svg}
-            onClick={() => void download("pdf")}
+            variant={print ? "secondary" : "primary"}
+            disabled={off || busy === "pdf"}
+            aria-busy={busy === "png"}
+            onClick={() => void download("png")}
           >
             <Download size={16} aria-hidden />
-            Download PDF
+            Download PNG
           </Button>
-        )}
-        <Button
-          variant={print ? "secondary" : "primary"}
-          disabled={disabled || busy || !svg}
-          onClick={() => void download("png")}
-        >
-          {!print && <Download size={16} aria-hidden />}Download PNG
-        </Button>
-        {body && (
-          <Button
-            disabled={disabled || busy || !svg}
-            onClick={() => void copyMessage(body, field.current, "caption")}
-          >
-            <Copy size={16} aria-hidden />
-            Copy caption
-          </Button>
-        )}
-      </div>
-      {svg ? (
-        <img
-          className="promotion-art"
-          width={phone || material === "paired" ? 1020 : undefined}
-          height={phone || material === "paired" ? 1320 : undefined}
-          src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`}
-          alt={alt}
-        />
-      ) : (
-        <div className="promotion-art promotion-steps-loading">
-          <Pending />
-        </div>
-      )}
-      {body && (
-        <TextArea
-          label="Social caption"
-          hideLabel
-          rows={4}
-          grow
-          readOnly
-          value={body}
-          ref={field}
-        />
-      )}
+          {body && (
+            <CopyCaption
+              body={body}
+              disabled={disabled || !!busy}
+              field={field}
+            />
+          )}
+        </>
+      }
+      controls={controls}
+    />
+  );
+}
+
+/** The whole set, each piece as it looks. */
+function Shelf({ open }: { open: (material: Material) => void }) {
+  const art = useArt();
+  const thumbs = useMemo(() => {
+    if (!art.data) return {};
+    const links = channels(null, "generic", "iPhone");
+    const drawn = [...PRINT, "square", "story"] as Drawn[];
+    return Object.fromEntries(
+      drawn.map((material) => [
+        material,
+        picture(
+          draw(art.data, material, {
+            app: SHOWN[material] ?? "sharpen",
+            team: "",
+            links,
+            edition: "generic",
+            phone: "iPhone",
+            paper: "letter",
+          }).svg,
+        ),
+      ]),
+    ) as Partial<Record<Material, string>>;
+  }, [art.data]);
+  const post = useMemo(
+    () =>
+      messages({
+        origin: CANONICAL_ORIGIN,
+        team: "",
+        links: channels(null, "generic", "both"),
+        hone: false,
+      })[0]?.body ?? "",
+    [],
+  );
+  if (art.isError)
+    return <QueryFailure error={art.error} retry={() => void art.refetch()} />;
+  const row = (title: string, list: Material[]) => (
+    <section>
+      <h2>{title}</h2>
+      <ul className="promo-shelf">
+        {list.map((material) => {
+          const src = material === "video" ? iphonePoster : thumbs[material];
+          return (
+            <li key={material} data-material={material}>
+              <button
+                type="button"
+                id={`promo-${material}`}
+                onClick={() => open(material)}
+              >
+                {material === "discord" ? (
+                  <span className="promo-said promo-thumb" aria-hidden>
+                    <Said body={post} />
+                  </span>
+                ) : (
+                  <span
+                    className="promo-thumb"
+                    style={ratio(RATIO[material] ?? 1020 / 1320)}
+                  >
+                    {src && <img src={src} alt="" />}
+                  </span>
+                )}
+                <b>{materials[material]}</b>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+  return (
+    <div className="promo-shelves" aria-busy={art.isPending}>
+      {row("Print", PRINT)}
+      {row("Share", SHARE)}
     </div>
   );
 }
 
+const asked = (): Material | null => {
+  const piece = new URLSearchParams(location.search).get("piece") ?? "";
+  return Object.hasOwn(materials, piece) ? (piece as Material) : null;
+};
+
+/** The open piece is in the address: Back leaves it, and it can be opened again. */
+function usePiece() {
+  const [piece, setPiece] = useState(asked);
+  const last = useRef(piece);
+  useEffect(() => {
+    const moved = () => setPiece(asked());
+    window.addEventListener("popstate", moved);
+    return () => window.removeEventListener("popstate", moved);
+  }, []);
+  useEffect(() => {
+    const before = last.current;
+    last.current = piece;
+    if (before && !piece) document.getElementById(`promo-${before}`)?.focus();
+    if (!before && piece) {
+      window.scrollTo(0, 0);
+      document
+        .querySelector<HTMLElement>(".promo-head button")
+        ?.focus({ preventScroll: true });
+    }
+  }, [piece]);
+  const go = (next: Material | null, replace = false) => {
+    const url = new URL(location.href);
+    if (next) url.searchParams.set("piece", next);
+    else url.searchParams.delete("piece");
+    history[replace ? "replaceState" : "pushState"](
+      { ...history.state, promotion: !!next },
+      "",
+      url,
+    );
+    setPiece(next);
+  };
+  return {
+    piece,
+    open: (next: Material) => go(next),
+    swap: (next: Material) => go(next, true),
+    leave: () => (history.state?.promotion ? history.back() : go(null)),
+  };
+}
+
 export default function Promotions() {
-  const [material, setMaterial] = useState<Material>("guide");
+  const { piece, open, swap, leave } = usePiece();
   const [app, setApp] = useState<Selection>("sharpen");
   const [audienceApp, setAudienceApp] = useState<Product>("player");
   const [edition, setEdition] = useState<Edition>("generic");
@@ -606,10 +917,8 @@ export default function Promotions() {
     post: "player-intro",
     hone: false,
   });
-  const [paper, setPaper] = useState<"letter" | "a4">("letter");
-  const [cards, setCards] = useState<
-    "card" | "card-bleed" | "cards-letter" | "cards-a4"
-  >("cards-letter");
+  const [paper, setPaper] = useState<keyof typeof papers>("letter");
+  const [cards, setCards] = useState<keyof typeof cardSizes>("cards-letter");
   const market = edition === "generic" ? null : country;
   const query = useQuery({
     queryKey: ["platform", "promotion", market],
@@ -620,15 +929,16 @@ export default function Promotions() {
       }),
     refetchOnWindowFocus: "always",
   });
+  const material = piece ?? "poster";
   const phoneHandout = material === "steps" || material === "widgets";
   const phoneMaterial = phoneHandout || material === "video";
-  const handout =
-    material === "guide" || material === "paired" || material === "widgets";
-  const illustrated =
-    !handout && material !== "discord" && material !== "video";
-  const byRole = material === "card" || material === "steps";
-  const product = byRole ? audienceApp : illustrated ? app : "sharpen";
-  const onePhone = phoneMaterial || (illustrated && product === "sharpen");
+  const product = byRole(material)
+    ? audienceApp
+    : illustrated(material)
+      ? app
+      : "sharpen";
+  const onePhone =
+    phoneMaterial || (illustrated(material) && product === "sharpen");
   const singlePhone = device === "both" ? "iPhone" : device;
   const phone = onePhone ? singlePhone : device;
   const fallback =
@@ -642,7 +952,7 @@ export default function Promotions() {
   const filename = [
     team,
     product === "sharpen" ? "Sharpen" : APP_NAMES[product],
-    byRole &&
+    byRole(material) &&
       (audienceApp === "player" ? "players" : "captains-and-alternates"),
     material,
     edition,
@@ -652,148 +962,143 @@ export default function Promotions() {
     .filter(Boolean)
     .join("-")
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-");
+  const show = (next: Material) => {
+    const side = SHOWN[next];
+    if (side && byRole(next)) setAudienceApp(side as Product);
+    else if (side) setApp(side);
+    open(next);
+  };
+  const controls = (
+    <>
+      {byRole(material) ? (
+        <Slab
+          label="For"
+          options={{ player: "Players", gameday: "Captains" }}
+          value={audienceApp}
+          onChange={setAudienceApp}
+        />
+      ) : (
+        illustrated(material) && (
+          <Slab label="App" options={products} value={app} onChange={setApp} />
+        )
+      )}
+      <Select
+        label="Links"
+        options={editions}
+        value={edition}
+        onChange={setEdition}
+      />
+      {market && (
+        <Slab
+          label="Country"
+          options={{ US: "US", CA: "Canada" }}
+          value={country}
+          onChange={setCountry}
+        />
+      )}
+      {(market || phoneMaterial) && (
+        <Slab<Device>
+          label="Phone"
+          options={
+            onePhone
+              ? { iPhone: "iPhone", Android: "Android" }
+              : { both: "Both", iPhone: "iPhone", Android: "Android" }
+          }
+          value={phone}
+          onChange={setDevice}
+        />
+      )}
+      <TextField
+        label={material === "video" ? "Team in the caption" : "Team name"}
+        placeholder={fallback || "None"}
+        autoComplete="off"
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        error={
+          invalid ? "Use up to 40 letters, numbers and spaces." : undefined
+        }
+      />
+      {material === "card" ? (
+        <Select
+          label="Print size"
+          options={cardSizes}
+          value={cards}
+          onChange={setCards}
+        />
+      ) : (
+        PRINT.includes(material) && (
+          <Slab
+            label="Paper"
+            options={papers}
+            value={paper}
+            onChange={setPaper}
+          />
+        )
+      )}
+      {market && query.data && (
+        <Stores
+          data={query.data}
+          fetching={query.isFetching}
+          refresh={() => void query.refetch()}
+        />
+      )}
+    </>
+  );
+  const all = (
+    <>
+      <Select
+        label="Material"
+        options={materials}
+        value={material}
+        onChange={swap}
+      />
+      {controls}
+    </>
+  );
   const output = {
     team,
     links,
     filename,
     disabled: invalid || query.isFetching,
+    controls: all,
   };
   return (
-    <>
-      <PageHeading title="Promotions" />
-      <div className="promotion">
-        {!query.isError && (
-          <div className="promotion-controls">
-            <Choice
-              label="Material"
-              options={materials}
-              value={material}
-              onChange={setMaterial}
-            />
-            {byRole ? (
-              <Choice
-                label="Audience"
-                options={{
-                  player: audiences.players,
-                  gameday: audiences.captains,
-                }}
-                value={audienceApp}
-                onChange={setAudienceApp}
-              />
-            ) : (
-              illustrated && (
-                <Choice
-                  label="App"
-                  options={products}
-                  value={app}
-                  onChange={setApp}
-                />
-              )
-            )}
-            <Choice
-              label="Links"
-              options={editions}
-              value={edition}
-              onChange={setEdition}
-            />
-            {(market || phoneMaterial) && (
-              <div className="promotion-market">
-                {market && (
-                  <Choice
-                    label="Country"
-                    options={{ US: "US", CA: "Canada" }}
-                    value={country}
-                    onChange={setCountry}
-                  />
-                )}
-                <Choice
-                  label="Phone"
-                  options={
-                    onePhone
-                      ? { iPhone: "iPhone", Android: "Android" }
-                      : { both: "Both", iPhone: "iPhone", Android: "Android" }
-                  }
-                  value={phone}
-                  onChange={setDevice}
-                />
-              </div>
-            )}
-            <TextField
-              label={
-                material === "video"
-                  ? "Team in caption (optional)"
-                  : "Team on materials (optional)"
-              }
-              placeholder={fallback}
-              autoComplete="off"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              error={
-                invalid
-                  ? "Use up to 40 letters, numbers and spaces."
-                  : undefined
-              }
-            />
-            {material === "card" ? (
-              <Choice
-                label="Print size"
-                value={cards}
-                onChange={setCards}
-                options={{
-                  "cards-letter": "Letter · 10 cards",
-                  "cards-a4": "A4 · 10 cards",
-                  card: "Single card · 3.5 × 2 in",
-                  "card-bleed": "Print shop · ⅛ in bleed",
-                }}
-              />
-            ) : (
-              (handout ||
-                material === "steps" ||
-                material === "poster" ||
-                material === "game-day") && (
-                <Choice
-                  label="Paper"
-                  options={{ letter: "Letter", a4: "A4" }}
-                  value={paper}
-                  onChange={setPaper}
-                />
-              )
-            )}
-          </div>
+    <div className="promo">
+      <Styles href={styles} />
+      <div className="promo-head">
+        {piece && (
+          <IconButton label="All promotions" onClick={leave}>
+            <ArrowLeft size={20} aria-hidden />
+          </IconButton>
         )}
+        <PageHeading title={piece ? materials[piece] : "Promotions"} />
+      </div>
+      {piece && query.isPending && market ? (
+        // Another country or other links: what was chosen stays in view.
+        <Studio stage={<Pending />} actions={null} controls={all} busy />
+      ) : (
         <PrivateRead query={query}>
           {() =>
-            material === "discord" ? (
+            !piece ? (
+              <Shelf open={show} />
+            ) : piece === "discord" ? (
               <DiscordPosts {...output} choice={choice} onChange={setChoice} />
-            ) : material === "video" ? (
+            ) : piece === "video" ? (
               <WidgetVideo {...output} phone={singlePhone} />
-            ) : phoneHandout ? (
-              <PhoneHandout
-                {...output}
-                app={product}
-                edition={edition}
-                phone={singlePhone}
-                layout={paper}
-              />
             ) : (
               <PrintAndShare
                 {...output}
                 app={product}
                 edition={edition}
-                material={material}
-                layout={material === "card" ? cards : paper}
+                phone={singlePhone}
+                paper={paper}
+                material={piece}
+                layout={piece === "card" ? cards : paper}
               />
             )
           }
         </PrivateRead>
-        {market && !query.isError && query.data && (
-          <Availability
-            data={query.data}
-            fetching={query.isFetching}
-            refresh={() => void query.refetch()}
-          />
-        )}
-      </div>
-    </>
+      )}
+    </div>
   );
 }

@@ -1,0 +1,299 @@
+/* Promotions: the whole set, then one piece with what can be chosen on it. */
+@layer screens {
+  .promo {
+    container: promo / inline-size;
+    min-width: 0;
+  }
+  .promo-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 20px;
+  }
+  .promo-head > :last-child {
+    min-width: 0;
+    margin: 0;
+  }
+  .promo h2 {
+    margin: 0 0 14px;
+    font-size: var(--t-lead);
+    font-weight: 700;
+  }
+
+  .promo-shelves {
+    display: grid;
+    gap: 36px;
+  }
+  .promo-shelf {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: end;
+    gap: 22px 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .promo-shelf > li {
+    min-width: 0;
+  }
+  .promo-shelf button {
+    display: grid;
+    gap: 10px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    outline-offset: 6px;
+  }
+  .promo-shelf b {
+    font-weight: 650;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .promo-thumb {
+    display: block;
+    width: 100%;
+    aspect-ratio: var(--ratio);
+    overflow: clip;
+    background: var(--surface);
+    transition: translate 180ms var(--ease);
+  }
+  .promo-thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .promo-said.promo-thumb {
+    aspect-ratio: 0.8;
+    padding: 12px;
+    font-size: 0.75rem;
+  }
+  @media (hover: hover) {
+    .promo-shelf button:hover .promo-thumb {
+      translate: 0 -5px;
+    }
+  }
+
+  .promo-said {
+    width: 100%;
+    max-width: 640px;
+    padding: 16px;
+    border-radius: 8px;
+    background: #313338;
+    color: #dbdee1;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .promo-said strong {
+    color: #f2f3f5;
+    font-weight: 700;
+  }
+  .promo-said u {
+    color: #00a8fc;
+    text-decoration: none;
+  }
+  .promo-said code {
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: #1e1f22;
+    font-size: 0.875em;
+  }
+
+  .promo-studio {
+    display: grid;
+    gap: 22px 32px;
+    align-items: start;
+  }
+  .promo-stage {
+    display: grid;
+    gap: 18px;
+    justify-items: center;
+    min-width: 0;
+  }
+  .promo-stage > .failure,
+  .promo-words {
+    width: 100%;
+    max-width: 640px;
+  }
+  .promo-art {
+    display: block;
+    width: min(100%, var(--ratio) * 62dvh);
+    height: auto;
+    aspect-ratio: var(--ratio);
+  }
+  .promo-art[data-wide] {
+    width: min(100%, 640px);
+  }
+  .promo-wait {
+    display: grid;
+    place-items: center;
+    background: var(--surface);
+  }
+  .promo-video {
+    display: block;
+    width: min(100%, max(240px, (100dvh - 350px) * 0.5625));
+    height: auto;
+    aspect-ratio: 9 / 16;
+    background: #000;
+  }
+  .promo-side {
+    display: contents;
+  }
+  .promo-controls {
+    display: grid;
+    gap: 18px;
+    order: 2;
+    min-width: 0;
+  }
+  .promo-controls > * {
+    min-width: 0;
+  }
+  .promo-actions {
+    position: sticky;
+    z-index: 3;
+    bottom: calc(var(--nav, 0px) + var(--safe-bottom, 0px));
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    order: 3;
+    padding-block: 10px;
+    border-top: 1px solid var(--rule);
+    background: var(--ground);
+  }
+  .promo-actions:empty {
+    display: none;
+  }
+  .promo-actions > * {
+    flex: 1 1 auto;
+    min-width: fit-content;
+  }
+  .promo-posts {
+    display: none;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .promo-posts li + li {
+    border-top: 1px solid var(--rule);
+  }
+  .promo-posts button {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 0;
+    border-left: 3px solid transparent;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .promo-posts button[aria-current] {
+    border-left-color: var(--accent);
+    font-weight: 650;
+  }
+
+  .promo-stores h2 {
+    margin-bottom: 4px;
+  }
+  .promo-stores table {
+    width: 100%;
+    margin-bottom: 12px;
+    border-collapse: collapse;
+  }
+  .promo-stores :is(th, td) {
+    height: 44px;
+    padding: 0 8px 0 0;
+    border-bottom: 1px solid var(--rule);
+    font-weight: 500;
+    text-align: left;
+  }
+  .promo-stores thead th {
+    height: 30px;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .promo-stores td {
+    width: 28%;
+    color: var(--muted);
+  }
+  .promo-stores a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--snow);
+    font-weight: 650;
+    text-underline-offset: 3px;
+  }
+
+  @container promo (min-width: 700px) {
+    .promo-shelf {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 26px 24px;
+    }
+    .promo-shelf .promo-thumb {
+      width: auto;
+      height: 296px;
+    }
+    .promo-shelf [data-material="card"] .promo-thumb {
+      height: 178px;
+    }
+    .promo-shelf [data-material="square"] .promo-thumb {
+      height: 214px;
+    }
+    .promo-shelf .promo-said.promo-thumb {
+      width: 280px;
+      height: 214px;
+      aspect-ratio: auto;
+    }
+    .promo-studio {
+      grid-template-columns: minmax(0, 1fr) 300px;
+    }
+    .promo-side {
+      display: grid;
+      gap: 18px;
+    }
+    .promo-actions {
+      position: static;
+      order: 0;
+      padding: 0;
+      border: 0;
+      background: none;
+    }
+    .promo-art {
+      width: min(100%, var(--ratio) * (100dvh - 100px));
+    }
+    .promo-video {
+      width: min(100%, (100dvh - 170px) * 0.5625);
+    }
+  }
+  @container promo (min-width: 1000px) {
+    .promo-studio {
+      grid-template-columns: minmax(0, 1fr) 340px;
+    }
+    .promo-studio:has(> .promo-posts) {
+      grid-template-columns: 230px minmax(0, 1fr) 320px;
+    }
+    .promo-posts {
+      display: block;
+    }
+    .promo-post-select {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .promo-thumb {
+      transition: none;
+    }
+    .promo-shelf button:hover .promo-thumb {
+      translate: none;
+    }
+  }
+}
