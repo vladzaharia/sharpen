@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { json } from "node:stream/consumers";
+import { holidayOn, marked } from "../src/core/holidays.ts";
 import { chromium, webkit } from "./browsers.mjs";
 import { userAgent } from "./mobile-browser-fixture.mjs";
 import { bundleWorker } from "./offline-worker.mjs";
@@ -924,6 +925,17 @@ async function themes(browser) {
     timezoneId: "America/Los_Angeles",
   });
   await context.clearCookies({ name: "sharpen_holiday" });
+  // The preview dresses a page by the real day, not the browser's: a holiday
+  // that is on today is turned off, so the saved page asks for Pride's files.
+  const today = Temporal.Now.plainDateISO("America/Los_Angeles");
+  if (holidayOn(today))
+    await context.addCookies([
+      {
+        name: "sharpen_holiday",
+        value: marked(null, today, "off"),
+        url: at("stride"),
+      },
+    ]);
   await context.clock.install({ time: Date.parse("2027-05-30T19:00:00Z") });
   const page = await visit(context, at("stride"));
   assert.match(
