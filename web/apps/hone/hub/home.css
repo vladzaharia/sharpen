@@ -26,11 +26,35 @@
     --button: var(--accent);
     --button-ink: var(--on-accent);
   }
+  .hone-home__state:has(+ .hone-home__foot) {
+    min-block-size: calc(
+      var(--screen, 100dvh) -
+      var(--nav) -
+      var(--safe-bottom) -
+      92px
+    );
+  }
   .hone-home__state--reading {
     padding-block-start: calc(var(--head) + var(--safe-top) + 16px);
   }
   .hone-home > .ui-stack {
+    --foot: 92px;
+    min-block-size: calc(
+      var(--screen, 100dvh) -
+      var(--nav) -
+      var(--safe-bottom) -
+      var(--foot)
+    );
+  }
+  /* The last line of the page, under the strips and over the bar of a phone. */
+  .hone-home__foot {
+    container-type: inline-size;
+    box-sizing: border-box;
+    min-block-size: 92px;
     margin-block-end: calc(var(--nav) + var(--safe-bottom));
+    padding: 14px var(--pad-r) 14px var(--pad);
+    background: var(--block);
+    color: var(--ink);
   }
   .hone-home__film,
   .hone-home__rink {
@@ -168,7 +192,7 @@
     font: 800 var(--t-body) / 1 var(--heading);
     white-space: nowrap;
   }
-  .hone-home__wing > ul {
+  .hone-home__doors {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(9.6rem, 1fr));
     column-gap: 14px;
@@ -176,7 +200,7 @@
     padding: 0;
     list-style: none;
   }
-  .hone-home__wing :is(button, a) {
+  .hone-home__doors :is(button, a) {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -193,7 +217,7 @@
     text-decoration: none;
     cursor: pointer;
   }
-  .hone-home__wing svg {
+  .hone-home__doors svg {
     flex: none;
     inline-size: 26px;
     block-size: 26px;
@@ -219,6 +243,10 @@
   @media (min-width: 68.75em) {
     .hone-home__fix[data-narrow] {
       display: none;
+    }
+    .hone-home > .ui-stack {
+      --foot: 0px;
+      margin-block-end: calc(var(--nav) + var(--safe-bottom));
     }
     .hone-home__film {
       --reel: clamp(330px, 100dvh - 565px, 600px);

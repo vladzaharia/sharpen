@@ -3,24 +3,21 @@ import { ListRow, RowList, Ruler } from "../../../../packages/ui/src";
 import { trainingPosition } from "../../../../src/team/coaching/practice-reads";
 import { previewDrill } from "../../../../src/training/practice";
 import { summaries } from "../../../../src/training/summary";
-import { appHref } from "../../../client";
 import { Task } from "../../../shell/side";
-import { ExternalLink } from "../../../workspace";
 import { DrillStill } from "../film";
 import type { HomeProps } from "../hub";
-import { wings } from "../places";
 import { setupCode } from "../training-choice";
-import { Heading } from "./clips";
+import { TrainingWings } from "./doors";
 
 const MIN = 5;
 const MAX = 60;
 
-/** Every drill that fits the time, and the way to every other part. */
+/** Every drill that fits the time, and the other ways to train. */
 export function Library({
   onClose,
   ...props
 }: HomeProps & { onClose(): void }) {
-  const { data, staff, go, visit } = props;
+  const { data, staff, go } = props;
   const goalie = trainingPosition(data, staff) === "goalie";
   const [words, setWords] = useState("");
   const [minutes, setMinutes] = useState(25);
@@ -80,33 +77,7 @@ export function Library({
         ) : (
           <p role="status">No drills found</p>
         )}
-        {wings(data, staff, goalie).map(({ name, doors }) => (
-          <section key={name} className="hone-home__wing" data-wing={name}>
-            <Heading>{name}</Heading>
-            <ul>
-              {doors.map((door) => (
-                <li key={door.name}>
-                  {"doc" in door ? (
-                    <ExternalLink href={appHref(door.doc)}>
-                      <door.icon aria-hidden />
-                      {door.name}
-                    </ExternalLink>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={leave(() =>
-                        "go" in door ? go(...door.go) : visit?.(door.visit),
-                      )}
-                    >
-                      <door.icon aria-hidden />
-                      {door.name}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+        <TrainingWings {...props} onClose={onClose} />
       </div>
     </Task>
   );

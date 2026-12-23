@@ -12,13 +12,16 @@ import { Styles } from "../../shell/styles";
 import type { HubData, Screen, Visit } from "./data";
 import { FilmStyles } from "./film/styles";
 import { latestClips, type Shown } from "./hub/clips";
+import { FilmPlace } from "./hub/doors";
 import css from "./hub/home.css?url";
 import { Library } from "./hub/library";
+import { type Room, ToolsBeside, ToolsFoot } from "./hub/tools";
 import { FilmTouches, HoneTouches } from "./hub/touches";
 import { basicBlock } from "./hub-basic";
 import { plusBlock } from "./hub-plus";
 import { firstOpen, honeJobs } from "./jobs";
 import { iceStyle } from "./lesson/ice";
+import { useWide } from "./replay/use-wide";
 import { type Origin, useOrigin } from "./return";
 import type { FilmExample } from "./review/model";
 import { choices } from "./training-choice";
@@ -51,7 +54,8 @@ export function Hub(props: HomeProps) {
   );
   const [shown, setShown] = useState<Shown>({ index: 0, side: "film" });
   const [turn, setTurn] = useState(0);
-  const [library, setLibrary] = useState(false);
+  const [room, setRoom] = useState<Room>();
+  const wide = useWide();
   const root = useOrigin(props.origin);
   const { strength, plan } = data.practice;
 
@@ -59,7 +63,7 @@ export function Hub(props: HomeProps) {
     selection,
     turn,
     onTurn: () => setTurn((n) => n + 1),
-    library: () => setLibrary(true),
+    library: () => setRoom("drills"),
   };
   const blocks = honeJobs({
     plus,
@@ -89,6 +93,9 @@ export function Hub(props: HomeProps) {
   const goalie = trainingPosition(data, staff) === "goalie";
   const title = trainingName(plus ? "plus" : "basic");
 
+  const tools = { data, staff, go: props.go, plus, open: setRoom };
+  const beside = wide && <ToolsBeside {...tools} drills={blocks.length > 0} />;
+
   return (
     <div
       ref={root}
@@ -113,18 +120,24 @@ export function Hub(props: HomeProps) {
           </Button>
         </section>
       )}
+      {!wide && <ToolsFoot {...tools} drills={blocks.length > 0} />}
       {film && open === "clips" ? (
         <FilmTouches
           {...props}
           film={film}
           shown={shown}
           show={setShown}
-          library={turning.library}
+          tools={beside}
         />
       ) : (
-        <HoneTouches {...props} library={turning.library} />
+        <HoneTouches {...props} tools={beside} />
       )}
-      {library && <Library {...props} onClose={() => setLibrary(false)} />}
+      {room === "drills" && (
+        <Library {...props} onClose={() => setRoom(undefined)} />
+      )}
+      {room === "film" && (
+        <FilmPlace {...props} onClose={() => setRoom(undefined)} />
+      )}
     </div>
   );
 }

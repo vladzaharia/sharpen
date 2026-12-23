@@ -1,4 +1,5 @@
-import { Layers, SquarePen, Tv } from "lucide-react";
+import { SquarePen, Tv } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button, ListRow, PlanBar, RowList } from "../../../../packages/ui/src";
 import { topics } from "../../../../src/team/coaching/topics";
 import { Touches } from "../../../shell/side";
@@ -19,12 +20,12 @@ export function FilmTouches({
   data,
   go,
   jump,
-  library,
+  tools,
   film,
   shown,
   show,
 }: HomeProps & {
-  library(): void;
+  tools: ReactNode;
   film: Clips;
   shown: Shown;
   show(next: Shown): void;
@@ -87,9 +88,7 @@ export function FilmTouches({
             <Tv aria-hidden /> Full replay
           </Button>
         )}
-        <Button wide onClick={library}>
-          <Layers aria-hidden /> Drill library
-        </Button>
+        {tools}
       </div>
     </Touches>
   );
@@ -100,8 +99,8 @@ export function HoneTouches({
   data,
   staff,
   go,
-  library,
-}: HomeProps & { library(): void }) {
+  tools,
+}: HomeProps & { tools: ReactNode }) {
   const { plan, log } = data.practice;
   const parts = plan ? planParts(plan.drills) : [];
   return (
@@ -143,9 +142,7 @@ export function HoneTouches({
             ))}
           </RowList>
         )}
-        <Button wide onClick={library}>
-          <Layers aria-hidden /> Drill library
-        </Button>
+        {tools}
       </div>
     </Touches>
   );

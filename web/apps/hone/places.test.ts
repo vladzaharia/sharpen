@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HubData } from "./data";
-import { wings } from "./places";
+import { desk, wings } from "./places";
 
 const data = (more: Partial<HubData> = {}) =>
   ({
@@ -37,9 +37,17 @@ describe("the doors of Hone", () => {
   it("gives a captain the team's film and nobody's workouts", () => {
     const list = names(data(), true);
     expect(list).toEqual(
-      expect.arrayContaining(["Team findings", "Player coaching", "Scouting"]),
+      expect.arrayContaining(["Team findings", "Player coaching"]),
     );
     expect(list).not.toContain("Workouts");
     expect(list).not.toContain("Training log");
+  });
+  it("keeps the captain's two desks open on the home, and from players", () => {
+    const open = (staff: boolean) =>
+      desk(data(), staff).map(({ name }) => name);
+    expect(open(true)).toEqual(["Scouting", "Manage film"]);
+    expect(open(false)).toEqual([]);
+    expect(names(data(), true)).not.toContain("Scouting");
+    expect(names(data(), true)).not.toContain("Manage film");
   });
 });

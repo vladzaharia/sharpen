@@ -72,28 +72,39 @@ export async function hubHeading(page, name) {
     .waitFor();
 }
 
-/** From the home to a part of Hone, through the drill library: beside the home
- * on a wide screen, behind Details on the others.
+/** From the home to a part of Hone: a tool that stands open on it, or a door of
+ * "Film and reviews" or of the drill library.
  * @param {import("playwright").Page} page @param {string} name */
 export async function openDoor(page, name) {
-  const library = page.getByRole("button", {
-    name: "Drill library",
-    exact: true,
-  });
-  const details = page.getByRole("button", { name: "Details", exact: true });
-  await page.locator(".hone-home").waitFor();
-  await library.or(details).first().waitFor();
-  if (!(await library.isVisible())) await details.click();
-  await library.click();
+  const tools = page.locator(".hone-home__tools");
+  /** @param {string} tool */
+  const tool = (tool) => tools.getByRole("button", { name: tool, exact: true });
+  await tool("Drill library").waitFor();
+  if (await tool(name).isVisible()) return tool(name).click();
+  if (await tool("Film and reviews").isVisible()) {
+    await tool("Film and reviews").click();
+    const door = room(page, "Film and reviews").getByRole("button", {
+      name,
+      exact: true,
+    });
+    await room(page, "Film and reviews").waitFor();
+    if (await door.isVisible()) return door.click();
+    await room(page, "Film and reviews")
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
+  }
+  await tool("Drill library").click();
   await drillLibrary(page).getByRole("button", { name, exact: true }).click();
 }
 
+/** A sheet of the home, or a named part of the page where a pane stands beside it.
+ * @param {import("playwright").Page} page @param {string} name */
+const room = (page, name) =>
+  page.getByRole("dialog", { name }).or(page.getByRole("region", { name }));
+
 /** The open drill library: a sheet, or a named part of the page where the frame has a
  * pane beside it. @param {import("playwright").Page} page */
-export const drillLibrary = (page) =>
-  page
-    .getByRole("dialog", { name: "Drill library" })
-    .or(page.getByRole("region", { name: "Drill library" }));
+export const drillLibrary = (page) => room(page, "Drill library");
 
 /** A drill's row in the library, by its title; the row's plan button is another.
  * @param {import("playwright").Page} page @param {string} title */

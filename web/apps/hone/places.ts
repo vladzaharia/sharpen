@@ -43,7 +43,25 @@ export type Wing = {
 };
 type Maybe = Door | false | undefined | "" | 0;
 
-/** Every part of Hone this reader can open, in the order it is used. */
+/** The Captain's two desks. They stand open on the home. */
+export const desk = (
+  data: HubData,
+  staff: boolean,
+): Extract<Door, { go: unknown }>[] =>
+  staff
+    ? [
+        {
+          name: "Scouting",
+          icon: Search,
+          go: data.evidence?.scouts.length
+            ? ["scouting"]
+            : ["video", "scouting"],
+        },
+        { name: MANAGE_FILM, icon: Upload, go: ["video"] },
+      ]
+    : [];
+
+/** Every other part of Hone this reader can open, in the order it is used. */
 export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
   const plus = data.plus && data.hone;
   const { evidence, learning, practice, scrimmages } = data;
@@ -108,20 +126,18 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
               icon: ChartNoAxesColumn,
               go: ["players"],
             },
-            staff && {
-              name: "Scouting",
-              icon: Search,
-              go: evidence?.scouts.length
-                ? ["scouting"]
-                : ["video", "scouting"],
-            },
             staff &&
               !!evidence?.matchups.length && {
                 name: "Head to head",
                 icon: Swords,
                 go: ["matchups"],
               },
-            staff && { name: MANAGE_FILM, icon: Upload, go: ["video"] },
+            (staff || goalie) &&
+              profiles(data, staff, true).length > 0 && {
+                name: "Goalie review",
+                icon: Eye,
+                go: ["goalies", "findings"],
+              },
             {
               name: "Hone+ guide",
               icon: BookOpen,
@@ -161,13 +177,6 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
       [
         { name: "Goalie drills", icon: Shield, go: ["goalies", "library"] },
         { name: "First saves", icon: GraduationCap, go: ["goalies", "basics"] },
-        plus &&
-          (staff || goalie) &&
-          profiles(data, staff, true).length > 0 && {
-            name: "Goalie review",
-            icon: Eye,
-            go: ["goalies", "findings"],
-          },
       ],
     ],
     [
