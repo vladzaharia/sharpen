@@ -1,11 +1,18 @@
 import { Link } from "@tanstack/react-router";
 import { Trophy, UserCheck, Users } from "lucide-react";
 import { type ComponentProps, type ReactElement, useState } from "react";
-import { Block, Foot, Plate, Stack } from "../../../../packages/ui/src";
+import {
+  Actions,
+  Block,
+  Foot,
+  Plate,
+  Stack,
+} from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { WATCH_HEADING } from "../../../../src/copy";
 import { dayLabel } from "../../../../src/core/game-clock";
 import { gameStage } from "../../../brand";
+import { DetailsPlace } from "../../../shell/place";
 import { Styles } from "../../../shell/styles";
 import { plural } from "../../../team/format";
 import { Badge } from "../../../ui";
@@ -31,10 +38,30 @@ import styles from "./game.css?url";
 import { LineupBody, WhoIsIn } from "./lineup";
 import { announced, skatersOf } from "./places";
 import { StartBody } from "./start";
-import { Leaders } from "./them";
+import { LastTime, Leaders } from "./them";
 import { lineupTitle, standOf } from "./words";
 
 type Part = ComponentProps<typeof Block>;
+
+/** The page a block leads to, and the page's details on a phone. */
+function Way({
+  to,
+  name,
+}: {
+  to: ReturnType<ReturnType<typeof useTabLink>>;
+  name: string;
+}) {
+  return (
+    <Foot className="rally-game__edit">
+      <Link className={buttonClass({ variant: "primary" })} {...to}>
+        {name}
+      </Link>
+      <Actions>
+        <DetailsPlace />
+      </Actions>
+    </Foot>
+  );
+}
 
 /** One game with everything about it, whenever it is and whatever became of it. */
 export function GameDetails(props: ScreenProps) {
@@ -128,7 +155,12 @@ export function GameDetails(props: ScreenProps) {
           ? plural(own.goalRows.length, "goal")
           : undefined,
       },
-      children: <NightBody props={props} places={places} />,
+      children: (
+        <>
+          <NightBody props={props} places={places} />
+          <Way to={to("after")} name="Wrap-up" />
+        </>
+      ),
     });
   if (over && roll.ids.length > 0) {
     const { rollCall } = own;
@@ -144,7 +176,12 @@ export function GameDetails(props: ScreenProps) {
             : "Confirmed"
           : undefined,
       },
-      children: <CameBody props={props} />,
+      children: (
+        <>
+          <CameBody props={props} />
+          <Way to={to("roll")} name="Roll call" />
+        </>
+      ),
     });
   }
   const title = lineupTitle({
@@ -182,25 +219,27 @@ export function GameDetails(props: ScreenProps) {
         <>
           <LineupBody props={props} places={places} over={over} />
           {inside && <WhoIsIn game={own} />}
-          {time.beforeStart && (
-            <Foot className="rally-game__edit">
-              <Link className={buttonClass({})} {...to("lineup")}>
-                {own.lineupEnabled === false ? "Replies" : "Edit lineup"}
-              </Link>
-            </Foot>
+          {time.beforeStart ? (
+            <Way
+              to={to("lineup")}
+              name={own.lineupEnabled === false ? "Replies" : "Edit lineup"}
+            />
+          ) : (
+            <Way to={to("roll")} name="Roll call" />
           )}
         </>
       ),
     });
   }
-  if (time.beforeStart && own.watch.length > 0)
+  const meetings = own.meetings ?? [];
+  if (time.beforeStart && (own.watch.length > 0 || meetings.length > 0))
     parts.push({
       id: "them",
       paint: apart(teamPaint(own.opponentColor as string | null), paint),
       shut: {
         sign: <TheirCrest game={game} />,
-        name: WATCH_HEADING,
-        fact: (
+        name: own.watch.length ? WATCH_HEADING : "Last time",
+        fact: own.watch.length > 0 && (
           <span className="rally-game__stars">
             {own.watch
               .slice(0, 3)
@@ -212,7 +251,17 @@ export function GameDetails(props: ScreenProps) {
         ),
       },
       children: (
-        <Leaders rows={own.watch} color={own.opponentColor as string | null} />
+        <>
+          <Leaders
+            rows={own.watch}
+            color={own.opponentColor as string | null}
+          />
+          <LastTime rows={meetings} crest={<TheirCrest game={game} />} />
+          <Way
+            to={to("lineup")}
+            name={own.lineupEnabled === false ? "Replies" : "Lineup"}
+          />
+        </>
       ),
     });
 

@@ -20,6 +20,7 @@ import {
   Foot,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
+import { NO_GOALIE } from "../../../../src/copy";
 import { DetailsPlace } from "../../../shell/place";
 import { calendarTime, untilWords } from "../../calendar/dates";
 import { CalendarTime } from "../../calendar/row";
@@ -41,6 +42,7 @@ import { rallyPlaceLink } from "../game-links";
 import type { DayGame } from "../jobs";
 import { type GameStep, stepAnchor } from "../steps";
 import { Figures } from "./after";
+import { announced, benchWords } from "./places";
 import { RoomTask, roomWords } from "./room";
 import type { Stand } from "./words";
 
@@ -60,6 +62,19 @@ function Counts({ props }: { props: ScreenProps }) {
         { label: "No reply", value: information.noReply },
       ]}
     />
+  );
+}
+
+/** Who is in goal and how many skate, before anything else. */
+function BenchLine({ props }: { props: ScreenProps }) {
+  const { game } = props;
+  const { goalie, skaters } = benchWords(game, announced(props));
+  // A practice runs without a goalie.
+  const said = goalie === NO_GOALIE && isPractice(game) ? null : goalie;
+  return (
+    <p className="rally-game__bench">
+      {said && <strong>{said}</strong>} <span>{skaters}</span>
+    </p>
   );
 }
 
@@ -169,7 +184,10 @@ export function StartBody({
       <div className="rally-game__facts">
         {line && <Climb as="p">{line}</Climb>}
         {(stand.kind === "ahead" || stand.kind === "on") && (
-          <Counts props={props} />
+          <>
+            <BenchLine props={props} />
+            <Counts props={props} />
+          </>
         )}
         <PlaceFacts props={props} stand={stand.kind} />
         {note && (

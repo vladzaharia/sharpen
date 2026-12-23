@@ -1,5 +1,6 @@
 import { useSearch } from "@tanstack/react-router";
 import {
+  Board,
   Iced,
   type IcedPlace,
   ListRow,
@@ -14,14 +15,15 @@ import {
   slotLine,
   slotTitle,
 } from "../../../../src/team/lineup-slots";
-import { rinkLines } from "../../../brand";
+import { rinkLines, rinkPositionForSlot } from "../../../brand";
 import {
   PublishedLineup,
   type PublishedSlot,
 } from "../../../brand/published-lineup";
 import { usePageChange } from "../../../use-page-search";
+import { firstName } from "../day/words";
 import type { ScreenProps } from "../frame";
-import type { Spot } from "./places";
+import { placeWords, type Spot } from "./places";
 
 /** Who skates where, one line at a time, and everybody else of the lineup under it. */
 export function LineupBody({
@@ -83,6 +85,21 @@ export function LineupBody({
   });
   /** A lineup of numbers has no places on the ice. */
   const numbered = rows.some(({ slot }) => isSkaterSlot(slot));
+  /** Everybody in the lineup: a press shows that line on the ice. */
+  const lines = options.map(({ number, label }) => ({
+    name: label,
+    places: rows
+      .filter(({ slot }) => slotLine(slot) === number)
+      .map((row) => ({
+        id: row.slot,
+        place: placeWords(row.slot),
+        position: rinkPositionForSlot(row.slot) ?? undefined,
+        name: row.name && firstName(row.name),
+        word: "Open",
+        number: row.number == null ? null : String(row.number),
+        me: row.mine,
+      })),
+  }));
   const name = options.find(({ number }) => number === line)?.label;
   return (
     <div className="rally-game__lineup">
@@ -111,6 +128,13 @@ export function LineupBody({
             )}
           </div>
         )
+      )}
+      {!numbered && options.length > 1 && (
+        <Board
+          label="Everybody"
+          lines={lines}
+          onPress={(slot) => change({ line: String(slotLine(slot)) })}
+        />
       )}
       {rest.length > 0 && (
         <RowList label="Off the ice" cells={{ lead: true }}>
