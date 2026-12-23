@@ -13,6 +13,7 @@ import type {
 } from "./model";
 import { CalendarMonth } from "./month";
 import { waiting } from "./selection";
+import { waitsOf } from "./waits";
 import { dayParts } from "./words";
 
 const SHOWN = 4;
@@ -125,6 +126,7 @@ export function ComingRow({
   const { weekday, number } = dayParts(calendarDay(startsAt, zone));
   return (
     <ListRow
+      data-bar={waitsOf(look)}
       lead={
         <span className="calendar-schedule__pane-lead">
           <span>

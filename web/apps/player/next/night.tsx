@@ -1,13 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import {
-  CalendarDays,
-  CalendarX,
-  IceSkate,
-  Package,
-  Ticket,
-  Users,
-} from "lucide-react";
+import { CalendarX, IceSkate, Package, Ticket, Users } from "lucide-react";
 import type { ReactElement } from "react";
 import {
   Crest,
@@ -33,6 +26,10 @@ import { useLayer } from "../../../shell/layers";
 import { Touches } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
 import { calendarDay } from "../../calendar/dates";
+import { eventLook } from "../../calendar/event-sheet";
+import { iceLook } from "../../calendar/ice-day";
+import type { DayLook } from "../../calendar/model";
+import { waitsOf } from "../../calendar/waits";
 import { PlayerCoach } from "../../hone/entry";
 import { AfterEvent } from "../after";
 import {
@@ -43,6 +40,7 @@ import {
 } from "../api";
 
 import { usePlayerIdentity } from "../app";
+import { gameLook } from "../calendar-look";
 
 import { Duties } from "../duties";
 
@@ -378,7 +376,7 @@ function After({ events }: { events: TeamEvent[] }) {
 }
 /** What is ahead and asks for nothing now. */
 export function ComingUp({ rows }: { rows: Ahead[] }) {
-  const { data } = useHome();
+  const { data, now } = useHome();
   const { guild } = useWorkspace();
   if (!rows.length) return null;
   /** The calendar on that day, with this plan's sheet open. */
@@ -406,7 +404,10 @@ export function ComingUp({ rows }: { rows: Ahead[] }) {
     >
       <RowList label="Coming up" cells={TIMED}>
         {rows.slice(0, 5).map((row) => (
-          <ListRow key={row.id} {...aheadRow(row, data.timeZone, onCalendar)} />
+          <ListRow
+            key={row.id}
+            {...aheadRow(row, data.timeZone, now, onCalendar)}
+          />
         ))}
       </RowList>
     </Group>
@@ -415,15 +416,26 @@ export function ComingUp({ rows }: { rows: Ahead[] }) {
 function aheadRow(
   row: Ahead,
   timeZone: string,
+  now: number,
   onCalendar: (startsAt: number, zone: string, open: Search) => ReactElement,
 ) {
+  /** The calendar's own word for what still waits, and its bar. */
+  const waiting = (look: DayLook) => {
+    const bar = waitsOf(look);
+    return {
+      "data-bar": bar,
+      word: bar && look.states?.find(({ waits }) => waits)?.text,
+    };
+  };
   if (row.kind === "game") {
     const { game } = row;
+    const { word, ...bar } = waiting(gameLook(game, now));
     const answer = game.mine && ANSWER_WORDS[game.mine.status];
     return {
+      ...bar,
       lead: crestOf(game),
       name: nameOf(game),
-      meta: [dateShort(game.startsAt, game.timeZone), answer]
+      meta: [dateShort(game.startsAt, game.timeZone), word ?? answer]
         .filter(Boolean)
         .join(", "),
       fact: clock(game.startsAt, game.timeZone),
@@ -436,16 +448,22 @@ function aheadRow(
   }
   if (row.kind === "ice") {
     const { session } = row;
+    const { word, ...bar } = waiting(iceLook(session, now, timeZone));
     return {
+      ...bar,
       lead: <IceSkate aria-hidden />,
       name: session.kindName,
-      meta: [dateShort(row.startsAt, timeZone), session.rinkName].join(", "),
+      meta: [dateShort(row.startsAt, timeZone), word ?? session.rinkName].join(
+        ", ",
+      ),
       fact: clock(row.startsAt, timeZone),
       open: onCalendar(row.startsAt, timeZone, { iceTime: session.key }),
     };
   }
   const zone = row.event.timeZone ?? timeZone;
+  const { word, ...bar } = waiting(eventLook(row.event, now));
   return {
+    ...bar,
     lead: row.event.cancelled ? (
       <CalendarX aria-hidden />
     ) : (
@@ -456,7 +474,7 @@ function aheadRow(
       dateShort(row.startsAt, zone),
       row.event.cancelled
         ? "Cancelled"
-        : row.event.myAnswer && ANSWER_WORDS[row.event.myAnswer],
+        : (word ?? (row.event.myAnswer && ANSWER_WORDS[row.event.myAnswer])),
     ]
       .filter(Boolean)
       .join(", "),

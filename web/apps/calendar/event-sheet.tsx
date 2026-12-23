@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import {
   Check,
-  CircleQuestionMark,
   Clock3,
   Disc3,
   Hourglass,
@@ -28,6 +27,7 @@ import { ANSWER_WORDS, clubSearch, useEventAnswerer } from "../player/shared";
 import { startAndEnd } from "./dates";
 import { hereFact } from "./here";
 import type { DayLook } from "./model";
+import { asking, isUnderway, underway } from "./waits";
 import { eventCountsWords, linkedGameWords } from "./words";
 
 type Answer = "in" | "maybe" | "out";
@@ -54,11 +54,19 @@ export const eventLook = (
   states:
     event.cancelled || now >= event.endsAt
       ? []
-      : event.myAnswer
-        ? [{ sign: SAID[event.myAnswer], text: ANSWER_WORDS[event.myAnswer] }]
-        : event.canAnswer
-          ? [{ sign: <CircleQuestionMark aria-hidden />, text: "In or out?" }]
-          : [],
+      : [
+          ...(isUnderway(event, now) ? [underway()] : []),
+          ...(event.myAnswer
+            ? [
+                {
+                  sign: SAID[event.myAnswer],
+                  text: ANSWER_WORDS[event.myAnswer],
+                },
+              ]
+            : event.canAnswer && !isUnderway(event, now)
+              ? [asking()]
+              : []),
+        ],
   place: event.place || undefined,
   word: event.teamName,
 });

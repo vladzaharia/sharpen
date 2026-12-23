@@ -41,6 +41,7 @@ import { useSkateTrip } from "./ice-search";
 import type { DayLook } from "./model";
 import { IceGuide } from "./row";
 import { GoalNet, Stick } from "./signs";
+import { underway } from "./waits";
 
 export const signOf = ({ kind }: IceSession, size: number) =>
   kind === "drop-in" ? <GoalNet size={size} /> : <Stick size={size} />;
@@ -62,6 +63,7 @@ export function iceLook(
     sign: signOf(session, 32),
     paint: over ? "steel" : kind === "drop-in" ? "snow" : ICE,
     states: [
+      ...(iceExpired(session, now) === "In progress" ? [underway()] : []),
       ...(mine
         ? [
             {
