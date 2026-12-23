@@ -1,4 +1,5 @@
 import { counted, TRAINING_TITLES } from "../../copy";
+import { pick, press } from "../../discord/parts";
 import { escapeMarkdown, escapeText } from "../../discord-layout";
 import type { MessageRows } from "../../protocol";
 import type { Exercise } from "../../training/away/catalog";
@@ -25,6 +26,7 @@ import {
   doseText,
   elapsedSeconds,
   limits,
+  measure,
   movementFor,
   previousSet,
   secondsLeft,
@@ -33,8 +35,9 @@ import {
 import { ratingText } from "../../training/platform";
 import { awayLibrary, browse, movements } from "./discord-away-library";
 import { check, keyOf, link, row, type Training } from "./discord-controls";
+import { panel, some, usClub } from "./discord-library";
 import { overview, routines } from "./discord-routines";
-import { editRow, editWorkout, finishPrompt } from "./discord-workout";
+import { editWorkout, finishPrompt } from "./discord-workout";
 
 function instructions(x: Exercise) {
   const other = otherPosition(x);
@@ -180,6 +183,13 @@ function myPlan(c: Training) {
   return c.page("My plan", lines, rows);
 }
 
+/** A choice that answers as the button of the same action would. */
+const choice = (label: string, action: string, arg = "") => ({
+  label,
+  value: `${action}:${arg}`,
+});
+
+/** The workout under way: the set to do, the rest before it, or where it was stopped. */
 function active(c: Training) {
   const state = c.practice.strength;
   const run = state?.active;
@@ -189,95 +199,143 @@ function active(c: Training) {
   const stamp = c.stamp(run.key);
   const left = secondsLeft(run, c.data.now);
   const unit = state.unit ?? "kg";
-  const lines = [escapeText(sheet.note ?? "")];
-  const rows: MessageRows = [];
   const name = escapeMarkdown(sheet.name);
-  const end = c.button("away-end", "End workout", stamp);
-  const log = c.button("away-wrap", "Log completed sets", c.stamp());
-  if (run.paused !== undefined) {
-    return c.page(
-      name,
-      ["Paused", ...overview(sheet, unit)],
-      [
-        row(
-          c.button("away-go", "Resume workout", c.stamp(), 1),
-          ...(run.done ? [log] : []),
+  const end = press("endit", c.id("away-end", stamp));
+  const log = run.done > 0 && press("logsets", c.id("away-wrap", c.stamp()));
+  const undo = run.done > 0 && press("undo", c.id("away-undo", stamp));
+  const back = c.id("away", step?.x.role ?? "skater");
+  if (run.paused !== undefined)
+    return panel(c, {
+      title: step
+        ? `${name}, stopped at ${step.x.title.toLowerCase()}`
+        : `${name}, paused`,
+      lines: [
+        `**Done:** ${run.done} of ${counted(setCount(sheet), "set")}`,
+        ...overview(sheet, unit),
+      ],
+      body: [some(press("goon", c.id("away-go", c.stamp())), undo, log, end)],
+      back,
+    });
+  const options = [
+    ...(step
+      ? [
+          choice("How to do it", "away-show", step.x.id),
+          choice(
+            state.saved.includes(step.x.id)
+              ? "Unsave exercise"
+              : "Save exercise",
+            state.saved.includes(step.x.id) ? "away-unsave" : "away-save",
+            c.stamp(step.x.id),
+          ),
+        ]
+      : []),
+    ...(run.done && step
+      ? [choice("Log completed sets", "away-wrap", c.stamp())]
+      : []),
+    ...(sheet.lines.length < limits.exercises
+      ? [choice("Add exercise", "away-insert", c.stamp())]
+      : []),
+    ...sheet.lines.map((l, i) =>
+      choice(
+        `Edit ${i + 1}. ${movementFor(l.id).title}`,
+        "away-edit",
+        `${c.stamp()}.${i}`,
+      ),
+    ),
+    choice("Edit workout", "away-title", c.stamp()),
+    choice(unit === "lb" ? "Use kg" : "Use lb", "away-unit", c.stamp()),
+    ...(sheet.lines.length
+      ? [choice("Save as a routine", "away-keep", c.stamp("active"))]
+      : []),
+    choice("End workout", "away-end", stamp),
+  ];
+  const more = pick(c.id("away-also"), "More on this workout", options);
+  const note = escapeText(sheet.note ?? "");
+  if (!step)
+    return panel(c, {
+      title: name,
+      lines: [
+        note,
+        sheet.lines.length
+          ? `${counted(run.done, "set")} completed`
+          : "No exercises yet",
+        ...overview(sheet, unit),
+      ],
+      body: [
+        some(
+          run.done > 0
+            ? press("finishworkout", c.id("away-finish", c.stamp()))
+            : sheet.lines.length < limits.exercises &&
+                press("addexercise", c.id("away-insert", c.stamp())),
+          undo,
           end,
         ),
+        more,
       ],
-    );
-  }
-  if (step) {
-    const { x, plan, line, n, last, index, set } = step;
-    const previous = previousSet(state.log, x.id, n - 1);
-    lines.push(
-      plan.moves.length > 1
-        ? `${name} · Exercise ${index + 1} of ${plan.moves.length}`
-        : "",
-      `**Set ${n} of ${line.sets.length}** · ${set.kind ?? "Working"} · ${doseText(x, set, unit)}`,
-      previous ? `Previous · ${doseText(x, previous, unit)}` : "",
-      left > 0 ? `Rest until <t:${c.data.now + left}:T>` : `Rest ${line.rest}s`,
+      back,
+    });
+  const { x, plan, line, n, last, index, set } = step;
+  const previous = previousSet(state.log, x.id, n - 1);
+  const of = [
+    plan.moves.length > 1
+      ? `${name}, exercise ${index + 1} of ${plan.moves.length}`
+      : "",
+    note,
+  ];
+  if (left > 0)
+    return panel(c, {
+      title: `Rest, then ${x.title.toLowerCase()}, set ${n} of ${line.sets.length}`,
+      lines: [
+        ...of,
+        `**Go:** <t:${c.data.now + left}:T>`,
+        `**Set ${n} of ${line.sets.length}:** ${doseText(x, set, unit)}`,
+      ],
+      body: [
+        some(
+          press("skiprest", c.id("away-skip", c.stamp())),
+          press("more15", c.id("away-extend", c.stamp())),
+          undo,
+          press("pause", c.id("away-pause", c.stamp())),
+        ),
+        more,
+      ],
+      back,
+    });
+  const movement = measure(x);
+  return panel(c, {
+    title: `${x.title}, set ${n} of ${line.sets.length}`,
+    picture: {
+      face: "set",
+      alt: `${x.title}, ${doseText(x, set, unit)}, set ${n} of ${line.sets.length}`,
+      data: {
+        us: usClub(c),
+        name: x.title,
+        big: String(set.value),
+        word: movement.timed ? "seconds" : "reps",
+        set: n,
+        sets: line.sets.length,
+      },
+    },
+    lines: [
+      ...of,
+      set.kind && set.kind !== "Working" ? `**Kind:** ${set.kind}` : "",
+      `**Do:** ${doseText(x, set, unit)}${movement.sides ? " each side" : ""}`,
+      previous ? `**Last time:** ${doseText(x, previous, unit)}` : "",
       escapeText(line.note ?? ""),
-      ...instructions(x),
-    );
-    rows.push(
-      row(
-        c.button(
-          "away-set",
-          last ? "Finish workout" : "Complete set",
-          stamp,
-          1,
-        ),
-        c.button("away-fill", "Log set", c.stamp(`${index}.${n - 1}`)),
-        ...(run.done ? [c.button("away-undo", "Undo set", stamp)] : []),
+      `**Keep:** ${x.fix}`,
+      last ? "" : `**Then:** ${line.rest} seconds of rest`,
+    ],
+    body: [
+      some(
+        press(last ? "finishworkout" : "setdone", c.id("away-set", stamp)),
+        press("changeset", c.id("away-fill", c.stamp(`${index}.${n - 1}`))),
+        press("pause", c.id("away-pause", c.stamp())),
+        undo,
       ),
-      references(c, x),
-    );
-    if (left > 0)
-      rows.push(
-        row(
-          c.button("away-skip", "Skip rest", c.stamp()),
-          c.button("away-extend", "Add 15 sec", c.stamp()),
-        ),
-      );
-  } else {
-    lines.push(
-      sheet.lines.length
-        ? `${counted(run.done, "set")} completed`
-        : "No exercises yet",
-      ...overview(sheet, unit),
-    );
-    if (run.done)
-      rows.push(
-        row(
-          c.button("away-finish", "Finish workout", c.stamp(), 1),
-          c.button("away-undo", "Undo set", stamp),
-        ),
-      );
-  }
-  if (sheet.lines.length) rows.push(editRow(c, sheet));
-  rows.push(
-    row(
-      ...(sheet.lines.length < limits.exercises
-        ? [c.button("away-insert", "Add exercise", c.stamp())]
-        : []),
-      c.button("away-title", "Edit workout", c.stamp()),
-      c.button("away-unit", unit === "lb" ? "Use kg" : "Use lb", c.stamp()),
-      ...(sheet.lines.length
-        ? [c.button("away-keep", "Save routine", c.stamp("active"))]
-        : []),
-    ),
-    row(
-      c.button("away-pause", "Pause workout", c.stamp()),
-      ...(run.done && step ? [log] : []),
-      end,
-    ),
-    row(
-      ...(step ? [bookmark(c, step.x)] : []),
-      c.button("away", "TrainAway", step?.x.role ?? "skater"),
-    ),
-  );
-  return c.page(step?.x.title ?? name, lines, rows);
+      more,
+    ],
+    back,
+  });
 }
 function history(c: Training, complete?: string) {
   const log = c.practice.strength?.log ?? [];

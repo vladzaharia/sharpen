@@ -31,15 +31,6 @@ import {
   picked,
 } from "./discord-workout-forms";
 
-export function editRow(c: Training, sheet: Workout) {
-  const options = sheet.lines.map((l, i) => ({
-    label: `${i + 1}. ${movementFor(l.id).title}`,
-    value: String(i),
-    description: `${l.sets.filter((s) => s.order).length} of ${counted(l.sets.length, "set")} · Rest ${l.rest}s`,
-  }));
-  return c.select("away-edit", "Edit exercise", options, c.stamp());
-}
-
 function choose(c: Training, sheet: Workout, index?: number) {
   const rows: MessageRows = [];
   for (const role of ["skater", "goalie"] as const) {
@@ -177,7 +168,7 @@ export function editWorkout(c: Training, action: string) {
       return;
     }
   }
-  const i = Number(action === "away-edit" ? c.value : lineIndex);
+  const i = Number(action === "away-edit" ? (c.value ?? lineIndex) : lineIndex);
   const line = sheet.lines[i];
   check(line);
   const x = movementFor(line.id);

@@ -397,6 +397,13 @@ function partWords(i: number, x: Activity, part: Chosen) {
   return `**${PARTS[part]}**\n${lines.filter(Boolean).join("\n")}`;
 }
 
+/** The team as a picture draws it. */
+export const usClub = (c: Training) =>
+  teamClub(c.context.core, c.actor.teamId) ?? {
+    name: c.data.name,
+    short: clubLetters(c.data.name),
+  };
+
 /** The part of the ice the drill is skated on, drawn from its own tracks. */
 export const drawn = (c: Training, x: Activity): PictureSpec => {
   const { view: at, tracks, focus, cones } = x.pair.show;
@@ -419,10 +426,7 @@ export const drawn = (c: Training, x: Activity): PictureSpec => {
       cones,
       number: me ?? "",
       stub: { day: "Drill", date: String(x.minutes), rink: "minutes" },
-      us: teamClub(c.context.core, c.actor.teamId) ?? {
-        name: c.data.name,
-        short: clubLetters(c.data.name),
-      },
+      us: usClub(c),
     },
   };
 };

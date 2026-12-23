@@ -276,6 +276,24 @@ export function training(
       c.change({ op: "position", position: c.value }, c.stamp());
       return hub(c, picker);
     }
+    // A choice in a list answers as the button it names would.
+    if (action === "away-also") {
+      const [chosen, ...rest] = (c.value ?? "").split(":");
+      check(chosen?.startsWith("away-"));
+      return training(
+        {
+          ...context,
+          i: { ...i, data: { ...i.data, values: undefined } },
+          target: {
+            ...target,
+            action: `${staff ? "group" : "train"}-${chosen}`,
+            arg: rest.join(":") || undefined,
+          },
+        } as TeamContext,
+        teamId,
+        picker,
+      );
+    }
     if (action === "more") {
       const chosen = c.value ?? "";
       check(MORE.includes(chosen));
