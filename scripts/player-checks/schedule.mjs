@@ -727,10 +727,11 @@ async function publicIce(browser, origin, output) {
   const picked = plan.locator('[data-pin="r1"][aria-pressed="true"]');
   await plan.locator('[data-pin="r1"]').click();
   await picked.waitFor();
-  await button(guide, "Getting here").click();
+  // The block has the way there, and so do the facts under it.
+  await button(guide, "Getting here").first().click();
   const drive = guide.getByRole("radio", { name: "Drive", checked: true });
   await drive.waitFor();
-  assert.equal(query(page).get("side"), "rink/renton/2/arrival");
+  assert.match(query(page).get("side"), /^rink\/renton\/2\/arrival/);
   await guide.getByRole("radio", { name: "Transit" }).check();
   await button(guide, "Directions").click();
   const directions = page.getByRole("dialog", { name: "Directions" });
@@ -896,18 +897,20 @@ async function gameOverview(browser, origin, output) {
     await body.getByRole("link", { name: "Game details" }).click();
     await dialog.getByRole("button", { name: "7", exact: true }).waitFor();
     await dialog.getByRole("link", { name: rink }).click();
+    // The guide stands beside the game and knows its room.
+    const guide = page.locator(".rinks-guide");
     await page.locator(standing("l7")).waitFor();
-    await dialog.getByText("Shared by Kim Lee").waitFor();
-    await button(dialog, "Update room").waitFor();
+    await guide.getByText("Shared by Kim Lee").waitFor();
+    await button(guide, "Update room").waitFor();
     await shot(page, output, "reply-game");
     assert.equal(await dialog.getByText("Watch replay").count(), 0);
     // A second player enters the room, then the rink posts an assignment
     // while the first player is still editing the previous report.
     Object.assign(room, { label: "9", reportedBy: "Alex Kim", revision: "r2" });
     await page.clock.fastForward(21_000);
-    await dialog.locator(standing("l9")).waitFor();
-    await dialog.getByText("Shared by Alex Kim").waitFor();
-    await button(dialog, "Update room").click();
+    await guide.locator(standing("l9")).waitFor();
+    await guide.getByText("Shared by Alex Kim").waitFor();
+    await button(guide, "Update room").click();
     const form = page.getByRole("dialog", { name: "Update room" });
     await form.waitFor();
     Object.assign(room, {
@@ -921,8 +924,8 @@ async function gameOverview(browser, origin, output) {
     await form.getByText("Posted by the rink · Locker room 11").waitFor();
     assert.ok(await button(form, "Update room").isDisabled());
     await page.keyboard.press("Escape");
-    await dialog.locator(standing("l11")).waitFor();
-    assert.equal(await button(dialog, "Update room").count(), 0);
+    await guide.locator(standing("l11")).waitFor();
+    assert.equal(await button(guide, "Update room").count(), 0);
     await visit("&day=2026-12-11&mode=all&view=agenda&types=team");
     body = await openLine(page, /Wolves/);
     const replay = (target) =>
@@ -940,6 +943,7 @@ async function gameOverview(browser, origin, output) {
     await body.getByRole("link", { name: /Game details|The recap/ }).click();
     const film = () => button(page.getByRole("main"), "Details").click();
     await film();
+    await page.getByRole("dialog", { name: "Details" }).waitFor();
     await replay(page).waitFor();
     const href = new URL(await replay(page).getAttribute("href"), origin);
     assert.equal(href.searchParams.get("game"), "right-film");
