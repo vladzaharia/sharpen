@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useBlocker } from "@tanstack/react-router";
 import { KeyRound } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { SearchField } from "../../../packages/ui/src";
+import { ConfirmDialog, SearchField } from "../../../packages/ui/src";
 import { ROLE_SLOT_COPY, ROLE_UNSET, UNKNOWN_ROLE } from "../../../src/copy";
 import {
   ROLE_REGISTRY,
@@ -165,6 +166,15 @@ function RoleChoice({
   const [busy, setBusy] = useState(false);
   const stale = !busy && !same(base.ids, row.ids);
   const changed = !same(selected, base.ids);
+  // A place beside the page leaves it without closing the pane: that asks too.
+  const leaving = useBlocker({
+    withResolver: true,
+    disabled: !changed || busy,
+    enableBeforeUnload: changed && !busy,
+    shouldBlockFn: ({ current, next }) =>
+      current.pathname !== next.pathname ||
+      current.search.guild !== next.search.guild,
+  });
   const gone = (id: string) => !roles.some((role) => role.id === id);
   const removed = selected.some((id) => gone(id) && !base.ids.includes(id));
   const needle = query.trim().toLocaleLowerCase();
@@ -312,6 +322,15 @@ function RoleChoice({
         >
           No matching roles
         </Empty>
+      )}
+      {leaving.status === "blocked" && (
+        <ConfirmDialog
+          title="Discard changes?"
+          tone="danger"
+          confirm="Discard"
+          onClose={leaving.reset}
+          onConfirm={leaving.proceed}
+        />
       )}
     </OfficePane>
   );

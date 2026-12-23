@@ -1815,58 +1815,69 @@ try {
       },
     );
 
+    // A role is chosen in the pane beside the list and saved there; unsaved picks are asked about.
     await scenario(
       "roles",
       {},
-      async ({ page, open, save, written, shot, layout, writes }) => {
+      async ({ page, open, written, shot, layout, writes }) => {
         await open("/roles");
-        const button = page.getByRole("button", {
-          name: "Managers",
-          exact: true,
-        });
-        await button.press("Enter");
-        const dialog = page.getByRole("dialog", { name: "Managers" });
-        await dialog
+        const row = page
+          .locator("button.office-roles__row")
+          .filter({ has: page.getByText("Managers", { exact: true }) });
+        const pane = page.locator(".office-pane");
+        const save = pane.getByRole("button", { name: "Save", exact: true });
+        const team = pane.getByRole("checkbox", { name: "@Team" });
+        const operators = pane.getByRole("checkbox", { name: "@Operators" });
+        const discard = page.getByRole("dialog", { name: "Discard changes?" });
+        await row.press("Enter");
+        await pane
           .getByRole("checkbox", { name: "@Operators", checked: true })
           .waitFor();
-        const filter = dialog.getByRole("searchbox", { name: "Search roles" });
+        const filter = pane.getByRole("searchbox", { name: "Search roles" });
         await filter.fill("no match");
-        await dialog.getByText("No matches.").waitFor();
-        await dialog.getByRole("button", { name: "Clear search" }).click();
+        await pane.getByText("No matching roles").waitFor();
+        await pane.locator("button", { hasText: "Clear search" }).click();
         await filter.fill("TEAM");
-        await dialog.getByRole("checkbox", { name: "@Team" }).check();
+        await team.check();
         await shot("find");
         await page.keyboard.press("Escape");
-        await dialog.waitFor({ state: "hidden" });
-        assert.equal(await save.isDisabled(), true);
+        await discard.getByRole("button", { name: "Discard" }).click();
+        await pane.waitFor({ state: "hidden" });
         assert.equal(writes.length, 0);
-        await button.press("Space");
-        await dialog
+        await row.press("Space");
+        await pane
           .getByRole("checkbox", { name: "@Team", checked: false })
           .check();
         await shot("multiple");
         await layout("multiple");
-        await dialog.getByRole("button", { name: "Done" }).click();
-        await page
-          .locator("main")
-          .getByRole("link", { name: "Settings", exact: true })
-          .click();
-        const discard = page.getByRole("dialog", { name: "Discard changes?" });
+        // Going back with picks not saved asks, and staying keeps them.
+        await page.goBack();
         await discard.getByRole("button", { name: "Cancel" }).click();
+        assert.equal(await team.isChecked(), true);
+        // So does a place beside the page, which a sheet covers.
+        if (!(await page.locator(".shell-side--sheet").count())) {
+          await page
+            .locator(".shell-everything a")
+            .filter({ has: page.getByText("People", { exact: true }) })
+            .click();
+          await discard.getByRole("button", { name: "Cancel" }).click();
+          assert.equal(await team.isChecked(), true);
+          assert.equal(new URL(page.url()).pathname, "/settings/roles");
+        }
         assert.equal(await save.isEnabled(), true);
         const first = await written(() => save.click());
         assert.deepEqual(first.values.managerRoleIds.sort(), [
           "100000000000000500",
           "100000000000000501",
         ]);
-        await page.getByText("Roles saved.").waitFor();
-        await button.click();
-        await dialog.getByRole("checkbox", { name: "@Team" }).uncheck();
-        await dialog.getByRole("checkbox", { name: "@Operators" }).uncheck();
-        await dialog.getByRole("button", { name: "Done" }).click();
-        await button.getByText("Administrators only").waitFor();
+        await page.getByText(/^Managers: /).waitFor();
+        await pane.waitFor({ state: "hidden" });
+        await row.click();
+        await team.uncheck();
+        await operators.uncheck();
         const second = await written(() => save.click());
         assert.deepEqual(second.values, { managerRoleIds: [] });
+        await row.getByText("Administrators only").waitFor();
       },
     );
 
