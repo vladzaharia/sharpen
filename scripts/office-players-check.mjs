@@ -173,7 +173,7 @@ export async function checkPlayerDecisions({
     await button(page, "Review 1 match").click();
     const matches = dialog("Accept 1 match?");
     await matches.getByText("All teams", { exact: true }).waitFor();
-    await matches.getByText(/^Blue Team\. /).waitFor();
+    await matches.getByText(/^Blue Team · Kraken Blue\. /).waitFor();
     await matches.getByText("Cara Lind", { exact: true }).waitFor();
     await assertLayerFits(matches, "Filtered review");
     await screenshot("players-filtered");
@@ -213,14 +213,14 @@ export async function checkPlayerDecisions({
       const waiting = rows_.filter({ has: button(page, name) });
       await waiting.first().waitFor();
       for (const row of await waiting.all())
-        await row.getByText(/^(Suggested link|Wants in|Conflict)$/).waitFor();
+        await row.getByText(/^(Suggested link|Claimed|Conflict)$/).waitFor();
     }
     const selected = (name) =>
       page
         .getByRole("checkbox", { name: `Select ${name}`, exact: true })
         .first();
     await selected("Mika Rowan").check();
-    assert.ok(await button(page, "Accept").isDisabled());
+    assert.ok(await button(page, "Confirm").isDisabled());
     await selected("Cara Lind").check();
     await screenshot("players-selected");
     await button(page, "Accept").click();

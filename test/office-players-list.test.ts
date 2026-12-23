@@ -8,7 +8,9 @@ import {
   countOf,
   found,
   leagueWords,
+  matchVerb,
   ordered,
+  paneStep,
   playerRef,
   reasons,
   statusWord,
@@ -79,7 +81,7 @@ describe("the player list", () => {
           suggestions: [suggestion({ claim: true })],
         }),
       )?.word,
-    ).toBe("Wants in");
+    ).toBe("Claimed");
   });
 
   it("puts decisions first and sorts by a pressed heading", () => {
@@ -183,5 +185,25 @@ describe("a decision about many players", () => {
     expect(
       batchChanged({ kind: "all", review }, { ...review, revision: "two" }, []),
     ).toBe(true);
+  });
+});
+
+describe("A press for another pane", () => {
+  it("does nothing while a batch is being sent", () => {
+    const sending = { kind: "player-ignore", rows: [] };
+    expect(paneStep(sending, undefined, true)).toBe("stay");
+    expect(paneStep(sending, "add", true)).toBe("stay");
+    expect(paneStep(sending, undefined, false)).toBe("go");
+  });
+
+  it("asks the add form first", () => {
+    expect(paneStep("add", undefined, false)).toBe("ask");
+    expect(paneStep("add", "import", false)).toBe("ask");
+    expect(paneStep("add", "add", false)).toBe("go");
+  });
+
+  it("accepts only what every player asked for", () => {
+    expect(matchVerb([true, true])).toBe("Accept");
+    expect(matchVerb([true, false])).toBe("Confirm");
   });
 });

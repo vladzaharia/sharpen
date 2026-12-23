@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -25,6 +26,7 @@ import { ApiError, get, workspaceKey } from "../../client";
 import { QueryFailure } from "../../dashboard";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { Place } from "../../shell/place";
+import type { Leaving } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { JoinPlayers } from "../../team/join-players";
 import { PlayerSheet } from "../../team/player-sheet";
@@ -48,9 +50,11 @@ import {
   FROM_ROSTER,
   found,
   leagueWords,
+  matchVerb,
   type Order,
   ordered,
   type PlayersView,
+  paneStep,
   playerName,
   playerRef,
   STATUSES,
@@ -216,7 +220,9 @@ function Players({
   const [listed, setListed] = useState(filter);
   const drop = () => {
     setPicked(new Set());
-    setPane((open) => (typeof open === "object" ? undefined : open));
+    // A batch on its way stays, to say how it went.
+    if (!write.isPending)
+      setPane((open) => (typeof open === "object" ? undefined : open));
   };
   if (listed !== filter) {
     setListed(filter);
@@ -249,21 +255,25 @@ function Players({
       },
     });
   };
-  const show = (next?: typeof pane) => {
+  const adding = useRef<Leaving>(null);
+  const close = () => {
     write.reset();
-    setPane(next);
+    setPane(undefined);
+  };
+  const show = (next?: typeof pane, then?: () => void) => {
+    const step = paneStep(pane, next, write.isPending);
+    if (step === "stay") return;
+    const go = () => {
+      write.reset();
+      setPane(next);
+      then?.();
+    };
+    if (step === "ask" && adding.current) adding.current(go);
+    else go();
   };
   const select = (ids: readonly (string | number)[]) => {
-    const rows = shown.filter((row) => ids.includes(row.key));
-    const next = rows.filter((row) => row.personId);
-    // "Select all" also names the league's players, who cannot be chosen: a
-    // second press adds nobody, so it clears.
-    const again =
-      next.length === chosen.length &&
-      rows.length - next.length ===
-        shown.filter((row) => !row.personId).length &&
-      rows.length > next.length;
-    setPicked(new Set(again ? [] : next.map(selectionKey)));
+    const next = shown.filter((row) => row.personId && ids.includes(row.key));
+    setPicked(new Set(next.map(selectionKey)));
     if (typeof pane === "object") show();
   };
   const batch = (kind: Bulk) =>
@@ -294,10 +304,10 @@ function Players({
     setPicked(new Set(rows.map(selectionKey)));
     setPane(rows.length ? { kind: pane.kind, rows } : undefined);
   };
-  const open = (row: PlayerRow) => {
-    show();
-    detail.open(playerRef(row), { q: text || undefined });
-  };
+  const open = (row: PlayerRow) =>
+    show(undefined, () =>
+      detail.open(playerRef(row), { q: text || undefined }),
+    );
   const openRow =
     !filtering && detail.value
       ? data.players.find((row) => playerRef(row) === detail.value)
@@ -398,6 +408,7 @@ function Players({
         >
           <DataTable
             label="Players"
+            found={text}
             columns={COLUMNS.filter((one) => several || one.key !== "team")}
             sort={order ?? undefined}
             onSort={setOrder}
@@ -414,20 +425,30 @@ function Players({
                     {JOIN_RECORDS}
                   </Button>
                 )}
-                <Button onClick={() => batch("player-ignore")}>
+                <Button
+                  disabled={write.isPending}
+                  onClick={() => batch("player-ignore")}
+                >
                   {restoring ? "Unignore" : "Ignore"}
                 </Button>
                 {canMatch && (
                   <>
-                    <Button onClick={() => batch("player-dismiss")}>
+                    <Button
+                      disabled={write.isPending}
+                      onClick={() => batch("player-dismiss")}
+                    >
                       Dismiss
                     </Button>
                     <Button
                       variant={pane ? "secondary" : "primary"}
-                      disabled={chosen.every(conflicted)}
+                      disabled={write.isPending || chosen.every(conflicted)}
                       onClick={() => batch("player-link")}
                     >
-                      Accept
+                      {matchVerb(
+                        chosen
+                          .filter((row) => !conflicted(row))
+                          .map((row) => row.suggestions.some((s) => s.claim)),
+                      )}
                     </Button>
                   </>
                 )}
@@ -441,6 +462,7 @@ function Players({
                 name,
                 className: row.personId ? undefined : "office-players__league",
                 current: row === openRow,
+                fixed: !row.personId,
                 cells: [
                   <Plate
                     key="number"
@@ -476,11 +498,7 @@ function Players({
         </div>
       )}
       {pane === "import" && (
-        <ImportPositions
-          guild={guild}
-          csrf={data.csrf}
-          onClose={() => show()}
-        />
+        <ImportPositions guild={guild} csrf={data.csrf} onClose={close} />
       )}
       {pane === "add" && data.teams.length > 0 && (
         <AddPlayer
@@ -488,7 +506,8 @@ function Players({
           csrf={data.csrf}
           teams={data.teams}
           selectedTeam={teams.get(team)?.id}
-          onClose={() => show()}
+          leaving={adding}
+          onClose={close}
         />
       )}
       {typeof pane === "object" && (
@@ -507,10 +526,10 @@ function Players({
           submit={(payload) =>
             run(payload, () => {
               setPicked(new Set());
-              show();
+              close();
             })
           }
-          onClose={() => show()}
+          onClose={close}
         />
       )}
       {(joinRow || openRow) && <RosterStyles />}

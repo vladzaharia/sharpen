@@ -122,10 +122,27 @@ export function officeJobs<C extends Change, P extends FailedPost>(from: {
   return jobs.sort((a, b) => RANKS.indexOf(a.kind) - RANKS.indexOf(b.kind));
 }
 
-/** The page is named after what stands first on it. */
-export const weekTitle = (jobs: readonly Job[]) =>
+/** Whether every read the page needs has answered. */
+export type Reads = "read" | "reading" | "lost";
+
+/** A read that is `false` is not this person's and is not waited for. */
+export function readsOf(
+  reads: readonly (false | { isPending: boolean; isError: boolean })[],
+): Reads {
+  const mine = reads.filter((read) => read !== false);
+  return mine.some((read) => read.isPending)
+    ? "reading"
+    : mine.some((read) => read.isError)
+      ? "lost"
+      : "read";
+}
+
+/** The page is named after what stands first on it. Nothing to fix is only said once all is read. */
+export const weekTitle = (jobs: readonly Job[], reads: Reads) =>
   !jobs.length
-    ? "Clean sheet"
+    ? reads === "read"
+      ? "Clean sheet"
+      : "Front Office"
     : jobs.every((job) => SETUP.includes(job.kind))
       ? "To set up"
       : "To fix";
@@ -133,3 +150,21 @@ export const weekTitle = (jobs: readonly Job[]) =>
 /** How many things wait: a row that stands for several counts for all of them. */
 export const jobCount = (jobs: readonly Job[]) =>
   jobs.reduce((sum, job) => sum + (job.kind === "changes" ? job.count : 1), 0);
+
+/** The week's group. Without a team it still holds the sessions of someone who sharpens. */
+export function weekGroup(
+  team: boolean,
+  teams: number | undefined,
+  sharpening: boolean,
+) {
+  const games = team && teams !== 0;
+  return {
+    games,
+    shown: games || sharpening,
+    none: games ? "No games this week" : "No sessions this week",
+  };
+}
+
+/** A game by its team and who it plays. A practice plays nobody. */
+export const gameName = (team: string | undefined, opponent: string) =>
+  opponent ? `${team ?? "Game"} vs ${opponent}` : `${team ?? "Team"} practice`;
