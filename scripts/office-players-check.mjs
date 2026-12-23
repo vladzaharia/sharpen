@@ -179,7 +179,8 @@ export async function checkPlayerDecisions({
     const size = page.viewportSize();
     await page.setViewportSize({ width: 1180, height: 800 });
     const room = await page.evaluate(() => {
-      const box = (name) => document.querySelector(name).getBoundingClientRect();
+      const box = (name) =>
+        document.querySelector(name).getBoundingClientRect();
       return {
         main: box(".shell-shell__main").width,
         list: box(".office-players").width,
