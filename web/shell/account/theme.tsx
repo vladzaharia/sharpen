@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { Check, CircleAlert } from "lucide-react";
 import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
 import { Button, Segmented } from "../../../packages/ui/src";
@@ -18,6 +19,7 @@ import {
   THEMES,
   type Theme,
 } from "../../../src/core/theme";
+import { themeSheet } from "../../../src/shell/theme-sheet";
 import type { ProductTheme } from "../../theme";
 import { ACCOUNT_TITLE, useRoom } from "./context";
 import { Tray } from "./parts";
@@ -25,6 +27,12 @@ import { teamSweater } from "./words";
 
 type Look = Pick<ProductTheme, "app" | "team">;
 type Changes = Parameters<ProductTheme["save"]>[0];
+
+function untilWords({ first, last }: NonNullable<ProductTheme["holiday"]>) {
+  const today = Temporal.Now.plainDateISO();
+  if (today.equals(last) && !first.equals(last)) return "Last day";
+  return `Until ${last.toLocaleString("en-US", { month: "short", day: "numeric" })}`;
+}
 
 /** The cloth of a theme and the stripes sewn on it. */
 function clothOf(value: Theme, { app, team }: Look): CSSProperties {
@@ -154,10 +162,20 @@ export function Looks({
     alert.current?.scrollIntoView({ block: "nearest" });
     alert.current?.focus({ preventScroll: true });
   }, [failed]);
-  const look = (value: Theme) => {
+  // The holiday that runs stands on top, and only there.
+  const holiday = icons ? undefined : theme.holiday;
+  const scheme = theme.standing.theme === "team-light" ? "light" : "dark";
+  const look = (value: Theme, until?: string) => {
     const icon = icons && launcherIcon(app, value, team, pack);
+    // A special theme shows its own field, pattern and drawing: its sheet
+    // dresses whatever carries its name.
+    const special = !icon && isEdition(value);
     return (
-      <label className="shell-theme__look" key={value}>
+      <label
+        className="shell-theme__look"
+        data-now={until ? true : undefined}
+        key={value}
+      >
         <input
           className="sr-only"
           type="radio"
@@ -168,6 +186,9 @@ export function Looks({
         />
         <span
           className="shell-theme__cloth"
+          data-special={special || undefined}
+          data-worn={special ? value : undefined}
+          data-worn-scheme={special ? scheme : undefined}
           style={
             icon
               ? ({ "--look": icon.background } as CSSProperties)
@@ -177,6 +198,8 @@ export function Looks({
         >
           {icon ? (
             <img src={iconImage(app, icon)} alt="" width="54" height="54" />
+          ) : special ? (
+            <i />
           ) : (
             [0, 1, 2, 3].map((i) => <i key={i} />)
           )}
@@ -185,6 +208,7 @@ export function Looks({
           </em>
         </span>
         <b>{THEMES[value]}</b>
+        {until && <small>{until}</small>}
       </label>
     );
   };
@@ -231,9 +255,22 @@ export function Looks({
           </Button>
         </div>
       )}
+      {theme.editions.map((id) => {
+        const sheet = themeSheet(id);
+        return (
+          sheet && (
+            <link key={id} rel="stylesheet" href={sheet} precedence="themes" />
+          )
+        );
+      })}
       <div role="radiogroup" aria-label={icons ? "App icon" : "Theme"}>
+        {holiday && (
+          <div className="shell-theme__now">
+            {look(holiday.id, untilWords(holiday))}
+          </div>
+        )}
         <div className="shell-theme__grid shell-theme__grid--five">
-          {standardThemes.map(look)}
+          {standardThemes.map((value) => look(value))}
         </div>
         {!!theme.editions.length && (
           <>
@@ -242,11 +279,13 @@ export function Looks({
             </h3>
             {/* biome-ignore lint/a11y/useSemanticElements: a fieldset has no grid of its own in Safari. */}
             <div
-              className="shell-theme__grid"
+              className="shell-theme__grid shell-theme__grid--special"
               role="group"
               aria-labelledby={editions}
             >
-              {theme.editions.map(look)}
+              {theme.editions
+                .filter((id) => id !== holiday?.id)
+                .map((id) => look(id))}
             </div>
           </>
         )}

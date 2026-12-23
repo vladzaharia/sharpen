@@ -4,6 +4,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { DEFAULT_TIMEZONE } from "../zones.ts";
 import type { Edition } from "./editions.ts";
 import type { Theme } from "./theme.ts";
+import { themeFiles } from "./theme-files.ts";
 
 type Window = {
   id: Edition;
@@ -53,11 +54,13 @@ export function windows(year: number): Window[] {
 
 const days = ({ first, last }: Window) => first.until(last).days;
 
-/** The windows a date is in, the shortest first: it goes over a longer one. */
+/** The windows a date is in, the shortest first: it goes over a longer one.
+ * One whose theme has no files yet is not there: no half-dressed day. */
 function running(date: Temporal.PlainDate) {
   return [...windows(date.year - 1), ...windows(date.year)]
     .filter(
-      ({ first, last }) =>
+      ({ id, first, last }) =>
+        themeFiles.has(id) &&
         Temporal.PlainDate.compare(date, first) >= 0 &&
         Temporal.PlainDate.compare(date, last) <= 0,
     )
@@ -78,44 +81,63 @@ export function nextFirstDay(id: Edition, from: Temporal.PlainDate) {
 }
 
 const SOON = 3;
-/** The holiday that begins within three days: its files are fetched ahead. */
+/** The holidays that begin within three days: their files are fetched ahead. */
 export function soon(date: Temporal.PlainDate) {
-  return [...windows(date.year), ...windows(date.year + 1)].find(
-    ({ first }) => {
+  const ahead = [...windows(date.year), ...windows(date.year + 1)].filter(
+    ({ id, first }) => {
       const { days } = date.until(first);
-      return days > 0 && days <= SOON;
+      return themeFiles.has(id) && days > 0 && days <= SOON;
     },
-  )?.id;
+  );
+  return [...new Set(ahead.map(({ id }) => id))];
 }
 
-/* The cookie is `<id>.<first day as YYYYMMDD>.<seen or off>`, one for each
+/* The cookie is `<id>.<first day as YYYYMMDD>.<what was said>`, one for each
  * window that still runs, and nothing about who holds it. A window is named by
  * its first day because Thanksgiving comes twice a year. */
 export const holidayKey = ({ id, first }: Window) =>
   `${id}.${first.toString().replaceAll("-", "")}`;
-type Said = "seen" | "off";
+/** `last`: the last day was said too. `skip`: a longer window was chosen over
+ * this one, so that one is worn. `off`: the person's own theme is. */
+type Said = "seen" | "off" | "last" | "skip";
 function saidOf(window: Window, mark: string | null) {
   const prefix = `${holidayKey(window)}.`;
   const said = mark
     ?.split("~")
     .find((part) => part.startsWith(prefix))
     ?.slice(prefix.length);
-  return said === "seen" || said === "off" ? said : undefined;
+  return said === "seen" || said === "off" || said === "last" || said === "skip"
+    ? said
+    : undefined;
 }
 
+/** The window that is worn, unless the person turned it off. */
+const shown = (date: Temporal.PlainDate, mark: string | null) =>
+  running(date).find((window) => saidOf(window, mark) !== "skip");
+
+/** The mark with one thing said about each window that runs. */
+const written = (
+  date: Temporal.PlainDate,
+  said: (window: Window, index: number) => Said | undefined,
+) =>
+  running(date)
+    .flatMap((window, index) => {
+      const value = said(window, index);
+      return value ? [`${holidayKey(window)}.${value}`] : [];
+    })
+    .join("~");
+
 /** The mark once something is said about the holiday that is on. What was said
- * about a longer one under it is kept; windows that are over are dropped. */
+ * about the others is kept; windows that are over are dropped. */
 export function marked(
   mark: string | null,
   date: Temporal.PlainDate,
   said: Said,
 ) {
-  return running(date)
-    .flatMap((window, index) => {
-      const value = index ? saidOf(window, mark) : said;
-      return value ? [`${holidayKey(window)}.${value}`] : [];
-    })
-    .join("~");
+  const on = shown(date, mark);
+  return written(date, (window) =>
+    window.id === on?.id ? said : saidOf(window, mark),
+  );
 }
 
 export type Worn = {
@@ -137,7 +159,7 @@ export function worn({
   date: Temporal.PlainDate;
 }): Worn {
   const scheme = choice === "team-light" ? "light" : "dark";
-  const holiday = holidayOn(date);
+  const holiday = shown(date, mark);
   const said = holiday && saidOf(holiday, mark);
   if (!holiday || said === "off") return { theme: choice, scheme, tell: false };
   const edge = date.equals(holiday.first)
@@ -150,12 +172,14 @@ export function worn({
     scheme,
     holiday,
     ...(edge && { day: edge }),
-    tell: !said && choice !== holiday.id,
+    // Once when it comes, and once more on its last day.
+    tell:
+      choice !== holiday.id && (!said || (edge === "last" && said !== "last")),
   };
 }
 
-/** What a choice keeps. During a holiday its own theme puts it on again and
- * leaves the standing theme alone; any other theme turns it off. */
+/** What a choice keeps. During a holiday the theme of any window that runs puts
+ * it on and leaves the standing theme alone; any other theme turns it off. */
 export function chosen({
   theme,
   mark,
@@ -165,11 +189,42 @@ export function chosen({
   mark: string | null;
   date: Temporal.PlainDate;
 }): { theme?: Theme; mark?: string } {
-  const holiday = holidayOn(date);
-  if (!holiday) return { theme };
-  return theme === holiday.id
-    ? { mark: marked(mark, date, "seen") }
-    : { theme, mark: marked(mark, date, "off") };
+  const windows = running(date);
+  if (!windows.length) return { theme };
+  const at = windows.findIndex(({ id }) => id === theme);
+  if (at < 0) return { theme, mark: marked(mark, date, "off") };
+  return {
+    mark: written(date, (window, index) => {
+      if (index < at) return "skip";
+      if (index > at) return saidOf(window, mark);
+      return date.equals(window.last) ? "last" : "seen";
+    }),
+  };
+}
+
+/** The day a page was drawn for. The server reads the network's time zone and
+ * this the device's; its word stands, so that a page just drawn stays as it is. */
+export function drawnDay({
+  device,
+  choice,
+  mark,
+  theme,
+  day: edge,
+}: {
+  device: Temporal.PlainDate;
+  choice: Theme;
+  mark: string | null;
+  theme?: string;
+  day?: string;
+}) {
+  return (
+    [0, -1, 1]
+      .map((days) => device.add({ days }))
+      .find((date) => {
+        const dress = worn({ choice, mark, date });
+        return dress.theme === theme && dress.day === edge;
+      }) ?? device
+  );
 }
 
 /** Today where the person is, and in the product's zone when nobody knows. */

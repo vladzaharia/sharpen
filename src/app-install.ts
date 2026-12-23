@@ -130,6 +130,8 @@ export function paintFirst(
       element(root) {
         for (const [name, value] of Object.entries(attributes))
           root.setAttribute(name, value);
+        // A page just drawn keeps the server's day; a kept one does not.
+        root.setAttribute("data-drawn", String(Date.now()));
       },
     })
     .on('meta[name="color-scheme"]', {

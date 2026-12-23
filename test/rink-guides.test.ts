@@ -18,6 +18,7 @@ import {
 import type { Env } from "../src/env";
 import { publicUrl } from "../src/hosts";
 import worker from "../src/index";
+import { rinkPage } from "../src/rink-page";
 import { pageLook } from "../src/shell/look";
 import { SEATTLE } from "../src/stick-puck/packs";
 
@@ -244,5 +245,24 @@ describe("public rink pages", () => {
       expect(missing.response.status, path).toBe(404);
       expect(missing.assets).toHaveLength(0);
     }
+  });
+});
+
+describe("a public rink page in a theme", () => {
+  it("links the worn theme's sheet before its first paint", async () => {
+    const response = await rinkPage(
+      new Request(`${origin}/rinks`, {
+        headers: { cookie: "sharpen_theme=pride" },
+      }),
+      {
+        fetch: async () =>
+          new Response("<html><head><title></title></head></html>"),
+      } as unknown as Fetcher,
+    );
+    const html = await response.text();
+    expect([response.status, html]).toEqual([
+      200,
+      expect.stringContaining("data-theme-sheet"),
+    ]);
   });
 });

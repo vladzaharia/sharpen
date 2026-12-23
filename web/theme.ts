@@ -15,11 +15,14 @@ import { APP_MARK_ACCENTS, interfaceMarkPath } from "../src/core/app-names";
 import {
   availableEditions,
   EDITIONS,
+  type Edition,
   nextUnlock,
   prideStripe,
 } from "../src/core/editions";
 import {
   chosen,
+  drawnDay,
+  holidayKey,
   holidayOn,
   marked,
   soon,
@@ -91,17 +94,39 @@ function saveMark(mark: string) {
 }
 
 // The day this visit is dressed for. It is read at the start, which needs no
-// signal, and moves only when the app comes back to find another holiday.
+// signal, and moves only when the app comes back on another day.
 let day: ReturnType<typeof today> | undefined;
+let lastSeen: typeof day;
+/** Room for a slow load and a clock that is a little off. */
+const JUST_DRAWN = 10 * 60_000;
 const deviceDay = () =>
   today(Intl.DateTimeFormat().resolvedOptions().timeZone, Date.now());
 const visitDay = () => {
-  day ??= deviceDay();
+  if (day) return day;
+  lastSeen = deviceDay();
+  const drawn = document.documentElement.dataset;
+  day =
+    Math.abs(Date.now() - Number(drawn.drawn)) < JUST_DRAWN
+      ? drawnDay({
+          device: lastSeen,
+          choice: currentTheme(),
+          mark: currentMark(),
+          theme: drawn.theme,
+          day: drawn.thDay,
+        })
+      : lastSeen;
   return day;
 };
+/** Whether coming back found another holiday. */
 function wake() {
   const now = deviceDay();
-  if (holidayOn(now)) day = now;
+  if (lastSeen && now.equals(lastSeen)) return false;
+  lastSeen = now;
+  if (!holidayOn(now)) return false;
+  const was = dressed().holiday;
+  day = now;
+  const is = dressed().holiday;
+  return !!is && (!was || holidayKey(was) !== holidayKey(is));
 }
 function dressed() {
   return worn({
@@ -120,20 +145,25 @@ export function announceHoliday() {
   queueMicrotask(tellHoliday);
 }
 function tellHoliday() {
-  const { holiday, tell } = dressed();
+  const { holiday, tell, day: edge } = dressed();
   if (!holiday || !tell) return;
   const date = visitDay();
-  saveMark(marked(currentMark(), date, "seen"));
-  toast(
-    holiday.id === "pride" ? "Pride, all June" : EDITIONS[holiday.id].label,
-    "neutral",
-    {
-      undo: () => {
-        saveMark(marked(currentMark(), date, "off"));
-        window.dispatchEvent(new Event(CHANGED));
-      },
+  const ending = date.equals(holiday.last) && edge !== "first";
+  saveMark(marked(currentMark(), date, ending ? "last" : "seen"));
+  toast(holidayLine(holiday.id, ending), "neutral", {
+    undo: () => {
+      saveMark(marked(currentMark(), date, "off"));
+      window.dispatchEvent(new Event(CHANGED));
     },
-  );
+  });
+}
+
+/** Four words at most. */
+function holidayLine(id: Edition, ending: boolean) {
+  const { label } = EDITIONS[id];
+  if (!ending) return id === "pride" ? "Pride, all June" : label;
+  const line = `Last day of ${label}`;
+  return line.split(" ").length > 4 ? `${label} ends` : line;
 }
 
 const iconKey = (app: Product) => `sharpen.icon.${app}`;
@@ -226,7 +256,7 @@ function applyLook(look: Look, path = internalPath(new URL(location.href))) {
     if (!attributes[name]) root.removeAttribute(name);
   const wearing = attributes["data-worn"];
   wear(wearing, themeSheet(wearing));
-  keepThemes([wearing, soon(visitDay())]);
+  keepThemes([wearing, ...soon(deviceDay())]);
   if (choice === "pride")
     root.style.setProperty("--pride-marker", `url("${prideStripe}")`);
   else root.style.removeProperty("--pride-marker");
@@ -323,15 +353,18 @@ export function useProductTheme(app: Product, activeTeam?: TeamPalette | null) {
   const known = differentClub ? undefined : activeTeam;
   const team = known ?? undefined;
   const { theme: choice, icon, pack } = saved;
+  // The first and the last day have edges of their own.
+  const edge = dressed().day;
   // biome-ignore lint/correctness/useExhaustiveDependencies: applyLook reads the chosen theme's cookie
   useLayoutEffect(() => {
     applyLook({ app, team: known });
-  }, [app, choice, known]);
+  }, [app, choice, known, edge]);
   useLayoutEffect(() => resetTheme, []);
   useEffect(() => {
     const refresh = () => {
-      if (!document.hidden) wake();
+      const came = !document.hidden && wake();
       setSaved(preferences(device));
+      if (came) announceHoliday();
     };
     window.addEventListener(CHANGED, refresh);
     window.addEventListener("focus", refresh);
@@ -353,6 +386,7 @@ export function useProductTheme(app: Product, activeTeam?: TeamPalette | null) {
     choice,
     icon,
     standing: { theme: currentTheme(), mark: currentMark() } as Standing,
+    holiday: holidayOn(visitDay()),
     setDifferentClub,
     async save(changes: Draft) {
       if (

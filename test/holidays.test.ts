@@ -1,9 +1,22 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { describe, expect, it } from "vitest";
 import { editionAvailable, editionNames } from "../src/core/editions";
-import { chosen, holidayOn, marked, today, worn } from "../src/core/holidays";
+import {
+  chosen,
+  drawnDay,
+  holidayOn,
+  marked,
+  soon,
+  today,
+  worn,
+} from "../src/core/holidays";
 import { holidayCookie, readHolidayMark, readWorn } from "../src/core/theme";
+import { themeFiles } from "../src/core/theme-files";
 import { pageLook } from "../src/shell/look";
+
+// The calendar is tested with every theme there; which are, is a rule of its own
+// in `special-themes.test.ts`.
+for (const id of editionNames) themeFiles.add(id);
 
 const date = (value: string) => Temporal.PlainDate.from(value);
 const on = (value: string) => holidayOn(date(value))?.id;
@@ -120,8 +133,9 @@ describe("what is worn", () => {
     expect(wear("lime", "pride.20270601.seen", "2027-06-30")).toMatchObject({
       theme: "pride",
       day: "last",
-      tell: false,
+      tell: true,
     });
+    expect(wear("lime", "pride.20270601.last", "2027-06-30").tell).toBe(false);
     expect(wear("lime", "pride.20270601.seen", "2027-07-05").theme).toBe(
       "lime",
     );
@@ -245,5 +259,70 @@ describe("what is worn", () => {
       "data-worn-scheme": "light",
       "data-th-day": "first",
     });
+  });
+});
+
+describe("two windows at once", () => {
+  const own = "lime" as const;
+
+  it("keeps the standing theme when the longer one is chosen", () => {
+    const at = date("2027-02-05");
+    const kept = chosen({ theme: "valentine", mark: null, date: at });
+    expect(kept.theme).toBeUndefined();
+    const mark = kept.mark ?? null;
+    expect(worn({ choice: own, mark, date: at })).toMatchObject({
+      theme: "valentine",
+      tell: false,
+    });
+    // The longer one is still there after the shorter one, and only the person's after it.
+    expect(wear(own, mark, "2027-02-08").theme).toBe("valentine");
+    expect(wear(own, mark, "2027-02-15").theme).toBe("kraken");
+  });
+
+  it("puts the shorter one back, and takes both off for another theme", () => {
+    const at = date("2027-10-10");
+    const under = chosen({ theme: "halloween", mark: null, date: at }).mark!;
+    expect(wear(own, under, "2027-10-10").theme).toBe("halloween");
+    const back = chosen({ theme: "thanksgiving", mark: under, date: at }).mark!;
+    expect(wear(own, back, "2027-10-10").theme).toBe("thanksgiving");
+    const off = chosen({ theme: own, mark: under, date: at }).mark!;
+    expect(wear(own, off, "2027-10-10").theme).toBe(own);
+    expect(wear(own, off, "2027-11-26").theme).toBe("holidays");
+  });
+});
+
+describe("what is about to come", () => {
+  it("names every holiday within three days", () => {
+    expect(soon(date("2027-06-29"))).toEqual(["canada", "fourth"]);
+    expect(soon(date("2027-04-01"))).toEqual([]);
+  });
+
+  it("leaves out one without files", () => {
+    themeFiles.delete("canada");
+    expect(soon(date("2027-06-29"))).toEqual(["fourth"]);
+    themeFiles.add("canada");
+  });
+});
+
+describe("the day a page was drawn for", () => {
+  const drawn = (
+    device: string,
+    theme: "lime" | "pride" | "halloween",
+    edge?: "first",
+  ) =>
+    drawnDay({
+      device: date(device),
+      choice: "lime",
+      mark: null,
+      theme,
+      day: edge,
+    }).toString();
+
+  it("takes the server's word where the two zones differ", () => {
+    expect(drawn("2027-10-03", "lime")).toBe("2027-10-02");
+    expect(drawn("2027-10-02", "halloween", "first")).toBe("2027-10-03");
+    expect(drawn("2027-06-10", "pride")).toBe("2027-06-10");
+    // A page from long ago says nothing about today.
+    expect(drawn("2027-06-10", "lime")).toBe("2027-06-10");
   });
 });

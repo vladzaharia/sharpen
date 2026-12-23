@@ -104,6 +104,55 @@
     outline: 3px solid var(--accent);
     outline-offset: 2px;
   }
+  .shell-theme__grid--special {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .shell-theme__grid--special .shell-theme__cloth,
+  .shell-theme__now .shell-theme__cloth {
+    height: 72px;
+  }
+  .shell-theme__now {
+    padding: 4px var(--end-at) 10px var(--start-at);
+  }
+  .shell-theme__now .shell-theme__cloth {
+    height: 112px;
+  }
+  .shell-theme__now .shell-theme__look {
+    grid-template-columns: 1fr auto;
+    font-size: var(--t-body);
+  }
+  .shell-theme__now .shell-theme__cloth {
+    grid-column: 1 / -1;
+  }
+  .shell-theme__look small {
+    font-size: var(--t-small);
+    font-weight: 600;
+  }
+  /* What a worn page hands down is dropped here, so that each tile wears only
+     its own sheet. The sheets are in no layer and go over this. */
+  .shell-theme__cloth[data-special] {
+    --th-field: initial;
+    --th-edge: initial;
+    --th-day: initial;
+    background: var(--th-field, var(--look));
+  }
+  .shell-theme__cloth[data-special]::before {
+    content: "";
+    position: absolute;
+    inset: 6px 8px 0 0;
+    background: var(--th-day, none) 100% 100% / contain no-repeat;
+  }
+  .shell-theme__cloth[data-special] i {
+    position: absolute;
+    inset: auto -6px 8px;
+    height: 24%;
+    margin: 0;
+    background: var(--th-edge, linear-gradient(var(--c0) 50%, var(--c1) 0));
+  }
+  .shell-theme__cloth[data-special] em {
+    right: auto;
+    left: 7px;
+  }
   .shell-theme__undo {
     min-height: 44px;
     margin-left: auto;

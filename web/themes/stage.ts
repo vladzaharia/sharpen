@@ -109,8 +109,12 @@ export function perform(
     done = resolve;
   });
   const events = ["pointerdown", "keydown"] as const;
+  let hurried = false;
   const hurry = () => {
     if (!stage || reduced) return end();
+    // Once: a held key repeats, and would put the end off for ever.
+    if (hurried) return;
+    hurried = true;
     for (const animation of stage.getAnimations({ subtree: true }))
       animation.playbackRate = 4;
     window.clearTimeout(timer);

@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { describe, expect, it } from "vitest";
-import { soon } from "../src/core/holidays";
+import { editionNames } from "../src/core/editions";
+import { holidayOn, soon, windows, worn } from "../src/core/holidays";
 import { themeLink, themeSheet } from "../src/shell/theme-sheet";
 import { complete } from "../web/offline/files";
 
@@ -19,11 +20,11 @@ describe("the files of a special theme", () => {
   });
 
   it("is fetched from three days before the first day", () => {
-    expect(soon(day("2027-05-28"))).toBeUndefined();
-    expect(soon(day("2027-05-29"))).toBe("pride");
-    expect(soon(day("2027-05-31"))).toBe("pride");
-    expect(soon(day("2027-06-01"))).toBeUndefined();
-    expect(soon(day("2026-12-24"))).toBe("new-year");
+    // Only the themes with files are fetched.
+    expect(soon(day("2027-05-28"))).toEqual([]);
+    expect(soon(day("2027-05-29"))).toEqual(["pride"]);
+    expect(soon(day("2027-05-31"))).toEqual(["pride"]);
+    expect(soon(day("2027-06-01"))).toEqual([]);
   });
 
   it("may stand in a page that is kept, and no other file may", () => {
@@ -41,5 +42,21 @@ describe("the files of a special theme", () => {
     expect(complete(page("/assets/theme-pride-76543210.css"), config)).toBe(
       false,
     );
+  });
+});
+
+describe("a holiday without files", () => {
+  it("is not put on by itself", () => {
+    for (const { id, first } of windows(2027))
+      if (!themeSheet(id)) expect(holidayOn(first)?.id).not.toBe(id);
+    for (const id of editionNames)
+      if (!themeSheet(id)) {
+        const { first } = windows(2027).find((one) => one.id === id) ?? {};
+        if (!first) continue;
+        expect(worn({ choice: "app", mark: null, date: first }).theme).not.toBe(
+          id,
+        );
+      }
+    expect(holidayOn(day("2027-06-01"))?.id).toBe("pride");
   });
 });
