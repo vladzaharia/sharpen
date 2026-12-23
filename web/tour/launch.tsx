@@ -270,7 +270,9 @@ export function TourProvider({
           (data.available.includes(t.id) && (!t.gameTeam || !!data.gameScope)),
       )
     : [];
-  const items = jobs.filter((tour) => canEnter(tour, location, visible));
+  const items = jobs.filter((tour) =>
+    canEnter(tour, location, visible, plans[tour.id]?.lead),
+  );
   const due =
     !chooser && !silent && !requested && !running && data && handled !== context
       ? offerFor(jobs, plans, registry, data.progress, location, visible)
@@ -353,8 +355,10 @@ export function TourProvider({
     const step = choice.tour.steps[choice.at];
     if (!step || !reach(step.route)) return false;
     if (!matches(step, location)) {
-      if (!fixedPage(step.route)) return false;
-      await open(step.route, step.search);
+      const lead = plans[choice.tour.id]?.lead;
+      if (fixedPage(step.route)) await open(step.route, step.search);
+      else if (lead) await open(lead.to, lead.search);
+      else return false;
     }
     return true;
   });
