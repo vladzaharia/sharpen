@@ -103,6 +103,20 @@
       }
     }
   }
+  /* The shortest: Timing stands beside its label, above the whole draft. */
+  @container layer-screen (height < 20rem) {
+    :root[data-native="iOS"] .pgame-note > .field:has([role="combobox"]) {
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      column-gap: 12px;
+    }
+    :root[data-native="iOS"] :is(.modal, .sheet) > .layer-body:has(.pgame-note) {
+      padding-block-start: 4px;
+      & .pgame-note {
+        gap: 4px;
+      }
+    }
+  }
   /* Some landscape keyboards leave barely one control's height after
      reserving a receipt. Keep the receipt beside the editor, even while
      empty, so showing a message never moves the draft or its actions. */

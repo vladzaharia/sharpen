@@ -254,6 +254,9 @@ function measureLayer(popup: HTMLElement) {
     );
     const active = document.activeElement;
     if (active && popup.contains(active)) revealFieldError(active);
+    // A keyboard or a turn can leave the draft being written out of sight.
+    if (active instanceof HTMLTextAreaElement && popup.contains(active))
+      active.scrollIntoView({ block: "nearest", behavior: "instant" });
     layersChanged();
   };
   const observer = new ResizeObserver(measure);
