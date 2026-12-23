@@ -298,11 +298,12 @@ export default function TripPage({ phone }: { phone: Phone }) {
 }
 
 /** The game the address names, also when the phone no longer has a plan for it. */
+const namedGame = (id: string | undefined, agenda: Agenda) =>
+  agenda.entries.find((e) => e.plan.id === id)?.gameId ??
+  (id?.startsWith("game-") ? id.slice("game-".length) : undefined);
 function useNamedGame(id: string | undefined, agenda: Agenda) {
   const { guild } = useWorkspace();
-  const gameId =
-    agenda.entries.find((e) => e.plan.id === id)?.gameId ??
-    (id?.startsWith("game-") ? id.slice("game-".length) : undefined);
+  const gameId = namedGame(id, agenda);
   const read = useQuery({
     ...gameQuery(guild, gameId ?? ""),
     enabled: !!gameId,
@@ -341,9 +342,10 @@ function Changed({
     />
   );
 }
+/** The way to the game needs no read, so it stands without a signal too. */
 function Opened({ id, agenda }: { id: string; agenda: Agenda }) {
-  const row = useNamedGame(id, agenda);
-  return row ? <OpenGame id={row.id} /> : null;
+  const gameId = namedGame(id, agenda);
+  return gameId ? <OpenGame id={gameId} /> : null;
 }
 
 /** Before there is a trip to show. */

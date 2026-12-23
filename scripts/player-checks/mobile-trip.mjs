@@ -1248,6 +1248,12 @@ async function savedCopy(options) {
     await page.getByRole("group", { name: "In the bag" }).waitFor();
     await quiet("bag");
     await snap(t, "offline-bag");
+    // The way to a game needs no read of it.
+    await page.goto(`${url("/settings")}&preference=trips&trip=game-removed`);
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: "Open game" })
+      .waitFor();
     await page.goto(`${url("/settings")}&preference=device`);
     await page.getByRole("list", { name: "On this device" }).waitFor();
     // The phone has said nothing about itself, so no control of its own shows.
