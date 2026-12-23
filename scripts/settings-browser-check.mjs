@@ -529,6 +529,13 @@ try {
         if (!dialog && label === "admin")
           await page.screenshot({ path: `${path}-viewport.png` });
       };
+      // A closing sheet still steps back in the history, which would call off the reload.
+      const reload = async () => {
+        await page.waitForFunction(
+          () => !history.state?.layers && !history.state?.workDialog,
+        );
+        await page.reload();
+      };
       const written = async (trigger) => {
         const response = page.waitForResponse(
           (item) =>
@@ -600,6 +607,7 @@ try {
       try {
         await body({
           page,
+          reload,
           save,
           panel,
           open,
@@ -752,6 +760,7 @@ try {
     await scenario("admin", {}, async (t) => {
       const {
         page,
+        reload,
         save,
         panel,
         open,
@@ -943,7 +952,7 @@ try {
         stop.getByRole("button", { name: "Stop syncing" }).click(),
       );
       await dialog.waitFor({ state: "hidden" });
-      await page.reload();
+      await reload();
       await leagues.waitFor();
       assert.equal(
         await teams.getByRole("combobox", { name: "League" }).count(),
@@ -965,7 +974,7 @@ try {
       await dialog.waitFor({ state: "hidden" });
       league.linkSource = { id: "ical", name: calendarName };
       league.links = [];
-      await page.reload();
+      await reload();
       await leagues.waitFor();
       await leagues
         .getByRole("button", { name: "League for Blue Liners" })
@@ -1020,7 +1029,7 @@ try {
       await dialog.getByLabel("Time zone").waitFor();
       await dialog.getByRole("button", { name: "Close" }).click();
       await dialog.waitFor({ state: "hidden" });
-      await page.reload();
+      await reload();
       await leagues.waitFor();
       await leagues
         .getByRole("button", { name: "League for Blue Liners" })
@@ -1046,7 +1055,7 @@ try {
       // A manager who is not an administrator sees the team's choice and no link or trace of the field.
       league.linkSource = { id: "ical", name: calendarName };
       league.links = null;
-      await page.reload();
+      await reload();
       await leagues.waitFor();
       await leagues
         .getByRole("button", { name: "League for Blue Liners" })
@@ -1061,7 +1070,7 @@ try {
       await dialog.waitFor({ state: "hidden" });
       league.teams.find((item) => item.id === "t2").source = "none";
       league.linkSource = null;
-      await page.reload();
+      await reload();
       await leagues.waitFor();
       await leagues
         .getByRole("button", { name: "League for Blue Liners" })
@@ -1232,7 +1241,18 @@ try {
 
     // Ice times: both channels and groups are chosen, saved and kept; a channel can be cleared.
     await scenario("ice", {}, async (t) => {
-      const { page, save, panel, open, pick, written, shot, layout, own } = t;
+      const {
+        page,
+        reload,
+        save,
+        panel,
+        open,
+        pick,
+        written,
+        shot,
+        layout,
+        own,
+      } = t;
       await open("/ice-times?part=posts");
       const ice = panel();
       await ice.waitFor();
@@ -1251,7 +1271,7 @@ try {
         "drop-in:named:mh's chill",
       ]);
       await page.getByText("Weekly posts saved.").waitFor();
-      await page.reload();
+      await reload();
       await ice.waitFor();
       assert.equal(
         await ice
@@ -1298,7 +1318,8 @@ try {
 
     // Rinks: all are followed and one is unticked, saved and kept; a grouped area ticks a region with its rinks beneath.
     await scenario("rinks", {}, async (t) => {
-      const { page, save, panel, open, pick, written, shot, layout } = t;
+      const { page, reload, save, panel, open, pick, written, shot, layout } =
+        t;
       await open("/ice-times");
       const ice = panel();
       await ice.waitFor();
@@ -1313,7 +1334,7 @@ try {
         SEATTLE_RINKS.slice(1).map(([value]) => value),
       );
       await page.getByText("Area and rinks saved.").waitFor();
-      await page.reload();
+      await reload();
       await ice.waitFor();
       assert.equal(await kraken.isChecked(), false);
       assert.equal(
@@ -1337,7 +1358,7 @@ try {
       assert.equal("follow" in saved.values, false);
     });
     await scenario("rinks-grouped", { grouped: true }, async (t) => {
-      const { page, save, panel, open, written, shot, layout } = t;
+      const { page, reload, save, panel, open, written, shot, layout } = t;
       await open("/ice-times");
       const ice = panel();
       await ice.waitFor();
@@ -1358,7 +1379,7 @@ try {
       const saved = await written(() => save.click());
       assert.deepEqual(saved.values.follow, ["region:north", "region:east"]);
       await page.getByText("Area and rinks saved.").waitFor();
-      await page.reload();
+      await reload();
       await ice.waitFor();
       assert.equal(await region.isChecked(), true);
       assert.equal(
