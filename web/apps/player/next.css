@@ -506,6 +506,11 @@
       :is(.ui-score-entry__crest, .ui-score-entry__digits) {
       scale: 1;
     }
+    /* The ice of my line begins under the bell and the number, which stand on one
+       ground, and lies between the edges of the pane. */
+    .stride-next__ice > .ui-iced[data-under] {
+      margin: 0;
+    }
     /* The art fills the head of the pane, behind the bell and the number. */
     .stride-next__ice > :is(.stride-next__crease, .stride-next__gate) {
       margin: calc((var(--head) + var(--safe-top) + 8px) * -1)

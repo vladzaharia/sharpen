@@ -22,7 +22,14 @@ import {
 
 // Stride's Next: what to do now, and the answer where it stands. Everything is
 // found by role and name, so the look can change without a word here.
-const heights = { 320: 700, 390: 844, 820: 1180, 1440: 900 };
+const heights = {
+  320: 700,
+  390: 844,
+  820: 1180,
+  1100: 900,
+  1180: 900,
+  1440: 900,
+};
 
 async function open(
   browser,
@@ -193,6 +200,7 @@ export default async function ({ browser, origin, output }) {
       await context.close();
     }
 
+  await iceUnderBar(browser, origin);
   await answers(browser, origin);
   await lateReads(browser, origin);
   await heldAnswer(browser, origin);
@@ -393,6 +401,28 @@ async function reads(browser, origin) {
   await slow.main.getByRole("status").first().waitFor();
   await slow.main.getByText("Running late", { exact: true }).waitFor();
   await slow.context.close();
+}
+
+/** The ice of my line begins under the bar, whose words stand on one ground. */
+async function iceUnderBar(browser, origin) {
+  for (const width of [1100, 1180, 1440]) {
+    const { page, context } = await open(browser, origin, width);
+    const line = page.getByRole("list", { name: "Line 2, left wing" });
+    await line.waitFor();
+    await settle(page);
+    const bell = await page
+      .getByRole("button", { name: /^Notices/ })
+      .boundingBox();
+    // The list lies in the field, the field in the ice as it is cut.
+    const ice = await line.evaluate(
+      (list) => list.parentElement.parentElement.getBoundingClientRect().top,
+    );
+    assert.ok(
+      ice >= bell.y + bell.height,
+      `the ice begins under the bar at ${width}: ${ice}`,
+    );
+    await context.close();
+  }
 }
 
 /** A game that moved under the person's eyes is called moved, not merely answered elsewhere. */
