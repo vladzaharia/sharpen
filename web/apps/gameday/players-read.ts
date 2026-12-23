@@ -1,19 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import type { GamedayPlayers } from "../../../src/team/gameday-home";
-import { get } from "../../client";
-import { retryRead, todayKey } from "./data";
+import { playersQuery, retryRead } from "./data";
 
 /** The team's players, from the same read as the page that lists them. */
 export function usePlayers(guild: string, team: string, enabled = true) {
   return useQuery({
-    queryKey: [...todayKey(guild), "players", team],
-    queryFn: ({ signal }) =>
-      get<GamedayPlayers>("/api/gameday/players", {
-        guild,
-        values: { team },
-        signal,
-      }),
+    ...playersQuery(guild, team),
     enabled,
     retry: retryRead,
   });

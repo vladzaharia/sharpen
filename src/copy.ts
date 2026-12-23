@@ -350,12 +350,10 @@ export const POSITION_GROUP_NAMES = {
   G: "Goalies",
 } as const;
 export const SKATERS = "Skaters";
-export const NO_POSITION = "No position";
 export const RANK_NAMES = {
   captain: "Captain",
   alternate: "Alternate",
 } as const;
-export const NO_PLAYERS = "No players.";
 /** The rank a member holds when no Captain or Alternate role applies. */
 export const PLAYER_RANK_NAME = "Player";
 export const RANK_WORDS = ["1st", "2nd", "3rd", "4th"] as const;
@@ -954,9 +952,7 @@ export const APPEAL_RECORD_CONFIRM = "Record";
 export const SUSPENSIONS = "Suspensions";
 export const ANNOUNCEMENTS = "Announcements";
 export const TEAM_EVENTS = "Team events";
-export const NO_SUSPENSIONS = "No open suspensions.";
 export const SUSPENDED = "Suspended";
-export const MARK_GAMES = "Mark games";
 export const GAME_SERVED = "Served";
 export const GAME_NOT_SERVED = "Not served";
 export const GAME_LEAGUE_DECIDES = "League decides";
@@ -1466,7 +1462,6 @@ export const findWho = (kind: "skater" | "goalie", position: string | null) =>
 export const DUTIES_HEADING = "Duties";
 export const dutyHeading = (count: number) =>
   count === 1 ? "Duty" : DUTIES_HEADING;
-export const DUTY_SET = "Set";
 export const DUTY_OPEN = "Open";
 export const DUTY_SKIPPED = "Skipped";
 export const DUTY_UNSKIP = "Undo skip";
