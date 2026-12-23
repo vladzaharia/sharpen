@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { publicUrl } from "../src/hosts.ts";
+import { checkUnreadRefresh } from "./grind-stock-check.mjs";
 
 /** Both report entry points use the same grants, table and export. */
 export async function checkGrindReports({
@@ -117,6 +118,10 @@ export async function checkGrindReports({
   await hollow.waitFor();
   assert.equal(await share.count(), 0);
   dashboard.hollows = previous;
+  await page.reload();
+  await hollow.waitFor();
+  await checkUnreadRefresh(page, "Couldn’t load reports.", hollow);
+  assert.ok(await exportButton.isEnabled());
   await page.goto(office("unknown"));
   await hollow.waitFor();
   dashboard.people = [];

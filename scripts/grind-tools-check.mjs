@@ -3,7 +3,10 @@ import { publicUrl } from "../src/hosts.ts";
 import { openClubs } from "./account-controls.mjs";
 import { checkGrindLabels } from "./grind-labels-check.mjs";
 import { checkGrindReports } from "./grind-reports-check.mjs";
-import { checkGrindStock } from "./grind-stock-check.mjs";
+import {
+  checkGrindStock,
+  checkUnreadRefresh,
+} from "./grind-stock-check.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
 /** Check scheduler + sharpener on the deployed app path, including duplicate delivery. */
@@ -282,6 +285,7 @@ export async function checkGrindTools(browser, origin, fixture) {
     // The next session stands on the page's face; the rest are listed under it.
     const band = page.locator(".grind-sessions__band");
     await band.getByText("Friday practice", { exact: true }).waitFor();
+    await checkUnreadRefresh(page, "Couldn’t load sessions.", band);
     const upcoming = page.locator("section", {
       has: by("heading", "After that"),
     });
@@ -531,6 +535,8 @@ export async function checkGrindTools(browser, origin, fixture) {
     assert.equal(page.url(), destination);
     assert.ok(await by("heading", "Hollows").isVisible());
 
+    await checkSessionPage({ page, origin, by, guild, fixture, writes });
+
     await checkGrindStock({
       page,
       dashboard,
@@ -559,4 +565,142 @@ export async function checkGrindTools(browser, origin, fixture) {
   } finally {
     await page.close();
   }
+}
+
+/** The session page keeps its own editor: its filter, its totals and its ends. */
+async function checkSessionPage({ page, origin, by, guild, fixture, writes }) {
+  const HALF = "radius-1_2";
+  const session = {
+    id: "100000000000000150",
+    description: "Recorded skate",
+    startsAt: fixture.sessions[0].startsAt,
+    slotMinutes: 8,
+    capacity: 8,
+  };
+  const booking = (user_id, name, slot, more) => ({
+    user_id,
+    name,
+    number: String(slot),
+    slot,
+    hollow_id: HALF,
+    hollow_change: 0,
+    completed_at: null,
+    outcome: null,
+    actual_hollow_id: null,
+    actual_cycles_per_blade: null,
+    actual_pairs: null,
+    session_id: session.id,
+    description: session.description,
+    session_starts_at: session.startsAt,
+    starts_at: session.startsAt + slot * 480,
+    ...more,
+  });
+  const done = booking("100000000000000151", "Alex Skater", 1, {
+    completed_at: Date.now(),
+    outcome: "sharpened",
+    actual_hollow_id: HALF,
+    actual_cycles_per_blade: 6,
+    actual_pairs: 1,
+  });
+  const waiting = booking("100000000000000152", "Morgan Li", 2);
+  let reservations = [done, waiting];
+  const roster = (route) =>
+    route.fulfill({
+      json: {
+        ...session,
+        timeZone: "America/Los_Angeles",
+        status: "scheduled",
+        workOpen: true,
+        offers: { sent: 0, reserved: 0, open: 0 },
+        walkups: [],
+        walkIns: [],
+        reservations,
+        order: reservations
+          .filter((row) => !row.completed_at)
+          .map((row) => row.user_id),
+      },
+    });
+  const person = (route) => {
+    const id = new URL(route.request().url()).searchParams.get("id");
+    const row = reservations.find((item) => item.user_id === id);
+    if (!row) return route.fallback();
+    return route.fulfill({
+      json: {
+        guildId: guild,
+        operator: true,
+        enabledModules: ["sharpening"],
+        timeZone: "America/Los_Angeles",
+        csrf: fixture.csrf,
+        hollows: fixture.hollows,
+        equipment: {
+          id: "blade",
+          epoch: 1,
+          cyclesPerBlade: 6,
+          rings: [{ id: HALF, generation: 1, remaining: 155 }],
+        },
+        profile: {
+          discord_id: id,
+          discord_name: row.name,
+          person: { name: row.name, number: row.number },
+          preferred_hollow: HALF,
+          current_hollow: HALF,
+          reservations: [row],
+          history: [],
+        },
+      },
+    });
+  };
+  const act = (route) => {
+    const body = route.request().postDataJSON();
+    writes.push(body);
+    Object.assign(done, {
+      outcome: "not-sharpened",
+      actual_hollow_id: null,
+      actual_cycles_per_blade: 0,
+      actual_pairs: 0,
+    });
+    return route.fulfill({ json: { saved: true, completedAt: Date.now() } });
+  };
+  const routes = [
+    ["**/api/event-roster**", roster],
+    ["**/api/profile?*", person],
+    ["**/api/profile-action**", act],
+  ];
+  for (const [path, handler] of routes) await page.route(path, handler);
+  await page.goto(
+    publicUrl(`/events/${session.id}?guild=${guild}`, origin),
+  );
+  const usage = by("region", "Ring usage");
+  await usage.getByText("12 cycles", { exact: true }).first().waitFor();
+  const list = by("list", "Reservations");
+  const row = (name) => list.getByRole("button", { name: new RegExp(name) });
+  await by("button", "Reviewed").click();
+  await row("Morgan Li").waitFor({ state: "hidden" });
+  await row("Alex Skater").click();
+  const before = writes.length;
+  await by("button", "Correct outcome").click();
+  await by("button", "Not sharpened").click();
+  await page
+    .getByRole("dialog")
+    .getByText("Not sharpened", { exact: true })
+    .waitFor();
+  assert.equal(writes.length, before + 1);
+  assert.equal(writes.at(-1).cyclesPerBlade, 0);
+  await by("button", "Done", page.getByRole("dialog")).click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await usage.getByText("0 cycles", { exact: true }).first().waitFor();
+  await by("button", "All").click();
+  await row("Morgan Li").click();
+  const editor = page.getByRole("dialog");
+  await editor.waitFor();
+  reservations = [done];
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+  );
+  await page
+    .getByText("This work is no longer available.", { exact: true })
+    .waitFor();
+  await editor.waitFor({ state: "hidden" });
+  assert.equal(writes.length, before + 1);
+  for (const [path, handler] of routes) await page.unroute(path, handler);
 }

@@ -19,7 +19,13 @@ import {
   Upload,
   UserPlus,
 } from "lucide-react";
-import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Band,
   Fault,
@@ -93,7 +99,7 @@ import {
   type SessionChange,
 } from "./session-status";
 import css from "./sessions.css?url";
-import { StockPlace } from "./stock-parts";
+import { Stale, StockPlace } from "./stock-parts";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -616,6 +622,7 @@ function Ahead({
   const search = useSearch({ strict: false });
   const kept = scopedSearch(search, guild);
   const heading = useArrival("Sessions", "Sessions");
+  const stale = useContext(Stale);
   useTop("accent");
   const time = next && split12(clock(next.startsAt, zone));
   const left = next ? toGo(next) : 0;
@@ -782,6 +789,7 @@ function Ahead({
         </Band>
       </div>
       <Page wide>
+        {stale}
         <div
           data-beside={beside || undefined}
           className="grind-sessions__under"

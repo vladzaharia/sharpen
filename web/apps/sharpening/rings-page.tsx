@@ -39,6 +39,7 @@ import {
   pairsLeft,
   RingLife,
   reserved,
+  Stale,
   StockPlace,
   Unread,
   wornWords,
@@ -74,7 +75,17 @@ export function StockGate({
   const { data } = query;
   const refused = accessRefused(query.error);
   if (data && !refused && !data.schedulingOnly && moduleOn(data, "sharpening"))
-    return children(data, query.isError);
+    return (
+      <Stale
+        value={
+          query.isError && (
+            <Unread said={unread} retry={() => void query.refetch()} />
+          )
+        }
+      >
+        {children(data, query.isError)}
+      </Stale>
+    );
   return (
     <StockPlace
       id={title}
