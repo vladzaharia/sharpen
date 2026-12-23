@@ -75,14 +75,16 @@
     place-items: center;
     min-inline-size: 0;
     margin-block: var(--clear) calc(var(--foot) - var(--drop) + var(--clear));
-    transform: translate(-2%, calc(var(--rise) * 0.24));
   }
-  .ui-face-off__crest + .ui-face-off__crest {
-    transform: translate(2%, calc(var(--rise) * -0.24));
-  }
+  /* The crests are nudged along the seam, not their cells, which end at the
+     edges of the picture. The arrival moves the cells. */
   .ui-face-off__crest > * {
     inline-size: var(--crest);
     block-size: var(--crest);
+    translate: -1cqi calc(var(--rise) * 0.24);
+  }
+  .ui-face-off__crest + .ui-face-off__crest > * {
+    translate: 1cqi calc(var(--rise) * -0.24);
   }
   /* Both names stand on the edge and climb with it. A long one makes the
      picture taller, so the crests keep their room. */
@@ -166,11 +168,11 @@
     }
     /* Across the whole page the seam is far away, so they stand apart. */
     @container (min-width: 900px) {
-      .ui-face-off__crest {
-        transform: translate(-14%, calc(var(--rise) * 0.34));
+      .ui-face-off__crest > * {
+        translate: -7cqi calc(var(--rise) * 0.34);
       }
-      .ui-face-off__crest + .ui-face-off__crest {
-        transform: translate(13%, calc(var(--rise) * -0.2));
+      .ui-face-off__crest + .ui-face-off__crest > * {
+        translate: 6.5cqi calc(var(--rise) * -0.2);
       }
     }
   }
