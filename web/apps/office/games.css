@@ -276,9 +276,9 @@
   /* The day and the time read as one answer. Large text stacks them. */
   .office-games__form .form-grid {
     grid-template-columns: repeat(
-      auto-fit,
-      minmax(min(100%, max(8.5rem, 34%)), 1fr)
-    );
+        auto-fit,
+        minmax(min(100%, max(8.5rem, 34%)), 1fr)
+      );
     align-items: start;
   }
   .office-games__form .form-grid > * {
