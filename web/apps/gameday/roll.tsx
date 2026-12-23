@@ -16,7 +16,7 @@ import {
 } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
 import { Slab } from "../../../packages/ui/src/slab";
-import { ALERT_NOT_SAVED } from "../../../src/copy";
+import { ALERT_NOT_SAVED, startShort } from "../../../src/copy";
 import { useLayer } from "../../shell/layers";
 import { DetailsPlace } from "../../shell/place";
 import { plural } from "../../team/format";
@@ -47,7 +47,6 @@ import {
   eligibleAmong,
   inStartWindow,
   justChanged,
-  publishShort,
   shortBy,
   suspendedOf,
 } from "./roll-bar";
@@ -198,6 +197,7 @@ export function RollMarks({
   played = false,
   onDone,
   onFind,
+  short = 0,
 }: {
   props: ScreenProps;
   roll: Roll;
@@ -206,6 +206,8 @@ export function RollMarks({
   played?: boolean;
   onDone?: () => void;
   onFind: () => void;
+  /** How many more players the game needs before it can start. */
+  short?: number;
 }) {
   const { game, send, ops, time } = props;
   const { ids, statusOf, missing, confirmed, marks, receipt } = roll;
@@ -226,6 +228,7 @@ export function RollMarks({
     !mark.begun && time.beforeStart && !practice && goalieMissing(game)
       ? "no goalie"
       : null,
+    short && startShort(short),
   ].filter(Boolean);
   const next = mark.next;
   const who =
@@ -597,10 +600,6 @@ export function RollCall(props: ScreenProps) {
           game.startMinimum ?? null,
           inStartWindow(game.startsAt, now),
         );
-  useEffect(() => {
-    publishShort(toStart);
-    return () => publishShort(0);
-  }, [toStart]);
   const arrival =
     !closed &&
     !confirmed &&
@@ -676,7 +675,12 @@ export function RollCall(props: ScreenProps) {
         >
           <Queue props={props} />
           {ids.length ? (
-            <RollMarks props={props} roll={roll} onFind={() => setFind(true)} />
+            <RollMarks
+              props={props}
+              roll={roll}
+              short={toStart}
+              onFind={() => setFind(true)}
+            />
           ) : (
             <>
               <Poster
