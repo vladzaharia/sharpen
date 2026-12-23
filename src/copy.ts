@@ -489,13 +489,14 @@ export const REMINDER_LEVELS = [
     value: "all",
     label: "All",
     emoji: "reminder",
-    description: "Who's in, reminders, game day, lineup, offers, changes",
+    description:
+      "Who's in, reminders, game day, lineup, offers, changes, sharpening list",
   },
   {
     value: "gameday",
     label: "Game day",
     emoji: "game_day",
-    description: "Game day, lineup, offers, changes",
+    description: "Game day, lineup, offers, changes, sharpening list",
   },
   {
     value: "essentials",

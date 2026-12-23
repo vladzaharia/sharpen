@@ -394,6 +394,7 @@ import {
   allRings,
   askCancelSession,
   askDrop,
+  beforeSession,
   changedHollow,
   confirmForm,
   dropForm,
@@ -489,6 +490,7 @@ import { dmGuild, dmRows } from "./team/dm";
 import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
 import { memberEvent } from "./team/event-answers";
 import { ianaZone } from "./team/league/zone";
+import { levelSends } from "./team/reminders";
 import "./team/suspension-refresh";
 import { saveDefault, serverDefault } from "./team/defaults";
 import {
@@ -690,6 +692,8 @@ import {
 import type { ServerBrand } from "./web-routes";
 
 // Discord rejects these for good, so retrying only burns the invalid-request budget.
+/** How long before a session its sharpeners get the list. */
+const BENCH_SECONDS = 3600;
 /** Discord's own codes: one old message was edited too often, and a message that is gone. */
 const MESSAGE_EDITED_TOO_OFTEN = 30046;
 const MESSAGE_GONE = 10008;
@@ -933,6 +937,10 @@ export class Workshop extends DurableObject<Env> {
         expandSeries: () => this.expandDueSeries(),
         fulfilRequests: () =>
           this.ctx.storage.transactionSync(() => this.fulfilRequests()),
+        tellSharpeners: () =>
+          this.ctx.storage.transactionSync(() => this.tellSharpeners()),
+        sharpenerWake: () => this.sharpenerWake(),
+        sharpenerReady: (noticeId) => this.sharpenerReady(noticeId),
       }),
       ...MODULES,
     ];
@@ -7960,6 +7968,97 @@ export class Workshop extends DurableObject<Env> {
       first: kv.get<string>(`first:${config.id}`),
       skipped: kv.get<string[]>(`skipped:${config.id}`) ?? [],
     };
+  }
+  /** Sessions still ahead whose sharpeners have not had their list. */
+  private untold(): SessionConfig[] {
+    const now = Math.floor(Date.now() / 1000);
+    return this.ctx.storage.sql
+      .exec<{ config: string }>(
+        "SELECT config FROM sessions WHERE json_extract(config,'$.startsAt') > ? ORDER BY json_extract(config,'$.startsAt')",
+        now,
+      )
+      .toArray()
+      .map((row): SessionConfig => JSON.parse(row.config))
+      .filter(
+        (config) =>
+          !config.cancelled &&
+          this.ctx.storage.kv.get(`bench-told:${config.id}`) === undefined,
+      );
+  }
+  private waitingPairs(config: SessionConfig): number {
+    return inTurn(this.turnOf(config)).length;
+  }
+  private sharpenerWake(): number[] {
+    const now = Date.now();
+    return this.untold().flatMap((config) => {
+      const due = (config.startsAt - BENCH_SECONDS) * 1000;
+      if (due > now) return [due];
+      return this.waitingPairs(config) ? [now] : [];
+    });
+  }
+  /** The holders of the sharpener role whose reminders still include the list. */
+  private sharpeners(): string[] {
+    const role = this.settings().operatorRoleId;
+    if (!role) return [];
+    return this.ctx.storage.sql
+      .exec<{ discord_id: string; reminders: string | null }>(
+        "SELECT DISTINCT pr.discord_id, pr.reminders FROM profiles pr JOIN members m ON m.id = pr.discord_id, json_each(pr.roles) held WHERE held.value = ? AND m.left_at IS NULL",
+        role,
+      )
+      .toArray()
+      .filter((row) => levelSends(row.reminders, "bench"))
+      .map((row) => row.discord_id);
+  }
+  private benchMessage(config: SessionConfig): Message {
+    const post = this.ctx.storage.sql
+      .exec<{ message_id: string | null }>(
+        "SELECT message_id FROM posts WHERE id = ?",
+        config.id,
+      )
+      .toArray()[0];
+    return beforeSession(this.turnOf(config), {
+      club: this.serverBrand()?.name,
+      url: `https://discord.com/channels/${config.guildId}/${config.channelId}${post?.message_id ? `/${post.message_id}` : ""}`,
+    });
+  }
+  /** One list to each sharpener, once a session, an hour before it, if somebody has a slot. */
+  private tellSharpeners(): void {
+    const now = Math.floor(Date.now() / 1000);
+    for (const config of this.untold()) {
+      if (config.startsAt - BENCH_SECONDS > now || !this.waitingPairs(config))
+        continue;
+      this.ctx.storage.kv.put(`bench-told:${config.id}`, true);
+      const message = this.benchMessage(config);
+      for (const userId of this.sharpeners())
+        this.notify(
+          `bench:${config.id}:${userId}`,
+          userId,
+          message,
+          "dm.bench",
+          {
+            startsAt: config.startsAt,
+          },
+        );
+    }
+  }
+  private sharpenerReady(noticeId: string): "send" | "drop" {
+    const [, sessionId = "", userId = ""] = noticeId.split(":");
+    const config = this.config(sessionId);
+    const now = Math.floor(Date.now() / 1000);
+    if (!config || config.cancelled || config.startsAt <= now) return "drop";
+    // Moved away before it went: it goes an hour before the new time.
+    if (config.startsAt - BENCH_SECONDS > now) {
+      this.ctx.storage.kv.delete(`bench-told:${sessionId}`);
+      return "drop";
+    }
+    if (!this.sharpeners().includes(userId) || !this.waitingPairs(config))
+      return "drop";
+    this.ctx.storage.sql.exec(
+      "UPDATE notices SET message = ? WHERE id = ?",
+      JSON.stringify(this.benchMessage(config)),
+      noticeId,
+    );
+    return "send";
   }
   private sharpenerList(
     config: SessionConfig,

@@ -177,6 +177,45 @@ const choice = (queue: Queue, pair: Pair) => ({
   note: when(queue, pair),
 });
 
+/** The list an hour before, in a sharpener's direct messages: how many pairs, and which rings they need. */
+export function beforeSession(
+  queue: Queue,
+  {
+    club,
+    url,
+    now = Math.floor(Date.now() / 1000),
+  }: { club?: string; url: string; now?: number },
+): Message {
+  const waiting = inTurn(queue);
+  const first = waiting.find((pair) => "slot" in pair);
+  const day = sessionDay(queue.config.startsAt, now, queue.zone);
+  const counts = new Map<string, number>();
+  for (const pair of waiting) {
+    const hollow = pair.hollow_id ?? "";
+    counts.set(hollow, (counts.get(hollow) ?? 0) + 1);
+  }
+  const [[hollow, count] = ["", 0], ...others] = [...counts];
+  const changes = waiting.flatMap((pair, at) => {
+    const from = pair.hollow_change ? queue.from[pair.user_id] : undefined;
+    if (!from || from === pair.hollow_id) return [];
+    const last = at && at === waiting.length - 1 ? ", last" : "";
+    return [
+      `${textEmoji("hollow_change")} ${said(pair)} goes from ${hollowSize(from)} to ${size(pair)}${last}`,
+    ];
+  });
+  const say = `${plural(waiting.length, "pair")} ${day}${first && "slot" in first ? `, the first at ${clock(slotAt(queue.config, first.slot), queue.zone)}` : ""}`;
+  return only(
+    sentence({
+      say: club ? `${name(club)}: ${say}` : say,
+      note: [
+        `${hollowMark(hollow)} ${count} on ${hollowSize(hollow)}${others.length ? `, then ${others.map(([h]) => hollowSize(h)).join(" and ")}` : ""}`,
+        ...changes.slice(0, 3),
+      ].join("\n"),
+      buttons: [press("channel", url, { label: "Open the list" })],
+    }),
+  );
+}
+
 /** Which of several waiting pairs gives up its place. */
 export const dropForm = (queue: Queue) =>
   form(`sharpen:drop:${queue.config.id}`, "Cancel a reservation", [
