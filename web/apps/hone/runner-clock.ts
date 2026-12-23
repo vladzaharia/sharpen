@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const minute = 60_000;
 /** Water between two drills, until somebody adds to it or goes on. */
 export const REST = minute;
+/** A clock that reached zero longer ago than this was not watched. */
+const MISSED = 5_000;
 
 /** One drill, or the water before it, against the clock. It counts to a time
  * of day, so a phone that slept shows the right time when it wakes. */
@@ -15,6 +17,8 @@ export type Run = {
   left: number;
   /** When it reaches zero. Without it the clock is held. */
   end?: number;
+  /** Its time passed with nobody watching, so it does not count as done. */
+  missed?: boolean;
 };
 
 const count = (step: number, rest: boolean, total: number, now: number) => ({
@@ -45,6 +49,7 @@ export function more(run: Run, now: number): Run {
   const left = before + minute;
   return {
     ...run,
+    missed: false,
     total: run.total + minute,
     left,
     end: run.end !== undefined || !before ? now + left : undefined,
@@ -61,15 +66,14 @@ export function turn(run: Run, minutes: readonly number[], now: number): Run {
   return { ...run, left: 0, end: undefined };
 }
 
-/** Every turn the clock took while nobody looked, each at its own time, and
- * when it came to stand if it did. */
-export function catchUp(run: Run, minutes: readonly number[], now: number) {
-  let stood: number | undefined;
-  while (run.end !== undefined && run.end <= now) {
-    stood = run.end;
-    run = turn(run, minutes, stood);
-  }
-  return { run, stood: run.end === undefined ? stood : undefined };
+/** The clock as it is found. A turn somebody saw is taken; after a longer
+ * sleep the session stands at the drill where it was left. */
+export function settle(run: Run, minutes: readonly number[], now: number): Run {
+  if (run.end === undefined || run.end > now) return run;
+  if (now - run.end <= MISSED) return turn(run, minutes, run.end);
+  if (!run.rest) return { ...run, left: 0, end: undefined, missed: true };
+  const due = skate(run.step, minutes[run.step] ?? 0, now);
+  return { ...due, end: undefined };
 }
 
 /** The clock of a session. It starts by itself: Start was pressed before. While
@@ -108,11 +112,12 @@ export function useRun(
   useEffect(() => {
     if (end === undefined) return;
     const tick = () => {
+      if (document.hidden) return;
       const at = Date.now();
       setNow(at);
       if (at < end) return;
-      latest.current.onZero();
-      setRun((run) => catchUp(run, latest.current.minutes, at).run);
+      if (at - end <= MISSED) latest.current.onZero();
+      setRun((run) => settle(run, latest.current.minutes, at));
     };
     const timer = window.setInterval(tick, 250);
     document.addEventListener("visibilitychange", tick);

@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
 import {
-  catchUp,
   hold,
   leftOf,
   more,
   REST,
   resume,
+  settle,
   skate,
   turn,
 } from "./runner-clock";
@@ -46,18 +46,27 @@ test("a minute more runs on, stays held, and wakes a clock on zero", () => {
   expect(more(over, 5 * minute).end).toBe(6 * minute);
 });
 
-test("a clock nobody watched stands where it would have", () => {
+test("a turn seen a moment late is taken", () => {
+  const run = skate(0, 5, 0);
+  expect(settle(run, [5, 6], 4 * minute)).toBe(run);
+  expect(settle(run, [5, 6], 5 * minute + 2000)).toMatchObject({
+    step: 1,
+    rest: true,
+    end: 5 * minute + REST,
+  });
+});
+
+test("a clock nobody watched stands at the drill where it was left", () => {
   const minutes = [5, 6];
   const run = skate(0, 5, 0);
-  expect(catchUp(run, minutes, 4 * minute).run).toBe(run);
-  // Five on the ice, one of water, two into the second drill.
-  const second = catchUp(run, minutes, 8 * minute);
-  expect(second.run).toMatchObject({ step: 1, rest: false });
-  expect(leftOf(second.run, 8 * minute)).toBe(4 * minute);
-  expect(second.stood).toBeUndefined();
-  const over = catchUp(run, minutes, 90 * minute);
-  expect(over.run).toMatchObject({ step: 1, left: 0, end: undefined });
-  expect(over.stood).toBe(12 * minute);
+  const slept = settle(run, minutes, 90 * minute);
+  expect(slept).toMatchObject({ step: 0, left: 0, missed: true });
+  expect(slept.end).toBeUndefined();
+  expect(more(slept, 90 * minute).missed).toBe(false);
+  const water = turn(run, minutes, 5 * minute);
+  const due = settle(water, minutes, 90 * minute);
+  expect(due).toMatchObject({ step: 1, rest: false, left: 6 * minute });
+  expect(due.end).toBeUndefined();
   const held = hold(run, minute);
-  expect(catchUp(held, minutes, 90 * minute).run).toBe(held);
+  expect(settle(held, minutes, 90 * minute)).toBe(held);
 });

@@ -391,9 +391,6 @@
       > .ui-actions-row {
         margin: 0;
       }
-      &:has(> [data-water]) {
-        grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr);
-      }
     }
     .hone-runner__gloves > button {
       flex-basis: 96px;

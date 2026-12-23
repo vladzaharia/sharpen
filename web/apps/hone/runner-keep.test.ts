@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { activity } from "../../../src/training/practice";
-import { hold, leftOf, REST, skate } from "./runner-clock";
+import { hold, leftOf, skate } from "./runner-clock";
 import {
   dropSession,
   type Kept,
@@ -12,7 +12,6 @@ const minute = 60_000;
 const start = Date.UTC(2026, 11, 23, 20);
 const store = new Map<string, string>();
 const first = activity(31, 3, true).minutes;
-const second = activity(7, 3, true).minutes;
 const kept: Kept = {
   id: "session-1",
   skate: { drills: [31, 7], people: 3, goalie: true, participants: ["a", "b"] },
@@ -40,13 +39,11 @@ afterEach(() => {
 
 test("a page loaded again finds the drill, the round and the time by now", () => {
   keepSession(kept, "a");
-  at(first + 2);
+  at(2);
   const back = keptSession("a");
   expect(back).toMatchObject({ skate: kept.skate, offset: 2, started: start });
-  expect(back?.run).toMatchObject({ step: 1, rest: false });
-  expect(leftOf(back?.run ?? kept.run, Date.now())).toBe(
-    second * minute - minute * 2 + REST,
-  );
+  expect(back?.run).toMatchObject({ step: 0, rest: false });
+  expect(leftOf(back?.run ?? kept.run, Date.now())).toBe((first - 2) * minute);
 });
 
 test("a paused session is still paused", () => {
@@ -58,8 +55,8 @@ test("a paused session is still paused", () => {
 
 test("a session whose time is long over is still there to be logged", () => {
   keepSession(kept, "a");
-  at(first + 1 + second + 61);
-  expect(keptSession("a")?.run).toMatchObject({ step: 1, left: 0 });
+  at(first + 61);
+  expect(keptSession("a")?.run).toMatchObject({ step: 0, left: 0 });
   keepSession({ ...kept, run: hold(kept.run, Date.now()) }, "a");
   vi.advanceTimersByTime(61 * minute);
   expect(keptSession("a")).toBeDefined();

@@ -294,7 +294,7 @@ function Live({
     change(more);
   };
   const cells = { "--count": who.length } as CSSProperties;
-  const done = over ? step + 1 : step;
+  const done = over && !run.missed ? step + 1 : step;
 
   return (
     <Cover
@@ -401,6 +401,15 @@ function Live({
             <Button disabled={busy} onClick={addMinute}>
               <Plus aria-hidden />1 min
             </Button>
+            {step > 0 && (
+              <Button
+                aria-label="Previous drill"
+                disabled={busy}
+                onClick={() => go(step - 1)}
+              >
+                <SkipBack aria-hidden />
+              </Button>
+            )}
             <Button variant="primary" disabled={busy} onClick={next}>
               <Play aria-hidden />
               Start now
@@ -411,7 +420,7 @@ function Live({
             <Button aria-label={second} disabled={busy} onClick={toggle}>
               <SecondSign aria-hidden />
             </Button>
-            {staff && step > 0 && (
+            {step > 0 && (
               <Button
                 aria-label="Previous drill"
                 disabled={busy}

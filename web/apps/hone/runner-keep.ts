@@ -1,7 +1,7 @@
 import { activity } from "../../../src/training/practice";
 import { validSetup } from "../../../src/training/summary";
 import type { Skate } from "./practice/session";
-import { catchUp, type Run } from "./runner-clock";
+import { type Run, settle } from "./runner-clock";
 
 /** A session in progress: its drills and its clock, never a name. */
 export type Kept = {
@@ -51,7 +51,7 @@ export function keptSession(self?: string): Kept | undefined {
     if (drills[kept.run.step] !== undefined)
       if (drills.every((i) => validSetup(i, people, goalie))) {
         const minutes = drills.map((i) => activity(i, people, goalie).minutes);
-        return { ...kept, run: catchUp(kept.run, minutes, Date.now()).run };
+        return { ...kept, run: settle(kept.run, minutes, Date.now()) };
       }
   } catch {
     // What cannot be read is no session.
