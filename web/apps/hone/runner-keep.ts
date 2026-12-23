@@ -4,7 +4,14 @@ import type { Skate } from "./practice/session";
 import { catchUp, type Run } from "./runner-clock";
 
 /** A session in progress: its drills and its clock, never a name. */
-export type Kept = { skate: Skate; run: Run; offset: number; started: number };
+export type Kept = {
+  /** The id its log is sent under. */
+  id: string;
+  skate: Skate;
+  run: Run;
+  offset: number;
+  started: number;
+};
 type Stored = Kept & { place: string };
 
 const key = "sharpen:hone:session";

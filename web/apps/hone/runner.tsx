@@ -151,6 +151,9 @@ function Live({
   const { send, busy, state, staff } = editor;
   const { drills, people, goalie } = skate;
   const [started] = useState(() => kept?.started ?? Date.now());
+  // One id from the start, so a second press, a reload or a second tab logs
+  // the session once.
+  const [id] = useState(() => kept?.id ?? crypto.randomUUID());
   const [offset, rotate] = useState(kept?.offset ?? 0);
   const [asking, ask] = useState(false);
   const [reading, read] = useState(false);
@@ -177,8 +180,8 @@ function Live({
   useEffect(() => {
     // A question holds the clock only until its answer.
     if (!waiting && !finished.current)
-      keepSession({ skate, run, offset, started }, self);
-  }, [waiting, skate, run, offset, started, self]);
+      keepSession({ id, skate, run, offset, started }, self);
+  }, [waiting, id, skate, run, offset, started, self]);
   const going = useRef<HTMLButtonElement>(null);
   const leaving = useRef<(cancel: boolean) => void>(undefined);
   useEffect(() => {
@@ -218,15 +221,14 @@ function Live({
     const elapsed = Math.floor((Date.now() - started) / 1000);
     const known = elapsed > 0 && elapsed <= maxWorkoutSeconds;
     stopPlayback();
-    if (
-      await send({
-        op: "complete",
-        ...(known ? { elapsed } : {}),
-        drills: drills.slice(0, count),
-        people,
-        goalie,
-      })
-    ) {
+    const change = {
+      op: "complete" as const,
+      ...(known ? { elapsed } : {}),
+      drills: drills.slice(0, count),
+      people,
+      goalie,
+    };
+    if (await send(change, id)) {
       finished.current = true;
       dropSession();
       answer(true);

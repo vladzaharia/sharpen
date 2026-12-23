@@ -264,14 +264,14 @@ function Workspace({ guild, team, staff, name, color }: Props) {
       setBusy(false);
     }
   };
-  const send = async (change: PracticeChange) => {
+  const send = async (change: PracticeChange, id?: string) => {
     const saved = await write(
       {
         action: "practice",
         revision: data.practice.revision,
         change,
       },
-      change.op === "watch" ? change.result.id : undefined,
+      change.op === "watch" ? change.result.id : id,
     );
     if (saved && phone?.native) phone.refresh();
     return saved;

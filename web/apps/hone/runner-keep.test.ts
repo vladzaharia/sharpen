@@ -14,6 +14,7 @@ const store = new Map<string, string>();
 const first = activity(31, 3, true).minutes;
 const second = activity(7, 3, true).minutes;
 const kept: Kept = {
+  id: "session-1",
   skate: { drills: [31, 7], people: 3, goalie: true, participants: ["a", "b"] },
   run: skate(0, first, start),
   offset: 2,
