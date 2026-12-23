@@ -100,7 +100,7 @@ export async function run(kinds) {
     },
     async ({ page, go, shot, kind }) => {
       await go("/g1", "game");
-      await page.locator(".gd-information").waitFor();
+      await page.locator(".rally-game").waitFor();
       await page.locator(".gd-linked-events .calendar-visitor").waitFor();
       await shot("details");
       if (kind === "phone" && wanted("captain-event-replies-phone")) {

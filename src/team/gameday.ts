@@ -30,6 +30,7 @@ import { disciplineCounts, forfeitConsequence } from "./gameday-discipline";
 import { goneGameTeam } from "./gone-games";
 import { type GameMergedHandler, onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
+import { type Meeting, meetingsOf } from "./meetings";
 import { lastNudges, nudgeReach } from "./nudges";
 import { penaltyView } from "./penalty-view";
 import { playoffCounters } from "./playoff";
@@ -37,7 +38,7 @@ import { teamPlayerKinds } from "./positions";
 import { restorable } from "./restorable";
 import { resultSummary } from "./result";
 import { seasonKey } from "./rules/resolve";
-import type { GoalRow } from "./scoring";
+import type { GoalAgainst, GoalRow } from "./scoring";
 import { draftInsights } from "./smartmatch/insights";
 import {
   fixtureHome,
@@ -1663,7 +1664,11 @@ export type GamedaySnapshot = Omit<
   events?: TeamEvent[];
   announcements?: GameAnnouncement[];
   information?: ReturnType<typeof gameInformation>;
+  /** The last finals against the opponent of a game to come. */
+  meetings?: Meeting[];
   goalRows?: GoalRow[];
+  /** Theirs, without a name. */
+  against?: GoalAgainst[];
   myLine?: GameLine;
 };
 
@@ -1730,15 +1735,21 @@ export function gamedayGame(
   );
   const information = gameInformation(sql, game);
   if (game.status !== "final" && game.status !== "forfeit")
-    return { ...snapshot, information };
+    return {
+      ...snapshot,
+      information,
+      ...(game.starts_at > now && { meetings: meetingsOf(sql, game) }),
+    };
 
   const viewer = snapshot.people.find(
     (p) => p.discordId === caller.discordId,
   )?.id;
+  const { goalRows, against } = resultSummary(sql, game.id, viewer);
   return {
     ...snapshot,
     information,
-    goalRows: resultSummary(sql, game.id, viewer).goalRows,
+    goalRows,
+    against,
     myLine: viewer ? gameLines(sql, viewer, [game.id]).get(game.id) : undefined,
   };
 }

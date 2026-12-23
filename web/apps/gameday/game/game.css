@@ -152,10 +152,17 @@
     inline-size: var(--size);
     font: 750 var(--t-small) / 1.2 var(--heading);
   }
-  .rally-game__seats > li > .ui-sweater {
+  .rally-game__seat {
+    display: grid;
+    justify-items: center;
+    inline-size: 100%;
+    color: inherit;
+    text-decoration: none;
+  }
+  .rally-game__seat > .ui-sweater {
     --sweater: var(--size);
   }
-  .rally-game__seats > li > span:not([class]) {
+  .rally-game__seat > span:not([class]) {
     overflow: hidden;
     max-inline-size: 100%;
     text-overflow: ellipsis;
@@ -273,8 +280,22 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .rally-game__bench {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 14px;
+    margin: 0;
+    font: 750 var(--t-lead) / 1.15 var(--heading);
+  }
+  .rally-game__bench > strong {
+    font: 900 var(--t-title) / 1.1 var(--heading);
+    font-stretch: 78%;
+  }
+  /* Without a line of its own it goes to the foot of the block. */
   .rally-game__edit {
-    margin-block-start: 14px;
+    margin-block-start: auto;
+    padding-block-start: 14px;
   }
   .rally-game__stars {
     display: flex;

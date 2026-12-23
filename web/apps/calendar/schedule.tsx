@@ -311,6 +311,7 @@ export function Calendar({
             of="calendar"
             title="Calendar"
             paint="black"
+            beside
             waiting={pending && !visible.length}
           >
             <CalendarPane

@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { Trophy } from "lucide-react";
 import { type CSSProperties, useId } from "react";
 import {
@@ -12,6 +13,7 @@ import { goalieLine, skaterLine } from "../../../brand/game-figures";
 import { Badge } from "../../../ui";
 import { assistWords, periodWords } from "../../player/game/goals";
 import { useRollRows } from "../attendance";
+import { useTabLink } from "../bench";
 import { firstName } from "../day/words";
 import type { ScreenProps } from "../frame";
 import { effectiveMvp, MARK_BADGE, MARK_WORDS, type Mark } from "../ops";
@@ -121,6 +123,7 @@ export function NightBody({
 export function CameBody({ props }: { props: ScreenProps }) {
   const { ids, lineup, statusOf } = useRollRows(props);
   const ghost = useId();
+  const to = useTabLink(props);
   const count = (status: Mark) =>
     ids.filter((id) => statusOf(id) === status).length;
   const excused = count("excused");
@@ -153,28 +156,37 @@ export function CameBody({ props }: { props: ScreenProps }) {
               status && status !== "here" ? MARK_BADGE[status] : undefined;
             return (
               <li key={person.id} data-mark={status ?? "none"}>
-                <Sweater
-                  number={person.number}
-                  colors={colors}
-                  cloth={status ? undefined : ghost}
-                />
-                {mark && (
-                  <span className="rally-game__mark" aria-hidden="true">
-                    <Badge fill={mark[1] === "warning" ? "warning" : "neutral"}>
-                      {mark[0]}
-                    </Badge>
+                {/* The roll call opens on this number. */}
+                <Link
+                  className="rally-game__seat"
+                  {...to("roll")}
+                  hash={`roll-${person.id}`}
+                >
+                  <Sweater
+                    number={person.number}
+                    colors={colors}
+                    cloth={status ? undefined : ghost}
+                  />
+                  {mark && (
+                    <span className="rally-game__mark" aria-hidden="true">
+                      <Badge
+                        fill={mark[1] === "warning" ? "warning" : "neutral"}
+                      >
+                        {mark[0]}
+                      </Badge>
+                    </span>
+                  )}
+                  <span aria-hidden="true">{firstName(person.name)}</span>
+                  <span className="sr-only">
+                    {[
+                      person.name,
+                      person.number,
+                      status ? MARK_WORDS[status] : "Not marked",
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
                   </span>
-                )}
-                <span aria-hidden="true">{firstName(person.name)}</span>
-                <span className="sr-only">
-                  {[
-                    person.name,
-                    person.number,
-                    status ? MARK_WORDS[status] : "Not marked",
-                  ]
-                    .filter(Boolean)
-                    .join(", ")}
-                </span>
+                </Link>
               </li>
             );
           })}
