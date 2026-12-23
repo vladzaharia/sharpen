@@ -33,7 +33,11 @@ async function goTo(page, at) {
   // The keys step 5 s and 0.2 s. A time off that grid starts again from 0.
   const off = (at - (await seconds(page))) / 0.2;
   if (Math.abs(off - Math.round(off)) > 0.01)
-    while ((await seconds(page)) > 0) await page.keyboard.press("j");
+    // A shift holds the film: stop where j no longer moves it.
+    for (let last = Infinity; (await seconds(page)) < last; ) {
+      last = await seconds(page);
+      await page.keyboard.press("j");
+    }
   for (let i = 0; i < 900; i++) {
     const off = at - (await seconds(page));
     if (Math.abs(off) < 0.05) return;
@@ -632,6 +636,7 @@ export async function checkScrimmageReplay(t, traffic, action, at, capture) {
     assert.equal(await button(page, "Play all").count(), 1);
     assert.ok((await seconds(page)) >= 210);
     await privateScreen(page);
+    await keepsPlace(page);
   }
   await heatPlaysOn(page);
   await up(page).click();
@@ -639,6 +644,65 @@ export async function checkScrimmageReplay(t, traffic, action, at, capture) {
   assert.equal(await date.inputValue(), day);
   assert.equal(await jersey.inputValue(), number);
   assert.equal(await page.locator(".hone-keys").count(), 0);
+}
+
+/** A pressed row hands the focus to its question and gets it back, and the
+ * same answer read again moves neither the person nor full screen.
+ * @param {Page} page */
+async function keepsPlace(page) {
+  const goal = "Completed pass";
+  const focused = () =>
+    page.evaluate(() => {
+      const at = document.activeElement;
+      return [
+        at?.getAttribute("aria-label") ?? at?.getAttribute("data-jump"),
+        at && getComputedStyle(at).outlineStyle,
+      ];
+    });
+  await way(page, "Events");
+  await whose(page, "Game");
+  await button(page, goal).click();
+  assert.deepEqual(await focused(), ["Question", "none"]);
+  await way(page, "Film");
+  assert.ok((await focused())[0], "The pressed row has the focus again");
+  await way(page, "Events");
+  await button(page, goal).click();
+  await way(page, "Events");
+  await page.evaluate(() => {
+    const real = window.fetch;
+    let reads = 0;
+    window.fetch = async (input, init) => {
+      const answer = await real(input, init);
+      const at = input instanceof Request ? input.url : String(input);
+      if (!/\/hone\?/.test(at)) return answer;
+      return Response.json({ ...(await answer.json()), now: ++reads });
+    };
+    // iPhone has no element full screen: the page fills the window itself.
+    Element.prototype.requestFullscreen = undefined;
+  });
+  const readAgain = async () => {
+    const answered = page.waitForResponse((r) => /\/hone\?/.test(r.url()));
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("visibilitychange")),
+    );
+    await answered;
+    await page.waitForTimeout(500);
+  };
+  const room = page.locator(".hone-room");
+  await readAgain();
+  assert.ok(
+    await page.locator(".hone-events__list").isVisible(),
+    "Still on Events",
+  );
+  await page.evaluate(() =>
+    /** @type {HTMLElement} */ (document.activeElement).blur(),
+  );
+  await page.keyboard.press("f");
+  assert.equal(await room.getAttribute("data-full"), "true");
+  await readAgain();
+  assert.equal(await room.getAttribute("data-full"), "true");
+  await page.keyboard.press("Escape");
+  await way(page, "Film");
 }
 
 /** @param {Page} page @param {string} name @param {number} at @param {"green"|"blue"} color */
