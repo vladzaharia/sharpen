@@ -612,7 +612,8 @@ describe("Shared practice privacy", () => {
     const after = await log(1);
     expect(after).toMatchObject({ result: { practice: { revision: 1 } } });
     expect(
-      (after as { result: { practice: { log: [] } } }).result.practice.log,
+      (after as unknown as { result: { practice: { log: [] } } }).result
+        .practice.log,
     ).toHaveLength(1);
   });
 });

@@ -161,7 +161,7 @@ export function checkSharing(capture) {
         /^Build a plan$/.test(b.textContent ?? ""),
       ),
     );
-    if (await button("Build a plan").count())
+    if (!(await page.getByRole("spinbutton", { name: "Minutes" }).count()))
       await button("Build a plan").click();
     await page.getByRole("spinbutton", { name: "Minutes" }).fill("30");
     await page.getByRole("radio", { name: "Pair", exact: true }).click();
@@ -321,7 +321,7 @@ export function checkKeyboard(capture) {
         /^Build a plan$/.test(b.textContent ?? ""),
       ),
     );
-    if (await button("Build a plan").count())
+    if (!(await page.getByRole("spinbutton", { name: "Minutes" }).count()))
       await press(button("Build a plan"));
     const minutes = page.getByRole("spinbutton", { name: "Minutes" });
     await reach(minutes);
@@ -410,7 +410,7 @@ export function checkKeyboard(capture) {
     await press(button("End session"));
     await press(
       asked.getByRole("button", {
-        name: staff ? "End practice" : "Log what you did",
+        name: staff ? "End session" : "Log what you did",
       }),
     );
     if (!staff) {
