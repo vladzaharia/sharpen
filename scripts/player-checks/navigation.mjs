@@ -18,6 +18,7 @@ import {
   playerUrl,
   setTextScale,
   settle,
+  sharpeningPayload,
   teams,
   whileTabLoads,
 } from "./fixture.mjs";
@@ -381,7 +382,9 @@ async function accountLinks(browser, origin) {
     reducedMotion: "reduce",
   });
   await fixtureMedia(page);
-  await mockPlayer(page, origin);
+  await mockPlayer(page, origin, {
+    sharpening: sharpeningPayload(PINNED_NOW),
+  });
   const opens = [
     ["My profile", "/apps/player", "profile"],
     ["My skates", "/apps/player/sharpening", null],
@@ -400,6 +403,10 @@ async function accountLinks(browser, origin) {
     await (await card()).filter({ hasText: name }).click();
     await page.waitForURL((url) => url.pathname === path);
     if (side) await page.getByRole("dialog", { name }).waitFor();
+    // My skates stands before the next goto: the address alone changes first,
+    // and WebKit takes a goto made then as interrupted.
+    if (name === "My skates")
+      await page.getByRole("heading", { name, level: 1 }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get("side"), side, name);
   }
   await page.context().close();

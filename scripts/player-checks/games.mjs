@@ -223,41 +223,32 @@ export default async function ({ browser, origin, output }) {
   // The divider and the dimmed rows beyond it; the cancelled game is badged.
   await page.getByText(/^After /).waitFor();
   await page.getByText("Cancelled").waitFor();
-  // The urgent stripe marks exactly what waits on my answer: Bears and the moved Hawks, not Owls.
+  // The rail at the left, or the bar at the right, marks exactly what waits on
+  // my answer: Bears and the moved Hawks, not Owls.
+  const marked = ".player-game--rail, .player-game[data-bar]";
   const bears = upcoming(page, "Bears");
-  assert.equal(
-    await bears.evaluate((el) => el.matches(".player-game--rail")),
-    true,
-  );
-  assert.equal(
-    await upcoming(page, "Hawks").evaluate((el) =>
-      el.matches(".player-game--rail"),
-    ),
-    true,
-  );
-  assert.equal(
-    await upcoming(page, "Owls").evaluate((el) =>
-      el.matches(".player-game--rail"),
-    ),
-    false,
-  );
-  assert.equal(await page.locator(".player-game--rail").count(), 2);
+  const marks = (row) => row.evaluate((el, at) => el.matches(at), marked);
+  assert.equal(await marks(bears), true);
+  assert.equal(await marks(upcoming(page, "Hawks")), true);
+  assert.equal(await marks(upcoming(page, "Owls")), false);
+  assert.equal(await page.locator(marked).count(), 2);
   // Answering an unanswered row.
   const answeredBears = actionDone(page, (a) => a.action === "answer");
   await bears.getByText("Maybe", { exact: true }).click();
   await answeredBears;
   assert.equal(state.actions.at(-1).status, "maybe");
   await page.waitForFunction(
-    () =>
-      ![...document.querySelectorAll(".player-game--rail")].some((el) =>
+    (at) =>
+      ![...document.querySelectorAll(at)].some((el) =>
         el.textContent?.includes("Bears"),
       ),
+    marked,
   );
   // A range applies to this team alone, and individual games can be excluded.
   await pickTeam(page, "Blue Team");
   await page.getByRole("button", { name: "Skip games" }).click();
-  const from = page.getByLabel("From");
-  const to = page.getByLabel("To");
+  const from = page.getByLabel("From", { exact: true });
+  const to = page.getByLabel("To", { exact: true });
   await to.fill("2026-12-14");
   await from.fill("2026-12-15");
   assert.ok(await from.evaluate((input) => input.validity.rangeOverflow));
