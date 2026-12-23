@@ -14,11 +14,6 @@ import { EDITOR_REFUSED } from "../../../src/copy";
 import type { SectionDescriptor } from "../../../src/core/sections";
 import { ApiError, settingsQuery, workspaceKey } from "../../client";
 import { envOf, type PageData } from "../../settings/data";
-import {
-  ConnectedServers,
-  EquipmentPoolGroup,
-  useEquipmentPool,
-} from "../../settings/extras";
 import { valueOfDraft } from "../../settings/fields";
 import { Styles } from "../../shell/styles";
 import { useWrite } from "../../use-write";
@@ -28,6 +23,11 @@ import { problemOf, SettingRow } from "./form-fields";
 import { type Edit, type Edits, forget, keep, keptOn } from "./form-kept";
 import { type GroupView, rowsOf } from "./form-rows";
 import { Changes, Lost, outOfDate, SaveBar } from "./save-bar";
+import {
+  ConnectedServers,
+  EquipmentPoolGroup,
+  useEquipmentPool,
+} from "./settings-sections/equipment";
 
 /** What a tour points at within a group, besides the group itself. */
 const TOUR_CONTROL = {
@@ -45,6 +45,7 @@ export function SettingsForm({
   groups,
   withPool,
   before,
+  picture,
 }: {
   data: PageData;
   section: SectionDescriptor;
@@ -52,6 +53,8 @@ export function SettingsForm({
   groups: readonly GroupView[];
   withPool: boolean;
   before?: ReactNode;
+  /** Drawn from what the form holds now. */
+  picture?: (values: Record<string, unknown>) => ReactNode;
 }) {
   const { guild } = useWorkspace();
   const visit = useLocation();
@@ -261,6 +264,9 @@ export function SettingsForm({
       <Styles href={css} />
       <Lost diffs={lost} />
       {before}
+      {picture?.(
+        Object.fromEntries(all.map((row) => [row.field.id, row.props.draft])),
+      )}
       {!editable && !data.access.administrator && (
         <p className="office-settings__locked office-form__locked">
           <Lock aria-hidden />

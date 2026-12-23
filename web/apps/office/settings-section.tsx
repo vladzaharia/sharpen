@@ -1,7 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useSearch } from "@tanstack/react-router";
 import { Empty } from "../../../packages/ui/src";
-import { buttonClass } from "../../../packages/ui/src/buttons";
 import { SETTING_GROUP_NAMES, UNKNOWN_CHANNEL } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import {
@@ -12,15 +10,18 @@ import {
 } from "../../../src/core/sections";
 import { QueryContent } from "../../dashboard";
 import { ownOf, type PageData } from "../../settings/data";
-import { LeagueOffNotice, ServicePanel } from "../../settings/extras";
 import {
   LeagueSourceList,
   leagueSourcesQuery,
 } from "../../settings/league-source";
-import { scopedSearch, useWorkspace } from "../../workspace";
+import { useWorkspace } from "../../workspace";
 import { SettingsForm } from "./form";
 import type { GroupView } from "./form-rows";
 import type { Entry } from "./settings-index";
+import { LeagueOffNotice } from "./settings-sections/league-off";
+import { IceLink, NoArea, SessionLinks } from "./settings-sections/links";
+import { SectionPicture } from "./settings-sections/pictures";
+import { ServicePanel } from "./settings-sections/service-panel";
 
 /** The fields of one section in their groups, with what stands around its form. */
 export function SectionContent({
@@ -31,7 +32,6 @@ export function SectionContent({
   active: Entry;
 }) {
   const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
   const { section, part, label } = active;
   const ice = section === "ice-times";
   const league = section === "teams" && part === "league";
@@ -101,44 +101,25 @@ export function SectionContent({
         return [group(visible)];
     }
   };
-  const iceLink = (to: "posts" | "rinks") => (
-    <p className="office-form__on">
-      <Link
-        to="/settings/$section"
-        params={{ section: "ice-times" }}
-        search={scopedSearch(search, guild, { part: to })}
-        className={buttonClass({})}
-        data-tour={
-          to === "rinks"
-            ? "office-choose-area"
-            : ice
-              ? "office-week-link"
-              : undefined
-        }
-      >
-        {to === "rinks" ? "Choose area" : "Weekly posts"}
-      </Link>
-    </p>
-  );
+  const noArea = ice && part === "posts" && !ownOf(data)[section]?.area;
   return (
     <>
-      <SettingsForm
-        data={data}
-        section={SECTION_REGISTRY[section]}
-        title={label}
-        withPool={
-          part === "equipment" &&
-          data.scope === "manager" &&
-          !data.equipment.exclusive
-        }
-        groups={groups()}
-        before={
-          ice &&
-          part === "posts" &&
-          !ownOf(data)[section]?.area &&
-          iceLink("rinks")
-        }
-      />
+      {noArea ? (
+        <NoArea />
+      ) : (
+        <SettingsForm
+          data={data}
+          section={SECTION_REGISTRY[section]}
+          title={label}
+          withPool={
+            part === "equipment" &&
+            data.scope === "manager" &&
+            !data.equipment.exclusive
+          }
+          groups={groups()}
+          picture={(values) => <SectionPicture data={data} values={values} />}
+        />
+      )}
       {league && (
         <div className="settings-main">
           <LeagueOffNotice />
@@ -160,15 +141,29 @@ export function SectionContent({
         )}
       {section === "sharpening" && part === "posts" && (
         <div className="settings-main">
+          <SessionLinks data={data} />
           <ServicePanel key={String(data.paused)} data={data} />
         </div>
       )}
       {section === "channels" &&
         data.access.administrator &&
-        moduleOn(data, "stick-puck") &&
-        iceLink("posts")}
-      {ice && part === "rinks" && iceLink("posts")}
-      {ice && part === "posts" && <Receives data={data} id={section} />}
+        moduleOn(data, "stick-puck") && (
+          <div className="settings-main">
+            <IceLink data={data} to="posts" />
+          </div>
+        )}
+      {ice && !noArea && (
+        <div className="settings-main">
+          <IceLink
+            data={data}
+            to={part === "rinks" ? "posts" : "rinks"}
+            week={part === "rinks"}
+          />
+        </div>
+      )}
+      {ice && part === "posts" && !noArea && (
+        <Receives data={data} id={section} />
+      )}
     </>
   );
 }
