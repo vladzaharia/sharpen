@@ -86,12 +86,6 @@
   .hp-training-rows .hp-drill-meta > :last-child {
     flex-basis: 100%;
   }
-  .hp-skills .list-row__lead {
-    inline-size: clamp(4rem, 22cqi, 7rem);
-  }
-  .hp-skills .list-row__lead svg {
-    border-radius: var(--space-sm);
-  }
   @container practice (inline-size < 51rem) {
     .hp-refine:not([data-open]) {
       display: none;

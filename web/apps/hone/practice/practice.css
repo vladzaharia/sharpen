@@ -1,4 +1,23 @@
 @layer tokens, base, components, layout, features, print;
+@layer screens {
+  /* The paint runs up behind the header; what stands on it starts below. */
+  .hone-practice--page {
+    --band-top: calc(var(--head) + var(--safe-top) + 4px);
+    display: block;
+    min-inline-size: 0;
+    margin-block-start: calc((var(--head) + var(--safe-top)) * -1);
+    overflow-wrap: break-word;
+  }
+  .hone-practice--page:focus {
+    outline: none;
+  }
+  @media (min-width: 68.75em) {
+    .hone-practice--page {
+      --band-top: 24px;
+      margin-block-start: -16px;
+    }
+  }
+}
 @layer features {
   .hone-practice {
     container: practice / inline-size;

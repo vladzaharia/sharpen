@@ -408,7 +408,10 @@ export function SkillLibrary({
   );
 }
 
-export function fitsTraining(row: RatedRow, f: Selection) {
+export function fitsTraining(
+  row: Pick<RatedRow, "role" | "rating" | "minutes">,
+  f: Selection,
+) {
   return (
     (!f.role || f.role === row.role) &&
     matchesRating(row.rating, f.level, f.intensity) &&

@@ -6,13 +6,13 @@ import {
   topics,
 } from "../../../src/team/coaching/topics";
 import type { HoneData, HoneGame } from "../../../src/team/coaching/view";
-import { groupLabel } from "../../../src/training/practice";
 import { quickSessions } from "../../../src/training/sessions";
 import { fitsSession } from "../../../src/training/summary";
 import { StageContext } from "../../shell/stage";
 import { honeEntry, honeHistory } from "./data";
 import { Hub } from "./hub";
 import { Video } from "./learn/video";
+import { groupWord } from "./library-words";
 import { Practice } from "./practice";
 import {
   choices,
@@ -41,7 +41,15 @@ vi.mock("../../shell/side", () => ({ Touches: () => null, Task: () => null }));
 vi.mock("./practice/practice.css?url", () => ({ default: "/practice.css" }));
 vi.mock("./practice/planner.css?url", () => ({ default: "/planner.css" }));
 vi.mock("./practice/drill.css?url", () => ({ default: "/drill.css" }));
+vi.mock("./library.css?url", () => ({ default: "/library.css" }));
+vi.mock("./drill-page.css?url", () => ({ default: "/drill-page.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
+vi.mock("./film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("./film/plus.css?url", () => ({ default: "/plus.css" }));
+vi.mock("./film/still.css?url", () => ({ default: "/still.css" }));
+vi.mock("./film/ruler.css?url", () => ({ default: "/ruler.css" }));
+vi.mock("./film/drills.css?url", () => ({ default: "/drills.css" }));
+vi.mock("../../shell/side.css?url", () => ({ default: "/side.css" }));
 
 const game: HoneGame = {
   id: "g1",
@@ -115,6 +123,13 @@ function state(): HoneData & {
   };
 }
 const nothing = () => {};
+const stage = {
+  setTop: nothing,
+  setLit: nothing,
+  setQuiet: nothing,
+  name: nothing,
+  arrive: nothing,
+};
 const noSave = async () => false;
 function render(data: HoneData, staff = false) {
   return renderToStaticMarkup(
@@ -144,15 +159,17 @@ function exercise(
   start: "sessions" | "skate" = "sessions",
 ) {
   return renderToStaticMarkup(
-    <Practice
-      state={data.practice}
-      start={start}
-      detail={detail}
-      staff={false}
-      send={noSave}
-      onBack={nothing}
-      busy={false}
-    />,
+    <StageContext value={stage}>
+      <Practice
+        state={data.practice}
+        start={start}
+        detail={detail}
+        staff={false}
+        send={noSave}
+        onBack={nothing}
+        busy={false}
+      />
+    </StageContext>,
   );
 }
 
@@ -367,10 +384,12 @@ describe("Training home", () => {
         page: "sessions",
         detail,
       });
-      const view = exercise(data, detail);
+      const view = exercise(data, detail)
+        .replace(/<[^>]+>/g, " ")
+        .replace(/\s+/g, " ");
       expect(view).toContain(session.title);
       expect(view).toContain(
-        groupLabel(session.setup.people, session.setup.goalie),
+        groupWord(session.setup.people, session.setup.goalie),
       );
       expect(view).toContain("Start session");
     }

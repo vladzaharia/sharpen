@@ -483,10 +483,10 @@ async function practice(t, traffic) {
     (await page.locator(".hp-people .hp-duration").textContent()) ?? "",
     /^\d+ min$/,
   );
-  await button(page, "Save drill").click();
-  await button(page, "Unsave drill").waitFor();
+  await button(page, "Save").click();
+  await button(page, "Saved").waitFor();
   await button(page, "Add to plan").click();
-  await button(page, "Remove from plan").waitFor();
+  await button(page, "In plan").waitFor();
   assert.deepEqual(
     traffic.writes.map((w) => w.action === "practice" && w.change.op),
     ["favorite", "edit"],
@@ -1816,10 +1816,10 @@ async function teamPractice(t, traffic) {
   await button(page, "Drills").click();
   await page.getByLabel("Search drills").fill("Staggered entry");
   await button(page, "Staggered entry").click();
-  await button(page, "Save drill").click();
-  await button(page, "Unsave drill").waitFor();
+  await button(page, "Save").click();
+  await button(page, "Saved").waitFor();
   await button(page, "Add to plan").click();
-  await button(page, "Remove from plan").waitFor();
+  await button(page, "In plan").waitFor();
   await capture(t, "rally-saved-drill");
   assert.deepEqual(
     traffic.writes.map((w) => w.action === "practice" && w.change.op),

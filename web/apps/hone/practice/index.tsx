@@ -1,28 +1,26 @@
+import { Layers, Route, TrendingUp } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import {
-  Button,
-  ConfirmDialog,
-  Empty,
-  toast,
-} from "../../../../packages/ui/src";
-import { GOALIE_TRAINING } from "../../../../src/copy";
+import { Button, ConfirmDialog, toast } from "../../../../packages/ui/src";
+import { GOALIE_TRAINING, TRAINING_TITLES } from "../../../../src/copy";
 import type { Learning } from "../../../../src/team/coaching/learning-types";
 import { guidedSession } from "../../../../src/team/coaching/lesson-links";
 import type { PracticeChange } from "../../../../src/team/coaching/practice-api";
 import { previewDrill } from "../../../../src/training/practice";
 import { quickSessions } from "../../../../src/training/sessions";
-import { PageBack } from "../../../shell/back";
 import type { Visit } from "../data";
-import { IceSkills } from "../learn/ice";
+import { DrillPage, DrillPeek } from "../drill-page";
 import { stopPlayback } from "../lesson";
 import { DrillJerseys } from "../lesson/jersey";
+import { TrainingLibrary } from "../library";
+import { GonePage, SessionPage } from "../library-session";
+import { Beside, PlanSide } from "../library-side";
 import { type Nested, useHonePages } from "../pages";
 import { type Origin, restoreOrigin, saveOrigin } from "../return";
 import { setupCode } from "../training-choice";
-import { type Selection, TrainingHeader, type TrainingPage } from "./catalog";
-import { Detail, Heading } from "./drill";
-import { Log, Shared } from "./history";
-import { allDrills, Library } from "./library";
+import type { Selection, TrainingPage } from "./catalog";
+import { Heading } from "./drill";
+import { Shared } from "./history";
+import { allDrills } from "./library";
 import { Planner } from "./planner";
 import styles from "./practice.css?url";
 import {
@@ -37,7 +35,7 @@ import {
   samePlan,
   toggleDrill,
 } from "./session";
-import { SessionDetail, type SessionFilters, SessionLibrary } from "./sessions";
+import type { SessionFilters } from "./sessions";
 import { TimedSkate } from "./skate";
 
 type Page =
@@ -292,41 +290,73 @@ function Workspace(props: Props) {
   const actions = { plan, open: go, toggle, busy };
   const title = staff ? "Group ice" : "My ice time";
   const planName = staff ? "Group plan" : "My plan";
+  const side = (
+    <PlanSide
+      name={planName}
+      actions={actions}
+      editor={editor}
+      dirty={dirty}
+      change={update}
+      viewPlan={viewPlan}
+      start={go}
+      log={page === "log" ? undefined : () => go("log")}
+    />
+  );
+  const tabs = {
+    sessions: {
+      name: "Sessions",
+      sign: <Layers />,
+      go: () => go("sessions"),
+    },
+    skills: { name: "Skills", sign: <TrendingUp />, go: () => go("skills") },
+    drills: { name: "Drills", sign: <Route />, go: () => go("library") },
+  };
+  const beside = <Beside>{side}</Beside>;
   function screen() {
     if (typeof page !== "string") {
       if ("preset" in page) {
         if (!session)
           return (
-            <Empty
-              action={
-                <PageBack onBack={back}>
-                  <Button onClick={back}>Back</Button>
-                </PageBack>
-              }
-            >
-              Session unavailable.
-            </Empty>
+            <GonePage
+              title="Session unavailable"
+              sign={tabs.sessions.sign}
+              action="All sessions"
+              go={() => go("sessions")}
+              back={back}
+              also={[tabs.skills, tabs.drills]}
+              side={beside}
+            />
           );
         return (
-          <>
-            <Heading title={session.title} back={back} busy={busy} />
-            <SessionDetail
-              staff={staff}
-              session={session}
-              open={go}
-              busy={busy}
-              start={go}
-              edit={(next) => {
-                change(next);
-                viewPlan();
-              }}
-            />
-          </>
+          <SessionPage
+            side={beside}
+            peek={(choice, plan) => (
+              <DrillPeek
+                key={choice.x.idKey}
+                choice={choice}
+                actions={actions}
+                editor={editor}
+                start={go}
+                plan={plan}
+              />
+            )}
+            staff={staff}
+            session={session}
+            open={go}
+            busy={busy}
+            start={go}
+            back={back}
+            library={() => go("sessions")}
+            edit={(next) => {
+              change(next);
+              viewPlan();
+            }}
+          />
         );
       }
       if ("i" in page)
         return (
-          <Detail
+          <DrillPage
             choice={page}
             select={(choice) =>
               pages?.open(
@@ -352,91 +382,75 @@ function Workspace(props: Props) {
         />
       );
     }
-    const titles = {
-      plan: title,
-      shared: "Shared practice",
-      missing: "Drill unavailable",
-    };
+    if (page === "missing")
+      return (
+        <GonePage
+          title="Drill unavailable"
+          sign={tabs.drills.sign}
+          action="All drills"
+          go={() => go("library")}
+          back={back}
+          also={[tabs.sessions, tabs.skills]}
+          side={beside}
+        />
+      );
+    if (page !== "plan" && page !== "shared")
+      return (
+        <TrainingLibrary
+          tab={page}
+          side={beside}
+          title={
+            goalie
+              ? staff
+                ? "Goalie practice"
+                : GOALIE_TRAINING
+              : staff
+                ? "OnIce practice"
+                : TRAINING_TITLES.onice
+          }
+          goalie={goalie}
+          setGoalie={(on) => {
+            setGoalie(on);
+            changeFilters(allDrills);
+            filterSessions({});
+            filterSkills({});
+          }}
+          editor={editor}
+          actions={actions}
+          planName={planName}
+          dirty={dirty}
+          browse={(next) => go(next, "tab")}
+          back={back}
+          viewPlan={viewPlan}
+          start={go}
+          openSession={(preset) => go({ preset })}
+          openSkill={(id) =>
+            props.explore?.(
+              { ...skills, role: goalie ? "goalie" : "skater" },
+              "path",
+              id,
+            )
+          }
+          sessions={filter}
+          setSessions={filterSessions}
+          skills={skills}
+          setSkills={filterSkills}
+          drills={filters}
+          setDrills={changeFilters}
+          goalieReview={props.goalieReview}
+          offIce={props.offIce}
+        />
+      );
+    const titles = { plan: title, shared: "Shared practice" };
     return (
       <>
-        {page === "missing" || page === "plan" || page === "shared" ? (
-          <Heading title={titles[page]} back={back} busy={busy}>
-            {page === "shared" && state.shared.length > 0 && (
-              <Button variant="quiet" onClick={viewPlan}>
-                {planName}
-              </Button>
-            )}
-          </Heading>
-        ) : (
-          <TrainingHeader
-            surface="onice"
-            staff={staff}
-            title={
-              staff
-                ? goalie
-                  ? "Goalie practice"
-                  : "OnIce practice"
-                : goalie
-                  ? GOALIE_TRAINING
-                  : undefined
-            }
-            tab={page}
-            back={back}
-            busy={busy}
-            plan={planName}
-            count={plan.drills.length}
-            viewPlan={viewPlan}
-            browse={(next) => go(next, "tab")}
-          />
-        )}
-        {page === "skills" && (
-          <IceSkills
-            goalie={goalie}
-            filters={skills}
-            change={filterSkills}
-            go={(next, detail) =>
-              props.explore?.(
-                { ...skills, role: goalie ? "goalie" : "skater" },
-                next,
-                detail,
-              )
-            }
-          />
-        )}
-        {page === "sessions" && (
-          <SessionLibrary
-            goalie={goalie}
-            actions={
-              goalie &&
-              (props.goalieReview || props.offIce) && (
-                <div className="hp-actions">
-                  {props.goalieReview && (
-                    <Button disabled={busy} onClick={props.goalieReview}>
-                      Goalie review
-                    </Button>
-                  )}
-                  {props.offIce && (
-                    <Button disabled={busy} onClick={props.offIce}>
-                      TrainAway
-                    </Button>
-                  )}
-                </div>
-              )
-            }
-            filters={filter}
-            change={filterSessions}
-            choose={(preset) => go({ preset })}
-          />
-        )}
-        {page === "library" && (
-          <Library
-            goalie={goalie}
-            filters={filters}
-            change={changeFilters}
-            actions={actions}
-            favorites={state.favorites}
-          />
-        )}
+        <Heading title={titles[page]} back={back} busy={busy}>
+          {page === "shared" && state.shared.length > 0 && (
+            <Button variant="quiet" onClick={viewPlan}>
+              {planName}
+            </Button>
+          )}
+        </Heading>
         {page === "plan" && (
           <Planner
             editor={editor}
@@ -459,9 +473,6 @@ function Workspace(props: Props) {
             log={() => go("log")}
           />
         )}
-        {!staff && page === "log" && (
-          <Log editor={editor} open={go} viewPlan={viewPlan} />
-        )}
         {page === "shared" && (
           <Shared
             editor={editor}
@@ -474,20 +485,19 @@ function Workspace(props: Props) {
             }}
           />
         )}
-        {page === "missing" && (
-          <Empty
-            action={
-              <Button onClick={() => go("library")}>Browse drills</Button>
-            }
-          >
-            Choose another drill.
-          </Empty>
-        )}
       </>
     );
   }
   return (
-    <div className="app-content hone-practice" ref={root} tabIndex={-1}>
+    <div
+      className={
+        page === "plan" || page === "shared"
+          ? "app-content hone-practice"
+          : "hone-practice--page"
+      }
+      ref={root}
+      tabIndex={-1}
+    >
       <link rel="stylesheet" href={styles} precedence="hone-practice" />
       <DrillJerseys.Provider
         value={{ self: staff ? undefined : props.state.self?.number }}

@@ -6,6 +6,7 @@ import type {
 } from "../../../../src/team/coaching/practice-api";
 import { activity, drills, ratingFor } from "../../../../src/training/practice";
 import { validSetup } from "../../../../src/training/summary";
+import { StageContext } from "../../../shell/stage";
 import { Practice } from "./index";
 import { allDrills, search } from "./library";
 import {
@@ -25,7 +26,15 @@ vi.mock("./practice.css?url", () => ({ default: "/practice.css" }));
 vi.mock("./planner.css?url", () => ({ default: "/planner.css" }));
 vi.mock("./drill.css?url", () => ({ default: "/drill.css" }));
 vi.mock("./library.css?url", () => ({ default: "/library.css" }));
+vi.mock("../library.css?url", () => ({ default: "/hone-library.css" }));
+vi.mock("../drill-page.css?url", () => ({ default: "/drill-page.css" }));
 vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
+vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
+vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
+vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
+vi.mock("../film/drills.css?url", () => ({ default: "/drills.css" }));
+vi.mock("../../../shell/side.css?url", () => ({ default: "/side.css" }));
 
 const roster = ["G", "A", "B"].map((id) => ({ id, name: `Player ${id}` }));
 const plan: IcePlan = {
@@ -47,16 +56,26 @@ const state: PracticeState = {
   shared: [],
   log: [],
 };
+const noop = () => {};
+const stage = {
+  setTop: noop,
+  setLit: noop,
+  setQuiet: noop,
+  name: noop,
+  arrive: noop,
+};
 function markup(start: PracticeProps["start"], data: PracticeState = state) {
   return renderToStaticMarkup(
-    <Practice
-      start={start}
-      staff={false}
-      state={data}
-      send={async () => false}
-      busy={false}
-      onBack={() => {}}
-    />,
+    <StageContext value={stage}>
+      <Practice
+        start={start}
+        staff={false}
+        state={data}
+        send={async () => false}
+        busy={false}
+        onBack={noop}
+      />
+    </StageContext>,
   );
 }
 
@@ -117,7 +136,11 @@ describe("Practice library", () => {
     expect(html).toContain("t=54s");
     expect(html).toContain("Compare the full play");
     expect(html).not.toContain("<iframe");
-    expect(markup(-1)).toContain("Drill unavailable");
+    expect(
+      markup(-1)
+        .replace(/<[^>]+>/g, " ")
+        .replace(/\s+/g, " "),
+    ).toContain("Drill unavailable");
   });
 });
 
