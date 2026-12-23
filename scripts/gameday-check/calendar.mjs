@@ -482,7 +482,7 @@ export async function run(h, size) {
     route.fulfill({ status: 503, json: { error: "Rink times unavailable." } }),
   );
   await page.reload();
-  await page.getByText("Rink times unavailable.").waitFor();
+  await page.getByText("Rink times unavailable").waitFor();
   await openPlan(page, "game-g1");
   await link.waitFor();
   await shot(t, "calendar-ice-failed");
