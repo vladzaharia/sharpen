@@ -330,9 +330,13 @@ describe("Locker room access in Discord", () => {
       await drawn(await workshop().handle(command(player))),
       4,
     );
-    expect(live.id("Rink & room")).toBe(enter().data?.custom_id);
-    // Next says the room once it is known; how to check is behind its button.
-    const how = await workshop().handle(press(player, live.id("Rink & room")));
+    // Under way Next gives the way around the rink, not the room.
+    const labels = live.controls.map((c) => c.label);
+    expect(labels).toContain("Rink guide");
+    expect(labels).not.toContain("Rink & room");
+    const how = await workshop().handle(
+      press(player, enter().data?.custom_id ?? ""),
+    );
     expect(panel(how).text).toContain("Check the screens");
     await workshop().handle(submit(player, await compose(), "9"));
     expect(

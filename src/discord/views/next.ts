@@ -44,6 +44,7 @@ import { answerWithOffer, type ShownOffer } from "../../team/offer-store";
 import { resultGame, scoreWords } from "../../team/result";
 import { teamRooms } from "../../team/rink/room";
 import { privatePlaceLine, roomEntry } from "../../team/rink/room-controls";
+import { faceOf } from "../../team/ticket/night";
 import { publishedSpot } from "../../team/roster";
 import { currentSeason, gameStats, myStats } from "../../team/stats";
 import { lineFact } from "../../team/ticket/answers";
@@ -317,10 +318,9 @@ function settled(
 /** Under way: where it is and his place in it, until the final. */
 function started(context: TeamContext, mine: Seat, game: CardGame) {
   const own = known(context, mine, game);
-  const room = roomEntry(game, guildId(context), context.dm) as Button[];
-  const buttons = [...guide(context, game), ...room] as unknown as Buttons;
+  const buttons = guide(context, game) as unknown as Buttons;
   return view({
-    picture: gamePicture(context.core, game),
+    picture: faceOf(context.core, game, "started", "", ""),
     body: [
       text(
         `### ${escapeMarkdown(cut(`Started at ${clock(game)} ${versus(game)}`, 60))}`,

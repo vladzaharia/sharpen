@@ -87,7 +87,8 @@ function lateFact(core: Core, gameId: string): Fact | false {
   );
 }
 
-function faceOf(
+/** The picture of a game on its night, in the state it is in. */
+export function faceOf(
   core: Core,
   game: CardGame,
   state: TicketState,
