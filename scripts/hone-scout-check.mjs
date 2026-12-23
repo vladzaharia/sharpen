@@ -44,10 +44,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   );
   assert.equal(await habits.getByRole("button").count(), 6);
   await lit("Inside pressure", "3 of 5");
-  await habits
-    .getByText(/2 games.*1 unclear/)
-    .first()
-    .waitFor();
+  assert.doesNotMatch(await habits.textContent(), /unclear|excluded/);
   await watch.waitFor();
 
   // The game rows follow the habit on the ice, a real zero included.

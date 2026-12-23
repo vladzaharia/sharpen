@@ -232,7 +232,7 @@ describe("Scouting and team adjustments", () => {
     ).toContain("Finding unavailable");
     expect(
       render(<Opponent surface={surface} id="s" selected="scout4" />),
-    ).toContain("2 games · 6 unclear, excluded");
+    ).not.toContain("unclear, excluded");
     const html = render(
       <Film
         surface={surface}
@@ -355,8 +355,10 @@ describe("Scouting and team adjustments", () => {
       const row = rows[keys.indexOf(key)];
       expect(row).toContain('aria-pressed="true"');
       const t = topics[key];
-      for (const content of [t.name, "2 of 3", t.denom, "1 unclear, excluded"])
-        expect(row).toContain(content);
+      for (const content of [t.name, "2 of 3"]) expect(row).toContain(content);
+      // A row never says how the count was made.
+      expect(html).not.toContain(t.denom);
+      expect(html).not.toContain("unclear, excluded");
       for (const content of [
         t.observed,
         t.action,

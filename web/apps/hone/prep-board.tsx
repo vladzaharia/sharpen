@@ -10,11 +10,10 @@ import {
 } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { decisionExample } from "../../../src/team/coaching/practice-reads";
-import { count } from "../../../src/team/coaching/reads";
+import { count, sampleLabel } from "../../../src/team/coaching/reads";
 import { type Metric, topics } from "../../../src/team/coaching/topics";
 import type { Scene } from "../../../src/training/motion";
 import { dayLabel } from "../../team/format";
-import { sampleScope } from "./card";
 import {
   DrillReel,
   FilmMoments,
@@ -132,6 +131,7 @@ export function Board(props: Props) {
                 )
               }
               rows={!pictures && others}
+              games={pictures && !read.game}
             />
           ) : (
             <div className="hone-prep__none">
@@ -152,6 +152,7 @@ function Habit({
   start,
   main,
   rows,
+  games,
   actions,
   seen,
 }: {
@@ -160,6 +161,8 @@ function Habit({
   start: "rink" | "film";
   main?: ReactNode;
   rows?: ReactNode;
+  /** Whether the head leaves it to the habit to say how many games. */
+  games?: boolean;
   actions?: ReactNode;
   seen?: ReactNode;
 }) {
@@ -168,7 +171,7 @@ function Habit({
     shown && start === "film" ? "film" : "rink",
   );
   const wide = useWide();
-  const { finding, game } = read;
+  const { finding } = read;
   const drill = drillFor(finding.key);
   const below = seen && (
     <div
@@ -178,13 +181,12 @@ function Habit({
       {seen}
     </div>
   );
-  const scope = sampleScope(finding, !game);
   const filmed = side !== "rink" && shown;
   const line = (
     <p className="hone-prep__sample">
       {filmed && <strong>{topics[finding.key].name}</strong>}{" "}
       <b>{count(finding)}</b>
-      {scope && <small>{scope}</small>}
+      {games && <small>{sampleLabel(finding)}</small>}
     </p>
   );
   const under = (
@@ -454,9 +456,7 @@ function Habits({ items, read, choose, label }: Rows) {
   return (
     <ul className="hone-prep__habits" aria-label={label}>
       {items.map((item) => {
-        const { finding, subject, game } = item;
-        const { name, denom } = topics[finding.key];
-        const scope = sampleScope(finding, !game);
+        const { finding, subject } = item;
         return (
           <li key={`${subject.kind}-${finding.key}`}>
             <button
@@ -464,15 +464,12 @@ function Habits({ items, read, choose, label }: Rows) {
               aria-pressed={item === read}
               onClick={() => choose(finding.key)}
             >
-              <span className="hone-prep__name">{name}</span>
+              <span className="hone-prep__name">
+                {topics[finding.key].name}
+                {mixed && subject.kind !== "scout" && <small>Our team</small>}
+              </span>
               <Ticks hits={finding.hits} seen={finding.seen} />
               <b>{count(finding)}</b>
-              <small>
-                {mixed &&
-                  (subject.kind === "scout" ? "Opponent · " : "Our team · ")}
-                {denom}
-                {scope && ` · ${scope}`}
-              </small>
             </button>
           </li>
         );

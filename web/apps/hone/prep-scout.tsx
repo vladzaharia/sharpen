@@ -258,12 +258,7 @@ function ByGame({
         <ListRow
           key={g.id}
           name={`${when(g.at)} · vs ${g.title}`}
-          meta={
-            <>
-              {g.seen > 0 ? count(g) : "No observations"}
-              {g.unclear > 0 && ` · ${g.unclear} unclear, excluded`}
-            </>
-          }
+          meta={g.seen > 0 ? count(g) : "No observations"}
           fact={g.seen > 0 && <Ticks hits={g.hits} seen={g.seen} />}
           open={
             <button

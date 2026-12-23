@@ -231,12 +231,12 @@
   }
   .hone-prep__habits button {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto 4.2rem;
+    grid-template-columns: minmax(0, 1fr) auto 3.4em;
     align-items: center;
-    gap: 2px 14px;
+    gap: 12px;
     inline-size: 100%;
-    min-block-size: 54px;
-    padding: 8px var(--pad-r) 8px var(--pad);
+    min-block-size: 46px;
+    padding: 6px var(--pad-r) 6px var(--pad);
     border: 0;
     border-block-end: 1px solid var(--rule);
     background: none;
@@ -252,26 +252,29 @@
     color: var(--block);
   }
   .hone-prep__habits b {
-    font: 800 1.125rem / 1 var(--heading);
+    font: 800 1.1875rem / 1 var(--heading);
+    font-stretch: 80%;
     text-align: end;
     white-space: nowrap;
   }
+  .hone-prep__habits li:last-child button {
+    border-block-end: 0;
+  }
   .hone-prep__name {
-    font-weight: 700;
+    font: 750 var(--t-body) / 1.15 var(--heading);
+    font-stretch: 88%;
   }
   .hone-prep__habits small {
-    grid-column: 1 / -1;
-    grid-row: 2;
+    margin-inline-start: 8px;
     color: var(--dim);
-    font-size: var(--t-meta);
-    font-weight: 500;
+    font: 600 var(--t-meta) / 1 var(--body);
   }
   .hone-prep__ticks {
     display: inline-flex;
     gap: 2px;
   }
   .hone-prep__ticks i {
-    inline-size: 13px;
+    inline-size: 16px;
     block-size: 18px;
     background: currentColor;
     opacity: 0.22;
@@ -456,12 +459,6 @@
     font-weight: 700;
     text-align: center;
   }
-  .hone-prep__weigh small {
-    display: block;
-    color: var(--dim);
-    font-size: var(--t-meta);
-    font-weight: 500;
-  }
   .hone-prep__weigh b {
     padding-block: 5px;
     border-block-end: 4px solid transparent;
@@ -558,6 +555,16 @@
     }
     .hone-prep__habit > .hone-prep__sample {
       font-size: 2.25rem;
+    }
+    .hone-prep__habits button {
+      min-block-size: 52px;
+    }
+    .hone-prep__habits .hone-prep__name {
+      font-size: 1.125rem;
+    }
+    .hone-prep__ticks i {
+      inline-size: 20px;
+      block-size: 21px;
     }
     .hone-prep .hone-moments {
       display: block;

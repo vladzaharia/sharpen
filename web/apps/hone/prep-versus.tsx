@@ -178,12 +178,7 @@ export function Match({
                     <b data-lead={row.lead === "ours" || undefined}>
                       {count(row.ours)}
                     </b>
-                    <span>
-                      {row.name}
-                      {row.ours.unclear > 0 && (
-                        <small>{row.ours.unclear} unclear, excluded</small>
-                      )}
-                    </span>
+                    <span>{row.name}</span>
                     <b data-lead={row.lead === "team" || undefined}>
                       {count(row.team)}
                     </b>
@@ -204,6 +199,7 @@ export function Match({
           paint={paintOf(theirs)}
           start="rink"
           name={`Against ${match.name}`}
+          fact={!game && plural(dates.length, "game")}
           items={items}
           selected={page.counter ?? page.key}
           choose={(counter) => select({ ...page, counter })}
