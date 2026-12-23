@@ -18,12 +18,20 @@ import {
   playerUrl,
   setTextScale,
   settle,
+  sharpeningPayload,
   teams,
   whileTabLoads,
 } from "./fixture.mjs";
 import { payload } from "./game.mjs";
 
 const places = (page) => page.getByRole("navigation", { name: "Places" });
+
+/** Safari on a Mac walks to a button only with Option held. */
+const tabKey = (page) =>
+  page.context().browser().browserType().name() === "webkit" &&
+  process.platform === "darwin"
+    ? "Alt+Tab"
+    : "Tab";
 
 /** The number on the plate of the account button is part of its name. */
 const accountName = (page) => accountTrigger(page).getAttribute("aria-label");
@@ -198,7 +206,7 @@ async function switchClub(browser, origin, output) {
   await page.screenshot({ path: `${output}/player-switch-server-390.png` });
   const northshore = picker.getByRole("button", { name: /Northshore/ });
   await picker.getByRole("button", { name: /Ice Owls/ }).focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(page));
   assert.ok(
     await northshore.evaluate((node) => node === document.activeElement),
   );
@@ -352,6 +360,65 @@ async function teamShortcuts(browser, origin, output) {
   await page.context().close();
 }
 
+/** A shut group's row of signs has a name on each, on hover and read out. */
+async function foldedGroups(browser, origin) {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+  });
+  await fixtureMedia(page);
+  await mockPlayer(page, origin);
+  await page.goto(playerUrl(origin));
+  const fold = places(page).locator("button[aria-expanded=false]").first();
+  const signs = fold.locator(".shell-everything__signs > span");
+  await signs.first().waitFor();
+  const names = await signs.evaluateAll((found) =>
+    found.map((sign) => sign.title),
+  );
+  assert.ok(names.length && names.every(Boolean), `Unnamed signs: ${names}`);
+  assert.ok(
+    (await fold.locator("[hidden]").textContent()).startsWith(names.join(", ")),
+  );
+  await page.context().close();
+}
+
+/** Every link of the account card: what is about the person opens beside the
+ * page, and only their skates and their sign-in account are pages of their own. */
+async function accountLinks(browser, origin) {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
+  });
+  await fixtureMedia(page);
+  await mockPlayer(page, origin, {
+    sharpening: sharpeningPayload(PINNED_NOW),
+  });
+  const opens = [
+    ["My profile", "/apps/player", "profile"],
+    ["My skates", "/apps/player/sharpening", null],
+    ["Settings", "/apps/player", "settings"],
+    ["Account", "/account", null],
+  ];
+  const card = async () => {
+    await page.goto(playerUrl(origin));
+    return (await openAccount(page)).getByRole("link");
+  };
+  assert.deepEqual(
+    await (await card()).allInnerTexts(),
+    opens.map(([name]) => name),
+  );
+  for (const [name, path, side] of opens) {
+    await (await card()).filter({ hasText: name }).click();
+    await page.waitForURL((url) => url.pathname === path);
+    if (side) await page.getByRole("dialog", { name }).waitFor();
+    // My skates stands before the next goto: the address alone changes first,
+    // and WebKit takes a goto made then as interrupted.
+    if (name === "My skates")
+      await page.getByRole("heading", { name, level: 1 }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("side"), side, name);
+  }
+  await page.context().close();
+}
+
 /** From 1100 px the account is a card in the upper right corner, over the dimmed page. */
 async function accountCard(browser, origin) {
   const viewport = { width: 1440, height: 900 };
@@ -465,7 +532,40 @@ async function pendingTabs(browser, origin) {
   }
 }
 
+/** An address with nothing behind it names what it can and leads to Next. */
+async function deadEnds(browser, origin) {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  await fixtureMedia(page);
+  await mockPlayer(page, origin);
+  await page.route(`${origin}/api/player/games?*`, (route) =>
+    route.fulfill({ status: 404, json: { error: "Not found." } }),
+  );
+  const main = page.getByRole("main");
+  const onward = page.locator("a.button").filter({ hasText: /^Next$/ });
+  for (const path of ["/nowhere", "/results"]) {
+    await page.goto(playerUrl(origin, path));
+    await main.getByRole("heading", { name: "Page not found" }).waitFor();
+    // The frame stands: the menu is there, and nothing is wider than the page.
+    await page.getByRole("navigation").first().waitFor();
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await onward.click();
+    await page.waitForURL((url) => url.pathname === "/apps/player");
+  }
+  await page.goto(`${playerUrl(origin, "/hone")}&team=gone`);
+  await main.getByRole("heading", { name: /No team\s*selected/i }).waitFor();
+  await page.context().close();
+}
+
 export default async function ({ browser, origin, output }) {
+  await deadEnds(browser, origin);
+  await accountLinks(browser, origin);
+  await foldedGroups(browser, origin);
   await teamShortcuts(browser, origin, output);
   await pendingTabs(browser, origin);
   await switchClub(browser, origin, output);
@@ -687,7 +787,7 @@ export default async function ({ browser, origin, output }) {
       await skip.focus();
       await page.keyboard.press("Enter");
       await page.locator("main h1:focus").waitFor();
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(tabKey(page));
       assert.ok(
         await page.locator("main :focus-visible").count(),
         "Tab after Skip reaches the page, past both bars",
@@ -719,7 +819,7 @@ export default async function ({ browser, origin, output }) {
       await main.getByRole("button", { name: /^Can you sub\?/ }).click();
       // Open, the offer is named after its game.
       const offer = main.getByRole("region", { name: /vs Wolves/ });
-      await offer.getByText(/Your turn until .*(UTC|GMT)/).waitFor();
+      await offer.getByText(/Answer by .*(UTC|GMT)/).waitFor();
       await offer.getByText(/ at the rink$/).waitFor();
       await settle(page);
       await page.screenshot({ path: `${output}/player-away-${width}.png` });

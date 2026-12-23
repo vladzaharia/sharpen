@@ -17,7 +17,7 @@ export function HeldAnswers({ held }: { held: Answers["held"] }) {
       {own ? (
         <WriteError error={error} guild={guild} reset={resend} />
       ) : (
-        <Failure error={error} retry={resend} />
+        <Failure error={error} retry={resend} action={false} />
       )}
     </div>
   );

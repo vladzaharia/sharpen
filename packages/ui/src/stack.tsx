@@ -41,6 +41,8 @@ export type BlockProps = {
   id: string;
   paint: Paint;
   quiet?: boolean;
+  /** Something in it waits: the person's answer, or the end of what is on. */
+  bar?: "answer" | "underway";
   /** Dressed by a special theme like an accent field, whatever it is painted. */
   dress?: boolean;
   /** Its one line while it waits: the job. */
@@ -82,6 +84,7 @@ export function Block({
   id,
   paint,
   quiet,
+  bar,
   dress,
   line: under,
   shut,
@@ -105,6 +108,7 @@ export function Block({
       className="ui-stack__block"
       data-job={id}
       data-form={form}
+      data-bar={bar}
       data-dress={dress ? "" : undefined}
       data-first={first ? "" : undefined}
       data-last={last ? "" : undefined}

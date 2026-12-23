@@ -625,6 +625,7 @@ export function homePayload(
     teamId: "t2",
     teamName: "Purple Team",
     opponent: "Wolves",
+    jersey: "light",
     startsAt: now + 3 * DAY,
     endsAt: now + 3 * DAY + HOUR,
     mine: null,
@@ -672,6 +673,12 @@ export function homePayload(
           until: now + 12 * HOUR,
           closesAt: askGame.startsAt - 1800,
           turnEnded: false,
+          asker: "Vic",
+          counts: {
+            skaters: { in: 11, max: 15 },
+            goalies: { in: 1, max: 1 },
+            waitlist: { skaters: 0, goalies: 0 },
+          },
         },
       },
       { kind: "time-changed", actBy: now + 20 * HOUR, game: moved },
@@ -1773,7 +1780,9 @@ export const settle = (page) =>
       document
         .getAnimations()
         .filter(
+          // One that follows the scroll has no end to wait for.
           (animation) =>
+            animation.timeline instanceof DocumentTimeline &&
             animation.effect?.getComputedTiming().iterations !== Infinity,
         )
         .map((animation) => animation.finished.catch(() => undefined)),

@@ -6017,12 +6017,14 @@ try {
     if (device === "phone") {
       const shift = fixture.sessions[0];
       clubClock.now = shift.startsAt + 7 * 60;
+      const read = leagueState;
+      leagueState = { ...read, now: clubClock.now };
       const active = page.getByText(shift.description, { exact: true });
       for (const skew of [-7200, 7200]) {
         await page.clock.setFixedTime((clubClock.now + skew) * 1000);
         await page.goto(`${origin}/dashboard?guild=${guildId}`);
-        await page.getByRole("list", { name: "Settings" }).waitFor();
-        assert.equal(await active.count(), 0, "Home is server-wide");
+        // This week goes by the server's clock too, and lists the shift.
+        await active.filter({ visible: true }).first().waitFor();
         assert.equal(await page.locator(".game-hero").count(), 0);
         if (skew < 0) {
           await page.goto(`${origin}/sessions?guild=${guildId}&range=upcoming`);
@@ -6033,6 +6035,7 @@ try {
           );
         }
       }
+      leagueState = read;
       await page.goto(`${origin}/sessions?guild=${guildId}&range=upcoming`);
       await page.locator(".session-row button").first().waitFor();
       assert.ok(await active.isVisible(), "The active shift left Upcoming");

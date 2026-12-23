@@ -28,6 +28,7 @@ import {
   gameDayFlag,
   gameRow,
   gamesOf,
+  joiningSeason,
   type PlayerCtx,
   playerTeams,
 } from "./games";
@@ -56,6 +57,9 @@ const shown = ({ pim: _pim, ...line }: StatsLine & { pim?: number }) => line;
 
 type LastGames = PlayerProfile["lastGames"];
 
+/** How many games a person's page goes back, on each shared team. */
+const PERSON_GAMES = 10;
+
 /** Each game's score in the words Discord uses, its outcome and the opponent's logo. */
 function withScores(
   ctx: PlayerCtx,
@@ -67,8 +71,8 @@ function withScores(
     gamesOf(
       ctx,
       { teams, includeSubAsks: true },
-      `games.id IN (${games.map(() => "?").join(",")})`,
-      ...games.map((g) => g.gameId),
+      "games.id IN (SELECT value FROM json_each(?))",
+      JSON.stringify(games.map((g) => g.gameId)),
     ).map((row) => [row.id, row]),
   );
   const marks = teamMarks(
@@ -152,9 +156,11 @@ export function personView(
     lastGames: withScores(
       ctx,
       teams,
-      // Five of each shared team, so that one team's games never push out another's.
+      // Ten of each shared team, so that one team's games never push out another's.
       teams
-        .flatMap((team) => lastGames(ctx.sql, personId, 5, [team.id]))
+        .flatMap((team) =>
+          lastGames(ctx.sql, personId, PERSON_GAMES, [team.id]),
+        )
         .sort((a, b) => b.startsAt - a.startsAt),
     ),
     nextTogether: game
@@ -202,6 +208,17 @@ function registrationOf(
   const savedTeam = row?.team_override ? null : (row?.team_id ?? null);
   const teamId =
     memberships.length > 1 ? null : (memberships[0]?.id ?? savedTeam);
+  const clubTeams = memberships.length
+    ? []
+    : ctx.sql
+        .exec<{ id: string; name: string }>(
+          "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE",
+        )
+        .toArray();
+  const season = joiningSeason(
+    ctx,
+    (memberships.length ? memberships : clubTeams).map(({ id }) => id),
+  );
   return {
     registered: Boolean(row?.registered_at),
     skates:
@@ -220,13 +237,8 @@ function registrationOf(
       teamId,
       customTeam: memberships.length ? "" : (row?.team_override ?? ""),
       hollow: row?.preferred_hollow ?? null,
-      teams: memberships.length
-        ? []
-        : ctx.sql
-            .exec<{ id: string; name: string }>(
-              "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE",
-            )
-            .toArray(),
+      season,
+      teams: clubTeams,
       hollows: HOLLOW_CATALOG.map((h) => ({
         id: h.id,
         label: hollowSize(h.id),

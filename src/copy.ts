@@ -1072,6 +1072,8 @@ export const MY_APPS = "My apps";
 export const NO_SHOW = "No-show";
 export const TIME_CHANGED = "Time changed";
 export const STILL_IN = "Still in";
+/** The yes after a game's time moved, on Next and the game. */
+export const CONFIRM_IN = "Confirm I’m in";
 export const RUNNING_LATE = "Running late";
 export const ON_TIME = "On time";
 export const RUNNING_LATE_GAME_DAY = "Running late opens on game day";
@@ -1171,6 +1173,8 @@ export const RULES = "Rules";
 export const RULEBOOK = "Rulebook";
 /** The Test DM control and its answer, as Discord's profile card and the Player app word them. */
 export const TEST_DM = "Test DM";
+/** The button that sends it, on Discord and on the web. */
+export const TEST_DM_SEND = "Send me a test DM";
 export const TEST_DM_SENT = "Test DM sent";
 /** The refusal of a second Test DM within a minute: when to try again, in words. */
 export const testDmWait = (seconds: number) =>

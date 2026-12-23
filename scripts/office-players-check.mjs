@@ -175,6 +175,20 @@ export async function checkPlayerDecisions({
     await matches.getByText("All teams", { exact: true }).waitFor();
     await matches.getByText(/^Blue Team · Kraken Blue\. /).waitFor();
     await matches.getByText("Cara Lind", { exact: true }).waitFor();
+    // Beside an open pane the list takes all the room that is left of it.
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 1180, height: 800 });
+    const room = await page.evaluate(() => {
+      const box = (name) =>
+        document.querySelector(name).getBoundingClientRect();
+      return {
+        main: box(".shell-shell__main").width,
+        list: box(".office-players").width,
+      };
+    });
+    assert.ok(room.list > room.main * 0.6, JSON.stringify(room));
+    await screenshot("players-filtered-wide");
+    await page.setViewportSize(size);
     await assertLayerFits(matches, "Filtered review");
     await screenshot("players-filtered");
     await button(matches, "Accept 1").click();

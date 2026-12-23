@@ -84,21 +84,27 @@ export function Tools({
   now,
   isLive,
   row,
+  gameId,
   lines,
   ended,
   answerer,
   answers,
+  kept,
   late,
 }: TripProps & {
   part: Part;
   now: number;
   isLive: boolean;
   row?: PlayerGameRow;
+  /** The game the trip goes to, known also before it is read. */
+  gameId?: string;
   lines: boolean;
   ended: boolean;
   answerer?: Answerer;
   /** A moved game asks again, and the answer is then the one thing to do. */
   answers?: ReactNode;
+  /** Close to the game my answer stays on the page, above what to do next. */
+  kept?: ReactNode;
   late: () => void;
 }) {
   const { run, pending } = command;
@@ -132,8 +138,8 @@ export function Tools({
     </Link>
   );
   const game = (words: string) =>
-    row ? (
-      <GameDetailsLink className={BIG} origin="schedule" gameId={row.id} guide>
+    gameId ? (
+      <GameDetailsLink className={BIG} origin="schedule" gameId={gameId} guide>
         {words}
       </GameDetailsLink>
     ) : null;
@@ -212,11 +218,13 @@ export function Tools({
     );
   const answered = answerer?.row;
   const mayBeLate =
-    isLive &&
-    (part === "drive" || part === "arrive") &&
+    (kept
+      ? !answered?.waitlist
+      : isLive && (part === "drive" || part === "arrive")) &&
     answered?.mine?.status === "in";
   return (
     <Foot>
+      {kept}
       {main}
       <Actions>
         {mayBeLate && answered && (
@@ -235,8 +243,6 @@ export function Tools({
             Drive time
           </Action>
         )}
-        {followMain &&
-          bag(ACTION, inAction(<Package aria-hidden />, "Pack my bag"))}
         {part === "night" && wayAct("Directions")}
         {part === "arrive" && row && guide && <OpenGame id={row.id} />}
         {part === "arrive" &&

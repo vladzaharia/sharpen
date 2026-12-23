@@ -380,9 +380,11 @@ export default async function ({ browser, origin, output }) {
         await page.waitForURL(/\/apps\/player\/schedule/, { timeout: 8000 });
       }
       // The same path with nothing more is still My season.
+      // It leads there once it knows they hold Stride: wait for the address,
+      // which is what is read below, and for the page under it.
       await page.goto(playerUrl(origin, "/profile"));
+      await page.waitForURL((url) => url.pathname === "/apps/player/profile");
       await page.locator("main h1, main h2").first().waitFor();
-      await page.waitForLoadState("networkidle");
       const season = await state(page);
       assert.deepEqual(
         [season.path, season.side],

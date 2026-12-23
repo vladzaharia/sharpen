@@ -21,6 +21,8 @@ import {
 import { RulebooksPage } from "../apps/office/rulebooks";
 import { workspaceKey } from "../client";
 import { QueryContent, SettingsReadContent } from "../dashboard";
+import { Onward } from "../onward";
+import { Missing } from "../shell/missing";
 import { useTourPlan } from "../tour/context";
 import { Button, Empty, Notice } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
@@ -183,24 +185,7 @@ function SettingsPage({ read, id }: { read: PageData; id?: string }) {
     .filter((item) => item.section === id);
   const active =
     entries.find((entry) => entry.part === search.part) ?? entries[0];
-  if (!active)
-    return (
-      <Empty
-        action={
-          manager && (
-            <Link
-              to="/settings"
-              search={scopedSearch(search, who.guild)}
-              className="button"
-            >
-              Settings
-            </Link>
-          )
-        }
-      >
-        This settings page is unavailable
-      </Empty>
-    );
+  if (!active) return <Missing calm action={<Onward staff />} />;
   if (active.section === "teams" && active.part === "rulebooks")
     return (
       <RulebooksPage

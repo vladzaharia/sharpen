@@ -685,16 +685,6 @@
       .hone-credits__pane:is(.shell-shell:has(.shell-side--task) *) {
         margin-block-start: 28px;
       }
-      /* The paint runs on under the open costs, the words stop before them. */
-      .hone-credits__left:is(.shell-shell[data-wing="over"] *) {
-        padding-inline-end: calc(var(--wing) + var(--lean) + 30px);
-      }
-      .hone-credits__name:is(.shell-shell[data-wing="over"] *) {
-        margin-inline-end: 0;
-      }
-      & .ui-frame__page:is(.shell-shell[data-wing="over"] *) {
-        padding-inline-end: calc(var(--wing) + var(--lean) + 24px);
-      }
     }
   }
   /* In a side it is the phone's screen at every width, out to both edges. */
