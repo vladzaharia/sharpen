@@ -253,6 +253,32 @@ describe("MySignInMethods", () => {
     },
   );
 
+  it.each([
+    ["iOS Stride", "/apps/player/settings"],
+    ["iOS Rally", "/apps/gameday/team/settings"],
+  ])("on Home, %s leads Link to the app's own Settings", (client, path) => {
+    vi.stubGlobal("location", {
+      origin: "https://home.sharpen.here",
+      href: "https://home.sharpen.here/?guild=1&from=app&side=account",
+    });
+    vi.stubGlobal("navigator", {
+      userAgent: `Browser SharpenAuth/2 SharpenNative/1 ${client}`,
+    });
+    read = data([
+      discord,
+      { id: "apple", label: "Apple", removable: true, action: "add" },
+    ]);
+    const out = html();
+    const host = path.includes("player") ? "stride" : "rally";
+    expect(out).toContain(
+      `href="https://${host}.sharpen.here${path}?tab=account&amp;guild=1"`,
+    );
+    expect(out).toContain(`aria-label="${LINK_CHOICE} Apple"`);
+    expect(out).not.toContain(
+      `<button type="button" aria-label="${LINK_CHOICE}`,
+    );
+  });
+
   it("renders nothing while pending and for a demo session", () => {
     read = { ...data([]), isPending: true, data: undefined };
     expect(html()).toBe("");

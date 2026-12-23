@@ -126,7 +126,7 @@ export function Panel({ data }: { data: OwnMethods }) {
               method.action &&
               (method.action === "add" && isProvider(method) ? (
                 <LinkProvider
-                  inApp={!!client}
+                  app={client?.product}
                   method={method}
                   csrf={data.csrf}
                   disabled={locked}
@@ -207,21 +207,45 @@ export function appReturn(address: URL) {
   return path + here.search;
 }
 
+/** Where each phone app itself links a sign-in. */
+const APP_SETTINGS: Record<string, string> = {
+  Stride: "/apps/player/settings",
+  Rally: "/apps/gameday/team/settings",
+};
+
 /** The web form stays on Auth. An installed app opens an ordinary link
  * with a real tap, after its one-use ticket is available. */
 function LinkProvider({
-  inApp,
+  app,
   method,
   csrf,
   disabled,
 }: {
-  inApp: boolean;
+  app: string | undefined;
   method: OwnMethod;
   csrf: string;
   disabled: boolean;
 }) {
-  if (inApp) {
-    const next = appReturn(new URL(location.href));
+  const label = `${LINK_CHOICE} ${method.label}`;
+  if (app) {
+    const here = new URL(location.href);
+    // A phone app has no way back to Home, so from there its Settings link.
+    if (internalPath(here) === "/apps" && !disabled) {
+      const query = new URLSearchParams({ tab: "account" });
+      const guild = here.searchParams.get("guild");
+      if (guild) query.set("guild", guild);
+      return (
+        <a
+          className={buttonClass({})}
+          href={publicUrl(`${APP_SETTINGS[app]}?${query}`, here.origin)}
+          aria-label={label}
+          onClick={needsSignal("Linking needs a signal")}
+        >
+          {LINK_CHOICE}
+        </a>
+      );
+    }
+    const next = appReturn(here);
     return (
       <PhoneLink
         key={next}
@@ -234,7 +258,6 @@ function LinkProvider({
   }
   const here = new URL(location.href);
   const action = providerAction(`/auth/link/${method.id}`, here.origin);
-  const label = `${LINK_CHOICE} ${method.label}`;
   // A page's policy lets a form go only to its own origin. From anywhere but
   // Auth's, the way to link is Auth's account page.
   if (new URL(action).origin !== here.origin && !disabled)
