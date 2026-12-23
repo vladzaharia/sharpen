@@ -9,7 +9,7 @@ import type { PageData } from "../../../settings/data";
 import { ownOf } from "../../../settings/data";
 import { Touches } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
-import css from "./extra.css?inline";
+import css from "./extra.css?url";
 import {
   CARDS_TO_TEAMS,
   clockWords,

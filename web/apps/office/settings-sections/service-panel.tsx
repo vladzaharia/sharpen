@@ -17,7 +17,7 @@ import { Styles } from "../../../shell/styles";
 import { StatusBadge } from "../../../ui";
 import { useWrite } from "../../../use-write";
 import { useWorkspace } from "../../../workspace";
-import css from "./extra.css?inline";
+import css from "./extra.css?url";
 
 /** The channel a service panel is posted to, and the panels already posted. */
 export function ServicePanel({ data }: { data: PageData }) {

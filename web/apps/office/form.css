@@ -89,6 +89,8 @@
   }
   .office-form__row[data-shape="number"] .office-form__row-control > .field {
     flex: 0 0 196px;
+    /* WebKit sizes an auto column without the flex basis, which pushed + off a phone. */
+    inline-size: 196px;
   }
   .office-form__row-control > .field:has(input[type="time"]) {
     max-inline-size: 160px;
@@ -333,11 +335,35 @@
     }
   }
 
-  /* A row of answers needs the width; its name stands above it. */
-  .office-form__row:has(.ui-slab) {
+  /* The rinks need the width at any size, a row of answers only a narrow one. */
+  .office-form__row:has(.office-extra__rinks-head) {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .office-form__row:has(.office-extra__rinks-head)
+    .office-form__row-control
+    > * {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+  @container office-form (inline-size < 560px) {
+    .office-form__row:has(.ui-slab) {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   .office-form .settings-group {
     margin-block-start: 24px;
+  }
+  .office-form .settings-group h2 {
+    font-size: 1.125rem;
+  }
+  /* The equipment source lines up with the rows above it. */
+  @container office-form (inline-size >= 560px) {
+    .office-form .settings-group .form-grid .field {
+      display: grid;
+      grid-template-columns: 200px minmax(0, 380px);
+      grid-column: 1 / -1;
+      align-items: center;
+      gap: 0 16px;
+    }
   }
 }

@@ -19,7 +19,7 @@ import { SettingsForm } from "./form";
 import type { GroupView } from "./form-rows";
 import type { Entry } from "./settings-index";
 import { LeagueOffNotice } from "./settings-sections/league-off";
-import { IceLink, NoArea } from "./settings-sections/links";
+import { IceLink, NoArea, SessionLinks } from "./settings-sections/links";
 import { SectionPicture } from "./settings-sections/pictures";
 import { ServicePanel } from "./settings-sections/service-panel";
 
@@ -141,6 +141,7 @@ export function SectionContent({
         )}
       {section === "sharpening" && part === "posts" && (
         <div className="settings-main">
+          <SessionLinks data={data} />
           <ServicePanel key={String(data.paused)} data={data} />
         </div>
       )}
@@ -160,7 +161,9 @@ export function SectionContent({
           />
         </div>
       )}
-      {ice && part === "posts" && <Receives data={data} id={section} />}
+      {ice && part === "posts" && !noArea && (
+        <Receives data={data} id={section} />
+      )}
     </>
   );
 }

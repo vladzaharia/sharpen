@@ -1,11 +1,12 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { CalendarPlus, ChevronRight, MapPin } from "lucide-react";
+import { CalendarPlus, ChevronRight, Globe, Hash, MapPin } from "lucide-react";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { hourName, WEEKDAY_NAMES } from "../../../../src/copy";
-import { ownOf, type PageData } from "../../../settings/data";
+import { DEFAULT_TIMEZONE, zoneLabel } from "../../../../src/zones";
+import { envOf, ownOf, type PageData } from "../../../settings/data";
 import { Styles } from "../../../shell/styles";
 import { scopedSearch, useWorkspace } from "../../../workspace";
-import css from "./extra.css?inline";
+import css from "./extra.css?url";
 import { rinkCount } from "./reads";
 
 /** What the other ice page holds now, in a few words. */
@@ -55,6 +56,50 @@ export function IceLink({
         {value && <span>{value}</span>}
         <ChevronRight aria-hidden />
       </Link>
+    </div>
+  );
+}
+
+/** Where session posts go and in what time, each set on its own page. */
+export function SessionLinks({ data }: { data: PageData }) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  // An organizer who only posts edits both in the form itself.
+  if (data.scope === "posts" || !data.access.administrator) return null;
+  const { announcementChannelId, timeZone } = data.settings;
+  const channel = envOf(data).channels.find(
+    (item) => item.id === announcementChannelId,
+  );
+  const rows = [
+    {
+      section: "channels",
+      Sign: Hash,
+      label: "Channel",
+      value: channel && `#${channel.name}`,
+    },
+    {
+      section: "time",
+      Sign: Globe,
+      label: "Time zone",
+      value: zoneLabel(timeZone || DEFAULT_TIMEZONE),
+    },
+  ];
+  return (
+    <div className="office-extra__links">
+      <Styles href={css} />
+      {rows.map(({ section, Sign, label, value }) => (
+        <Link
+          key={section}
+          to="/settings/$section"
+          params={{ section }}
+          search={scopedSearch(search, guild, {})}
+        >
+          <Sign aria-hidden />
+          <strong>{label}</strong>
+          {value && <span>{value}</span>}
+          <ChevronRight aria-hidden />
+        </Link>
+      ))}
     </div>
   );
 }

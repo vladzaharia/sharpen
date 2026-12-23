@@ -263,4 +263,16 @@
   .office-extra__groups {
     padding-block: 8px;
   }
+
+  .office-extra__answers {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    max-inline-size: 380px;
+  }
+  .office-extra__answers .ui-slab {
+    inline-size: 100%;
+  }
+  .office-extra__answers .ui-slab__option {
+    flex: 1;
+  }
 }

@@ -9,7 +9,7 @@ import {
 import { KIND_NAMES, WEEKDAY_NAMES } from "../../../../src/copy";
 import { CHOICES, type ControlProps } from "../../../settings/fields";
 import { Styles } from "../../../shell/styles";
-import css from "./extra.css?inline";
+import css from "./extra.css?url";
 import { rinkCount } from "./reads";
 
 const list = (value: unknown): string[] =>
@@ -208,16 +208,18 @@ function Answers({
   return (
     <>
       <Styles href={css} />
-      <Segmented
-        label={label}
-        hideLabel
-        name={field.id}
-        options={options}
-        value={value}
-        onValueChange={(next) => onChange(read(next))}
-        disabled={disabled}
-        error={error}
-      />
+      <div className="office-extra__answers">
+        <Segmented
+          label={label}
+          hideLabel
+          name={field.id}
+          options={options}
+          value={value}
+          onValueChange={(next) => onChange(read(next))}
+          disabled={disabled}
+          error={error}
+        />
+      </div>
     </>
   );
 }
