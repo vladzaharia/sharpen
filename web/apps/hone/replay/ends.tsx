@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { FilmSide } from "./sides";
 
 /** The end kept is the one we defend: the one we shoot away from. */
@@ -20,6 +20,13 @@ export function Ends({
   ask?: (side: FilmSide) => void;
 }) {
   const [again, setAgain] = useState(false);
+  // A press replaces the control under the finger: focus goes to what replaced it.
+  const pressed = useRef(false);
+  const follow = useCallback((at: HTMLButtonElement | null) => {
+    if (!at || !pressed.current) return;
+    pressed.current = false;
+    at.focus();
+  }, []);
   const words = tall
     ? { left: "Up", right: "Down" }
     : { left: "Left", right: "Right" };
@@ -27,9 +34,13 @@ export function Ends({
     const said = `We shoot ${words[endsPicked(side)].toLowerCase()} in the first period`;
     return ask ? (
       <button
+        ref={follow}
         type="button"
         className="button hone-rink__ends"
-        onClick={() => setAgain(true)}
+        onClick={() => {
+          pressed.current = true;
+          setAgain(true);
+        }}
       >
         {said}
       </button>
@@ -44,9 +55,11 @@ export function Ends({
       {(["left", "right"] as const).map((shoot) => (
         <button
           key={shoot}
+          ref={shoot === "left" ? follow : undefined}
           type="button"
           className="button"
           onClick={() => {
+            pressed.current = true;
             setAgain(false);
             ask(endsPicked(shoot));
           }}
