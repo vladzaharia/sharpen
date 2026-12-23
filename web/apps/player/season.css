@@ -569,6 +569,12 @@
   .stride-season__none[data-lone] > .ui-sweater {
     inline-size: min(66cqi, 29dvh);
   }
+  /* On a theme's field the accent may be the field itself. */
+  .stride-season__hero[data-dress]:where(:root[data-worn] *)
+    .stride-season__stand {
+    --on: var(--paint-on);
+    --on-ink: var(--paint-on-ink);
+  }
   .stride-season__stand {
     --on: var(--accent);
     --on-ink: var(--on-accent);

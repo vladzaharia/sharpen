@@ -23,7 +23,10 @@ export function useHome() {
 }
 
 /** What a job looks like: its paint and its two lines. The body is a component of its own. */
-export type Look = Pick<BlockProps, "shut" | "opened"> & { paint: Paint };
+export type Look = Pick<BlockProps, "shut" | "opened"> & {
+  paint: Paint;
+  dress?: boolean;
+};
 export type JobOf<Kind extends StrideJob["kind"]> = Extract<
   StrideJob,
   { kind: Kind }

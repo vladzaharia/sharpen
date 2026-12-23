@@ -162,6 +162,7 @@ function Ready({
         title={MY_PROFILE}
         view={inTeam ? "team" : "me"}
         paint={none && !inTeam ? "steel" : look.hero}
+        dress={none && !inTeam}
         picked={season.team ?? (inTeam ? team.id : undefined)}
         team={team}
         teamPicker={

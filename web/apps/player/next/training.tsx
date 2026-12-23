@@ -90,6 +90,7 @@ export function filmLook({ session }: Film): Look {
   const { score } = scoring(session);
   return {
     paint: "black",
+    dress: true,
     shut: {
       sign: <HoneMark plus />,
       name: `Scrimmage ${score}`,
@@ -181,6 +182,7 @@ export function FilmBody({ film, turn }: { film: Film; turn: Turn }) {
 
 export const drillLook = ({ x, Picture }: LeadDrill): Look => ({
   paint: "snow",
+  dress: true,
   shut: {
     sign: <Route aria-hidden />,
     name: x.title,

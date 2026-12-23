@@ -47,6 +47,7 @@ export function SeasonFrame({
   title,
   view,
   paint,
+  dress,
   picked,
   line,
   beside,
@@ -62,6 +63,8 @@ export function SeasonFrame({
   title: string;
   view: SeasonView;
   paint: Paint;
+  /** A field with nothing on it yet, dressed by a special theme. */
+  dress?: boolean;
   /** The team the other tabs open with. */
   picked?: string;
   /** The line under the tabs. */
@@ -86,7 +89,11 @@ export function SeasonFrame({
         className="stride-season"
         data-full={(!beside && !waits) || undefined}
       >
-        <div className="stride-season__over" {...paintProps(paint)}>
+        <div
+          className="stride-season__over"
+          {...paintProps(paint)}
+          data-dress={dress ? "flush" : undefined}
+        >
           <Slab
             className="stride-season__tabs"
             views
@@ -97,7 +104,11 @@ export function SeasonFrame({
           />
           {line && <div className="stride-season__row">{line}</div>}
         </div>
-        <div className="stride-season__hero" {...paintProps(paint)}>
+        <div
+          className="stride-season__hero"
+          {...paintProps(paint)}
+          data-dress={dress ? "" : undefined}
+        >
           {children}
         </div>
         {beside && !pane && <div className="stride-season__rest">{beside}</div>}

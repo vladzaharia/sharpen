@@ -81,12 +81,28 @@
     display: inline;
     margin-inline: 0;
   }
+  /* A field with nothing else to show keeps room for a theme's drawing. */
+  .ui-poster__text:not([data-measure]):is(
+    :root[data-worn]:not([data-volume="working"], [data-volume="calm"])
+      [data-dress]:not([data-form="shut"])
+      *
+  ) {
+    --fits: min(
+      var(--by-width),
+      var(--most),
+      (99.6cqi - 90px) /
+      var(--run, var(--sum))
+    );
+  }
   /* A special theme cuts the big word out of its pattern, and lays one drawing
      behind it where the word leaves the room. A number that is turning wears
      its plain color: Safari paints no pattern into a moving digit. */
   .ui-poster__line:is(
     :root[data-worn]:not([data-volume="working"], [data-volume="calm"])
-      .ui-stack__block[data-form="open"][data-paint="accent"]:not([data-quiet])
+      :is(
+        .ui-stack__block[data-form="open"][data-paint="accent"],
+        [data-dress]:not([data-form="shut"])
+      ):not([data-quiet])
       *
   ) {
     background: var(--th-poster, none);
@@ -96,7 +112,10 @@
   }
   .ui-poster__text:not([data-measure]):is(
     :root[data-worn]:not([data-volume="working"], [data-volume="calm"])
-      .ui-stack__block[data-form="open"][data-paint="accent"]:not([data-quiet])
+      :is(
+        .ui-stack__block[data-form="open"][data-paint="accent"],
+        [data-dress]:not([data-form="shut"])
+      ):not([data-quiet])
       *
   )::before {
     /* Up to the edge of the page, where it may be cut off. */

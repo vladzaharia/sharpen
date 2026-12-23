@@ -54,9 +54,22 @@
      field in the app's paint. Trouble, teams and the quiet stay as they are. */
   :root[data-worn]:not([data-volume="calm"])
     :is(
-      .ui-stack__block:not([data-form="shut"]),
-      .shell-header__side
-    )[data-paint="accent"]:not([data-quiet]) {
+      :is(
+        .ui-stack__block:not([data-form="shut"]),
+        .shell-header__side
+      )[data-paint="accent"],
+      [data-dress]:not([data-form="shut"]),
+      /* The header lies over a dressed surface at the head of the page. */
+      .shell-header__side:where(
+        :root:has(
+            [data-dress]:not([data-form="shut"]):is(
+              [data-first],
+              :not(.ui-stack__block)
+            )
+          )
+          *
+      )
+    ):not([data-quiet]) {
     --field: var(--th-field, var(--theme-paint));
     --words: var(--th-ink, var(--theme-paint-ink));
     --paint: var(--field);
@@ -71,6 +84,32 @@
     --paint-solid-edge: var(--th-line, var(--theme-paint-solid-edge));
     --paint-solid-rim: var(--th-rim, var(--theme-paint-solid-rim));
     --paint-solid-seam: var(--th-line, var(--theme-paint-solid-seam));
+  }
+  /* The slot: a surface that is no accent field says data-dress and is dressed
+     like one. One that is no block of a stack carries its own edge along its
+     foot, in room of its own. */
+  :root[data-worn]:not([data-volume="calm"])
+    [data-dress]:not(.ui-stack__block) {
+    --block: var(--field);
+    --ink: var(--words);
+    --ink-dim: var(--paint-dim);
+    background-color: var(--field);
+    color: var(--words);
+  }
+  :root[data-worn]:not([data-volume="calm"])
+    [data-dress]:not(.ui-stack__block, [data-dress="flush"]) {
+    position: relative;
+    isolation: isolate;
+    border-block-end: var(--th-edge-h, 0px) solid transparent;
+  }
+  :root[data-worn]:not([data-volume="calm"])
+    [data-dress]:not(.ui-stack__block, [data-dress="flush"])::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 calc(var(--th-edge-h, 0px) * -1);
+    block-size: var(--th-edge-h, 0px);
+    background: var(--th-edge, none);
+    pointer-events: none;
   }
   h1,
   h2,
