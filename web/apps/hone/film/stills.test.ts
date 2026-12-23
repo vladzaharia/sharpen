@@ -186,3 +186,17 @@ it("names pictures by their place and leaves out what a clip does not have", () 
   });
   expect(highlightStill("game-b", 2, "l")).toEqual({ picture: "game-b.2.l" });
 });
+
+describe("A drop of the signal", () => {
+  it("asks again as soon as it returns", async () => {
+    const { book, ids, tick, asked } = open("drop");
+    book.want(["a.0.s"]);
+    await tick();
+    vi.stubGlobal("navigator", { onLine: false });
+    await asked[0]?.answer(new TypeError("Failed to fetch"));
+    vi.stubGlobal("navigator", { onLine: true });
+    window.dispatchEvent(new Event("online"));
+    await tick();
+    expect(ids()).toEqual([["a.0.s"], ["a.0.s"]]);
+  });
+});

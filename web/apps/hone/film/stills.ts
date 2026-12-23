@@ -131,7 +131,9 @@ export class StillBook {
       const known = error instanceof ApiError ? error : undefined;
       if (known && known.status !== 429 && known.status < 500)
         for (const id of ids) this.refused.add(id);
-      else quiet = Date.now() + (known?.retryAfter ?? PAUSE);
+      // Without a signal there is nothing to rest from: `ask` waits for it.
+      else if (known || (navigator.onLine as boolean | undefined) !== false)
+        quiet = Date.now() + (known?.retryAfter ?? PAUSE);
     }
     this.asking = undefined;
     this.tell();
