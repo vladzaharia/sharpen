@@ -64,6 +64,7 @@ import {
   askRoster,
   askStatus,
   type Quiet,
+  replyAskFor,
   startAsk,
   stopAsk,
 } from "./sub-asks";
@@ -809,6 +810,7 @@ const SUB_ACTIONS = [
   "move",
   "ask-start",
   "ask-stop",
+  "ask-reply",
 ] as const;
 const SUB_LIST_ACTIONS: string[] = ["sub-list-save", "add", "remove", "move"];
 
@@ -881,7 +883,7 @@ export function subAction(
       current: subListView(sql, team),
     };
   }
-  if (action === "ask-stop") {
+  if (action === "ask-stop" || action === "ask-reply") {
     const askId = text(input.askId, "askId");
     const ask = sql
       .exec<{ game_id: string; team_id: string }>(
@@ -891,13 +893,37 @@ export function subAction(
       .toArray()[0];
     if (!ask || ask.team_id !== team) throw notFound();
     const was = askStatus(sql, ask.game_id).find((a) => a.askId === askId);
-    stopAsk(sql, who, askId, now);
+    let answered = false;
+    let reply: ReturnType<typeof replyAskFor>["state"] | undefined;
+    if (action === "ask-stop") stopAsk(sql, who, askId, now);
+    else {
+      if (!quiet || (input.reply !== "accept" && input.reply !== "decline"))
+        throw bad(REQUEST_OUT_OF_DATE);
+      const personId = text(input.personId, "personId");
+      const stood = askRoster(sql, askId).asked.find(
+        (one) => one.personId === personId,
+      )?.state;
+      reply = replyAskFor(
+        sql,
+        who,
+        askId,
+        personId,
+        input.reply,
+        now,
+        quiet,
+      ).state;
+      const stands = askRoster(sql, askId).asked.find(
+        (one) => one.personId === personId,
+      )?.state;
+      answered = stood !== stands;
+    }
     const current =
       askStatus(sql, ask.game_id).find((a) => a.askId === askId) ?? null;
     return {
       saved: true,
-      changed: was?.state !== current?.state,
-      current,
+      changed: answered || was?.state !== current?.state,
+      // How the sub stands now: an answer that came first is kept.
+      current: reply && current ? { ...current, reply } : current,
       revision: revisionOf(sql, ask.game_id),
     };
   }

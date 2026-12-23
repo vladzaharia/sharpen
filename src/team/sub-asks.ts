@@ -5,6 +5,7 @@ import { richMessage } from "../discord-layout";
 import { InputError } from "../errors";
 import { type Answerer, answer, answersOpen } from "./availability";
 import { cannotContact } from "./contact";
+import { checkAnswerIn } from "./eligibility";
 import { tableExists } from "./games";
 import { onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
@@ -496,6 +497,23 @@ export function stopAsk(sql: Sql, who: Who, askId: string, now: number) {
   endAsk(sql, askId, "stopped", now);
 }
 
+/** What a sub said outside the app, from a Captain or Alternate of the game's team, by the sub's own rules. */
+export function replyAskFor(
+  sql: Sql,
+  who: Who,
+  askId: string,
+  personId: string,
+  reply: "accept" | "decline",
+  now: number,
+  quiet: Quiet,
+) {
+  const ask = askRow(sql, askId);
+  if (!ask) throw new InputError("This request is out of date.");
+  const game = gameRow(sql, ask.game_id);
+  if (!game || !canManage(who, game.team_id)) throw new InputError(CA_ONLY);
+  return replyAsk(sql, askId, personId, reply, now, quiet, who.personId);
+}
+
 /**
  * A sub's answer. The first accept takes the spot and is seated as a guest In;
  * a later one hears the spot is taken. Repeating an answer changes nothing.
@@ -507,6 +525,8 @@ export function replyAsk(
   reply: "accept" | "decline",
   now: number,
   quiet: Quiet,
+  /** The Captain or Alternate who passes on what the sub said outside the app. */
+  by: string | null = null,
 ): { state: "subbing" | "taken" | "passed" | "closed" } {
   const ask = askRow(sql, askId);
   const person = sql
@@ -518,7 +538,11 @@ export function replyAsk(
     .toArray()[0];
   if (!ask || !person) throw new InputError("This request is out of date.");
   if (person.state === "accepted") return { state: "subbing" };
-  if (cannotContact(sql, ask.started_by, personId)) return { state: "closed" };
+  if (
+    cannotContact(sql, ask.started_by, personId) ||
+    (by !== null && cannotContact(sql, by, personId))
+  )
+    return { state: "closed" };
   if (ask.state === "filled" || person.state === "taken")
     return { state: "taken" };
   // A decline stands: only someone asked, or whose turn ran out, may answer.
@@ -532,8 +556,9 @@ export function replyAsk(
   if (askRow(sql, askId)?.state !== "asking") return { state: "closed" };
   if (reply === "decline") {
     sql.exec(
-      "UPDATE sub_ask_people SET state = 'declined', answered_at = ? WHERE ask_id = ? AND person_id = ? AND state IN ('asked','expired')",
+      "UPDATE sub_ask_people SET state = 'declined', answered_at = ?, answered_by = ? WHERE ask_id = ? AND person_id = ? AND state IN ('asked','expired')",
       now,
+      by,
       askId,
       personId,
     );
@@ -557,10 +582,11 @@ export function replyAsk(
     endAsk(sql, askId, "ended", now);
     return { state: "taken" };
   }
-  seatSub(sql, ask.game_id, personId, now);
+  seatSub(sql, ask.game_id, personId, now, by);
   sql.exec(
-    "UPDATE sub_ask_people SET state = 'accepted', answered_at = ? WHERE ask_id = ? AND person_id = ?",
+    "UPDATE sub_ask_people SET state = 'accepted', answered_at = ?, answered_by = ? WHERE ask_id = ? AND person_id = ?",
     now,
+    by,
     askId,
     personId,
   );
@@ -585,9 +611,16 @@ export function replyAsk(
 /**
  * Seats an accepted sub as a guest In through the same answer write as everyone else; the accepted
  * ask is what lets a non-member answer. A guest never takes a waitlist place (`joinSeat`), so the
- * sub plays and the members waiting keep theirs.
+ * sub plays and the members waiting keep theirs. A Captain's word (`by`) is held to the sub's own
+ * rules and stored as an answer the Captain gave.
  */
-function seatSub(sql: Sql, gameId: string, personId: string, now: number) {
+function seatSub(
+  sql: Sql,
+  gameId: string,
+  personId: string,
+  now: number,
+  by: string | null,
+) {
   sql.exec(
     `INSERT INTO availability (game_id, person_id, status, guest, source, set_by, set_at, first_set_at)
      VALUES (?, ?, 'out', 1, 'dm', ?, ?, ?)
@@ -598,11 +631,20 @@ function seatSub(sql: Sql, gameId: string, personId: string, now: number) {
     now,
     now,
   );
-  answer(sql, { personId, rank: () => "player", onTeam: () => false }, now, {
-    gameId,
-    status: "in",
-    source: "dm",
-  });
+  if (by !== null && by !== personId) {
+    checkAnswerIn(sql, gameId, personId, false, null);
+    answer(
+      sql,
+      { personId: by, rank: () => "captain", onTeam: () => true },
+      now,
+      { gameId, personId, status: "in", source: "ca" },
+    );
+  } else
+    answer(sql, { personId, rank: () => "player", onTeam: () => false }, now, {
+      gameId,
+      status: "in",
+      source: "dm",
+    });
 }
 
 /** Each ask of a game, oldest first. */

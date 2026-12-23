@@ -3853,7 +3853,7 @@ export class Workshop extends DurableObject<Env> {
       bench.benchAction(this.ctx.storage.sql, caller, now, input),
     );
   }
-  /** The sub list and the asks: sub-list-save, ask-start, ask-stop. */
+  /** The sub list and the asks: sub-list-save, ask-start, ask-stop, ask-reply. */
   async gamedaySubAction(actor: Actor, input: Record<string, unknown>) {
     return this.benchWrite(actor, "subs", input, (caller, now) =>
       bench.subAction(

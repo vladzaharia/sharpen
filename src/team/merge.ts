@@ -188,6 +188,12 @@ const ROWS: Spec[] = [
   },
   { table: "sub_asks", column: "started_by", key: ["id"], remap: true },
   { table: "sub_ask_people", column: "person_id", key: ["ask_id"] },
+  {
+    table: "sub_ask_people",
+    column: "answered_by",
+    key: ["ask_id", "person_id"],
+    remap: true,
+  },
   { table: "sub_ask_sends", column: "person_id", key: ["notice_id"] },
   { table: "person_phones", column: "person_id", key: [] },
   { table: "person_phone_meta", column: "person_id", key: [] },
@@ -1467,8 +1473,9 @@ export function joinPlayers(
       )
       .toArray())
       sql.exec(
-        "UPDATE sub_ask_people SET state = 'accepted', answered_at = ? WHERE person_id = ? AND ask_id = ? AND state IN ('waiting', 'asked')",
+        "UPDATE sub_ask_people SET state = 'accepted', answered_at = ?, answered_by = ? WHERE person_id = ? AND ask_id = ? AND state IN ('waiting', 'asked')",
         row.answered_at as number | null,
+        row.answered_by as string | null,
         keepId,
         row.ask_id as string,
       );
