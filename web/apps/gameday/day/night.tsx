@@ -68,7 +68,11 @@ export function GameNight({
   const [reviewing, setReviewing] = useState(false);
   const acts = useGameActions(props);
   // The page shows no lineup to answer on, so the bell counts what waits there too.
-  const alerts = useGameAlerts({ ...props, step: "roll" });
+  const alerts = useGameAlerts({
+    ...props,
+    step: "roll",
+    findGoalie: finding.show,
+  });
   const ask = useGoalieAsk(game, time.beforeStart);
   const duties = useDuties({
     guild,

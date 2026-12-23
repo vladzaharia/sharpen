@@ -333,41 +333,52 @@ export function Lineup(props: ScreenProps) {
             </Task>
           )}
           {layer === "goalie" && (
-            <Task title={findWho("goalie", null)} paint="black" onClose={shut}>
-              <AlertRows
-                props={props}
-                trouble={trouble}
-                alerts={trouble.goalie}
+            <Suspense
+              fallback={
+                <Task
+                  title={findWho("goalie", null)}
+                  paint="trouble"
+                  onClose={shut}
+                >
+                  <Pending />
+                </Task>
+              }
+            >
+              <FindSubPanel
+                onClose={shut}
+                lead={
+                  <AlertRows
+                    props={props}
+                    trouble={trouble}
+                    alerts={trouble.goalie}
+                  />
+                }
+                guild={game.guildId}
+                team={game.teamId}
+                gameId={game.id}
+                startsAt={game.startsAt}
+                serverClock={game.serverClock}
+                kind="goalie"
+                position={null}
+                goalieVacancy={planning && !!goalOpen}
+                placement={(id) => {
+                  const from = it.placed.get(id);
+                  if (!from?.slot.startsWith("UN") || !goalOpen) return null;
+                  return (
+                    <Button
+                      variant="primary"
+                      disabled={!it.ready || from.queued || goalOpen.queued}
+                      onClick={() => {
+                        shut();
+                        void it.move(from.slot, goalOpen.slot);
+                      }}
+                    >
+                      Place {people.get(id)?.name} in goal
+                    </Button>
+                  );
+                }}
               />
-              <Suspense fallback={<Pending />}>
-                <FindSubPanel
-                  guild={game.guildId}
-                  team={game.teamId}
-                  gameId={game.id}
-                  startsAt={game.startsAt}
-                  serverClock={game.serverClock}
-                  kind="goalie"
-                  position={null}
-                  goalieVacancy={planning && !!goalOpen}
-                  placement={(id) => {
-                    const from = it.placed.get(id);
-                    if (!from?.slot.startsWith("UN") || !goalOpen) return null;
-                    return (
-                      <Button
-                        variant="primary"
-                        disabled={!it.ready || from.queued || goalOpen.queued}
-                        onClick={() => {
-                          shut();
-                          void it.move(from.slot, goalOpen.slot);
-                        }}
-                      >
-                        Place {people.get(id)?.name} in goal
-                      </Button>
-                    );
-                  }}
-                />
-              </Suspense>
-            </Task>
+            </Suspense>
           )}
         </>
       }

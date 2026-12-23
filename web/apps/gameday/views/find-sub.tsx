@@ -52,6 +52,7 @@ export function FindSubPanel({
   lineupEnabled = true,
   goalieVacancy,
   onClose,
+  lead,
 }: {
   guild: string;
   team: string;
@@ -61,6 +62,8 @@ export function FindSubPanel({
   kind: "skater" | "goalie";
   position: string | null;
   onClose?: () => void;
+  /** What stands over the sheet's own content. */
+  lead?: ReactNode;
   placement?: (personId: string) => ReactNode;
   lineupEnabled?: boolean;
   goalieVacancy?: boolean;
@@ -196,6 +199,7 @@ export function FindSubPanel({
   const surface = (children: ReactNode) =>
     onClose ? (
       <Task title={findWho(kind, position)} paint="trouble" onClose={onClose}>
+        {lead}
         {children}
       </Task>
     ) : (

@@ -2,6 +2,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { useContext, useLayoutEffect, useRef, useState } from "react";
 import {
   ALERT_NOT_SAVED,
+  findWho,
   isOnIt,
   LEAGUE_DECIDING,
   OPEN_LINEUP,
@@ -78,6 +79,7 @@ export function useGameAlerts({
   send,
   onStep,
   step,
+  findGoalie,
 }: {
   game: Game;
   time: { lineupOpen: boolean };
@@ -86,6 +88,8 @@ export function useGameAlerts({
   send: (payload: Payload) => Promise<unknown>;
   onStep: (step: GameStep) => void;
   step: GameStep;
+  /** Opens the goalie sheet where the page has one. */
+  findGoalie?: () => void;
 }) {
   inPlace(game, "");
   const needs = useNeeds(game);
@@ -183,6 +187,13 @@ export function useGameAlerts({
             }}
             onStep={goTo}
             onLineup={step === "lineup" ? undefined : () => goTo("lineup")}
+            onFindGoalie={
+              findGoalie &&
+              (() => {
+                setOpen(false);
+                findGoalie();
+              })
+            }
             onDismiss={() =>
               setDismissed((before) => new Set(before).add(alert.id))
             }
@@ -321,6 +332,7 @@ export function LineupAlert({
   send,
   onStep,
   onLineup,
+  onFindGoalie,
   onDismiss,
 }: {
   alert: LineupAlertData;
@@ -331,6 +343,7 @@ export function LineupAlert({
   onStep: (step: GameStep) => void;
   /** The way to the lineup, where the alert is not already shown on it. */
   onLineup?: () => void;
+  onFindGoalie?: () => void;
   onDismiss: () => void;
 }) {
   const words = lineupAlertWords(alert, game);
@@ -386,6 +399,8 @@ export function LineupAlert({
       )}
       {alert.kind === "sheet-differs" ? (
         <Button onClick={() => onStep("after")}>Review</Button>
+      ) : alert.kind === "goalie-out" && onFindGoalie ? (
+        <Button onClick={onFindGoalie}>{findWho("goalie", null)}</Button>
       ) : (
         onLineup &&
         alert.kind !== "late-in" && (
