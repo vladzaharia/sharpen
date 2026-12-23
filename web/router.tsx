@@ -109,12 +109,18 @@ const setup = createRoute({
 const people = createRoute({
   getParentRoute: () => root,
   path: "/profiles",
-  component: lazyRouteComponent(() => import("./people"), "People"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/people"),
+    "PeoplePage",
+  ),
 });
 const profile = createRoute({
   getParentRoute: () => root,
   path: "/profile",
-  component: lazyRouteComponent(() => import("./people"), "PlayerProfile"),
+  component: lazyRouteComponent(
+    () => import("./staff-profile"),
+    "PlayerProfile",
+  ),
 });
 const teams = createRoute({
   getParentRoute: () => root,
@@ -129,7 +135,10 @@ const games = createRoute({
 const players = createRoute({
   getParentRoute: () => root,
   path: "/players",
-  component: lazyRouteComponent(() => import("./team/players"), "PlayersPage"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/players"),
+    "PlayersPage",
+  ),
 });
 const league = createRoute({
   getParentRoute: () => root,

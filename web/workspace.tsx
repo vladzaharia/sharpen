@@ -91,7 +91,7 @@ import { useCurrentPage } from "./use-current-page";
 import { usePageDefaults } from "./use-page-search";
 
 const MemberProfile = lazy(async () => ({
-  default: (await import("./people")).PlayerProfile,
+  default: (await import("./staff-profile")).PlayerProfile,
 }));
 type Scope = StaffGrants & {
   guild: string;

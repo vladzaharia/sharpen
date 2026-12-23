@@ -403,7 +403,7 @@ function Theirs({ id }: { id: string }) {
 }
 
 const PersonalProfile = lazy(async () => ({
-  default: (await import("../../people")).PlayerProfile,
+  default: (await import("../../staff-profile")).PlayerProfile,
 }));
 export function ProfilePage() {
   const teamOn = moduleOn(useWorkspace(), "team");

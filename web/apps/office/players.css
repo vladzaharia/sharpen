@@ -1,0 +1,190 @@
+@layer screens {
+  .office-players-page {
+    container: office-players / inline-size;
+  }
+  .office-players-page .empty {
+    color: var(--ink);
+    font-size: var(--text-md);
+  }
+  /* The pane stands beside the list, not over it. */
+  @media (min-width: 68.75em) {
+    .office-players-page:is([data-wing="over"] *),
+    .office-players-page__do:is([data-wing="over"] *) {
+      margin-inline-end: calc(var(--wing) + var(--lean));
+    }
+    /* Clear of the bell and the number. */
+    .office-players-page__do:is([data-wing="none"] *) {
+      margin-inline-end: 112px;
+    }
+  }
+  .office-players-page__do {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .office-players-page__review {
+    margin-block-end: 12px;
+  }
+
+  .office-players-page__filters {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-block-end: 10px;
+  }
+  .office-players-page__filters > :has(input) {
+    flex: 1 1 200px;
+    min-inline-size: 0;
+    margin: 0;
+  }
+  .office-players-page__filters > fieldset {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .office-players-page__filters .ui-chips__chip {
+    flex: none;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .office-players-page__filters .ui-chips__chip[data-chosen] {
+    background-color: var(--chip-on);
+    box-shadow: inset 0 -3px 0 var(--accent);
+  }
+  .office-players-page__filters small,
+  .office-players-page__option small {
+    color: var(--muted);
+    font-size: inherit;
+  }
+  .office-players-page__option {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  /* The search has its own line, and the chips run on under the thumb. */
+  @container office-players (inline-size <= 940px) {
+    .office-players-page__filters {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .office-players-page__filters > :has(input) {
+      flex: none;
+    }
+    .office-players-page__filters > fieldset {
+      overflow-x: auto;
+      scrollbar-width: none;
+      /* Room for the ring of the first and the last. */
+      margin-inline: -4px;
+      padding: 4px;
+    }
+  }
+
+  .office-players-page__league .ui-data-table__tick {
+    visibility: hidden;
+  }
+  /* Discord goes first, then what the player plays: it moves under the name. */
+  @container office-players (inline-size <= 820px) {
+    .office-players-page__table :is(th, td):nth-child(5),
+    .office-players-page__table[data-teams] :is(th, td):nth-child(6) {
+      display: none;
+    }
+    .office-players-page__table:not([data-teams]) :is(th, td):nth-child(5) {
+      display: none;
+    }
+    .office-players-page__table[data-teams] :is(th, td):nth-child(5) {
+      display: table-cell;
+    }
+  }
+  @container office-players (inline-size <= 640px) {
+    .office-players-page__table :is(th, td):nth-child(4),
+    .office-players-page__table[data-teams] :is(th, td):nth-child(5) {
+      display: none;
+    }
+    .office-players-page__table[data-teams] :is(th, td):nth-child(4) {
+      display: table-cell;
+    }
+  }
+
+  .office-players-review__left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    color: var(--warning);
+    font-weight: 600;
+  }
+  .office-players-review__out {
+    margin-block: 8px;
+    border-block: 1px solid var(--line-strong);
+  }
+
+  .office-players-add,
+  .office-players-import {
+    display: grid;
+    gap: 20px;
+  }
+  .office-players-add__who {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 12px;
+  }
+  .office-players-add__who[data-same] input[name="name"] {
+    border-color: var(--error);
+    outline: 1px solid var(--error);
+  }
+  .office-players-import__file {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  .office-players-import__file > span {
+    grid-column: 1 / -1;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-players-import__file > b {
+    overflow-wrap: anywhere;
+    font-weight: 600;
+  }
+  .office-players-import__file > label {
+    justify-self: start;
+    cursor: pointer;
+  }
+  .office-players-import__file > label:has(:focus-visible) {
+    outline: 2px solid var(--focus, var(--snow));
+    outline-offset: 2px;
+  }
+  .office-players-import__file > label[data-disabled] {
+    background: var(--surface);
+    color: var(--muted);
+    cursor: default;
+  }
+  .office-players-import__counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 28px;
+    margin: 0;
+  }
+  .office-players-import__counts dt {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-players-import__counts dd {
+    margin: 0;
+    font-weight: 700;
+  }
+  .office-players-import h3 {
+    margin: 0 0 4px;
+    font-size: var(--t-body);
+  }
+}
