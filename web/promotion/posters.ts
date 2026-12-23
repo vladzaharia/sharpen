@@ -1,259 +1,310 @@
-import { equipment } from "./equipment";
+import { type Clock, flat, tall } from "./clock";
 import {
-  channelName,
-  club,
+  clean,
+  climb,
+  codes,
+  codesHeight,
+  codesWidth,
   type Data,
-  downloadLabel,
-  icon,
-  mark,
-  products,
-  qr,
+  SLOPE,
   sheet,
-  target,
-  text,
+  sign,
   VIVID,
+  words,
 } from "./graphics";
-import type { Link, Selection } from "./links";
+import type { Selection } from "./links";
+import scenes from "./scenes.json";
+import { CAP, even, fitSize, fitWidth, measure, write } from "./type";
 
-const sizes = {
-  poster: [1020, 1320],
-  "game-day": [1020, 1320],
-  square: [1080, 1080],
-  story: [1080, 1920],
-} as const;
-type Format = keyof typeof sizes;
-const { ink, snow } = VIVID;
+export type Format = "poster" | "game-day" | "square" | "story";
 
-// Keep the final word of each card question on a line of its own.
-const question = (app: Selection) => products[app].title.split(/ (?=\S+$)/);
-const squareHeads = {
-  player: ["Dark or", "light?"],
-  gameday: ["Need a", "goalie?"],
-  sharpen: ["When’s", "puck drop?"],
-} as const;
-const gameDay = {
-  player: "Which room?",
-  gameday: "Who’s here?",
-  sharpen: squareHeads.sharpen.join(" "),
-} as const;
-const actions = {
-  player: ["Allow time to drive,", "park and change."],
-  gameday: ["Check replies.", "Ask a sub."],
-  sharpen: products.sharpen.tasks,
+type Look = Clock & { field: string; fact: string };
+const { ink, white } = VIVID;
+const looks = {
+  leave: {
+    time: "8:30",
+    say: "Leave now.",
+    field: VIVID.player,
+    figures: ink,
+    words: ink,
+    fact: "Stride works back from puck drop.",
+  },
+  goalie: {
+    time: "8:52",
+    say: "Your goalie just texted.",
+    field: ink,
+    figures: VIVID.gameday,
+    words: white,
+    fact: "Captains and alternates: Rally asks every goalie who can play.",
+  },
+  room: {
+    time: "9:14",
+    say: "Wrong room. Nice people.",
+    field: VIVID.sharpen,
+    figures: ink,
+    words: ink,
+    fact: "Stride for your trip. Rally for your team.",
+  },
+  count: {
+    time: "5:00",
+    say: "Nine in. Four maybes.",
+    field: VIVID.gameday,
+    figures: ink,
+    words: ink,
+    fact: "Captains and alternates: Rally counts In, Maybe and Out.",
+  },
+  jersey: {
+    time: "9:19",
+    say: "Dark. You brought white.",
+    field: VIVID.player,
+    figures: ink,
+    words: ink,
+    fact: "Stride tells you which jersey.",
+  },
+  drop: {
+    time: "9:30",
+    say: "Puck drop. Bring both gloves.",
+    field: VIVID.sharpen,
+    figures: ink,
+    words: ink,
+    fact: "Stride for your trip. Rally for your team.",
+  },
+} satisfies Record<string, Look>;
+
+// The caption under a post says the same thing as the picture in it.
+export const times: Record<
+  "poster" | "square" | "story",
+  Record<Selection, Look>
+> = {
+  poster: { player: looks.leave, gameday: looks.goalie, sharpen: looks.room },
+  square: { player: looks.jersey, gameday: looks.goalie, sharpen: looks.drop },
+  story: { player: looks.leave, gameday: looks.count, sharpen: looks.room },
 };
 
-function header({ app, team }: Data, width: number, y: number, dark = false) {
-  const { name, audience } = products[app];
-  const logo = dark
-    ? `<g transform="translate(53 ${y + 2}) scale(5.2)">${mark(app, true)}</g>`
-    : icon(app, 56, y, 94);
-  return `${logo}
-  ${text(name, 168, y + (audience ? 52 : 72), 68, 308, "start", true)}
-  ${audience ? text(audience, 170, y + 96, 34, 366) : ""}
-  ${club(team, width - 56, y + 58, 33, width - 624)}`;
-}
+type Sheet = {
+  width: number;
+  margin: number;
+  bottom: number;
+  side: number;
+};
 
-function lines(
-  copy: readonly string[],
-  y: number,
-  size: number,
-  leading: number,
-  x = 51,
+/** The name and one fact at the left, the codes at the right. */
+function foot(
+  { team, links }: Data,
+  fact: string,
+  onInk: boolean,
+  { width, margin, bottom, side }: Sheet,
 ) {
-  return copy
-    .map((line, i) => text(line, x, y + leading * i, size, 952, "start", true))
+  const color = onInk ? white : ink;
+  const size = width / 36;
+  const block = codesWidth(links.length, side);
+  const top = bottom - codesHeight(links, side, size);
+  const left = width - margin - block;
+  const text = width / 33;
+  const room = left - margin - text * 0.9;
+  const cap = width / 19;
+  const tile = cap * 1.42;
+  const name = sign(margin, bottom - (tile - cap) / 2, cap, onInk);
+  const lines = even(fact, room, text, { face: "body" });
+  const last = bottom - tile - text * 0.95;
+  const first = last - (lines.length - 1) * text * 1.27;
+  const club = clean(team);
+  const big = club ? fitSize(club, room, text * 1.6, { face: "name" }) : 0;
+  const here = measure("sharpen.here", text, { face: "body" });
+  return {
+    svg: `${name.svg}${lines
+      .map((line, i) =>
+        write(line, margin, first + i * text * 1.27, text, color, {
+          face: "body",
+        }),
+      )
+      .join(
+        "",
+      )}${club ? write(club, margin, first - text * 1.35, big, color, { face: "name" }) : ""}${
+      left - text * 0.9 - name.right > here + text
+        ? write(
+            "sharpen.here",
+            left - text * 0.9,
+            bottom - (tile - cap) / 2,
+            text,
+            color,
+            { face: "body", align: "end" },
+          )
+        : ""
+    }${codes(links, { right: width - margin, top, side, size, ink: color })}`,
+    /** The lowest slope that clears both, where it meets the left edge. */
+    clear:
+      Math.min(
+        top + SLOPE * left,
+        first - text * CAP - (club ? text * 1.35 + big * 0.2 : 0),
+      ) -
+      width * 0.026,
+  };
+}
+
+const told = ({ team, links }: Data) =>
+  [
+    clean(team),
+    ...links.map((link) => {
+      const { title, detail } = words(link);
+      return detail ? `${title}, ${detail}` : title;
+    }),
+  ]
+    .filter(Boolean)
+    .join(". ");
+
+/* ---------- the hole: what should hang there, and does not ---------- */
+
+const holes = {
+  player: {
+    field: ink,
+    paint: VIVID.player,
+    say: "Bring both gloves.",
+    fact: "Stride lists your bag, your jersey and your duties.",
+  },
+  gameday: {
+    field: VIVID.gameday,
+    paint: VIVID.gameday,
+    say: "Nine in. Need ten.",
+    fact: "Captains and alternates: Rally shows who’s in, days before the ice does.",
+  },
+  sharpen: {
+    field: VIVID.sharpen,
+    paint: VIVID.sharpen,
+    say: "Dark. You brought white.",
+    fact: "Stride for your trip. Rally for your team.",
+  },
+};
+
+const paths = (list: string[][], line: string) =>
+  list
+    .map(
+      ([kind, d]) => `<path fill="${kind === "line" ? line : ink}" d="${d}"/>`,
+    )
     .join("");
+
+function gloves(line: string) {
+  const { art, hole } = scenes.gloves;
+  return `${paths(art, line)}<path fill="${white}" d="${hole}"/>`;
 }
 
-function destination(link: Link) {
-  const { label, platform, channel } = link;
-  const role =
-    label === products.player.name
-      ? "player"
-      : label === products.gameday.name
-        ? "gameday"
-        : null;
-  if (role) {
-    return {
-      title: platform ? `${label} · ${platform}` : `${label} guide`,
-      detail: products[role].audience,
-      channel: channelName(channel ?? ""),
-      role,
-    } as const;
-  }
-  return { ...downloadLabel(link), channel: "", role };
-}
+// Three rows of sweaters on their hooks, the back row first. One is missing.
+const COLUMN = 211.1;
+const ROW = 185.8;
+const FLOOR = 493;
+const rail = [
+  [
+    [-2, 88],
+    [2, 71],
+    [-1, 8],
+    [1, 46],
+    [0, 19],
+  ],
+  [
+    [-1.5, 17],
+    [1.5, 23],
+    [0.5, 9],
+  ],
+  [
+    [-2, 27],
+    [2, 14],
+    [-1, 31],
+    [1, 5],
+    [0, 12],
+  ],
+] as const;
 
-// A single destination runs across the sheet. Two codes share equal columns,
-// with the same touch area for each role regardless of its store availability.
-function codes(
-  data: Data,
-  width: number,
-  y: number,
-  side: number,
-  dark = true,
-) {
-  const spacing = width === 1020 ? 468 : 496;
-  const box = spacing - 22;
-  return data.links
-    .map((link, index) => {
-      const { title, detail, channel, role } = destination(link);
-      const color = dark ? VIVID[role ?? data.app] : ink;
-      const body = dark ? snow : ink;
-      if (data.links.length === 1) {
-        const single = side + 42;
-        const left = (width - 788) / 2;
-        const x = left + single + 56;
-        const top = y + 16;
-        const base = top + single / 2 + (detail ? 0 : 25) - (channel ? 31 : 0);
-        return target(
-          index,
-          left,
-          top,
-          width - left - 50,
-          single,
-          qr(link.url, left, top, single) +
-            text(title, x, base, role ? 52 : 76, 400, "start", true, color) +
-            (detail
-              ? text(
-                  detail,
-                  x,
-                  base + 65,
-                  role ? 37 : 45,
-                  408,
-                  "start",
-                  false,
-                  body,
-                )
-              : "") +
-            (channel
-              ? text(channel, x, base + 117, 35, 408, "start", false, body)
-              : ""),
-        );
-      }
-      const mid = (width - spacing) / 2 + spacing * index;
-      const base = y + side + 59;
-      const bottom = base + (detail ? 43 : 0) + (channel ? 38 : 0) + 15;
-      return `<g fill="${body}">${target(
-        index,
-        mid - box / 2,
-        y,
-        box,
-        bottom - y,
-        qr(link.url, mid - side / 2, y, side) +
-          text(title, mid, base, role ? 47 : 54, box, "middle", true, color) +
-          (detail ? text(detail, mid, base + 43, 35, box, "middle") : "") +
-          (channel ? text(channel, mid, base + 81, 31, box, "middle") : ""),
-      )}</g>`;
-    })
+function sweaters(line: string) {
+  const { sweater, hole } = scenes.sweaters;
+  const one = paths(sweater, line);
+  const rows = rail
+    .map((row, i) =>
+      row
+        .map(([column, number]) => {
+          const dx = column * COLUMN;
+          const dy = -(2 - i) * ROW - dx * SLOPE;
+          return `<g transform="translate(${dx.toFixed(1)} ${dy.toFixed(1)})">${one}${climb(
+            write(String(number), 306, 474, 104, line, {
+              align: "middle",
+              width: 80,
+            }),
+          )}</g>`;
+        })
+        .join(""),
+    )
+    .map((row, i) =>
+      i === 1 ? `${row}<path fill="${white}" d="${hole}"/>` : row,
+    )
     .join("");
+  return `${climb(`<path fill="${ink}" d="M-200-900H900V${FLOOR}H-200z"/>`)}${rows}`;
 }
 
-function object(app: Selection, left: number, top: number, size: number) {
-  return equipment(app, left, top, size, size);
-}
-
-function band(kind: Format, top: number, color: string) {
-  const [width, height] = sizes[kind];
-  return `<rect y="${top}" width="${width}" height="${height - top}" fill="${color}"/>`;
-}
-
-// The equipment overlaps the boundary, keeping the QR quiet zones clear.
-function hero(data: Data) {
+function gameDay(data: Data) {
   const { app } = data;
-  const paired = app === "sharpen";
-  const captain = app === "gameday";
-  const heading = paired
-    ? lines(question(app), 302, 152, 143)
-    : captain
-      ? lines(question(app), 338, 206, 188)
-      : lines(question(app), 316, 162, 156);
-  const picture = captain
-    ? object(app, 468, 352, 506)
-    : paired
-      ? object(app, 555, 471, 387)
-      : object(app, 583, 446, 404);
-  return `${band("poster", paired ? 806 : 762, ink)}
-   ${header(data, 1020, 49)}
-   ${heading}
-   ${lines(actions[app], captain ? 633 : 612, captain ? 56 : 47, 62, 57)}
-   ${picture}
-   ${codes(data, 1020, 856, 282)}`;
+  const { field, paint, say, fact } = holes[app];
+  const width = 1020;
+  const height = data.paper === "a4" ? 1470 : 1320;
+  const margin = 54;
+  const onInk = field === ink;
+  const under = foot(data, fact, onInk, {
+    width,
+    margin,
+    bottom: height - margin,
+    side: data.links.length === 1 ? 232 : 204,
+  });
+  const room = width - 2 * margin;
+  const size = fitSize(say, room, 150);
+  const tail = /[gjpqy,]/.test(say) ? size * 0.16 : 0;
+  const base = under.clear - tail;
+  // The scene stands on the headline. Its own floor is known in its own units.
+  const floor = base - size * CAP - width * 0.03;
+  const bottom = app === "player" ? 558 : 566;
+  const scale = Math.max(width / 612, floor / bottom);
+  const x = (width - 612 * scale) / 2;
+  const y = floor - scale * bottom - SLOPE * x;
+  return sheet(
+    `${say} ${fact} ${told(data)}`,
+    width,
+    height,
+    field,
+    `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${scale.toFixed(4)})">${app === "player" ? gloves(paint) : sweaters(paint)}</g>${climb(
+      write(say, margin, base, size, onInk ? white : ink, {
+        width: fitWidth(say, room, size),
+        room,
+      }),
+    )}${under.svg}`,
+  );
 }
 
-function rink(data: Data) {
-  const { app } = data;
-  const paired = app === "sharpen";
-  const { tasks } = products[app];
-  const color = VIVID[app];
-  const inside = paired
-    ? `${object("player", 66, 318, 417)}${object("gameday", 543, 318, 417)}
-       ${tasks.map((line, i) => text(line, 276 + 468 * i, 775, 44, 435, "middle", true)).join("")}`
-    : `${object(app, 23, 344, 497)}
-       ${tasks
-         .map((task, i) => {
-           const y = 474 + i * 102;
-           return `${i ? `<path d="M537 ${y - 66}h425" stroke="${color}" stroke-width="2"/>` : ""}
-           ${text(task, 536, y, 42, 431, "start", true)}`;
-         })
-         .join("")}`;
-  return `${band("game-day", paired ? 806 : 753, color)}
-   <g fill="${snow}">${header(data, 1020, 49, true)}
-   <g fill="${color}">${text(gameDay[app], 50, paired ? 286 : 328, paired ? 98 : 143, 930, "start", true)}</g>
-   ${inside}</g>
-   ${codes(data, 1020, 856, 282, false)}`;
-}
-
-function square(data: Data) {
-  const { app } = data;
-  const paired = app === "sharpen";
-  const action = paired
-    ? lines(actions.sharpen, 491, 39, 48, 57)
-    : text(
-        app === "player" ? "Check your jersey." : "Ask a sub.",
-        58,
-        550,
-        45,
-        460,
-        "start",
-        true,
-      );
-  return `${band("square", 583, ink)}
-   ${header(data, 1080, 46)}
-   ${lines(squareHeads[app], paired ? 288 : 324, paired ? 108 : 142, paired ? 102 : 132)}
-   ${action}
-   ${paired ? object(app, 660, 180, 370) : object(app, 558, 154, 475)}
-   ${codes(data, 1080, 638, 254)}`;
-}
-
-function story(data: Data) {
-  const { app } = data;
-  const paired = app === "sharpen";
-  const captain = app === "gameday";
-  return `${band("story", 1080, ink)}
-  ${header(data, 1080, 235)}
-  ${lines(question(app), paired ? 526 : 550, paired ? 162 : 188, paired ? 154 : 175)}
-  ${lines(actions[app], 883, paired ? 49 : 51, 66, 58)}
-  ${captain ? object(app, 486, 612, 568) : object(app, 563, 750, 443)}
-  ${codes(data, 1080, 1200, 282)}`;
-}
-
-const layouts = { poster: hero, "game-day": rink, square, story };
+const formats = {
+  poster: { width: 1020, height: 1320, margin: 54, top: 54, bottom: 1266 },
+  square: { width: 1080, height: 1080, margin: 54, top: 54, bottom: 1026 },
+  // A phone's own buttons cover the first and last sixth of a story.
+  story: { width: 1080, height: 1920, margin: 60, top: 262, bottom: 1566 },
+};
 
 export function poster(kind: Format, data: Data): string {
-  const [w, h] = sizes[kind];
-  const { app } = data;
-  const title =
-    kind === "square"
-      ? squareHeads[app].join(" ")
-      : kind === "game-day"
-        ? gameDay[app]
-        : products[app].title;
+  if (kind === "game-day") return gameDay(data);
+  const look = times[kind][data.app];
+  const { width, height, margin, top, bottom } = formats[kind];
+  const more = kind === "poster" && data.paper === "a4" ? 150 : 0;
+  const under = foot(data, look.fact, look.field === ink, {
+    width,
+    margin,
+    bottom: bottom + more,
+    side: (data.links.length === 1 ? 232 : 204) * (kind === "poster" ? 1 : 1.1),
+  });
+  const draw = kind === "square" ? flat : tall;
   return sheet(
-    `${products[app].name} · ${title}`,
-    w,
-    h,
-    kind === "game-day" ? ink : VIVID[app],
-    layouts[kind](data),
+    `${look.time} PM. ${look.say} ${look.fact} ${told(data)}`,
+    width,
+    height + more,
+    look.field,
+    draw(look, {
+      left: margin,
+      right: width - margin,
+      top,
+      bottom: under.clear,
+    }) + under.svg,
   );
 }

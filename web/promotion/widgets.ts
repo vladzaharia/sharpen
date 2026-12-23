@@ -1,19 +1,21 @@
 import { publicUrl } from "../../src/hosts";
 import { CANONICAL_ORIGIN } from "../../src/origin";
+import { glance, moments } from "./glance";
 import {
-  channelName,
-  club,
+  band,
+  climb,
+  codes,
   mark,
+  masthead,
+  type Paper,
+  page,
   products,
-  qr,
-  sheet,
-  target,
-  text,
   VIVID,
 } from "./graphics";
-import { artworkLinks, type Channels, type Link, type Product } from "./links";
+import { apps, artworkLinks, type Channels, type Link } from "./links";
 import { installAdvice, promotionTeam } from "./messages";
 import type { Phone } from "./steps";
+import { measure, paragraph, write } from "./type";
 
 export const widgetExample =
   "Stride shows when to leave, arrive and get dressed. Rally shows one reply missing, four arrivals and one short to start.";
@@ -23,7 +25,7 @@ const widgetSetup = {
     label: "iPhone preview",
     section: "apple-widget",
     lines: [
-      "Tap Edit → Add Widget. Find Stride or Rally.",
+      "Tap Edit, then Add Widget. Find Stride or Rally.",
       "Choose Next game. Use medium for shortcuts.",
     ],
   },
@@ -91,78 +93,45 @@ export function widgetCaption(team: string, channels: Channels, phone: Phone) {
     .join("\n\n");
 }
 
-function heading(app: Product, x: number) {
-  const { name, audience } = products[app];
-  return (
-    `<g transform="translate(${x + 22} 135) scale(2)">${mark(app, true)}</g>` +
-    text(name, x + 66, 163, 37, 130, "start", true, VIVID.snow) +
-    text(audience, x + 458, 158, 21, 248, "end", false, VIVID[app])
-  );
-}
-
-function code(link: Link, index: number, count: number) {
-  const center = count === 1 ? 858 : 684 + 202 * index;
-  return target(
-    index,
-    center - 99,
-    1096,
-    198,
-    199,
-    qr(link.url, center - 76, 1096, 152) +
-      text(link.label, center, 1270, 23, 191, "middle", true) +
-      (link.channel
-        ? text(channelName(link.channel), center, 1293, 20, 191, "middle")
-        : ""),
-  );
-}
-
 export function widgetGuide(
   team: string,
   channels: Channels,
-  { phone, image }: { phone: Phone; image: string },
+  { phone, paper = "letter" }: { phone: Phone; paper?: Paper },
 ) {
   const links = widgetLinks(channels, phone);
   const advice = installAdvice(links.map((link) => link.channel ?? link.label));
   const title = "Next game widgets";
-  // The native captures share a game, with space between rows for these times.
-  const moments = [
-    "7:30 PM · At home",
-    "8:50 PM · On the way",
-    "9:18 PM · At the rink",
-  ];
   const add = [
     advice,
     "Hold an empty spot on the Home Screen.",
     ...widgetSetup[phone].lines,
+    "“In” is a reply. Mark who’s here in Roll call.",
   ].filter(Boolean);
-  const svg = sheet(
+  const svg = page(
     `${title} · ${phone}`,
-    1020,
-    1320,
-    "#fff",
-    `<g transform="translate(38 36) scale(3.2)">${mark("sharpen", false)}</g>
-    ${text(title, 105, 80, 53, 525, "start", true)}
-    ${text(widgetEdition(phone), 979, team ? 41 : 73, 24, 319, "end", true)}
-    ${club(team, 979, 83, 20, 334)}
-    <rect x="30" y="115" width="960" height="72" fill="${VIVID.ink}"/>
-    ${heading("player", 30)}
-    ${heading("gameday", 510)}
-    <path d="M510 129v44" stroke="#505658"/>
-    <rect x="30" y="187" width="960" height="896" fill="#f3f5f7"/>
-    <image x="36" y="239" width="948" height="779" href="${image}"/>
+    `${masthead(title, team, false)}
+    ${band(256, 330, VIVID.ink)}
+    ${climb(
+      apps
+        .map((app, i) => {
+          const { name, audience } = products[app];
+          const x = 54 + i * 466;
+          const after = x + 54 + measure(name, 46, { width: 80 }) + 14;
+          return `${mark(app, x, 273, 40, true)}${write(name, x + 54, 309, 46, VIVID.white, { width: 80 })}${write(audience, after, 309, 21, VIVID[app], { face: "body" })}`;
+        })
+        .join(""),
+    )}
     ${moments
-      .map((moment, i) => {
-        const y = 222 + 277 * i;
-        return (
-          `<path d="M58 ${y - 8}h295m314 0h295" stroke="#aebac2"/>` +
-          text(moment, 510, y, 24, 294, "middle", true)
-        );
+      .map(({ at, where, player, gameday }, i) => {
+        const y = 370 + i * 236;
+        return `${write(`${at} PM, ${where.toLowerCase()}`, 54, y, 27, VIVID.ink, { face: "name" })}${glance(54, y + 14, 446, 182, player)}${glance(520, y + 14, 446, 182, gameday)}`;
       })
       .join("")}
-    ${text("“In” is a reply. Mark who’s here in Roll call.", 510, 1059, 22, 912, "middle")}
-    ${text("Add a widget", 42, advice ? 1139 : 1155, 40, 518, "start", true)}
-    ${add.map((line, i) => text(line, 44, (advice ? 1177 : 1196) + 34 * i, 22, 520)).join("")}
-    ${links.map((link, i) => code(link, i, links.length)).join("")}`,
+    ${climb(write("Add a widget", 54, 1126, 62, VIVID.ink))}
+    ${write(widgetEdition(phone), 966, 1066, 24, VIVID.ink, { face: "name", align: "end" })}
+    ${paragraph(add, 54, 1166, 22, VIVID.ink, 1.4)}
+    ${codes(links, { right: 966, top: 1082, side: 170, size: 24, gap: 26, ink: VIVID.ink })}`,
+    paper,
   );
   return { svg, links };
 }
