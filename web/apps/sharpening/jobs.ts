@@ -1,7 +1,11 @@
 import { HOLLOW_CHANGE_PASSES } from "../../../src/copy";
-import { bookingOutcome } from "../../../src/sharpening/work";
+import { bookingOutcome, sessionReview } from "../../../src/sharpening/work";
 import type { Job } from "../../../src/shell/jobs";
-import type { EventRoster, SharpeningEvents } from "../../client";
+import {
+  ApiError,
+  type EventRoster,
+  type SharpeningEvents,
+} from "../../client";
 
 export type OtherSession = SharpeningEvents["events"][number];
 export type BenchJob =
@@ -10,6 +14,39 @@ export type BenchJob =
   | (Job & { kind: "done" })
   | (Job & { kind: "empty" })
   | (Job & { kind: "session"; session: OtherSession });
+
+export type Waiting =
+  | (EventRoster["reservations"][number] & { booked: true })
+  | (EventRoster["walkIns"][number] & { booked: false });
+
+export function waitingOf(event: EventRoster, player: string) {
+  const booking = event.reservations.find(({ user_id }) => user_id === player);
+  if (booking) return { ...booking, booked: true } as Waiting;
+  const walkIn = event.walkIns.find(({ user_id }) => user_id === player);
+  return walkIn && ({ ...walkIn, booked: false } as Waiting);
+}
+
+/** Who is next on the bench, in the server's order. */
+export function nextWaiting(event: EventRoster, except?: string) {
+  const player = event.order.find((id) => id !== except);
+  return player ? waitingOf(event, player) : undefined;
+}
+
+/** Between two labels: how far the session is, and who is next. The roster may not have been
+ * read again since the record of `player`, or since its Undo. */
+export function betweenLabels(
+  event: EventRoster,
+  player: string,
+  undone: boolean,
+) {
+  const waits = !undone && event.order.includes(player);
+  const { total, reviewed } = sessionReview(event);
+  return {
+    total,
+    done: Math.min(total, reviewed + (waits ? 1 : 0)),
+    next: nextWaiting(event, undone ? undefined : player),
+  };
+}
 
 const PLACE = "bench";
 export const WALK_IN_JOB = "walkin";
@@ -235,6 +272,107 @@ export function attemptOf(
     tone,
     undoable,
   };
+}
+
+/** No refusal came back, so what was sent may or may not have been recorded. */
+export const lostAnswer = (error: unknown) =>
+  !(error instanceof ApiError && error.status < 500);
+
+/** Takes a record back. A lost answer offers the same request again. */
+export function takeBack(
+  send: (body: object) => Promise<unknown>,
+  input: object,
+  failed: (error: Error, again?: () => void) => void,
+) {
+  const body = { ...input, requestId: crypto.randomUUID() };
+  const run = () => {
+    void send(body).catch((error: Error) =>
+      failed(error, lostAnswer(error) ? run : undefined),
+    );
+  };
+  run();
+}
+
+/** The record of a pair. The bench and the pair page send the same, field for field, so that
+ * what one of them lost the other sends again as the same request. */
+export function recordInput({
+  player,
+  booking,
+  eventId,
+  skipped,
+  correct,
+  hollow,
+  passes,
+  changed,
+  equipment,
+  holes,
+  profile,
+  note,
+}: {
+  player: string;
+  booking?: {
+    session_id: string;
+    slot: number;
+    hollow_id?: string | null;
+    completed_at?: number | null;
+  };
+  eventId?: string;
+  skipped: boolean;
+  correct: boolean;
+  hollow: string;
+  passes: number;
+  changed: boolean;
+  equipment?: {
+    epoch?: number;
+    rings?: { id: string; generation: number }[];
+  } | null;
+  /** The player’s hollows as the form has them. */
+  holes: { current: string; preferred: string };
+  profile: {
+    current_hollow: string | null;
+    preferred_hollow: string | null;
+  };
+  note?: string;
+}) {
+  return {
+    action: booking ? "profile-complete" : "profile-sharpen",
+    profileId: player,
+    sessionId: booking?.session_id,
+    slot: booking?.slot,
+    expectedBookedHollow: booking?.hollow_id,
+    expectedCompletedAt: booking ? (booking.completed_at ?? null) : undefined,
+    eventId: booking ? undefined : eventId,
+    hollow: skipped ? booking?.hollow_id : hollow,
+    pairs: skipped ? 0 : undefined,
+    correct,
+    equipmentEpoch: equipment?.epoch,
+    ringGeneration: skipped
+      ? undefined
+      : equipment?.rings?.find(({ id }) => id === hollow)?.generation,
+    cyclesPerBlade: skipped ? 0 : passes,
+    hollowChangeConfirmed: !skipped && changed,
+    confirmProfileHollows:
+      !skipped && Boolean(holes.current && holes.preferred),
+    note,
+    currentHollow: holes.current,
+    preferredHollow: holes.preferred,
+    expectedCurrentHollow: profile.current_hollow,
+    expectedPreferredHollow: profile.preferred_hollow,
+  };
+}
+
+/** Drops what was tried on a pair that is over: recorded, or gone from the order it was in. */
+export function dropAttempts(
+  kept: { attempts: Map<string, Attempt>; listed?: string[] },
+  event: EventRoster,
+) {
+  const over = [
+    ...(kept.listed ?? []),
+    ...finishedWork(event).map(({ player }) => player),
+  ];
+  for (const player of over)
+    if (!event.order.includes(player)) kept.attempts.delete(player);
+  kept.listed = event.order;
 }
 
 /** What goes out. A second try is the first request itself, its id with it. */

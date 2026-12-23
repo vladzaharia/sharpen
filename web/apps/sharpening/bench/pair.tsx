@@ -65,10 +65,14 @@ import {
   type Draft,
   draftFor,
   leftPasses,
+  lostAnswer,
   MOST_PASSES,
   type Outcome,
   pairJob,
   passRule,
+  recordInput,
+  takeBack,
+  type Waiting,
 } from "../jobs";
 import { useWorkProfile } from "../player-query";
 import { Blade, inches, isFire } from "./art";
@@ -76,17 +80,6 @@ import { clockParts, useBenchState, useNeedsSignal } from "./context";
 import { Jot } from "./jot";
 import { Ring } from "./ring";
 import { Fault } from "./state";
-
-export type Waiting =
-  | (EventRoster["reservations"][number] & { booked: true })
-  | (EventRoster["walkIns"][number] & { booked: false });
-
-export function waitingOf(event: EventRoster, player: string) {
-  const booking = event.reservations.find(({ user_id }) => user_id === player);
-  if (booking) return { ...booking, booked: true } as Waiting;
-  const walkIn = event.walkIns.find(({ user_id }) => user_id === player);
-  return walkIn && ({ ...walkIn, booked: false } as Waiting);
-}
 
 const changes = (pair: Waiting) => Boolean(pair.hollow_change);
 
@@ -181,11 +174,6 @@ export function PairBody({
   useEffect(() => {
     setDraft((now) => bench.drafts.get(player) ?? now);
   }, [bench.edition]);
-  // What failed while this pair was away is tried again from here.
-  const [held, setHeld] = useState(() => {
-    const kept = bench.attempts.get(player);
-    return kept?.failed ? kept : undefined;
-  });
   const here = useRef(true);
   useEffect(() => {
     here.current = true;
@@ -213,9 +201,8 @@ export function PairBody({
     usual:
       context?.equipment?.cyclesPerBlade ?? DEFAULT_SETTINGS.cyclesPerBlade,
   });
-  // Until the player's own hollows are known, a Walk-in's list says whether it is a change.
-  const isChange =
-    pair.booked || context ? changed || changes(pair) : changes(pair);
+  // Once the player's own hollows are read they say whether a Walk-in's is a change.
+  const isChange = !pair.booked && !context ? changes(pair) : changed;
   const least = isChange ? Math.max(minimum, 10) : minimum;
   const passes = Number(draft.passes ?? Math.max(start, least));
   const valid =
@@ -234,17 +221,16 @@ export function PairBody({
     seen &&
     fresh &&
     (seen.current !== fresh.current || seen.preferred !== fresh.preferred);
-  const mayHaveSaved = (error: unknown) =>
-    !(error instanceof ApiError && error.status < 500);
+  // What failed here, on the pair page or at the scanner is tried again from here.
+  const held = !!bench.attempts.get(player)?.failed;
   const unconfirmed =
-    (write.isError && mayHaveSaved(write.error)) || (!!held && write.isIdle);
+    (write.isError && lostAnswer(write.error)) || (held && write.isIdle);
   // The bench dropped the attempt: the pair showed as recorded in the meantime.
   const over = unconfirmed && !bench.attempts.has(player);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the attempt is dropped
   useEffect(() => {
     if (!over) return;
     write.reset();
-    setHeld(undefined);
   }, [over]);
   const denied =
     (work.profile.data && !work.authorized) ||
@@ -319,7 +305,6 @@ export function PairBody({
       };
       setSaved(true);
       setLayer(undefined);
-      setHeld(undefined);
       bench.attempts.delete(player);
       bench.drafts.delete(player);
       feel("success");
@@ -329,27 +314,31 @@ export function PairBody({
         undo:
           attempt.undoable && completedAt
             ? () =>
-                // Not `mutate`: its callbacks are dropped with the pair's pane.
-                void undo
-                  .mutateAsync({
+                takeBack(
+                  // Not `mutate`: its callbacks are dropped with the pair's pane.
+                  (body) =>
+                    undo
+                      .mutateAsync(body)
+                      // Undone before the bench moved on, this pair is still here.
+                      .then(() => setSaved(false)),
+                  {
                     action: "profile-undo",
                     profileId: player,
                     sessionId: event.id,
                     completedAt,
-                  })
-                  // Undone before the bench moved on, this pair is still here.
-                  .then(() => setSaved(false))
-                  .catch((error: Error) =>
+                  },
+                  (error, again) =>
                     pair.booked && UNDO_CLOSED.test(error.message)
                       ? bench.correct(player)
                       : toast(error.message, "error", {
                           scope: `pair-${player}`,
+                          action: again && { label: "Try again", run: again },
                         }),
-                  )
+                )
             : undefined,
       });
     } catch (error) {
-      if (mayHaveSaved(error)) attempt.failed = true;
+      if (lostAnswer(error)) attempt.failed = true;
       else {
         bench.attempts.delete(player);
         // A refusal often means the ring or the hollows moved on: read which.
@@ -383,28 +372,26 @@ export function PairBody({
   const finish = (skipped: boolean) => {
     if (!context) return;
     const { profile, equipment } = context;
-    attempt(skipped ? "skipped" : "sharpened", {
-      action: booking ? "profile-complete" : "profile-sharpen",
-      profileId: player,
-      sessionId: booking?.session_id,
-      slot: booking?.slot,
-      expectedBookedHollow: booking?.hollow_id,
-      expectedCompletedAt: booking ? (booking.completed_at ?? null) : undefined,
-      eventId: booking ? undefined : event.id,
-      hollow: skipped ? booking?.hollow_id : hollow,
-      pairs: skipped ? 0 : undefined,
-      correct: false,
-      equipmentEpoch: equipment?.epoch,
-      ringGeneration: skipped ? undefined : ring?.generation,
-      cyclesPerBlade: skipped ? 0 : passes,
-      hollowChangeConfirmed: !skipped && changed,
-      confirmProfileHollows: known && !skipped,
-      currentHollow: profile.current_hollow ?? "",
-      preferredHollow: profile.preferred_hollow ?? "",
-      expectedCurrentHollow: profile.current_hollow,
-      expectedPreferredHollow: profile.preferred_hollow,
-      note: draft.note,
-    });
+    attempt(
+      skipped ? "skipped" : "sharpened",
+      recordInput({
+        player,
+        booking,
+        eventId: event.id,
+        skipped,
+        correct: false,
+        hollow,
+        passes,
+        changed,
+        equipment,
+        holes: {
+          current: profile.current_hollow ?? "",
+          preferred: profile.preferred_hollow ?? "",
+        },
+        profile,
+        note: draft.note,
+      }),
+    );
   };
   useEffect(() => {
     if (saved && body.current && !prefersReducedMotion())

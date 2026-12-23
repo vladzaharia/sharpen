@@ -44,13 +44,14 @@ import {
 } from "../../workspace";
 import { rememberRun, runKey, storedRun } from "../run";
 import { inches } from "./bench/art";
-import { Glove, waitingOf } from "./bench/pair";
+import { Glove } from "./bench/pair";
 import { SessionTask, Way } from "./bench/sessions";
 import { Bare, BenchState, Fault } from "./bench/state";
 import { BenchView, keptFor } from "./bench-view";
 import { useBench } from "./frame";
+import { waitingOf } from "./jobs";
 import { CamPicture, FAULTS, Said } from "./scan";
-import { SCAN_JOB, ScanHost } from "./scan-host";
+import { handImage, SCAN_JOB, ScanHost } from "./scan-host";
 import { LinkBody } from "./scan-link";
 import { GrindPlans, walkSteps } from "./work-tours";
 
@@ -351,6 +352,7 @@ function WorkSurface({
   const now = useSessionClock(data.events, data.timeZone, serverClock);
   const tomorrow = nextRinkDay(now, data.timeZone);
   const day = useRef(tomorrow);
+  const picker = useRef<HTMLInputElement>(null);
   const upcoming = data.events
     .filter((item) => item.endsAt > now)
     .sort((a, b) => a.startsAt - b.startsAt);
@@ -569,8 +571,8 @@ function WorkSurface({
           retry={refresh}
           actions={{
             onScan: () => scan("1"),
-            onImage: () => scan("1"),
-            onCode: () => scan("1"),
+            onImage: () => picker.current?.click(),
+            onCode: () => scan("code"),
             onFind: () => scan("find"),
             onSwitch: () => chooseSessions(),
             pick: () => scan("find"),
@@ -579,6 +581,20 @@ function WorkSurface({
           resting
           lead={{ id: "label", paint: "snow", sign, name: "Skate label", body }}
           onChoose={choose}
+        />
+        <input
+          ref={picker}
+          type="file"
+          accept="image/*"
+          className="sr-only"
+          tabIndex={-1}
+          aria-label="Scan label image"
+          onChange={({ target }) => {
+            const file = target.files?.[0];
+            if (!file) return;
+            handImage(file);
+            scan("image");
+          }}
         />
         {chooser}
       </>

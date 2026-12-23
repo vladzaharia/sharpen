@@ -13,13 +13,15 @@ import {
 } from "../../client";
 import { useWrite } from "../../use-write";
 import { useWorkspace } from "../../workspace";
-import { waitingOf } from "./bench/pair";
 import {
   type Attempt,
+  lostAnswer,
   MOST_PASSES,
   type PairSet,
   passRule,
+  recordInput,
   requestOf,
+  waitingOf,
 } from "./jobs";
 import type { useWorkProfile } from "./player-query";
 
@@ -188,8 +190,10 @@ export function usePairWork({
   ) {
     if (sending.current) return;
     sending.current = true;
+    let tried: Attempt | undefined;
     try {
       const sent = requestOf(tries?.get(player), outcome, name, input);
+      tried = sent.tried ?? tries?.get(player);
       if (sent.tried) tries?.set(player, sent.tried);
       const result = (await write.mutateAsync(sent.input)) as {
         completedAt?: number;
@@ -215,7 +219,9 @@ export function usePairWork({
       feel("success");
       onDone(outcome, result.completedAt);
     } catch (error) {
-      if (error instanceof ApiError && error.status < 500) {
+      if (lostAnswer(error)) {
+        if (tried && outcome !== "hollows") tried.failed = true;
+      } else if (error instanceof ApiError) {
         tries?.delete(player);
         // A refusal often means the ring or the hollows moved on: read which.
         if (error.status !== 401) void work.profile.refetch();
@@ -239,41 +245,35 @@ export function usePairWork({
           : "sharpened",
     );
   };
-  const fields = {
-    currentHollow: holes.current,
-    preferredHollow: holes.preferred,
-    expectedCurrentHollow: profile.current_hollow,
-    expectedPreferredHollow: profile.preferred_hollow,
-  };
   const record = (skipped: boolean) =>
     void send(
-      {
-        action: booking ? "profile-complete" : "profile-sharpen",
-        profileId: player,
-        sessionId: booking?.session_id,
-        slot: booking?.slot,
-        expectedBookedHollow: booking?.hollow_id,
-        expectedCompletedAt: booking
-          ? (booking.completed_at ?? null)
-          : undefined,
-        eventId: booking ? undefined : event?.id,
-        hollow: skipped ? booking?.hollow_id : hollow,
-        pairs: skipped ? 0 : undefined,
+      recordInput({
+        player,
+        booking,
+        eventId: event?.id,
+        skipped,
         correct: correcting,
-        equipmentEpoch: equipment?.epoch,
-        ringGeneration: skipped ? undefined : ring?.generation,
-        cyclesPerBlade: skipped ? 0 : passes,
-        hollowChangeConfirmed: !skipped && changed,
-        confirmProfileHollows: known && !skipped,
+        hollow,
+        passes,
+        changed,
+        equipment,
+        holes,
+        profile,
         // A Walk-in with no session has nowhere to keep a note.
         note: event ? draft.note : undefined,
-        ...fields,
-      },
+      }),
       skipped ? "skipped" : "sharpened",
     );
   const saveHollows = () =>
     void send(
-      { action: "profile-hollows", profileId: player, ...fields },
+      {
+        action: "profile-hollows",
+        profileId: player,
+        currentHollow: holes.current,
+        preferredHollow: holes.preferred,
+        expectedCurrentHollow: profile.current_hollow,
+        expectedPreferredHollow: profile.preferred_hollow,
+      },
       "hollows",
     );
   const at =

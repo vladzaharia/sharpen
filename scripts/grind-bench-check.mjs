@@ -59,6 +59,23 @@ async function bench(browser, width) {
     session_starts_at: session.startsAt,
     starts_at: session.startsAt + (3 + i) * 300,
   }));
+  state.walkIns = [];
+  state.walkups = [];
+  const jordan = {
+    user_id: "100000000000000112",
+    name: "Jordan Lee",
+    number: "0",
+    hollow_id: "radius-5_8",
+    hollow_change: 0,
+    completed_at: null,
+  };
+  state.walkIn = (more) => state.walkIns.push({ ...jordan, ...more });
+  state.finishWalkIn = () =>
+    state.walkups.push({
+      ...state.walkIns.pop(),
+      completed_at: now * 1000,
+      created_at: now * 1000,
+    });
   state.finish = (id) =>
     Object.assign(
       state.skaters.find((s) => s.user_id === id),
@@ -77,7 +94,10 @@ async function bench(browser, width) {
   await page.route("**/api/profile?*", (route) => {
     const id = new URL(route.request().url()).searchParams.get("id");
     if (!id) return staffProfile(route, ["sharpening"], grants);
-    const person = state.skaters.find((s) => s.user_id === id);
+    const person = [...state.skaters, ...state.walkIns, ...state.walkups].find(
+      (s) => s.user_id === id,
+    );
+    if (!person) return route.fulfill({ status: 404, json: {} });
     return json(route, {
       guildId: guild,
       ...grants,
@@ -99,8 +119,8 @@ async function bench(browser, width) {
         discord_name: person.name,
         person: { name: person.name, number: person.number },
         preferred_hollow: person.hollow_id,
-        current_hollow: person.hollow_id,
-        reservations: [person],
+        current_hollow: person.current ?? person.hollow_id,
+        reservations: state.skaters.includes(person) ? [person] : [],
         history: [],
       },
     });
@@ -131,9 +151,13 @@ async function bench(browser, width) {
       status: "scheduled",
       offers: { sent: 0, reserved: 0, open: 0 },
       reservations: state.skaters,
-      walkups: [],
-      walkIns: [],
-      order: state.skaters.filter((s) => !s.completed_at).map((s) => s.user_id),
+      walkups: state.walkups,
+      walkIns: state.walkIns,
+      order: [...state.skaters, ...state.walkIns]
+        .filter((s) => !s.completed_at)
+        // The server's order, where a case says it is not this one.
+        .sort((a, b) => (a.place ?? 0) - (b.place ?? 0))
+        .map((s) => s.user_id),
     }),
   );
   await page.route("**/api/label?*", (route) =>
@@ -208,6 +232,18 @@ async function bench(browser, width) {
   };
 }
 
+/** A Walk-in first in the server's order, between the two reservations in time. */
+async function walkInBetween(t) {
+  t.state.skaters[1].place = 2;
+  t.state.walkIn({ place: 1 });
+  t.state.act = (body) => {
+    if (body.action === "profile-sharpen") t.state.finishWalkIn();
+    else t.state.finish(body.profileId);
+    return { json: { saved: true, completedAt: t.now * 1000 } };
+  };
+  await t.refresh();
+}
+
 const checks = {
   async "a pair found keeps what is set on it"(t) {
     await t.pickHollow();
@@ -226,6 +262,106 @@ const checks = {
     await t.page.waitForTimeout(500);
     assert.equal(t.state.sent[0].hollow, "radius-5_8");
     assert.equal(t.state.sent[0].cyclesPerBlade, 14);
+  },
+  async "a waiting Walk-in is next after a label"(t) {
+    await walkInBetween(t);
+    t.state.label = t.state.skaters[0].user_id;
+    await t.more("Scan");
+    await t.click("Code");
+    await t.enterCode();
+    await t.click("Sharpened", t.task("Sam Chen"));
+    const card = t.page.locator(".grind-scan__how");
+    await card.getByText("1 of 3 done").waitFor({ timeout: 5000 });
+    await card.getByText("Jordan Lee").waitFor({ timeout: 5000 });
+  },
+  async "a Walk-in recorded from its label is counted"(t) {
+    await walkInBetween(t);
+    t.state.label = t.state.walkIns[0].user_id;
+    await t.more("Scan");
+    await t.click("Code");
+    await t.enterCode();
+    await t.click("Sharpened", t.task("Jordan Lee"));
+    const card = t.page.locator(".grind-scan__how");
+    await card.getByText("1 of 3 done").waitFor({ timeout: 5000 });
+    await card.getByText("Sam Chen").waitFor({ timeout: 5000 });
+  },
+  async "an Undo without a signal can be tried again"(t) {
+    let lost = true;
+    t.state.act = (body) => {
+      if (body.action !== "profile-undo") t.state.finish(body.profileId);
+      else if (lost) return null;
+      return { json: { saved: true, completedAt: t.now * 1000 } };
+    };
+    const undone = async () => {
+      lost = true;
+      await t.click("Undo");
+      const again = t.page
+        .locator(".toast-undo")
+        .filter({ hasText: "Try again" });
+      await again.waitFor({ timeout: 5000 });
+      lost = false;
+      await again.click();
+      await again.waitFor({ state: "hidden" });
+      const [first, second] = t.state.sent.slice(-2);
+      assert.equal(second.action, "profile-undo");
+      assert.deepEqual(second, first);
+    };
+    await t.click("Sharpened", t.front);
+    await undone();
+    t.state.label = t.state.skaters[1].user_id;
+    await t.more("Scan");
+    await t.click("Code");
+    await t.enterCode();
+    await t.click("Sharpened", t.task("Priya Shah"));
+    await undone();
+  },
+  async "a Walk-in who has the hollow picked takes the usual passes"(t) {
+    for (const skater of t.state.skaters) t.state.finish(skater.user_id);
+    t.state.walkIn({ hollow_change: 1, current: "radius-1_2" });
+    await t.refresh();
+    await t.front.getByText("Jordan Lee").first().waitFor();
+    await t.click("Hollow", t.front);
+    const hollows = t.task("Hollow");
+    // The sheet takes no press in the first moment it opens.
+    await t.page.waitForTimeout(400);
+    await hollows.getByRole("button", { name: /^1\/2/ }).first().click();
+    await hollows.waitFor({ state: "hidden" });
+    // A pair just finished is still leaving the bench, its form switched off.
+    const passes = t.passes(t.front).and(t.page.locator(":enabled"));
+    assert.equal(await passes.inputValue(), "6");
+  },
+  async "a record lost on the pair page is not saved on the bench"(t) {
+    // Beside the bench, the pane leaves the record to the bench's own button.
+    if (t.page.viewportSize().width > 390) return;
+    t.state.act = () => null;
+    await t.more("Sam Chen’s pair");
+    const page = t.task("Sam Chen");
+    await t.by("button", "Sharpened", page).click();
+    await page.getByText("Not saved.").waitFor();
+    await t.click("Close", page);
+    await page.waitFor({ state: "hidden" });
+    await t.front.getByText("Not saved").waitFor({ timeout: 5000 });
+    await t.by("button", "Try again", t.front).click();
+    await t.page.waitForTimeout(300);
+    assert.equal(t.state.sent.length, 2);
+    assert.deepEqual(t.state.sent[1], t.state.sent[0]);
+  },
+  async "a lost removal is not kept for the player added again"(t) {
+    for (const skater of t.state.skaters) t.state.finish(skater.user_id);
+    t.state.walkIn();
+    await t.refresh();
+    await t.front.getByText("Jordan Lee").first().waitFor();
+    t.state.act = () => null;
+    await t.more("Take off the bench");
+    await t.click("Take off the bench", t.page.getByRole("dialog"));
+    await t.front.getByText("Not saved").waitFor();
+    const gone = t.state.walkIns.pop();
+    await t.refresh();
+    await t.page.getByText("All pairs done", { exact: true }).waitFor();
+    t.state.walkIns.push(gone);
+    await t.refresh();
+    await t.front.getByText("Jordan Lee").first().waitFor();
+    assert.equal(await t.front.getByText("Not saved").count(), 0);
   },
   async "a finished pair is listed at its time"(t) {
     t.state.finish(t.state.skaters[1].user_id);

@@ -28,9 +28,8 @@ import { Failure, Field, Form, formData, Pending, toast } from "../../ui";
 import { useWrite } from "../../use-write";
 import { Alert } from "./alert";
 import { inches } from "./bench/art";
-import { waitingOf } from "./bench/pair";
 import { keptFor } from "./bench-view";
-import { draftFor, finishedWork } from "./jobs";
+import { draftFor, finishedWork, takeBack, waitingOf } from "./jobs";
 import { PairWork } from "./pair";
 import { useWorkProfile } from "./player-query";
 import { changedMeanwhile, parseCode } from "./scan-code";
@@ -428,8 +427,8 @@ export function ScanReview({
   onDenied: () => void;
   onClose: () => void;
   onSaved: (sharpened: boolean, name: string, undo?: () => void) => void;
-  /** An Undo pressed after this closed did not go through. */
-  onUndoFailed: (error: Error, booked: boolean) => void;
+  /** An Undo pressed after this closed did not go through. A lost one can be sent `again`. */
+  onUndoFailed: (error: Error, booked: boolean, again?: () => void) => void;
   onNext?: () => void;
   /** Opens on the correction. */
   late?: boolean;
@@ -478,15 +477,17 @@ export function ScanReview({
           name,
           event && completedAt
             ? () =>
-                // Not `mutate`: its callbacks are dropped with this pane.
-                void write
-                  .mutateAsync({
+                takeBack(
+                  // Not `mutate`: its callbacks are dropped with this pane.
+                  (body) => write.mutateAsync(body),
+                  {
                     action: "profile-undo",
                     profileId: player,
                     sessionId: event.id,
                     completedAt,
-                  })
-                  .catch((error: Error) => onUndoFailed(error, !!booked))
+                  },
+                  (error, again) => onUndoFailed(error, !!booked, again),
+                )
             : undefined,
         );
       }}

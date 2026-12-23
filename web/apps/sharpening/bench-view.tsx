@@ -26,7 +26,7 @@ import { useTourRest } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { type BenchActions, BenchProvider } from "./bench/context";
 import { DoneBody, EmptyBody } from "./bench/done";
-import { PairBody, pairLook, waitingOf } from "./bench/pair";
+import { PairBody, pairLook } from "./bench/pair";
 import { SessionBody, sessionLook } from "./bench/sessions";
 import { Fault, Retry } from "./bench/state";
 import { WalkInBody } from "./bench/walk-in";
@@ -35,10 +35,12 @@ import {
   type BenchJob,
   benchJobs,
   type Draft,
+  dropAttempts,
   finishedWork,
   type OtherSession,
   pairJob,
   WALK_IN_JOB,
+  waitingOf,
   walkInJobs,
 } from "./jobs";
 import { PairOver } from "./pair-over";
@@ -58,6 +60,8 @@ function newKept() {
   return {
     drafts: new Map<string, Draft>(),
     attempts: new Map<string, Attempt>(),
+    /** The order last read, which says who has left it. */
+    listed: undefined as string[] | undefined,
     /** The bench and the scanner's sheet draw the same drafts. */
     redraw: () => {
       edition += 1;
@@ -126,10 +130,9 @@ export function BenchView({
   // A pair just added is not listed until the roster is read again.
   const [wanted, setWanted] = useState<string>();
   // A save that was not answered and shows as recorded is over: nothing is left to try again.
+  // Nor is one kept for a pair that left the bench, to come back with the player added again.
   useEffect(() => {
-    if (!event || !attempts.size) return;
-    for (const { player } of finishedWork(event))
-      if (!event.order.includes(player)) attempts.delete(player);
+    if (event) dropAttempts(kept, event);
   });
   const ends = event && workEndsAt(event);
   const now = useSessionClock(

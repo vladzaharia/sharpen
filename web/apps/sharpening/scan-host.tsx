@@ -39,6 +39,12 @@ import {
 } from "./scan-code";
 import { AssignTask, CodeTask, FindTask, ScanReview } from "./scan-tasks";
 
+/** A picture chosen where there is no scanner yet, for the one `?scan=image` opens. */
+let handed: File | undefined;
+export function handImage(file: File) {
+  handed = file;
+}
+
 export type EntryMode = "camera" | "people" | "code" | "image";
 type Layer =
   | { kind: "code" | "people" | "assign" }
@@ -327,7 +333,12 @@ export function ScanHost({
     });
     onStart();
     if (asked === "find") overlay("people");
-    else start();
+    else if (asked === "code") overlay("code");
+    else if (asked === "image") {
+      // The entry is this navigation's own, so reading the picture makes none.
+      void loadImage(handed, true);
+      handed = undefined;
+    } else start();
   }, [asked]);
   useEffect(() => {
     const keyboard = (event: KeyboardEvent) => {
@@ -387,9 +398,9 @@ export function ScanHost({
         fault: camera.error === "blocked" ? "blocked" : "nocamera",
       });
   }, [camera.error, armed, cam.kind, layer]);
-  async function loadImage(file?: File) {
+  async function loadImage(file?: File, entered = false) {
     if (!file) return;
-    if (!on) startEntry();
+    if (!on && !entered) startEntry();
     setLayer(undefined);
     const { signal } = begin();
     try {
@@ -529,12 +540,14 @@ export function ScanHost({
             );
             if (current) returnToWork();
           }}
-          onUndoFailed={({ message }, booked) => {
+          onUndoFailed={({ message }, booked, again) => {
             const open = (late?: boolean) =>
               setLayer({ kind: "review", player: layer.player, late });
             if (booked && UNDO_CLOSED.test(message)) return open(true);
             toast(message, "error", {
-              action: { label: "Open", run: () => open() },
+              action: again
+                ? { label: "Try again", run: again }
+                : { label: "Open", run: () => open() },
             });
           }}
           onNext={armed ? dismiss : undefined}

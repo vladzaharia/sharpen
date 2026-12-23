@@ -24,12 +24,11 @@ import {
 } from "react";
 import { Action, Button, Plate, Poster } from "../../../packages/ui/src";
 import { WALK_IN } from "../../../src/copy";
-import { sessionReview } from "../../../src/sharpening/work";
 import type { EventRoster, LabelDetails } from "../../client";
 import { SignIn } from "../../workspace";
 import { useBenchState } from "./bench/context";
 import { Glove } from "./bench/pair";
-import { orderedReservations } from "./roster";
+import { betweenLabels } from "./jobs";
 import type { FaultKind } from "./scan-code";
 
 export type CamView =
@@ -395,19 +394,8 @@ function Held({
   onNext: () => void;
 }) {
   const [undone, setUndone] = useState(false);
-  // The roster may not have been read again yet.
-  const count = roster && sessionReview(roster);
-  const waits =
-    roster?.reservations.some(
-      ({ user_id, completed_at }) => user_id === view.player && !completed_at,
-    ) && !undone;
-  const done = count && Math.min(count.total, count.reviewed + (waits ? 1 : 0));
-  const next =
-    roster &&
-    orderedReservations(roster).find(
-      ({ completed_at, user_id }) =>
-        !completed_at && (undone || user_id !== view.player),
-    );
+  const session = roster && betweenLabels(roster, view.player, undone);
+  const next = session?.next;
   return (
     <div className="grind-scan__ran">
       <div role="status">
@@ -421,21 +409,21 @@ function Held({
           cap={0.1}
         />
       </div>
-      {count && (
+      {session && (
         <div className="grind-scan__how">
           <span className="grind-scan__ticks" aria-hidden="true">
-            {Array.from({ length: count.total }, (_, place) => (
+            {Array.from({ length: session.total }, (_, place) => (
               <i
                 // biome-ignore lint/suspicious/noArrayIndexKey: a tick is its place
                 key={place}
-                data-done={place < (done ?? 0) || undefined}
-                data-new={place === (done ?? 0) - 1 || undefined}
+                data-done={place < session.done || undefined}
+                data-new={place === session.done - 1 || undefined}
               />
             ))}
           </span>
           <p>
             <span>
-              {done} of {count.total} done
+              {session.done} of {session.total} done
             </span>
             {next && (
               <span>

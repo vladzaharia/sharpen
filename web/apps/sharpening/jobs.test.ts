@@ -1,14 +1,18 @@
-import { describe, expect, it } from "vitest";
-import type { EventRoster } from "../../client";
+import { describe, expect, it, vi } from "vitest";
+import { ApiError, type EventRoster } from "../../client";
 import {
   attemptOf,
   benchJobs,
+  betweenLabels,
   draftFor,
+  dropAttempts,
   finishedWork,
   leftPasses,
   passRule,
+  recordInput,
   requestOf,
   slotWord,
+  takeBack,
   walkInJobs,
   wearing,
 } from "./jobs";
@@ -191,4 +195,77 @@ describe("what is kept on a pair", () => {
     expect(slotWord(event, twin, event.reservations)).toBe("Slot 4");
     expect(slotWord(event, booked("bo"), event.reservations)).toBeUndefined();
   });
+});
+
+describe("between two labels", () => {
+  const session = (order: string[], walkIns: object[]) =>
+    roster({
+      reservations: [booked("sam")],
+      walkIns,
+      order,
+    });
+  const jordan = { user_id: "jordan", completed_at: null };
+
+  it("names a waiting Walk-in in the server’s order and counts a recorded one", () => {
+    expect(
+      betweenLabels(session(["sam", "jordan"], [jordan]), "sam", false),
+    ).toMatchObject({ done: 1, total: 2, next: { user_id: "jordan" } });
+    // Not read again since the Walk-in was recorded.
+    expect(
+      betweenLabels(session(["jordan"], [jordan]), "jordan", false),
+    ).toMatchObject({ done: 1, total: 2, next: undefined });
+    expect(
+      betweenLabels(session(["jordan"], [jordan]), "jordan", true),
+    ).toMatchObject({ done: 0, next: { user_id: "jordan" } });
+  });
+});
+
+it("sends a record with the same text from the bench and the pair page", () => {
+  const input = () =>
+    recordInput({
+      player: "sam",
+      eventId: "s1",
+      skipped: false,
+      correct: false,
+      hollow: "radius-1_2",
+      passes: 6,
+      changed: false,
+      holes: { current: "radius-1_2", preferred: "radius-1_2" },
+      profile: {
+        current_hollow: "radius-1_2",
+        preferred_hollow: "radius-1_2",
+      },
+    });
+  const first = attemptOf(undefined, "sharpened", "Sam", input());
+  expect(attemptOf(first, "sharpened", "Sam", input()).input).toEqual(
+    first.input,
+  );
+});
+
+it("offers a lost Undo again as the same request, and no refused one", async () => {
+  const send = vi
+    .fn<(body: object) => Promise<unknown>>()
+    .mockRejectedValueOnce(new TypeError("No signal. Try again."))
+    .mockRejectedValueOnce(new ApiError("Undo is closed.", 409));
+  const failed = vi.fn<(error: Error, again?: () => void) => void>();
+  takeBack(send, { action: "profile-undo" }, failed);
+  await vi.waitFor(() => expect(failed).toHaveBeenCalledOnce());
+  failed.mock.calls[0]?.[1]?.();
+  await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(2));
+  expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
+  expect(failed.mock.calls[1]?.[1]).toBeUndefined();
+});
+
+it("drops what was tried on a pair that left the order, and no other", () => {
+  const attempt = attemptOf(undefined, "removed", "Sam", {});
+  const kept = {
+    attempts: new Map([
+      ["sam", attempt],
+      ["unlisted", attempt],
+    ]),
+  };
+  dropAttempts(kept, roster({ order: ["sam"] }));
+  expect([...kept.attempts.keys()]).toEqual(["sam", "unlisted"]);
+  dropAttempts(kept, roster({ order: [] }));
+  expect([...kept.attempts.keys()]).toEqual(["unlisted"]);
 });

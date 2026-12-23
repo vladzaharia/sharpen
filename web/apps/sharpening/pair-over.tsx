@@ -5,8 +5,8 @@ import type { EventRoster } from "../../client";
 import { useWrite } from "../../use-write";
 import { useWorkspace } from "../../workspace";
 import { useBenchState } from "./bench/context";
-import { UNDO_CLOSED, waitingOf } from "./bench/pair";
-import { draftFor } from "./jobs";
+import { UNDO_CLOSED } from "./bench/pair";
+import { draftFor, takeBack, waitingOf } from "./jobs";
 import { PairWork } from "./pair";
 import type { Trouble } from "./pair-work";
 import { useWorkProfile } from "./player-query";
@@ -85,18 +85,22 @@ export function PairOver({
           scope,
           undo: completedAt
             ? () =>
-                void write
-                  .mutateAsync({
+                takeBack(
+                  (body) => write.mutateAsync(body),
+                  {
                     action: "profile-undo",
                     profileId: player,
                     sessionId: event.id,
                     completedAt,
-                  })
-                  .catch((error: Error) =>
+                  },
+                  (error, again) =>
                     pair?.booked && UNDO_CLOSED.test(error.message)
                       ? bench.correct(player)
-                      : toast(error.message, "error", { scope }),
-                  )
+                      : toast(error.message, "error", {
+                          scope,
+                          action: again && { label: "Try again", run: again },
+                        }),
+                )
             : undefined,
         });
       }}
