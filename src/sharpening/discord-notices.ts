@@ -5,6 +5,7 @@ import { escapeMarkdown, playerSharpeningLink } from "../discord-layout";
 import { hollowSize } from "../emojis";
 import type { SessionConfig } from "../model";
 import type { Message } from "../protocol";
+import { myGamesId } from "../team/my-games";
 import {
   beforeNote,
   capital,
@@ -16,6 +17,8 @@ import {
 } from "./words";
 
 const now = () => Math.floor(Date.now() / 1000);
+const others = (guildId: string) =>
+  press("sessions", `sharpen:dm:${guildId}:-:sessions`);
 /** A direct message says which club speaks. */
 const from = (club: string | undefined, say: string) =>
   club ? `${escapeMarkdown(club)}: ${say}` : capital(say);
@@ -30,6 +33,7 @@ export const cancelledNotice = (
   club: string | undefined,
   slot: { at: number; hollow: string; by?: string },
   url: string,
+  guildId: string,
 ): Message => {
   const day = sessionDay(slot.at, now(), place.zone);
   const when = `${clock(slot.at, place.zone)} slot ${/^to/.test(day) ? day : `on ${day}`}`;
@@ -42,7 +46,7 @@ export const cancelledNotice = (
         : `your ${when} is cancelled`,
     ),
     note: beforeNote(config, place),
-    buttons: [press("session", url)],
+    buttons: [others(guildId), press("session", url)],
   });
 };
 
@@ -57,6 +61,8 @@ export const settledNotice = (
     by?: string;
   },
   url: string,
+  /** `next`: whether there is a Next to go to. */
+  to: { guildId: string; next: boolean },
 ): Message =>
   ticket({
     face: pairPicture(
@@ -82,7 +88,14 @@ export const settledNotice = (
           ),
         ]
       : [],
-    buttons: [press("session", url)],
+    buttons: work.done
+      ? ([
+          press("past", `sharpen:dm:${to.guildId}:0:history`),
+          ...(to.next
+            ? [press("next", myGamesId({ dm: true, guildId: to.guildId }))]
+            : []),
+        ] as unknown as Buttons)
+      : [press("session", url), others(to.guildId)],
   });
 
 /** A hollow that was asked for can be reserved. `session`: the next one with a free slot. */

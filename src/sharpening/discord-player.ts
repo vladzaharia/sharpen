@@ -45,6 +45,7 @@ import {
   swapOffer,
 } from "../team/offer-discord";
 import { recordOfferMessage } from "../team/offer-store";
+import { historyMessage } from "../discord-profiles";
 import { renderSession, upcomingMessage } from "./discord-session";
 import {
   changeCheck,
@@ -156,8 +157,17 @@ function askChange(
   yes: string,
   back: string,
 ) {
+  // A pair whose hollow changes takes the last free slot; his own comes free.
+  const taken = new Set(
+    h
+      .bookings(config.id)
+      .filter((booking) => booking.user_id !== userId)
+      .map((booking) => booking.slot),
+  );
+  let slot = config.capacity - 1;
+  while (slot > 0 && taken.has(slot)) slot--;
   return changeCheck(from, to, yes, back, {
-    at: config.startsAt,
+    at: slotAt(config, slot),
     zone: h.settings().timeZone,
     never: !h.profiles.read(userId).history.some((one) => one.hollow_id === to),
   });
@@ -283,23 +293,7 @@ export function playerRoute(
     return h.queue(i, mine());
   }
   if (i.type === 3 && custom === "sharpen:upcoming")
-    return show(
-      upcomingMessage(
-        upcoming(h).map(({ config, message_id, active }) => ({
-          config,
-          taken: h.bookings(config.id).length,
-          posted: !!message_id,
-          pickable: sessionListed(
-            { message_id, active },
-            config.channelId,
-            h.viewable ?? new Set(),
-          ),
-        })),
-        Math.floor(Date.now() / 1000),
-        h.settings().timeZone,
-        canSchedule(actor, h.settings(), h.sharpeningOn()),
-      ),
-    );
+    return show(comingSessions(h, actor));
   if (i.type === 3 && custom === "sharpen:choose-session") {
     const id = i.data?.values?.[0];
     const post = h.storage.sql
@@ -464,6 +458,27 @@ function inOffer(
     ),
   } as Message;
 }
+/** What is coming. `dm`: the server a direct message speaks for; a session is picked in the server only. */
+function comingSessions(h: PlayerHost, actor: Actor, dm?: string): Message {
+  return upcomingMessage(
+    upcoming(h).map(({ config, message_id, active }) => ({
+      config,
+      taken: h.bookings(config.id).length,
+      posted: !!message_id,
+      pickable:
+        !dm &&
+        sessionListed(
+          { message_id, active },
+          config.channelId,
+          h.viewable ?? new Set(),
+        ),
+    })),
+    Math.floor(Date.now() / 1000),
+    h.settings().timeZone,
+    !dm && canSchedule(actor, h.settings(), h.sharpeningOn()),
+    dm,
+  );
+}
 /**
  * Reserve Slot from an offer DM: the same hollow modal and `reserve()` as the
  * server, closing the offer as reserved in this transaction. Undefined for
@@ -476,6 +491,19 @@ export function dmReserve(
   guildId: string,
 ): object | undefined {
   const match = DM_ID.exec(i.data?.custom_id ?? "");
+  // The ways on from a notice about a pair, on a server with or without teams.
+  if (match?.[3] === "sessions")
+    return privateMessage(comingSessions(h, actor, guildId));
+  if (match?.[3] === "history")
+    return privateMessage(
+      historyMessage(
+        h.profiles.read(actor.id),
+        Number(match[2]) || 0,
+        h.settings().timeZone,
+        { dm: guildId, team: teamOn({ storage: h.storage }) },
+      ),
+      i,
+    );
   // Go Back on the confirmation reopens the form, as Reserve does; it has its own action so its emoji is its own.
   const action =
     match?.[3] === "revise-hollow" ? "reserve" : (match?.[3] ?? "");
@@ -901,6 +929,13 @@ export function cancel(
   config: SessionConfig,
   userId: string,
 ): Message {
+  const booking = h.bookings(config.id).find((r) => r.user_id === userId);
+  if (!booking)
+    throw new InputError(
+      NO_RESERVATION,
+      undefined,
+      "No reservation for this session",
+    );
   if (
     config.cancelled ||
     Math.floor(Date.now() / 1000) >=
@@ -911,22 +946,9 @@ export function cancel(
       "cancel_late",
       {
         since: since(h, config.cancellationCloseAt ?? config.startsAt),
-        slot: clock(
-          slotAt(
-            config,
-            h.bookings(config.id).find((r) => r.user_id === userId)?.slot ?? 0,
-          ),
-          h.settings().timeZone,
-        ),
+        slot: clock(slotAt(config, booking.slot), h.settings().timeZone),
       },
       ["session", `sharpen:view:${config.id}`],
-    );
-  const booking = h.bookings(config.id).find((r) => r.user_id === userId);
-  if (!booking)
-    throw new InputError(
-      NO_RESERVATION,
-      undefined,
-      "No reservation for this session",
     );
   h.release(config, booking);
   return slotCancelled(config, booking.slot, h.settings().timeZone);

@@ -7797,9 +7797,7 @@ export class Workshop extends DurableObject<Env> {
     this.openSession(config);
     const booking = this.reservationOf(config, userId, slot);
     this.release(config, booking);
-    const at = booking.hollow_change
-      ? config.startsAt
-      : config.startsAt + booking.slot * (config.slotMinutes ?? 5) * 60;
+    const at = slotAt(config, booking.slot);
     this.notify(
       `cancelled:${config.id}:${userId}:${Date.now()}`,
       userId,
@@ -7809,6 +7807,7 @@ export class Workshop extends DurableObject<Env> {
         this.serverBrand()?.name,
         { at, hollow: booking.hollow_id ?? "radius-1_2", by },
         this.sessionUrl(config),
+        config.guildId,
       ),
       "dm.cancelled",
       { startsAt: at },
@@ -8035,6 +8034,10 @@ export class Workshop extends DurableObject<Env> {
           by: actorId,
         },
         this.sessionUrl(config),
+        {
+          guildId: config.guildId,
+          next: moduleOn(modulesOf(this.ctx.storage), "team"),
+        },
       ),
       "dm.sharpened",
       { at: completedAt + SETTLED_NOTICE_DELAY_MS, startsAt: null },

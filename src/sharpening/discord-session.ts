@@ -210,18 +210,26 @@ export function upcomingMessage(
   now: number,
   zone: string,
   create: boolean,
+  dm?: string,
 ): Message {
   const browse = press("browse", "hollows:catalog:common");
+  // In a direct message the only way on is the history: the rest is the server's.
+  const past = press(
+    "past",
+    dm ? `sharpen:dm:${dm}:0:history` : "profile:history:0",
+  );
   const make = create ? [press("create", "sharpen:new")] : [];
   if (!sessions.length)
     return only(
       sentence({
         say: "No sharpening is planned",
-        buttons: [
-          ...make,
-          browse,
-          press("askhollow", "hollows:request"),
-        ] as unknown as Buttons,
+        buttons: (dm
+          ? [past]
+          : [
+              ...make,
+              browse,
+              press("askhollow", "hollows:request"),
+            ]) as unknown as Buttons,
       }),
     );
   const said = sessions.map(({ config, taken, posted, pickable }) => {
@@ -263,13 +271,7 @@ export function upcomingMessage(
             ),
           ]
         : [],
-      buttons: [
-        [
-          ...make,
-          browse,
-          press("past", "profile:history:0"),
-        ] as unknown as Buttons,
-      ],
+      buttons: [(dm ? [past] : [...make, browse, past]) as unknown as Buttons],
     }),
   );
 }

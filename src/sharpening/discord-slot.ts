@@ -65,6 +65,8 @@ export function slotCard(
 ): Message {
   const { zone } = place;
   const at = arrives(config, reservation);
+  // The picture is his: his own slot, whenever the skates are wanted.
+  const his = slotAt(config, reservation.slot);
   const done = !!reservation.completed_at;
   const hollow = reservation.hollow_id ?? "radius-1_2";
   const change = !!reservation.hollow_change;
@@ -83,10 +85,10 @@ export function slotCard(
   const turned = change && !!from && from !== hollow;
   return ticket({
     face: turned
-      ? swapPicture(from, hollow, at, zone)
+      ? swapPicture(from, hollow, his, zone)
       : pairPicture(
           hollow,
-          at,
+          his,
           zone,
           done ? "Sharpened" : "Your slot",
           done ? "done" : undefined,

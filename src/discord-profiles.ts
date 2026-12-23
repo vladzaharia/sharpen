@@ -1,3 +1,4 @@
+import { myGamesId } from "./team/my-games";
 import {
   LabelBuilder,
   ModalBuilder,
@@ -324,14 +325,26 @@ export function historyMessage(
   profile: Profile,
   page: number,
   zone: string,
+  /** `dm`: the server a direct message speaks for. `team`: whether there is a Next to go to. */
+  { dm, team }: { dm?: string; team?: boolean } = {},
 ): Message {
-  const sessions = press("sessions", "sharpen:upcoming");
+  const sessions = press(
+    "sessions",
+    dm ? `sharpen:dm:${dm}:-:sessions` : "sharpen:upcoming",
+  );
+  const turn = (to: number) =>
+    dm ? `sharpen:dm:${dm}:${to}:history` : `profile:history:${to}`;
   const { history } = profile;
   if (!history.length)
     return only(
       sentence({
         say: "No sharpenings yet",
-        buttons: [sessions, press("askhollow", "hollows:request")],
+        buttons: [
+          sessions,
+          ...(team
+            ? [press("next", myGamesId({ dm: !!dm, guildId: dm ?? "" }))]
+            : []),
+        ] as unknown as Buttons,
       }),
     );
   const at = Math.min(Math.max(0, page), Math.ceil(history.length / 10) - 1);
@@ -349,9 +362,9 @@ export function historyMessage(
         return `${hollowMark(one.hollow_id)} **${week}, ${date.join(" ")}** ${hollowSize(one.hollow_id)}`;
       }),
       buttons: [
-        ...(at > 0 ? [press("newer", `profile:history:${at - 1}`)] : []),
+        ...(at > 0 ? [press("newer", turn(at - 1))] : []),
         ...((at + 1) * 10 < history.length
-          ? [press("older", `profile:history:${at + 1}`)]
+          ? [press("older", turn(at + 1))]
           : []),
         sessions,
       ] as unknown as Buttons,
