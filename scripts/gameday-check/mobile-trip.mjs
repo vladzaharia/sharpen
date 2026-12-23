@@ -334,9 +334,7 @@ export async function run(h, size) {
     assert.equal((await command(page, "save")).plan, plan.id);
     await page.keyboard.press("Escape");
     await button(page, "Notifications").waitFor();
-    await (
-      await openPhoneRows(await openAccount(page))
-    )
+    await (await openPhoneRows(await openAccount(page)))
       .getByRole("link", { name: "Notifications" })
       .click();
     await sheet
@@ -345,9 +343,7 @@ export async function run(h, size) {
     assert.equal(await sheet.getByText(/leave|trip/i).count(), 0);
     await page.keyboard.press("Escape");
     await button(page, "Calendar sync").waitFor();
-    await (
-      await openPhoneRows(await openAccount(page))
-    )
+    await (await openPhoneRows(await openAccount(page)))
       .getByRole("link", { name: "Calendar sync" })
       .click();
     await button(sheet, "Calendar choices").click();
