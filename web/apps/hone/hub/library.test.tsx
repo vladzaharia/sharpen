@@ -3,6 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import type { HubData } from "../data";
 import { Library } from "./library";
 
+vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
+vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
+vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
+vi.mock("../film/drills.css?url", () => ({ default: "/drills.css" }));
+vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 vi.mock("../../../shell/side", () => ({
   Task: ({ children }: { children: unknown }) => children,
 }));
