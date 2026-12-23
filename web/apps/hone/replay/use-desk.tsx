@@ -1165,6 +1165,8 @@ export function useDesk({
     mine,
     viewer,
     report,
+    /** The reader's own number, or "You" while none is known. */
+    self: own ? String(report?.number ?? mine ?? "You") : undefined,
     grounded,
     shirt,
     picked,

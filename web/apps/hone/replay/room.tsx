@@ -368,7 +368,7 @@ export function Room({
     : undefined;
   const view: View =
     way === "question" && stop
-      ? desk.moment && asked.said !== undefined
+      ? asked.taught || (desk.moment && asked.said !== undefined)
         ? "answer"
         : "moment"
       : way === "line"

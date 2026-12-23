@@ -136,6 +136,7 @@ function Body({
           onSide={(next) => show({ index, side: next })}
           stage={stage}
           strip={strip}
+          self={staff ? undefined : (data.practice?.self?.number ?? "You")}
         />
       </div>
       <div className="hone-home__duo">

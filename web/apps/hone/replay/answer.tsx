@@ -30,6 +30,8 @@ import { feel } from "../../../../packages/ui/src/feel";
 import { unseen, useMotion } from "../../../../packages/ui/src/motion";
 import { runOf } from "../../../../packages/ui/src/poster-shape";
 import { Slab } from "../../../../packages/ui/src/slab";
+import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
+import type { Scene } from "../../../../src/training/motion";
 import type { Playhead } from "../film";
 import { FilmStyles } from "../film/styles";
 import href from "./answer.css?url";
@@ -76,6 +78,8 @@ type AnswerProps = {
   play?: Ref<AnswerPlay>;
   onPlaying?: (playing: boolean) => void;
   clubs?: Clubs;
+  /** The reader's own number, for the one the play is about. */
+  self?: string;
   /** Numbers of a whole line, by role. */
   numbers?: Record<string, string>;
   /** Draws the end picture at once. */
@@ -85,15 +89,19 @@ type AnswerProps = {
 /** What happened, and what to do. Both answers keep the room of the taller
  * one, so the switch stays under the same finger. */
 export function Answer(props: AnswerProps) {
-  const { moment, goalie, numbers } = props;
+  const { moment, goalie, self, numbers } = props;
   const words = useMemo(() => answerWords(moment, goalie), [moment, goalie]);
   const drawn = useMemo(
     () =>
       words.play && {
         ...words.play,
-        numbers: { ...words.play.numbers, ...numbers },
+        numbers: {
+          ...ownNumber(words.play.scene, self),
+          ...words.play.numbers,
+          ...numbers,
+        },
       },
-    [words, numbers],
+    [words, self, numbers],
   );
   const film = (
     <Says title={words.film} hidden={!!drawn && props.side !== "film"}>
@@ -115,6 +123,50 @@ export function Answer(props: AnswerProps) {
       )}
     </>
   );
+}
+
+/** A play taught from the film: what was seen, and the play as it should go. */
+export function TaughtAnswer({
+  play,
+  controls,
+  scene,
+  self,
+  ...props
+}: Omit<AnswerProps, "moment" | "goalie" | "numbers" | "play"> & {
+  play: ReplayPlay;
+  controls?: AnswerProps["play"];
+  scene: Scene;
+}) {
+  const middle = play.steps[Math.floor(play.steps.length / 2)] ?? play.steps[0];
+  const decision = middle?.seconds ?? play.start;
+  const moment = useMemo(() => ({ decision }), [decision]);
+  const drawn = useMemo(() => {
+    // The cue leads with the one thing to do. The rest of it stands under it.
+    const [title = play.cue, ...rest] = play.cue.split(/(?<=\.)\s+/);
+    const last = play.steps.length - 1;
+    return {
+      title: title.replace(/\.$/, ""),
+      action: rest.join(" "),
+      steps: last === 2 ? play.steps.map((step) => step.title) : scene.beats,
+      scene,
+      numbers: ownNumber(scene, self),
+    };
+  }, [play, scene, self]);
+  return (
+    <>
+      <FilmStyles href={href} />
+      <Both {...props} play={controls} moment={moment} drawn={drawn}>
+        <Says title={play.focus} hidden={props.side !== "film"} />
+      </Both>
+    </>
+  );
+}
+
+/** The one the play is about wears the reader's number, on our side only. */
+function ownNumber({ focus }: Scene, self?: string): Record<string, string> {
+  return self && focus !== "p" && !focus.startsWith("-")
+    ? { [focus]: self }
+    : {};
 }
 
 const wide = "(min-width: 1100px)";
@@ -145,7 +197,7 @@ function Says({
 }: {
   title: string;
   hidden: boolean;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const column = useSyncExternalStore(
     onWide,
@@ -155,11 +207,11 @@ function Says({
   return (
     <div data-hidden={hidden || undefined}>
       <Poster
-        lines={column ? broken(title) : [title]}
+        lines={column || title.length > 30 ? broken(title) : [title]}
         as="h2"
         cap={column ? 0.157 : 0.105}
       />
-      <p className="hone-answer__line">{children}</p>
+      {children && <p className="hone-answer__line">{children}</p>}
     </div>
   );
 }
@@ -179,7 +231,11 @@ function Both({
   steady,
   drawn,
   children,
-}: AnswerProps & { drawn: Drawn; children: ReactNode }) {
+}: Omit<AnswerProps, "moment" | "goalie"> & {
+  moment: Pick<Asked, "decision">;
+  drawn: Drawn;
+  children: ReactNode;
+}) {
   const { scene, steps } = drawn;
   const { still } = useMotion();
   const times = useMemo(() => stepTimes(scene), [scene]);
@@ -334,8 +390,12 @@ function Both({
       <div className="hone-answer__says">
         {children}
         <Says title={drawn.title} hidden={!shows}>
-          {own && <Plate number={own} size={44} />}
-          {drawn.action}
+          {(own || drawn.action) && (
+            <>
+              {own && /^\d+$/.test(own) && <Plate number={own} size={44} />}
+              {drawn.action}
+            </>
+          )}
         </Says>
       </div>
       <Slab
