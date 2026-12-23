@@ -75,9 +75,7 @@ export const forgetOldTrips = (sql: Sql, now: number) =>
 /** When the alarm next drops a trip: the day boundary after the first one ends, epoch seconds. */
 export function oldTripsWake(sql: Sql) {
   const { next } = sql
-    .exec<{ next: number | null }>(
-      "SELECT MIN(ends_at) AS next FROM time_away",
-    )
+    .exec<{ next: number | null }>("SELECT MIN(ends_at) AS next FROM time_away")
     .one();
   return next === null ? null : Math.ceil(next / DAY) * DAY;
 }
