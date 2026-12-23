@@ -116,7 +116,7 @@ export function FiltersTask({
             options={[
               { value: "", label: "All" },
               ...[1, 2, 3].map((i) => ({
-                value: all.level[i] ?? "",
+                value: all.level[i - 1] ?? "",
                 label: HARD[i] ?? "",
               })),
             ]}
@@ -130,7 +130,7 @@ export function FiltersTask({
             options={[
               { value: "", label: "All" },
               ...[1, 2, 3].map((i) => ({
-                value: all.intensity[i] ?? "",
+                value: all.intensity[i - 1] ?? "",
                 label: TENSE[i] ?? "",
               })),
             ]}

@@ -277,6 +277,9 @@
     --stage: clamp(224px, 100dvh - 600px, 350px);
     clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
   }
+  .hone-workouts__player {
+    display: contents;
+  }
   .hone-workouts__turntable {
     position: absolute;
     inset: 0;
@@ -1289,5 +1292,23 @@
   .hone-workouts__place .failure__line {
     background: var(--film);
     color: var(--film-ink);
+  }
+
+  /* A phone on its side: the figure stays beside what moves it. */
+  @media screen and (orientation: landscape) and (max-height: 30rem) {
+    .hone-workouts__player {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: center;
+      gap: 12px;
+    }
+    .hone-workouts .hone-workouts__player > .hone-workouts__stage {
+      --stage: min(100dvh - 160px, 260px);
+      margin: 0;
+      clip-path: none;
+    }
+    .hone-workouts__player > .hone-workouts__deck {
+      margin: 0;
+    }
   }
 }
