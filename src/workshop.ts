@@ -137,7 +137,7 @@ import {
   withdrawSessionOffers,
   withdrawSurplus,
 } from "./core/offers";
-import { officeAccess } from "./core/office";
+import { officeAccess, officeAttention } from "./core/office";
 import {
   finishSetup,
   type InitState,
@@ -302,7 +302,7 @@ import {
   type SessionConfig,
   type WalkIn,
 } from "./model";
-import { officeSummary } from "./office-home";
+import { officeCounts, officeSummary } from "./office-home";
 import type { FilmConfirmation, FilmResult } from "./platform-film";
 import {
   type PlayerEnv,
@@ -9163,8 +9163,9 @@ export class Workshop extends DurableObject<Env> {
     }
   }
   /** The apps this person may open here and the line the launcher shows for each; from the live actor. */
-  async apps(actor: Actor): Promise<AppGrants> {
-    return { apps: this.appAccess(actor).apps };
+  async apps(actor: Actor, lines = false): Promise<AppGrants> {
+    const toFix = lines ? await this.toFix(actor) : 0;
+    return { apps: this.appAccess(actor, { brief: !lines, toFix }).apps };
   }
   /** A live member's own sweater. A visit must never create a profile. */
   signInIdentity(actor: Pick<Actor, "id" | "name"> & { roles?: string[] }) {
@@ -9174,7 +9175,7 @@ export class Workshop extends DurableObject<Env> {
       this.enabledModules().has("team"),
     );
   }
-  private appAccess(actor: Actor) {
+  private appAccess(actor: Actor, lines: { brief: boolean; toFix?: number }) {
     const settings = this.settings();
     const modules = this.enabledModules();
     const access = computeAccess(actor, settings, this.sharpeningOn());
@@ -9188,6 +9189,7 @@ export class Workshop extends DurableObject<Env> {
         access,
         modules,
         now: Math.floor(Date.now() / 1000),
+        ...lines,
       });
     });
     return { apps, access, modules };
@@ -9332,7 +9334,8 @@ export class Workshop extends DurableObject<Env> {
         ),
     ).length;
   }
-  async officeHome(actor: Actor) {
+  /** What the office's home and its count are both read from: low rings only after a fresh read of the pool. */
+  private async officeRead(actor: Actor) {
     let scope = this.officeScope(actor);
     let lowRings: number | null = null;
     if (scope.allowed.sharpening && !this.suspended()) {
@@ -9346,6 +9349,27 @@ export class Workshop extends DurableObject<Env> {
       if (refreshed && scope.allowed.sharpening && !this.suspended())
         lowRings = this.lowRingCount(scope.settings);
     }
+    return { scope, lowRings };
+  }
+  /** How many things the office's home lists under Needs attention. */
+  private async toFix(actor: Actor) {
+    try {
+      // Without a dashboard there is no home, and nothing to read for one.
+      if (!this.officeScope(actor).allowed.home) return 0;
+      const { scope, lowRings } = await this.officeRead(actor);
+      if (!scope.allowed.home) return 0;
+      const counts = officeCounts(this.slotCore(), scope, lowRings);
+      return Object.values(officeAttention(counts)).reduce((a, b) => a + b, 0);
+    } catch (error) {
+      // A count that cannot be read never takes the app away.
+      console.error(
+        JSON.stringify({ event: "office_count_failed", error: String(error) }),
+      );
+      return 0;
+    }
+  }
+  async officeHome(actor: Actor) {
+    const { scope, lowRings } = await this.officeRead(actor);
     return officeSummary(this.slotCore(), scope, lowRings);
   }
   async syncHistory(actor: Actor) {
@@ -9421,7 +9445,13 @@ export class Workshop extends DurableObject<Env> {
   }
   /** Profile follows the launcher's available modules. Settings keeps the saved switches through failures. */
   async profileModules(actor: Actor) {
-    const { apps: held, access, modules } = this.appAccess(actor);
+    const {
+      apps: held,
+      access,
+      modules,
+    } = this.appAccess(actor, {
+      brief: true,
+    });
     return {
       enabledModules: MODULE_IDS.filter((id) => modules.has(id)),
       settings: access.manager || access.sharpener,

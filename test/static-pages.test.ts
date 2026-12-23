@@ -100,15 +100,14 @@ describe("static and access pages", () => {
         /\bHone\s*(?:\+|plus\b|&plus;|&#(?:43|x2b);)|\bLiveBarn\b/i,
       );
       const entry = html === signIn;
-      const header = entry ? "site-top" : "app-header";
+      const header = entry ? "site-top" : "h-bar";
       expect(html).toContain(`<header class="${header}">`);
       // The sign-in lock is drawn in the page, so it can take the cloth's colour.
-      expect(html).toContain(
-        entry
-          ? 'href="/"><svg viewBox="0 0 16 16" width="30" height="30" aria-hidden="true">'
-          : 'href="/"><img src="/app-icons/launcher/snow.svg"',
-      );
-      if (!entry) {
+      if (entry)
+        expect(html).toContain(
+          'href="/"><svg viewBox="0 0 16 16" width="30" height="30" aria-hidden="true">',
+        );
+      else {
         expect(html).toContain('href="/docs"');
         expect(html).toMatch(/<title>[^<]+ · Sharpen<\/title>/);
       }
@@ -118,8 +117,10 @@ describe("static and access pages", () => {
       expect(footer).toContain('href="mailto:support@sharpen.here"');
       expect(footer.toLowerCase()).not.toContain("operated by");
       expect(footer).not.toContain("<p>");
-      expect(footer).not.toContain("site-lockup");
-      expect(html.match(/class="site-lockup(?: display)?"/g)).toHaveLength(1);
+      expect(footer).not.toMatch(/site-lockup|h-logo/);
+      expect(
+        html.match(/class="(?:site-lockup(?: display)?|h-logo)"/g),
+      ).toHaveLength(1);
     }
     expect(terms).toContain(operator);
     expect(privacy).toContain(operator);

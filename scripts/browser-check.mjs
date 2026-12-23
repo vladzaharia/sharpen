@@ -1335,7 +1335,7 @@ try {
       equipment.id,
     );
     await page.goto(`${origin}/emojis`, { waitUntil: "networkidle" });
-    await page.locator("#emoji-grid li").first().waitFor();
+    await page.locator("#emoji-grid li:not(.is-wait)").first().waitFor();
     assert.ok((await page.locator("#emoji-grid li").count()) >= 41);
     assert.equal(
       await page.evaluate(
@@ -1356,7 +1356,7 @@ try {
       .getByRole("combobox", { name: "Group", exact: true })
       .selectOption("hollows");
     assert.equal(await page.locator("#emoji-grid li").count(), 17);
-    await page.getByLabel("Search", { exact: true }).fill("hollow_1_2");
+    await page.getByLabel("Search emojis", { exact: true }).fill("hollow_1_2");
     assert.equal(await page.locator("#emoji-grid li").count(), 1);
     const downloadPromise = page.waitForEvent("download");
     await page
@@ -1380,11 +1380,11 @@ try {
     await refresh.click();
     const failure = page.getByRole("alert");
     await failure.waitFor();
-    await page.getByLabel("Search", { exact: true }).fill("hollow");
-    assert.equal(await failure.textContent(), "Unable to load emojis.");
+    await page.getByLabel("Search emojis", { exact: true }).fill("hollow");
+    assert.match(await failure.textContent(), /^Emojis did not load/);
     assert.equal(await page.locator("#emoji-grid li").count(), 0);
     await refresh.click();
-    await page.locator("#emoji-grid li").first().waitFor();
+    await page.locator("#emoji-grid li:not(.is-wait)").first().waitFor();
     assert.equal(await page.locator("#emoji-grid li").count(), 17);
     for (const policy of ["terms", "privacy"]) {
       await page.goto(`${origin}/${policy}`);

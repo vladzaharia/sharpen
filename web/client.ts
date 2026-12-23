@@ -11,7 +11,7 @@ import { cookieDomain, publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Profile, Team } from "../src/profiles";
 import type { Workshop } from "../src/workshop";
-import { keepProfile, keepServers, type Servers } from "./keep";
+import { keepApps, keepProfile, keepServers, type Servers } from "./keep";
 import { currentMarker, sameSession } from "./offline/marker";
 import { read } from "./offline/read";
 import { replaceStalePage } from "./offline/register";
@@ -446,8 +446,9 @@ export const serversQuery = (member = false) =>
   });
 export type { AppList };
 export const appsQuery = () =>
-  queryOptions({
+  read({
     queryKey: ["apps"],
+    keep: keepApps,
     queryFn: ({ signal, client, queryKey }) =>
       get<AppList>("/api/apps", {
         signal,

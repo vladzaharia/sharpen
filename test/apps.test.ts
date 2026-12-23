@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { type AppContext, type AppGrant, appGrants } from "../src/core/apps";
 import { confirm } from "../src/core/links";
 import { runMigrations } from "../src/core/migrations";
+import { officeAttention } from "../src/core/office";
 import { publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import { ownPlayerIdentity } from "../src/player/registration";
@@ -35,6 +36,12 @@ const member = (roles: string[], id = "100000000000000050"): Actor => ({
 });
 let sequence = 0;
 type GameFixture = [string, string, string, string, "postponed"?];
+type Seeded = {
+  sql: SqlStorage;
+  profiles: Profiles;
+  blue: string;
+  purple: string;
+};
 
 /** A bare server with Blue (role b) and an archived-free team list, for rank grants. */
 function grants(
@@ -46,6 +53,8 @@ function grants(
     games = [] as GameFixture[],
     playsFor = false,
     sub = "none" as "none" | "asked" | "accepted",
+    brief = false,
+    seed = (_: Seeded) => {},
   } = {},
 ) {
   return runInDurableObject(
@@ -82,6 +91,12 @@ function grants(
         );
         if (status)
           sql.exec("UPDATE games SET status = ? WHERE id = ?", status, game.id);
+        // Answered, so Rally says the game rather than who has not replied.
+        sql.exec(
+          "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) SELECT ?, person_id, 'in', 'web', person_id, 0, 0 FROM profiles WHERE discord_id = ?",
+          game.id,
+          actor.id,
+        );
         if (sub !== "none") {
           const person = profiles.read(actor.id).person.id;
           sql.exec(
@@ -104,7 +119,9 @@ function grants(
           }
         }
       }
+      seed({ sql, profiles, blue, purple });
       return appGrants({
+        brief,
         sql,
         settings,
         actor,
@@ -335,6 +352,138 @@ describe("app grants", () => {
   it("gives no Sharpening app while the module is off", async () => {
     const result = await grants(member([]), { sharpener: true, modules: [] });
     expect(ids(result)).toEqual(["player", "dashboard"]);
+  });
+});
+
+/** The line one app says for this person. */
+const line = (
+  result: { apps: { id: string; grant: AppGrant }[] },
+  id: string,
+) => result.apps.find((app) => app.id === id)?.grant.context;
+
+/** A session at 6 PM on the day of the fixtures' clock, with one pair booked by the actor. */
+const booking =
+  (actor: Actor) =>
+  ({ sql }: Seeded) => {
+    sql.exec(
+      "INSERT INTO sessions (id, config) VALUES ('s', ?)",
+      JSON.stringify({
+        startsAt: localInstant("2030-03-17", "18:00", settings.timeZone),
+      }),
+    );
+    sql.exec(
+      "INSERT INTO reservations (session_id, slot, user_id, hollow_id) VALUES ('s', 0, ?, 'h')",
+      actor.id,
+    );
+  };
+
+describe("app lines", () => {
+  const skater = member(["b"]);
+  const sharpening = (games: GameFixture[], extra = {}) =>
+    grants(skater, {
+      modules: ["team", "sharpening"],
+      sharpener: true,
+      playsFor: true,
+      games,
+      seed: booking(skater),
+      ...extra,
+    }).then((result) => line(result, "sharpening"));
+
+  it("names only a game of the booked players' teams on the session's day", async () => {
+    expect(
+      await sharpening([
+        ["purple", "2030-03-17", "19:00", "Sharks"],
+        ["blue", "2030-03-17", "20:00", "Wolves"],
+      ]),
+    ).toBe("1 pair before Wolves");
+    const otherwise = await sharpening([]);
+    expect(otherwise).toMatch(/^Session /);
+    expect(
+      await sharpening([
+        ["purple", "2030-03-17", "19:00", "Sharks"],
+        ["blue", "2030-03-18", "19:00", "Wolves"],
+      ]),
+    ).toBe(otherwise);
+  });
+
+  it("names a practice by the team, never by an empty opponent", async () => {
+    const seed = booking(skater);
+    expect(
+      await sharpening([["blue", "2030-03-17", "20:00", "Wolves"]], {
+        seed: (seeded: Seeded) => {
+          seed(seeded);
+          seeded.sql.exec("UPDATE games SET opponent = '', kind = 'practice'");
+        },
+      }),
+    ).toBe("1 pair before Blue Team practice");
+  });
+
+  it("asks for replies only once the card is open, naming the team of a person who leads several", async () => {
+    const silent = ({ profiles }: Seeded) =>
+      profiles.ensure(member(["b"], "100000000000000051"));
+    const rally = async (
+      roles: string[],
+      date: string,
+      extra: { brief?: boolean } = {},
+    ) =>
+      line(
+        await grants(member(roles), {
+          games: [["blue", date, "20:00", "Wolves"]],
+          seed: silent,
+          ...extra,
+        }),
+        "gameday",
+      );
+    expect(await rally(["b", "cap"], "2030-03-19")).toBe(
+      "Member has not replied",
+    );
+    expect(await rally(["b", "p", "cap"], "2030-03-19")).toBe(
+      "Blue Team · Member has not replied",
+    );
+    expect(await rally(["b", "cap"], "2030-05-19")).toMatch(
+      /^Blue Team vs Wolves/,
+    );
+    expect(await rally(["b", "cap"], "2030-03-19", { brief: true })).toMatch(
+      /^Blue Team vs Wolves/,
+    );
+  });
+
+  it("leaves the costly lines out when only the apps held are wanted", async () => {
+    expect(
+      await sharpening([["blue", "2030-03-17", "20:00", "Wolves"]], {
+        brief: true,
+      }),
+    ).toMatch(/^Session /);
+  });
+
+  it("counts what to fix from the office home's own read, only when lines are wanted", async () => {
+    await workshop().bootstrap(guildId);
+    const stale = () =>
+      runInDurableObject(workshop(), (_, { storage }) => {
+        storage.sql.exec("UPDATE hollows SET cycles_used = cycle_capacity");
+        storage.sql.exec(
+          "INSERT INTO requests (user_id, hollow_id, note, created_at) VALUES ('1', 'h', '', 0)",
+        );
+      });
+    await workshop().officeHome(admin);
+    await stale();
+    expect(line(await workshop().apps(admin), "dashboard")).toBe(
+      "Administrator",
+    );
+    // A pool that cannot be read leaves the home without low rings.
+    await runInDurableObject(workshop(), (instance) => {
+      Object.assign(instance, {
+        syncEquipment: () => Promise.reject(new Error("down")),
+      });
+    });
+    const said = line(await workshop().apps(admin, true), "dashboard");
+    const home = await workshop().officeHome(admin);
+    expect(home?.sharpening).toMatchObject({ requests: 1, lowRings: null });
+    // The home also lists whatever else is wrong, such as a module that is failing.
+    const listed = Object.values(officeAttention(home!));
+    expect(said).toBe(
+      `${listed.reduce((sum, count) => sum + count, 0)} to fix`,
+    );
   });
 });
 

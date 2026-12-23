@@ -416,7 +416,11 @@ export function createOffline(dependencies: Dependencies) {
     } catch (error) {
       // A page that closed takes its request with it; that says nothing.
       if (!(error instanceof Error && error.name === "AbortError")) {
-        if (judge(error) === "silent") lost();
+        // A server that answers is a signal, also when what it says is that it failed.
+        const failed = ((error as { status?: number }).status ?? 0) >= 500;
+        // Under the cover it still has not said who is here: nothing is emptied or uncovered.
+        const unsaid = failed && keep.opens?.person && cover.get();
+        if (judge(error) === "silent" && (!failed || unsaid)) lost();
         else {
           signal.answered();
           const told = keep.opens?.person || judge(error) === "over";

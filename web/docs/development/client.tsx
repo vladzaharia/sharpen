@@ -7,10 +7,13 @@ function searchDirectory(
   directory: HTMLElement,
   terms: Record<string, string>,
 ) {
-  const search = directory.querySelector("search");
+  const search = document.querySelector(".kit-find");
+  const rest = document.querySelectorAll<HTMLElement>(
+    ".kit-files, #ui-examples",
+  );
   const input = search?.querySelector("input");
   const count = search?.querySelector("output");
-  const empty = search?.querySelector("div");
+  const empty = search?.querySelector<HTMLElement>(".nohits");
   if (!search || !input || !count || !empty) return;
   const normalize = (value: string) =>
     value.toLowerCase().replace(/[\s_\p{Dash_Punctuation}]/gu, "");
@@ -42,11 +45,16 @@ function searchDirectory(
       section.hidden = total === before;
     }
     empty.hidden = total > 0;
+    // The results take the page while there is a query.
+    for (const part of rest) part.hidden = Boolean(term);
+    count.classList.toggle("sr-only", Boolean(term) && !total);
     count.value = !term
       ? ""
-      : total === 1
-        ? "1 component"
-        : `${total} components`;
+      : !total
+        ? "No components found"
+        : total === 1
+          ? "1 component"
+          : `${total} components`;
   };
   const clear = () => {
     input.value = "";
@@ -96,8 +104,7 @@ function searchDirectory(
     if (
       input.value &&
       searchedAt !== location.hash &&
-      target &&
-      directory.contains(target)
+      target?.closest("article")
     ) {
       clear();
       target.scrollIntoView();
@@ -143,7 +150,7 @@ function keepBookmark(root: HTMLElement) {
     // Font loading can also trigger a native adjustment. Leave it alone if
     // the heading is still visible below the sticky header.
     const edge =
-      document.querySelector(".top")?.getBoundingClientRect().bottom ?? 0;
+      document.querySelector(".h-bar")?.getBoundingClientRect().bottom ?? 0;
     if (next < edge || next >= innerHeight) {
       if (moved(target, next)) return stop();
       target.scrollIntoView({ behavior: "instant" });

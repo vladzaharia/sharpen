@@ -3,10 +3,12 @@ import accessStyles from "../web/access-styles";
 import discordScript from "../web/discord.js?raw";
 import emojiScript from "../web/emojis.js?raw";
 import activity from "../web/generated/activity.js?raw";
+import besideHashes from "../web/generated/beside-csp.json";
 import botPage from "../web/generated/bot.html?raw";
 import emojiPage from "../web/generated/emojis.html?raw";
 import gameSheet from "../web/generated/game-sheet.html?raw";
 import gameSheetHashes from "../web/generated/game-sheet-csp.json";
+import missingPage from "../web/generated/missing.html?raw";
 import review from "../web/generated/motion-review.html?raw";
 import reviewHashes from "../web/generated/motion-review-csp.json";
 import napkinPage from "../web/generated/napkin-review.html?raw";
@@ -105,6 +107,7 @@ import { connectEquipment } from "./equipment-controls";
 import { gamedayBenchRoute } from "./gameday-bench-routes";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import {
+  authUrl,
   type HostRole,
   hostMode,
   hostRole,
@@ -182,12 +185,27 @@ function localLinks(page: Response, origin: string) {
   return page;
 }
 
-function supportPage(html: string, origin: string) {
-  return localLinks(
-    new Response(html, {
-      headers: { "Content-Type": "text/html; charset=utf-8" },
-    }),
+/** The pages beside the guides carry the guides' head, so they fill the same links. */
+function supportPage(
+  env: Env,
+  name: keyof typeof besideHashes,
+  html: string,
+  origin: string,
+  status = 200,
+) {
+  const attr = (value: string) =>
+    value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+  return hashedPage(
+    html
+      .replaceAll("{{install}}", () =>
+        attr(installUrl(env.DISCORD_APPLICATION_ID)),
+      )
+      .replaceAll("{{signin}}", () => attr(authUrl(origin, "/apps"))),
+    besideHashes[name],
     origin,
+    false,
+    "",
+    status,
   );
 }
 
@@ -198,8 +216,10 @@ function hashedPage(
   origin: string,
   preview = false,
   extra = "",
+  status = 200,
 ) {
   let page = new Response(html, {
+    status,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       ...(preview ? { "X-Robots-Tag": "noindex" } : {}),
@@ -482,6 +502,8 @@ async function route(
         if (html !== null)
           return hashedPage(html, hashes, url.origin, false, DOCS_EXTRA);
       }
+      if (/^\/docs\//.test(path) && browserNavigation(request))
+        return supportPage(env, "missing", missingPage, url.origin, 404);
     }
   }
   if (request.method === "GET" && role === "apex") {
@@ -743,7 +765,8 @@ async function route(
         headers: { "Content-Type": "image/png" },
       });
     }
-    if (url.pathname === "/emojis") return supportPage(emojiPage, url.origin);
+    if (url.pathname === "/emojis")
+      return supportPage(env, "emojis", emojiPage, url.origin);
     if (url.pathname === "/emojis.js")
       return new Response(emojiScript, {
         headers: { "Content-Type": "text/javascript; charset=utf-8" },
@@ -759,7 +782,9 @@ async function route(
     (url.pathname === "/terms" || url.pathname === "/privacy") &&
     request.method === "GET"
   )
-    return supportPage(url.pathname === "/terms" ? terms : privacy, url.origin);
+    return url.pathname === "/terms"
+      ? supportPage(env, "terms", terms, url.origin)
+      : supportPage(env, "privacy", privacy, url.origin);
   if (url.pathname === "/bot" && request.method === "GET") {
     const limits = botLimits(env);
     const fill: Record<string, string> = {
@@ -771,7 +796,12 @@ async function route(
       rinkLimits: rinkLimits(env),
     };
     return supportPage(
-      botPage.replace(/\{\{(\w+)\}\}/g, (_, name: string) => fill[name] ?? ""),
+      env,
+      "bot",
+      botPage.replace(
+        /\{\{(\w+)\}\}/g,
+        (token, name: string) => fill[name] ?? token,
+      ),
       url.origin,
     );
   }
@@ -895,7 +925,7 @@ async function route(
       try {
         if (url.searchParams.get("refresh") === "1")
           await forgetServers(session, env);
-        list = await listApps(session, env);
+        list = await listApps(session, env, undefined, true);
       } catch {
         return accessUnavailable("apps");
       }
@@ -1394,7 +1424,12 @@ export default {
     )
       secured.headers.set(
         "Content-Security-Policy",
-        security["Content-Security-Policy"].replace(
+        // The emoji page admits its own style by hash, so its policy stays.
+        (
+          (ownPolicy.has(response) &&
+            response.headers.get("Content-Security-Policy")) ||
+          security["Content-Security-Policy"]
+        ).replace(
           "frame-ancestors 'none'",
           "frame-ancestors 'self' https://discord.com https://ptb.discord.com https://canary.discord.com https://discordapp.com https://ptb.discordapp.com https://canary.discordapp.com",
         ),
