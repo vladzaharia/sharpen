@@ -212,6 +212,8 @@ export const ACTIONS = {
   removelog: ["Remove from log", "plain"],
   removeit: ["Remove", "danger"],
   removeexercise: ["Remove exercise", "danger"],
+  buildworkout: ["Build workout", "plain"],
+  deleteroutine: ["Delete routine", "danger"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 

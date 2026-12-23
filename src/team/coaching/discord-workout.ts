@@ -1,7 +1,6 @@
 import { counted } from "../../copy";
-import { press } from "../../discord/parts";
+import { pick, press } from "../../discord/parts";
 import { escapeMarkdown, escapeText } from "../../discord-layout";
-import type { MessageRows } from "../../protocol";
 import { exerciseLabel, movementsFor } from "../../training/away/positions";
 
 import {
@@ -11,6 +10,7 @@ import {
 } from "../../training/away/session";
 import {
   type Action,
+  type Attempt,
   doseText,
   grams,
   kinds,
@@ -22,7 +22,7 @@ import {
   weightText,
 } from "../../training/away/workout";
 import { positionName } from "../../training/platform";
-import { check, row, type Training } from "./discord-controls";
+import { check, type Training } from "./discord-controls";
 import { panel, some } from "./discord-library";
 import {
   amount,
@@ -33,80 +33,136 @@ import {
   picked,
 } from "./discord-workout-forms";
 
-function choose(c: Training, sheet: Workout, index?: number) {
-  const rows: MessageRows = [];
-  for (const role of ["skater", "goalie"] as const) {
+const choice = (label: string, action: string, arg: string) => ({
+  label,
+  value: `${action}:${arg}`,
+});
+
+/** One page of exercises at a time, the reader's own position first. */
+function choose(
+  c: Training,
+  sheet: Workout,
+  asked: string | undefined,
+  index?: number,
+) {
+  const pages = (["skater", "goalie"] as const).flatMap((role) => {
     const group = movementsFor(role).filter(
       (x) => !sheet.lines.some((l) => l.id === x.id),
     );
-    for (let i = 0; i < group.length; i += 25) {
-      rows.push(
-        c.select(
-          "away-pick",
-          `${positionName(role)} exercises ${i + 1} to ${Math.min(group.length, i + 25)}`,
-          group.slice(i, i + 25).map((x) => ({
-            label: x.title,
-            value: x.id,
-            description: `${exerciseLabel(x)} · ${x.focus} · ${equipmentLabel(x.equipment)}`,
-          })),
-          c.stamp(`${index ?? "new"}.${rows.length}`),
-        ),
-      );
-    }
-  }
-  rows.push(row(c.button("away-resume", "Back to workout")));
-  return c.page(
-    index === undefined ? "Add exercise" : "Replace exercise",
-    [],
-    rows,
-  );
+    return Array.from({ length: Math.ceil(group.length / 25) }, (_, i) => ({
+      role,
+      from: i * 25,
+      items: group.slice(i * 25, i * 25 + 25),
+    }));
+  });
+  const own = pages.findIndex((p) => p.role === c.practice.position);
+  const at = asked === undefined ? Math.max(0, own) : Number(asked);
+  const page = pages[at];
+  check(page);
+  const to = (n: number) =>
+    index === undefined
+      ? c.id("away-insert", c.stamp(n))
+      : c.id("away-swap", c.stamp(`${index}.${n}`));
+  return panel(c, {
+    title: index === undefined ? "Add exercise" : "Replace exercise",
+    body: [
+      pick(
+        c.id("away-pick", c.stamp(`${index ?? "new"}.${at}`)),
+        `${positionName(page.role)} exercises ${page.from + 1} to ${page.from + page.items.length}`,
+        page.items.map((x) => ({
+          label: x.title,
+          value: x.id,
+          note: `${exerciseLabel(x)} · ${x.focus} · ${equipmentLabel(x.equipment)}`,
+        })),
+      ),
+      some(
+        at > 0 && press("newer", to(at - 1)),
+        at < pages.length - 1 && press("older", to(at + 1)),
+      ),
+    ],
+    back:
+      index === undefined
+        ? c.id("away-resume")
+        : c.id("away-edit", c.stamp(index)),
+  });
 }
+
+const setLabel = (
+  c: Training,
+  id: Parameters<typeof movementFor>[0],
+  set: Attempt,
+  j: number,
+) =>
+  `Set ${j + 1} · ${doseText(movementFor(id), set, c.practice.strength?.unit ?? "kg")}`;
 
 function editor(c: Training, sheet: Workout, i: number) {
   const line = sheet.lines[i];
   check(line);
   const x = movementFor(line.id);
-  const unit = c.practice.strength?.unit ?? "kg";
-  const choices = line.sets.map((set, j) => ({
-    value: String(j),
-    label: `Set ${j + 1} · ${doseText(x, set, unit)}`,
-    description: `${set.kind ?? "Working"}${set.order ? " · Completed" : ""}`,
-  }));
   const stamp = c.stamp(i);
-  const rows: MessageRows = [c.select("away-dose", "Edit set", choices, stamp)];
-  if (line.sets.length > 1)
-    rows.push(c.select("away-cut", "Remove set", choices, stamp));
-  rows.push(
-    row(
-      ...(line.sets.length < limits.sets
-        ? [c.button("away-more", "Add set", stamp)]
-        : []),
-      c.button("away-config", "Rest and notes", stamp),
-      ...(i ? [c.button("away-up", "Move up", stamp)] : []),
-      ...(i < sheet.lines.length - 1
-        ? [c.button("away-down", "Move down", stamp)]
-        : []),
-    ),
-    row(
-      ...(line.sets.some((s) => s.order)
-        ? []
-        : [c.button("away-swap", "Replace exercise", stamp)]),
-      c.button("away-remove-x", "Remove exercise", stamp),
-      c.open("Movement demo", { away: x.id }),
-      c.button("away-resume", "Back to workout"),
-    ),
-  );
+  const sets = line.sets.map((set, j) => ({
+    value: String(j),
+    label: setLabel(c, line.id, set, j),
+    note: `${set.kind ?? "Working"}${set.order ? " · Completed" : ""}`,
+  }));
   const next = sheet.lines[i + 1];
-  return c.page(
-    x.title,
-    [
+  return panel(c, {
+    title: x.title,
+    lines: [
       `Rest ${line.rest}s`,
       line.pair && next ? `Superset with ${movementFor(next.id).title}` : "",
       escapeText(line.note ?? ""),
-      ...choices.map((s) => `${s.label} · ${s.description}`),
+      ...sets.map((s) => `${s.label} · ${s.note}`),
     ],
-    rows,
-  );
+    body: [
+      pick(c.id("away-dose", stamp), "Change this set", sets),
+      some(
+        press(
+          "open",
+          (c.open("Movement demo", { away: x.id }) as { url: string }).url,
+          { label: "Movement demo" },
+        ),
+        press("more", c.id("away-xmore", stamp)),
+      ),
+    ],
+    back: c.id("away-resume"),
+  });
+}
+
+/** What else can be done with an exercise. */
+function exerciseMore(c: Training, sheet: Workout, i: number) {
+  const line = sheet.lines[i];
+  check(line);
+  const stamp = c.stamp(i);
+  return panel(c, {
+    title: movementFor(line.id).title,
+    body: [
+      pick(c.id("away-also"), "More on this exercise", [
+        ...(line.sets.length < limits.sets
+          ? [choice("Add set", "away-more", stamp)]
+          : []),
+        choice("Rest and notes", "away-config", stamp),
+        ...(line.sets.length > 1
+          ? line.sets.map((set, j) =>
+              choice(
+                `Remove ${setLabel(c, line.id, set, j).toLowerCase()}`,
+                "away-cut",
+                c.stamp(`${i}.${j}`),
+              ),
+            )
+          : []),
+        ...(i ? [choice("Move up", "away-up", stamp)] : []),
+        ...(i < sheet.lines.length - 1
+          ? [choice("Move down", "away-down", stamp)]
+          : []),
+        ...(line.sets.some((s) => s.order)
+          ? []
+          : [choice("Replace exercise", "away-swap", stamp)]),
+        choice("Remove exercise", "away-remove-x", stamp),
+      ]),
+    ],
+    back: c.id("away-edit", stamp),
+  });
 }
 const pairOptions = ["Separate", "Superset"];
 const checkOptions = ["Planned", "Completed"];
@@ -157,7 +213,7 @@ export function editWorkout(c: Training, action: string) {
       });
       return;
     case "away-insert":
-      return choose(c, sheet);
+      return choose(c, sheet, lineIndex);
     case "away-pick": {
       const x = c.value && exercise(c.value);
       check(x);
@@ -180,8 +236,10 @@ export function editWorkout(c: Training, action: string) {
   switch (action) {
     case "away-edit":
       return editor(c, sheet, i);
+    case "away-xmore":
+      return exerciseMore(c, sheet, i);
     case "away-swap":
-      return choose(c, sheet, i);
+      return choose(c, sheet, setIndex, i);
     case "away-up":
     case "away-down":
       apply({ move: action === "away-up" ? "earlier" : "later", exercise: id });
@@ -200,7 +258,7 @@ export function editWorkout(c: Training, action: string) {
       apply({ move: "add-set", exercise: id });
       break;
     case "away-cut":
-      apply({ move: "remove-set", exercise: id, set: Number(c.value) });
+      apply({ move: "remove-set", exercise: id, set: Number(setIndex) });
       break;
     case "away-config":
       return modal(

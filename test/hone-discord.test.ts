@@ -3039,19 +3039,21 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     });
     expect(renamed.text).toContain("Light effort");
     const edit = await also(renamed, "Edit 1. Bodyweight squat");
-    const more = await click(edit.id("Add set"));
-    expect(more.control("Edit set").options).toHaveLength(3);
-    const cfg = await form(await click(more.id("Rest and notes")), {
+    const exerciseAlso = async (page: Page, label: string) =>
+      opened(await click(page.id("More")), "More on this exercise", label);
+    const more = await exerciseAlso(edit, "Add set");
+    expect(more.control("Change this set").options).toHaveLength(3);
+    const cfg = await form(await exerciseAlso(more, "Rest and notes"), {
       rest: "45",
       note: "Slow",
     });
-    const run = await click(cfg.id("Back to workout"));
+    const run = await click(cfg.id("Back"));
     const saved = await form(await also(run, "Save as a routine"), {
       name: "My squats",
     });
     const option = await choose(saved, "Choose a routine");
     expect(option.text).toContain("My squats");
-    const pending = await click(option.id("Resume workout"));
+    const pending = await click(option.id("Go on"));
     const done = await form(await click(pending.id("Change this set")), {
       count: "9",
       weight: "12.5",
@@ -3078,7 +3080,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       await menu(root, "My routines"),
       "Choose a routine",
     );
-    const started = await click(item.id("Start workout"));
+    const started = await click(item.id("Start"));
     expect(started.text).toContain("set 1 of 3");
     expect((await state(peer)).strength).toBeUndefined();
   });
@@ -3098,7 +3100,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     );
     const focus = await choose(preview, "Hockey skill", me, "1");
     expect((await state()).strength).toBeUndefined();
-    const launched = await click(focus.id("Start workout"));
+    const launched = await click(focus.id("Start"));
     expect(launched.text).toContain("set 1 of");
     expect((await state()).strength?.active?.sheet?.name).toBe(
       preview.control("Hockey skill").options?.[1]?.label,

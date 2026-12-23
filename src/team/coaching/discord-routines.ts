@@ -1,6 +1,6 @@
 import { counted } from "../../copy";
+import { pick, press } from "../../discord/parts";
 import { escapeMarkdown, escapeText } from "../../discord-layout";
-import type { MessageRows } from "../../protocol";
 import {
   another,
   focuses,
@@ -24,7 +24,8 @@ import {
   type Workout,
 } from "../../training/away/workout";
 import { effortLabels, levels, type Rank } from "../../training/platform";
-import { check, keyOf, row, type Training } from "./discord-controls";
+import { check, keyOf, type Training } from "./discord-controls";
+import { panel, some } from "./discord-library";
 import { entry, field, menu, modal, picked } from "./discord-workout-forms";
 
 const venues = [
@@ -128,35 +129,9 @@ function generator(c: Training, action: string) {
     return;
   }
   const more = sheet && another(request, variation);
-  const rows: MessageRows = [];
-  if (targets.length > 1)
-    rows.push(
-      c.select(
-        "away-focus",
-        "Hockey skill",
-        targets.map((label, i) => ({
-          value: String(i),
-          label,
-          default: i === focus,
-        })),
-        args(variation),
-      ),
-    );
-  rows.push(
-    row(
-      ...(sheet
-        ? [c.button("away-begin", "Start workout", args(variation), 1)]
-        : []),
-      ...(more !== undefined
-        ? [c.button("away-next", "Another workout", args(more))]
-        : []),
-      c.button("away-build", "Build workout"),
-      c.button("away", "TrainAway", request.role),
-    ),
-  );
-  return c.page(
-    sheet?.name ?? "No workouts match",
-    [
+  return panel(c, {
+    title: sheet?.name ?? "No workouts match",
+    lines: [
       `${place} · ${gear[kit]} · ${levels[level]} · ${effortLabels[intensity]} intensity`,
       ...(sheet
         ? [
@@ -165,33 +140,45 @@ function generator(c: Training, action: string) {
           ]
         : []),
     ],
-    rows,
-  );
+    body: [
+      targets.length > 1 &&
+        pick(
+          c.id("away-focus", args(variation)),
+          "Hockey skill",
+          targets.map((label, i) => ({ value: String(i), label })),
+          String(focus),
+        ),
+      some(
+        sheet && press("start", c.id("away-begin", args(variation))),
+        more !== undefined &&
+          press("anotherdrill", c.id("away-next", args(more))),
+        press("buildworkout", c.id("away-build")),
+      ),
+    ],
+    back: c.id("away", request.role),
+  });
 }
 
 function list(c: Training) {
   const items = c.practice.strength?.routines ?? [];
-  const rows: MessageRows = [];
-  if (items.length)
-    rows.push(
-      c.select(
-        "away-routine",
-        "Choose a routine",
-        items.map((item) => ({
-          value: keyOf(item.id),
-          label: item.name,
-          description: `${counted(item.lines.length, "exercise")} · ${counted(setCount(item), "set")}`,
-        })),
-      ),
-    );
-  rows.push(
-    row(
-      c.button("away", "TrainAway", "skater"),
-      c.button("away-log", "Workout log"),
-      c.home,
-    ),
-  );
-  return c.page("My routines", items.length ? [] : ["No saved routines"], rows);
+  return panel(c, {
+    title: "My routines",
+    lines: items.length ? [] : ["No saved routines"],
+    body: [
+      items.length > 0 &&
+        pick(
+          c.id("away-routine"),
+          "Choose a routine",
+          items.map((item) => ({
+            value: keyOf(item.id),
+            label: item.name,
+            note: `${counted(item.lines.length, "exercise")} · ${counted(setCount(item), "set")}`,
+          })),
+        ),
+      some(press("workoutlog", c.id("away-log"))),
+    ],
+    back: c.id("away", c.practice.position ?? "skater"),
+  });
 }
 export function routines(c: Training, action: string) {
   const state = c.practice.strength;
@@ -225,31 +212,32 @@ export function routines(c: Training, action: string) {
       }
       if (action === "away-drop") {
         check(c.arg === id);
-        return c.page(
-          "Delete routine?",
-          [escapeMarkdown(item.name)],
-          [
-            row(
-              c.button("away-erase", "Delete routine", id, 4),
-              c.button("away-routines", "My routines"),
-            ),
-          ],
-        );
+        return panel(c, {
+          title: "Delete routine?",
+          lines: [escapeMarkdown(item.name)],
+          body: [some(press("deleteroutine", c.id("away-erase", id)))],
+          back: c.id("away-routines"),
+        });
       }
-      return c.page(
-        escapeMarkdown(item.name),
-        [escapeText(item.note ?? ""), ...overview(item, state?.unit ?? "kg")],
-        [
-          row(
-            state?.active
-              ? c.button("away-resume", "Resume workout")
-              : c.button("away-use", "Start workout", id, 1),
-            c.button("away-keep", "Edit routine", id),
-            c.button("away-drop", "Delete routine", id),
-            c.button("away-routines", "My routines"),
-          ),
+      return panel(c, {
+        title: escapeMarkdown(item.name),
+        lines: [
+          escapeText(item.note ?? ""),
+          ...overview(item, state?.unit ?? "kg"),
         ],
-      );
+        body: [
+          some(
+            state?.active
+              ? press("goon", c.id("away-resume"))
+              : press("start", c.id("away-use", id)),
+          ),
+          pick(c.id("away-also"), "More on this routine", [
+            { label: "Edit routine", value: `away-keep:${id}` },
+            { label: "Delete routine", value: `away-drop:${id}` },
+          ]),
+        ],
+        back: c.id("away-routines"),
+      });
     }
     case "away-keep":
     case "away-store": {

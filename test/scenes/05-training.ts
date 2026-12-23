@@ -98,7 +98,50 @@ const done = async (bench: Bench) => {
   return bench.press(id("away-finish"), "Bo");
 };
 
+const editing = async (bench: Bench) => {
+  await begun(bench);
+  return also(bench, first(bench, "away-edit:"));
+};
+const routine = async (bench: Bench) => {
+  await done(bench);
+  await bench.press("Save as a routine", "Bo");
+  await bench.submit({ name: "Sunday legs" }, "Bo");
+  return bench.press(id("away-routine"), "Bo", [first(bench)]);
+};
+
 const scenes: Scene[] = [
+  scene("Changing an exercise", editing),
+  scene("More on this exercise", async (bench) => {
+    await editing(bench);
+    return bench.press("More", "Bo");
+  }),
+  scene("Adding an exercise", async (bench) => {
+    await begun(bench);
+    return also(bench, first(bench, "away-insert:"));
+  }),
+  scene("A routine", routine),
+  scene("My routines", async (bench) => {
+    await routine(bench);
+    return bench.press("Back", "Bo");
+  }),
+  scene("Delete a routine", async (bench) => {
+    await routine(bench);
+    return also(bench, first(bench, "away-drop:"));
+  }),
+  scene("A built workout", async (bench) => {
+    await offIce(bench);
+    await also(bench, "away-build:");
+    return bench.submit(
+      {
+        place: "Skater · Home",
+        time: "15 min",
+        gear: "No equipment",
+        level: "Beginner",
+        intensity: "Moderate",
+      },
+      "Bo",
+    );
+  }),
   scene("Without Hone+: Training: The morning after", home),
   scene("My plan, nothing yet", (bench) => more(bench, "plan")),
   scene("My plan", async (bench) => {
@@ -178,9 +221,9 @@ const scenes: Scene[] = [
     return bench.press("Change", "Bo");
   }),
   scene("Remove an exercise", async (bench) => {
-    await begun(bench);
-    await also(bench, first(bench, "away-edit:"));
-    return bench.press("Remove exercise", "Bo");
+    await editing(bench);
+    await bench.press("More", "Bo");
+    return also(bench, first(bench, "away-remove-x:"));
   }),
   scene("End without logging", async (bench) => {
     await begun(bench);
