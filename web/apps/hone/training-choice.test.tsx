@@ -9,6 +9,7 @@ import type { HoneData, HoneGame } from "../../../src/team/coaching/view";
 import { groupLabel } from "../../../src/training/practice";
 import { quickSessions } from "../../../src/training/sessions";
 import { fitsSession } from "../../../src/training/summary";
+import { StageContext } from "../../shell/stage";
 import { honeEntry, honeHistory } from "./data";
 import { Hub } from "./hub";
 import { Video } from "./learn/video";
@@ -28,6 +29,15 @@ vi.mock("@tanstack/react-router", async (original) => ({
   useSearch: () => ({}),
   Link: () => null,
 }));
+vi.mock("./hub/home.css?url", () => ({ default: "/home.css" }));
+vi.mock("./film/plus.css?url", () => ({ default: "/plus.css" }));
+vi.mock("./film/gap.css?url", () => ({ default: "/gap.css" }));
+vi.mock("./replay/answer.css?url", () => ({ default: "/answer.css" }));
+vi.mock("./film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("./film/ruler.css?url", () => ({ default: "/ruler.css" }));
+vi.mock("./film/still.css?url", () => ({ default: "/still.css" }));
+vi.mock("./film/drills.css?url", () => ({ default: "/drills.css" }));
+vi.mock("../../shell/side", () => ({ Touches: () => null, Task: () => null }));
 vi.mock("./practice/practice.css?url", () => ({ default: "/practice.css" }));
 vi.mock("./practice/planner.css?url", () => ({ default: "/planner.css" }));
 vi.mock("./practice/drill.css?url", () => ({ default: "/drill.css" }));
@@ -108,14 +118,24 @@ const nothing = () => {};
 const noSave = async () => false;
 function render(data: HoneData, staff = false) {
   return renderToStaticMarkup(
-    <Hub
-      data={{ ...data, csrf: "", guildId: "g" }}
-      busy={false}
-      staff={staff}
-      go={nothing}
-      examples={nothing}
-      send={noSave}
-    />,
+    <StageContext
+      value={{
+        setTop: nothing,
+        setLit: nothing,
+        setQuiet: nothing,
+        name: nothing,
+        arrive: nothing,
+      }}
+    >
+      <Hub
+        data={{ ...data, csrf: "", guildId: "g" }}
+        busy={false}
+        staff={staff}
+        go={nothing}
+        examples={nothing}
+        send={noSave}
+      />
+    </StageContext>,
   );
 }
 function exercise(
@@ -184,8 +204,7 @@ describe("Training home", () => {
     for (const staff of [true, false]) {
       expect(choices(data, staff).coach).toBeUndefined();
       const html = render(data, staff);
-      expect(html).toContain("View all 36");
-      expect(html).toContain("View all 34");
+      expect(html).toContain("Library");
       expect(html).not.toMatch(
         /On-time entries|Near-post looks|Personal coaching|hone-plus|History and examples|Manage film|Game film/,
       );
@@ -221,9 +240,7 @@ describe("Training home", () => {
       kind: "scout",
       id: game.opponent,
     });
-    expect(render(data)).toContain(
-      "History and examples · On-time entries · 1 game · 1 unclear, excluded · 3 of 5",
-    );
+    expect(render(data)).toContain("History and examples");
     expect(render(data, true)).not.toContain("On-time entries");
     const team = { ...data, evidence: { ...data.evidence, personal: [] } };
     expect(choices(team, false)).toMatchObject({

@@ -30,7 +30,7 @@ import {
 const rink = fileURLToPath(
   new URL("./fixtures/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, underway?: boolean, clipless?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
@@ -449,6 +449,8 @@ export async function mockHone(
     starter,
     progress,
     jerseyFrames,
+    underway,
+    clipless,
     drawn: draw,
     theme = "app",
     scenario = "day",
@@ -467,6 +469,7 @@ export async function mockHone(
   const film = draw ? drawn : undefined;
   if (film) {
     team.name = "Ice Owls";
+    team.color = "#7fd6f7";
     team.logo = "/drawn-logos/ice-owls.svg";
   }
   if (scouting) {
@@ -557,6 +560,7 @@ export async function mockHone(
       tradeoffs: ["Compare centers on line 1 and line 2"],
     };
   }
+  if (!data.plus && goalie && data.next) data.next.role = "goalie";
   if (data.plus && goalie) {
     const old = data.evidence?.personal?.[0];
     const review = data.reviews?.[0];
@@ -1126,6 +1130,13 @@ export async function mockHone(
         }),
       },
     });
+  if (clipless) data.replays = [];
+  if (underway)
+    data.practice.strength = recordStrength(
+      data.practice.strength,
+      { op: "strength", move: "start", key: "steady-start" },
+      data.now,
+    );
   // Other API paths fall back to the app harness, which also mocks unknown calls.
   film?.dress(data);
   await page.route("**/*", async (route) => {

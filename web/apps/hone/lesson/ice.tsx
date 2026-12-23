@@ -1,6 +1,10 @@
-import { memo } from "react";
+import { type CSSProperties, memo } from "react";
 import { clamp } from "./geometry";
 
+/** The sheet itself. */
+export const iceColor = "#e6f2f7";
+/** The sheet's color for a stylesheet that carries it on past the boards. */
+export const iceStyle = { "--hone-ice": iceColor } as CSSProperties;
 const red = "#c96070";
 const blue = "#4485c3";
 const boardsAtGoal = 28 - Math.sqrt(28 ** 2 - (28 - 11) ** 2);
@@ -121,7 +125,7 @@ export const Ice = memo(function Ice({
       strokeLinejoin="round"
     >
       <Boards unit={unit} mini={mini} />
-      <rect width={200} height={85} rx={28} fill="#e6f2f7" />
+      <rect width={200} height={85} rx={28} fill={iceColor} />
       <path d="M100 0V85" stroke={red} strokeWidth={Math.max(1, unit * 4)} />
       {!mini && (
         <path

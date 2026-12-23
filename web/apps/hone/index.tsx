@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
+import { ChevronLeft } from "lucide-react";
 import {
   lazy,
   Suspense,
@@ -10,7 +11,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button, Empty, toast } from "../../../packages/ui/src";
+import { Action, Actions, Button, toast } from "../../../packages/ui/src";
+import { TRAINING } from "../../../src/copy";
+import { trainingName } from "../../../src/shell/level";
 import type { LearningJump } from "../../../src/team/coaching/learning-types";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
 import {
@@ -23,11 +26,12 @@ import { keyOf } from "../../../src/team/coaching/report-key";
 import { isMetric } from "../../../src/team/coaching/topics";
 import { endpoint, post, request } from "../../client";
 import { PageBack } from "../../shell/back";
-import { Failure, Pending } from "../../ui";
+import { Pending } from "../../ui";
 import { usePhone } from "../device/context";
 import { scrollerOf } from "../scroller";
 import { type HubData, honeQuery, type Screen } from "./data";
 import { Hub } from "./hub";
+import { Reading, Standing, Unread } from "./hub/states";
 import { draftExample, learningVisit } from "./learning";
 import { filmLink, viewPosition } from "./links";
 import { useHoneHistory } from "./navigation";
@@ -72,6 +76,10 @@ type Props = {
   guild: string;
   team: string;
   staff: boolean;
+  /** What the menu calls this place before the team’s page is read. */
+  name?: string;
+  /** The team's own color. */
+  color?: string;
 };
 
 export function Hone(props: Props) {
@@ -84,7 +92,7 @@ export function Hone(props: Props) {
   );
 }
 
-function Workspace({ guild, team, staff }: Props) {
+function Workspace({ guild, team, staff, name, color }: Props) {
   const options = honeQuery(guild, team, staff);
   const query = useQuery(options);
   const client = useQueryClient();
@@ -181,14 +189,24 @@ function Workspace({ guild, team, staff }: Props) {
       scrollerOf(pane.current)?.scrollTo(0, 0);
   }, [surface, pane]);
   if (query.error)
-    return <Failure error={query.error} retry={() => void query.refetch()} />;
+    return (
+      <Unread
+        error={query.error}
+        name={
+          query.data
+            ? trainingName(query.data.plus ? "plus" : "basic")
+            : (name ?? TRAINING)
+        }
+        retry={() => void query.refetch()}
+      />
+    );
   if (
     !query.isFetchedAfterMount ||
     !data ||
     data.guildId !== guild ||
     data.team !== team
   )
-    return <Pending />;
+    return <Reading />;
   const write = async (
     body: object,
     requestId = crypto.randomUUID() as string,
@@ -234,6 +252,7 @@ function Workspace({ guild, team, staff }: Props) {
   };
   const shared = {
     data,
+    color,
     jump,
     staff,
     go,
@@ -559,12 +578,24 @@ function Workspace({ guild, team, staff }: Props) {
             : example;
       if ((page === "example" || visit.film !== undefined) && !selected)
         return (
-          <div className="app-content">
-            <Empty>Clip unavailable</Empty>
+          <Standing lines={["Clip", "unavailable"]}>
+            {clipSources(data, staff).length > 0 && (
+              <Button
+                variant="primary"
+                size="big"
+                onClick={() => select({ page: "review" }, "replace")}
+              >
+                View remaining clips
+              </Button>
+            )}
             <PageBack onBack={back}>
-              <Button onClick={back}>Back</Button>
+              <Actions>
+                <Action sign={<ChevronLeft />} onClick={back}>
+                  Back
+                </Action>
+              </Actions>
             </PageBack>
-          </div>
+          </Standing>
         );
       return review(
         {

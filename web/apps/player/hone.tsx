@@ -3,10 +3,10 @@ import { Link, useLocation, useSearch } from "@tanstack/react-router";
 import { TRAINING } from "../../../src/copy";
 import { levelOf, trainingName } from "../../../src/shell/level";
 import { playerPaths } from "../../routes";
-import { Empty, Failure, Pending } from "../../ui";
 import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { Hone } from "../hone";
+import { Reading, Standing, Unread } from "../hone/hub/states";
 import { meQuery } from "./api";
 import { PlayerPage } from "./app";
 import { preferredTeam } from "./preferred-team";
@@ -35,25 +35,44 @@ export function HonePage() {
   return (
     <PlayerPage title={title} team={active} kind="own">
       {!here ? null : identity.error ? (
-        <Failure error={identity.error} retry={() => void identity.refetch()} />
+        <Unread
+          error={identity.error}
+          name={title}
+          retry={() => void identity.refetch()}
+        />
       ) : identity.isPending ? (
-        <Pending />
+        <Reading />
       ) : active ? (
-        <Hone team={active.id} guild={guild} staff={false} />
+        <Hone
+          team={active.id}
+          guild={guild}
+          staff={false}
+          name={title}
+          color={active.color || undefined}
+        />
       ) : (
-        <Empty
-          action={
+        <Standing lines={["No team", "selected"]}>
+          {teams.length ? (
+            teams.map((team, i) => (
+              <Link
+                key={team.id}
+                className={`button button--big ${i ? "button--secondary" : "button--primary"}`}
+                to={playerPaths.hone}
+                search={scopedSearch(search, guild, { team: team.id })}
+              >
+                {team.name}
+              </Link>
+            ))
+          ) : (
             <Link
-              className="button button--secondary"
-              to={teams.length ? playerPaths.hone : playerPaths.profile}
-              search={scopedSearch(search, guild, { team: teams[0]?.id })}
+              className="button button--big button--primary"
+              to={playerPaths.profile}
+              search={scopedSearch(search, guild, { team: undefined })}
             >
-              {teams[0]?.name ?? "My profile"}
+              My profile
             </Link>
-          }
-        >
-          No team selected.
-        </Empty>
+          )}
+        </Standing>
       )}
     </PlayerPage>
   );
