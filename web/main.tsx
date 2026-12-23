@@ -7,6 +7,7 @@ import { nativeClient } from "../src/core/native-client";
 import { entryApp } from "../src/core/sweater";
 import { internalPath } from "../src/hosts";
 import { feel } from "./apps/device/feel";
+import { HomePending } from "./apps/first-frame";
 import { AppPending } from "./apps/shell";
 import { askAhead } from "./ask-ahead";
 import { clockFeature } from "./brand/clock-feature";
@@ -16,7 +17,7 @@ import { router } from "./router";
 import { guardEdge } from "./shell/edge";
 import { onLayer } from "./shell/layers";
 import { resetTheme } from "./theme";
-import { ComponentProvider, ErrorBoundary, Pending } from "./ui";
+import { ComponentProvider, ErrorBoundary } from "./ui";
 
 /** Use the same placement for keyboard and Dynamic Type changes. Centering
  * a multiline draft after the layer reflows can push its actions out again. */
@@ -138,7 +139,7 @@ function Standing() {
   const url = new URL(location.href);
   const app = entryApp(internalPath(url) + url.search);
   if (!none) return null;
-  return app ? <AppPending app={app} /> : <Pending page />;
+  return app ? <AppPending app={app} /> : <HomePending />;
 }
 
 const root = document.getElementById("root");
@@ -170,7 +171,7 @@ if (root) {
         <ErrorBoundary>
           <Suspense
             fallback={
-              platform ? <AppPending app="dashboard" /> : <Pending page />
+              platform ? <AppPending app="dashboard" /> : <HomePending />
             }
           >
             {rinkPage ? (

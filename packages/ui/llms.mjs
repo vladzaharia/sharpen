@@ -103,7 +103,7 @@ export const parts = {
   Popover: "a short invitation or detail beside a control",
   // Status and feedback
   Empty: "one line that states there is nothing, with what to do",
-  Pending: "ghosts for a first load; never over content",
+  Pending: "a running line for a first load, or a named slab with page and name; never over content",
   InFlight: "work that is under way",
   Failure: "a read or write failed; above the content, never in its place",
   Notice: "a message that stays with the content",

@@ -111,7 +111,7 @@ function Calendar({ guild }: { guild: string }) {
     return (
       <>
         <PageHeading title="Games" />
-        <Pending page />
+        <Pending />
       </>
     );
   }
@@ -435,7 +435,7 @@ function Games({
         </div>
       )}
       {pending ? (
-        <Pending page />
+        <Pending />
       ) : months.length === 0 ? (
         <Empty
           action={

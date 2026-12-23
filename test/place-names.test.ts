@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import type { Product } from "../src/core/app-names";
+import { namedFrame, placeName } from "../src/shell/place-names";
+import { rallyPlaces } from "../web/apps/gameday/places";
+import { officePlaces } from "../web/apps/office/places";
+import { stridePlaces } from "../web/apps/player/places";
+import { grindPlaces } from "../web/apps/sharpening/places";
+
+type Values = Record<string, string | undefined>;
+const link = (path: string, values: Values = {}) =>
+  `${path}?${new URLSearchParams(
+    Object.entries({ guild: "1", ...values }).filter(
+      (pair): pair is [string, string] => pair[1] !== undefined,
+    ),
+  )}`;
+const player = {
+  team: true,
+  sharpening: true,
+  ice: true,
+  phone: true,
+  registered: true,
+  rostered: true,
+  messages: true,
+  number: "8",
+  trainingTeam: "t1",
+  games: [],
+  when: () => "Today",
+  link,
+};
+const captain = {
+  team: "t1",
+  coaching: true,
+  calendar: { view: "calendar" },
+  link,
+};
+const administrator = {
+  administrator: true,
+  manager: true,
+  operator: true,
+  scheduler: true,
+  enabledModules: ["team", "sharpening", "stick-puck"] as const,
+};
+type Row = { name: string; to?: unknown };
+/** The menu's name beside the banner's, for the places in which the two are not one. A side opens
+ * over a page that stands, the guide is another site's, and Training is one place with sections. */
+const apart = (app: Product, rows: readonly Row[]) =>
+  rows.flatMap(({ name, to }) => {
+    if (typeof to !== "string" || /^(\?|\/docs\/)/.test(to)) return [];
+    const said = placeName(app, to);
+    return said === name || (said === "Training" && /\/hone\?/.test(to))
+      ? []
+      : [[name, said]];
+  });
+
+describe("the name of a page that is on its way", () => {
+  it("is the menu's", () => {
+    expect(apart("player", stridePlaces(player, "basic"))).toEqual([]);
+    expect(apart("gameday", rallyPlaces(captain, "basic"))).toEqual([]);
+    expect(
+      apart("sharpening", grindPlaces(link, undefined, {}).entries),
+    ).toEqual([]);
+    expect(
+      apart(
+        "dashboard",
+        officePlaces(
+          {
+            ...administrator,
+            enabledModules: [...administrator.enabledModules],
+          },
+          link,
+        ).entries,
+      ),
+    ).toEqual([]);
+  });
+
+  it("is the app's where the address does not tell", () => {
+    expect(placeName("player", "/apps/player/elsewhere")).toBe("Stride");
+    expect(placeName("launcher", "/")).toBe("Sharpen");
+  });
+
+  it("goes into the saved frame", () => {
+    expect(
+      namedFrame('<span class="pending__name" data-run="4"></span>', "Next", 2),
+    ).toBe('<span class="pending__name" data-run="2">Next</span>');
+  });
+});

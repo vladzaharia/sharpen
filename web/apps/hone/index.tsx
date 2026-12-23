@@ -188,7 +188,7 @@ function Workspace({ guild, team, staff }: Props) {
     data.guildId !== guild ||
     data.team !== team
   )
-    return <Pending />;
+    return <Pending page />;
   const write = async (
     body: object,
     requestId = crypto.randomUUID() as string,
@@ -591,7 +591,7 @@ function Workspace({ guild, team, staff }: Props) {
       >
         <WatchTraining data={data} staff={staff} send={send} busy={busy}>
           <HonePages.Provider value={nested}>
-            <Suspense fallback={<Pending />}>{screen()}</Suspense>
+            <Suspense fallback={<Pending page />}>{screen()}</Suspense>
           </HonePages.Provider>
         </WatchTraining>
       </ReplayAccess>

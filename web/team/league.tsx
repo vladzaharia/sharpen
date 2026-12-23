@@ -123,7 +123,7 @@ export function LeaguePage() {
     return (
       <>
         <PageHeading title="League" />
-        <Pending page />
+        <Pending />
       </>
     );
   return (

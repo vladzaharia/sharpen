@@ -45,7 +45,7 @@ export function Brand({
 
 /** The banner of a page says the place of the address, in the words of the menus. */
 export function Pending({ page }: { page?: boolean }) {
-  return <UiPending page={page} name={page ? placeHere() : undefined} />;
+  return page ? <UiPending page name={placeHere()} /> : <UiPending />;
 }
 function placeHere() {
   const url = new URL(location.href);

@@ -48,7 +48,7 @@ export function HonePage() {
           retry={() => void identity.refetch()}
         />
       ) : identity.isPending ? (
-        <Pending />
+        <Pending page />
       ) : active ? (
         <Hone team={active.id} guild={guild} staff={false} />
       ) : (

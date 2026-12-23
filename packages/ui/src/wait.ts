@@ -100,6 +100,11 @@ function leave(from: ReturnType<typeof measure>, own: Wait) {
       );
   };
   const half = { duration: LEAVE_MS / 2, easing: "linear" };
+  /** One line of words at a time: the banner's own go before the page's are seen. */
+  const fade = (words: Element, all: Element) => {
+    move(words.querySelector(".pending__name"), { opacity: 0 }, half);
+    move(all, { opacity: 0 }, { ...half, delay: LEAVE_MS / 3 });
+  };
   const end = () => {
     for (const one of moves) one.cancel();
     cover.remove();
@@ -127,16 +132,13 @@ function leave(from: ReturnType<typeof measure>, own: Wait) {
     const up = { transform: `translateY(${-foot}px)` };
     move(rest, { transform: `translateY(calc(100vh - ${foot - rise}px))` });
     move(head, up);
-    if (held) {
-      // One line of words at a time.
-      move(slab.querySelector(".pending__name"), { opacity: 0 }, half);
-      move(slab, { opacity: 0 }, { ...half, delay: LEAVE_MS / 3 });
-    } else move(slab, up);
+    if (held) fade(slab, slab);
+    else move(slab, up);
   } else {
     cover.classList.add("pending-leave--calm");
     cover.appendChild(slab);
     document.body.appendChild(cover);
-    move(cover, { opacity: 0 }, half);
+    fade(slab, cover);
   }
   // The line goes on running where it was.
   for (const run of movesOf(cover))

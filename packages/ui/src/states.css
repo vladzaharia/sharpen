@@ -178,6 +178,8 @@
     word-spacing: 0.055em;
     white-space: nowrap;
     text-rendering: geometricPrecision;
+    /* What hangs below the line of the words stays on the slab. */
+    padding-block-end: 0.12em;
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }

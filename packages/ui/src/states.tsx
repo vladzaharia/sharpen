@@ -34,7 +34,10 @@ export function Notice({
 /** The first load only: with content on the screen, keep it. A blade's cut runs where the content
  * will be. `page` is the banner of a page of which nothing stands yet: `name` is the place that
  * comes, in the words of its menu, and its slab stands where the page's own will. */
-export function Pending({ page, name }: { page?: boolean; name?: string }) {
+export function Pending({
+  page,
+  name,
+}: { page?: false; name?: undefined } | { page: true; name: string }) {
   const banner = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (page && banner.current) return joinWait(banner.current);

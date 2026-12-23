@@ -1,15 +1,5 @@
 import { CheckCheck, Search } from "lucide-react";
-import type { AppId } from "../../src/core/app-names";
 import { Pending } from "../ui";
-
-/** The apps that stand in the shell. `frame.css` names them as well, for the time before a script. */
-const SHELL_APPS: ReadonlySet<AppId> = new Set<AppId>([
-  "player",
-  "gameday",
-  "sharpening",
-  "dashboard",
-]);
-export const inShell = (app: AppId) => SHELL_APPS.has(app);
 
 /** The frame before anybody knows what stands in it: the same as in `index.html`, so nothing moves
  * when the script takes over, nor when the app does. */
@@ -46,3 +36,6 @@ export function FirstFrame({ name }: { name: string }) {
     </main>
   );
 }
+
+/** The same without an app: a page of Home, or one that has no banner (`frame.css`). */
+export const HomePending = () => <FirstFrame name="Sharpen" />;
