@@ -78,7 +78,10 @@ export function Floor({ colors }: { colors?: SweaterColors }) {
           <path data-part="dry" d="M84 24h42v44H84z" />
           <rect data-part="dark" x="24" y="16" width="48" height="60" rx="5" />
           <ellipse data-part="wheel" cx="65" cy="46" rx="4" ry="11" />
-          <path data-part="seat" d="M30 33h14a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H30z" />
+          <path
+            data-part="seat"
+            d="M30 33h14a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H30z"
+          />
           <path data-part="back" d="M28 32v28" />
           <path data-part="light" d="M142 20h5v12h-5zM142 60h5v12h-5z" />
         </svg>
