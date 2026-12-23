@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 import subprocess
 import tempfile
+import tracemalloc
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import monotonic
 from unittest.mock import patch
 
@@ -212,6 +214,121 @@ class StillsTests(unittest.TestCase):
         self.cut(rows, pano=False)
         self.assertEqual(len(rows[0]["stills"]), 4)
         self.assertNotIn("stills", rows[1])
+
+
+def footage(path: Path, frames: int, size: str = "320x180", *extra: str) -> Path:
+    subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi"]
+        + ["-i", f"testsrc2=size={size}:rate=10", "-frames:v", str(frames)]
+        + ["-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", *extra, str(path)],
+        check=True,
+    )
+    return path
+
+
+class FrameTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.enterContext(patch("socket.socket", side_effect=AssertionError("offline")))
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+
+    def pack(self, name: str = "pack", limit: int = 1 << 30) -> stills._Pack:
+        return stills._Pack(self.root / name, limit, [])
+
+    def wants(
+        self, film: Path, pack: stills._Pack, ats: list[float], sizes: str = "s"
+    ) -> list[stills._Want]:
+        return [stills._Want(0, film, at, None, pack, at, sizes) for at in ats]
+
+    def render(self, wants: list[stills._Want]) -> None:
+        stills._render(wants, stills.monotonic() + 600)
+
+    def picture(self, pack: stills._Pack, n: int) -> np.ndarray:
+        _, _, start, length = pack.entries[n]
+        data = pack.path.read_bytes()[start : start + length]
+        return cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+
+    def test_two_hundred_frames_need_the_memory_of_a_few(self) -> None:
+        film = footage(self.root / "long.mp4", 200, "1920x960")
+        pack = self.pack()
+        tracemalloc.start()
+        try:
+            self.render(self.wants(film, pack, [i / 10 for i in range(200)]))
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(len(pack.entries), 200)
+        self.assertLess(peak, 8 * 1920 * 960 * 3, f"peak {peak}")
+
+    def test_each_time_gets_its_own_frame_and_two_wants_may_share_one(self) -> None:
+        film = footage(self.root / "film.mp4", 30)
+        pack = self.pack()
+        self.render(self.wants(film, pack, [2.0, 0.0, 1.05, 1.0]))
+        self.assertEqual([e[0] for e in pack.entries], [2.0, 0.0, 1.05, 1.0])
+        np.testing.assert_array_equal(self.picture(pack, 2), self.picture(pack, 3))
+        self.assertFalse(np.array_equal(self.picture(pack, 0), self.picture(pack, 1)))
+
+    def test_a_full_pack_keeps_the_first_wants_not_the_earliest_times(self) -> None:
+        film = footage(self.root / "film.mp4", 30)
+        whole = self.pack("whole")
+        self.render(self.wants(film, whole, [2.0, 1.0, 0.0]))
+        pack = self.pack(limit=whole.entries[0][3] + whole.entries[1][3])
+        self.render(self.wants(film, pack, [2.0, 1.0, 0.0]))
+        self.assertEqual([e[0] for e in pack.entries], [2.0, 1.0])
+
+    def test_the_deadline_stops_the_decoder_and_keeps_what_was_drawn(self) -> None:
+        film = footage(self.root / "film.mp4", 100)
+        pack, now = self.pack(), [0.0]
+        children: list[subprocess.Popen[bytes]] = []
+        encode, popen = stills.encode, subprocess.Popen
+
+        def slow(image: stills.Image) -> bytes:
+            now[0] += 1
+            return encode(image)
+
+        def spy(*args: object, **kw: object) -> subprocess.Popen[bytes]:
+            children.append(popen(*args, **kw))  # type: ignore[call-overload]
+            return children[-1]
+
+        with (
+            patch("processor.stills.monotonic", lambda: now[0]),
+            patch("processor.stills.encode", slow),
+            patch("subprocess.Popen", spy),
+        ):
+            stills._render(self.wants(film, pack, [i / 10 for i in range(100)]), 3.0)
+        self.assertEqual([e[0] for e in pack.entries], [0.0, 0.1, 0.2])
+        self.assertIsNotNone(children[-1].returncode)
+
+    def test_a_broken_movie_costs_only_its_own_pictures(self) -> None:
+        whole = footage(self.root / "whole.mp4", 100, "320x180", "-movflags", "+faststart")
+        cut = self.root / "cut.mp4"
+        cut.write_bytes(whole.read_bytes()[: whole.stat().st_size // 2])
+        bad = self.root / "bad.mp4"
+        bad.write_bytes(b"not a movie")
+        pack = self.pack()
+        ats = [0.0, 1.0, 9.9]
+        self.render(
+            self.wants(bad, pack, ats) + self.wants(cut, pack, ats) + self.wants(whole, pack, ats)
+        )
+        self.assertEqual([e[0] for e in pack.entries][-3:], ats)
+        self.assertIn(len(pack.entries), (5, 6))
+
+    def test_a_change_of_size_in_the_middle(self) -> None:
+        parts = [
+            footage(self.root / f"{i}.h264", 10, size)
+            for i, size in enumerate(("320x180", "640x640"))
+        ]
+        joined = self.root / "joined.h264"
+        joined.write_bytes(b"".join(p.read_bytes() for p in parts))
+        film = self.root / "film.mp4"
+        subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-r", "10", "-i", str(joined)]
+            + ["-c", "copy", str(film)],
+            check=True,
+        )
+        pack = self.pack()
+        self.render(self.wants(film, pack, [0.0, 1.5], "l"))
+        self.assertEqual(len(pack.entries), 2)
+        self.assertFalse(np.array_equal(self.picture(pack, 0), self.picture(pack, 1)))
 
 
 if __name__ == "__main__":
