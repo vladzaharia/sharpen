@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowRight, TriangleAlert } from "lucide-react";
 import { useState } from "react";
@@ -18,11 +19,14 @@ import {
 } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { OfficePane } from "./parts/office-pane";
+import { playersQuery } from "./players-query";
+import { teamDeleteWords } from "./takes";
 import { type TeamDraft, useTeamDraft } from "./team-draft";
 import css from "./team-form.css?url";
 import { JerseyEditor } from "./team-jerseys";
 import { TeamLogo } from "./team-logo";
 import { TeamLogoField } from "./team-logo-field";
+import { useTeams } from "./teams-data";
 
 /** Someone else saved this team while its fields were open: both, side by side. */
 function Changed({ draft }: { draft: TeamDraft }) {
@@ -156,6 +160,13 @@ function DeleteTeam({
   const navigate = useNavigate();
   const { current, removed, stale, write } = draft;
   const name = current?.name ?? team.name;
+  const games = useTeams().data?.games;
+  const players = useQuery(playersQuery(scope.guild, "", "")).data?.players;
+  const takes = teamDeleteWords(
+    team.id,
+    games && (games[team.id] ?? 0),
+    players,
+  );
   const held = write.error instanceof ApiError && write.error.status === 400;
   if (held) {
     const film = /\bfilm\b/i.test(write.error?.message ?? "");
@@ -207,7 +218,7 @@ function DeleteTeam({
           {removed ? TEAM_EDIT_REMOVED : TEAM_EDIT_CHANGED}
         </Notice>
       )}
-      <p>This deletes the team’s games. Player profiles keep the team name.</p>
+      <p>{takes} Player profiles keep the team name.</p>
     </ConfirmDialog>
   );
 }

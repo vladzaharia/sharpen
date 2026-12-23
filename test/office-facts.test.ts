@@ -7,6 +7,7 @@ import { personFacts, teamFacts } from "../src/team/list-people";
 import { overviewGames } from "../src/team/overview-games";
 import type { Rank } from "../src/team/ranks";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { bookingsLost, teamDeleteWords } from "../web/apps/office/takes";
 import { namespace } from "./helpers";
 
 const ZONE = "America/Los_Angeles";
@@ -170,13 +171,17 @@ describe("what the team list adds", () => {
       const ids = [blue, red];
       expect(
         teamFacts(sql, { manager: true, administrator: false }, ids),
-      ).toEqual({ records: { [blue]: "1–0–0" }, honePlus: {} });
+      ).toEqual({
+        records: { [blue]: "1–0–0" },
+        honePlus: {},
+        games: { [blue]: 1 },
+      });
       expect(
         teamFacts(sql, { manager: true, administrator: true }, ids).honePlus,
       ).toEqual({ [blue]: true });
       expect(
         teamFacts(sql, { manager: false, administrator: false }, ids),
-      ).toEqual({ records: {}, honePlus: {} });
+      ).toEqual({ records: {}, honePlus: {}, games: {} });
     }));
 });
 
@@ -217,4 +222,47 @@ describe("last week, on This week", () => {
       const stranger: Who = { ...captainOf("none") };
       expect(overviewGames(sql, stranger, NOW, ZONE).last).toEqual([]);
     }));
+});
+
+describe("what a delete takes with it", () => {
+  const player = (...teams: string[]) => ({ teams });
+
+  it("counts a team's games and the players it leaves without one", () => {
+    const players = [player("blue"), player("blue", "red"), player("blue")];
+    expect(teamDeleteWords("blue", 3, players)).toBe(
+      "This deletes 3 games, with their results and attendance. 2 players are left without a team.",
+    );
+    expect(teamDeleteWords("red", 1, players)).toBe(
+      "This deletes 1 game, with its results and attendance.",
+    );
+    expect(teamDeleteWords("gold", 0, players)).toBe("");
+    // Not read, or not the reader's to see: no number is made up.
+    expect(teamDeleteWords("blue", undefined, undefined)).toBe(
+      "This deletes the team’s games.",
+    );
+  });
+
+  it("counts the bookings a cancelled session or series loses", () => {
+    const session = (
+      id: string,
+      startsAt: number,
+      booked: number,
+      seriesId?: string,
+    ) => ({
+      id,
+      startsAt,
+      seriesId,
+      reservations: Array.from({ length: booked }, () => ({})),
+    });
+    const all = [
+      session("past", 1, 4, "s"),
+      session("one", 2, 2, "s"),
+      session("two", 3, 1, "s"),
+      session("other", 4, 5),
+    ];
+    const one = all[1] as (typeof all)[number];
+    expect(bookingsLost(all, one, false)).toBe(2);
+    expect(bookingsLost(all, one, true)).toBe(3);
+    expect(bookingsLost(all, session("none", 9, 0), false)).toBe(0);
+  });
 });

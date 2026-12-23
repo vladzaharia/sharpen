@@ -165,8 +165,13 @@ export function teamFacts(
   sql: Sql,
   access: { manager: boolean; administrator: boolean },
   teamIds: string[],
-): { records: Record<string, string>; honePlus: Record<string, boolean> } {
-  if (!access.manager) return { records: {}, honePlus: {} };
+): {
+  records: Record<string, string>;
+  honePlus: Record<string, boolean>;
+  /** Every game of each team: what deleting the team takes with it. */
+  games: Record<string, number>;
+} {
+  if (!access.manager) return { records: {}, honePlus: {}, games: {} };
   const records = Object.fromEntries(
     teamIds.flatMap((id) => {
       const record = seasonRecord(sql, id);
@@ -183,5 +188,13 @@ export function teamFacts(
           .map((row) => [row.team_id, Boolean(row.plus_enabled)]),
       )
     : {};
-  return { records, honePlus };
+  const games = Object.fromEntries(
+    sql
+      .exec<{ team_id: string; n: number }>(
+        "SELECT team_id, COUNT(*) AS n FROM games GROUP BY team_id",
+      )
+      .toArray()
+      .map((row) => [row.team_id, row.n]),
+  );
+  return { records, honePlus, games };
 }
