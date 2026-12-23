@@ -459,6 +459,39 @@ describe("the sharpener's queue", () => {
     ).not.toContain("sharpen:done:");
   });
 
+  it("offers a session's creator who is no sharpener only the cancel", async () => {
+    await club();
+    const role = nextId();
+    await workshop().mutate(admin, guildId, {
+      action: "settings",
+      requestId: crypto.randomUUID(),
+      settings: { operatorRoleId: operator.roles[0], managerRoleIds: [role] },
+    });
+    const input = interaction({
+      member: {
+        user: { id: nextId(), username: "Manager" },
+        roles: [role],
+        permissions: "0",
+      },
+      data: {
+        name: "sharpen",
+        options: [
+          { name: "date", type: 3, value: "2030-01-09" },
+          { name: "time", type: 3, value: "18:00" },
+          { name: "description", type: 3, value: "Game night" },
+          { name: "slots", type: 4, value: 3 },
+          { name: "post_days_before", type: 4, value: 0 },
+        ],
+      },
+    });
+    await registeredHandle(input);
+    const [reply] = await stored<{ response: string }>(
+      `SELECT response FROM replies WHERE id = '${input.id}'`,
+    );
+    expect(reply?.response).toContain("sharpen:close:");
+    expect(reply?.response).not.toContain("sharpen:manage:");
+  });
+
   it("says that a skipped pair is already done", async () => {
     const { session, players } = await club("radius-1_2", "radius-1_2");
     await press(`sharpen:done:${session}:${players[0]}`);
