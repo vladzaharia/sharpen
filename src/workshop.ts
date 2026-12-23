@@ -5159,7 +5159,8 @@ export class Workshop extends DurableObject<Env> {
     userId: string,
     completedAt: number,
     by: string,
-  ) {
+    /** Returns whether the player hears that their pair is not done after all. */
+  ): boolean {
     const config = this.sessionOf(sessionId);
     const booking =
       this.bookings(sessionId).find((r) => r.user_id === userId) ??
@@ -5178,10 +5179,10 @@ export class Workshop extends DurableObject<Env> {
     // A Walk-in has no player's message.
     if (!("slot" in booking)) {
       this.reopen(config, booking, booking.prior_note);
-      return;
+      return false;
     }
     this.reopen(config, booking, "");
-    withdrawSettledNotices(
+    return withdrawSettledNotices(
       this.ctx.storage,
       sessionId,
       userId,
@@ -7222,7 +7223,12 @@ export class Workshop extends DurableObject<Env> {
       this.confirms(actor, config);
       const player = undo[2] ?? "";
       const was = this.pair(config.id, player);
-      this.undoSettled(config.id, player, Number(undo[3]), actor.id);
+      const told = this.undoSettled(
+        config.id,
+        player,
+        Number(undo[3]),
+        actor.id,
+      );
       return this.respond(
         i,
         undone(
@@ -7230,6 +7236,7 @@ export class Workshop extends DurableObject<Env> {
           was.player_name || was.user_name || "Player",
           ringCycles(was.actual_cycles_per_blade ?? 0, was.actual_pairs ?? 0),
           was.actual_hollow_id ?? "",
+          told,
         ),
       );
     }

@@ -337,16 +337,22 @@ export const undone = (
   player: string,
   cycles: number,
   hollow: string,
-) =>
-  only(
+  told: boolean,
+) => {
+  const note = [
+    cycles && `The ${cycles} cycles are back on the ${hollowSize(hollow)} ring`,
+    told && `${name(player)} is told it is not done yet`,
+  ]
+    .filter(Boolean)
+    .join(", and ");
+  return only(
     sentence({
       say: `${name(player)} is back on the list`,
-      ...(cycles && {
-        note: `The ${cycles} cycles are back on the ${hollowSize(hollow)} ring`,
-      }),
+      ...(note && { note }),
       buttons: [press("bench", `sharpen:manage:${sessionId}`)],
     }),
   );
+};
 
 export function askDrop(
   queue: Queue,
