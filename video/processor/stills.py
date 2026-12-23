@@ -4,20 +4,23 @@ from __future__ import annotations
 
 import json
 import math
-import tempfile
+import subprocess
+import threading
 from bisect import bisect_right
 from collections.abc import Iterator
-from contextlib import suppress
+from contextlib import closing, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic
-from typing import Any
+from typing import IO, Any
 
 import cv2
 import numpy as np
 from numpy.typing import NDArray
 
 from reviewer.contract import Record
+from vision.confine import confined
+from vision.media import media_env
 
 from .director import HZ, _basis
 from .media import _LOCAL, _local
@@ -124,24 +127,80 @@ def _probe(movie: Path, entries: str, timeout: float) -> Record:
     return data
 
 
-def _frames(movie: Path, seeks: list[float], until: float) -> Iterator[tuple[float, Image]]:
-    """One decode of a movie, returning the frame on screen at each time."""
+def _any_of(frames: list[int]) -> str:
+    """A select expression nested as a tree: FFmpeg refuses a sum deeper than 100 terms."""
+    if len(frames) == 1:
+        return f"eq(n\\,{frames[0]})"
+    half = len(frames) // 2
+    return f"({_any_of(frames[:half])}+{_any_of(frames[half:])})"
+
+
+def _picture(pipe: IO[bytes]) -> Image | None:
+    """The next frame on the pipe. Each BMP states its length, so its size may change."""
+    head = pipe.read(6)
+    if len(head) < 6:
+        return None
+    length = int.from_bytes(head[2:], "little")
+    data = bytearray(length)
+    data[:6] = head
+    if pipe.readinto(memoryview(data)[6:]) < length - 6:
+        return None
+    frame = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    return None if frame is None else frame.astype(np.uint8, copy=False)
+
+
+def _frames(movie: Path, seeks: list[float], until: float) -> Iterator[tuple[list[float], Image]]:
+    """One decode of a movie, giving each frame on screen with the times that show it.
+
+    Only the frame just given is held, and nothing is written to disk.
+    """
     rows = _probe(movie, "packet=pts_time", until - monotonic())["packets"]
     times = sorted(float(r["pts_time"]) for r in rows)
-    index = {s: max(0, bisect_right(times, times[0] + s + 1e-6) - 1) for s in seeks}
-    picked = sorted(set(index.values()))
-    with tempfile.TemporaryDirectory() as folder:
-        _local(
+    shown: dict[int, list[float]] = {}
+    for seek in seeks:
+        index = max(0, bisect_right(times, times[0] + seek + 1e-6) - 1)
+        shown.setdefault(index, []).append(seek)
+    picked = sorted(shown)
+    child = subprocess.Popen(
+        confined(
             ["ffmpeg", "-nostdin", "-v", "error", *_LOCAL, "-i", str(movie), "-an"]
-            + ["-vf", "select=" + "+".join(f"eq(n\\,{n})" for n in picked)]
+            + ["-vf", "select=" + _any_of(picked)]
             + ["-fps_mode", "passthrough", "-frames:v", str(len(picked))]
-            + [f"{folder}/%d.bmp"],
-            max(1, math.ceil(until - monotonic())),
-        )
-        for seek in seeks:
-            frame = cv2.imread(f"{folder}/{picked.index(index[seek]) + 1}.bmp")
-            if frame is not None:
-                yield seek, frame.astype(np.uint8)
+            + ["-c:v", "bmp", "-pix_fmt", "bgr24", "-f", "image2pipe", "pipe:1"]
+        ),
+        env=media_env(),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    # A read blocks, so the deadline has to stop the program from outside.
+    timer = threading.Timer(max(0.0, until - monotonic()), child.kill)
+    timer.daemon = True
+    try:
+        timer.start()
+        assert child.stdout is not None
+        for index in picked:
+            if (frame := _picture(child.stdout)) is None:
+                return
+            yield shown[index], frame
+            del frame
+    finally:
+        timer.cancel()
+        if child.stdout is not None:
+            child.stdout.close()
+        child.kill()
+        child.wait()
+
+
+def _draw(want: _Want, frame: Image) -> list[tuple[str, bytes]]:
+    large = project(frame, want.view[1], want.view[0]) if want.view else scale(frame)
+    drawn = []
+    if "s" in want.sizes:
+        small = cv2.resize(large, SMALL, interpolation=cv2.INTER_AREA)
+        drawn.append(("s", encode(small)))
+    if "l" in want.sizes:
+        drawn.append(("l", encode(large)))
+    return drawn
 
 
 def _render(wants: list[_Want], until: float) -> None:
@@ -151,22 +210,21 @@ def _render(wants: list[_Want], until: float) -> None:
     for (_, movie), group in groups.items():
         if monotonic() >= until:
             return
+        # Frames arrive by time; the pack is filled in the order of the wants.
+        drawn: dict[int, list[tuple[str, bytes]]] = {}
         # One broken movie or pose costs only its own pictures.
         with suppress(Exception):
-            frames = dict(_frames(movie, sorted({w.seek for w in group}), until))
-            for want in group:
-                if monotonic() >= until:
-                    return
-                if (frame := frames.get(want.seek)) is None:
-                    continue
-                large = (
-                    project(frame, want.view[1], want.view[0]) if want.view else scale(frame)
-                )
-                if "s" in want.sizes:
-                    small = cv2.resize(large, SMALL, interpolation=cv2.INTER_AREA)
-                    want.pack.add(want.at, "s", encode(small))
-                if "l" in want.sizes:
-                    want.pack.add(want.at, "l", encode(large))
+            with closing(_frames(movie, sorted({w.seek for w in group}), until)) as frames:
+                for seeks, frame in frames:
+                    for i, want in enumerate(group):
+                        if want.seek in seeks and monotonic() < until:
+                            drawn[i] = _draw(want, frame)
+                    del frame
+                    if monotonic() >= until:
+                        break
+        for i, want in enumerate(group):
+            for size, data in drawn.get(i, []):
+                want.pack.add(want.at, size, data)
 
 
 class _Film:
