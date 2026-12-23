@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Empty } from "../../../packages/ui/src";
-import { SETTING_GROUP_NAMES, UNKNOWN_CHANNEL } from "../../../src/copy";
+import { SETTING_GROUP_NAMES } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import {
   SECTION_REGISTRY,
   type SectionField,
-  type SectionId,
   viewableFields,
 } from "../../../src/core/sections";
 import { QueryContent } from "../../dashboard";
@@ -167,27 +166,6 @@ export function SectionContent({
           />
         </div>
       )}
-      {ice && part === "posts" && !noArea && (
-        <Receives data={data} id={section} />
-      )}
     </>
-  );
-}
-
-/** What a section's store says people receive, with Discord mentions as names. */
-function Receives({ data, id }: { data: PageData; id: SectionId }) {
-  const lines = ownOf(data)[id]?.receives;
-  if (!Array.isArray(lines) || !lines.length) return null;
-  const named = (line: string) =>
-    line.replace(/<#(\d+)>/g, (_, channel: string) => {
-      const found = data.channels.find((item) => item.id === channel);
-      return found ? `#${found.name}` : UNKNOWN_CHANNEL;
-    });
-  return (
-    <div className="office-receipts">
-      {lines.map((line) => (
-        <p key={String(line)}>{named(String(line))}</p>
-      ))}
-    </div>
   );
 }

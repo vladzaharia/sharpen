@@ -286,7 +286,8 @@
     }
     .office-form__row:is(
       [data-shape="checks"],
-      [data-shape="text"]:not(:has(input[type="time"]))
+      [data-shape="text"]:not(:has(input[type="time"])),
+      [data-row="timeZone"]
     ) {
       grid-template-columns: minmax(0, 1fr);
       gap: 8px;
