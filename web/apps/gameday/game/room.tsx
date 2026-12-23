@@ -7,6 +7,7 @@ import {
   type RoomContext,
   RoomReport,
 } from "../../../rinks/report";
+import { roomOrigin } from "../../../rinks/room";
 import { SideLink } from "../../../shell/area";
 import { Task } from "../../../shell/side";
 import { rallyRoom, type ScreenProps } from "../frame";
@@ -31,6 +32,17 @@ export function RoomTask({
 }) {
   const context = rallyRoom(game, guild);
   const guide = rinkGuideFor(game.rink);
+  const room = displayRoom(context);
+  // Who says it is this room, or where to look while nobody does.
+  const source = room?.label
+    ? roomOrigin(room)
+    : room && (guide?.checkIn ?? "Check the screens.");
+  const report = (
+    <>
+      {source && <p aria-live="polite">{source}</p>}
+      <RoomReport context={context} />
+    </>
+  );
   return (
     <Task title="Locker room" paint="black" onClose={onClose}>
       {guide ? (
@@ -39,7 +51,7 @@ export function RoomTask({
           compact
           game={{
             room: displayRoom(context),
-            report: <RoomReport context={context} />,
+            report,
             link: (
               <SideLink
                 side={sideOfRink(game.rink) ?? ""}
@@ -53,7 +65,7 @@ export function RoomTask({
       ) : (
         <div className="rally-game__room">
           <strong>{roomWords(game, context)}</strong>
-          <RoomReport context={context} />
+          {report}
         </div>
       )}
     </Task>

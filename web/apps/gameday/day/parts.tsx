@@ -138,7 +138,7 @@ export const useGameLink = (game: { id: string; teamId?: string }) => {
   const { guild, home } = useDay();
   const search = useSearch({ strict: false });
   return (tab: GameStep | "game") =>
-    gameLink(search, guild, { id: game.id, teamId: home.team.id }, tab, false);
+    gameLink(search, guild, { id: game.id, teamId: home.team.id }, tab);
 };
 
 const TABS: Record<GameStep, { Icon: LucideIcon; words: string }> = {

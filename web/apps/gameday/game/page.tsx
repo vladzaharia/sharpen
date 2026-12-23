@@ -4,6 +4,7 @@ import { type ComponentProps, type ReactElement, useState } from "react";
 import { Block, Foot, Plate, Stack } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { WATCH_HEADING } from "../../../../src/copy";
+import { dayLabel } from "../../../../src/core/game-clock";
 import { gameStage } from "../../../brand";
 import { Styles } from "../../../shell/styles";
 import { plural } from "../../../team/format";
@@ -98,7 +99,13 @@ export function GameDetails(props: ScreenProps) {
         over ? { fact: stand.seam } : off ? { fact: stand.word } : {},
       ),
       opened: {
-        name: over ? playedOn(own) : dayWord(own.startsAt, now, own.timeZone),
+        // A day of the month alone means this week.
+        name:
+          Math.abs(own.startsAt - now) > 6 * 86_400
+            ? dayLabel(own.startsAt, own.timeZone)
+            : over
+              ? playedOn(own)
+              : dayWord(own.startsAt, now, own.timeZone),
         fact: word
           ? word.kind === "played" && word.word === word.seam
             ? undefined
@@ -147,7 +154,11 @@ export function GameDetails(props: ScreenProps) {
     off,
   });
   const inside = !own.roster && !over;
-  if (title && (own.roster || (inside && !off))) {
+  // A game that was called off still says who had said yes.
+  if (
+    title &&
+    (own.roster || (inside && (!off || own.fallbackLineup?.length)))
+  ) {
     const line = {
       sign: (<Users aria-hidden />) as ReactElement,
       name: title,

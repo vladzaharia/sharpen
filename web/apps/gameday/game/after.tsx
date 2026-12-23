@@ -41,7 +41,8 @@ export const hasNight = ({ game, ops }: ScreenProps) =>
     effectiveMvp(game, ops) ||
       game.myLine ||
       game.goalRows?.length ||
-      game.penalties?.rows.length,
+      // "None" is said too.
+      game.penalties,
   );
 
 /** The MVP, our goals, the reader's own line and the penalties. */
@@ -87,7 +88,7 @@ export function NightBody({
                   lead={<Plate number={goal.numeral ?? null} me={goal.mine} />}
                   name={goal.scorer}
                   meta={assistWords(goal.assists) || undefined}
-                  fact={[periodWords(goal), goal.time]
+                  fact={[periodWords(goal), goal.time?.replace(/^0(?=\d:)/, "")]
                     .filter(Boolean)
                     .join(" ")}
                 />

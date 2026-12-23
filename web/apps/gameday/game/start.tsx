@@ -8,6 +8,8 @@ import {
   Plane,
   Shirt,
   StickyNote,
+  UserCheck,
+  Users,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
@@ -19,7 +21,7 @@ import {
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { DetailsPlace } from "../../../shell/place";
-import { untilWords } from "../../calendar/dates";
+import { calendarTime, untilWords } from "../../calendar/dates";
 import { CalendarTime } from "../../calendar/row";
 import { useRollRows } from "../attendance";
 import { Queue } from "../bench";
@@ -61,8 +63,16 @@ function Counts({ props }: { props: ScreenProps }) {
   );
 }
 
-function PlaceFacts({ props }: { props: ScreenProps }) {
+function PlaceFacts({
+  props,
+  stand,
+}: {
+  props: ScreenProps;
+  stand: Stand["kind"];
+}) {
   const { game, guild } = props;
+  const { rollCall } = game;
+  const played = stand === "played";
   const [asked, setAsked] = useState(false);
   const room = roomWords(game, rallyRoom(game, guild));
   const jersey = jerseyWords(game as unknown as DayGame);
@@ -73,7 +83,10 @@ function PlaceFacts({ props }: { props: ScreenProps }) {
     },
     {
       icon: Hourglass,
-      text: untilWords(game.startsAt, game.endsAt, game.timeZone),
+      // The cover of a played game has the score, so its start is said here.
+      text: played
+        ? calendarTime(game).local
+        : untilWords(game.startsAt, game.endsAt, game.timeZone),
     },
     {
       icon: DoorOpen,
@@ -93,6 +106,23 @@ function PlaceFacts({ props }: { props: ScreenProps }) {
       text: !isPractice(game) && (game.home ? "Home" : "Away"),
     },
     { icon: Shirt, text: jersey && `${jersey} jersey` },
+    {
+      // Once played, the roll call has a block of its own.
+      icon: UserCheck,
+      text:
+        (stand === "ahead" || stand === "on") &&
+        Boolean(rollCall.at) &&
+        (rollCall.by ? `Confirmed by ${rollCall.by}` : "Confirmed"),
+    },
+    {
+      // A lineup that exists, or anybody who is in, has a block of its own.
+      icon: Users,
+      text:
+        !game.roster &&
+        game.lineupEnabled !== false &&
+        (played || (stand === "off" && !game.fallbackLineup?.length)) &&
+        "No lineup",
+    },
   ];
   return (
     <>
@@ -141,7 +171,7 @@ export function StartBody({
         {(stand.kind === "ahead" || stand.kind === "on") && (
           <Counts props={props} />
         )}
-        <PlaceFacts props={props} />
+        <PlaceFacts props={props} stand={stand.kind} />
         {note && (
           <p className="rally-game__note">
             <StickyNote aria-hidden />

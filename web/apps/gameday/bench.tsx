@@ -69,7 +69,7 @@ export const playedOn = ({ startsAt, timeZone }: Of["game"]) =>
 export function useTabLink({ game, guild }: ScreenProps) {
   const search = useSearch({ strict: false });
   return (tab: "roll" | "lineup" | "after" | "game") =>
-    gameLink(search, guild, game, tab, false);
+    gameLink(search, guild, game, tab);
 }
 export function LineupAction(props: ScreenProps) {
   const to = useTabLink(props);
