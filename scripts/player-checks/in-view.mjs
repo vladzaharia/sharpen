@@ -297,15 +297,16 @@ export default async function inView({ browser, origin, output }) {
       }),
     ],
   });
-  const plans = `${playerUrl(origin, "/schedule")}&day=2026-12-11&view=agenda&rinks=r1`;
+  const plans = `${playerUrl(origin, "/schedule")}&day=2026-12-11&view=agenda`;
   const gone = page.getByText("That session is no longer listed");
-  await page.goto(`${plans}&types=stick-puck&iceTime=late-3`, {
+  // With no types or rinks asked for, the list is what is mine.
+  await page.goto(`${plans}&iceTime=late-3`, {
     waitUntil: "domcontentloaded",
   });
   await stands(page);
   await still(page);
   assert.equal(await gone.count(), 0);
-  await page.goto(`${plans}&mode=all&types=drop-in&iceTime=late-3`, {
+  await page.goto(`${plans}&rinks=r1&mode=all&types=drop-in&iceTime=late-3`, {
     waitUntil: "domcontentloaded",
   });
   await page.locator(".ui-stack button[aria-expanded]").first().waitFor();
@@ -319,6 +320,8 @@ export default async function inView({ browser, origin, output }) {
     [820, 1180],
     [390, 844],
     [390, 667],
+    // So short that the card fits only without the room above it.
+    [390, 600],
   ]) {
     const context = await browser.newContext({ viewport: { width, height } });
     const page = await context.newPage();
