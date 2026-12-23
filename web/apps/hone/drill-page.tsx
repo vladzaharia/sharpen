@@ -33,6 +33,7 @@ import { Styles } from "../../shell/styles";
 import css from "./drill-page.css?url";
 import { DrillReel, DrillRuler } from "./film";
 import { Lesson, References, stopPlayback, VideoShortcut } from "./lesson";
+import { rinkCue, useJerseys } from "./lesson/jersey";
 import { phaseAt, usePlayback } from "./lesson/playback";
 import { useSide } from "./library-side";
 import { GROUPS } from "./library-words";
@@ -218,6 +219,7 @@ function Beats({
   playback: ReturnType<typeof usePlayback>;
 }) {
   const now = phaseAt(scene, playback.time);
+  const kit = useJerseys();
   return (
     <ol className="hone-drill-page__beats">
       {scene.beats.map((beat, at) => (
@@ -230,7 +232,7 @@ function Beats({
               playback.seek([0, scene.decision, 100][at] ?? 0);
             }}
           >
-            {beat}
+            {rinkCue(beat, scene, kit)}
           </button>
         </li>
       ))}

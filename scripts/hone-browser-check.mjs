@@ -28,6 +28,7 @@ import {
   drillLibrary,
   drillRow,
   hubHeading,
+  libraryRow,
   openDoor,
   visitHone,
 } from "./hone-menu.mjs";
@@ -475,10 +476,10 @@ async function enter(t, options) {
 /** @param {Harness} t @param {Traffic} traffic */
 async function practice(t, traffic) {
   const { page } = t;
-  await button(page, "Basics").click();
+  await openDoor(page, "Basics");
   await heading(page, "OnIce Training");
-  await button(page, "Three-point handles").waitFor();
-  await button(page, "Clear filters").click();
+  await drillRow(page, "Three-point handles").waitFor();
+  await button(page, "Clear").click();
   await heading(page, "36 drills");
   await page.getByLabel("Search drills").fill("Staggered entry");
   await drillRow(page, "Staggered entry").click();
@@ -494,8 +495,10 @@ async function practice(t, traffic) {
     .getByText("Blue line", { exact: true })
     .waitFor();
   assert.match(
-    (await page.locator('.hone-cue p[aria-hidden="false"]').textContent()) ??
-      "",
+    (await page
+      .locator(".hone-drill-page__beats button")
+      .first()
+      .textContent()) ?? "",
     /^#19 starts wide with B /,
   );
   const start = button(page, "Start drill");
@@ -503,9 +506,11 @@ async function practice(t, traffic) {
     start.boundingBox(),
     button(page, "Add to plan").boundingBox(),
   ]);
-  assert.ok(play && add && play.height >= 44);
-  assert.equal(play.y, add.y);
-  assert.equal(play.height, add.height);
+  assert.ok(play && add && play.height >= 44 && add.height >= 44);
+  assert.ok(
+    add.y >= play.y + play.height,
+    "Add to plan sits clear of Start drill",
+  );
   assert.equal(
     await start.evaluate((el) => {
       const text = document.createRange();
@@ -520,8 +525,8 @@ async function practice(t, traffic) {
     "Start drill stays on one line",
   );
   assert.match(
-    (await page.locator(".hp-people .hp-duration").textContent()) ?? "",
-    /^\d+ min$/,
+    (await page.locator(".hone-drill-page__fact").first().textContent()) ?? "",
+    /^\d+ min, 2 skaters$/,
   );
   await button(page, "Save").click();
   await button(page, "Saved").waitFor();
@@ -552,10 +557,11 @@ async function practice(t, traffic) {
   await button(page, "Pause timer").click();
   await button(page, "Complete drill").click();
   await heading(page, "OnIce Training");
-  await page.locator(".hone-library__log summary").click();
+  await radio(page, "Log").click();
+  await page.locator(".hone-library__ses").first().click();
   await page
-    .locator(".hone-library__log-in")
-    .getByRole("button", { name: /^Staggered entry/ })
+    .locator("button.hone-library__row")
+    .filter({ hasText: "Staggered entry" })
     .waitFor();
   const completion = traffic.writes[2];
   assert.ok(completion?.action === "practice");
@@ -574,8 +580,8 @@ async function practice(t, traffic) {
   await radio(page, "Sessions").click();
   await heading(page, "34 sessions");
   const [header, catalog] = await Promise.all([
-    page.locator(".hp-heading").boundingBox(),
-    page.locator(".hp-catalog").boundingBox(),
+    page.locator(".hone-library__top").boundingBox(),
+    page.locator(".hone-library").boundingBox(),
   ]);
   assert.ok(header && catalog);
   assert.equal(
@@ -1836,7 +1842,7 @@ async function teamPractice(t, traffic) {
     assert.equal(await page.locator(".hone-away, .hp-log").count(), 0);
     assert.equal(await radio(page, "Log").count(), 0);
   }
-  await button(page, "Give and go").click();
+  await libraryRow(page, "Sessions", "Give and go").click();
   await button(page, "Run practice").click();
   await button(page, "Switch roles").click();
   await capture(t, "rally-running");

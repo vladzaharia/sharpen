@@ -11,6 +11,7 @@ import {
 } from "../../../../packages/ui/src";
 import { planKey, safety } from "../../../../src/training/away/session";
 import { setCount } from "../../../../src/training/away/workout";
+import { positionName } from "../../../../src/training/platform";
 import { plural } from "../../../team/format";
 import { LogRow } from "./log-parts";
 import {
@@ -22,6 +23,7 @@ import {
   ROW,
   type Room,
   strong,
+  TENSE,
   type Work,
 } from "./model";
 import { Beside, LineRow, Lineup, Place, Scale, Start, Watch } from "./parts";
@@ -45,15 +47,7 @@ export function WorkoutPage({ work, ...room }: Room & { work: Work }) {
       title="Workout"
       named
       {...{ back, busy, browse }}
-      fact={
-        done
-          ? `Last done ${dateOf(done.at)}`
-          : work.role === "goalie"
-            ? "Goalie"
-            : work.role === "skater"
-              ? "Skater"
-              : undefined
-      }
+      fact={done ? `Last done ${dateOf(done.at)}` : undefined}
       field={
         <>
           <Lineup sheet={work.sheet} open={open} />
@@ -64,6 +58,8 @@ export function WorkoutPage({ work, ...room }: Room & { work: Work }) {
               <b>{work.minutes} min</b>
               <b>{sets}</b>
               <span>{strong(work)}</span>
+              <span>{TENSE[work.rating.intensity]} intensity</span>
+              {work.role && <span>{positionName(work.role)}</span>}
             </p>
           </div>
           <Foot>

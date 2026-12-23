@@ -36,7 +36,7 @@ export function Demo({ x, player }: { x: Exercise; player: Player }) {
   const [face, setFace] = useState<Face>("side");
   const stage = useRef<StageHandle>(null);
   return (
-    <>
+    <div className="hone-workouts__player">
       <div className="hone-workouts__stage">
         <MovingStage
           ref={stage}
@@ -87,6 +87,6 @@ export function Demo({ x, player }: { x: Exercise; player: Player }) {
           </button>
         </div>
       </div>
-    </>
+    </div>
   );
 }
