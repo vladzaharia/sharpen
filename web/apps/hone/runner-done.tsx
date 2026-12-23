@@ -15,13 +15,14 @@ import {
   Poster,
 } from "../../../packages/ui/src";
 import { celly } from "../../../packages/ui/src/celly";
+import { quickSessions } from "../../../src/training/sessions";
 import { PageBack } from "../../shell/back";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import { DrillStill } from "./film";
 import { SaveWorkout } from "./health";
 import css from "./library.css?url";
-import { drillsOf, groupWord } from "./library-words";
+import { drillsOf } from "./library-words";
 import type { Skate } from "./practice/session";
 
 /** The session that was just put in the log. */
@@ -46,7 +47,10 @@ export function RunnerDone({
   log: () => void;
 }) {
   useTop("snow");
-  const { people, goalie } = skate;
+  const drills = drillsOf(skate.drills.slice(0, done), skate);
+  const session = quickSessions.find(
+    (s) => String(s.drills) === String(skate.drills),
+  );
   const page = useRef<HTMLElement>(null);
   useEffect(() => {
     const drills = page.current?.querySelector("ol");
@@ -61,7 +65,7 @@ export function RunnerDone({
         paint="snow"
         className="hone-library__top"
         sign={<Check />}
-        name={groupWord(people, goalie)}
+        name={session?.title ?? drills[0]?.x.title}
         action={
           <Climb as="span">
             <b className="hone-library__min">In the log</b>
@@ -70,7 +74,7 @@ export function RunnerDone({
       >
         <Poster as="h1" lines={[`${finished} min`]} cap={0.3} />
         <ol className="hone-library__down" aria-label="Drills">
-          {drillsOf(skate.drills.slice(0, done), skate).map(({ i, x }, at) => (
+          {drills.map(({ i, x }, at) => (
             <li
               // biome-ignore lint/suspicious/noArrayIndexKey: a drill may stand twice, and what was done never changes.
               key={`${i} ${at}`}
