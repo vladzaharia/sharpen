@@ -179,7 +179,8 @@ async function checkDynamicType(page) {
 // The docked keyboard resizes the web view. WebKit can still report the
 // previous visual viewport, or even a zero height, after folding the phone.
 export async function checkKeyboardDraft(page, receipt) {
-  const dialog = page.getByRole("dialog");
+  // A sheet below 1100 px, and from there the same task in the side pane.
+  const dialog = page.locator('[role="dialog"], .shell-side--task');
   const draft = dialog.locator("textarea");
   const text = "Wear red\nGate 3\nRoom 4\nPads on\nBy 8";
   const message = "Home game tonight so bring both jerseys and the tape";
@@ -274,7 +275,7 @@ export async function checkKeyboardDraft(page, receipt) {
     await dialog.evaluate(afterLayout);
     const layout = await draft.evaluate(
       (field, { bottom, top }) => {
-        const layer = field.closest('[role="dialog"]');
+        const layer = field.closest('[role="dialog"], .shell-side--task');
         const frame = layer.parentElement.getBoundingClientRect();
         const footer = layer
           .querySelector(".layer-footer")
@@ -304,6 +305,7 @@ export async function checkKeyboardDraft(page, receipt) {
         const audience = layer.querySelector(".pgame-who-sees");
         const game = layer.querySelector(".gd-cancel-game");
         const sheet = layer.classList.contains("sheet");
+        const pane = layer.classList.contains("shell-side--task");
         const timing = layer.querySelector('[role="combobox"]');
         const style = getComputedStyle(field);
         const panel = layer.getBoundingClientRect();
@@ -317,13 +319,15 @@ export async function checkKeyboardDraft(page, receipt) {
           tablet: {
             heading: titleShows(layer.querySelector(".layer-heading h2")),
             timingLabel: sheet || visible(timing?.labels[0]),
-            game: !sheet || visible(game),
-            rinkTime: !sheet || visible(game?.querySelector(".calendar-time")),
+            // A sheet about one game keeps it in sight; the note carries none.
+            game: !game || visible(game),
+            rinkTime: !game || visible(game.querySelector(".calendar-time")),
             visitorTime:
-              !sheet || visible(game?.querySelector(".calendar-visitor")),
-            aligned: sheet
-              ? innerWidth - panel.right <= 24
-              : Math.abs(panel.left + panel.right - innerWidth) < 1,
+              !game || visible(game.querySelector(".calendar-visitor")),
+            aligned:
+              sheet || pane
+                ? innerWidth - panel.right <= 24
+                : Math.abs(panel.left + panel.right - innerWidth) < 1,
           },
           timing: !timing || visible(timing),
           context: visible(field.labels[0]) && (!audience || visible(audience)),
@@ -447,7 +451,7 @@ export async function checkKeyboardDraft(page, receipt) {
     await page.waitForFunction(
       ({ start, end }) => {
         const button = document.querySelector(
-          '[role="dialog"] [type="submit"]',
+          ':is([role="dialog"], .shell-side--task) [type="submit"]',
         );
         const { top, bottom, left, width } = button.getBoundingClientRect();
         return (

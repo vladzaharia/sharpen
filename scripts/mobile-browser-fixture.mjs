@@ -139,14 +139,16 @@ export async function accountControls(page, shot) {
     });
   await page.route(blocks, api);
   try {
-    await button(page, "Blocked people").click();
-    const list = page.getByRole("dialog", { name: "Blocked people" });
-    await button(list, "Unblock Sam").click();
+    await page.getByRole("link", { name: "Blocked people" }).first().click();
+    await page
+      .getByRole("heading", { name: "Blocked people", level: 1 })
+      .waitFor();
+    await button(page, "Unblock Sam").click();
     await page.getByRole("dialog", { name: "Unblock Sam?" }).waitFor();
     await page.keyboard.press("Escape");
-    await button(list, "Unblock Sam").waitFor();
-    await button(list, "Close").click();
-    await list.waitFor({ state: "hidden" });
+    await button(page, "Unblock Sam").waitFor();
+    await page.goBack();
+    await general.getByText("App color", { exact: true }).waitFor();
   } finally {
     await page.unroute(blocks, api);
   }
@@ -263,26 +265,6 @@ export async function phoneFeatures(page, shot) {
   await shot("phone-features");
   await page.keyboard.press("Escape");
   await features.waitFor({ state: "hidden" });
-  const blocks = `${origin}/api/people/blocks**`;
-  const api = (route) =>
-    route.fulfill({
-      json: { players: [], blocked: [{ id: "block-1", name: "Sam", at: 1 }] },
-    });
-  await page.route(blocks, api);
-  try {
-    await page.getByRole("link", { name: "Blocked people" }).first().click();
-    await page
-      .getByRole("heading", { name: "Blocked people", level: 1 })
-      .waitFor();
-    await button(page, "Unblock Sam").click();
-    await page.getByRole("dialog", { name: "Unblock Sam?" }).waitFor();
-    await page.keyboard.press("Escape");
-    await button(page, "Unblock Sam").waitFor();
-    await page.goBack();
-    await general.getByText("App color", { exact: true }).waitFor();
-  } finally {
-    await page.unroute(blocks, api);
-  }
 }
 
 export async function assertPickerInsets(dialog) {

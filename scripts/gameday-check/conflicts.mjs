@@ -1,13 +1,6 @@
 import assert from "node:assert/strict";
 import { assertToastClear } from "../browser-media.mjs";
 
-/** The roll-call disc that marks a player. */
-const disc = (page, name) =>
-  page
-    .getByRole("button", { name: `${name}: `, exact: false })
-    .filter({ has: page.locator(".roll-disc__face") })
-    .first();
-
 /** Someone else changed it first. */
 export async function run(h, size) {
   const { open, shot, noOverflow, url, now, lineupGame, row } = h;
@@ -15,11 +8,9 @@ export async function run(h, size) {
   {
     const t = await open(size);
     await t.page.goto(`${url("/g1")}&tab=after`);
-    await row(t, "Kim Lee").waitFor();
+    await h.sweater(t, "Kim Lee").waitFor();
     await t.context.setOffline(true);
-    await row(t, "Kim Lee").click();
-    await t.page
-      .getByRole("dialog", { name: "Kim Lee" })
+    await (await h.findPlayer(t, "Kim Lee"))
       .getByRole("button", { name: "Here", exact: true })
       .click();
     await t.page.keyboard.press("Escape");
@@ -142,21 +133,23 @@ export async function run(h, size) {
       s.shown.set("g1", seen);
     });
     await t.page.goto(`${url("/g1")}&tab=after`);
-    await t.page.getByRole("button", { name: "Choose MVP" }).first().click();
-    const picker = t.page.getByRole("dialog", { name: "MVP" });
-    await picker.getByText("Kim Lee").click();
+    // The wrap-up's own block: a sweater is chosen, then saved.
+    await t.page
+      .getByRole("group", { name: "MVP" })
+      .getByRole("button", { name: /^Kim, 19/ })
+      .click();
     await t.written(
-      () => picker.getByRole("button", { name: "Save MVP" }).click(),
+      () => t.page.getByRole("button", { name: "Save MVP" }).click(),
       (p) => p.action === "mvp-set",
     );
-    await t.page.locator(".conflict-line").waitFor();
-    await t.page.getByRole("button", { name: "Review" }).click();
-    await t.page.getByText("Sam chose Jo Park").waitFor();
-    await t.page.getByText("You chose Kim Lee").waitFor();
+    // Both names are said: theirs in the line and on Keep, mine on Use.
+    const meanwhile = t.page.locator(".rally-roll__meanwhile");
+    await meanwhile.getByText("Sam chose Jo Park").waitFor();
+    await meanwhile.getByRole("button", { name: "Use Kim" }).waitFor();
     await shot(t, "mvp-conflict");
     const before = t.writes.length;
-    await t.page.getByRole("button", { name: "Keep" }).click();
-    await t.page.locator(".conflict-line").waitFor({ state: "detached" });
+    await meanwhile.getByRole("button", { name: "Keep Jo" }).click();
+    await meanwhile.waitFor({ state: "detached" });
     assert.equal(t.writes.length, before);
     assert.equal(t.server.games[0].mvp.personId, "p3");
     await t.context.close();
@@ -173,21 +166,24 @@ export async function run(h, size) {
       };
     });
     await t.page.goto(url("/g1"));
-    await disc(t.page, "Kim Lee").click();
-    await t.page
-      .locator(".player-row", { hasText: "Kim Lee" })
-      .locator(".badge", { hasText: "Couldn’t save" })
+    await h.sweater(t, "Kim Lee").click();
+    const list = await h.openList(t);
+    await list
+      .getByRole("listitem")
+      .filter({ hasText: "Kim Lee" })
+      .getByText(/Couldn’t save/)
       .waitFor();
-    await disc(t.page, "Jo Park").click();
+    await h.closeList(t);
+    await h.sweater(t, "Jo Park").click();
     await t.page.getByRole("button", { name: "Discard" }).click();
     const jo = await t.written(
       () =>
         t.page.getByRole("button", { name: "Discard the held change" }).click(),
       (p) => p.personId === "p3",
     );
-    assert.equal(jo.status, "late");
+    assert.equal(jo.status, "here");
     await t.page.getByText("Saving…").waitFor({ state: "detached" });
-    assert.equal(t.server.attendance.get("p3").status, "late");
+    assert.equal(t.server.attendance.get("p3").status, "here");
     assert.equal(t.server.attendance.has("p1"), false);
     await t.context.close();
   }

@@ -692,7 +692,18 @@ export function RollCall(props: ScreenProps) {
                 }
               />
               <div className="rally-roll__foot">
-                <LineupAction {...props} />
+                <div className="rally-roll__row">
+                  {/* Whoever came can be marked without a lineup. */}
+                  <IconButton
+                    label="Find player"
+                    variant="secondary"
+                    data-tour="gd-player"
+                    onClick={() => setFind(true)}
+                  >
+                    <Search aria-hidden />
+                  </IconButton>
+                  <LineupAction {...props} />
+                </div>
               </div>
             </>
           )}

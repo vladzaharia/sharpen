@@ -5,9 +5,10 @@
     display: contents;
   }
 
-  /* Below 1100 px the sheet leaves the directory in sight. */
+  /* Below 1100 px the sheet leaves the directory in sight. Above a docked
+     keyboard the room is the draft's and its receipt's. */
   @media (min-width: 48em) and (max-width: 68.74em) {
-    .shell-side--sheet.sheet {
+    .shell-side--sheet.sheet:not(:root[data-sharpen-keyboard-frame] *) {
       --layer-width: calc(100cqi - var(--aisle, 0px));
       margin-inline-start: var(--aisle, 0px);
     }
