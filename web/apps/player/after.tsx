@@ -1,4 +1,4 @@
-import { CalendarDays } from "lucide-react";
+import { CalendarX, Ticket } from "lucide-react";
 import { Choice, ListRow, RowList } from "../../../packages/ui/src";
 import type { TeamEvent } from "./api";
 import { useNeedsSignal } from "./next/signal";
@@ -22,7 +22,9 @@ export function AfterEvent({
     <div className="stride-after">
       <RowList label={event.title} cells={TIMED}>
         <ListRow
-          lead={<CalendarDays aria-hidden />}
+          lead={
+            event.cancelled ? <CalendarX aria-hidden /> : <Ticket aria-hidden />
+          }
           name={event.title}
           meta={event.place || undefined}
           badge={event.cancelled ? "Cancelled" : undefined}

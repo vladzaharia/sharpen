@@ -1,18 +1,23 @@
-import { CalendarDays, Clock3, Disc3, MapPin, Users } from "lucide-react";
+import { CalendarX, Clock3, MapPin, Ticket, TrafficCone } from "lucide-react";
 import {
   Actions,
   Choice,
+  Crest,
   Facts,
   Foot,
+  ListRow,
+  Plate,
   Poster,
+  RowList,
 } from "../../../../packages/ui/src";
 import type { Turn } from "../../../shell/next";
 import { startAndEnd } from "../../calendar/dates";
 import { eventCountsWords, linkedGameWords } from "../../calendar/words";
 import { GameDetailsLink } from "../game-link";
-import { ANSWER_WORDS, useEventAnswerer } from "../shared";
+import { ROW } from "../rows";
+import { ANSWER_WORDS, opponentTeam, useEventAnswerer } from "../shared";
 import { type Home, type JobOf, type Look, useHome } from "./context";
-import { ACTION, DirectionsAction, Face, inAction, LaterAction } from "./parts";
+import { DirectionsAction, Face, LaterAction } from "./parts";
 import { useNeedsSignal } from "./signal";
 import { dayWord } from "./words";
 
@@ -22,7 +27,11 @@ const zoneOf = ({ event }: JobOf<"event">, { data }: Home) =>
 export function eventLook(job: JobOf<"event">, home: Home): Look {
   const { event } = job;
   const zone = zoneOf(job, home);
-  const sign = <CalendarDays aria-hidden />;
+  const sign = event.cancelled ? (
+    <CalendarX aria-hidden />
+  ) : (
+    <Ticket aria-hidden />
+  );
   return {
     paint: "snow",
     shut: {
@@ -47,6 +56,12 @@ export function EventBody({ job, turn }: { job: JobOf<"event">; turn: Turn }) {
   const zone = zoneOf(job, home);
   const { start, rest } = startAndEnd(event.startsAt, event.endsAt, zone);
   const game = event.game?.id === event.gameId ? event.game : null;
+  // The club of the game, with its logo when the home page has read that game.
+  const played = [
+    home.data.hero?.game,
+    ...home.data.stream.flatMap((item) => ("game" in item ? [item.game] : [])),
+  ].find((row) => row && row.id === game?.id);
+  const way = game && linkedGameWords(event, game);
   return (
     <>
       <Poster
@@ -57,11 +72,23 @@ export function EventBody({ job, turn }: { job: JobOf<"event">; turn: Turn }) {
         items={[
           { icon: Clock3, text: rest },
           ...(event.place ? [{ icon: MapPin, text: event.place }] : []),
-          ...(who ? [{ icon: Users, text: who }] : []),
         ]}
       />
       {event.note && <p className="stride-next__note">{event.note}</p>}
-      <Foot className="stride-next__foot">
+      {who && (
+        <div className="stride-next__replies">
+          <p>{who}</p>
+          <ul>
+            {event.inNumbers?.map((number, at) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: two people can wear one number
+              <li key={at}>
+                <Plate number={number} size={36} label={`Number ${number}`} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <Foot className="stride-next__foot stride-next__answers">
         <Choice
           answer
           label={`Your answer for ${event.title}`}
@@ -76,14 +103,38 @@ export function EventBody({ job, turn }: { job: JobOf<"event">; turn: Turn }) {
         />
         <Actions>
           <LaterAction {...turn} />
-          {game && (
-            <GameDetailsLink origin="home" gameId={game.id} className={ACTION}>
-              {inAction(<Disc3 aria-hidden />, linkedGameWords(event, game))}
-            </GameDetailsLink>
-          )}
           <DirectionsAction rink={event.place} />
         </Actions>
       </Foot>
+      {game && way && (
+        <div className="stride-next__way">
+          <RowList label="The game" cells={ROW}>
+            <ListRow
+              lead={
+                game.kind === "practice" ? (
+                  <TrafficCone aria-hidden />
+                ) : (
+                  <Crest
+                    team={
+                      played
+                        ? opponentTeam(played)
+                        : { name: game.opponent || way }
+                    }
+                    size={32}
+                    decorative
+                  />
+                )
+              }
+              name={way}
+              open={
+                <GameDetailsLink origin="home" gameId={game.id}>
+                  {null}
+                </GameDetailsLink>
+              }
+            />
+          </RowList>
+        </div>
+      )}
     </>
   );
 }

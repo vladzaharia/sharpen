@@ -109,9 +109,9 @@ it("names the game whose time changed", () => {
     linkedStartsAt: 100,
   } as Parameters<typeof linkedGameWords>[1];
   const event = { startsAt: 0, endsAt: 50 };
-  expect(linkedGameWords(event, game)).toBe("Ice Hogs time changed");
+  expect(linkedGameWords(event, game)).toBe("Ice Hogs, new time");
   expect(linkedGameWords(event, { ...game, kind: "practice" })).toBe(
-    "Practice time changed",
+    "Practice, new time",
   );
   expect(linkedGameWords(event, { ...game, linkedStartsAt: 200 })).toBe(
     "Before Ice Hogs",

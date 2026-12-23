@@ -248,6 +248,8 @@ export type TeamEvent = {
   /** False once the event has ended or is cancelled. */
   canAnswer: boolean;
   counts: { in: number; maybe: number; out: number };
+  /** Sweater numbers of those on the team who are in. Absent in older cached views. */
+  inNumbers?: string[];
 };
 
 /** My open sharpening offer for a game, as the confirmation and the DM show it. */

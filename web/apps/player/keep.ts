@@ -171,6 +171,7 @@ const event = (value: TeamEvent): TeamEvent => ({
     "canAnswer",
   ]),
   ...words(value, ["teamName", "title", "place", "note"]),
+  ...(value.inNumbers && { inNumbers: value.inNumbers.map(String) }),
   ...(value.game && {
     game: {
       ...pick(value.game, [

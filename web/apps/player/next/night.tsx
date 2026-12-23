@@ -1,6 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CalendarDays, IceSkate, Package, Users } from "lucide-react";
+import {
+  CalendarDays,
+  CalendarX,
+  IceSkate,
+  Package,
+  Ticket,
+  Users,
+} from "lucide-react";
 import type { ReactElement } from "react";
 import {
   Crest,
@@ -439,7 +446,11 @@ function aheadRow(
   }
   const zone = row.event.timeZone ?? timeZone;
   return {
-    lead: <CalendarDays aria-hidden />,
+    lead: row.event.cancelled ? (
+      <CalendarX aria-hidden />
+    ) : (
+      <Ticket aria-hidden />
+    ),
     name: row.event.title,
     meta: [
       dateShort(row.startsAt, zone),

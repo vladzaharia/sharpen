@@ -7,6 +7,43 @@
   .stride-next__unread ~ .shell-next {
     padding-block-start: 0;
   }
+  /* Who has answered fills the field over the answers. */
+  .stride-next__replies {
+    display: grid;
+    gap: 10px;
+  }
+  .stride-next__replies p {
+    margin: 0;
+    font-weight: 700;
+  }
+  .stride-next__replies ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  /* The answers stay at the thumb, with the way to the game under them. */
+  .stride-next__answers {
+    margin-block-start: auto;
+  }
+  .stride-next__way {
+    order: 2;
+    margin-block-start: 0;
+  }
+  /* A wide window has the answers right under the facts. */
+  @media (min-width: 48em) {
+    .stride-next__answers {
+      margin-block-start: 0;
+    }
+    .stride-next__replies {
+      order: 1;
+    }
+    .stride-next__way {
+      margin-block-start: auto;
+    }
+  }
   .stride-next__note {
     margin: 0;
     max-inline-size: 60ch;

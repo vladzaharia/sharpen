@@ -99,7 +99,7 @@ export function linkedGameWords(
         ? " · Postponed"
         : "";
   if (!now && game.startsAt !== game.linkedStartsAt)
-    return `${what === "practice" ? "Practice" : what} time changed`;
+    return `${what === "practice" ? "Practice" : what}, new time`;
   return `${when} ${what}${now}`;
 }
 
