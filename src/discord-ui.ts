@@ -19,7 +19,7 @@ import {
 } from "./copy";
 import { refused } from "./discord/refusals";
 import {
-  escapeLines,
+  escapeText,
   escapeMarkdown,
   fitsMessage,
   richMessage,
@@ -375,7 +375,7 @@ export function modalValue(
 /** What a sharpener wrote, on one line and cut to `max`; the form shows all of it. */
 const noteLine = (label: string, note: string, max = 80) => {
   const text = note.replace(/\s+/g, " ");
-  return `${textEmoji("note")} ${label} · ${escapeLines(text.length > max ? `${text.slice(0, max - 1)}…` : text)}`;
+  return `${textEmoji("note")} ${label} · ${escapeText(text.length > max ? `${text.slice(0, max - 1)}…` : text)}`;
 };
 /** The notes sharpeners left for this pair: from an earlier session, then its own. */
 export const sharpenerNotes = (
@@ -496,7 +496,7 @@ export function managementMessage(
         : status === "working"
           ? `${textEmoji("blade")} `
           : "";
-  const title = `${mark}${escapeMarkdown(config.description)}`;
+  const title = `${mark}${escapeText(config.description)}`;
   const lines = (noteLength: number) => [
     `Starts <t:${config.startsAt}:F>`,
     status === "cancelled"

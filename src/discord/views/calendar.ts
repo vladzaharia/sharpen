@@ -6,7 +6,7 @@ import {
   TextInputBuilder,
 } from "@discordjs/builders";
 import { Temporal } from "@js-temporal/polyfill";
-import { escapeMarkdown } from "../../discord-layout";
+import { escapeMarkdown, escapeText } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
 import { InputError } from "../../errors";
 import { teamClub } from "../../pictures/club";
@@ -318,7 +318,7 @@ function nightView(
         [
           ...whenAndWear(game),
           ...whoLines(context, game, mine),
-          own && fact("note", "Your note", escapeMarkdown(own)),
+          own && fact("note", "Your note", escapeText(own)),
         ]
           .filter(Boolean)
           .join("\n"),

@@ -341,7 +341,7 @@ describe("player flows in Discord", () => {
     );
     expect(post).not.toContain("[Pay here](");
     expect(post).toContain(
-      "\\\\[Pay here\\\\]\\\\(https:\u200b//evil.example\\\\)",
+      "\\\\[Pay here\\\\]\\\\(<https://evil.example>\\\\)",
     );
     expect(post).not.toContain("sharpen:manage");
     expect(post).toContain("sharpen:view:session-1");

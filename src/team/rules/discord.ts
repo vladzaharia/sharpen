@@ -6,7 +6,7 @@ import {
 import { ruleTopicName } from "../../copy";
 import type { Core } from "../../core/module";
 import {
-  escapeLines,
+  escapeText,
   escapeMarkdown,
   richMessage,
   webUrl,
@@ -237,7 +237,7 @@ function card(
   back: ButtonBuilder,
   query = "",
 ) {
-  const lines = [escapeLines(entry.body)];
+  const lines = [escapeText(entry.body)];
   if (entry.league_decides)
     lines.push(`${textEmoji("league_decides")} League decides`);
   const national =

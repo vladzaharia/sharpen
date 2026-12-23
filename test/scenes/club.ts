@@ -66,7 +66,10 @@ export const CLUB = {
 };
 export const TEAM = "ice-owls";
 /** How the scenes' people type every name; a test puts a hostile one here. */
-export const typing = { as: (words: string) => words };
+export const typing = {
+  as: (words: string) => words,
+  text: (words: string) => words,
+};
 
 type Add = (bench: Bench) => Promise<unknown>;
 /** The Ice Owls at this hour in Los Angeles: the team, its players and its channels, and then what the scene adds. */
@@ -181,7 +184,7 @@ export const sharpening =
         {
           name: "description",
           type: 3,
-          value: typing.as("Ice Owls vs Northshore"),
+          value: typing.text("Ice Owls vs Northshore"),
         },
         { name: "slots", type: 4, value: 5 },
         { name: "post_days_before", type: 4, value: 2 },

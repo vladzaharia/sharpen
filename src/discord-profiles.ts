@@ -10,6 +10,7 @@ import type { ProfileSection } from "./core/module";
 import { type Buttons, only, press, sentence, ticket } from "./discord/parts";
 import {
   escapeMarkdown,
+  escapeText,
   playerProfileLink,
   richMessage,
   webUrl,
@@ -284,7 +285,7 @@ export function profileMessage(
         : []),
       ...upcoming.map(
         (r) =>
-          `${escapeMarkdown(r.description)} · Starts <t:${reservationArrival(r.session_starts_at, r)}:f>${r.session_starts_at <= Date.now() / 1000 ? " · in progress" : ""}${r.hollow_change && !changeNext ? ` · ${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}` : ""}`,
+          `${escapeText(r.description)} · Starts <t:${reservationArrival(r.session_starts_at, r)}:f>${r.session_starts_at <= Date.now() / 1000 ? " · in progress" : ""}${r.hollow_change && !changeNext ? ` · ${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}` : ""}`,
       ),
       counted(
         profile.used_hollows.reduce((n, h) => n + h.completed, 0),
@@ -294,7 +295,7 @@ export function profileMessage(
         .slice(0, 5)
         .map(
           (h) =>
-            `${escapeMarkdown(h.description)} · Sharpened <t:${Math.floor(h.created_at / 1000)}:d> · ${hollowWords(h.hollow_id)}`,
+            `${escapeText(h.description)} · Sharpened <t:${Math.floor(h.created_at / 1000)}:d> · ${hollowWords(h.hollow_id)}`,
         ),
       ...(profile.used_hollows.length
         ? [

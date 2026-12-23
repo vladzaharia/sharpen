@@ -17,7 +17,7 @@ import {
   positionEmoji,
 } from "./emojis";
 import { hostMode, internalPath, publicUrl } from "./hosts";
-import { escapeLines, escapeMarkdown } from "./markdown";
+import { escapeText, escapeMarkdown } from "./markdown";
 import { CANONICAL_ORIGIN } from "./origin";
 import {
   isSnowflake,
@@ -28,7 +28,7 @@ import {
 import { linkSignature } from "./server-link";
 
 export const COMPONENTS_V2 = 1 << 15;
-export { escapeLines, escapeMarkdown };
+export { escapeText, escapeMarkdown };
 
 let web = { origin: CANONICAL_ORIGIN, guildId: "" };
 // Rendering is synchronous, so the request's origin and server apply to every message built inside run.

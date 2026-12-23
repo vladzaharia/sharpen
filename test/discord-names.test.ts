@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { escapeMarkdown, escapeText } from "../src/markdown";
 import { typing } from "./scenes/club";
 import type { Scene } from "./scenes/scene";
 import { brokenMode } from "./team-stub";
@@ -13,7 +14,9 @@ const stored = Object.values(
   .flatMap((module) => module ?? [])
   .flatMap((scene) => ("build" in scene ? [scene] : []));
 
-const hostile = "<@123> <@&1> **x** [a](https://x.example)\nBROKEN `y";
+const hostile = (site: string) =>
+  `<@123> <@&1> **x** [a](${site})\nBROKEN \`y`;
+// Names link nothing; a text keeps the plain address it was given.
 // What Discord would act on, as it reads when nothing was escaped.
 const live = [
   /(?<!\\)<@\u200b?(?<!\u200b)(123|&1)>/,
@@ -37,6 +40,31 @@ const texts = (node: unknown): string[] => {
 
 afterEach(() => {
   typing.as = (words) => words;
+  typing.text = (words) => words;
+});
+
+describe("typed words", () => {
+  it("leaves no address in a name to open", () => {
+    expect(escapeMarkdown("Ice https://x.example")).not.toContain("https://");
+  });
+
+  it("keeps a plain address in a text and its lines", () => {
+    expect(
+      escapeText("Forms: https://x.example/a_b?c=1#d.\n(https://y.example/e_(f))"),
+    ).toBe(
+      "Forms: <https://x.example/a_b?c=1#d>.\n\\(<https://y.example/e_(f)>\\)",
+    );
+  });
+
+  it("escapes a disguised link, a mention and markup in a text", () => {
+    expect(escapeText("[a](https://x.example) <@1> **x**")).toBe(
+      "\\[a\\]\\(<https://x.example>\\) \\<@\u200b1\\> \\*\\*x\\*\\*",
+    );
+  });
+
+  it("opens no address that was cut short", () => {
+    expect(escapeText("https://x.example/long…")).not.toContain("https://");
+  });
 });
 
 describe.skipIf(brokenMode)("typed names in messages", () => {
@@ -44,7 +72,10 @@ describe.skipIf(brokenMode)("typed names in messages", () => {
     "$page $title mentions, links and breaks nothing",
     async ({ build }, { task }) => {
       Object.assign(task.meta, { typedNames: true });
-      typing.as = (words) => `${words.slice(0, 3)} ${hostile}`;
+      typing.as = (words) =>
+        `${words.slice(0, 3)} ${hostile("https://x.example")}`;
+      typing.text = (words) =>
+        `${words.slice(0, 3)} ${hostile("https://y.example").replace("BROKEN", "# BROKEN")}`;
       const { messages } = await build();
       const bad = messages
         .flatMap(({ message }) => texts(message))

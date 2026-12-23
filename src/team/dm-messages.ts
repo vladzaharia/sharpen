@@ -15,7 +15,7 @@ import {
 import { enqueueNotice } from "../core/delivery";
 import { cut, name, press, sentence, stubs } from "../discord/parts";
 import {
-  escapeLines,
+  escapeText,
   escapeMarkdown,
   keepOrder,
   richMessage,
@@ -224,7 +224,7 @@ export function nudgeMessage(
         leavesEarly(mine.timing)
           ? `${textEmoji("answer_early")} Leaves early`
           : "",
-        mine.note ? `Note: ${escapeLines(mine.note)}` : "",
+        mine.note ? `Note: ${escapeText(mine.note)}` : "",
       ].filter(Boolean)
     : [];
   const lines = [

@@ -1,6 +1,6 @@
 /** How a session, its slots and its hollows are said to players, and the drawings that go with them. */
 import { clock, dayLabel, gameDateTime } from "../core/game-clock";
-import { escapeMarkdown } from "../discord-layout";
+import { escapeMarkdown, escapeText } from "../discord-layout";
 import { hollowSize, textEmoji } from "../emojis";
 import { HOLLOW_CATALOG } from "../hollows";
 import type { Reservation, SessionConfig } from "../model";
@@ -79,7 +79,7 @@ const drawn = (id: string) => hollowSize(id).replace(/″| FIRE/g, "");
 
 /** What the session is before: its game, or what its sharpener wrote. */
 export const beforeWhat = (config: SessionConfig, { game }: SessionPlace) =>
-  game ? `before ${escapeMarkdown(game)}` : escapeMarkdown(config.description);
+  game ? `before ${escapeMarkdown(game)}` : escapeText(config.description);
 export const beforeNote = (config: SessionConfig, place: SessionPlace) =>
   place.game ? capital(beforeWhat(config, place)) : beforeWhat(config, place);
 
