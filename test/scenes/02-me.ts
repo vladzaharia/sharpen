@@ -80,9 +80,11 @@ export default [
     await open(b, "stats");
     await b.press("tm:me:-:leaders", "Bo");
   }),
-  scene("02", "Before the first game", club(WEDNESDAY, game()), (b) =>
-    open(b, "stats"),
-  ),
+  scene("02", "Before the first game", club(WEDNESDAY, game()), async (b) => {
+    await open(b, "stats");
+    await b.press("I'm in for Thu", "Bo");
+    await open(b, "stats");
+  }),
   scene("06", "No stats yet", club(WEDNESDAY, game()), (b) =>
     open(b, "stats", "Robin"),
   ),
