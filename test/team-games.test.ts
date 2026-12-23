@@ -18,7 +18,6 @@ import {
   toldBy,
   type Who,
 } from "../src/team/games";
-import { seasonView } from "../src/team/season";
 import { leagueDay } from "../src/team/league/feed";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "../src/team/limits";
 import { teamMessages } from "../src/team/messages";
@@ -26,6 +25,7 @@ import { teamModule } from "../src/team/module";
 import type { Rank } from "../src/team/ranks";
 import { planResultPosts } from "../src/team/result";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { seasonView } from "../src/team/season";
 import {
   clearGameSettings,
   gameOverrides,
@@ -987,7 +987,9 @@ describe("games page data", () => {
           at + 3600,
           ZONE,
           source,
-          ...(source === "league" ? ["league", "north", "7"] : [null, null, null]),
+          ...(source === "league"
+            ? ["league", "north", "7"]
+            : [null, null, null]),
         );
       insert("listed", "league", NOW + 7200);
       insert("over", "manual", NOW + 9000);
@@ -1353,11 +1355,7 @@ describe("who a change tells", () => {
         ["two", "maybe"],
         ["three", "out"],
       ]) {
-        sql.exec(
-          "INSERT INTO people (id, name) VALUES (?, ?)",
-          person,
-          person,
-        );
+        sql.exec("INSERT INTO people (id, name) VALUES (?, ?)", person, person);
         sql.exec(
           "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, ?)",
           `d-${person}`,
@@ -1377,8 +1375,7 @@ describe("who a change tells", () => {
         `game:${made.id}:card`,
       );
       expect(read()).toEqual({ players: 2, channel: true });
-      const queued = () =>
-        sql.exec("SELECT id FROM notices").toArray().length;
+      const queued = () => sql.exec("SELECT id FROM notices").toArray().length;
       const before = queued();
       editGame(sql, manager, NOW + 5, made.id, { time: "21:00" });
       expect(queued() - before).toBe(2);

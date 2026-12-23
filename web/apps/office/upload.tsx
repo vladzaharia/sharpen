@@ -201,7 +201,7 @@ export function UploadFile({
             </p>
           )}
           <Rows name="To move" lines={moves} />
-          {moves.length > 0 && <p>Everyone who answered is told</p>}
+          {moves.length > 0 && <p>Players who are in or maybe are told</p>}
           <Rows name="Not added" lines={done.warnings ?? []} />
           {error && <Notice tone="error">{error.message}</Notice>}
           {spinner}

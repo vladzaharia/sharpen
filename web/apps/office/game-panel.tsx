@@ -164,6 +164,12 @@ function Game({
   const what = noun(data.kind);
   const canRestore = !data.seasonDeleted && restorable(data);
   const live = !data.seasonDeleted && !off && data.status !== "final";
+  // Called off or played while its form was open: say why the form went.
+  useEffect(() => {
+    if (dialog !== "edit" || live) return;
+    setDialog(undefined);
+    toast("This game can't be changed any more.");
+  }, [dialog, live]);
   const mayEnter =
     !data.seasonDeleted &&
     data.mayEnterResult &&
@@ -399,7 +405,7 @@ function Game({
           <Link
             className="button"
             to="/league"
-            search={{ guild: search.guild }}
+            search={{ guild: search.guild, part: "seasons" }}
           >
             Seasons
           </Link>

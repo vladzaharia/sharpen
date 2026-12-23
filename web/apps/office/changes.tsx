@@ -113,7 +113,20 @@ export function ChangeList({ data }: { data: LeagueData }) {
     (write.isPending && at === row.id && sent?.decision === decision) ||
     undefined;
 
-  if (!data.held.length) return <Empty>Nothing to decide</Empty>;
+  // The last row answered leaves nothing to focus but what stands in its place.
+  const emptied = useRef<HTMLDivElement>(null);
+  const had = useRef(false);
+  const none = !data.held.length;
+  useEffect(() => {
+    if (none && had.current) emptied.current?.focus();
+    had.current = !none;
+  }, [none]);
+  if (!data.held.length)
+    return (
+      <div ref={emptied} tabIndex={-1}>
+        <Empty>Nothing to decide</Empty>
+      </div>
+    );
   const questions = asked && changeOf(asked, zone);
   return (
     <>

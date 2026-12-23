@@ -13,7 +13,7 @@ import { noteGoneGame } from "./gone-games";
 import { seasonRemoved } from "./league/active";
 import { checkedToday } from "./league/jobs";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "./limits";
-import { listSeats, lacksGoalie } from "./list-seats";
+import { lacksGoalie, listSeats } from "./list-seats";
 import {
   forgetUnsent,
   queueCancelled,

@@ -72,7 +72,12 @@ export function SeasonList({
 
   const next = data.newSeason;
   const listed: Entry[] = [...(data.seasons ?? [])];
-  if (next && !listed.some((season) => season.id === next.id))
+  if (
+    next &&
+    !listed.some(
+      (season) => (season.key ?? season.id) === (next.key ?? next.id),
+    )
+  )
     listed.push({
       id: next.id,
       key: next.key,
@@ -141,7 +146,11 @@ export function SeasonList({
       {head && <Head line={line} now={now} />}
       {list.map((season) => {
         const key = season.key ?? season.id;
-        const fresh = next?.id === season.id && !season.deleted;
+        const fresh =
+          next !== null &&
+          next !== undefined &&
+          key === (next.key ?? next.id) &&
+          !season.deleted;
         const is = season.deleted
           ? "deleted"
           : season.status === "archived"
