@@ -1,4 +1,4 @@
-import { ClipboardList, SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import {
   Button,
@@ -8,7 +8,7 @@ import {
   SearchField,
   SelectField,
 } from "../../../../packages/ui/src";
-import { TRAINING_TITLES } from "../../../../src/copy";
+import type { TRAINING_TITLES } from "../../../../src/copy";
 import {
   compareTraining,
   effortLabels,
@@ -21,8 +21,7 @@ import {
   sortOptions,
 } from "../../../../src/training/platform";
 import { plural } from "../../../team/format";
-import { ToggleGroup, TrainingStats } from "../lesson";
-import { Heading } from "./drill";
+import { TrainingStats } from "../lesson";
 import styles from "./library.css?url";
 
 export function LibraryStyles() {
@@ -31,72 +30,8 @@ export function LibraryStyles() {
   ) : null;
 }
 
-const tabs = ["sessions", "skills", "library", "log"] as const;
-export type TrainingPage = (typeof tabs)[number];
+export type TrainingPage = "sessions" | "skills" | "library" | "log";
 export type Surface = keyof typeof TRAINING_TITLES;
-
-export function TrainingHeader({
-  surface,
-  title = TRAINING_TITLES[surface],
-  staff = false,
-  tab,
-  browse,
-  back,
-  busy,
-  plan,
-  count,
-  viewPlan,
-}: {
-  surface: Surface;
-  title?: string;
-  staff?: boolean;
-  tab: TrainingPage;
-  browse: (tab: TrainingPage) => void;
-  back: () => void;
-  busy: boolean;
-  plan: string;
-  count: number;
-  viewPlan: () => void;
-}) {
-  const ice = surface === "onice";
-  return (
-    <>
-      <LibraryStyles />
-      <Heading title={title} back={back} busy={busy}>
-        <div className="hp-training-nav">
-          <ToggleGroup
-            label={title}
-            labels={[
-              ice ? "Sessions" : "Workouts",
-              "Skills",
-              ice ? "Drills" : "Exercises",
-              ...(staff ? [] : ["Log"]),
-            ]}
-            active={tabs.indexOf(tab)}
-            set={(i) => {
-              const next = tabs[i];
-              if (next && next !== tab && !busy) browse(next);
-            }}
-          />
-        </div>
-        <Button
-          className="hp-open-plan"
-          aria-label={
-            count
-              ? `${plan} · ${plural(count, ice ? "drill" : "exercise")}`
-              : plan
-          }
-          onClick={viewPlan}
-          disabled={busy}
-        >
-          <ClipboardList size={18} aria-hidden />
-          <span>{plan}</span>{" "}
-          {count > 0 && <span className="hp-plan-count">{count}</span>}
-        </Button>
-      </Heading>
-    </>
-  );
-}
 
 export type Selection = {
   query?: string;

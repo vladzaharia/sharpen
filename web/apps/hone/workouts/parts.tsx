@@ -460,22 +460,34 @@ export function LineRow({
   line,
   open,
   unit = "kg",
+  paired = !!line.pair,
+  logged = false,
 }: {
   line: Workout["lines"][number];
   unit?: "kg" | "lb";
+  /** Done back to back with a neighbour. */
+  paired?: boolean;
+  /** It has been done: what to bring and how long to rest no longer matter. */
+  logged?: boolean;
 } & Pick<Room, "open">) {
   const x = movementFor(line.id);
+  // A load or a kind of set is said set by set; the column keeps the count.
+  const told =
+    uneven(line) || line.sets.some((s) => s.kind || s.grams !== undefined);
   return (
     <ListRow
       className="hone-workouts__row"
       open={press(() => open(line.id))}
       lead={<Pic id={line.id} />}
       name={x.title}
-      meta={
-        uneven(line)
-          ? setWords(line, unit)
-          : `${gearOf(x)}, rest ${line.rest} s`
-      }
+      meta={[
+        told && setWords(line, unit),
+        paired && "Superset",
+        !told && !logged && `${gearOf(x)}, rest ${line.rest} s`,
+        line.note,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
       fact={
         <span className="hone-workouts__dose">
           {short(line)}

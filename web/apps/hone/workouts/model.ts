@@ -15,6 +15,7 @@ import {
   type TrainingFilter,
 } from "../../../../src/training/away/session";
 import {
+  doseText,
   type LoadUnit,
   type Movement,
   measure,
@@ -109,16 +110,16 @@ export function short(line: Movement) {
 }
 export const uneven = (line: Movement) =>
   new Set(line.sets.map((s) => `${s.value}|${s.grams ?? 0}`)).size > 1;
-export function doseWords(
-  x: Exercise,
-  { value, grams }: { value: number; grams?: number },
-  unit: LoadUnit,
-) {
-  const count = `${value}${measure(x).timed ? " s" : ""}`;
-  return grams ? `${count} × ${weightText(grams, unit)} ${unit}` : count;
+/** Every set in words, or how many of the same one. */
+export function setWords(line: Movement, unit: LoadUnit) {
+  const x = movementFor(line.id);
+  const words = line.sets.map((s) =>
+    [s.kind, doseText(x, s, unit)].filter(Boolean).join(" "),
+  );
+  return words.length > 1 && words.every((w) => w === words[0])
+    ? `${words.length} × ${words[0]}`
+    : words.join(", ");
 }
-export const setWords = (line: Movement, unit: LoadUnit) =>
-  line.sets.map((s) => doseWords(movementFor(line.id), s, unit)).join(", ");
 export const gearOf = (x: Exercise) => equipmentLabel(x.equipment);
 
 const part = (at: number, options: Intl.DateTimeFormatOptions) =>
