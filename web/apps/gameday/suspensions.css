@@ -83,7 +83,7 @@
     position: absolute;
     inset-block-end: calc(var(--rise) * (var(--i) + 0.5) / var(--n));
     inset-inline-start: 50%;
-    inline-size: min(104%, calc(var(--seat) * 0.96));
+    inline-size: min(100%, calc(var(--seat) * 0.96));
     translate: -50% 0;
     transition: translate 260ms cubic-bezier(0.2, 0.8, 0.3, 1);
   }
