@@ -80,7 +80,13 @@ export default defineConfig(({ mode }) => ({
     }),
   ],
   test: {
-    exclude: [...configDefaults.exclude, "**/.claude/**", "**/.delta/**"],
+    exclude: [
+      ...configDefaults.exclude,
+      "**/.claude/**",
+      "**/.delta/**",
+      // These need a document: vitest.dom.config.ts.
+      "**/*.dom.test.tsx",
+    ],
     include: mode === "broken" ? brokenTests : configDefaults.include,
     // setup.ts checks every message in both modes. Suite-wide message shares
     // use the complete healthy suite.

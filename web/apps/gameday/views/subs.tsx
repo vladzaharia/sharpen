@@ -165,26 +165,18 @@ export default function Subs({ team, guild }: ViewProps) {
     }))
     .filter((group) => group.subs.length);
 
-  const page = (children: ReactNode, footer?: ReactNode) => (
+  const page = (children: ReactNode, footer?: ReactNode, over?: ReactNode) => (
     <Task
       title={SUB_LIST}
       paint={teamPaint(team.color)}
       onClose={close}
       footer={footer}
+      over={over}
     >
       <Styles href={styles} />
       <div className="rally-subs">{children}</div>
     </Task>
   );
-  // A link straight to a task over the list: the list's sheet opens first, so this one is on top
-  // for a keyboard and a screen reader too.
-  const [under, setUnder] = useState(false);
-  const loaded = read.data !== undefined;
-  useEffect(() => {
-    if (!loaded) return;
-    const frame = requestAnimationFrame(() => setUnder(true));
-    return () => cancelAnimationFrame(frame);
-  }, [loaded]);
   if (read.error || (!read.data && read.isPaused))
     return page(
       <Failure
@@ -195,85 +187,80 @@ export default function Subs({ team, guild }: ViewProps) {
   if (!read.data) return page(<Pending />);
 
   const open = list.find((sub) => sub.personId === selected.value);
-  return (
+  return page(
     <>
-      {page(
-        <>
-          {mine.length > 0 &&
-            (queue.sending && online ? (
-              <InFlight>{SUB_NOT_SAVED}</InFlight>
-            ) : (
-              <span className="rally-subs__pending" role="status">
-                {SUB_NOT_SAVED}
-              </span>
-            ))}
-          {queue.legacy && <UnclaimedSubs />}
-          <HeldNotice
-            ops={mine}
-            held={queue.held}
-            discard={(ids) => void queue.queue.remove(ids).then(queue.refresh)}
-          />
-          <p className="sr-only" aria-live="polite">
-            {heard}
-          </p>
-          {list.length === 0 && <Empty>{NO_SUBS}</Empty>}
-          {groups.map((group) => (
-            <Order
-              key={group.position}
-              position={group.position}
-              subs={group.subs}
-              moved={moved}
-              facts={facts}
-              onOpen={selected.open}
-              onMove={(...args) => void move(...args)}
-            />
-          ))}
-        </>,
-        <Foot className="rally-subs__do">
-          <Button
-            variant="primary"
-            size="big"
-            wide
-            onClick={() =>
-              form.open("add", { player: undefined, person: undefined })
-            }
-            aria-haspopup="dialog"
-          >
-            <Plus aria-hidden /> {SUB_ADD}
-          </Button>
-        </Foot>,
-      )}
-      {under && form.value === "add" ? (
-        <AddSub
-          people={read.data.addable}
-          picked={read.data.addable.find((item) => item.personId === person)}
-          onPick={(person) => form.open("add", { person })}
-          onClose={form.close}
-          onAdd={(who, position) => {
-            form.close();
-            setMoved(who.personId);
-            void queue.run({
-              action: "add",
-              personId: who.personId,
-              position,
-              expectedVersion: version,
-            });
-          }}
+      {mine.length > 0 &&
+        (queue.sending && online ? (
+          <InFlight>{SUB_NOT_SAVED}</InFlight>
+        ) : (
+          <span className="rally-subs__pending" role="status">
+            {SUB_NOT_SAVED}
+          </span>
+        ))}
+      {queue.legacy && <UnclaimedSubs />}
+      <HeldNotice
+        ops={mine}
+        held={queue.held}
+        discard={(ids) => void queue.queue.remove(ids).then(queue.refresh)}
+      />
+      <p className="sr-only" aria-live="polite">
+        {heard}
+      </p>
+      {list.length === 0 && <Empty>{NO_SUBS}</Empty>}
+      {groups.map((group) => (
+        <Order
+          key={group.position}
+          position={group.position}
+          subs={group.subs}
+          moved={moved}
+          facts={facts}
+          onOpen={selected.open}
+          onMove={(...args) => void move(...args)}
         />
-      ) : (
-        under &&
-        open && (
-          <Person
-            key={open.personId}
-            sub={open}
-            guild={guild}
-            team={team.id}
-            onClose={selected.close}
-            onRemove={() => remove(open)}
-          />
-        )
-      )}
-    </>
+      ))}
+    </>,
+    <Foot className="rally-subs__do">
+      <Button
+        variant="primary"
+        size="big"
+        wide
+        onClick={() =>
+          form.open("add", { player: undefined, person: undefined })
+        }
+        aria-haspopup="dialog"
+      >
+        <Plus aria-hidden /> {SUB_ADD}
+      </Button>
+    </Foot>,
+    form.value === "add" ? (
+      <AddSub
+        people={read.data.addable}
+        picked={read.data.addable.find((item) => item.personId === person)}
+        onPick={(person) => form.open("add", { person })}
+        onClose={form.close}
+        onAdd={(who, position) => {
+          form.close();
+          setMoved(who.personId);
+          void queue.run({
+            action: "add",
+            personId: who.personId,
+            position,
+            expectedVersion: version,
+          });
+        }}
+      />
+    ) : (
+      open && (
+        <Person
+          key={open.personId}
+          sub={open}
+          guild={guild}
+          team={team.id}
+          onClose={selected.close}
+          onRemove={() => remove(open)}
+        />
+      )
+    ),
   );
 }
 

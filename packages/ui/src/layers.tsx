@@ -6,6 +6,7 @@ import {
   type RefObject,
   Suspense,
   type SyntheticEvent,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -136,6 +137,10 @@ export type LayerProps = {
   wide?: boolean;
   titleContent?: ReactNode;
   footer?: ReactNode;
+  /** Told when the layer stands, and when it goes. A layer that is not its
+   * child may come over it from then on: one that is in the page any sooner is
+   * hidden from a screen reader by this one. */
+  onStand?: (stands: boolean) => void;
   initialFocus?: RefObject<HTMLElement | null>;
   /** The head is a strip of this paint, with a sign before the title and one
    * short fact after it. */
@@ -358,6 +363,20 @@ function letGo(
   };
 }
 
+/** Base UI hides what is outside a modal in an effect, once it has the popup.
+ * This stands after the popup in the tree and speaks a commit later, so it
+ * comes behind that effect. */
+function Standing({ onStand }: { onStand: (stands: boolean) => void }) {
+  const [seen, setSeen] = useState(false);
+  useEffect(() => setSeen(true), []);
+  useEffect(() => {
+    if (!seen) return;
+    onStand(true);
+    return () => onStand(false);
+  }, [seen, onStand]);
+  return null;
+}
+
 type Opener = ReturnType<typeof layerOpener>;
 
 /** What a layer still waits for, its styles above all, holds up that layer
@@ -384,6 +403,7 @@ function Panel({
   footer,
   fill,
   initialFocus,
+  onStand,
   paint = "accent",
   sign,
   fact,
@@ -516,6 +536,7 @@ function Panel({
             {footer && <footer className="layer-footer">{footer}</footer>}
           </Dialog.Popup>
         </Dialog.Viewport>
+        {onStand && <Standing onStand={onStand} />}
       </Dialog.Portal>
     </Dialog.Root>
   );

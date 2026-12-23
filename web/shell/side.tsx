@@ -1,8 +1,10 @@
 import { Ellipsis, X } from "lucide-react";
 import {
+  createContext,
   type ReactNode,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -340,8 +342,14 @@ export type TaskProps = {
   /** Whether closing would lose something. Without it, the typed fields are compared. */
   unsaved?: boolean;
   className?: string;
+  /** The task that stands over this one. It comes once this one is there, so it is on top for a
+   * keyboard and a screen reader too, also when a link opens both. */
+  over?: ReactNode;
   children: ReactNode;
 };
+
+/** False while the sheet under a task is not yet in the page. */
+const UnderStands = createContext(true);
 
 /** A task brings its stylesheets with it. The first time, the commit waits for them: the wait is
  * the task's own, or React would hide the page under it and the reading place would be lost. */
@@ -363,8 +371,15 @@ function TaskFrame({
   busy = false,
   unsaved,
   className,
+  over,
   children,
 }: TaskProps) {
+  const under = useContext(UnderStands);
+  const [stands, setStands] = useState(false);
+  // The task over this one comes a commit later: in the pane too, the keys and Back go by the
+  // order the two came in.
+  const [ran, setRan] = useState(false);
+  useEffect(() => setRan(true), []);
   const { wide, pane } = useLastPane();
   const at = useMoving(wide ? "pane" : "sheet");
   const heading = useRef<HTMLHeadingElement>(null);
@@ -494,11 +509,12 @@ function TaskFrame({
           </section>,
           pane,
         )}
-      {at.in("sheet") && (
+      {at.in("sheet") && under && (
         <Sheet
           title={title}
           paint={paint}
           fact={fact}
+          onStand={setStands}
           footer={footer}
           busy={busy}
           className={`shell-side--sheet ${className ?? ""}`}
@@ -509,6 +525,9 @@ function TaskFrame({
         </Sheet>
       )}
       {!at.in("sheet") && discard}
+      {over && ran && (
+        <UnderStands value={!at.in("sheet") || stands}>{over}</UnderStands>
+      )}
     </>
   );
 }
