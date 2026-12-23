@@ -240,7 +240,13 @@ import {
   sentence,
   name as shownName,
 } from "./discord/parts";
-import { outsideServer, refuse, refused, says } from "./discord/refusals";
+import {
+  drawn,
+  outsideServer,
+  refuse,
+  refused,
+  says,
+} from "./discord/refusals";
 import { type Clock, type NoticeRing, rung, waitsUntil } from "./discord/rings";
 import { readDay } from "./discord/views/calendar";
 import {
@@ -691,9 +697,9 @@ import {
 } from "./team-links";
 import type { ServerBrand } from "./web-routes";
 
-// Discord rejects these for good, so retrying only burns the invalid-request budget.
 /** How long before a session its sharpeners get the list. */
 const BENCH_SECONDS = 3600;
+// Discord rejects these for good, so retrying only burns the invalid-request budget.
 /** Discord's own codes: one old message was edited too often, and a message that is gone. */
 const MESSAGE_EDITED_TOO_OFTEN = 30046;
 const MESSAGE_GONE = 10008;
@@ -6519,6 +6525,14 @@ export class Workshop extends DurableObject<Env> {
         "Only server managers and the operator role can do that.",
       );
   }
+  /** Marking a pair done, or taking that back, is a sharpener's alone. */
+  private confirms(actor: Actor, config: SessionConfig): void {
+    if (!isOperator(actor, this.settings(), this.sharpeningOn()))
+      throw drawn("Only sharpeners can confirm a pair.", "pair_refused", {}, [
+        "slots",
+        `sharpen:view:${config.id}`,
+      ]);
+  }
   private manager(actor: Actor, config: SessionConfig): void {
     if (actor.id !== config.creatorId) this.operator(actor);
   }
@@ -7197,7 +7211,6 @@ export class Workshop extends DurableObject<Env> {
     const undo =
       /^sharpen:undo:([a-zA-Z0-9-]{1,40}):(\d{17,20}):(\d{13})$/.exec(custom);
     if (i.type === 3 && undo) {
-      this.operator(actor);
       const config = this.config(undo[1] ?? "");
       if (
         !config ||
@@ -7205,6 +7218,7 @@ export class Workshop extends DurableObject<Env> {
         config.channelId !== i.channel_id
       )
         throw new InputError("This session is no longer available.");
+      this.confirms(actor, config);
       const player = undo[2] ?? "";
       const was = this.pair(config.id, player);
       this.undoSettled(config.id, player, Number(undo[3]), actor.id);
@@ -7634,7 +7648,8 @@ export class Workshop extends DurableObject<Env> {
         config.channelId !== i.channel_id
       )
         throw new InputError("This session is no longer available.");
-      this.operator(actor);
+      if (act === "done") this.confirms(actor, config);
+      else this.operator(actor);
       return this.turn(i, actor, config, act ?? "", target);
     }
     const match =
@@ -7655,6 +7670,8 @@ export class Workshop extends DurableObject<Env> {
       config.channelId !== i.channel_id
     )
       throw new InputError("This session is no longer available.");
+    if (action === "complete" || action === "finish")
+      this.confirms(actor, config);
     this.manager(actor, config);
     if (i.type === 3 && action === "manage")
       return privateMessage(this.sharpenerList(config));

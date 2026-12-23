@@ -51,6 +51,11 @@ export const REASONS = {
       `The game started at ${f.time}. Nothing was saved`,
     next: "back",
   },
+  // Not theirs to do
+  pair_refused: {
+    say: () => "Only sharpeners can confirm a pair. Nothing was saved",
+    next: "back",
+  },
   // Full
   session_full: {
     say: (f: { slots: number }) =>

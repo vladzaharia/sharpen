@@ -89,6 +89,20 @@ describe("the sharpener's queue", () => {
     expect(await ring("radius-1_2")).toBe(8);
   });
 
+  it("refuses a pair confirmed by somebody who is no sharpener", async () => {
+    const { session, players } = await club("radius-1_2");
+    const answer = await registeredHandle(
+      interaction({
+        type: 3,
+        data: { custom_id: `sharpen:done:${session}:${players[0]}` },
+      }),
+    );
+    expect(JSON.stringify(answer)).toContain(
+      "Only sharpeners can confirm a pair. Nothing was saved",
+    );
+    expect(await usage()).toEqual([]);
+  });
+
   it("puts the ring's count back on Undo", async () => {
     const { session, players } = await club("radius-1_2");
     await press(`sharpen:done:${session}:${players[0]}`);
