@@ -305,7 +305,10 @@ export async function run(h, size) {
       0,
     );
     assert.deepEqual(await names(t, /Goalies/), ["Remy", "Cole", "Ines"]);
-    assert.match(await t.page.locator("[data-sub]").first().textContent(), /30/);
+    assert.match(
+      await t.page.locator("[data-sub]").first().textContent(),
+      /30/,
+    );
     // The only signs on a row are on its two move buttons.
     assert.equal(
       await t.page.locator("[data-sub] svg.lucide").count(),
@@ -621,11 +624,16 @@ export async function run(h, size) {
 
     await t.page.getByRole("radio", { name: "In order" }).click();
     // Each turn is numbered and twenty minutes long.
-    await t.page.getByText(/^until \d/).first().waitFor();
-    assert.deepEqual(
-      await t.page.locator(".gd-ask-lead b").allTextContents(),
-      ["1", "2", "3", "4"],
-    );
+    await t.page
+      .getByText(/^until \d/)
+      .first()
+      .waitFor();
+    assert.deepEqual(await t.page.locator(".gd-ask-lead b").allTextContents(), [
+      "1",
+      "2",
+      "3",
+      "4",
+    ]);
     const turns = (await t.page.getByText(/^until \d/).allTextContents()).map(
       (words) => {
         const [, hour, minute] = words.match(/(\d+):(\d+)/);
@@ -652,7 +660,10 @@ export async function run(h, size) {
     await t.page.getByText(/^Asking Ann until /).waitFor();
     await t.page.getByText("Asked 1 of 4 goalies").waitFor();
     await t.page.getByText("Up now", { exact: true }).waitFor();
-    await t.page.locator(".gd-ask").getByText("Next", { exact: true }).waitFor();
+    await t.page
+      .locator(".gd-ask")
+      .getByText("Next", { exact: true })
+      .waitFor();
     // The task stays where it was: no jump when the ask starts, and no second start.
     assert.equal(
       await t.page.getByRole("button", { name: "Start asking" }).count(),
