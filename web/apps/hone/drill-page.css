@@ -256,10 +256,51 @@
       transition: none;
     }
   }
-  /* On paper the controls go, and everything said is in black. */
+  /* Who is who, small, between the ice and its moments. */
+  .hone-drill-page__top .hone-legend,
+  .hone-drill-page__peek .hone-legend {
+    --muted: currentColor;
+    --text-sm: var(--t-small);
+    margin-block-start: 10px;
+  }
+  .hone-drill-page__top .hone-legend {
+    margin-block: calc(100cqi * var(--tan) * 0.4)
+      calc(100cqi * var(--tan) * 0.25);
+  }
+  .hone-drill-page__top
+    .hone-legend
+    ~ .hone-drill-page__act
+    > .hone-drill-page__point {
+    margin-block-start: calc(100cqi * var(--tan) * 0.8);
+  }
+  /* On paper the controls go, the ice takes the width of the sheet and
+     everything said is in black. */
   @media print {
-    .hone-drill-page__stand {
+    .hone-drill-page__stand,
+    .hone-drill-page__links,
+    .hone-drill-page .hone-ruler,
+    .hone-drill-page .hone-reel button,
+    .hone-drill-page .shell-back {
       display: none;
+    }
+    .hone-drill-page,
+    .hone-drill-page__act,
+    .hone-drill-page > .hone-drill-page__more,
+    .hone-drill-page__top > .ui-band__field {
+      display: block;
+    }
+    .hone-drill-page__rink {
+      max-inline-size: 32rem;
+      margin: 0 auto;
+      clip-path: none;
+      break-inside: avoid;
+    }
+    .hone-drill-page li,
+    .hone-drill-page p {
+      break-inside: avoid;
+    }
+    .hone-drill-page__top .hone-legend {
+      margin-block-start: 0;
     }
     .hone-drill-page.hone-drill-page,
     .hone-drill-page.hone-drill-page :not(svg *),

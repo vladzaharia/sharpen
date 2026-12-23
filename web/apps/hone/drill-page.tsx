@@ -34,6 +34,7 @@ import css from "./drill-page.css?url";
 import { DrillReel, DrillRuler } from "./film";
 import { Lesson, References, stopPlayback, VideoShortcut } from "./lesson";
 import { rinkCue, useJerseys } from "./lesson/jersey";
+import { Legend } from "./lesson/lesson";
 import { phaseAt, usePlayback } from "./lesson/playback";
 import { useSide } from "./library-side";
 import { GROUPS } from "./library-words";
@@ -119,6 +120,7 @@ function Film({ choice, select, actions, editor, viewPlan, start }: Props) {
         label={`${x.title}, time`}
         bleed
       />
+      <Legend scene={scene} />
       <div className="hone-drill-page__act">
         <h2 className="hone-drill-page__point">{scene.title}</h2>
         <Beats scene={scene} playback={playback} />
@@ -264,6 +266,7 @@ export function DrillPeek({
       </Button>
       <h2>{x.title}</h2>
       <DrillReel scene={scene} playback={playback} path plays />
+      <Legend scene={scene} />
       <Beats scene={scene} playback={playback} />
       <div className="hone-drill-page__links">
         <Button
@@ -297,11 +300,15 @@ function Details({ i, x }: DrillChoice) {
   const [compare, setCompare] = useState(false);
 
   const whole = compare ? activity(i, people, goalie, true) : undefined;
+  const kit = useJerseys();
+  const say = (text: string) => rinkCue(text, x.pair.show, kit);
+  const sayWhole = (text: string) =>
+    whole ? rinkCue(text, whole.pair.show, kit) : text;
   return (
     <div className="hone-drill-page__more">
       <section>
         <h2>{x.skill}</h2>
-        <p>{x.fix}</p>
+        <p>{say(x.fix)}</p>
         <ul className="hone-drill-page__facts">
           <li>{levels[difficulty]}</li>
           <li>{effortLabels[intensity]} intensity</li>
@@ -311,32 +318,32 @@ function Details({ i, x }: DrillChoice) {
       <section>
         <h2>Setup</h2>
         <p>
-          <b>{x.gear}</b>
+          <b>{say(x.gear)}</b>
         </p>
-        <p>{x.setup}</p>
+        <p>{say(x.setup)}</p>
         <p>
           <b>{x.space[0]}</b>
         </p>
-        <p>{x.space[1]}</p>
-        {x.rotation && <p>{x.rotation}</p>}
+        <p>{say(x.space[1])}</p>
+        {x.rotation && <p>{say(x.rotation)}</p>}
       </section>
       <section>
         <h2>Steps</h2>
         <ol className="hone-drill-page__steps">
           {x.steps.map((step) => (
-            <li key={step}>{step}</li>
+            <li key={step}>{say(step)}</li>
           ))}
         </ol>
         <h3>Target</h3>
-        <p>{x.target}</p>
+        <p>{say(x.target)}</p>
       </section>
       <section>
         <Disclosure summary="Coaching notes">
-          <p>{x.why}</p>
+          <p>{say(x.why)}</p>
           {x.progression && (
             <>
               <h3>Next challenge</h3>
-              <p>{x.progression}</p>
+              <p>{say(x.progression)}</p>
             </>
           )}
         </Disclosure>
@@ -371,9 +378,9 @@ function Details({ i, x }: DrillChoice) {
                 {whole.players}, {whole.skill}
               </b>
             </p>
-            <p>{whole.fix}</p>
-            <p>{whole.why}</p>
-            {whole.progression && <p>{whole.progression}</p>}
+            <p>{sayWhole(whole.fix)}</p>
+            <p>{sayWhole(whole.why)}</p>
+            {whole.progression && <p>{sayWhole(whole.progression)}</p>}
           </div>
         )}
       </section>

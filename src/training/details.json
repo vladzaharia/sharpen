@@ -1,7 +1,7 @@
 {
   "staggered-entry": {
     "players": "1–3 skaters",
-    "setup": "B carries from center ice. A starts a stride back on the left and C another stride back on the right. Leave 4 m between lanes.",
+    "setup": "B carries from center ice. A starts a stride back on the left and C another stride back on the right. Leave 13 feet between lanes.",
     "progression": "B chooses when to glide without warning. Rotate roles after five entries.",
     "why": "A straight run can take a wing over the line before a slowing carrier.",
     "fix": "Start the arc before you reach the line so you can keep moving while B glides.",
@@ -20,7 +20,7 @@
   },
   "low-outlet": {
     "players": "1–3 skaters",
-    "setup": "Set a 3 m gate just beyond your blue line in the left lane. Leave a puck in the left corner. A starts low in the near circle. B starts inside it toward the middle. C can signal from between the circles.",
+    "setup": "Set a 10-foot gate just beyond your blue line in the left lane. Leave a puck in the left corner. A starts low in the near circle. B starts inside it toward the middle. C can signal from between the circles.",
     "progression": "Set a second gate inside. When B calls “wall covered”, A carries through the clear gate. B stays still. For three, put C at the wall. When B calls “middle closed”, pass to C if clear. Regroup if both lanes close.",
     "why": "If B turns up ice early, A loses the short pass out of the corner.",
     "fix": "Stay low until A can see your blade, then build speed through the catch.",
@@ -39,7 +39,7 @@
   },
   "moving-catch": {
     "players": "1–2 skaters",
-    "setup": "Work inside the attacking zone. Set a 2 m gate at the top of the left circle. A starts 4 m back in the dot lane. B stands 5 m toward the middle, just behind the gate.",
+    "setup": "Work inside the attacking zone. Set a 6-foot gate at the top of the left circle. A starts 13 feet back in the dot lane. B stands 16 feet toward the middle, just behind the gate.",
     "progression": "Once the stride stays steady, take the second set on the backhand at the same pace.",
     "why": "A rigid blade can send a playable pass back toward the middle.",
     "fix": "Give with the pass for a few inches, then guide the puck into your next stride.",
@@ -58,7 +58,7 @@
   },
   "wall-escape": {
     "players": "1–2 skaters",
-    "setup": "Put a turn cone 3 m off the left boards. Set a 2 m gate diagonally up ice toward the middle. Leave both exits clear. A starts above the circle along the wall.",
+    "setup": "Put a turn cone 10 feet off the left boards. Set a 6-foot gate diagonally up ice toward the middle. Leave both exits clear. A starts above the circle along the wall.",
     "progression": "B calls “wall” or “middle” early. Next, read B’s position. If B moves inside and leaves the wall clear, turn back up the wall. Reset if crowded.",
     "why": "Pulling the puck inside the turn puts it on the same side as the chasing stick.",
     "fix": "Reach around the outside of the turn. Bring the puck ahead once your hips shield the exit.",
@@ -77,7 +77,7 @@
   },
   "far-side-release": {
     "players": "1–3 skaters",
-    "setup": "Mark a 4.5 m gate in the left lane 5 m inside your blue line. A starts wide below it. B curls between the circles. C carries along the right wall.",
+    "setup": "Mark a 15-foot gate in the left lane 16 feet inside your blue line. A starts wide below it. B curls between the circles. C carries along the right wall.",
     "progression": "B adds a short hold on some turns without warning. Keep the same starting gap.",
     "why": "Leaving on the first pass takes away the short option before the blue line.",
     "fix": "Stay wide and delay the first hard push until B turns up ice with the puck.",
@@ -96,7 +96,7 @@
   },
   "slot-reload": {
     "players": "1–3 skaters",
-    "setup": "Start A at your blue line on the left. Place a 4 m gate high in the slot and a stop cone 3 m in front of the goal line. B starts 4 m outside blue in the middle. With three, C carries wide right. Assume a teammate covers C.",
+    "setup": "Start A at your blue line on the left. Place a 13-foot gate high in the slot and a stop cone 10 feet in front of the goal line. B starts 13 feet outside blue in the middle. With three, C carries wide right. Assume a teammate covers C.",
     "progression": "Try a turnover call near center. B stays still and points up the far side. A turns on the call and recovers inside that route. Score the inside route.",
     "why": "Chasing an already covered carrier leaves the trailing skater alone in front.",
     "fix": "Find the trailer first. Stay closer to the net and keep your stick toward the feed.",
@@ -166,7 +166,7 @@
   },
   "three-point-handles": {
     "players": "1 skater",
-    "setup": "Start with the cones one blade length to either side of the puck. Face the gap. Widen the spacing to 1.5 m once the puck stays flat.",
+    "setup": "Start with the cones one blade length to either side of the puck. Face the gap. Widen the spacing to 5 feet once the puck stays flat.",
     "progression": "Glance ahead as the puck returns from the left.",
     "why": "A hard push can send the puck out of reach.",
     "fix": "Keep your lower hand loose. Turn the blade with your top hand to cup the puck on each side. Narrow the gap if you have to lean.",
@@ -190,8 +190,8 @@
   },
   "stationary-eight": {
     "players": "1 skater",
-    "setup": "Space two small cones 80 cm apart. Stand behind the gap. Reach beyond each cone with your elbows still bent.",
-    "progression": "Widen the gap by 10 cm only if you can keep your elbows bent.",
+    "setup": "Space two small cones 2.5 feet apart. Stand behind the gap. Reach beyond each cone with your elbows still bent.",
+    "progression": "Widen the gap by 4 inches only if you can keep your elbows bent.",
     "why": "Turning back early skips the change of blade angle around the second cone.",
     "fix": "Move your hands away from your hips and guide the puck around the outside of each cone. Bring the cones closer if you have to reach.",
     "resource": "How To Hockey · Complete Guide to Stickhandling, Figure 8",
@@ -217,7 +217,7 @@
   },
   "wide-lane-weave": {
     "players": "1 skater",
-    "setup": "Use a clear side lane away from shots. Leave room to brake. Space four cones 3 m apart in a straight line.",
+    "setup": "Use a clear side lane away from shots. Leave room to brake. Space four cones 10 feet apart in a straight line.",
     "progression": "Add one push between cones while keeping the puck ahead.",
     "why": "If you leave the puck moving straight, your next turn takes you away from it.",
     "fix": "Bend your knees and change edges smoothly between turns. Use a short touch toward the next gap while the puck is still in front.",
@@ -241,7 +241,7 @@
   },
   "pull-around-gate": {
     "players": "1 skater",
-    "setup": "Set a cone 1.5 m past the red line. Center a 1.5 m gate 2.5 m farther on and 2 m right. Start 4 m before the cone. Leave room to stop.",
+    "setup": "Set a cone 5 feet past the red line. Center a 5-foot gate 8 feet farther on and 6 feet right. Start 13 feet before the cone. Leave room to stop.",
     "progression": "Add one push after the pull. The line gives you a cue but cannot test a defender’s timing.",
     "why": "A late pull leaves less space to get the puck around a reaching stick.",
     "fix": "Start the pull while your skates still point ahead. Keep your body between the cone and the puck as you pass.",
@@ -265,8 +265,8 @@
   },
   "flat-pass-gate": {
     "players": "1 skater",
-    "setup": "Face empty boards, away from the net. Start with a 1 m gate 3 m away, then move back to 5 m. Check the pass and rebound lanes before each turn.",
-    "progression": "Narrow the gate to 75 cm once both sides meet their targets.",
+    "setup": "Face empty boards, away from the net. Start with a 3-foot gate 10 feet away, then move back to 16 feet. Check the pass and rebound lanes before each turn.",
+    "progression": "Narrow the gate to 2.5 feet once both sides meet their targets.",
     "why": "A wide pass makes the receiver reach or change course.",
     "fix": "Cup the puck slightly and finish low at the center of the gate. Check both direction and flatness on the ice.",
     "resource": "Ice Hockey Systems · HaH, Passing Forehand and Backhand",
@@ -289,7 +289,7 @@
   },
   "glide-and-gate": {
     "players": "1 skater",
-    "setup": "Mark the release point with a cone 1 m to its left. Center a 1.5 m gate 4 m ahead and 3 m right of the release point, square to the pass.",
+    "setup": "Mark the release point with a cone 3 feet to its left. Center a 5-foot gate 13 feet ahead and 10 feet right of the release point, square to the pass.",
     "progression": "Increase glide speed only after both sides meet the target. A fixed gate cannot test the timing of a moving receiver.",
     "why": "Stopping to pass gives a pursuing skater time to close the gap.",
     "fix": "Set the puck beside you before the marker. Turn your shoulders toward the target while your skates keep gliding forward.",
@@ -308,7 +308,7 @@
   },
   "wall-pass-cushion": {
     "players": "1 skater",
-    "setup": "Face straight boards from 3 m away, clear of benches and doors. Check the lane both ways.",
+    "setup": "Face straight boards from 10 feet away, clear of benches and doors. Check the lane both ways.",
     "progression": "Alternate forehand and backhand on successive attempts.",
     "why": "A rebound off your blade can leave the puck out of reach for the next pass.",
     "fix": "Keep the blade on the ice and let your hands move with the puck at contact. Stop it beside you, clear of your skates.",
@@ -324,8 +324,8 @@
   },
   "wall-pass-and-slide": {
     "players": "1 skater",
-    "setup": "Face straight boards from 3 m away, clear of benches and doors. Set two cones 2 m apart, parallel to the boards and 75 cm behind you.",
-    "progression": "Widen the spacing by 50 cm once both sides are consistent. A self-pass cannot test a teammate’s timing.",
+    "setup": "Face straight boards from 10 feet away, clear of benches and doors. Set two cones 6 feet apart, parallel to the boards and 2.5 feet behind you.",
+    "progression": "Widen the spacing by 2 feet once both sides are consistent. A self-pass cannot test a teammate’s timing.",
     "why": "Waiting for the bounce can leave you behind your own pass.",
     "fix": "To move right, push off your left inside edge at release. Reverse to go left. Adjust the angle after a test pass or shorten the slide.",
     "resource": "Ice Hockey Systems · Using the Boards to Make a Pass",
@@ -340,7 +340,7 @@
   },
   "two-sided-stops": {
     "players": "1 skater",
-    "setup": "Set two finish cones 3 m apart on the blue line. Put a start cone 8 m back from each. Skate 1 m to the right of each row. Leave 4 m clear past the line.",
+    "setup": "Set two finish cones 10 feet apart on the blue line. Put a start cone 26 feet back from each. Skate 3 feet to the right of each row. Leave 13 feet clear past the line.",
     "progression": "Once both sides meet the target, add a little speed and keep the same stopping area.",
     "why": "Stopping beside a rebound keeps it within reach for a second shot.",
     "fix": "If you slide past, start braking sooner. For a left stop, use the right skate’s inside edge and the left skate’s outside edge. Reverse for a right stop.",
@@ -367,8 +367,8 @@
   },
   "wide-cone-weave": {
     "players": "1 skater",
-    "setup": "Set four low cones in a row 3 m apart. Enter on a glide about 1.5 m before the first cone. Keep the exit clear.",
-    "progression": "Try 2.5 m spacing once both sides are smooth. Go back to 3 m if the tails skid.",
+    "setup": "Set four low cones in a row 10 feet apart. Enter on a glide about 5 feet before the first cone. Keep the exit clear.",
+    "progression": "Try 8-foot spacing once both sides are smooth. Go back to 10 feet if the tails skid.",
     "why": "Changing edges in the gap gives you room to dodge the next stick without braking.",
     "fix": "Slow the entry if you miss a gap. Roll both skates together. Use the outside edge of the leading skate and the inside edge of the other.",
     "resource": "Ice Hockey Systems · Control Turns",
@@ -386,7 +386,7 @@
   },
   "figure-eight-edge-turns": {
     "players": "1 skater",
-    "setup": "Place two low cones 6 m apart. Start halfway between them. Practise each loop separately at an easy glide with about 2 m between you and the cone.",
+    "setup": "Place two low cones 20 feet apart. Start halfway between them. Practise each loop separately at an easy glide with about 6 feet between you and the cone.",
     "progression": "Once both loops stay smooth, bring each turn a little closer to its cone.",
     "why": "A wide turn after collecting a loose puck gives a forechecker time to close.",
     "fix": "Look toward the midpoint before leaving the arc. Bend both knees. Use the outside edge of the near skate and the inside edge of the far one.",
@@ -413,7 +413,7 @@
   },
   "backward-c-cuts": {
     "players": "1 skater",
-    "setup": "Use a clear side lane away from shots. Leave room to brake. Make two gates 2 m wide, 10 m apart. Leave at least 5 m clear beyond the far gate. Start in the near gate facing away from the far gate.",
+    "setup": "Use a clear side lane away from shots. Leave room to brake. Make two gates 6 feet wide, 33 feet apart. Leave at least 16 feet clear beyond the far gate. Start in the near gate facing away from the far gate.",
     "progression": "Change the tempo of your pushes halfway down the lane while keeping the same line.",
     "why": "Drifting sideways on a retreat opens a route to the middle for the puck carrier.",
     "fix": "If you drift, keep the gliding blade parallel to the lane. Slow down until each heel returns under its hip.",
@@ -440,7 +440,7 @@
   },
   "forward-to-backward-pivot": {
     "players": "1 skater",
-    "setup": "Set three cones in a row 5 m apart. Skate 1 m to their right. Keep 4 m clear beyond the last cone. Practise stopping backward first.",
+    "setup": "Set three cones in a row 16 feet apart. Skate 3 feet to their right. Keep 13 feet clear beyond the last cone. Practise stopping backward first.",
     "progression": "On a separate run, start backward and turn forward at the middle cone after checking the exit.",
     "why": "A straight pivot lets you face the rush while protecting the middle.",
     "fix": "If you carve away, ease the pressure on your edges as you rotate. Set the blades parallel to the lane again before your next push.",
@@ -459,7 +459,7 @@
   },
   "three-stride-launch": {
     "players": "1 skater",
-    "setup": "Mark the start, 10 m and a further 5 m for braking. Skate 1 m beside the cones. Try an easy stop first and extend the braking area if needed.",
+    "setup": "Mark the start, 33 feet and a further 16 feet for braking. Skate 3 feet beside the cones. Try an easy stop first and extend the braking area if needed.",
     "progression": "Check your stopping distance again, then try three quick pushes from a slow glide.",
     "why": "A long glide after the first push costs time in a race for a loose puck.",
     "fix": "If you coast on the first foot, keep the first step short. Load the next bent knee as the pushing skate comes back under your hip.",
@@ -467,7 +467,7 @@
     "watch": "Compare the length of each of the first three steps as the skater gains speed.",
     "space": [
       "Open lane",
-      "One skater at a time. Leave room to slow at 10 m and stop before the last cone."
+      "One skater at a time. Leave room to slow at 33 feet and stop before the last cone."
     ],
     "primary": {
       "channel": "iTrain Hockey",
@@ -510,7 +510,7 @@
   },
   "stop-restart-shuttle": {
     "players": "1 skater",
-    "setup": "Set two cones 6 m apart. Start 0.5 m ahead of the near cone, 1 m off the row. Keep the lane and 3 m beyond both ends clear.",
+    "setup": "Set two cones 20 feet apart. Start 2 feet ahead of the near cone, 3 feet off the row. Keep the lane and 10 feet beyond both ends clear.",
     "progression": "After two clean sets, shorten the hold to one second while keeping a full stop.",
     "why": "A full stop lets you chase a puck that changes direction without looping out of the lane.",
     "fix": "If you curl away, slow down and brake across your path. Stay low through the pause. Turn your head and shoulders toward the return before pushing off.",
@@ -720,7 +720,7 @@
   },
   "guard-far-outlet": {
     "players": "3 skaters",
-    "setup": "Set a 2 m gate for the far wing. B has the puck 8 m across from it. C starts 6 m from B toward the blue line. A starts level with C, 4 m toward the far side.",
+    "setup": "Set a 6-foot gate for the far wing. B has the puck 26 feet across from it. C starts 20 feet from B toward the blue line. A starts level with C, 13 feet toward the far side.",
     "fix": "If you follow C, the far wing is open. Look from the puck to the gate as C closes.",
     "why": "In a game, the first forward presses the passer. The second guards the pass to the far wing.",
     "progression": "For a low center, move the gate below the dot between the circles. C closes on B and stops. A stays inside the short pass, widening only if the puck goes up the wall.",
@@ -747,7 +747,7 @@
   },
   "close-to-point": {
     "players": "3 skaters",
-    "setup": "C stands 2 m inside the blue line. B starts with the puck 8 m down the same wall. A starts above the circle, toward the middle.",
+    "setup": "C stands 6 feet inside the blue line. B starts with the puck 26 feet down the same wall. A starts above the circle, toward the middle.",
     "fix": "Find C before the pass. If you arrive late, keep the goalie’s view clear.",
     "why": "In a game, a defender at the blue line can shoot on the first touch. Close while the pass travels.",
     "progression": "Vary the delay before B passes. Hold the middle through each pause.",
@@ -774,7 +774,7 @@
   },
   "guard-near-post-lane": {
     "players": "2 skaters",
-    "setup": "Place a 2 m gate in the slot, 4 m above the crease. A starts just outside the crease. B has the puck behind the net.",
+    "setup": "Place a 6-foot gate in the slot, 13 feet above the crease. A starts just outside the crease. B has the puck behind the net.",
     "fix": "If you chase behind the net, the slot opens. Check the gate as B comes around.",
     "why": "In a game, leave the near post to the goalie. Guard the pass to the skater in front.",
     "progression": "Let B choose the side without calling it first.",
@@ -793,7 +793,7 @@
   },
   "clear-loose-rebound": {
     "players": "1 skater",
-    "setup": "Place a puck a stick length outside one side of the crease. Set a 2 m gate about 5 m toward the near corner. Start on the net side of the puck, outside the crease.",
+    "setup": "Place a puck a stick length outside one side of the crease. Set a 6-foot gate about 16 feet toward the near corner. Start on the net side of the puck, outside the crease.",
     "fix": "If the puck goes up the slot, finish the sweep with your blade pointing at the corner gate.",
     "why": "In a game, sweep a free rebound toward an open corner. Stop if the goalie covers it or you hear a whistle.",
     "progression": "Try a backhand sweep. The stationary puck tests direction only.",
@@ -812,7 +812,7 @@
   },
   "supported-chip": {
     "players": "2–3 skaters",
-    "setup": "A has the puck 5 m outside the attacking blue line. B trails by a stride along the boards. C starts 3 m inside the line.",
+    "setup": "A has the puck 16 feet outside the attacking blue line. B trails by a stride along the boards. C starts 10 feet inside the line.",
     "fix": "If the puck runs past B, use less force and aim a few strides beyond C.",
     "why": "When a defender steps up at the blue line, a soft chip lets a teammate attack the space behind them.",
     "progression": "Let B vary the start without warning. Switch roles after six tries.",
@@ -839,7 +839,7 @@
   },
   "called-reverse": {
     "players": "3 skaters",
-    "setup": "A has the puck below the goal line, 3 m to one side of the net. B starts above the crease. C starts in the far corner with a cone near the boards as a second forechecker.",
+    "setup": "A has the puck below the goal line, 10 feet to one side of the net. B starts above the crease. C starts in the far corner with a cone near the boards as a second forechecker.",
     "fix": "Aim behind the net, clear of the posts. Check that B is still open before passing.",
     "why": "When both forecheckers chase into one corner, a reverse can start the breakout on the other side.",
     "progression": "Switch sides and move the cone to the other corner.",
@@ -858,7 +858,7 @@
   },
   "covered-change": {
     "players": "3 skaters",
-    "setup": "Mark a practice bench with two cones 3 m apart on open ice, far from the real bench. A starts in the middle, B ahead on the gate side and C wide on the other side.",
+    "setup": "Mark a practice bench with two cones 10 feet apart on open ice, far from the real bench. A starts in the middle, B ahead on the gate side and C wide on the other side.",
     "fix": "If possession turns before you leave, skate back through the middle.",
     "why": "In a game, stagger changes. Reach the bench and leave play before your replacement joins.",
     "progression": "Keep C in the middle and vary when B regains control.",
@@ -1137,7 +1137,7 @@
   },
   "crease-compass": {
     "players": "1 goalie",
-    "setup": "Set a cone straight out from the middle of the net, 4 m up the slot. Start upright against one post.",
+    "setup": "Set a cone straight out from the middle of the net, 13 feet up the slot. Start upright against one post.",
     "fix": "If you keep drifting toward the far post, shorten the last push and brake earlier.",
     "why": "A goalie who can find center by feel can keep watching the puck after a scramble.",
     "progression": "Start one shuffle off the post. Judge the distance again before checking.",
@@ -1169,7 +1169,7 @@
   },
   "inside-arc": {
     "players": "1 goalie",
-    "setup": "Fan three cones across the slot about 4 m from goal. Line up with the first cone and the middle of the goal.",
+    "setup": "Fan three cones across the slot about 13 feet from goal. Line up with the first cone and the middle of the goal.",
     "fix": "If you end up close to the line, make the middle stop farther up the slot.",
     "why": "A straight trip across the crease can carry you deeper than you meant to go.",
     "progression": "Move one outside cone wider. Add a short shuffle before the stop.",
@@ -1223,7 +1223,7 @@
   },
   "goalie-backhand": {
     "players": "1 goalie",
-    "setup": "Make a gate two stick lengths wide toward your backhand corner, 4 m away. Start just outside the crease with the puck.",
+    "setup": "Make a gate two stick lengths wide toward your backhand corner, 13 feet away. Start just outside the crease with the puck.",
     "fix": "If the puck lifts, keep the blade closed and finish your sweep low.",
     "why": "A short backhand can reach an open teammate before pressure closes the forehand side.",
     "progression": "Narrow the gate by half a stick length without adding speed.",
@@ -1261,7 +1261,7 @@
   },
   "rush-pause": {
     "players": "1 goalie + 1 skater",
-    "setup": "Mark two stops in the slot, 8 m and 4 m from goal. A starts above the high mark. G starts a stride above the crease.",
+    "setup": "Mark two stops in the slot, 26 feet and 13 feet from goal. A starts above the high mark. G starts a stride above the crease.",
     "fix": "Leave a little more room in front at the start and make the last two cuts smaller.",
     "why": "Continuing to retreat during a pause gives the carrier extra net.",
     "progression": "Vary the length of the first pause. Keep the approach slow and the final stop fixed.",
@@ -1269,7 +1269,7 @@
     "watch": "Notice how the goalie controls the gap as the carrier changes speed.",
     "space": [
       "Net",
-      "Keep A at least 4 m from the goal line. Stop early if space closes. No shots."
+      "Keep A at least 13 feet from the goal line. Stop early if space closes. No shots."
     ],
     "primary": {
       "channel": "Hockey Canada",
@@ -1318,7 +1318,7 @@
   },
   "short-side-line": {
     "players": "1 goalie + 1 skater",
-    "setup": "A waits near the bottom of the circle, at least 5 m from goal. G touches the near post on both skates. Rehearse without a shot first.",
+    "setup": "A waits near the bottom of the circle, at least 16 feet from goal. G touches the near post on both skates. Rehearse without a shot first.",
     "fix": "If the pad leaves the post, turn toward the puck without pushing away from the frame.",
     "why": "A shot from a tight angle tests whether the seal stays intact as the puck arrives.",
     "progression": "Shift the starting point a stride up the circle. Set again before every call.",
@@ -1394,7 +1394,7 @@
   },
   "screen-return": {
     "players": "1 goalie + 2 skaters",
-    "setup": "A stands high with the puck. B starts outside the slot at least 4 m from the crease. G lines up with the puck.",
+    "setup": "A stands high with the puck. B starts outside the slot at least 13 feet from the crease. G lines up with the puck.",
     "fix": "If you move with B, keep the skates quieter and look around the trailing shoulder.",
     "why": "A short loss of sight can hide a change of release point.",
     "progression": "Vary the moment A moves the puck. B keeps the same speed and route.",

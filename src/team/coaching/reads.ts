@@ -288,7 +288,7 @@ export const goalieCounters: Partial<
   scout7: {
     drill: 50,
     action:
-      "Call for a rim only if you have time. Check both shoulders and leave the crease only with an open route back.",
+      "Play the rim only if you have time. Check both shoulders first, and know your way back to the net.",
     wrong: "Puck sent deep",
     right: "Look, then leave",
     steps: ["Behind the net", "Stop it", "Flat pass"],
@@ -375,7 +375,7 @@ export const goalieCounters: Partial<
   },
   scout6: {
     action:
-      "Call loose pucks. Follow the rebound and recover toward the next threat.",
+      "Call loose pucks. Follow the rebound and get back toward the next shooter.",
     drill: 30,
     wrong: "Second chance",
     right: "Follow the rebound",
