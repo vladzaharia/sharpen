@@ -41,6 +41,8 @@ export type GamePicture = {
   place?: string;
   /** The locker room as the rink writes it. */
   room?: string;
+  /** When the players are to be dressed, beside the room. */
+  dressed?: string;
 };
 export type WeekPicture = {
   us: PictureClub;

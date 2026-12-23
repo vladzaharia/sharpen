@@ -35,6 +35,7 @@ export type Night = Announced & {
   who?: string;
   number?: string;
   room?: string;
+  dressed?: string;
 };
 
 const svg = (drawn: string, alt: string) =>
@@ -162,7 +163,17 @@ export function room(game: Night, alt: string) {
           ? sweater("s", game.us, { kit: game.kit, front: true }, 226, 4, 316)
           : sign(game.us, 284, 62, 220)) +
         band(338, 900, INK) +
-        words(`Puck drop ${game.time}`, 26, 396, 38, 500, SNOW, { wide: 82 }),
+        words(
+          game.dressed
+            ? `Dressed by ${game.dressed}`
+            : `Puck drop ${game.time}`,
+          26,
+          396,
+          38,
+          500,
+          SNOW,
+          { wide: 82 },
+        ),
       stub(game, u.deep, u.onDeep),
     ),
     alt,
