@@ -88,6 +88,7 @@ export function Tools({
   ended,
   answerer,
   answers,
+  kept,
   late,
 }: TripProps & {
   part: Part;
@@ -99,6 +100,8 @@ export function Tools({
   answerer?: Answerer;
   /** A moved game asks again, and the answer is then the one thing to do. */
   answers?: ReactNode;
+  /** Close to the game my answer stays on the page, above what to do next. */
+  kept?: ReactNode;
   late: () => void;
 }) {
   const { run, pending } = command;
@@ -212,11 +215,13 @@ export function Tools({
     );
   const answered = answerer?.row;
   const mayBeLate =
-    isLive &&
-    (part === "drive" || part === "arrive") &&
+    (kept
+      ? !answered?.waitlist
+      : isLive && (part === "drive" || part === "arrive")) &&
     answered?.mine?.status === "in";
   return (
     <Foot>
+      {kept}
       {main}
       <Actions>
         {mayBeLate && answered && (
@@ -235,8 +240,6 @@ export function Tools({
             Drive time
           </Action>
         )}
-        {followMain &&
-          bag(ACTION, inAction(<Package aria-hidden />, "Pack my bag"))}
         {part === "night" && wayAct("Directions")}
         {part === "arrive" && row && guide && <OpenGame id={row.id} />}
         {part === "arrive" &&
