@@ -84,7 +84,9 @@ export default async function ({ browser, origin, output }) {
             await page.screenshot({
               path: `${output}/side-${side.split("/")[0]}-${width}.png`,
             });
-          await close.click();
+          // Back is Close, in one step.
+          if (side === "credits") await page.goBack();
+          else await close.click();
           await close.waitFor({ state: "detached" });
           const shut = await state(page);
           assert.deepEqual(
