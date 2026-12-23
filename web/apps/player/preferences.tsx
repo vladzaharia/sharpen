@@ -329,6 +329,10 @@ export function Preferences({
   onUnsaved: (unsaved: boolean) => void;
 }) {
   const [asked] = useSide().rest.split("/");
+  // Two parts can each hold something unsaved; neither may clear the other's.
+  const [typing, setTyping] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  useEffect(() => onUnsaved(typing || choosing), [typing, choosing, onUnsaved]);
   const box = useRef<HTMLDivElement>(null);
   const parts: [string, string, ReactNode][] = [];
   if (data.prefs)
@@ -339,11 +343,15 @@ export function Preferences({
   if (data.teams.length)
     parts.push(["duties", "Duties", <Duties key="duties" data={data} />]);
   parts.push(
-    ["positions", "Positions", <Positions key="positions" data={data} />],
+    [
+      "positions",
+      "Positions",
+      <Positions key="positions" data={data} onUnsaved={setChoosing} />,
+    ],
     [
       "phone",
       "Phone",
-      <PhoneNumber key="phone" data={data} onUnsaved={onUnsaved} />,
+      <PhoneNumber key="phone" data={data} onUnsaved={setTyping} />,
     ],
     ["more", "More", more],
   );
