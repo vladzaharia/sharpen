@@ -242,6 +242,11 @@ export function GamesPage() {
                   ))}
                 </Menu>
               )}
+              {segment === "upcoming" && !!data?.games.length && (
+                <p className="calendar-results__season">
+                  {plural(data.games.length, "game")}
+                </p>
+              )}
               {segment === "upcoming" && skip.length > 0 && (
                 <Button onClick={() => setSkipping(true)}>Skip games</Button>
               )}

@@ -151,6 +151,19 @@ export default async function ({ browser, origin, output }) {
     bounds.y >= slab.y + slab.height,
     "Skip games stands under the segments",
   );
+  const count = await page.getByText(/^\d+ games?$/).boundingBox();
+  assert.ok(
+    count.y < bounds.y + bounds.height && bounds.y < count.y + count.height,
+    "Skip games stands in the head of the list",
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const beside = await skipButton.boundingBox();
+  const views = await segments(page).boundingBox();
+  assert.ok(
+    beside.y < views.y + views.height && beside.x >= views.x + views.width,
+    "Skip games stands beside the segments where they leave room",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
   await skipButton.click({ trial: true });
   // Team choice lives in the header and My account, not beside the segments.
   assert.equal(await page.getByRole("combobox", { name: "Team" }).count(), 0);
