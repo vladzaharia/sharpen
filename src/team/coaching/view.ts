@@ -381,7 +381,8 @@ export function honeView(
     if (archive) data.scrimmages = archive;
     const replays = gameReplays(sql, a, going);
     if (replays.length) data.replays = replays;
-    if (replays.length) data.filmSides = filmSides(sql, a);
+    // Scrimmage films ask too. Without a linked person no answer can be kept.
+    if (a.personId) data.filmSides = filmSides(sql, a);
     data.evidence = report;
     data.reviews = reviews;
     if (!a.review) {
