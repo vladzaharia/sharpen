@@ -164,13 +164,21 @@
   .rally-roster .stride-season__card-named:focus {
     outline: none;
   }
-  /* The actions take height from the picture: the points stay below the name. */
+  /* The actions take height from the picture: name, number and word each keep
+     their own line, and the word ends before the sweater. */
   @media (min-width: 768px) and (max-width: 1099px) and (min-height: 1000px) {
-    .rally-roster
-      .stride-season__card-art[data-who]
-      .stride-season__card-figure
-      > b {
-      font-size: min(62cqi, 22dvh, 40cqh, calc(80cqi / var(--run, 1)));
+    .rally-roster .stride-season__card-art[data-who] {
+      .stride-season__card-figure > b {
+        inset-block-end: 41%;
+        font-size: min(62cqi, 22dvh, 42cqh, calc(74cqi / var(--run, 1)));
+      }
+      .stride-season__card-figure > span {
+        inset-block-end: 24%;
+        font-size: min(12.5cqi, 17cqh);
+      }
+      .stride-season__card-sweater {
+        inline-size: 66cqi;
+      }
     }
   }
 }
