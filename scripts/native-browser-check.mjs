@@ -496,8 +496,13 @@ export async function checkNative(browser, origin) {
       await page
         .getByRole("link", { name: "All settings", exact: true })
         .click();
-      await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
+      // Settings is a sheet, and Sign out is in its account view.
       await page
+        .getByRole("dialog", { name: "Settings", exact: true })
+        .getByRole("link", { name: "Sign-in and account", exact: true })
+        .click();
+      await page
+        .getByRole("dialog", { name: "Sign-in and account", exact: true })
         .getByRole("button", { name: "Sign out", exact: true })
         .waitFor();
       assert.equal(
@@ -506,6 +511,8 @@ export async function checkNative(browser, origin) {
           .count(),
         0,
       );
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
       assert.equal(new URL(await logo.getAttribute("href"), host).origin, host);
       const panel = await openAccount(page);
       const identity = panel.getByRole("link", {
@@ -529,15 +536,23 @@ export async function checkNative(browser, origin) {
         assert.equal(new URL(href).origin, host, `${suffix}: ${href}`);
       await account.click();
       await panel.waitFor({ state: "hidden" });
-      await page.waitForFunction(
-        () => document.activeElement?.textContent === "Account",
-      );
+      // The account view takes the focus, on its way back to the settings.
+      await page
+        .getByRole("dialog", { name: "Sign-in and account", exact: true })
+        .getByRole("button", { name: "Settings", exact: true })
+        .and(page.locator(":focus"))
+        .waitFor();
       await page
         .getByRole("heading", { name: "Sign-in methods", exact: true })
         .waitFor();
       await page
         .getByRole("link", { name: "Delete account", exact: true })
         .waitFor();
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      // The update row is with the device's own rows in the account panel.
+      const phone = await openAccount(page);
+      await phone.getByRole("button", { name: /^This / }).click();
       const update = page.getByRole("link", {
         name: "Check for updates",
         exact: true,
@@ -549,6 +564,10 @@ export async function checkNative(browser, origin) {
         );
         await update.click({ trial: true });
       } else assert.equal(await update.count(), 0);
+      // Back to the panel's front, then shut.
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
       await logo.click();
       await page
         .getByRole("main")
@@ -581,6 +600,8 @@ export async function checkNative(browser, origin) {
           .getByText("Out", { exact: true })
           .first()
           .tap();
+        // Stride asks before a game day spot is given up.
+        await page.getByRole("button", { name: /^I.m out$/ }).tap();
         const receipt = page.locator(".toast--error:visible");
         await receipt.waitFor();
         await checkDynamicType(page);
