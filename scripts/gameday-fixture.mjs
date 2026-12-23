@@ -15,6 +15,7 @@ export const people = [
   number,
   discordId: `d${id}`,
   suspended: false,
+  played: [],
   issues: [],
 }));
 export const slots = [
@@ -59,6 +60,7 @@ export function game(id, overrides = {}) {
     // The server's list: the lineup but for a no-show (Riley Fox).
     mvpCandidates: ["p1", "p2", "p3", "p4", "p6"],
     people,
+    recentGames: [],
     roster: { state: "published", revision: 1, slots },
     answers: [
       {

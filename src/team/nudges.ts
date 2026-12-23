@@ -275,6 +275,12 @@ function queue(
     );
     queued++;
   }
+  // An open Game Day screen reads who was nudged, so a nudge moves the game's revision.
+  if (queued && kind === "nudge")
+    sql.exec(
+      "UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = ?",
+      game.id,
+    );
   return queued;
 }
 

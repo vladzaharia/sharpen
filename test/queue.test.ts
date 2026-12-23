@@ -188,6 +188,23 @@ describe("offline queue controller", () => {
     expect(t.state.current).toMatchObject({ queued: 0, rejected: 0 });
   });
 
+  it("tells how a stored operation ended, or that it still waits", async () => {
+    const t = setup({
+      post: async (call) => {
+        if ((call.payload as { n: number }).n === 2)
+          throw Object.assign(new Error("No."), { status: 400 });
+        return "saved";
+      },
+    });
+    const saved = await t.queue.enqueue({ n: 1 });
+    expect(await t.queue.outcome(saved.opId)).toEqual({ result: "saved" });
+    const refused = await t.queue.enqueue({ n: 2 });
+    expect(await t.queue.outcome(refused.opId)).toHaveProperty("error");
+    t.setOnline(false);
+    const waiting = await t.queue.enqueue({ n: 3 });
+    expect(await t.queue.outcome(waiting.opId)).toBeUndefined();
+  });
+
   it("queues behind existing operations so order is kept", async () => {
     const t = setup();
     t.setOnline(false);

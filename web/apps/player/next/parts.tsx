@@ -1,0 +1,241 @@
+import {
+  Armchair,
+  Clock3,
+  CornerDownRight,
+  DoorOpen,
+  MapPin,
+  Navigation,
+  ShieldHalf,
+  Shirt,
+  TrafficCone,
+  Users,
+} from "lucide-react";
+import {
+  type ComponentProps,
+  lazy,
+  type ReactElement,
+  type ReactNode,
+  Suspense,
+} from "react";
+import {
+  Action,
+  Climb,
+  Clock,
+  Crest,
+  type Fact,
+} from "../../../../packages/ui/src";
+import type { Paint } from "../../../../packages/ui/src/paint";
+import { contrast } from "../../../../packages/ui/src/palette";
+import { rinkGuideFor } from "../../../../src/core/rink-guides";
+import { mapDirections } from "../../../rinks/navigation";
+import type { Turn } from "../../../shell/next";
+import { calendarTime } from "../../calendar/dates";
+import type { PlayerGameRow, PlayerMe } from "../api";
+import { rinkOf } from "../game/state";
+import { GameDetailsLink } from "../game-link";
+import type { Night } from "../jobs";
+import { opponentTeam, ownTeam } from "../shared";
+import {
+  isPractice,
+  opponentOf,
+  teamPaint,
+  timeParts,
+  whoWords,
+} from "./words";
+
+const Door = lazy(() => import("./rink-door"));
+export const RinkDoor = (place: ComponentProps<typeof Door>) => (
+  <Suspense fallback={null}>
+    <Door {...place} />
+  </Suspense>
+);
+
+export const crestOf = (game: PlayerGameRow) =>
+  isPractice(game) ? (
+    <TrafficCone aria-hidden />
+  ) : (
+    <Crest
+      team={game.guest ? ownTeam(game) : opponentTeam(game)}
+      size={32}
+      decorative
+    />
+  );
+const both = (game: PlayerGameRow) => (
+  <>
+    <Crest team={ownTeam(game)} size={32} decorative />
+    <Crest team={opponentTeam(game)} size={32} decorative />
+  </>
+);
+
+/** The field of my own team. The words on it are in the other color of its sweater. */
+export function myPaint(game: PlayerGameRow, me?: PlayerMe): Paint {
+  const paint = teamPaint(game.teamColor);
+  const kit = me?.teams.find(({ id }) => id === game.teamId)?.jerseyColors
+    ?.home;
+  if (typeof paint === "string" || !kit) return paint;
+  const [second] = [kit.primary, kit.secondary].sort(
+    (a, b) => contrast(b, paint.team) - contrast(a, paint.team),
+  );
+  return { ...paint, second };
+}
+
+/** What my team wears in this game. A team without a kit gets plain cloth. */
+export const kitOf = (game: PlayerGameRow, me?: PlayerMe) =>
+  me?.teams.find(({ id }) => id === game.teamId)?.jerseyColors?.[
+    game.home === false ? "away" : "home"
+  ];
+export const numberOf = (game: PlayerGameRow, me?: PlayerMe) =>
+  me?.teams.find(({ id }) => id === game.teamId)?.numeral ||
+  me?.numeral ||
+  null;
+
+/** The time on the clock face, with a word under it. */
+export function Face({
+  at,
+  zone,
+  word,
+}: {
+  at: number;
+  zone: string;
+  word?: string;
+}) {
+  return (
+    <>
+      <Clock {...timeParts(at, zone)} dateTime={iso(at)} />
+      {word && <small>{word}</small>}
+    </>
+  );
+}
+export const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
+
+/** An open game: who plays, and when the puck drops. */
+export const gameLine = (game: PlayerGameRow, fact?: ReactNode) => ({
+  sign: isPractice(game) ? crestOf(game) : both(game),
+  name: isPractice(game) ? "Practice" : `vs ${opponentOf(game)}`,
+  fact: fact ?? (
+    <Face
+      at={game.startsAt}
+      zone={game.timeZone}
+      word={isPractice(game) ? "On the ice" : "Puck drop"}
+    />
+  ),
+});
+
+/** The way to the rink and what to bring. A place we have a guide for opens it. */
+export function placeFacts(
+  { game, hero }: Night,
+  {
+    arrive,
+    jersey: wear = true,
+    origin = "home",
+    className = "stride-next__place",
+  }: {
+    arrive?: number;
+    jersey?: boolean;
+    origin?: "home" | "schedule";
+    className?: string;
+  } = {},
+): Fact[] {
+  const room = game.room ? game.room.label : hero?.lockerRoom;
+  const rink = game.rink ?? rinkOf(game, room);
+  const jersey = wear && (game.jersey ?? hero?.jersey);
+  const guide = rinkGuideFor(game.rink);
+  const linked = (words: string) =>
+    guide ? (
+      <GameDetailsLink
+        className={className}
+        origin={origin}
+        gameId={game.id}
+        venue
+      >
+        {words}
+      </GameDetailsLink>
+    ) : (
+      words
+    );
+  return [
+    ...(rink ? [{ icon: MapPin, text: linked(rink) }] : []),
+    ...(room ? [{ icon: DoorOpen, text: room }] : []),
+    ...(arrive
+      ? [
+          {
+            icon: Clock3,
+            text: `Arrive ${timeParts(arrive, game.timeZone).time}`,
+          },
+        ]
+      : []),
+    ...(jersey
+      ? [
+          {
+            icon: Shirt,
+            text: `${jersey === "dark" ? "Dark" : "Light"} jersey`,
+          },
+        ]
+      : []),
+  ];
+}
+/** Who is in. A net that is still open is named too. */
+export const whoFact = ({ hero }: Night, open = false): Fact[] => {
+  const words = whoWords(hero?.counts ?? null, open);
+  return words ? [{ icon: Users, text: words }] : [];
+};
+export const spotFact = (game: PlayerGameRow): Fact[] =>
+  game.spot ? [{ icon: Armchair, text: game.spot }] : [];
+/** My net tonight, or whose it is. */
+export function netFacts({ hero }: Night): Fact[] {
+  const lineup = hero?.lineup;
+  if (lineup?.label === "G1") return [{ icon: ShieldHalf, text: "You start" }];
+  return [
+    { icon: ShieldHalf, text: "You back up" },
+    ...(lineup?.goalie
+      ? [{ icon: ShieldHalf, text: `${lineup.goalie.name} starts` }]
+      : []),
+  ];
+}
+
+const APPLE = /Mac|iPhone|iPad/;
+export function DirectionsAction({ rink }: { rink?: string }) {
+  const guide = rinkGuideFor(rink);
+  if (!guide) return null;
+  return (
+    <Action
+      sign={<Navigation aria-hidden />}
+      href={mapDirections(
+        guide,
+        "drive",
+        APPLE.test(navigator.userAgent) ? "apple" : "google",
+      )}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Directions
+    </Action>
+  );
+}
+export const LaterAction = ({ later }: Turn) =>
+  later ? (
+    <Action sign={<CornerDownRight aria-hidden />} onClick={later}>
+      Later
+    </Action>
+  ) : null;
+
+/** For a router link that stands among the quiet actions. */
+export const ACTION = "ui-actions-row__item";
+export const inAction = (sign: ReactElement, words: string) => (
+  <>
+    {sign}
+    <span>{words}</span>
+  </>
+);
+
+/** The same game at my clock, when I am in another zone. */
+export function Away({ game }: { game: PlayerGameRow }) {
+  const { local, visitor } = calendarTime(game);
+  if (!visitor) return null;
+  return (
+    <Climb>
+      {visitor}
+      <small>{local} at the rink</small>
+    </Climb>
+  );
+}

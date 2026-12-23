@@ -188,11 +188,15 @@ export async function run(h, size) {
 
   // Leave the rulebook link shareable, then return to the same game and step.
   await page.goto(`${url("/g1")}&tab=roll&origin=schedule&day=2026-12-12`);
-  const options = page.getByRole("button", { name: "Options", exact: true });
-  await options.click();
+  // In the pane of the game: beside the page, or behind Details below the desktop width.
+  const options = page.getByRole("button", { name: "Details" }).first();
   const shortcut = page
-    .getByRole("dialog", { name: "Options" })
+    .locator(".rally-day__menu")
     .getByRole("link", { name: "Rulebook" });
+  const reach = async () => {
+    if (size[0] !== "desktop") await options.click();
+  };
+  await reach();
   await shortcut.focus();
   await noOverflow(t, "game shortcut");
   await shot(t, "rules-game");
@@ -205,7 +209,7 @@ export async function run(h, size) {
       .and(page.locator('[aria-current="page"]'))
       .waitFor();
   await back("Back to game");
-  await options.waitFor();
+  await (size[0] === "desktop" ? shortcut : options).waitFor();
   // The keyboard lands on the control or the page's name, never on nothing.
   await page.locator("h1:focus, button:focus").waitFor();
   const restored = new URL(page.url()).searchParams;
@@ -217,7 +221,7 @@ export async function run(h, size) {
   if (size[0] === "phone") {
     // Game day uses the same sheet without a game URL.
     await page.goto(url());
-    await options.click();
+    await reach();
     await shortcut.click();
     await rows.first().waitFor();
     // And the header's own Back returns from it.

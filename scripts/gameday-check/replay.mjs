@@ -310,12 +310,11 @@ async function suspensions(h, size) {
   await ask.getByRole("button", { name: "Cancel" }).click();
   await stored(page, 2, 1);
   await page.goto(`${h.url("/g1")}&tab=roll`);
-  await page.getByRole("button", { name: "Review" }).click();
-  await page.getByText("Sam marked late").waitFor();
-  await page.getByText("You marked excused").waitFor();
+  await page.getByText(/Sam: \S+ is late\./).waitFor();
+  await page.getByRole("button", { name: "Keep late" }).waitFor();
   await h.shot(t, "replay-review");
   const replaced = await t.written(() =>
-    page.getByRole("button", { name: "Replace" }).click(),
+    page.getByRole("button", { name: "Use excused" }).click(),
   );
   assert.equal(replaced.status, "excused");
   assert.equal(replaced.expectedVersion, 4);

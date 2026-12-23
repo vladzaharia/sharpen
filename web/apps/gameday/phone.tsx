@@ -25,13 +25,17 @@ export function shownPhone(phone: string) {
   return us ? `(${us[1]}) ${us[2]}-${us[3]}` : phone;
 }
 
-function useContact(guild: string, team: string, person: string) {
+export function useContact(guild: string, team: string, person: string) {
   const [contact, setContact] = useState<Contact | null>(null);
-  const [turn, again] = useState(0);
+  /** A read that failed says nothing about whether there is a number. */
+  const [failed, setFailed] = useState(false);
+  const [turn, setTurn] = useState(0);
+  const again = () => setTurn((n) => n + 1);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a turn asks again.
   useEffect(() => {
     const controller = new AbortController();
     setContact(null);
+    setFailed(false);
     get<Contact>("/api/gameday/bench/phone", {
       guild,
       values: { team, person },
@@ -39,11 +43,16 @@ function useContact(guild: string, team: string, person: string) {
     })
       .then((read) => setContact({ ...NONE, ...read }))
       .catch(() => {
-        if (!controller.signal.aborted) setContact(NONE);
+        if (controller.signal.aborted) return;
+        setFailed(true);
+        window.addEventListener("online", () => setTurn((n) => n + 1), {
+          once: true,
+          signal: controller.signal,
+        });
       });
     return () => controller.abort();
   }, [guild, team, person, turn]);
-  return [contact, setContact, () => again((n) => n + 1)] as const;
+  return { contact, setContact, failed, again };
 }
 
 function Action({
@@ -98,7 +107,11 @@ export function PhoneRow({
   team: string;
   personId: string;
 }) {
-  const [contact, setContact, readAgain] = useContact(guild, team, personId);
+  const {
+    contact,
+    setContact,
+    again: readAgain,
+  } = useContact(guild, team, personId);
   const [editing, setEditing] = useState(false);
   const read = contact ?? NONE;
   const blocked = useBlocked(

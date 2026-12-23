@@ -107,11 +107,11 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=roll`);
+    await t.page.getByRole("button", { name: /^Confirmed by Sam/ }).click();
     await t.page
-      .getByRole("button", { name: /Riley Fox/ })
-      .first()
-      .waitFor();
-    await t.page.getByRole("button", { name: "More for Riley Fox" }).click();
+      .getByRole("list", { name: "Players" })
+      .getByRole("button", { name: "Mark, Riley Fox" })
+      .click();
     const sheet = t.page.getByRole("dialog", { name: "Riley Fox" });
     await sheet
       .getByText(/Approved by Kim Lee · .* · rest of season · Spare/)

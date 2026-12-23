@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  changesSeen,
   eligibleAmong,
   inStartWindow,
+  justChanged,
+  MOMENT_MS,
   shortBy,
   suspendedOf,
 } from "../web/apps/gameday/roll-bar";
@@ -41,5 +44,29 @@ describe("roll call and suspended players", () => {
     expect(shortBy(6, 6, true)).toBe(0);
     expect(shortBy(2, 6, false)).toBe(0);
     expect(shortBy(0, null, true)).toBe(0);
+  });
+});
+
+describe("a press just after somebody else's change", () => {
+  const row = (version: number, byId = "sam") => ({
+    personId: "p1",
+    version,
+    byId,
+  });
+
+  it("is told apart from a press on what was already there", () => {
+    const opened = changesSeen(null, [row(1)], "me", 5000);
+    expect(justChanged(opened, "p1", 5000)).toBe(false);
+
+    const changed = changesSeen(opened, [row(2)], "me", 6000);
+    expect(justChanged(changed, "p1", 6000 + MOMENT_MS - 1)).toBe(true);
+    expect(justChanged(changed, "p1", 6000 + MOMENT_MS)).toBe(false);
+    expect(changesSeen(changed, [row(2)], "me", 9000)).toEqual(changed);
+  });
+
+  it("does not hold back this person's own marks", () => {
+    const opened = changesSeen(null, [], "me", 5000);
+    const own = changesSeen(opened, [row(1, "me")], "me", 6000);
+    expect(justChanged(own, "p1", 6000)).toBe(false);
   });
 });

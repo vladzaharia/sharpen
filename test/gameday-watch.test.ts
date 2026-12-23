@@ -59,7 +59,7 @@ describe("topWatch", () => {
       skater("Ok", 3, 1, 0),
     ];
     expect(topWatch(rows)).toEqual([
-      { name: "Ok", games: 3, goals: 1, assists: 0, points: 1 },
+      { name: "Ok", games: 3, goals: 1, assists: 0, points: 1, number: null },
     ]);
   });
 
@@ -72,6 +72,7 @@ describe("topWatch", () => {
       "goals",
       "assists",
       "points",
+      "number",
     ]);
   });
 });
@@ -194,11 +195,46 @@ describe("Game Day game read: watch", () => {
     const id = await seed();
     const watch = await watchOf(captain, id);
     expect(watch).toEqual([
-      { name: "Opp One", games: 10, goals: 5, assists: 5, points: 10 },
-      { name: "Opp Two", games: 8, goals: 6, assists: 2, points: 8 },
-      { name: "Opp Three", games: 9, goals: 3, assists: 3, points: 6 },
+      {
+        name: "Opp One",
+        games: 10,
+        goals: 5,
+        assists: 5,
+        points: 10,
+        number: null,
+      },
+      {
+        name: "Opp Two",
+        games: 8,
+        goals: 6,
+        assists: 2,
+        points: 8,
+        number: null,
+      },
+      {
+        name: "Opp Three",
+        games: 9,
+        goals: 3,
+        assists: 3,
+        points: 6,
+        number: null,
+      },
     ]);
     expect(JSON.stringify(watch)).not.toMatch(/Ours Star|Other Team/);
+  });
+
+  it("gives a watched player's number when the league roster has it", async () => {
+    const id = await seed();
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT OR REPLACE INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, roster_number, first_seen, last_seen) VALUES ('divfake', 'lg', 's1', 'L2', 'Opp One', '10', 0, 0)",
+      ),
+    );
+    expect(await watchOf(captain, id)).toMatchObject([
+      { name: "Opp One", number: "10" },
+      { name: "Opp Two", number: null },
+      { name: "Opp Three", number: null },
+    ]);
   });
 
   it("is empty with no league link and with no rows for the opponent", async () => {

@@ -117,24 +117,32 @@
   .gd-who[data-up] strong {
     font-weight: 700;
   }
-  .gd-find-sheet .gd-find-mode {
-    padding-inline: 0;
-    padding-block-start: 0;
+  /* Beside the page: how to ask, then whom. */
+  .gd-ask {
+    display: grid;
+    gap: 14px;
   }
-  .gd-find-sheet .layer-footer {
+  .gd-ask-lead {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-sm);
+    gap: 10px;
   }
-  .gd-find-sheet .layer-footer > .button--primary {
+  .gd-ask-lead b {
+    min-inline-size: 1ch;
+    font-variant-numeric: tabular-nums;
+  }
+  .gd-ask .list-row__fact {
+    color: var(--muted);
+    font: 600 var(--t-small, var(--text-sm)) / 1.3 var(--body);
+  }
+  .gd-ask [data-off] {
+    color: var(--muted);
+  }
+  .gd-ask [data-up] .list-row__name {
+    font-weight: 800;
+  }
+  .gd-ask-foot {
     flex: 1 1 100%;
-  }
-  .gd-find-sheet .player-group {
-    padding-inline: 0;
-  }
-  .gd-find-sheet .gd-who:not(:has(.gd-who-place)) .player-row-label {
-    padding-inline-start: 0;
   }
   .gd-ask-line {
     display: grid;

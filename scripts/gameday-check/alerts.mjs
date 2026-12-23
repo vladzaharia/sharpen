@@ -35,10 +35,15 @@ export async function run(h, size) {
   const sheet = (t) => t.page.getByRole("dialog", { name: "Alerts" });
   const item = (t, name) =>
     sheet(t).locator(".gd-alert", { hasText: name }).first();
-  const disc = (t, name) =>
+  // A player's place on the roll call's sheet of ice, said by first name.
+  const sweater = (t, name) =>
     t.page
-      .getByRole("button", { name: `${name}: `, exact: false })
-      .filter({ has: t.page.locator(".roll-disc__face") })
+      .locator(".ui-board__slot")
+      .and(
+        t.page.getByRole("button", {
+          name: new RegExp(`^${name.split(" ")[0]}, `),
+        }),
+      )
       .first();
   const poll = (t, change) => {
     change(t.server.games[0]);
@@ -150,12 +155,12 @@ export async function run(h, size) {
     await t.context.close();
   }
   {
-    // On roll call an arriving alert moves no disc.
+    // On roll call an arriving alert moves no sweater.
     const t = await open(size, (s) => {
       s.games = [lineupGame()];
     });
     await t.page.goto(`${url("/g1")}&tab=roll`);
-    const kim = disc(t, "Kim Lee");
+    const kim = sweater(t, "Kim Lee");
     await kim.waitFor();
     const box = await kim.boundingBox();
     poll(t, (g) => {
@@ -164,7 +169,7 @@ export async function run(h, size) {
     await bell(t)
       .and(t.page.getByRole("button", { name: "Notices, 1 new" }))
       .waitFor({ timeout: 20_000 });
-    assert.deepEqual(await kim.boundingBox(), box, "disc moved");
+    assert.deepEqual(await kim.boundingBox(), box, "sweater moved");
     await t.context.close();
   }
   {
@@ -253,7 +258,14 @@ export async function run(h, size) {
       s.games = [game("g1", { post: failedPost, leagueChanges: [result] })];
     });
     await t.page.goto(url());
-    const panel = t.page.locator(".gd-needs");
+    // With Who's in: in the side pane, or behind "Details" where there is no pane.
+    const panel = t.page.locator(".gd-need-rows");
+    const details = t.page.getByRole("button", {
+      name: "Details",
+      exact: true,
+    });
+    await panel.or(details).first().waitFor();
+    if (await details.isVisible()) await details.click();
     await panel.getByText("Post failed").waitFor();
     await panel.getByText("League result differs").waitFor();
     await noOverflow(t, "home alerts");
@@ -294,7 +306,8 @@ export async function run(h, size) {
     );
     for (const path of ["/g1", ""]) {
       await t.page.goto(url(path));
-      await t.page.getByText("Captains and Alternates only").first().waitFor();
+      const refusal = "Captains and Alternates only";
+      await t.page.getByText(refusal).first().waitFor();
       assert.equal(await t.page.getByText("Post failed").count(), 0);
       assert.equal(await t.page.getByText(/League .* differs/).count(), 0);
     }

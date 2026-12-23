@@ -4,6 +4,7 @@
 // A scenario file exports `run(harness, size)`; the harness (scripts/gameday-harness.mjs) holds the mocked server.
 import { readdir, stat } from "node:fs/promises";
 import * as harness from "./gameday-harness.mjs";
+import { tally } from "./tally.mjs";
 
 const dir = new URL("./gameday-check/", import.meta.url);
 const files = (await readdir(dir))
@@ -39,11 +40,13 @@ for (const file of [...files].sort((a, b) => sizes.get(b) - sizes.get(a))) {
   if (target === shard - 1) mine.push(file);
 }
 mine.sort();
+const parts = tally();
 try {
   for (const file of mine) {
     const started = Date.now();
     const { run } = await import(new URL(file, dir).href);
-    for (const size of harness.sizes) await run(harness, size);
+    for (const size of harness.sizes)
+      await parts.run(`${file} ${size[0]}`, () => run(harness, size));
     console.log(`${file}: ${Math.round((Date.now() - started) / 1000)}s`);
   }
 } finally {
@@ -51,4 +54,5 @@ try {
 }
 if (!mine.length && !process.argv[2])
   throw new Error("No Game Day check files ran.");
+parts.end();
 console.log(`Game Day browser check passed (${mine.length} files).`);

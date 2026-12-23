@@ -1,14 +1,15 @@
-import { ChevronRight } from "lucide-react";
 import { createContext, useContext, useState } from "react";
+import { Crest, ListRow, RowList, Sheet } from "../../../packages/ui/src";
 import { GOALIE_TRAINING, TRAINING_TITLES } from "../../../src/copy";
 import type { IceSession, MyTeam } from "../../../src/player/views";
-import { Sheet } from "../../ui";
 import { HoneLink } from "../hone/entry";
 import { HoneMark } from "../hone/mark";
 import { usePlayerIdentity } from "../player/app";
 import { IceFilmLink } from "./ice-film";
 
-type Team = Pick<MyTeam, "id" | "name" | "hone">;
+const ROW = { lead: true, last: true };
+
+type Team = Pick<MyTeam, "id" | "name" | "hone" | "logo" | "color">;
 export const PracticeTeam = createContext<Team | null>(null);
 
 /** A public ice pick belongs to the player. Choosing a team here navigates
@@ -39,71 +40,87 @@ export function TrainingLink({
       : goalie && !teams.some((t) => t.hone === "plus")
         ? GOALIE_TRAINING
         : TRAINING_TITLES.onice;
-  const entry = (name: string, team?: Team) => (
-    <>
-      <HoneMark plus={team?.hone === "plus"} size={24} />
-      <span>{name}</span>
-      <ChevronRight size={17} aria-hidden />
-    </>
-  );
-  const link = (team: Team, name: string) => (
-    <HoneLink
+  const link = (
+    team: Team,
+    name: string,
+    lead = <HoneMark plus={team.hone === "plus"} size={24} />,
+  ) => (
+    <ListRow
       key={team.id}
-      team={team.id}
-      section={
-        !staff && ended
-          ? "log"
-          : goalie && team.hone !== "plus"
-            ? "goalies"
-            : "onice"
-      }
-      role={
-        !staff && !ended && team.hone === "plus"
-          ? (session?.as ?? undefined)
-          : undefined
-      }
-      staff={!!staff}
-      className="calendar-next"
-    >
-      {entry(name, team)}
-    </HoneLink>
-  );
-  const first = teams[0];
-  const training =
-    first && teams.length === 1 ? (
-      link(first, label)
-    ) : (
-      <>
-        <button
-          type="button"
-          className="calendar-next"
-          aria-haspopup="dialog"
-          onClick={() => setOpen(true)}
+      lead={lead}
+      name={name}
+      open={
+        <HoneLink
+          team={team.id}
+          section={
+            !staff && ended
+              ? "log"
+              : goalie && team.hone !== "plus"
+                ? "goalies"
+                : "onice"
+          }
+          role={
+            !staff && !ended && team.hone === "plus"
+              ? (session?.as ?? undefined)
+              : undefined
+          }
+          staff={!!staff}
         >
-          {entry(label)}
-        </button>
-        {open && (
-          <Sheet title={label} onClose={() => setOpen(false)}>
-            <div>{teams.map((t) => link(t, t.name))}</div>
-          </Sheet>
-        )}
-      </>
-    );
-  if (!ended || !session) return training;
+          {null}
+        </HoneLink>
+      }
+    />
+  );
+  const [first] = teams;
   return (
     <>
-      {training}
-      {teams
-        .filter((t) => t.hone === "plus")
-        .map((team) => (
-          <IceFilmLink
-            key={team.id}
-            staff={!!staff}
-            session={session}
-            team={team}
-            multiple={teams.length > 1}
+      <RowList label={label} cells={ROW}>
+        {first && teams.length === 1 ? (
+          link(first, label)
+        ) : (
+          <ListRow
+            lead={<HoneMark size={24} />}
+            name={label}
+            open={
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => setOpen(true)}
+              />
+            }
           />
-        ))}
+        )}
+        {ended &&
+          session &&
+          teams
+            .filter((t) => t.hone === "plus")
+            .map((team) => (
+              <IceFilmLink
+                key={team.id}
+                staff={!!staff}
+                session={session}
+                team={team}
+                multiple={teams.length > 1}
+              />
+            ))}
+      </RowList>
+      {open && (
+        <Sheet title="Whose drills?" onClose={() => setOpen(false)}>
+          <RowList label="Whose drills?" cells={ROW}>
+            {teams.map((t) =>
+              link(
+                t,
+                t.name,
+                <Crest
+                  team={{ name: t.name, logoUrl: t.logo, colour: t.color }}
+                  size={32}
+                  decorative
+                />,
+              ),
+            )}
+          </RowList>
+        </Sheet>
+      )}
     </>
   );
 }

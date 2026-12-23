@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { minutes } from "../../../src/mobile/planner";
 import {
   customPeriod,
-  defaultHours,
   initialPeriod,
   localMinute,
   periodBounds,
@@ -12,7 +11,7 @@ const zone = "America/Los_Angeles";
 const at = Date.parse("2026-12-18T07:50:23Z"); // Dec 17, 11:50 PM at the club
 const to = at + 45 * 86400000;
 describe("Find ice shortcuts", () => {
-  it("opens the selected club day and starts at the next minute for custom input", () => {
+  it("opens the selected club day and reads its bounds", () => {
     expect(initialPeriod(at, to, zone)).toBe("week");
     expect(initialPeriod(at, to, zone, "2026-12-17")).toBe("today");
     expect(initialPeriod(at, to, zone, "2026-12-18")).toBe("tomorrow");
@@ -26,16 +25,6 @@ describe("Find ice shortcuts", () => {
       start: at,
       end: Date.parse("2026-12-18T08:00Z"),
     });
-    const { start, end } = defaultHours(at, to, zone);
-    expect(localMinute(start, zone)).toBe("2026-12-17T23:51");
-    expect(localMinute(end, zone)).toBe("2026-12-17T23:59");
-    const midnight = defaultHours(Date.parse("2026-12-18T07:59:35Z"), to, zone);
-    expect(localMinute(midnight.start, zone)).toBe("2026-12-18T00:00");
-    expect(localMinute(midnight.end, zone)).toBe("2026-12-18T23:59");
-    const tomorrow = periodBounds("tomorrow", at, to, zone);
-    const hours = defaultHours(tomorrow.start, to, zone);
-    expect(localMinute(hours.start, zone)).toBe("2026-12-18T00:00");
-    expect(localMinute(hours.end, zone)).toBe("2026-12-18T23:59");
   });
   it("includes exactly seven local days, clamped to the schedule horizon", () => {
     expect(localMinute(periodBounds("week", at, to, zone).end, zone)).toBe(

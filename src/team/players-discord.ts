@@ -4,6 +4,7 @@ import {
   CLAIM_CONTESTED,
   CLAIM_TAKEN,
   CLAIM_WAITING,
+  THATS_ME,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
@@ -84,7 +85,7 @@ export function isThisYouMessage(
         {
           type: 1,
           components: [
-            { type: 2, style: 1, label: "That's me", custom_id: id("claim") },
+            { type: 2, style: 1, label: THATS_ME, custom_id: id("claim") },
             { type: 2, style: 2, label: "Not me", custom_id: id("not-me") },
             ...leagueButton(row),
           ],

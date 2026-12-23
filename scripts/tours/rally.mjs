@@ -9,7 +9,6 @@ import {
 } from "../player-checks/fixture.mjs";
 import {
   button,
-  checkCounts,
   checkCue,
   chooseTour,
   coach,
@@ -213,8 +212,8 @@ export async function rally({
       name,
     );
   };
-  const cue = async (name, position) => {
-    await checkCue(page, name, position);
+  const cue = async (name, position, at) => {
+    await checkCue(page, name, position, at);
     await shot(name);
   };
   const next = () => button(coach(page), "Next").click();
@@ -226,20 +225,45 @@ export async function rally({
     await saved;
     await coach(page).waitFor({ state: "detached" });
   };
-  const filters = () =>
-    checkCounts(page, ".gd-roll-filters .button", [
-      "All",
-      "Not marked",
-      "Here",
-      "Late",
-    ]);
+  // Below the desktop the list and its filters stand behind "Details".
+  const filters = async () => {
+    const details = button(page, "Details");
+    const behind = await details.isVisible();
+    if (behind) await details.click();
+    const chips = page.locator('[data-tour="gd-roll-filter"] button');
+    await chips.first().waitFor();
+    const rows = await chips.evaluateAll(async (nodes) => {
+      await document.fonts.ready;
+      return nodes.map((chip) =>
+        chip.scrollWidth > chip.clientWidth + 1 ||
+        chip.getBoundingClientRect().height > 56
+          ? `Overflow: ${chip.textContent}`
+          : chip.textContent.trim().replace(/\d+$/, "#"),
+      );
+    });
+    assert.deepEqual(
+      rows,
+      ["All #", "Not marked #", "Here #", "Late #", "No-show #", "Excused #"],
+      `filters at ${page.viewportSize().width}px`,
+    );
+    return behind;
+  };
+  const closeDetails = async () => {
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog", { name: "Players" }).waitFor({
+      state: "detached",
+    });
+  };
   try {
     if (filtersOnly) {
       state.available = [];
       server.current = game("g1");
       await show("roll");
+      await target(page, "gd-roll-total").waitFor();
       await filters();
-      await page.locator(".gd-roll-filters").scrollIntoViewIfNeeded();
+      await page
+        .locator('[data-tour="gd-roll-filter"]')
+        .scrollIntoViewIfNeeded();
       await shot("filters");
       assert.deepEqual(errors, []);
       assert.deepEqual(server.writes, []);
@@ -257,7 +281,10 @@ export async function rally({
     await cue("gd-no-reply", "3 of 3");
     await done();
     assert.equal(state.progress.rallyReplies.status, "done");
-    assert.equal(await target(page, "gd-no-reply").textContent(), "Nudge 2");
+    assert.equal(
+      await target(page, "gd-no-reply").textContent(),
+      "Nudge all 2 players",
+    );
 
     server.current = draft();
     await show("lineup");
@@ -307,46 +334,37 @@ export async function rally({
           response.request().method() === "GET",
       );
       await show(tab);
-      await target(page, "gd-roll-total").waitFor();
+      // Home names the game; the roll call and its total are a step further in.
+      await target(page, tab ? "gd-roll-total" : "gd-game-time").waitFor();
       await progress;
-      if (tab) await filters();
-      assert.equal(await offer(page).count(), 0);
+      if (tab && (await filters())) await closeDetails();
+      assert.deepEqual(await offer(page).allTextContents(), []);
       const picker = await chooseTour(page);
       await button(picker, "Mark arrivals").click();
       await cue("gd-roll-total", "1 of 3");
       if (tab) await shot("roll-tab");
       await next();
-      await cue("gd-roll-filter", "2 of 3");
-      await uncovered("gd-roll-filter");
+      const filter = (await target(page, "gd-roll-filter").isVisible())
+        ? "gd-roll-filter"
+        : "gd-roll-left";
+      await cue("gd-roll-filter", "2 of 3", filter);
+      await uncovered(filter);
       await next();
       await cue("gd-roll-status", "3 of 3");
       await uncovered("gd-roll-status");
-      const clearance = await target(page, "gd-roll-status").evaluate((el) => {
-        const name = el.closest(".roll-row").querySelector(".roll-name");
-        const ring = document.querySelector(".tour-spot");
-        return (
-          name.getBoundingClientRect().left -
-          ring.getBoundingClientRect().right -
-          Number.parseFloat(getComputedStyle(ring).outlineWidth)
-        );
-      });
-      assert.ok(
-        clearance >= 4,
-        "The jersey highlight crowds the player’s name.",
-      );
       if (tab) await shot("mark-tab");
+      // The next player to mark is named on the board, with the mark it takes.
+      await button(page, "Sam, 7, not marked").waitFor();
       assert.equal(
-        await target(page, "gd-roll-status").getAttribute("aria-label"),
-        "#7 Sam Ortiz: not marked. Mark here",
+        await target(page, "gd-roll-status").textContent(),
+        "HereLateNo-showExcused",
       );
       await done();
       await uncovered("gd-roll-status");
+      // The tour points at the filters or the way to them and presses neither.
+      assert.equal(new URL(page.url()).searchParams.get("attendance"), null);
       assert.equal(
-        await target(page, "gd-roll-filter").getAttribute("aria-pressed"),
-        "false",
-      );
-      assert.equal(
-        await target(page, "gd-roll-total").textContent(),
+        (await target(page, "gd-roll-total").textContent()).trim(),
         "1 of 6 here",
       );
     }
@@ -355,44 +373,32 @@ export async function rally({
       state.writes
         .filter((w) => w.tour === "rallyRoll" && w.status === "done")
         .map((w) => w.step),
-      [2, 5],
+      [2, 2],
     );
 
     server.current = final();
     await show("after");
     await start("Enter the result");
-    await cue("gd-enter-score", "1 of 3");
-    await button(coach(page), "Focus").click();
-    const enter = target(page, "gd-enter-score");
-    assert.equal(
-      await enter.evaluate((el) => el === document.activeElement),
-      true,
-    );
-    const sheet = page.getByRole("dialog", {
-      name: "Enter result",
-      exact: true,
-    });
-    assert.equal(await sheet.count(), 0);
-    await page.keyboard.press("Enter");
-    await cue("gd-score-fields", "2 of 3");
-    assert.equal(await sheet.locator(".coach").count(), 1);
-    const ours = sheet.getByLabel("Blue Team", { exact: true });
-    await ours.fill("3");
+    // The board stands on the page, so the tour walks it and saves nothing itself.
+    await cue("gd-score-fields", "1 of 3");
+    const goals = (team) =>
+      page.getByRole("textbox", { name: `${team}, goals`, exact: true });
+    await goals("Blue Team").fill("3");
     await next();
-    await cue("gd-score-decision", "3 of 3");
+    await cue("gd-score-decision", "2 of 3");
     await button(coach(page), "Back").click();
-    await checkCue(page, "gd-score-fields", "2 of 3");
+    await checkCue(page, "gd-score-fields", "1 of 3");
     await next();
-    await checkCue(page, "gd-score-decision", "3 of 3");
+    await checkCue(page, "gd-score-decision", "2 of 3");
+    await next();
+    await cue("gd-enter-score", "3 of 3");
     await done();
-    assert.equal(await ours.inputValue(), "3");
-    assert.equal(
-      await sheet.getByLabel("Wolves", { exact: true }).inputValue(),
-      "",
-    );
-    assert.equal(await sheet.getByLabel("Ended in").inputValue(), "REG");
-    await page.keyboard.press("Escape");
-    await sheet.waitFor({ state: "detached" });
+    assert.equal(await page.getByRole("dialog").count(), 0);
+    assert.equal(await goals("Blue Team").inputValue(), "3");
+    assert.equal(await goals("Wolves").inputValue(), "0");
+    await page
+      .getByRole("radio", { name: "Regulation", checked: true })
+      .waitFor();
     assert.equal(state.progress.rallyScore.status, "done");
 
     if (width === 390) {
@@ -450,7 +456,10 @@ export async function rally({
       await checkCue(page, "gd-game-time", "1 of 2");
       await next();
       await checkCue(page, "gd-reply-counts", "2 of 2");
-      assert.equal(await target(page, "gd-reply-counts").textContent(), "1 in");
+      assert.match(
+        await target(page, "gd-reply-counts").textContent(),
+        new RegExp(`^Players in\\s*1 of ${people.length}\\s*$`),
+      );
       await shot("next-game");
       await page.keyboard.press("Escape");
       await coach(page).waitFor({ state: "detached" });
@@ -503,6 +512,9 @@ export async function rally({
         },
       };
       await show("after");
+      // The wrap-up goes on with who played. The saved score stands with the final.
+      await page.getByRole("button", { name: /^Final\s*3–2/ }).click();
+      await target(page, "gd-saved-score").waitFor();
       await chooseTour(page, "Enter the result");
       await cue("gd-saved-score");
       assert.equal(await target(page, "gd-enter-score").count(), 0);
@@ -577,13 +589,14 @@ export async function rally({
 
       server.current = game("g1", { rollCall: { by: "Kim", at: now } });
       await show("roll");
-      await page.locator(".gd-roll").waitFor();
+      await target(page, "gd-roll-total").waitFor();
       await unavailable("Mark arrivals");
 
       server.current = { ...final(), kind: "practice" };
       await show("after");
-      await target(page, "gd-step-after").waitFor();
-      await unavailable("Enter the result");
+      await page.getByText("0 of 6 came").first().waitFor();
+      await unavailable("Enter the result", "Mark arrivals");
+      assert.equal(await offer(page).count(), 0);
       assert.equal(state.writes.length, saved);
 
       // A new game replacing the current one has the same targets, but the
@@ -598,7 +611,11 @@ export async function rally({
           new Event("visibilitychange", { bubbles: true }),
         ),
       );
-      await page.getByText("Hawks", { exact: true }).first().waitFor();
+      await page
+        .getByText(/\bHawks$/)
+        .filter({ visible: true })
+        .first()
+        .waitFor();
       await coach(page).waitFor({ state: "detached" });
       assert.ok(state.writes.slice(saved).every((w) => w.status !== "done"));
 

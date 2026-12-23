@@ -9,6 +9,7 @@ import {
   dark,
   durations,
   eases,
+  fixed,
   fonts,
   frame,
   iceRed,
@@ -294,6 +295,9 @@ export function tokenStyles() {
         ),
         "--scrim": scrim,
         "--ice-red": iceRed,
+        ...Object.fromEntries(
+          Object.entries(fixed).map(([name, color]) => [`--${name}`, color]),
+        ),
         "--shadow-overlay": shadows.overlay,
         "--shadow-sheet": shadows.sheet,
         "--heading": fonts.heading,
@@ -349,6 +353,14 @@ export function tokenStyles() {
       volumeRules("working"),
       volumeRules("calm"),
       nightRule(),
+      // A team's paint is a fill. As words on the black of the navigation it is lifted until it reads.
+      block(
+        "@supports (color: oklch(from red l c h))",
+        rule(night, {
+          "--accent": `oklch(from ${themed("paint", paints.accent.paint)} max(l, 0.74) c h)`,
+          "--on-accent": "#000000",
+        }),
+      ),
       block(
         still,
         rule(

@@ -8,7 +8,7 @@ import {
 } from "../src/shell/directory";
 import { type Job, nextJobs } from "../src/shell/jobs";
 import { type Level, levelOf, trainingName } from "../src/shell/level";
-import { placeOf } from "../src/shell/places";
+import { barPlace, placeOf } from "../src/shell/places";
 
 const place = (
   name: string,
@@ -283,4 +283,33 @@ describe("the place of a page", () => {
     expect(shown("?guild=1&team=2&section=review")).toBe(views[0]?.to);
     expect(shown("?team=9")).toBe(views[0]?.to);
   });
+});
+
+describe("the bar of a phone", () => {
+  const entry = (to: string, group: Entry["group"] = "games"): Entry => ({
+    id: to,
+    group,
+    sign: "icon:swords",
+    name: to,
+    to,
+    words: "",
+  });
+  const entries = ["game", "lineup", "roll", "after"].map((tab) =>
+    entry(`/apps/gameday/g1?guild=1&tab=${tab}`),
+  );
+  const bar = { next: "/apps/gameday?guild=1", main: entries[1] as Entry };
+  const at = (pathname: string, search = "") =>
+    barPlace(pathname, search, bar, placeOf(pathname, entries, search));
+  it("lights Next on the front page only", () => {
+    expect(at("/apps/gameday", "?guild=1")).toBe("next");
+  });
+  it("lights the main place on its own tab", () => {
+    expect(at("/apps/gameday/g1", "?guild=1&tab=lineup")).toBe("main");
+  });
+  it.each(["game", "roll", "after"])(
+    "lights nothing on another tab of the same page: %s",
+    (tab) => {
+      expect(at("/apps/gameday/g1", `?guild=1&tab=${tab}`)).toBeUndefined();
+    },
+  );
 });

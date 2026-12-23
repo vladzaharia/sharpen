@@ -40,7 +40,7 @@ export async function run(h, size) {
       const footer = picker.getByRole("link", { name: "My apps" });
       await footer.focus();
       read.resolve();
-      await page.locator(".gd-steps").waitFor();
+      await page.getByRole("region", { name: "Roll call" }).first().waitFor();
       assert.ok(
         await footer.evaluate((node) => node === document.activeElement),
         "Opening the game reset the app picker",
@@ -68,19 +68,22 @@ export async function run(h, size) {
     // A game today: the hero, the steps and one dock button into the game.
     const t = await open(size, (s) => (s.apps = ["gameday", "player"]));
     await t.page.goto(url());
-    await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
+    // The roll waits under the open job, its count showing; a press brings it up.
+    const slab = t.page.getByRole("button", { name: "Roll call 0 of 6" });
+    await slab.waitFor();
     assert.equal(await t.page.getByRole("heading", { level: 1 }).count(), 1);
     await appSwitch(t.page).waitFor();
     await noOverflow(t, "game day");
     await shot(t, "home-game-day");
+    await slab.click();
     await t.page.getByRole("link", { name: "Open roll call" }).click();
     await t.page.waitForURL(/\/apps\/gameday\/g1\?/);
     await t.page
-      .getByRole("heading", { name: "Blue Team vs Wolves" })
+      .getByRole("heading", { level: 2, name: /^vs Wolves .*Puck drop/ })
       .waitFor();
     assert.equal(await t.page.getByRole("heading", { level: 1 }).count(), 1);
     // The next lineup is a place of the bar itself: Next leads home.
-    await h.toPlace(t.page, "Next");
+    await h.toPlace(t.page, /^(\s*, \d+ left)?\s*Next(\s*, \d+ left)?\s*$/);
     await t.page.waitForURL(`${url()}&team=t1`);
     await t.context.close();
   }
@@ -105,28 +108,36 @@ export async function run(h, size) {
     await red.click();
     await closeAccount(t.page);
     await t.page.getByRole("banner").getByText("Red Team").waitFor();
-    await t.page.getByRole("heading", { name: "Red Team vs Hawks" }).waitFor();
     const day = new Intl.DateTimeFormat("en-US", {
       timeZone: "America/Los_Angeles",
       weekday: "short",
     }).format((now + 4 * 86400) * 1000);
-    assert.ok(
-      (await t.page.locator(".game-hero__top").textContent()).includes(day),
-    );
+    // The team's own next game, with its day.
+    await t.page
+      .getByRole("heading", { name: new RegExp(`^vs Hawks .*${day}$`) })
+      .waitFor();
     await openTeams(t.page, "Red Team");
     assert.equal(await red.getAttribute("aria-pressed"), "true");
     await t.context.close();
   }
-  for (const [name, status, code, text] of [
-    ["denied", 403, "not-captain", "Captains and Alternates only"],
-    ["teams-off", 403, "teams-off", "Teams is off."],
+  for (const [name, status, code, text, shown] of [
+    [
+      "denied",
+      403,
+      "not-captain",
+      "Captains and Alternates only",
+      "Captains and Alternates only",
+    ],
+    ["teams-off", 403, "teams-off", "Teams is off.", "Teams is off."],
   ]) {
     const t = await open(size, (s) => {
       s.today = (route) =>
         route.fulfill({ status, json: { error: text, code } });
     });
     await t.page.goto(url());
-    await t.page.getByText(text).waitFor();
+    await t.page.getByText(shown).first().waitFor();
+    if (name === "denied")
+      await t.page.getByRole("link", { name: "Open Stride" }).waitFor();
     await appSwitch(t.page).waitFor();
     await shot(t, `home-${name}`);
     await t.context.close();
@@ -137,7 +148,8 @@ export async function run(h, size) {
       (s) => (s.games = [game("g1", { status: "cancelled" })]),
     );
     await t.page.goto(url("/g1"));
-    await t.page.getByText("Cancelled.").waitFor();
+    await t.page.getByRole("region", { name: "Cancelled" }).first().waitFor();
+    await t.page.getByRole("button", { name: "Details" }).click();
     await t.page.getByRole("link", { name: "Change game" }).waitFor();
     await shot(t, "game-cancelled");
     await t.context.close();
@@ -147,7 +159,7 @@ export async function run(h, size) {
       s.today = (route) => route.abort("failed");
     });
     await t.page.goto(url());
-    await t.page.getByText("You are offline.").waitFor();
+    await t.page.getByText("Couldn’t load").first().waitFor();
     await t.page.getByRole("button", { name: "Try again" }).first().waitFor();
     await shot(t, "home-offline");
     await t.context.close();

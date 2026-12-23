@@ -273,7 +273,11 @@ export async function open(
           team: { ...team, minDressed: 6 },
           teams: server.teams,
           today: isToday
-            ? { ...gameSnapshot(live[0]), standing: standing(live[0]) }
+            ? {
+                ...gameSnapshot(live[0]),
+                standing: standing(live[0]),
+                wrapUp: live[0].wrapUp ?? true,
+              }
             : null,
           upcoming: upcoming.map((item) => ({
             ...item,
@@ -1156,9 +1160,19 @@ export const guide = async (t, name) => {
       if (
         box.width &&
         box.right > width + 1 &&
-        // A drawing clips its own lines. Its frame is measured like any other.
-        !node.ownerSVGElement &&
+        // A drawing cuts off its own shapes. The drawing itself is measured.
+        !(
+          node.ownerSVGElement &&
+          getComputedStyle(node.ownerSVGElement).overflow !== "visible"
+        ) &&
         !node.closest(".sr-only, [hidden], .sheet-viewport, .modal-viewport") &&
+        // A result's halves stand aside for the winner; their board clips them.
+        !node.closest(".ui-score-entry__board") &&
+        // The sign-in cloth bleeds off both sides, and the page does not scroll.
+        !(
+          node.closest(".auth-cloth") &&
+          document.documentElement.scrollWidth <= width
+        ) &&
         getComputedStyle(node).position !== "fixed"
       )
         wide.push(`${node.tagName}.${node.className}`);
@@ -1195,6 +1209,16 @@ export const guide = async (t, name) => {
     assert.ok(!word.test(found.text), `${where}: shows ${word}`);
 };
 
+/** The plan of the open rink guide: a sheet in the address stands lit, a
+ * game's own sheet is marked as ours, and a chosen place is pressed. */
+export const planMark = (page, id) =>
+  page
+    .getByRole("region", { name: "Plan" })
+    .locator(
+      `.rinks-plan__view:not([data-old]) [data-pin="${id}"]:is([data-lit], [data-ours], [aria-pressed="true"])`,
+    )
+    .first()
+    .waitFor();
 // Where an element stands on the page, however far the page or a column of the
 // frame has scrolled.
 export const placed = (locator) =>
@@ -1288,3 +1312,35 @@ export const alert = (id, kind, more = {}) => ({
 export const step = (t, key) => t.page.locator(`[data-step="${key}"]`);
 export const row = (t, name) =>
   t.page.locator(".player-row-label", { hasText: name });
+
+/** Roll call's sweater: it marks. Named by first name, number and mark. */
+export const sweater = (t, name) =>
+  t.page.getByRole("group", { name: "Roll call" }).getByRole("button", {
+    name: new RegExp(`^${name.split(" ")[0]}, \\d+, `),
+  });
+/** The list of players: beside the page on a desktop, behind "Details" below. */
+export const openList = async (t) => {
+  const list = t.page.getByRole("list", { name: "Players" });
+  const details = t.page.getByRole("button", { name: "Details", exact: true });
+  await list.or(details).first().waitFor();
+  if (!(await list.isVisible())) await details.click();
+  await list.waitFor();
+  return list;
+};
+export const closeList = async (t) => {
+  const sheet = t.page.getByRole("dialog", { name: "Players" });
+  if (!(await sheet.isVisible())) return;
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await sheet.waitFor({ state: "detached" });
+};
+/** One person's sheet with every mark, by "Find player". */
+export const findPlayer = async (t, name) => {
+  await t.page.getByRole("button", { name: "Find player" }).click();
+  await t.page
+    .getByRole("dialog", { name: "Find player" })
+    .getByRole("button", { name })
+    .click();
+  const sheet = t.page.getByRole("dialog", { name });
+  await sheet.waitFor();
+  return sheet;
+};

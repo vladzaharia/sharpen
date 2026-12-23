@@ -3,13 +3,15 @@ import type { TourDescriptor, TourStep } from "../tours";
 export const RALLY_PAGES = {
   "/apps/gameday": [
     "apps/gameday/home.tsx",
-    "apps/gameday/roll-call.tsx",
-    "apps/gameday/roll-disc.tsx",
     "apps/gameday/home-game.tsx",
-    "apps/gameday/home-manage.tsx",
+    "apps/gameday/day/groups.tsx",
     "apps/gameday/hero.tsx",
     "apps/gameday/game-actions.tsx",
     "apps/gameday/steps.tsx",
+    "apps/gameday/day/chase.tsx",
+    "apps/gameday/day/week.tsx",
+    "apps/gameday/day/parts.tsx",
+    "apps/gameday/day/roll.tsx",
   ],
   "/apps/gameday/$gameId": [
     "apps/gameday/app.tsx",
@@ -20,10 +22,9 @@ export const RALLY_PAGES = {
     "apps/gameday/tactics.tsx",
     "apps/gameday/method-switch.tsx",
     "apps/gameday/views/find-sub.tsx",
-    "apps/gameday/roll-call.tsx",
-    "apps/gameday/roll-disc.tsx",
-    "apps/gameday/result.tsx",
-    "team/result-form.tsx",
+    "apps/gameday/roll.tsx",
+    "apps/gameday/wrap-up.tsx",
+    "apps/gameday/bench.tsx",
   ],
 } as const;
 
@@ -36,8 +37,7 @@ const rally = {
   version: 1,
 } as const;
 
-// During roll call the game board and the dedicated tab share the same list.
-function arrivals(route: typeof game | typeof home): TourStep[] {
+function arrivals(route: typeof game): TourStep[] {
   return [
     {
       route,
@@ -49,6 +49,8 @@ function arrivals(route: typeof game | typeof home): TourStep[] {
     {
       route,
       anchor: "gd-roll-filter",
+      // Below the desktop the filters are behind the count of who is left, which opens them.
+      narrowAnchor: "gd-roll-left",
       kind: "point",
       title: "Still expected",
       body: "Filter to players without a mark.",
@@ -57,8 +59,8 @@ function arrivals(route: typeof game | typeof home): TourStep[] {
       route,
       anchor: "gd-roll-status",
       kind: "point",
-      title: "Player status",
-      body: "Check the name.",
+      title: "Mark as",
+      body: "Choose a mark, then press a number.",
     },
   ];
 }
@@ -82,7 +84,7 @@ export const RALLY_TOURS: readonly TourDescriptor[] = [
         anchor: "gd-reply-counts",
         kind: "point",
         title: "Who’s in",
-        body: "Count yes replies.",
+        body: "Check who has answered.",
       },
       {
         route: home,
@@ -198,7 +200,7 @@ export const RALLY_TOURS: readonly TourDescriptor[] = [
     id: "rallyRoll",
     label: "Mark arrivals",
     where: game,
-    steps: [...arrivals(game), ...arrivals(home)],
+    steps: arrivals(game),
   },
   {
     ...rally,
@@ -208,16 +210,8 @@ export const RALLY_TOURS: readonly TourDescriptor[] = [
     steps: [
       {
         route: game,
-        anchor: "gd-enter-score",
-        kind: "do",
-        title: "Wrap-up",
-        body: "Open the scorecard.",
-      },
-      {
-        route: game,
         anchor: "gd-score-fields",
         kind: "point",
-        within: "dialog",
         title: "Both teams",
         body: "Match each score to its team.",
       },
@@ -225,9 +219,16 @@ export const RALLY_TOURS: readonly TourDescriptor[] = [
         route: game,
         anchor: "gd-score-decision",
         kind: "point",
-        within: "dialog",
         title: "How it ended",
         body: "Check for overtime or a shootout before saving.",
+      },
+      {
+        route: game,
+        anchor: "gd-enter-score",
+        // Nothing can be saved before a score is set, so the tour does not wait for the press.
+        kind: "point",
+        title: "Wrap-up",
+        body: "Save when both scores are right.",
       },
       {
         route: game,

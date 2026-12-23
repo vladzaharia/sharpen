@@ -1,4 +1,4 @@
-import { CA_ONLY, SUB } from "../copy";
+import { alreadyAsking, CA_ONLY, SUB } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { quietSpan } from "../core/quiet-hours";
 import { richMessage } from "../discord-layout";
@@ -421,12 +421,24 @@ export function startAsk(
   }
   if (!answersOpen(game, now) || now >= game.starts_at - ASK_STOP_BEFORE)
     throw new InputError("Too close to the game to ask.");
-  // Several spots may be asked for at once, but nobody is in two open asks for a game: a start
-  // delivered twice finds everyone already asked and is refused, so nobody gets a second DM.
+  // One open ask per net: a second Captain, a stale page or an ask that waited for a signal must
+  // not find a second goalie for it.
+  if (input.kind === "goalie") {
+    const other = sql
+      .exec<{ name: string }>(
+        "SELECT p.name FROM sub_asks a JOIN people p ON p.id = a.started_by WHERE a.game_id = ? AND a.kind = 'goalie' AND a.state = 'asking'",
+        gameId,
+      )
+      .toArray()[0];
+    if (other) throw new InputError(alreadyAsking(other.name), "kind");
+  }
+  // Several skater spots may be asked for at once, but nobody is in two open asks for a game, and
+  // an open ask's decline or missed turn stands: a start delivered twice finds everyone already
+  // asked and is refused, so nobody gets a second DM.
   const busy = new Set(
     sql
       .exec<{ person_id: string }>(
-        "SELECT p.person_id FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id WHERE a.game_id = ? AND a.state = 'asking' AND p.state IN ('asked','waiting')",
+        "SELECT p.person_id FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id WHERE a.game_id = ? AND a.state = 'asking' AND p.state IN ('asked','waiting','declined','expired')",
         gameId,
       )
       .toArray()
@@ -558,6 +570,15 @@ export function replyAsk(
     askId,
   );
   endAsk(sql, askId, "filled", now);
+  // Two merged games can leave two goalie asks open: the net is filled, so the other one stops.
+  if (ask.kind === "goalie")
+    for (const { id } of sql
+      .exec<{ id: string }>(
+        "SELECT id FROM sub_asks WHERE game_id = ? AND kind = 'goalie' AND state = 'asking'",
+        ask.game_id,
+      )
+      .toArray())
+      endAsk(sql, id, "stopped", now);
   return { state: "subbing" };
 }
 

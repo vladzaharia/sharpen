@@ -227,10 +227,6 @@
   .filter-chips .button.is-warning:not([aria-pressed="true"]) b {
     color: var(--warning);
   }
-  .jersey-number-gap {
-    flex: none;
-    inline-size: 2.6rem;
-  }
   .more-actions {
     display: grid;
     gap: var(--space-sm);
@@ -405,7 +401,6 @@
     }
   }
   .gd-title,
-  .gd-day-open,
   .gd-lineup footer {
     display: flex;
     align-items: center;
@@ -423,7 +418,6 @@
   }
   .gd-title h1,
   .gd-title h2,
-  .gd-day-open h2,
   .gd-panel-head :is(h1, h2, h3) {
     margin: 0;
   }
@@ -436,13 +430,6 @@
   }
   .gd-title a:hover {
     text-decoration: underline;
-  }
-  .gd-short {
-    display: inline-block;
-    color: var(--accent);
-  }
-  .gd-short::first-letter {
-    text-transform: uppercase;
   }
   @media (orientation: landscape) and (max-height: 28rem) {
     .gd-page .gd-work {
@@ -623,5 +610,10 @@
   .gd-alert[data-dealt] .gd-alert-actions > :not(.button--quiet) {
     visibility: hidden;
     position: absolute;
+  }
+  .gd-remove {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
   }
 }

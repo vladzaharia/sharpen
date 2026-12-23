@@ -40,6 +40,7 @@ type Sign =
       | "route"
       | "sliders-horizontal"
       | "swords"
+      | "trending-up"
       | "ticket"
       | "trophy"
       | "user-round"
@@ -59,6 +60,8 @@ export type StrideSnapshot = {
   /** How many people this person blocked, once read. */
   blocked?: number;
   number?: string;
+  /** The figure of my season, where the frame has read one. */
+  season?: string;
   /** The team whose training opens. */
   trainingTeam?: string;
   games: PlayerGameRow[];
@@ -133,6 +136,14 @@ export function stridePlaces(
   );
   if (now.team) {
     const games = (segment?: string) => link(playerPaths.games, { segment });
+    add(
+      "games",
+      "icon:trending-up",
+      "My season",
+      link(playerPaths.profile),
+      "stats points card",
+      now.season,
+    );
     add(
       "games",
       "icon:swords",
@@ -210,7 +221,7 @@ export function stridePlaces(
       "ice",
       "icon:compass",
       "Find ice",
-      link(playerPaths.schedule, { mode: "all" }),
+      link(playerPaths.schedule, { preference: "ice" }),
       "drop in stick and puck open public",
     );
   if (now.team || now.ice)

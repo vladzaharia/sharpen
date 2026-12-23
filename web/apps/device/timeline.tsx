@@ -50,6 +50,10 @@ export function nextTime(plan: Plan, now: number) {
 export const wakeAt = (plan: Plan, trip: Trip) =>
   plan.pack !== undefined ? plan.pack - trip.breakfast * minutes : undefined;
 
+/** An alarm at this time rings after it is time to pack. */
+export const afterPacking = (plan: Plan, time: number) =>
+  time > (plan.pack ?? plan.start);
+
 export function PlanPicker({
   options,
   plan,
@@ -266,7 +270,7 @@ export function Timeline({
         </span>
       )}
       <TripSummary plan={plan} remaining={remaining} />
-      {alarm !== undefined && alarm > (plan.pack ?? plan.start) && (
+      {alarm !== undefined && afterPacking(plan, alarm) && (
         <Badge tone="warning">Alarm after packing time</Badge>
       )}
       {plan.arrive !== undefined && (

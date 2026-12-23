@@ -66,6 +66,21 @@ const open = async (page, width, search = "") => {
 
 /** What a review found, each by itself. */
 export const repairs = {
+  async "narrowed under a question"(page) {
+    await open(page, 1180);
+    await page.getByRole("button", { name: "Add note" }).click();
+    const note = page.getByRole("textbox", { name: "Note", exact: true });
+    await note.fill("Words");
+    await page.getByRole("button", { name: "Clear note" }).click();
+    const question = page.getByRole("dialog", { name: "Clear note?" });
+    await question.waitFor();
+    await page.setViewportSize({ width: 820, height: 700 });
+    await settled(page);
+    // A press reaches it only if nothing was laid over it.
+    await question.getByRole("button", { name: "Keep note" }).click();
+    await page.getByRole("dialog", { name: "Add note" }).waitFor();
+    assert.equal(await note.inputValue(), "Words");
+  },
   async "Back while a task is busy"(page) {
     await open(page, 1180, "&was=before");
     await open(page, 1180, "&busy");
@@ -220,6 +235,8 @@ export async function check({ page }) {
     await settled(page);
     await turn(page, note, [1180, 820], `task ${how}`);
     await page.keyboard.press("Escape");
+    // The typed words are asked about first.
+    await page.getByRole("button", { name: "Discard" }).click();
     await page.getByRole("dialog").waitFor({ state: "detached" });
     await onAdd();
 

@@ -2978,6 +2978,7 @@ export class Workshop extends DurableObject<Env> {
           game as unknown as Parameters<typeof opponentLogoPath>[1],
         ),
       guildId: this.serverIdOrNull(),
+      ranks: this.settings(),
     };
   }
   /** Whose queue a Game Day device keeps: the signed-in Discord id and its person. */
@@ -3840,7 +3841,7 @@ export class Workshop extends DurableObject<Env> {
       throw error;
     }
   }
-  /** Waitlist moves and duties: move-in, to-waitlist, move-up, move-down, set-duty, clear-duty. */
+  /** Waitlist moves and duties: move-in, to-waitlist, move-up, move-down, set-duty, clear-duty, skip-duty, unskip-duty. */
   async gamedayBenchAction(actor: Actor, input: Record<string, unknown>) {
     return this.benchWrite(actor, "bench", input, (caller, now) =>
       bench.benchAction(this.ctx.storage.sql, caller, now, input),

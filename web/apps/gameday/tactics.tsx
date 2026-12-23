@@ -118,7 +118,8 @@ export function Tactics({
                 key={number}
                 aria-pressed={line === number}
                 onClick={() => {
-                  if (number !== line) update({ line: String(number) });
+                  // A view of this page, so the sheet it stands in stays open.
+                  if (number !== line) update({ line: String(number) }, true);
                 }}
               >
                 {label}

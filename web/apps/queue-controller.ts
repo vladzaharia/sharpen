@@ -24,6 +24,9 @@ export type QueueState = {
  */
 export type Outcome = "retry" | "hold" | "drop";
 
+/** How a stored operation left the queue; undefined while it is still there. */
+export type Ended<R> = { result: R } | { error: unknown } | undefined;
+
 export type QueueDeps<R> = {
   store: QueueStore;
   name: string;
@@ -133,6 +136,15 @@ export function createQueue<R>(deps: QueueDeps<R>) {
     string,
     { resolve(value: R | undefined): void; reject(error: unknown): void }
   >();
+
+  /** How operations of this page left the queue, until somebody asks. */
+  const ended = new Map<string, Ended<R>>();
+  const watchers = new Map<string, (end: Ended<R>) => void>();
+  const end = (opId: string, how: Ended<R>) => {
+    ended.set(opId, how);
+    watchers.get(opId)?.(how);
+    watchers.delete(opId);
+  };
 
   const classify = deps.classify ?? defaultClassify;
   const all = () => {
@@ -309,6 +321,7 @@ export function createQueue<R>(deps: QueueDeps<R>) {
             backoff = MIN_BACKOFF;
             await store.remove(name, op.opId);
             forget(op.opId);
+            end(op.opId, { error });
             continue;
           } finally {
             deps.clearTimer(limit);
@@ -326,6 +339,7 @@ export function createQueue<R>(deps: QueueDeps<R>) {
           await store.remove(name, op.opId);
           forget(op.opId);
           sending = null;
+          end(op.opId, { result });
         }
       } while (again && !disposed);
     } catch {
@@ -336,6 +350,8 @@ export function createQueue<R>(deps: QueueDeps<R>) {
       // A caller whose operation is still queued gets no answer now.
       for (const waiter of waiters.values()) waiter.resolve(undefined);
       waiters.clear();
+      for (const watcher of watchers.values()) watcher(undefined);
+      watchers.clear();
       emit();
     }
   }
@@ -377,9 +393,16 @@ export function createQueue<R>(deps: QueueDeps<R>) {
     return answer;
   }
 
+  /** How this stored operation ends: at once when nothing is being sent. */
+  function outcome(opId: string): Promise<Ended<R>> {
+    if (ended.has(opId) || !running) return Promise.resolve(ended.get(opId));
+    return new Promise((resolve) => watchers.set(opId, resolve));
+  }
+
   return {
     send,
     enqueue,
+    outcome,
     replay,
     /** The queued operations, in order, including ones still being stored. */
     ops: all,

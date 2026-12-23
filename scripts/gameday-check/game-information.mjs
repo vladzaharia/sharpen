@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { backControl } from "../account-controls.mjs";
+import { days, openLine } from "../calendar-lines.mjs";
 
 const information = {
   seated: ["p1", "p2", "p3", "p4", "p5"],
@@ -14,10 +15,20 @@ const params = (page) => Object.fromEntries(new URL(page.url()).searchParams);
 const details = (p) => p.getByRole("link", { name: "Game details" });
 const shown = (p) => p.locator(".gd-information");
 const nav = (p) => p.getByRole("navigation", { name: "Game", exact: true });
+const wrapUp = (p) =>
+  p.getByRole("heading", { name: "Wrap up", exact: true }).first();
 
 /** The same address survives a threshold, a reload, an edit and a trip back to the calendar. */
 export async function run(h, size) {
   const { open, lineupGame, now, url, guildId, shot, noOverflow, step } = h;
+  /** The pane of today: beside the page, or behind Details below the desktop width. */
+  const today = async (p) => {
+    if (size[0] !== "desktop")
+      await p.getByRole("button", { name: "Details" }).first().click();
+    const pane = p.locator(".rally-day__pane");
+    await pane.waitFor();
+    return pane;
+  };
   {
     const g = lineupGame({
       note: "Meet at the east entrance",
@@ -44,32 +55,30 @@ export async function run(h, size) {
     const p = t.page;
     await p.clock.install({ time: now * 1000 });
     await p.goto(url());
+    const pane = await today(p);
     await details(p).waitFor();
     assert.equal(
-      await p.locator(".gd-lineup [data-place=LW] .rink-name").textContent(),
+      await pane.locator("[data-place=LW] .ui-iced__words").textContent(),
       "Jo Park",
     );
-    await nav(p)
-      .getByRole("link", { name: /Roll call/ })
-      .click();
-    await step(t, "roll").waitFor();
-    const attendance = p.locator(".gd-roll");
-    const rink = p.locator(".gd-roll-rink");
+    await pane.getByRole("link", { name: /^Roll call/ }).click();
+    const attendance = p.locator(".rally-roll__count");
+    await attendance.waitFor();
+    assert.equal(params(p).tab, "roll");
+    const rink = p.locator(".gd-lineup");
     if (size[0] === "desktop") {
       const [a, b] = await Promise.all([
         attendance.boundingBox(),
         rink.boundingBox(),
       ]);
-      assert.ok(
-        b && a && b.x < a.x && b.y === a.y,
-        "Lineup leads attendance at desktop width",
-      );
+      assert.ok(b && a && a.x < b.x, "The lineup is beside attendance");
     } else {
       assert.ok(
         !(await rink.isVisible()),
         "Dedicated Roll call opens directly on attendance",
       );
-      await step(t, "lineup").waitFor();
+      await p.getByRole("button", { name: "Details" }).first().click();
+      await rink.getByRole("link", { name: "Full lineup" }).waitFor();
     }
     await details(p).click();
     await shown(p).waitFor();
@@ -113,7 +122,7 @@ export async function run(h, size) {
     await p.reload();
     await shown(p).waitFor();
     await nav(p).getByRole("link", { name: "Wrap-up" }).click();
-    await step(t, "after").waitFor();
+    await wrapUp(p).waitFor();
     assert.equal(params(p).tab, "after");
     assert.deepEqual(t.writes, []);
     assert.deepEqual(t.errors, []);
@@ -162,18 +171,23 @@ export async function run(h, size) {
       view: "month",
       mode: "mine",
     };
+    // The opened line is kept in the address, for the way back.
+    const opened = { ...selection, replyGame: "g1" };
     await p.goto(
       `${url("/team/games")}&team=t1&day=2028-02-29&view=month&return=https://example.invalid`,
     );
-    const row = p.locator(".calendar-link a").filter({ hasText: "Wolves" });
-    await p
-      .locator(".calendar-row")
-      .getByText(/Won in overtime 2–1/)
-      .waitFor();
-    await row.click();
+    // The game is one line of the month: it names the score shut, and leads to the game opened.
+    const row = days(p).getByRole("heading", { level: 2, name: /Wolves/ });
+    const focused = p.locator("[data-job] .ui-strip__press:focus");
+    const openGame = async () => {
+      const line = await openLine(p, /Wolves/);
+      await line.getByRole("link", { name: "Game details" }).click();
+    };
+    await row.filter({ hasText: /Won in overtime\s+2–1/ }).waitFor();
+    await openGame();
     await shown(p).waitFor();
     assert.deepEqual(params(p), {
-      ...selection,
+      ...opened,
       origin: "schedule",
       tab: "game",
     });
@@ -215,13 +229,13 @@ export async function run(h, size) {
     await shown(p).waitFor();
     await backControl(p).click();
     await row.waitFor();
-    await p.locator(".calendar-link a:focus").waitFor();
-    assert.deepEqual(params(p), selection);
-    await row.click();
+    await focused.waitFor();
+    assert.deepEqual(params(p), opened);
+    await openGame();
     await nav(p).getByRole("link", { name: "Full lineup" }).click();
     await step(t, "lineup").waitFor();
     await step(t, "after").click();
-    await step(t, "after").and(p.locator('[aria-current="step"]')).waitFor();
+    await wrapUp(p).waitFor();
     assert.deepEqual(params(p), {
       ...selection,
       origin: "schedule",
@@ -235,16 +249,20 @@ export async function run(h, size) {
       tab: "lineup",
     });
     await p.goForward();
-    await step(t, "after").and(p.locator('[aria-current="step"]')).waitFor();
+    await wrapUp(p).waitFor();
     assert.deepEqual(params(p), {
       ...selection,
       origin: "schedule",
       tab: "after",
     });
-    await p.getByRole("button", { name: "Options" }).click();
-    await p.getByRole("link", { name: "Change game" }).click();
+    // A finished game has the whole page: its menu is behind Details at every width.
+    await p.getByRole("button", { name: "Details" }).first().click();
+    await p
+      .locator(".rally-day__menu")
+      .getByRole("link", { name: "Change game" })
+      .click();
     await row.waitFor();
-    await p.locator(".calendar-link a:focus").waitFor();
+    await focused.waitFor();
     assert.deepEqual(params(p), selection);
     assert.deepEqual(t.writes, []);
     assert.deepEqual(t.errors, []);
@@ -264,8 +282,7 @@ export async function run(h, size) {
     });
     const p = t.page;
     await p.goto(url());
-    const first = p.locator(".gd-full-lineup");
-    await first.waitFor();
+    await today(p);
     await details(p).click();
     await shown(p).waitFor();
     await p.getByText("No lineup yet").waitFor();
@@ -274,7 +291,9 @@ export async function run(h, size) {
     );
     await shown(p).waitFor();
     await leave(p);
-    await p.locator(".calendar-link").waitFor();
+    await days(p)
+      .getByRole("heading", { level: 2, name: /Wolves/ })
+      .waitFor();
     await p.waitForURL((url) => url.searchParams.has("mode"));
     assert.deepEqual(params(p), {
       guild: guildId,
@@ -289,6 +308,7 @@ export async function run(h, size) {
     await shown(p).waitFor();
     if (size[0] === "phone") await leave(p);
     else await p.getByRole("link", { name: "Back", exact: true }).click();
+    await today(p);
     await details(p).waitFor();
     assert.deepEqual(params(p), { guild: guildId, team: "t1" });
     assert.deepEqual(t.errors, []);

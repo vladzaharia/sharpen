@@ -183,6 +183,52 @@ function GameNotice({
   );
 }
 
+const forTeam = (
+  announcements: readonly GameAnnouncement[] | undefined,
+  gameId: string,
+) =>
+  announcements?.filter(
+    (note) =>
+      note.gameId === gameId && note.audience === "team" && note.text.trim(),
+  ) ?? [];
+
+/** Only the notice of an unread announcement, for a page that lists them its own way. */
+export function AnnouncementNotice({
+  gameId,
+  reader,
+  announcements,
+  ...clock
+}: Clock & {
+  gameId: string;
+  reader: Reader;
+  announcements?: readonly GameAnnouncement[];
+}) {
+  const [frame, setFrame] = useState<HTMLElement | null>(null);
+  const attach = useCallback((mark: HTMLElement | null) => {
+    if (mark) setFrame(mark.closest<HTMLElement>(".app, .shell-shell__main"));
+  }, []);
+  const notes = forTeam(announcements, gameId);
+  return (
+    <span hidden ref={attach}>
+      {reader.viewer && frame && notes.length > 0 && (
+        <GameNotice
+          key={JSON.stringify([
+            reader.guild,
+            reader.viewer,
+            reader.team,
+            gameId,
+          ])}
+          reader={reader}
+          frame={frame}
+          gameId={gameId}
+          notes={notes}
+          {...clock}
+        />
+      )}
+    </span>
+  );
+}
+
 /** Workshop supplies newest change first, including edits in the same second.
  * Home can link to the rest. Only Rally supplies writing controls. */
 export function GameAnnouncements({
@@ -206,11 +252,7 @@ export function GameAnnouncements({
     if (section)
       setFrame(section.closest<HTMLElement>(".app, .shell-shell__main"));
   }, []);
-  const notes =
-    announcements?.filter(
-      (note) =>
-        note.gameId === gameId && note.audience === "team" && note.text.trim(),
-    ) ?? [];
+  const notes = forTeam(announcements, gameId);
   if (!notes.length && !add) return null;
   return (
     <section className="game-announcements" ref={attach}>

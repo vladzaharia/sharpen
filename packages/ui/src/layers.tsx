@@ -4,6 +4,7 @@ import {
   type ComponentProps,
   type ReactNode,
   type RefObject,
+  Suspense,
   type SyntheticEvent,
   useLayoutEffect,
   useRef,
@@ -254,6 +255,9 @@ function measureLayer(popup: HTMLElement) {
     );
     const active = document.activeElement;
     if (active && popup.contains(active)) revealFieldError(active);
+    // A keyboard or a turn can leave the draft being written out of sight.
+    if (active instanceof HTMLTextAreaElement && popup.contains(active))
+      active.scrollIntoView({ block: "nearest", behavior: "instant" });
     layersChanged();
   };
   const observer = new ResizeObserver(measure);
@@ -354,7 +358,22 @@ function letGo(
   };
 }
 
-function Layer({
+type Opener = ReturnType<typeof layerOpener>;
+
+/** What a layer still waits for, its styles above all, holds up that layer
+ * alone. Without a boundary of its own the page and every layer under it would
+ * go and come back. */
+function Layer(props: LayerProps & { kind: Kind }) {
+  const [opener] = useState(layerOpener);
+  return (
+    <Suspense fallback={null}>
+      <Panel {...props} opener={opener} />
+    </Suspense>
+  );
+}
+
+function Panel({
+  opener,
   kind,
   title,
   titleContent,
@@ -369,12 +388,11 @@ function Layer({
   sign,
   fact,
   className = "",
-}: LayerProps & { kind: Kind }) {
+}: LayerProps & { kind: Kind; opener: Opener }) {
   const body = useRef<HTMLDivElement>(null);
   const popup = useRef<HTMLDivElement | null>(null);
   const scrim = useRef<HTMLDivElement>(null);
   const submission = useLayerSubmission(busy);
-  const [opener] = useState(layerOpener);
   const latest = useRef<{ busy: boolean; onClose: () => unknown }>({
     busy,
     onClose,
@@ -437,7 +455,14 @@ function Layer({
   return (
     <Dialog.Root
       open
-      onOpenChange={(open) => {
+      onOpenChange={(open, details) => {
+        // A question may not have taken focus yet, or is not this one's child:
+        // the key still belongs to the top layer alone, which hears it next.
+        if (details.reason === "escape-key" && topLayer() !== popup.current) {
+          details.cancel();
+          details.allowPropagation();
+          return;
+        }
         if (!open && !busy) onClose();
       }}
     >

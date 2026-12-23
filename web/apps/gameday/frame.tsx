@@ -31,6 +31,8 @@ import {
   type useGameTime,
 } from "./steps";
 
+export type Sent = "saved" | "waits" | "unsaved";
+
 export type ScreenProps = {
   home?: boolean;
   game: Game;
@@ -41,7 +43,8 @@ export type ScreenProps = {
   live: Live;
   held: Held | null;
   conflicts: Conflict[];
-  send: (payload: Payload, options?: { settle?: boolean }) => Promise<void>;
+  /** Stores one change. "saved" and "unsaved" once the server has answered it, "waits" while it is still queued. */
+  send: (payload: Payload, options?: { settle?: boolean }) => Promise<Sent>;
   /** Rebuild, Publish and Update: sent in turn after every change queued before them; the answer, or undefined while it waits. */
   sendInOrder: (payload: RosterPayload | GamePayload) => Promise<unknown>;
   resolve: (conflict: Conflict, replace: boolean) => Promise<void>;

@@ -10,6 +10,8 @@ declare module "@tanstack/react-router" {
     layers?: Layers;
     /** A link in another page led here, so a place of the bar keeps its Back. */
     followed?: true;
+    /** A sign-in link is being made where the address may not name the view. */
+    linking?: true;
   }
 }
 
