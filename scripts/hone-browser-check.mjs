@@ -2138,7 +2138,13 @@ async function checkSafari() {
   }
 }
 
+// `HONE_SHARD=1/2` runs film, reviews and the games; `2/2` runs training and who may open what.
+const shard = process.env.HONE_SHARD;
+if (shard !== undefined && shard !== "1/2" && shard !== "2/2")
+  throw new Error("HONE_SHARD must be 1/2 or 2/2.");
+
 async function runChecks() {
+  if (shard === "2/2") return checkTraining();
   if (process.argv.length === 2 || process.argv.includes("--safari")) {
     await parts.run("Hone film in Safari", checkSafari);
     if (process.argv.includes("--safari")) return;
@@ -2272,7 +2278,7 @@ async function runChecks() {
     );
   }
   if (replayOnly) return checkAccess();
-  return checkTraining();
+  if (shard !== "1/2") return checkTraining();
 }
 
 async function checkTraining() {
