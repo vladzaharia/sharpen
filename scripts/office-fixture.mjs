@@ -11,6 +11,14 @@ const read = async (path) =>
 const fixture = await read("../test/fixtures/dashboard.json");
 fixture.panels ??= [];
 const settingsFixture = await read("../test/fixtures/settings.json");
+/** The posts as the server builds them: `npm run generate:post-examples` writes them anew. */
+const postExamples = await read("./fixtures/post-examples.json");
+for (const [id, name] of [
+  ["100000000000000501", "ice-owls"],
+  ["100000000000000511", "ice-times"],
+  ["100000000000000512", "sharpening"],
+])
+  settingsFixture.channels.push({ id, name });
 export const guildId = "100000000000000002";
 export const playersFixture = JSON.parse(
   await fs.readFile(
@@ -1013,48 +1021,6 @@ const rules = {
   csrf: "fixture-csrf",
 };
 
-/** The next post as the server answers it: a card, and when what follows goes out. */
-const postExample = () => {
-  const at = Math.floor(Date.now() / 1000) + 2 * 86_400;
-  return {
-    timeZone: "America/Los_Angeles",
-    guildId: "100000000000000002",
-    post: {
-      at,
-      channelId: null,
-      parts: [
-        {
-          type: "box",
-          accent: 0x28a0e6,
-          parts: [
-            { type: "text", text: "## Blue Team vs Wolves\nSaturday 12:00 PM" },
-            { type: "separator" },
-            {
-              type: "text",
-              text: "**In** 0 · **Out** 0\n-# Lineup not out yet",
-            },
-            {
-              type: "buttons",
-              buttons: [
-                { label: "In", style: 3 },
-                { label: "Out", style: 4 },
-                { label: "Sub", style: 2 },
-              ],
-            },
-          ],
-        },
-      ],
-    },
-    out: [0, 1, 2].map((week) => ({
-      key: `post-${week}`,
-      label: "Fri, Dec 12",
-      at: at + week * 7 * 86_400,
-      channelId: null,
-      messageId: null,
-    })),
-  };
-};
-
 /** Answers every read of a signed-in manager's Front Office. */
 export async function officeReads(page) {
   const servers = [{ id: guildId, name: "North Shore", ...administrator }];
@@ -1069,7 +1035,9 @@ export async function officeReads(page) {
     "/api/tours": () => ({ available: [], progress: {} }),
     "/api/dashboard": () => fixture,
     "/api/settings": (query) =>
-      (query.has("example") ? postExample() : undefined) ??
+      (query.has("example")
+        ? { ...postExamples[query.get("example")], guildId }
+        : undefined) ??
       officeRead(query, fixture, fixture.enabledModules) ??
       (query.has("sync") ? [] : settingsFixture),
     "/api/team/overview": () => ({
