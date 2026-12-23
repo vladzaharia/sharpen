@@ -1538,6 +1538,8 @@ try {
       ["teams", "Teams"],
       ["labels", "Labels"],
     ].filter(([path]) => part(PAGE_PARTS[path]))) {
+      // A team is added only while Teams is on; off, the page offers its switch alone.
+      if (path === "teams") teamsOn = true;
       await page.goto(`${origin}/${path}?guild=${guildId}`);
       await page
         .getByRole("heading", { name: heading, exact: true })
