@@ -619,22 +619,22 @@ function TaskFrame({
         >
           <div className="shell-side__slot" ref={at.sheet} />
           {discard}
-          {links && inPane && (
-            <LinkQuestion
-              own={at.held.own}
-              stays={() => {
-                if (busy || !(unsaved ?? typed())) return false;
-                ask(onClose);
-                return new Promise<boolean>((resolve) => {
-                  answer.current = resolve;
-                });
-              }}
-              unsaved={() => unsaved ?? typed()}
-            />
-          )}
         </Layer>
       )}
       {!at.in("sheet") && discard}
+      {links && inPane && (
+        <LinkQuestion
+          own={at.held.own}
+          stays={() => {
+            if (busy || !(unsaved ?? typed())) return false;
+            ask(onClose);
+            return new Promise<boolean>((resolve) => {
+              answer.current = resolve;
+            });
+          }}
+          unsaved={() => unsaved ?? typed()}
+        />
+      )}
     </>
   );
 }
