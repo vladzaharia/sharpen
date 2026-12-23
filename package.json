@@ -33,10 +33,12 @@
     "demo-account": "node --env-file-if-exists=.env scripts/demo-account.ts",
     "register": "node --env-file-if-exists=.env scripts/register.ts",
     "register:emojis": "node --env-file-if-exists=.env scripts/register-emojis.ts",
+    "check:emojis": "node scripts/check-emojis.ts",
     "generate:icons": "node scripts/generate-icons.mjs",
     "configure:profiles": "node --env-file-if-exists=.env scripts/configure-profiles.ts",
     "generate:emojis": "node scripts/generate-emojis.mjs",
-    "test:profiles:browser": "node scripts/profile-browser-check.mjs"
+    "test:profiles:browser": "node scripts/profile-browser-check.mjs",
+    "discord:preview": "node scripts/discord-preview.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

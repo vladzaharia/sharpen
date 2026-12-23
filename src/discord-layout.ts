@@ -280,7 +280,8 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "ask-order",
     "sub-list",
   ]),
-  ...anyOf("cancel", ["stop-asking"]),
+  // Stopping the asking cancels no session, and no other emoji means it.
+  ["stop-asking", () => undefined],
   // Clear is not Cancel, and no other emoji means clearing a number: the button keeps its words alone.
   ["phone-clear", () => undefined],
   ["sub-block", () => undefined],

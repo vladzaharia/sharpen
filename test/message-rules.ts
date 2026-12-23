@@ -259,7 +259,8 @@ export function messageViolations(message: unknown): string[] {
       const words = key ? BUTTON_WORDS[key] : undefined;
       if (words && !words.test(label))
         found.push(`${key} on a button of another meaning: ${label}`);
-      if (/^Cancel\b/i.test(label) && key !== "cancel")
+      // Stopping an ask cancels no session, so "Cancel ask" keeps its words alone.
+      if (/^Cancel\b(?!.* ask$)/i.test(label) && key !== "cancel")
         found.push(`cancel button without the cancel emoji: ${label}`);
     } else if (typeof control.url === "string") {
       if (!sameEmoji(emoji, componentEmoji(linkEmoji(control.url))))

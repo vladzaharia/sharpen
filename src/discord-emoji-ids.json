@@ -1345,6 +1345,51 @@
       "id": "1580629094956007584",
       "name": "sharpen_venue",
       "animated": false
+    },
+    "clock": {
+      "id": "",
+      "name": "",
+      "animated": false
+    },
+    "drill": {
+      "id": "",
+      "name": "",
+      "animated": false
+    },
+    "film": {
+      "id": "",
+      "name": "",
+      "animated": false
+    },
+    "workout": {
+      "id": "",
+      "name": "",
+      "animated": false
+    },
+    "undo": {
+      "id": "",
+      "name": "",
+      "animated": false
+    },
+    "phone": {
+      "id": "",
+      "name": "",
+      "animated": false
+    },
+    "hone_plus": {
+      "id": "",
+      "name": "",
+      "animated": false
+    },
+    "kept": {
+      "id": "",
+      "name": "",
+      "animated": false
+    },
+    "no_signal": {
+      "id": "",
+      "name": "",
+      "animated": false
     }
   }
 }

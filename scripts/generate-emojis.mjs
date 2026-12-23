@@ -12,7 +12,7 @@ const anton = JSON.parse(
 ).glyphs;
 
 // Bare white digits carry the dark keyline alone, so theirs is heavier than the rest of the set's.
-const keyline = `<filter id='k' filterUnits='userSpaceOnUse' x='-6' y='-6' width='76' height='76'><feMorphology in='SourceAlpha' operator='dilate' radius='3.5' result='d'/><feFlood flood-color='#0F161C'/><feComposite in2='d' operator='in'/><feMerge><feMergeNode/><feMergeNode in='SourceGraphic'/></feMerge></filter>`;
+const keyline = `<filter id="k" filterUnits="userSpaceOnUse" x="-6" y="-6" width="76" height="76"><feMorphology in="SourceAlpha" operator="dilate" radius="3.5" result="d"/><feFlood flood-color="#0F161C"/><feComposite in2="d" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
 
 // One or two digits, tracked tight and condensed where needed to fit 46 units across. Jersey 7 reads 7, never
 // 07; number_00 is both zeros.
@@ -29,12 +29,12 @@ function jerseyNumber(label) {
   const condense = Math.min(1, 46 / (width * scale));
   let offset = -glyphs[0].box[0];
   const paths = glyphs.map((glyph) => {
-    const path = `<path transform='translate(${+offset.toFixed(1)} 0)' d='${glyph.d}'/>`;
+    const path = `<path transform="translate(${+offset.toFixed(1)} 0)" d="${glyph.d}"/>`;
     offset += glyph.advance + track;
     return path;
   });
   const left = 32 - (width * scale * condense) / 2;
-  return `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs>${keyline}</defs><g filter='url(#k)'><g transform='translate(${+left.toFixed(2)} 55) scale(${+(scale * condense).toFixed(5)} ${+scale.toFixed(5)})' fill='#fff'>${paths.join("")}</g></g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>Jersey ${label === "00" ? "0 or 00" : label}</title><defs>${keyline}</defs><g filter="url(#k)"><g transform="translate(${+left.toFixed(2)} 55) scale(${+(scale * condense).toFixed(5)} ${+scale.toFixed(5)})" fill="#fff">${paths.join("")}</g></g></svg>`;
 }
 
 for (let n = 0; n < 100; n++) {
@@ -55,10 +55,7 @@ for (const name of (await fs.readdir(directory)).sort()) {
   })
     .render()
     .asPng();
-  await fs.writeFile(
-    new URL(name.replace(/\.svg$/, ".png"), directory),
-    png,
-  );
+  await fs.writeFile(new URL(name.replace(/\.svg$/, ".png"), directory), png);
   rendered++;
 }
 console.log(`Rendered ${rendered} emojis.`);

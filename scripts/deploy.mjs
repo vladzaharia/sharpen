@@ -44,6 +44,7 @@ function carryAssets() {
 }
 
 async function upload() {
+  run(process.execPath, ["scripts/check-emojis.ts"], buildEnv);
   // Read the local deploy file only after the build. Exported variables take precedence.
   const local = await fs.readFile(".env", "utf8").catch((error) => {
     if (error.code !== "ENOENT") throw error;

@@ -23,6 +23,13 @@ describe("public emoji gallery", () => {
             },
             { id: "invalid", name: "rejected" },
             { id: "100000000000000701", name: "sharpen", animated: false },
+            // The newer artwork of the same file lists in its place.
+            {
+              id: "100000000000000704",
+              name: "sharpen_clock_0a1b2c",
+              animated: false,
+            },
+            { id: "100000000000000705", name: "sharpen_clock" },
           ],
         });
       if (url.startsWith(`https://cdn.discordapp.com/emojis/${id}.gif`)) {
@@ -49,6 +56,9 @@ describe("public emoji gallery", () => {
         url: "/emojis/files/sharpen.png",
       },
     ]);
+    expect(
+      emojis.filter((emoji) => emoji.name.startsWith("sharpen_clock")),
+    ).toMatchObject([{ name: "sharpen_clock", id: "100000000000000704" }]);
     expect(emojis.find((emoji) => emoji.name === "skate_spin")).toMatchObject({
       animated: true,
       url: `/emojis/discord/${id}.gif`,
