@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { closeAccount, openAccount } from "./account-controls.mjs";
 import { assertTouchLink } from "./browser-media.mjs";
 import { origin } from "./gameday-harness.mjs";
-import { openGoalie, setGoalie, toSettings, visitHone } from "./hone-menu.mjs";
+import { openGoalie, setGoalie, visitHone } from "./hone-menu.mjs";
 import {
   angleIs,
   chooseAngle,
