@@ -432,7 +432,8 @@
     display: grid;
     gap: 6px;
   }
-  .hone-rink__figures dt {
+  .hone-rink__figures dl.game-figures dt {
+    color: inherit;
     font: 650 var(--t-small) / 1 var(--body);
   }
   .hone-rink__figures dd {

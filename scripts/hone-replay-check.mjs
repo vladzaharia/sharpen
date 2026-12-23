@@ -1057,3 +1057,83 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   assert.deepEqual(traffic.clips, []);
   assert.deepEqual(traffic.writes, []);
 }
+
+/** The signal goes: the browser says so, and nothing of the replay answers.
+ * Returns how it comes back. @param {Harness} t */
+async function loseSignal(t) {
+  const gone = (/** @type {import("playwright").Route} */ route) =>
+    route.abort("internetdisconnected");
+  await t.page.route("**/replay?**", gone);
+  await t.context.setOffline(true);
+  return async () => {
+    await t.page.unroute("**/replay?**", gone);
+    await t.context.setOffline(false);
+  };
+}
+
+/** Dragging the picture looks around it. It does not start the film.
+ * @param {Harness} t with the film open */
+export async function checkPictureDrag({ page, errors }) {
+  await playback(page, "Pause").click();
+  await playback(page, "Play").waitFor();
+  const at = await seconds(page);
+  const box = await page.locator(".hone-glass__stage").boundingBox();
+  assert.ok(box);
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width * 0.7, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.2, y, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  assert.equal(await playback(page, "Play").count(), 1, "A drag played");
+  await button(page, "Pan and zoom video").press("Enter");
+  await page.waitForTimeout(400);
+  assert.equal(await playback(page, "Play").count(), 1, "Enter played");
+  assert.equal(await seconds(page), at);
+  assert.deepEqual(errors, []);
+}
+
+/** Film lost on the way comes back by itself and goes on from where it was.
+ * @param {Harness} t with the film open and playing */
+export async function checkLostSignal(t) {
+  const { page } = t;
+  const said = page.getByText("Film needs a signal", { exact: true });
+  await advancing(page, await seconds(page));
+  const back = await loseSignal(t);
+  // On, until the film has to be fetched again.
+  for (let i = 0; i < 60 && !(await said.isVisible()); i++) {
+    await button(page.locator(".hone-keys"), "Forward 5 seconds").click();
+    await page.waitForTimeout(100);
+  }
+  await said.waitFor();
+  const lost = await seconds(page);
+  assert.ok(lost > 5, `Lost at ${lost}`);
+  await back();
+  await said.waitFor({ state: "hidden" });
+  await playback(page, "Pause").waitFor();
+  await advancing(page, await seconds(page));
+  const now = await seconds(page);
+  assert.ok(now >= lost - 1 && now < lost + 15, `Lost ${lost}, back ${now}`);
+}
+
+/** A replay opened without a signal keeps the page: what is saved of it, and
+ * the other games. It opens by itself when the signal is back.
+ * @param {Harness} t with the film open, on a server with three games on film */
+export async function checkOpenWithoutSignal(t) {
+  const { page } = t;
+  const back = await loseSignal(t);
+  await page.locator(".hone-room__name-press").first().click();
+  await page.getByRole("button", { name: /Drop in/ }).click();
+  await page.getByText("Film needs a signal", { exact: true }).waitFor();
+  await page
+    .getByText(/Drop in/)
+    .first()
+    .waitFor();
+  const others = page.getByRole("region", { name: "Other games" });
+  assert.equal(await others.getByRole("button").count(), 2);
+  await back();
+  await page
+    .getByText("Film needs a signal", { exact: true })
+    .waitFor({ state: "hidden" });
+  await page.getByRole("slider").first().waitFor();
+}

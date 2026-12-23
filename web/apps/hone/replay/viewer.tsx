@@ -1,5 +1,6 @@
 import {
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -55,6 +56,8 @@ export type ViewProps = {
   heading?: Heading;
 };
 
+const failure = () => (navigator.onLine ? "failed" : "lost");
+
 export function Viewer(props: ViewProps) {
   const load = useContext(ReadContext);
   const { id, session, netId } = props;
@@ -75,11 +78,23 @@ export function Viewer(props: ViewProps) {
     items: ReplayHighlight[];
     paths?: ReplayPuckPath[];
   }>();
-  const [error, fail] = useState(false);
+  // "lost" is a failure for want of a signal: it opens again when that is back.
+  const [error, fail] = useState<false | "failed" | "lost">(false);
   const [missing, legacy] = useState<string>();
   const history = !!session;
   const resumeHighlight = isHighlightId(props.bookmark?.read);
   const online = useSignal().on;
+  const retry = useCallback(() => {
+    update(undefined);
+    updateExamples(undefined);
+    setHighlights(undefined);
+    fail(false);
+  }, []);
+  useEffect(() => {
+    if (error !== "lost") return;
+    addEventListener("online", retry, { once: true });
+    return () => removeEventListener("online", retry);
+  }, [error, retry]);
   useEffect(() => {
     if (error) return;
     const controller = new AbortController();
@@ -137,7 +152,7 @@ export function Viewer(props: ViewProps) {
         if (resumeHighlight) await annotations;
         else
           void annotations.catch(() => {
-            if (!signal.aborted) fail(true);
+            if (!signal.aborted) fail(failure());
           });
       }
       if (signal.aborted) return;
@@ -159,7 +174,7 @@ export function Viewer(props: ViewProps) {
       // The fallback is a separate, freshly authorized clip request. Never use
       // it to retry a rejected membership or a revoked in-flight movie.
       if (clip && !signal.aborted && e?.status === 404) legacy(id);
-      else fail(true);
+      else fail(failure());
     });
     return () => controller.abort();
   }, [load, id, history, clip, error, resumeHighlight, netId]);
@@ -169,18 +184,11 @@ export function Viewer(props: ViewProps) {
     return (
       <NoFilm view="failed" heading={heading}>
         <p role="alert">
-          {online ? "Replay unavailable" : "Film needs a signal"}
+          {online && error === "failed"
+            ? "Replay unavailable"
+            : "Film needs a signal"}
         </p>
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            update(undefined);
-            updateExamples(undefined);
-            setHighlights(undefined);
-            fail(false);
-          }}
-        >
+        <button type="button" className="button" onClick={retry}>
           Try again
         </button>
       </NoFilm>
@@ -224,7 +232,7 @@ export function Viewer(props: ViewProps) {
       plays={plays ?? []}
       highlights={items}
       puckPaths={highlights?.id === id ? highlights.paths : undefined}
-      unavailable={() => fail(true)}
+      unavailable={() => fail(failure())}
     />
   );
 }

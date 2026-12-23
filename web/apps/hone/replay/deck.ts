@@ -243,6 +243,14 @@ export class Deck {
   private rate = 1;
   private disposed = false;
   private generation = 0;
+  /** Where the film stood when it failed, for a new deck to go on from. */
+  lost?: {
+    start: number;
+    end: number;
+    seconds: number;
+    playing: boolean;
+    rate: number;
+  };
 
   constructor(private readonly options: DeckOptions) {
     this.end = this.last();
@@ -452,6 +460,8 @@ export class Deck {
 
   private fail(error: unknown) {
     const status = (error as { status?: number } | null)?.status;
+    const { start, end, seconds, playing, rate } = this;
+    this.lost = { start, end, seconds, playing, rate };
     this.dispose();
     this.update();
     this.options.error(

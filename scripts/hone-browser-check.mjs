@@ -22,6 +22,9 @@ import { visitHone } from "./hone-menu.mjs";
 import {
   checkAutoplay,
   checkGameReplay,
+  checkLostSignal,
+  checkOpenWithoutSignal,
+  checkPictureDrag,
   checkScrimmageReplay,
   privateScreen,
   frame as replayFrame,
@@ -2078,6 +2081,15 @@ async function runChecks() {
   }
   for (const size of [sizes[0], sizes[2]]) {
     await check(size, { tier: "plus", drawn: true }, replayControls);
+    for (const [run, extra] of [
+      [checkPictureDrag, {}],
+      [checkLostSignal, {}],
+      [checkOpenWithoutSignal, { openIce: true }],
+    ])
+      await check(size, { tier: "plus", ...extra }, async (t) => {
+        await openFilm(t);
+        await run(t);
+      });
     await check(size, { tier: "plus", archive: true }, shiftControls);
   }
   for (const size of sizes) {
