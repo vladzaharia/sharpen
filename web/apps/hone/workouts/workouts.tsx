@@ -24,12 +24,18 @@ import {
   SearchField,
 } from "../../../../packages/ui/src";
 import {
+  activeSheet,
   matchesWorkout,
   planKey,
   planLimit,
   routine,
 } from "../../../../src/training/away/session";
-import { setCount } from "../../../../src/training/away/workout";
+import {
+  type ActiveWorkout,
+  movementFor,
+  nextSet,
+  setCount,
+} from "../../../../src/training/away/workout";
 import { compareTraining } from "../../../../src/training/platform";
 import { plural } from "../../../team/format";
 import { FiltersTask, used } from "./filters";
@@ -175,6 +181,26 @@ export function Yours(room: Room) {
   );
 }
 
+/** Where the workout under way stopped. */
+function Stopped({ active }: { active: ActiveWorkout }) {
+  const sheet = activeSheet(active);
+  const next = sheet && nextSet(sheet);
+  const exercise = next && movementFor(next.line.id).title;
+  return (
+    <p className="hone-workouts__said hone-workouts__stopped">
+      {active.paused !== undefined && <b>Paused</b>}
+      {next ? (
+        <>
+          {exercise !== sheet?.name && <span>{exercise}</span>}
+          <span>{`Set ${next.n} of ${next.line.sets.length}`}</span>
+        </>
+      ) : (
+        <span>{active.done ? "All sets done" : "No exercises"}</span>
+      )}
+    </p>
+  );
+}
+
 export function Workouts(room: Browse) {
   const { state, busy, open, back, browse, send, change, filters, filter } =
     room;
@@ -206,6 +232,7 @@ export function Workouts(room: Browse) {
             <b>{work.minutes} min</b>
             <span>{strong(work)}</span>
           </p>
+          {state.active && <Stopped active={state.active} />}
           <Foot>
             <Start
               {...{ state, busy, open }}
