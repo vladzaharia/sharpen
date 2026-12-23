@@ -1,0 +1,53 @@
+@layer screens {
+  .office-pane__refusal {
+    display: flex;
+    flex: 1 1 100%;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    padding: 12px 14px;
+    border-block-start: 3px solid var(--danger);
+    background: var(--ground);
+    color: var(--snow);
+    text-align: start;
+  }
+  .office-pane__refusal > svg {
+    flex: none;
+    color: var(--danger);
+  }
+
+  .office-pane__rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .office-pane__rows > li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-block-size: 56px;
+    padding-block: 8px;
+  }
+  .office-pane__rows > li + li {
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-pane__who {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .office-pane__who > b {
+    font-weight: 600;
+  }
+  .office-pane__who > small,
+  .office-pane__end {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-pane__end {
+    max-inline-size: 50%;
+    text-align: end;
+  }
+}

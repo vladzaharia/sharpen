@@ -48,7 +48,7 @@ export function Roll({ value }: { value: string | number }) {
   const digits = [...shown.now];
   const before = [...shown.was];
   return (
-    <span className="ui-roll">
+    <span className="ui-roll" data-rolling={shown.was ? "" : undefined}>
       <span className="sr-only">{text}</span>
       <span className="ui-roll__cells" ref={cells} aria-hidden="true">
         {digits.map((digit, index) => {

@@ -70,9 +70,11 @@ import {
 } from "./core/sweater.ts";
 import {
   type Appearance,
+  type Shown,
   standardThemes,
   THEMES,
   type Theme,
+  themeOf,
   themeVariables,
 } from "./core/theme.ts";
 import type { Env } from "./env.ts";
@@ -80,6 +82,7 @@ import { hostMode, hostRole, loginReturnUrl, publicUrl } from "./hosts.ts";
 import type { PlayerIdentity } from "./player/registration.ts";
 import { cleanServerName } from "./server-name.ts";
 import { pageLook } from "./shell/look.ts";
+import { themeLink, themeSheet } from "./shell/theme-sheet";
 
 const operatorPages = [
   "/",
@@ -195,7 +198,7 @@ export function shell({
   heading = `<h1>${title}</h1>`,
   origin,
   server,
-  theme = "app",
+  theme: shown = "app",
   jerseyHint,
   brand = "auth",
   app = brand,
@@ -213,7 +216,7 @@ export function shell({
   heading?: string;
   origin?: string;
   server?: ServerBrand;
-  theme?: Theme;
+  theme?: Shown;
   jerseyHint?: JerseyHint;
   onward?: string;
   themeAction?: string;
@@ -234,7 +237,8 @@ export function shell({
   const team = jersey
     ? { color: jersey.primary, jerseyColors: jerseyColors(hint?.jerseyColors) }
     : undefined;
-  const { attributes, ground } = pageLook(app, "loud", theme, team ?? null);
+  const theme = themeOf(shown);
+  const { attributes, ground } = pageLook(app, "loud", shown, team ?? null);
   const scheme = attributes["data-scheme"];
   // A handoff that stays on this origin lands on a page without the transition
   // opt-in, and Chrome then throws on the page being left.
@@ -300,7 +304,7 @@ export function shell({
     ${tabs}
     <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/access.css">${steps ? '<link rel="stylesheet" href="/entry/steps.css">' : ""}${style}${stage && !onward ? `<script defer src="/entry/sign-in.js"></script>${person || settings ? '<script defer src="/entry/theme.js"></script>' : ""}${person ? '<script defer src="/entry/account.js"></script>' : ""}` : ""}</head>
+    <link rel="stylesheet" href="/access.css">${themeLink(attributes["data-worn"])}${steps ? '<link rel="stylesheet" href="/entry/steps.css">' : ""}${style}${stage && !onward ? `<script defer src="/entry/sign-in.js"></script>${person || settings ? '<script defer src="/entry/theme.js"></script>' : ""}${person ? '<script defer src="/entry/account.js"></script>' : ""}` : ""}</head>
     ${body}${settings && !stage ? themePicker(theme, themeAction, themeBack) : ""}</body></html>`,
     {
       status,
@@ -359,7 +363,8 @@ const stageLock = `<svg viewBox="0 0 16 16" width="30" height="30" aria-hidden="
 function themePicker(theme: Theme, action?: string, back = "") {
   const look = (value: Theme) => {
     const scheme = pageLook("auth", "loud", value).attributes["data-scheme"];
-    return `<label class="look"><input type="radio" name="theme" value="${value}"${scheme ? ` data-scheme="${scheme}"` : ""}${value === theme ? " checked autofocus" : ""}><span class="look-cloth" data-look="${value}">${"<i></i>".repeat(4)}</span><b>${THEMES[value]}</b></label>`;
+    const sheet = themeSheet(value);
+    return `<label class="look"><input type="radio" name="theme" value="${value}"${scheme ? ` data-scheme="${scheme}"` : ""}${sheet ? ` data-sheet="${sheet}"` : ""}${value === theme ? " checked autofocus" : ""}><span class="look-cloth" data-look="${value}">${"<i></i>".repeat(4)}</span><b>${THEMES[value]}</b></label>`;
   };
   return `<dialog id="theme-picker" class="me-theme" aria-labelledby="theme-title" closedby="any">
     <form class="me-form" method="post"${action ? ` action="${escapeHtml(action)}"` : ""}>
@@ -550,7 +555,7 @@ export function signInPage(
   next = DEFAULT_RETURN,
   server?: ServerBrand,
   origin?: string,
-  theme?: Theme,
+  theme?: Shown,
   step: SignInStep = { kind: "email" },
   userAgent = "",
   sheet?: string,
@@ -834,7 +839,7 @@ export function handoffPage(
   identity: PlayerIdentity,
   next: string,
   origin: string,
-  theme?: Theme,
+  theme?: Shown,
 ) {
   const app = entryApp(next);
   const onward = escapeHtml(loginReturnUrl(next, origin));

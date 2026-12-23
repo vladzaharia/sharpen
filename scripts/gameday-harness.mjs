@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { Temporal } from "@js-temporal/polyfill";
-import { chromium } from "playwright";
 import { fixtureMedia, seenEditions, serverIcon } from "./browser-media.mjs";
+import { chromium } from "./browsers.mjs";
 import { creditFixture } from "./credit-checks.mjs";
 import { game, logo, now, people, slots } from "./gameday-fixture.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";
@@ -36,10 +36,10 @@ export const browser = await chromium.launch({ headless: true });
 export async function open(
   size,
   setup,
-  { hasTouch = false, userAgent, timezoneId } = {},
+  { hasTouch = false, userAgent, timezoneId, engine = browser } = {},
 ) {
   const [, width, height] = size;
-  const context = await browser.newContext({
+  const context = await engine.newContext({
     viewport: { width, height },
     hasTouch,
     userAgent,

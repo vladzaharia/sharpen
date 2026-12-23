@@ -7,8 +7,8 @@ import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { build } from "esbuild";
-import { chromium } from "playwright";
 import { fixtureMedia } from "./browser-media.mjs";
+import { chromium } from "./browsers.mjs";
 import { checkHockeyMotion } from "./motion-browser-check.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");

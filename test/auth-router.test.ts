@@ -1,5 +1,5 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emblem } from "../src/accounts/art";
 import { type AppServer, accountIdentity } from "../src/apps";
 import { APP_NAMES } from "../src/core/app-names";
@@ -52,6 +52,17 @@ const where = async (url: string, cookie?: string) =>
     })
   ).headers.get("Location");
 const HOMES = ["go.sharpen.here", "home.sharpen.here"];
+
+// A day with no holiday on: pages are asserted in the chosen theme.
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: ["Date"],
+    now: Date.parse("2027-04-15T20:00:00Z"),
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("the routing rule", () => {
   it("sends no session to auth, with the way back", async () => {
@@ -268,7 +279,7 @@ describe("the auth page", () => {
           `href="https://home.sharpen.here/?from=app&#38;guild=${guildId}"`,
         );
         expect(html).toContain(
-          `href="https://stride.sharpen.here/apps/player/profile?guild=${guildId}"`,
+          `href="https://stride.sharpen.here/?side=profile&#38;guild=${guildId}"`,
         );
         expect(html).toContain("<small>Harbor</small>");
       } else {

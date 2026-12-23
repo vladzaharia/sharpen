@@ -17,6 +17,19 @@
     color: var(--ink);
     font-size: var(--text-md);
   }
+  /* A special theme lays its drawing over an empty page, cut along the cut: one
+     that offers a next step, not a bare line in a list, a sheet or a popover. */
+  .empty[data-page]:not([role="dialog"] *, dialog *, [popover] *):is(
+    :root[data-worn]:not([data-volume="working"], [data-volume="calm"]) *
+  )::before {
+    content: "";
+    inline-size: min(100%, 320px);
+    block-size: var(--th-empty-h, 0px);
+    margin-block-end: calc(max(0px, 14px - var(--th-empty-h, 0px)) * -1);
+    background: var(--th-empty, none) 0 100% / contain no-repeat;
+    clip-path: polygon(0 28px, 100% 0, 100% 100%, 0 100%);
+    pointer-events: none;
+  }
   .empty--poster {
     justify-items: stretch;
     padding-block: 32px;
@@ -43,7 +56,8 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 0 10px;
+    /* A wrapped button keeps clear of the words by as much as the slant lifts it. */
+    gap: calc(var(--tan, 0) * 6em) 10px;
     min-block-size: 44px;
     min-inline-size: 0;
     margin-block: calc(var(--lip, 1) * 4px) 12px;

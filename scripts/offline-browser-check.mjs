@@ -4,7 +4,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { json } from "node:stream/consumers";
-import { chromium, webkit } from "playwright";
+import { holidayOn, marked } from "../src/core/holidays.ts";
+import { chromium, webkit } from "./browsers.mjs";
 import { userAgent } from "./mobile-browser-fixture.mjs";
 import { bundleWorker } from "./offline-worker.mjs";
 import { guildId, mockPlayer } from "./player-checks/fixture.mjs";
@@ -909,6 +910,59 @@ async function covered(browser) {
   await context.close();
 }
 
+/** The files of the theme that is about to come are fetched before its first day, so it comes on
+ * without a signal too. */
+async function themes(browser) {
+  const files = JSON.parse(/"?pride"?:(\[[^\]]*\])/.exec(built("player"))[1]);
+  const sheet = files.find((path) => path.endsWith(".css"));
+  assert.ok(sheet && files.some((path) => path.endsWith(".js")), `${files}`);
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    timezoneId: "America/Los_Angeles",
+  });
+  await context.clearCookies({ name: "sharpen_holiday" });
+  // The preview dresses a page by the real day, not the browser's: a holiday
+  // that is on today is turned off, so the saved page asks for Pride's files.
+  const today = Temporal.Now.plainDateISO("America/Los_Angeles");
+  if (holidayOn(today))
+    await context.addCookies([
+      {
+        name: "sharpen_holiday",
+        value: marked(null, today, "off"),
+        url: at("stride"),
+      },
+    ]);
+  await context.clock.install({ time: Date.parse("2027-05-30T19:00:00Z") });
+  const page = await visit(context, at("stride"));
+  assert.match(
+    await page.evaluate(
+      async (path) => (await fetch(path)).headers.get("content-type"),
+      sheet,
+    ),
+    /^text\/css/,
+  );
+  await until(
+    page,
+    async (files) =>
+      (await Promise.all(files.map((path) => caches.match(path)))).every(
+        Boolean,
+      ),
+    files,
+  );
+  await context.clock.setSystemTime(Date.parse("2027-06-01T19:00:00Z"));
+  await startsOffline(page, "Pride");
+  await page.waitForFunction(() => {
+    const root = document.documentElement;
+    return (
+      root.dataset.worn === "pride" &&
+      getComputedStyle(root).getPropertyValue("--th-edge")
+    );
+  });
+  const folder = process.env.SCREENSHOTS;
+  if (folder) await page.screenshot({ path: `${folder}/pride-offline.png` });
+  await context.close();
+}
+
 /** What the phone app is told when the read of its plan is refused. */
 async function plans(browser) {
   const context = await browser.newContext({
@@ -1557,6 +1611,7 @@ async function safari(browser) {
   } else {
     await controlled(page);
     await startsOffline(page, "WebKit");
+    await themes(browser);
   }
   await context.close();
 }
@@ -1590,6 +1645,7 @@ try {
       tripAndBag,
       people,
       covered,
+      themes,
       plans,
     ]) {
       await check(chrome);

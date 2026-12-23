@@ -1,0 +1,900 @@
+@layer screens {
+  .hone-room {
+    container-name: replay;
+    align-content: start;
+    gap: var(--space-sm);
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-room :where(p) {
+    margin: 0;
+  }
+  .hone-room__block-body {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding-top: 10px;
+  }
+  .hone-room__panel {
+    display: grid;
+    align-content: start;
+    gap: 20px;
+    min-width: 0;
+  }
+  .hone-room__panel > section {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+  }
+  .hone-room__panel-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 82%;
+    letter-spacing: -0.015em;
+  }
+  .hone-room__panel-head span {
+    opacity: 0.7;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-room__stops:not(:empty) {
+    display: grid;
+    gap: 12px;
+  }
+  @media (max-width: 68.74em) {
+    .hone-room__panel:not(:has(> *)) {
+      display: none;
+    }
+  }
+  .hone-room__panel--live {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: min(4.8rem, 24cqi);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .hone-room__word {
+    flex: 1;
+    min-width: 0;
+    height: 0.9em;
+    font:
+      900 min(var(--word, 5.75rem), 27cqi, 150cqi / var(--n, 5)) / 0.9
+      var(--heading);
+    font-stretch: 62%;
+    letter-spacing: -0.014em;
+    white-space: nowrap;
+  }
+  @media (min-width: 48em) {
+    .hone-room__word {
+      --word: 8.5rem;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .hone-room__word {
+      --word: min(6.75rem, 120px);
+      font-size: min(var(--word), 96cqi / var(--n, 5));
+    }
+  }
+  .hone-room__word[data-past] {
+    opacity: 0.56;
+  }
+  .hone-room__row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 64px;
+    padding-block: 5px;
+    text-align: start;
+  }
+  .hone-room__rows > li + li {
+    border-top: 1px solid var(--rule);
+  }
+  .hone-room__row-still {
+    flex: none;
+  }
+  .hone-room__row-still .hone-still {
+    width: 112px;
+  }
+  .hone-room__row-words {
+    flex: 1;
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+  }
+  .hone-room__row-words b {
+    font: 800 1.0625rem / 1.1 var(--heading);
+    font-stretch: 82%;
+  }
+  .hone-room__row-words small,
+  .hone-room__row time {
+    font: 600 var(--t-small) / 1.2 var(--body);
+    opacity: 0.85;
+    font-variant-numeric: tabular-nums;
+  }
+  /* The mark of the current row stands beside it: nothing makes room. */
+  .hone-room__row,
+  .hone-room__games button {
+    position: relative;
+  }
+  .hone-room__row::before,
+  .hone-room__games button::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: -12px;
+    border-inline-start: 4px solid var(--accent);
+    scale: 1 0;
+  }
+  .hone-room__row[aria-current]::before,
+  .hone-room__games button[aria-current]::before {
+    scale: 1;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hone-room__row::before,
+    .hone-room__games button::before {
+      transition: scale 200ms var(--ease);
+    }
+  }
+  .hone-room__games {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-room__games button {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    width: 100%;
+    min-height: 52px;
+    text-align: start;
+    font: 750 var(--t-lead) / 1.2 var(--heading);
+    font-stretch: 82%;
+  }
+  .hone-room__games li + li {
+    border-top: 1px solid var(--rule);
+  }
+  @media (hover: hover) {
+    .hone-room__row:hover,
+    .hone-room__games button:hover {
+      --over: color-mix(in srgb, currentcolor 9%, transparent);
+      background: var(--over);
+    }
+  }
+  .hone-room__name-press {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: calc(var(--name) - 6px);
+    margin-top: var(--rise);
+    padding-right: var(--pad);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    text-align: start;
+    outline-offset: -4px;
+  }
+  .hone-room__name-press > svg,
+  .hone-room__name-press .hone-mark {
+    flex: none;
+  }
+  .hone-room__name-press b {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--heading);
+    font-stretch: 82%;
+    font-weight: 850;
+  }
+  .hone-room__name-press b span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hone-room__name-press em {
+    flex: none;
+    font-family: var(--heading);
+    font-stretch: 82%;
+    font-style: normal;
+    font-weight: 750;
+  }
+  .hone-room__missed:is(.hone-room *) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--edge);
+  }
+  .hone-room__meta:is(.hone-room *) {
+    --soft: color-mix(in srgb, var(--ink) 74%, var(--block));
+    color: var(--soft);
+  }
+  .hone-room__panel:is(.hone-room[data-view="moment"] *) {
+    --accent: var(--ink);
+    --on-accent: var(--block);
+  }
+  @media (max-width: 47.99em) {
+    .hone-room__name-up:is(.hone-room *) {
+      display: none;
+    }
+    .hone-room__name-press:is(.hone-room *) .hone-mark__plus {
+      padding-left: var(--pad);
+    }
+  }
+  .hone-room[data-clip]:is(.hone-room, [data-view]) {
+    --pic: calc(100cqi * 9 / 16 + 100cqi * var(--tan));
+    --under: 98px;
+  }
+  .hone-room__panel--live:is(.hone-room[data-clip] *) {
+    display: none;
+  }
+  .hone-room__block-body:is(.hone-room[data-clip]:not([data-set]) > *) {
+    padding-top: 0;
+  }
+  .hone-room__panel:is(.hone-room[data-clip]:not([data-full]) *) {
+    --block: var(--film);
+    --ink: var(--film-ink);
+    --dim: var(--film-dim);
+    --rule: var(--film-rule);
+    --muted: var(--film-dim);
+    position: static;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    clip-path: none;
+    background: none;
+    color: inherit;
+  }
+  .hone-room__view {
+    position: relative;
+    container-type: inline-size;
+    --r: calc(100cqi * var(--tan));
+    --edge: calc(var(--pad) - 10px);
+    --k-play-mark-ink: var(--film);
+    pointer-events: none;
+  }
+  .hone-room__view > * {
+    pointer-events: auto;
+  }
+  .hone-room__view {
+    --at: 50;
+  }
+  .hone-room[data-full]
+    .hone-room__view:not(:has([data-awake]))
+    .hone-glass__film
+    * {
+    cursor: none;
+  }
+  .hone-room__word > span {
+    display: block;
+    width: max-content;
+  }
+  .hone-room__live-who {
+    flex: none;
+    padding-bottom: 0.3em;
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 82%;
+    letter-spacing: -0.015em;
+    text-align: right;
+  }
+  @media (min-width: 68.75em) {
+    .hone-room {
+      --wing: 0px;
+    }
+  }
+  .hone-room {
+    --accent: var(--hone);
+    --on-accent: var(--hone-ink);
+  }
+  .hone-room {
+    --pad-r: var(--pad);
+  }
+  .hone-room__view:is(.hone-room > *),
+  .hone-room__name:is(.hone-room > *),
+  .hone-room__block-body:is(.hone-room > *) {
+    position: relative;
+    z-index: 1;
+  }
+  .hone-room__view:is(.hone-room > *) {
+    z-index: 2;
+  }
+  /* Inside another page, what opens under the controls lies over the clips. */
+  .hone-room__view:is(.hone-room[data-clip] > *) {
+    z-index: 4;
+  }
+  .hone-room__block-body:is(.hone-room > *) {
+    gap: 10px;
+    padding-inline: var(--pad);
+  }
+  .hone-room__name {
+    height: var(--name);
+  }
+  .hone-room__name-press:is(.hone-room *) {
+    margin-top: var(--rise);
+  }
+  .hone-room__name b {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    white-space: nowrap;
+  }
+  .hone-room__name b svg {
+    --icon-size: 18px;
+    --icon-stroke: 3;
+  }
+  .hone-room__name {
+    position: relative;
+  }
+  .hone-room__name-press .hone-mark__plus {
+    padding-left: calc(var(--pad) + 14px);
+  }
+  .hone-room__name-up {
+    position: absolute;
+    left: 0;
+    top: var(--rise);
+    width: calc(var(--pad) + 76px);
+    height: calc(var(--name) - 6px);
+    display: flex;
+    align-items: center;
+    padding-left: calc(var(--pad) - 9px);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    color: var(--hone);
+    --focus: var(--hone);
+    outline-offset: -4px;
+    --icon-size: 21px;
+    --icon-stroke: 3.2;
+  }
+  @media (hover: hover) {
+    .hone-room__name-up:hover svg {
+      translate: -3px 0;
+    }
+    .hone-room__name-up svg {
+      transition: translate 160ms var(--spring-settle);
+    }
+  }
+  .hone-room[data-off] [data-angle-name] {
+    opacity: 0;
+  }
+  .hone-room {
+    --name: 46px;
+    --under: 154px;
+    --pic: clamp(230px, 100dvh - 494px, 460px);
+  }
+  .hone-room[data-view="follow"] {
+    --pic: clamp(180px, 100dvh - 654px, 320px);
+  }
+  .hone-room[data-view="events"] {
+    --pic: 236px;
+  }
+  .hone-room[data-view="moment"],
+  .hone-room[data-view="answer"] {
+    --pic: clamp(200px, 100dvh - 568px, 420px);
+  }
+  .hone-room:is(
+    [data-view="goalie"],
+    [data-view="netloading"],
+    [data-view="netfailed"]
+  ) {
+    --pic: clamp(230px, 100dvh - 552px, 480px);
+  }
+  .hone-room__modes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    margin-inline: -8px;
+  }
+  .hone-room__modes button {
+    position: relative;
+    isolation: isolate;
+    flex: 1 1 auto;
+    min-width: max-content;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 5px;
+    min-height: 54px;
+    font: 650 var(--t-small) / 1.1 var(--body);
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+  }
+  .hone-room__modes svg {
+    --icon-size: 22px;
+    --icon-stroke: 2.3;
+  }
+  .hone-room__modes i {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    transform: skewX(var(--slant)) scaleY(0);
+    transform-origin: 50% 100%;
+    background: var(--ink);
+    transition: transform 220ms var(--spring-settle);
+  }
+  .hone-room__modes button[aria-pressed="true"] i {
+    transform: skewX(var(--slant));
+  }
+  .hone-room__modes button[aria-pressed="true"] {
+    color: var(--block);
+    --focus: var(--block);
+    outline-offset: -5px;
+  }
+  @media (hover: hover) {
+    .hone-room__modes button:not([aria-pressed="true"]):hover {
+      --over: color-mix(in srgb, var(--ink) 12%, transparent);
+      background: var(--over);
+    }
+  }
+  .hone-room__panel[hidden] {
+    display: none;
+  }
+  .hone-room .hone-moments small {
+    padding-left: 4px;
+    font: 650 var(--t-small) / 1 var(--body);
+    font-variant-numeric: tabular-nums;
+    opacity: 0.8;
+  }
+  .hone-room__modes:is(.hone-room[data-view="events"] *) {
+    order: -1;
+  }
+  .hone-room__block-body:is(.hone-room[data-view="events"] > *) {
+    padding-bottom: 24px;
+  }
+  .hone-room__block-body:is(.hone-room[data-set] > *) {
+    padding-bottom: 0;
+  }
+  .hone-room__block-body:is(.hone-room[data-set] > *) > :not(.hone-knobs) {
+    display: none;
+  }
+  .hone-room[data-full] {
+    clip-path: none;
+    overflow: visible;
+    z-index: 30;
+  }
+  .hone-room[popover] {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .hone-room__view:is(.hone-room[data-full] > *) {
+    --pic: 100dvh;
+    --r: 0px;
+    --cut: 0;
+    --tan: 0;
+    --pad: 20px;
+    position: fixed;
+    z-index: 30;
+    inset: 0;
+    margin: 0;
+    background: var(--film);
+  }
+  .hone-room[data-full] [data-playerview] {
+    display: none;
+  }
+  .hone-room__block-body:is(.hone-room[data-full] > *) {
+    z-index: 31;
+    visibility: hidden;
+  }
+  /* Upright there is room under the film: the controls stay there. */
+  @media (orientation: portrait) {
+    .hone-room__view:is(.hone-room[data-full] > *) {
+      --pic: calc(100dvh - var(--under) - var(--safe-bottom));
+    }
+    .hone-room__view:is(
+      .hone-room[data-full]:is([data-view="moment"], [data-view="answer"]):not(
+          [data-set],
+          [data-playing]
+        )
+        > *
+    ) {
+      --pic: calc(54dvh - var(--under) - var(--safe-bottom));
+    }
+  }
+  @media (max-height: 500px) {
+    .hone-room[data-full] {
+      --under: 104px;
+    }
+  }
+  @media (min-width: 48em) {
+    .hone-room {
+      --name: 56px;
+      --under: 182px;
+      --pic: clamp(380px, 100dvh - 640px, 660px);
+    }
+    .hone-room[data-view="follow"] {
+      --pic: clamp(300px, 100dvh - 830px, 460px);
+    }
+    .hone-room[data-view="heat"] {
+      --pic: 270px;
+    }
+    .hone-room[data-view="heat"] {
+      --ice: clamp(300px, 100dvh - 880px, 520px);
+    }
+    .hone-room[data-view="events"] {
+      --pic: 380px;
+    }
+    .hone-room[data-view="moment"],
+    .hone-room[data-view="answer"] {
+      --pic: clamp(380px, 100dvh - 760px, 600px);
+    }
+    .hone-room[data-view="goalie"] {
+      --pic: clamp(400px, 100dvh - 760px, 600px);
+    }
+    .hone-room__block-body:is(.hone-room > *) {
+      gap: 14px;
+    }
+    .hone-room__modes button {
+      min-height: 60px;
+    }
+    .hone-room__view:is(.hone-room[data-full] > *) {
+      --pad: 28px;
+    }
+  }
+  @media (max-width: 47.99em) {
+    .hone-room__view:is(.hone-room[data-view="heat"]:not([data-full]) *) {
+      display: none;
+    }
+    .hone-room[data-view="heat"] {
+      --ice: clamp(248px, 100dvh - 506px, 560px);
+    }
+    .hone-room[data-set] {
+      --pic: clamp(180px, 100dvh - 600px, 300px);
+    }
+  }
+  @media (min-width: 68.75em) {
+    /* What is opened beside the page lies over its tabs and its cut. */
+    .hone-room:not([data-full]) {
+      isolation: isolate;
+    }
+    .hone-room[data-quiet]::after {
+      background: var(--hone);
+    }
+    /* As wide as the pane that the frame lays over it. */
+    .hone-room {
+      --across: calc(var(--aside-width) + var(--lean));
+    }
+    .hone-room,
+    .hone-room[data-view] {
+      --name: 58px;
+      --under: 184px;
+      --pic: calc(100dvh - 58px - 184px - 138px);
+    }
+    .hone-room {
+      display: grid;
+      grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) calc(
+          var(--across) -
+          var(--lean)
+        );
+      min-height: 0;
+      height: 100dvh;
+      padding: 0;
+      overflow: clip;
+      flex: none;
+      clip-path: none;
+      --rise: calc((100cqi - var(--across) + var(--lean)) * var(--tan));
+    }
+    .hone-room__block-body:is(.hone-room > *) {
+      display: contents;
+    }
+    .hone-room__name:is(.hone-room > *) {
+      grid-area: 1 / 1;
+    }
+    .hone-room__name-press:is(.hone-room *) {
+      min-height: 46px;
+      margin-top: calc(var(--rise) + 4px);
+      padding-right: calc(var(--pad) + 6px);
+    }
+    .hone-room__view:is(.hone-room > *) {
+      grid-area: 2 / 1;
+    }
+    .hone-room__panel:is(.hone-room *):not(.hone-room__panel--live) {
+      position: relative;
+      z-index: 3;
+      grid-area: 1 / 2 / 4 / 3;
+      margin: 0 0 0 calc(var(--lean) * -1);
+      padding: calc(46px + 7rem) 28px 28px calc(var(--lean) + 24px);
+      background: var(--block);
+      min-height: 0;
+      height: 100dvh;
+      container-type: inline-size;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      --bar: color-mix(in srgb, var(--ink) 40%, var(--block));
+      scrollbar-color: var(--bar) transparent;
+      clip-path: polygon(var(--lean) 0, 100% 0, 100% 100%, 0 100%);
+    }
+    .hone-room :is(.hone-room__panel--clips, .hone-room__panel--games) {
+      --block: var(--film);
+      --ink: var(--film-ink);
+      --dim: var(--film-dim);
+      color: var(--ink);
+      --rule: var(--film-rule);
+      --muted: var(--film-dim);
+    }
+    .hone-room__rows:is(.hone-room__panel--clips *) {
+      margin: 6px 0 14px;
+    }
+    .hone-room__row:is(
+        :is(.hone-room__panel--clips, .hone-room__panel--games) *
+      )
+      small {
+      color: var(--muted);
+    }
+    .hone-room__row:is(.hone-room__panel--clips *) .hone-still {
+      width: 136px;
+    }
+    .hone-room__row:is(.hone-room__panel--clips *) b {
+      font-size: 1.0625rem;
+    }
+    .hone-room__row:is(.hone-room__panel--clips *) .hone-still b {
+      font-size: 0.9375rem;
+    }
+    .hone-room::after {
+      content: "";
+      position: absolute;
+      z-index: 4;
+      pointer-events: none;
+      top: 0;
+      bottom: 0;
+      right: calc(var(--across) - var(--lean) - 5px);
+      width: calc(var(--lean) + 5px);
+      background: var(--film);
+      clip-path: polygon(calc(100% - 5px) 0, 100% 0, 5px 100%, 0 100%);
+    }
+    .hone-room__modes:is(.hone-room *) {
+      grid-area: 1 / 2 / 4 / 3;
+      position: relative;
+      z-index: 5;
+      order: 0;
+      align-self: start;
+      margin: 78px 22px 0 18px;
+    }
+    .hone-room__modes button {
+      min-height: 58px;
+    }
+    .hone-room__modes:is(.hone-room *) {
+      isolation: isolate;
+    }
+    .hone-room__modes:is(.hone-room *)::before {
+      content: "";
+      position: absolute;
+      z-index: -2;
+      inset: -78px -22px -4px -12px;
+      background: var(--block);
+    }
+    .hone-room__modes:is(
+      .hone-room:is(
+          [data-view="default"],
+          [data-view="loading"],
+          [data-view="failed"],
+          [data-view="empty"],
+          [data-view="noclip"]
+        )
+        *
+    ) {
+      --ink: var(--film-ink);
+      --dim: var(--film-dim);
+      --block: var(--film);
+      color: var(--ink);
+    }
+    .hone-room__modes:is(.hone-room[data-set] > .hone-room__block-body > *),
+    .hone-room__panel--live:is(
+      .hone-room[data-set] > .hone-room__block-body > *
+    ):not([hidden]) {
+      display: flex;
+    }
+    .hone-room__panel--live:is(
+      .hone-room[data-set] > .hone-room__block-body > *
+    ):not([hidden]) {
+      display: block;
+    }
+    .hone-room__modes:is(.hone-room[data-set] *) {
+      --ink: var(--film-ink);
+      --dim: var(--film-dim);
+      --block: var(--film);
+      color: var(--ink);
+    }
+    .hone-room__panel--live:is(.hone-room *) {
+      grid-area: 3 / 1;
+      padding: 0 calc(var(--lean) + 24px) 0 28px;
+    }
+    .hone-room__word[data-headline] {
+      --word: 4.75rem;
+    }
+    .hone-room__live-who {
+      font-size: var(--t-title);
+    }
+    .hone-room__view {
+      --from-cut: calc((var(--name) + var(--pic)) * var(--tan));
+    }
+  }
+  @media (max-width: 68.74em) {
+    .hone-room__panel--live:is(.hone-room:not([data-view="default"]) *) {
+      display: none;
+    }
+  }
+  @media (max-width: 359px) {
+    .hone-room__modes button {
+      font-size: 0.75rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hone-room__modes i {
+      transition: none;
+    }
+  }
+  .hone-room__name:is(.hone-room *) :is(b, em) {
+    font-size: min(var(--t-lead), 22px);
+  }
+  .hone-room__live-who {
+    font-size: min(var(--t-lead), 28px);
+  }
+  @media (min-width: 68.75em) {
+    .hone-room__word[data-headline] {
+      --word: min(4.75rem, 80px);
+    }
+    .hone-room__live-who {
+      font-size: min(var(--t-title), 32px);
+    }
+  }
+  @media (max-height: 500px) {
+    .hone-room[data-full] {
+      --under: 116px;
+    }
+  }
+  /* The keyboard's button. A pointer goes through it to the picture, which
+     takes taps, drags and pinches. */
+  .hone-room__pane {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    outline-offset: -4px;
+  }
+  @media (max-width: 68.74em) {
+    .hone-room__block-body:is(.hone-room:has(.hone-angles:not([hidden])) > *)
+      > :not(.hone-knobs) {
+      opacity: 0;
+    }
+  }
+  .hone-room__panel--moment {
+    display: grid;
+    gap: 12px;
+  }
+  @media (max-width: 47.99em) and (max-height: 790px) {
+    .hone-room__panel--moment {
+      gap: 8px;
+    }
+  }
+  .hone-room__panel--moment:is(
+    .hone-room[data-full]:is([data-view="moment"], [data-view="answer"]):not(
+        [data-set],
+        [data-playing]
+      )
+      *
+  ) {
+    visibility: visible;
+    position: fixed;
+    z-index: 32;
+    inset: auto 0 calc(var(--under) + var(--safe-bottom)) auto;
+    width: min(100%, 420px);
+    max-height: calc(100dvh - var(--under) - 20px);
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 40px 20px 18px;
+    overflow-y: auto;
+    background: var(--block);
+    clip-path: none;
+  }
+  @media (orientation: portrait) {
+    .hone-room__panel--moment:is(.hone-room[data-full] *) {
+      width: 100%;
+      max-height: 46dvh;
+      height: 46dvh;
+      padding-top: 24px;
+    }
+  }
+  @media (min-width: 48em) {
+    .hone-room__panel:is(.hone-room__panel--moment) {
+      padding-top: 14px;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .hone-room__panel--moment {
+      align-content: start;
+      gap: 22px;
+    }
+    .hone-room__panel:is(.hone-room *):is(.hone-room__panel--moment):not(
+      .hone-room__panel--live
+    ) {
+      padding-top: max(186px, 46px + 7.6rem);
+    }
+    .hone-room__panel--moment .hone-moments {
+      align-self: start;
+    }
+  }
+  @media (max-width: 47.99em) {
+    .hone-room__panel:is(.hone-room__panel--moment) {
+      padding-top: 6px;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .hone-room__panel--follow {
+      display: grid;
+      gap: 14px;
+      align-content: start;
+    }
+    .hone-room__panel--follow[hidden] {
+      display: none;
+    }
+  }
+  .hone-room__panel--follow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hone-room__panel--follow > * {
+    min-width: 0;
+  }
+  @media (min-width: 68.75em) {
+    .hone-room__panel--follow:is(.hone-room *) {
+      grid-auto-rows: max-content;
+    }
+  }
+  .hone-room__panel--heat {
+    display: grid;
+    gap: 10px;
+    padding-top: 6px;
+  }
+  @media (min-width: 68.75em) {
+    .hone-room__panel--heat {
+      align-content: start;
+      gap: 14px;
+    }
+  }
+  .hone-room__leave {
+    position: absolute;
+    z-index: 8;
+    top: calc(var(--safe-top) + 8px);
+    right: calc(var(--safe-right) + 8px);
+    display: grid;
+    place-items: center;
+    width: var(--control);
+    height: var(--control);
+    border: 0;
+    background: var(--film);
+    color: var(--film-ink);
+    cursor: pointer;
+  }
+  /* The drawn play stands where the film's own keys were. */
+  .hone-room__drawn {
+    position: absolute;
+    z-index: 7;
+    inset: auto 0 0;
+    height: var(--under);
+    display: flex;
+    flex-direction: column;
+    background: var(--film);
+    color: var(--film-ink);
+    clip-path: polygon(0 0, 100% calc(-1 * var(--r)), 100% 100%, 0 100%);
+  }
+  .hone-room__drawn[hidden] {
+    display: none;
+  }
+  .hone-room__drawn > :first-child {
+    flex: 1;
+    display: grid;
+    min-height: 0;
+  }
+  .hone-room__drawn .hone-answer__steps {
+    block-size: 100%;
+  }
+}

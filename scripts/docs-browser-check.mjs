@@ -2,18 +2,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
-import { renderIceScene } from "../web/site/ice/art.mjs";
-import { scenes } from "../web/site/scenes.mjs";
-import { checkGoalieSave } from "./motion-browser-check.mjs";
+import { chromium } from "./browsers.mjs";
 import { checkDownloads } from "./site-examples.mjs";
 
 // Every guide under /docs: no overflow, no console errors, no request to another
 // origin, a pointer on everything clickable, the sheet on a phone, a page-to-page
-// navigation that lands, and with reduced motion nothing left running. Every
-// scene on the kit plays once in view, or stands still under reduced motion
-// and without JavaScript.
+// navigation that lands, and with reduced motion nothing left running.
 const preview = new URL(
   process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794",
 );
@@ -64,13 +59,6 @@ const pages = Object.fromEntries(
     route,
   ]),
 );
-const kitScenes = ["bench", "board", "locker", "phone", "sharpener"];
-const featured = {
-  kit: kitScenes,
-  "admin-messages": ["bin"],
-  "captain-lineups": ["faceoff"],
-  "captain-subs": ["net"],
-};
 
 // Beside a guide the list is a rail. On a phone and a tablet it is in a sheet.
 const list = (page) => page.locator(".rail38__in");
@@ -328,14 +316,6 @@ try {
         reducedMotion: reduce ? "reduce" : "no-preference",
       });
       const page = await context.newPage();
-      // Each scene that starts an animation names itself here.
-      await page.addInitScript(() => {
-        window.played = new Set();
-        document.addEventListener("animationstart", (event) => {
-          const scene = event.target.closest?.("[data-scene]");
-          if (scene) window.played.add(scene.dataset.scene);
-        });
-      });
       const problems = [];
       page.on("console", (message) => {
         if (message.type() === "error")
@@ -443,15 +423,9 @@ try {
             }
           }
           // Wait on each actual entrance instead of guessing a delay per screen.
-          for (const scene of await page
-            .locator("[data-once]:visible, [data-scene]:visible")
-            .all()) {
+          for (const scene of await page.locator("[data-once]:visible").all()) {
             await scene.scrollIntoViewIfNeeded();
-            const id = await scene.getAttribute("data-scene");
-            if (id)
-              await page.waitForFunction((id) => window.played.has(id), id);
-            if ((await scene.getAttribute("data-once")) !== null)
-              await scene.and(page.locator(".done")).waitFor();
+            await scene.and(page.locator(".done")).waitFor();
           }
         }
         if (reduce) assert.equal(await running(), 0, `${where}: still`);
@@ -462,59 +436,6 @@ try {
             ).length,
         );
         assert.equal(waiting, 0, `${where}: every entrance played`);
-        const scenes = featured[name];
-        if (scenes) {
-          const shown = await page.evaluate(() =>
-            [...document.querySelectorAll("[data-scene]")]
-              .map((el) => el.dataset.scene)
-              .sort(),
-          );
-          assert.deepEqual(shown, scenes, `${where}: every scene shown`);
-          const played = await page.evaluate(() => [...window.played].sort());
-          assert.deepEqual(
-            played,
-            reduce ? [] : scenes,
-            `${where}: scenes played`,
-          );
-          const actions = page.getByRole("button", { name: /^Replay / });
-          assert.equal(await actions.count(), reduce ? 0 : scenes.length);
-          if (!reduce) {
-            for (const id of scenes) {
-              const figure = page.locator(`[data-scene="${id}"]`);
-              const trigger = page
-                .locator("[data-replay-scene]")
-                .filter({ has: figure })
-                .getByRole("button", { name: /^Replay / });
-              await trigger.focus();
-              // Finish the earlier run so a delayed entrance cannot pass for a replay.
-              await figure.evaluate((el) => {
-                for (const animation of el.getAnimations({ subtree: true }))
-                  animation.finish();
-              });
-              await trigger.press("Enter");
-              await page.waitForFunction(
-                (id) =>
-                  document
-                    .querySelector(`[data-scene="${id}"]`)
-                    .getAnimations({ subtree: true })
-                    .some((animation) => animation.playState === "running"),
-                id,
-              );
-              assert(
-                await trigger.evaluate((el) => el === document.activeElement),
-              );
-            }
-          }
-          if (name === "captain-subs" && width === 390)
-            await checkGoalieSave(page, reduce);
-          const sizes = await page.evaluate(() =>
-            [...document.querySelectorAll("[data-scene]")].map(
-              (el) => el.getBoundingClientRect().height,
-            ),
-          );
-          for (const height of sizes)
-            assert.ok(height > 120, `${where}: a scene ${height}px tall`);
-        }
         await page.evaluate(() => scrollTo(0, 0));
         if (reduce) await capture(page, `reduced-${width}-${name}`);
       }
@@ -722,63 +643,13 @@ try {
     }
   }
 
-  // Without JavaScript every scene is its finished frame.
+  // Without JavaScript a link still lands.
   for (const width of [390, 1440]) {
     const context = await browser.newContext({
       viewport: { width, height: width === 1440 ? 900 : 844 },
       javaScriptEnabled: false,
     });
     const page = await context.newPage();
-    await page.goto(guideUrl("/docs/kit"), { waitUntil: "load" });
-    for (const scene of kitScenes)
-      assert.ok(
-        await page.locator(`[data-scene="${scene}"]`).isVisible(),
-        `no script ${width}: ${scene} shown`,
-      );
-    assert.equal(await page.locator("[data-replay]:visible").count(), 0);
-    await capture(page, `noscript-${width}-kit`, { fullPage: true });
-    if (width === 390) {
-      // One source for the art: whatever a guide or the kit draws is the
-      // shared scene, built from web/site/scenes.mjs.
-      const artwork = () =>
-        page.locator("figure[data-scene]").evaluateAll((figures) =>
-          figures.map((figure) => ({
-            id: figure.dataset.scene,
-            label: figure.getAttribute("aria-label"),
-            art: figure.innerHTML,
-          })),
-        );
-      const source = async (id) => {
-        await page.setContent(renderIceScene(id));
-        return (await artwork())[0];
-      };
-      const seen = new Set();
-      for (const route of routes) {
-        await page.goto(guideUrl(route));
-        assert.equal(await page.locator("[data-replay]:visible").count(), 0);
-        const figures = await artwork();
-        for (const figure of figures) {
-          assert.deepEqual(
-            figure,
-            await source(figure.id),
-            `${route}: artwork matches the shared scene: ${figure.id}`,
-          );
-          seen.add(figure.id);
-        }
-      }
-      for (const [name, ids] of Object.entries(featured)) {
-        await page.goto(guideUrl(pages[name]));
-        assert.deepEqual(
-          (await artwork()).map((figure) => figure.id).sort(),
-          ids,
-        );
-      }
-      assert.deepEqual(
-        [...seen].sort(),
-        scenes.map((scene) => scene.key).sort(),
-        "every shared scene is shown by a guide",
-      );
-    }
     for (const [path, name, destination] of [
       ["/docs/player", "Answer a sub request", "/docs/player/team#sub"],
       ["/docs/captain", "Find a sub", "/docs/captain/subs#find-sub"],

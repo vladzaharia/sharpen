@@ -39,6 +39,7 @@ import { nativeClient } from "../../../src/core/native-client";
 import { internalPath, publicUrl } from "../../../src/hosts";
 import { get, post } from "../../client";
 import { ProfileFormStyles } from "../../profile-form";
+import { playerPaths } from "../../routes";
 import staffStyles from "../../staff-profile.css?url";
 import {
   Button,
@@ -176,6 +177,31 @@ const isProvider = (method: OwnMethod) =>
 const providerAction = (path: string, origin: string) =>
   new URL(path, new URL(publicUrl("/signin", origin), origin)).href;
 
+/** What each phone app lets the account-link address name. */
+const APP_NAMES: Record<string, string[]> = {
+  "/apps/player/settings": ["guild", "sig"],
+  "/apps/gameday/team/settings": ["guild", "sig", "team"],
+};
+
+/** Where an installed app comes back to after linking. Installed versions compare a
+ * trusted provider tap with the exact Settings origin, server and (in Rally) team,
+ * so a side, a section or what the page under the account names is left out. */
+export function appReturn(address: URL) {
+  const here = new URL(address);
+  let path = internalPath(here);
+  // The account stands beside any page of Stride, at Settings' old address.
+  if (
+    path.startsWith("/apps/player") &&
+    here.searchParams.get("side") === "account"
+  )
+    path = "/apps/player/settings";
+  const names = APP_NAMES[path];
+  if (names)
+    for (const key of [...here.searchParams.keys()])
+      if (!names.includes(key)) here.searchParams.delete(key);
+  return path + here.search;
+}
+
 /** The web form stays on Auth. An installed app opens an ordinary link
  * with a real tap, after its one-use ticket is available. */
 function LinkProvider({
@@ -189,20 +215,8 @@ function LinkProvider({
   csrf: string;
   disabled: boolean;
 }) {
-  const here = new URL(location.href);
-  const path = internalPath(here);
   if (inApp) {
-    // Installed versions compare a trusted provider tap with the exact
-    // Settings origin, server and (in Rally) team. Section and duty filters
-    // are page choices, outside that account-link contract.
-    if (
-      path === "/apps/player/settings" ||
-      path === "/apps/gameday/team/settings"
-    ) {
-      here.searchParams.delete("tab");
-      if (path === "/apps/player/settings") here.searchParams.delete("team");
-    }
-    const next = path + here.search;
+    const next = appReturn(new URL(location.href));
     return (
       <PhoneLink
         key={next}
@@ -213,6 +227,8 @@ function LinkProvider({
       />
     );
   }
+  const here = new URL(location.href);
+  const path = internalPath(here);
   const next = path + here.search;
   return (
     <form
@@ -265,13 +281,21 @@ function PhoneLink({
   const ask = () => {
     const here = new URL(location.href);
     if (internalPath(here) + here.search !== next) {
+      const there = new URL(next, here);
       void navigate({
-        to: ".",
-        search: Object.fromEntries(new URL(next, here).searchParams),
+        to: there.pathname,
+        search: {
+          ...Object.fromEntries(there.searchParams),
+          side: undefined,
+        },
         replace: true,
         resetScroll: false,
-        // A view the address named stays open.
-        state: { linking: true },
+        // A view the address named stays open: in Stride the account then
+        // stands in the entry, as the phone apps know the address without it.
+        state: {
+          linking: true,
+          ...(there.pathname === playerPaths.settings && { side: "account" }),
+        },
       });
     }
     setExpired(false);

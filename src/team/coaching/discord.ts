@@ -145,7 +145,7 @@ function hub(c: Training, picker: MessageRows) {
       c.button("saved", "Saved drills", group),
       ...cameraMenu(c),
       c.plan,
-      ...(!c.actor.review ? [c.button("usage", "Extra usage")] : []),
+      ...(!c.actor.review ? [c.button("usage", "Credits")] : []),
     ),
     row(
       c.button("shared", "Shared plans"),

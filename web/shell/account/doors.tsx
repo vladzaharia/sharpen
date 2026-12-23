@@ -4,9 +4,10 @@ import type { ReactElement } from "react";
 import { MY_PROFILE } from "../../../src/copy";
 import { appHref, embedded } from "../../client";
 import { accountHref, appWindow } from "../../hosts";
-import { useOwnProfilePath } from "../../own-profile";
+import { ownProfileDoor, useOwnProfilePath } from "../../own-profile";
 import { playerPaths } from "../../routes";
 import { scopedSearch, useSignOut } from "../../workspace";
+import { SideLink, sideAt } from "../area";
 import { useRoom } from "./context";
 import { needsSignal, usePhoneRows } from "./phone";
 import { deviceName } from "./words";
@@ -36,8 +37,12 @@ export function ProfileDoor({ app }: { app?: "player" }) {
     return (
       <Link
         className={door}
-        to={app ? playerPaths.profile : own}
-        search={scopedSearch(search, guild)}
+        {...(app
+          ? sideAt("profile")
+          : ownProfileDoor(
+              own === playerPaths.profile,
+              scopedSearch(search, guild),
+            ))}
         replace
       >
         {face}
@@ -46,7 +51,9 @@ export function ProfileDoor({ app }: { app?: "player" }) {
   return (
     <a
       className={door}
-      href={appHref(`${playerPaths.profile}?${new URLSearchParams({ guild })}`)}
+      href={appHref(
+        `${playerPaths.home}?${new URLSearchParams({ guild, side: "profile" })}`,
+      )}
     >
       {face}
     </a>
@@ -67,14 +74,9 @@ export function AccountPageDoor({
   if (embedded) return null;
   if (stride && appWindow())
     return (
-      <Link
-        className={door}
-        to={playerPaths.settings}
-        search={scopedSearch(search, guild, { tab: "account" })}
-        replace
-      >
+      <SideLink className={door} side="account" replace>
         {face}
-      </Link>
+      </SideLink>
     );
   if (rally && appWindow())
     return rally.team ? (

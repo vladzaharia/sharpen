@@ -9,6 +9,7 @@ import {
   Poster,
   RowList,
 } from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
 import { Sweater } from "../../../packages/ui/src/sweater";
@@ -105,6 +106,20 @@ const Beside = ({ children }: { children?: ReactNode }) => (
   </Touches>
 );
 
+/** With nothing to rank, the way to the games that will. */
+function Calendar() {
+  const { guild } = useWorkspace();
+  return (
+    <Link
+      className={buttonClass({ variant: "primary" })}
+      to={playerPaths.schedule}
+      search={clubSearch(guild)}
+    >
+      Calendar
+    </Link>
+  );
+}
+
 /** The team's best on the ice: their number, then everyone behind them. */
 export function Leaders({
   data,
@@ -141,6 +156,7 @@ export function Leaders({
         <div className="stride-leaders__top" {...paintProps("snow")}>
           <div className="stride-leaders__none">
             <Poster as="h2" lines={LEADERS_EMPTY.split(/ (?=\S+$)/)} />
+            <Calendar />
           </div>
         </div>
         {pane && <Beside />}
@@ -149,7 +165,7 @@ export function Leaders({
   return (
     <>
       <Styles href={styles} />
-      {(!data || top) && (
+      {top && (
         <div className="stride-leaders__top" {...paintProps("snow")}>
           <Slab
             className="stride-leaders__by"
@@ -161,10 +177,9 @@ export function Leaders({
           />
           <div
             className="stride-leaders__art"
-            data-loading={!data || undefined}
             data-tie={tie && Math.min(tied.length, 3)}
           >
-            {top && stat && (
+            {stat && (
               <>
                 <p key={by} className="stride-leaders__figure">
                   {tie ? (

@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import { move, unseen } from "../../../packages/ui/src/motion";
 import { cuts as DIGITS } from "../../../packages/ui/src/numerals";
+import { SIX_STOPS } from "../../../src/core/six-stops";
 
 /** The back of the sweater. Yoke and body stretch to any shape, the collar and the mesh keep theirs. */
 export function Cloth() {
@@ -9,6 +10,14 @@ export function Cloth() {
     <div className="home-apps__cloth" aria-hidden="true">
       <div className="home-apps__cut">
         <svg className="home-apps__mesh" aria-hidden="true">
+          <defs>
+            <linearGradient id="th-six" x2="0" y2="1">
+              {SIX_STOPS.map((stop) => (
+                <stop key={stop.offset + stop.className} {...stop} />
+              ))}
+            </linearGradient>
+            <linearGradient id="th-across" href="#th-six" x2="1" y2="0" />
+          </defs>
           <defs>
             <pattern
               id={mesh}

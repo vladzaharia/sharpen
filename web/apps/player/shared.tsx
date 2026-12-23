@@ -63,6 +63,7 @@ import {
   useSessionClock,
 } from "../../session-clock";
 import { BlockButton } from "../../shell/account/block";
+import { saidIn } from "../../themes/wear";
 import {
   Badge,
   Button,
@@ -600,6 +601,7 @@ export function useAnswerer(
         showReceipt: feedback === "inline",
       });
       savedAnswer?.();
+      if (reply.status === "in" && !reply.waitlisted) saidIn();
       if (feedback === "toast")
         outcome.notify(
           answerReceipt(
@@ -1198,7 +1200,7 @@ export function SubReply({
   const game =
     showGame &&
     calendarTime({ startsAt: row.startsAt, timeZone: row.timeZone });
-  const venue = game && gamePlaceLink(row, "home");
+  const venue = game && gamePlaceLink(row);
   return (
     <div className="player-ask">
       <div className="player-ask__heading">

@@ -154,11 +154,11 @@ async function startSheet(
   method: "apple" | "google",
   ticket: string,
   held = new Jar(),
+  next = app === "stride" ? NEXT : "/apps/gameday/team/calendar",
 ) {
   const state = randomToken();
   const code_verifier = randomToken();
   const challenge = await pkce(code_verifier);
-  const next = app === "stride" ? NEXT : "/apps/gameday/team/calendar";
   const query = new URLSearchParams({
     app,
     next,
@@ -199,9 +199,9 @@ const exchange = (
   });
 
 /** A sheet that has reached the provider: the ticket spent, the link session issued. */
-async function linking(who: TestSession) {
+async function linking(who: TestSession, next = NEXT) {
   const { ticket } = await ticketFor(who);
-  const sheet = await startSheet("stride", "google", ticket);
+  const sheet = await startSheet("stride", "google", ticket, new Jar(), next);
   const start = locationOf(sheet.result);
   const started = await sheetGet(start, sheet.held);
   expect(started.status).toBe(303);
@@ -233,8 +233,8 @@ async function returned(
 }
 
 /** The app's callback after a link that completed with the person's own provider identity. */
-async function linked(who: TestSession) {
-  const sheet = await linking(who);
+async function linked(who: TestSession, next?: string) {
+  const sheet = await linking(who, next);
   const sub = `g-${randomToken()}`;
   fakeGoogle(outbound, { sub });
   const callback = await returned(sheet, "code=google-code");
@@ -540,6 +540,27 @@ describe("a link ticket", () => {
       400,
     );
   });
+
+  it.each([
+    [
+      "/apps/player/settings?guild=123456789012345678",
+      "/apps/player?guild=123456789012345678&side=account",
+    ],
+    [NEXT, NEXT],
+  ])(
+    "comes back from linking to where the sign-in is seen: %s",
+    async (from, to) => {
+      const who = await person();
+      const own = await linked(who, from);
+      const done = await exchange(own.sheet, own.code, who.cookie);
+      const [approval = ""] =
+        /(?<=handoff=)[^.;]+/.exec(done.headers.getSetCookie().join("\n")) ??
+        [];
+      expect(
+        JSON.parse(atob(approval.replaceAll("-", "+").replaceAll("_", "/"))),
+      ).toMatchObject({ next: to });
+    },
+  );
 
   it("refuses a link approval in a second session of the same account", async () => {
     const who = await person();

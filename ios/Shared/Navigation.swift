@@ -40,11 +40,12 @@ extension Product {
             }
             if [
                 calendar, root + "/games", root + "/rules", root + "/blocked",
-                root + "/sharpening", root + "/settings",
+                root + "/sharpening", root + "/settings", root + "/rink-guides",
             ].contains(path) {
                 return true
             }
-            for prefix in [root + "/games/", root + "/players/"] where path.hasPrefix(prefix) {
+            for prefix in [root + "/games/", root + "/players/", root + "/rink-guides/"]
+            where path.hasPrefix(prefix) {
                 return token(String(path.dropFirst(prefix.count)))
             }
         #else
@@ -53,6 +54,8 @@ extension Product {
                 return ["calendar", "players", "subs", "rules", "blocked", "settings", "add-player", "find-sub", "discipline"]
                     .contains(String(path.dropFirst(prefix.count)))
             }
+            let guides = root + "/rink-guides/"
+            if path.hasPrefix(guides) { return token(String(path.dropFirst(guides.count))) }
             if path.hasPrefix(root + "/") { return token(String(path.dropFirst(root.count + 1))) }
             if path.first == "/", UUID(uuidString: String(path.dropFirst())) != nil { return true }
         #endif

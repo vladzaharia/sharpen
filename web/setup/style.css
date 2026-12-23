@@ -1,5 +1,5 @@
 @layer features {
-  .office > .app-content:has(> .setup, > .settings-layout) {
+  .office .old-page.app-content:has(> .setup, > .settings-layout) {
     container: office-page / inline-size;
   }
   .setup,

@@ -26,21 +26,26 @@ const suites = [
   "scan-browser-check",
   "docs-browser-check",
   "sharpen-ui-browser-check",
+  "holiday-browser-check",
   "shell-history-check",
   "layer-check",
   "motion-parts-check",
   "offline-browser-check",
   "parts-shots --check",
+  "no-flash-check",
+  "reach-check",
 ];
 
 const groups = {
   profile: {
-    suites: ["profile-browser-check", "brand-kit-check"],
+    suites: ["profile-browser-check", "brand-kit-check", "no-flash-check"],
   },
   "gameday-1": {
     suites: ["gameday-browser-check"],
     gameDayShard: "1/3",
   },
+  "hone-1": { suites: ["hone-browser-check"], honeShard: "1/2" },
+  "hone-2": { suites: ["hone-browser-check"], honeShard: "2/2" },
   hone: { suites: ["hone-browser-check"] },
   identity: {
     suites: [
@@ -75,10 +80,12 @@ const groups = {
       "apps-browser-check",
       "shell-history-check",
       "motion-parts-check",
+      "holiday-browser-check",
     ],
   },
   parts: { suites: ["parts-shots --check"] },
   settings: { suites: ["settings-browser-check"] },
+  reach: { suites: ["reach-check"] },
   guides: {
     suites: [
       "docs-browser-check",
@@ -113,7 +120,9 @@ if (list) {
         ? { ...process.env, GAMEDAY_SHARD: plan.gameDayShard }
         : suite === "player-browser-check" && plan.playerShard
           ? { ...process.env, PLAYER_SHARD: plan.playerShard }
-          : process.env;
+          : suite === "hone-browser-check" && plan.honeShard
+            ? { ...process.env, HONE_SHARD: plan.honeShard }
+            : process.env;
     const [name, ...options] = suite.split(" ");
     const script = fileURLToPath(new URL(`./${name}.mjs`, import.meta.url));
     if (ci) console.log(`::group::${suite}`);

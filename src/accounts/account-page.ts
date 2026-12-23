@@ -22,7 +22,7 @@ import {
 } from "../core/app-head.ts";
 import type { JerseyHint } from "../core/jerseys.ts";
 import { plateName } from "../core/sweater.ts";
-import type { Theme } from "../core/theme.ts";
+import type { Shown } from "../core/theme.ts";
 import { hostMode, publicUrl } from "../hosts.ts";
 import type { PlayerIdentity } from "../player/registration.ts";
 import { escapeHtml, shell, withGuild } from "../web-routes.ts";
@@ -49,7 +49,7 @@ export type Person = {
     server?: { name: string; icon: string | null; jersey?: JerseyHint };
   };
 };
-type Look = { theme?: Theme };
+type Look = { theme?: Shown };
 /** Without rows they could not be read. */
 export type Methods = { rows: OwnMethod[] | null; canChange: boolean };
 
@@ -161,7 +161,7 @@ export function signedInPage(
   session: { id: string; name: string; csrf: string },
   origin: string,
   account?: Person["account"],
-  theme?: Theme,
+  theme?: Shown,
   /** Left out where nobody has methods of their own, as in the demo. */
   methods?: Methods,
 ) {
@@ -172,7 +172,7 @@ export function signedInPage(
   const rows = [
     guild &&
       row(
-        scoped("/apps/player/profile"),
+        scoped("/apps/player?side=profile"),
         "profile",
         identity ? "My profile" : "Register",
       ),

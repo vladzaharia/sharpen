@@ -1,8 +1,9 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { DEFAULT_TIMEZONE } from "../zones.ts";
+import { nextFirstDay } from "./holidays.ts";
 
-/** First event dates, not annual windows. Released art stays in the
- * collection. The Stanley Cup date commemorates its March 18, 1892 origin. */
+/** First event dates, not annual windows: those are in holidays.ts. Released
+ * art stays in the collection. The Stanley Cup date commemorates its March 18, 1892 origin. */
 export const EDITIONS = {
   pride: {
     label: "Pride",
@@ -17,10 +18,10 @@ export const EDITIONS = {
     label: "Holidays",
     name: "Holidays",
     date: "2026-12-25",
-    primary: "#12e8ca",
-    background: "#063b35",
-    ink: "#fff9ed",
-    accent: "#ff4c59",
+    primary: "#ffe07a",
+    background: "#07463a",
+    ink: "#f3f7f8",
+    accent: "#ef3e4f",
   },
   "winter-classic": {
     label: "Winter Classic",
@@ -35,10 +36,10 @@ export const EDITIONS = {
     label: "New Year’s",
     name: "NewYear",
     date: "2027-01-01",
-    primary: "#f7c968",
-    background: "#031933",
-    ink: "#fff1cf",
-    accent: "#f7c35b",
+    primary: "#ffcc00",
+    background: "#0b0a08",
+    ink: "#ffcc00",
+    accent: "#fff0a6",
   },
   "all-star": {
     label: "All-Star Weekend",
@@ -152,14 +153,21 @@ const dates = new Map(
         .toZonedDateTime(DEFAULT_TIMEZONE, { disambiguation: "reject" })
         .epochMilliseconds;
     const event = date ? Temporal.PlainDate.from(date) : null;
+    if (!event) return [id, null] as const;
+    // Released two weeks ahead, or before the day it is first worn.
+    const early = event.subtract({ days: 14 });
+    // A day before the first one: east of here it comes sooner.
+    const worn =
+      nextFirstDay(id, event.subtract({ days: 60 }))?.subtract({ days: 1 }) ??
+      early;
     return [
       id,
-      event
-        ? {
-            unlock: midnight(event.subtract({ days: 14 })),
-            end: midnight(event.add({ days: 1 })),
-          }
-        : null,
+      {
+        unlock: midnight(
+          Temporal.PlainDate.compare(worn, early) < 0 ? worn : early,
+        ),
+        end: midnight(event.add({ days: 1 })),
+      },
     ] as const;
   }),
 );

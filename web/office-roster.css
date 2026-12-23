@@ -1,27 +1,10 @@
 @layer tokens, base, components, layout, features, print;
 
 @layer features {
-  .office-directory {
-    container: office-directory / inline-size;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    gap: var(--space);
-    inline-size: min(100%, 59rem);
-    justify-self: center;
-  }
-  .office-directory > :is(.page-heading, .filter-bar) {
-    margin: 0;
-  }
   .page-heading h1:has(.roster-count) {
     gap: var(--space-sm);
     flex-wrap: wrap;
     overflow-wrap: anywhere;
-  }
-  @container office-directory (inline-size < 20rem) {
-    .office-directory .page-heading h1 {
-      font-size: var(--text-xl);
-    }
   }
   .roster-count {
     color: var(--muted);
@@ -31,77 +14,10 @@
   .roster-count:empty {
     display: none;
   }
-  :is(.office-directory, .roster-list, .roster-index section)
+  :is(.roster-list, .roster-index section)
     > .list-rows:has(.list-row + .list-row) {
     border-radius: var(--radius-panel);
     background: var(--surface);
-  }
-  .office-directory > .empty {
-    justify-content: flex-start;
-    gap: var(--space);
-  }
-  .office-directory .pagination {
-    justify-content: center;
-    gap: var(--space);
-    color: var(--muted);
-    font-size: var(--text-sm);
-    font-variant-numeric: tabular-nums;
-  }
-  .people-line .list-row__badge {
-    pointer-events: none;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .person-team,
-  .person-number,
-  .person-alias,
-  .person-date,
-  .people-line .list-row__meta:has(.person-summary:empty) {
-    display: none;
-  }
-  @container list-rows (18rem <= inline-size <= 34rem) {
-    .office-directory .list-rows > ul:has(.people-line) {
-      grid-template-columns: minmax(32px, max-content) minmax(0, 1fr) auto 22px;
-    }
-    .people-line .list-row__end {
-      display: contents;
-    }
-    .people-line .list-row__badge {
-      justify-content: end;
-    }
-    .people-line .list-row__last {
-      grid-column: -2;
-    }
-  }
-  @container list-rows (inline-size > 34rem) {
-    .people-line .list-row__text {
-      grid-template-columns: minmax(0, 1fr) minmax(9rem, 40%);
-      align-items: center;
-      gap: var(--space);
-    }
-    .person-summary {
-      display: none;
-    }
-    .person-team {
-      display: flex;
-      align-items: center;
-      gap: var(--space-sm);
-      font-size: var(--text-action);
-      color: var(--ink);
-    }
-    .person-number,
-    .person-date {
-      display: inline;
-      color: var(--muted);
-      font-weight: var(--weight-regular);
-    }
-    .person-alias {
-      display: block;
-      color: var(--muted);
-      font-weight: var(--weight-regular);
-      font-size: var(--text-sm);
-      margin-block-start: 2px;
-    }
   }
 }
 
@@ -570,12 +486,9 @@
     grid-template-columns: minmax(0, 1fr);
     overflow-wrap: anywhere;
   }
-  .selection-bar,
-  .selection-label,
   .player-facts .actions,
   .player-badges,
   .player-flags,
-  .position-counts,
   .player-removal {
     display: flex;
     align-items: center;
@@ -587,39 +500,9 @@
   .player-removal {
     justify-content: space-between;
   }
-  .selection-bar {
-    flex-wrap: nowrap;
-    min-block-size: var(--control-height);
-    padding-inline: var(--space-sm);
-    margin-block-end: var(--space-sm);
-  }
-  .selection-label {
-    gap: var(--space-sm);
-    flex-wrap: nowrap;
-    min-block-size: var(--control-height);
-    font-size: var(--text-action);
-    font-variant-numeric: tabular-nums;
-  }
-  .selection-label,
-  .player-line .list-row__check,
   .join-options label,
   .join-options input {
     cursor: pointer;
-  }
-  .players .player-line:has(:checked) {
-    background: color-mix(in srgb, var(--accent) 7%, transparent);
-  }
-  .players .player-line:first-child:not(:only-child) {
-    border-start-start-radius: var(--radius-panel);
-    border-start-end-radius: var(--radius-panel);
-  }
-  .players .player-line:last-child:not(:only-child) {
-    border-end-start-radius: var(--radius-panel);
-    border-end-end-radius: var(--radius-panel);
-  }
-  .players .table-more {
-    padding-block: var(--space);
-    justify-content: center;
   }
   .player-facts,
   .player-match {
@@ -641,13 +524,6 @@
     border-block-start: 1px solid var(--line);
     padding-block-start: var(--space);
     margin-block-start: var(--space-sm);
-  }
-  .position-counts {
-    font-variant-numeric: tabular-nums;
-    color: var(--muted);
-  }
-  .position-counts strong {
-    color: var(--ink);
   }
   .match-details {
     gap: 2px;
@@ -679,17 +555,10 @@
     flex: none;
     margin: 0;
   }
-  .selection-label:has(:disabled),
-  .player-line .list-row__check:has(:disabled),
   .join-options label:has(:disabled),
   .join-options input:disabled {
     color: var(--muted);
     cursor: not-allowed;
-  }
-  @container office-directory (inline-size <= 14rem) {
-    .selection-bar {
-      padding-inline: 0;
-    }
   }
 }
 

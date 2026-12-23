@@ -14,6 +14,7 @@ import {
 } from "../auth";
 import { ACCESS_ERRORS } from "../copy";
 import { DELETE_ACCOUNT } from "../core/app-head";
+import { playerPaths } from "../core/player-paths";
 import type { Env } from "../env";
 import { publicUrl } from "../hosts";
 import { deletionReturn, type NativeApp, nativeCallback } from "../native-apps";
@@ -23,6 +24,7 @@ import {
   nativeProof,
   nativeStart,
 } from "../native-auth";
+import { CANONICAL_ORIGIN } from "../origin";
 import { redeemLinkTicket } from "./link-ticket.ts";
 import {
   accountMethodId,
@@ -288,6 +290,15 @@ export async function nativeFinish(
   }
 }
 
+/** Where a link made in an app ends: where the new sign-in is seen. The app knows the return as
+ * Stride's Settings, so the account is named only here, once it has asked. */
+function linkedReturn(next: string) {
+  const url = new URL(next, CANONICAL_ORIGIN);
+  if (url.pathname !== playerPaths.settings) return next;
+  url.searchParams.set("side", "account");
+  return playerPaths.home + url.search;
+}
+
 /** Trades an approved code for the web view's own session. A link approval is redeemed only by the web view session that asked, which stays; nothing new is issued. */
 export async function nativeExchange(
   request: Request,
@@ -353,7 +364,12 @@ export async function nativeExchange(
       headers: {
         Location: HANDOFF_PATH,
         "Cache-Control": "no-store",
-        "Set-Cookie": await handoffApproval(env, held, next, false),
+        "Set-Cookie": await handoffApproval(
+          env,
+          held,
+          linkedReturn(next),
+          false,
+        ),
       },
     });
   }

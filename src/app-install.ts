@@ -8,7 +8,7 @@ import {
 } from "./core/app-head";
 import type { Product } from "./core/app-names";
 import { APPS } from "./core/apps";
-import { readTheme } from "./core/theme";
+import { readWorn } from "./core/theme";
 import {
   hostMode,
   hostRole,
@@ -17,6 +17,7 @@ import {
   ownerOf,
 } from "./hosts";
 import { pageLook } from "./shell/look";
+import { themeLink } from "./shell/theme-sheet";
 import { volumeOf } from "./shell/volume";
 import { dashboardPage } from "./web-routes";
 
@@ -129,6 +130,8 @@ export function paintFirst(
       element(root) {
         for (const [name, value] of Object.entries(attributes))
           root.setAttribute(name, value);
+        // A page just drawn keeps the server's day; a kept one does not.
+        root.setAttribute("data-drawn", String(Date.now()));
       },
     })
     .on('meta[name="color-scheme"]', {
@@ -148,8 +151,8 @@ export async function appDocument(
   const url = new URL(request.url);
   const look = pageLook(
     id,
-    volumeOf(id, internalPath(url)),
-    readTheme(request.headers.get("Cookie")),
+    volumeOf(id, internalPath(url) + url.search),
+    readWorn(request),
   );
   const { ground } = look;
   const page = await env.ASSETS.fetch(new Request(new URL("/index.html", url)));
@@ -165,7 +168,7 @@ export async function appDocument(
     .on("title", {
       element(title) {
         title.before(
-          `<meta name="theme-color" content="${ground}">${productHead(id, hosted)}`,
+          `<meta name="theme-color" content="${ground}">${productHead(id, hosted)}${themeLink(look.attributes["data-worn"])}`,
           { html: true },
         );
         title.setInnerContent(PRODUCT_NAMES[id]);

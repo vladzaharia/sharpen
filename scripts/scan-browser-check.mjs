@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 import { openAccount, openClubs } from "./account-controls.mjs";
+import { chromium } from "./browsers.mjs";
 import { checkGrindTools } from "./grind-tools-check.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
@@ -383,7 +383,7 @@ try {
   await attachment.click();
   await page.getByRole("option", { name: /Saturday skate/ }).click();
   await attachment.getByText(/Saturday skate/).waitFor();
-  await by("link", "Next", places).click();
+  await by("link", /^Next/, places).click();
   await heading(current);
   for (const [label, path, title] of [
     ["Rings", "hollows", "Hollows"],

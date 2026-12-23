@@ -29,6 +29,11 @@
     --on: var(--accent);
     --block: var(--on-accent);
   }
+  /* While the page waits, the chosen tab already has the colours it keeps. */
+  .stride-season__over[data-quiet] .stride-season__tabs {
+    --on: var(--white);
+    --block: var(--black);
+  }
   .stride-season__row {
     display: flex;
     flex-wrap: wrap;
@@ -569,6 +574,12 @@
   .stride-season__none[data-lone] > .ui-sweater {
     inline-size: min(66cqi, 29dvh);
   }
+  /* On a theme's field the accent may be the field itself. */
+  .stride-season__hero[data-dress]:where(:root[data-worn] *)
+    .stride-season__stand {
+    --on: var(--paint-on);
+    --on-ink: var(--paint-on-ink);
+  }
   .stride-season__stand {
     --on: var(--accent);
     --on-ink: var(--on-accent);
@@ -965,6 +976,8 @@
     }
     .stride-season__none > .ui-poster {
       grid-area: 2 / 1;
+      /* The sweater stands beside: a theme's drawing would end in mid-air. */
+      --th-day: none;
     }
     .stride-season__stand {
       grid-area: 3 / 1;

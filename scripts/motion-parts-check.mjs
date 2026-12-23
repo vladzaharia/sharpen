@@ -3,8 +3,8 @@
 // prints the frames of one line change on a processor four times slower.
 import assert from "node:assert/strict";
 import path from "node:path";
-import { chromium, firefox, webkit } from "playwright";
 import { createServer } from "vite";
+import { chromium, firefox, webkit } from "./browsers.mjs";
 import { buildTokens } from "./build-tokens.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");

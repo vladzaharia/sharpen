@@ -55,6 +55,7 @@ import {
 import { useHome } from "./context";
 import { MyCrease } from "./crease";
 import { Gate } from "./gate";
+import { IceNear } from "./ice-near";
 import { News, useHomeNews } from "./news";
 import { crestOf, kitOf, numberOf } from "./parts";
 import { dayWord, isPractice, nameOf, opponentOf } from "./words";
@@ -123,6 +124,7 @@ export function NightPane({ job }: { job: GameJob }) {
       )}
       {hero?.events && <After events={hero.events} />}
       <ComingUp rows={ahead} />
+      <IceNear />
       <LastGame />
     </Touches>
   );

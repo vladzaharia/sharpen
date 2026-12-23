@@ -18,6 +18,7 @@ import {
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { HOLLOW_CATALOG } from "../../../../src/hollows";
 import { playerPaths } from "../../../routes";
+import { SideLink } from "../../../shell/area";
 import { useWorkspace } from "../../../workspace";
 import type { SharpeningReservation, SharpeningSession } from "../api";
 import { ACTION, inAction, iso } from "../next/parts";
@@ -161,14 +162,12 @@ export function HomeDeck() {
   const skates = useSkates();
   const { data, now, zone, booked, sessions, want, log } = skates;
   const { go, open } = skates;
-  const { guild } = useWorkspace();
   if (!data.registered)
     return (
       <div className="stride-skates__deck is-home">
         <Laps />
-        <Link
-          to={playerPaths.profile}
-          search={clubSearch(guild)}
+        <SideLink
+          side="profile"
           className={buttonClass({
             variant: "primary",
             size: "big",
@@ -176,7 +175,7 @@ export function HomeDeck() {
           })}
         >
           Register
-        </Link>
+        </SideLink>
         <Actions>
           <LogSkate />
           <OpenLog />

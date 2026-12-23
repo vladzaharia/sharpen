@@ -74,6 +74,11 @@
   .shell-shell__main .shell-next__jobs > .ui-stack {
     margin-block-end: calc(var(--nav) + var(--safe-bottom));
   }
+  /* A crashed page stands in for the whole page: it clears the header itself. */
+  .shell-shell__main > .app-page--crashed {
+    position: static;
+    padding-block-start: calc(var(--head) + var(--safe-top) + 18px);
+  }
   /* The first load stands under the header, not behind its icons. */
   .shell-shell__main > .pending--page {
     padding-block-start: calc(var(--head, 56px) + var(--safe-top, 0px) + 8px);

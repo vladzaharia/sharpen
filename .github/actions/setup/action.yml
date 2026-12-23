@@ -7,6 +7,9 @@ inputs:
   firefox:
     description: Include Firefox in the Playwright installation.
     default: "false"
+  webkit:
+    description: Include WebKit in the Playwright installation.
+    default: "false"
 runs:
   using: composite
   steps:
@@ -30,9 +33,9 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
-        key: playwright-${{ inputs.firefox == 'true' && 'with-firefox-' || '' }}${{ runner.os }}-${{ steps.playwright.outputs.version }}
+        key: playwright-${{ inputs.firefox == 'true' && 'with-firefox-' || '' }}${{ inputs.webkit == 'true' && 'with-webkit-' || '' }}${{ runner.os }}-${{ steps.playwright.outputs.version }}
     - if: inputs.playwright == 'true' && steps.browsers.outputs.cache-hit != 'true'
-      run: npx playwright install chromium ${{ inputs.firefox == 'true' && 'firefox' || '' }}
+      run: npx playwright install chromium ${{ inputs.firefox == 'true' && 'firefox' || '' }} ${{ inputs.webkit == 'true' && 'webkit' || '' }}
       shell: bash
     # The runner image already carries what Chromium needs, so system packages are installed only when
     # it cannot start. That keeps a package mirror that fails to answer out of every browser job.
@@ -57,5 +60,31 @@ runs:
       run: |
         if ! node -e 'import("playwright").then(async ({ firefox }) => { const b = await firefox.launch(); await b.close(); })'; then
           npx playwright install-deps firefox
+        fi
+      shell: bash
+    # WebKit needs some 180 system packages that the image does not carry. They are kept between
+    # runs, because a slow package mirror took more than half of a job's time. apt takes a stored
+    # package when its size is right and does not check its hash, so this belongs only in a job
+    # that holds no secrets and may write nothing.
+    - id: image
+      if: inputs.playwright == 'true' && inputs.webkit == 'true'
+      run: echo "version=${ImageOS:-linux}-${ImageVersion:-0}" >> "$GITHUB_OUTPUT"
+      shell: bash
+    - if: inputs.playwright == 'true' && inputs.webkit == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/webkit-packages
+        key: webkit-packages-${{ steps.playwright.outputs.version }}-${{ steps.image.outputs.version }}
+        restore-keys: webkit-packages-${{ steps.playwright.outputs.version }}-
+    - if: inputs.playwright == 'true' && inputs.webkit == 'true'
+      run: |
+        if ! node -e 'import("playwright").then(async ({ webkit }) => { const b = await webkit.launch(); await b.close(); })'; then
+          packages="$HOME/.cache/webkit-packages"
+          mkdir -p "$packages/partial"
+          printf 'Dir::Cache::archives "%s/";\nAPT::Keep-Downloaded-Packages "true";\n' "$packages" |
+            sudo tee /etc/apt/apt.conf.d/99webkit-packages >/dev/null
+          npx playwright install-deps webkit
+          sudo rm -rf "$packages/partial" "$packages/lock" /etc/apt/apt.conf.d/99webkit-packages
+          sudo chown -R "$(id -u):$(id -g)" "$packages"
         fi
       shell: bash

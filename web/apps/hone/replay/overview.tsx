@@ -33,13 +33,13 @@ export function Overview({
   const allowed = inShift ? inShift.length - scored : report.goalsAgainst;
   const time = period ? period.end - period.start : report.seconds;
   return (
-    <section className="rp-report">
-      <h2>
+    <section className="hone-rink__figures">
+      <h3>
         {period && shift !== undefined
           ? `Shift ${shift + 1}`
           : "Video estimates"}{" "}
         · {label}
-      </h2>
+      </h3>
       <GameFigures
         items={[
           { label: period ? "Length" : "Ice time", value: filmClock(time) },

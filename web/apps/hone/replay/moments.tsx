@@ -1,9 +1,10 @@
-import { ArrowRight, ChevronLeft, Pause, Play } from "lucide-react";
-import { Button, IconButton, Panel } from "../../../../packages/ui/src";
+import { Pause, Play, Repeat, Route } from "lucide-react";
+import { Button } from "../../../../packages/ui/src";
 import { goalieQuestions } from "../../../../src/team/coaching/goalie-questions";
 import { goalieCounters, roleOf } from "../../../../src/team/coaching/reads";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import {
+  type ClipMarker,
   type ControlWindow,
   type Finding,
   type Metric,
@@ -11,8 +12,10 @@ import {
   topics,
 } from "../../../../src/team/coaching/topics";
 import type { HoneData, Recap } from "../../../../src/team/coaching/view";
+import { catalogEntry } from "../../../../src/training/summary";
 import { drillFor } from "../training-choice";
-import { questions, type ReviewFrame } from "./stops";
+import { answerWords } from "./answer-words";
+import type { ReviewFrame } from "./stops";
 import { type Jump, replayClock } from "./timeline";
 
 export type Moment = ReviewFrame & {
@@ -26,6 +29,9 @@ export type Moment = ReviewFrame & {
   hits: number;
   seen: number;
   unclear: number;
+  /** The clip it was found in, by which its pictures are kept. */
+  clip?: string;
+  stills?: ClipMarker["stills"];
 };
 
 // A game can have a failed recovery copy and a later analyzed recording.
@@ -95,6 +101,8 @@ export function moments(
             hits: g.hits,
             seen: g.seen,
             unclear: g.unclear,
+            clip: c.id,
+            ...(c.stills && { stills: c.stills }),
           };
           items.set(id, {
             moment,
@@ -143,127 +151,96 @@ const focus: Partial<Record<Metric, string>> = {
     "Freeze before the first pass. Is the receiver clear of the checker’s stick?",
 };
 
-export function Advice({
+/** What to do about a moment next time, and the drill for it. */
+export function advice({ key, matched, goalie }: Moment) {
+  const topic = topics[key];
+  const opponent = topic.kind === "scout";
+  // Nothing was shown, so there is nothing to answer yet.
+  if (opponent && !matched) return {};
+  const counter = opponent && goalie ? goalieCounters[key] : undefined;
+  const skaters = goalie && !counter && topic.kind !== "goalie";
+  return {
+    skaters,
+    action: counter?.action ?? topic.action,
+    more: counter ? undefined : topic.more,
+    drill: skaters ? undefined : drillFor(key, opponent && goalie),
+  };
+}
+
+/** The drill first, and the play once more beside it. */
+export function Next({
   moment,
-  inline,
+  watch,
+  freeze,
   practice,
 }: {
   moment: Moment;
-  inline?: boolean;
+  watch: () => void;
+  freeze?: () => void;
   practice?: (i: number, setup: string) => void;
 }) {
-  const { key, matched, goalie } = moment;
-  const topic = topics[key];
-  const opponent = topic.kind === "scout";
-  const otherLook = opponent && !matched;
-  const counter =
-    opponent && matched && goalie ? goalieCounters[key] : undefined;
-  const skaters = goalie && !counter && topic.kind !== "goalie";
-  const heading =
-    inline && moment.scope === "You"
-      ? "My focus"
-      : inline && moment.scope === "Team"
-        ? "Team focus"
-        : "Next time";
-  const drill = skaters ? undefined : drillFor(key, opponent && goalie);
+  const { drill } = advice(moment);
   return (
     <>
-      {otherLook ? (
-        <>
-          <h2>What changed?</h2>
-          <p>{questions[key][2]}</p>
-        </>
+      {practice && drill ? (
+        <div className="hone-question__duo">
+          <Button
+            variant="primary"
+            onClick={() => practice(drill.i, drill.detail)}
+          >
+            <Route aria-hidden />
+            <span>{drill.x.title}</span>
+            <em>{catalogEntry(drill.i).summary.minutes} min</em>
+          </Button>
+          <Button aria-label="Watch play" title="Watch play" onClick={watch}>
+            <Repeat aria-hidden />
+          </Button>
+        </div>
       ) : (
-        <>
-          <h2>
-            {skaters
-              ? "For our skaters"
-              : opponent
-                ? counter
-                  ? "In net"
-                  : "How to counter"
-                : heading}
-          </h2>
-          <p>{counter?.action ?? topic.action}</p>
-          {!counter && topic.more && (
-            <p className="replay-meta">{topic.more}</p>
-          )}
-        </>
+        <Button variant="primary" onClick={watch}>
+          <Play aria-hidden />
+          Watch play
+        </Button>
       )}
-      {practice && drill && !otherLook && (
-        <Button onClick={() => practice(drill.i, drill.detail)}>
-          {drill.x.title}
-          <ArrowRight size={18} aria-hidden />
+      {freeze && (
+        <Button onClick={freeze}>
+          <Pause aria-hidden />
+          Freeze at {replayClock(moment.decision)}
         </Button>
       )}
     </>
   );
 }
 
-export function Decision({
-  moment,
-  back,
-  watch,
-  freeze,
-  practice,
-  inlineAdvice,
-  next,
-}: {
-  moment: Moment;
-  back: () => void;
-  watch: () => void;
-  freeze?: () => void;
-  practice?: (i: number, setup: string) => void;
-  inlineAdvice?: boolean;
-  next?: () => void;
-}) {
-  const { key, matched, decision, scope, hits, seen } = moment;
+/** Whose moment it is, what to look for in it, and how often it was seen. */
+export function Seen({ moment }: { moment: Moment }) {
+  const { key, matched, scope, hits, seen, unclear } = moment;
   const topic = topics[key];
-  const opponent = topic.kind === "scout";
-  const otherLook = opponent && !matched;
+  const { skaters, action, more } = advice(moment);
+  const { play } = answerWords(moment, moment.goalie);
+  // What the answer above already says is not said again.
+  const look = matched
+    ? topic.observed
+    : topic.kind === "scout"
+      ? undefined
+      : focus[key];
   return (
-    <section className="rp-stack">
-      <header className="rp-line">
-        <IconButton label="All moments" variant="quiet" onClick={back}>
-          <ChevronLeft size={21} aria-hidden />
-        </IconButton>
-        <h2>{topic.name}</h2>
-      </header>
-      <Panel className="rp-study">
-        <strong>
-          {scope} · {teaching(key, matched)}
-        </strong>
-        {matched ? (
-          <p>{topic.observed}</p>
-        ) : otherLook ? (
-          <p>{questions[key][1]}</p>
-        ) : (
-          <p>{focus[key]}</p>
-        )}
-        <Button variant="primary" onClick={watch}>
-          <Play size={17} aria-hidden />
-          Watch play
-        </Button>
-        {freeze && (
-          <Button onClick={freeze}>
-            <Pause size={17} aria-hidden />
-            Freeze at {replayClock(decision)}
-          </Button>
-        )}
-        <p className="replay-meta">
-          Seen in {hits} of {seen} reviewed {seen === 1 ? "play" : "plays"}
-          {moment.unclear > 0 && ` · ${moment.unclear} unclear, excluded`}
-          <br />
-          {topic.denom}
-        </p>
-      </Panel>
-      {!inlineAdvice && <Advice moment={moment} practice={practice} />}
-      {next && (
-        <Button variant="quiet" onClick={next}>
-          Next moment
-          <ArrowRight aria-hidden size={18} />
-        </Button>
-      )}
-    </section>
+    <div className="hone-question__seen">
+      <p className="hone-question__often">
+        <b>
+          {hits} of {seen}
+        </b>{" "}
+        reviewed {seen === 1 ? "play" : "plays"}
+        {unclear > 0 && ` · ${unclear} unclear, excluded`}
+      </p>
+      <p className="hone-room__meta">{topic.denom}</p>
+      <h3>
+        {scope} · {teaching(key, matched)}
+      </h3>
+      {look && <p>{look}</p>}
+      {skaters && <h3>For our skaters</h3>}
+      {action && !play && <p>{action}</p>}
+      {more && <p>{more}</p>}
+    </div>
   );
 }

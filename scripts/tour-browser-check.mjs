@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { chromium } from "playwright";
 import {
   assertToastClear,
   fixtureMedia,
   serverIcon,
 } from "./browser-media.mjs";
+import { chromium } from "./browsers.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
 
 // Runs the internal demo tour from Hollows to Requests: a missing anchor, Back, a do step that
@@ -303,7 +303,7 @@ try {
         document.querySelector(
           outcome === "done"
             ? '[data-tour="requests-list"] button:not(:disabled)'
-            : ".app-switcher .app-wordmark",
+            : '[data-tour="shell-apps"]',
         ),
       outcome,
     );
@@ -331,9 +331,12 @@ try {
       assert.equal(Object.hasOwn(write, "discordId"), false);
     await shot("ended");
 
-    // A link off the tour's pages, whichever navigation the width shows.
+    // A link off the tour's pages: in the bar on a phone, at the side wider.
     const away = () =>
-      page.locator('.app-nav a[href^="/dashboard"]:visible').first();
+      page
+        .getByRole("navigation", { name: "Places", exact: true })
+        .locator('a[href^="/dashboard"]:visible')
+        .first();
     // Later cases resume the tour on its do step, as a reload would.
     const resume = async () => {
       stored = {
@@ -385,7 +388,7 @@ try {
     await coach.waitFor({ state: "detached" });
     await page.waitForFunction(
       () =>
-        document.activeElement?.matches(".app-switcher .app-wordmark") === true,
+        document.activeElement?.matches('[data-tour="shell-apps"]') === true,
     );
     await resume();
     await away().focus();
@@ -409,7 +412,9 @@ try {
           .querySelector('[data-tour="hollows-availability"]')
           .getBoundingClientRect();
         const coach = document.querySelector(".coach").getBoundingClientRect();
-        const bar = document.querySelector(".app-nav").getBoundingClientRect();
+        const bar = document
+          .querySelector(".shell-bar")
+          .getBoundingClientRect();
         return (
           (coach.top >= anchor.bottom || coach.bottom <= anchor.top) &&
           coach.bottom <= bar.top &&

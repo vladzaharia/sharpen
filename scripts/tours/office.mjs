@@ -395,7 +395,8 @@ export async function office({
     await start("Check server access");
     await cue("settings-modules", "1 of 3");
     const enlarged = width === 320 && scale === 200;
-    if (enlarged) await page.setViewportSize({ width, height: 476 });
+    // Short enough that the card cannot hold its text whole.
+    if (enlarged) await page.setViewportSize({ width, height: 360 });
     await next();
     await cue("office-server-roles", "2 of 3");
     if (enlarged) {

@@ -2,6 +2,7 @@ import { createBrowserHistory } from "@tanstack/react-router";
 import { describe, expect, it, vi } from "vitest";
 import {
   type Close,
+  isSamePlace,
   leave,
   shellHistory,
   whenHere,
@@ -915,5 +916,573 @@ describe("how a page was reached", () => {
     await follow(app, "/lineup");
     expect(app.trail()).toEqual(["/home", "[/lineup]"]);
     expect(followed(app)).toBe(true);
+  });
+});
+
+describe("the same place", () => {
+  it.each([
+    ["/game", "/game?side=me", true],
+    ["/game?q=owls&side=me", "/game?side=settings/duties&q=owls", true],
+    ["/game?q=owls&week=2", "/game?week=2&side=me&q=owls", true],
+    ["/game?q=red%20owls", "/game?q=red+owls", true],
+    ["/game?team=1&team=2", "/game?team=2&team=1", false],
+    ["/game?side=", "/game", true],
+    ["/game#main", "/game?side=me", true],
+    ["/game?q=owls", "/game?side=me", false],
+    ["/game?aside=me", "/game", false],
+    ["/game?side=me", "/lineup?side=me", false],
+    ["https://rally.example/", "https://stride.example/", false],
+  ])("%s and %s: %s", (one, other, same) => {
+    expect(isSamePlace(one, other)).toBe(same);
+    expect(isSamePlace(other, one)).toBe(same);
+  });
+});
+
+describe.each([
+  ["steps that may pass one another", false],
+  ["exact steps", true],
+])("a side, with %s", (_, exact) => {
+  const DUTIES = "/game?side=settings/duties";
+  const guarded = (app: Awaited<ReturnType<typeof onGame>>) => {
+    let answer: (stays: boolean) => void = () => {};
+    const asked = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const release = app.history.guardSide(asked);
+    return { asked, release, answer: (stays: boolean) => answer(stays) };
+  };
+  const again = (app: Awaited<ReturnType<typeof onGame>>) => {
+    app.win.listeners.clear();
+    return start(app.win, true, exact);
+  };
+
+  it("opens, changes and closes in one visit of the page", async () => {
+    const app = await onGame(exact);
+    const visit = app.history.visit();
+    const { key } = app.history.location.state;
+    const stays = () => {
+      expect(app.history.visit()).toBe(visit);
+      expect(app.history.location.state.key).toBe(key);
+      expect(app.history.lastMove().direction).toBe("same");
+    };
+    app.history.push(DUTIES, {});
+    stays();
+    app.history.replace("/game?side=settings/away", {});
+    stays();
+    app.history.push("/game?side=me", {});
+    stays();
+    app.press();
+    await app.settle();
+    expect(app.history.location.href).toBe("/game?side=settings/away");
+    stays();
+    app.press();
+    await app.settle();
+    expect(app.history.location.href).toBe("/game");
+    stays();
+    app.win.history.go(2);
+    await app.settle();
+    expect(app.history.location.href).toBe("/game?side=me");
+    stays();
+    expect(app.loads).toEqual([
+      `PUSH ${DUTIES}`,
+      "REPLACE /game?side=settings/away",
+      "PUSH /game?side=me",
+      "BACK /game?side=settings/away",
+      "BACK /game",
+      expect.stringMatching(/ \/game\?side=me$/),
+    ]);
+  });
+  it("keeps how the page was reached and what it put in its entry", async () => {
+    const app = start(undefined, true, exact);
+    app.history.follow();
+    app.history.push("/game", { linking: true });
+    app.history.push(DUTIES, {});
+    const own = { followed: true, linking: true };
+    expect(app.history.location.state).toMatchObject(own);
+    app.history.replace("/game?side=me", {});
+    expect(app.history.location.state).toMatchObject(own);
+    app.history.closeSide();
+    await app.settle();
+    expect(app.history.location.state).toMatchObject(own);
+  });
+  it("does not scroll to the # of the page again", async () => {
+    const app = await onGame(exact);
+    app.history.push("/game#main", { __hashScrollIntoViewOptions: true });
+    const scrolls = () =>
+      app.history.location.state.__hashScrollIntoViewOptions;
+    expect(scrolls()).toBe(true);
+    app.history.push(`${DUTIES}#main`, { __hashScrollIntoViewOptions: true });
+    expect(scrolls()).toBe(false);
+    app.press();
+    await app.settle();
+    expect(app.history.location.href).toBe("/game#main");
+    expect(scrolls()).toBe(false);
+  });
+
+  describe("Close", () => {
+    it("goes back where the side was opened on this page", async () => {
+      const app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      app.history.closeSide();
+      await app.settle();
+      expect(app.trail()).toEqual(["/home", "[/game]", DUTIES]);
+      app.press();
+      await app.settle();
+      expect(app.trail()[0]).toBe("[/home]");
+    });
+    it("goes back after a reload too", async () => {
+      const before = await onGame(exact);
+      before.history.push(DUTIES, {});
+      const app = again(before);
+      app.history.closeSide();
+      await app.settle();
+      expect(app.trail()).toEqual(["/home", "[/game]", DUTIES]);
+    });
+    it("takes the side of a shared link away where it stands", async () => {
+      const app = start(undefined, true, exact);
+      app.history.push(DUTIES, {});
+      app.history.closeSide();
+      await app.settle();
+      expect(app.trail()).toEqual(["/home", "[/game]"]);
+      expect(app.loads.at(-1)).toBe("REPLACE /game");
+    });
+    it("takes away a side opened from another side", async () => {
+      const app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      app.history.push("/game?side=me", {});
+      app.history.closeSide();
+      await app.settle();
+      expect(app.trail()).toEqual(["/home", "/game", DUTIES, "[/game]"]);
+    });
+    it("leaves the new place when the side came along", async () => {
+      const app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      app.history.push("/lineup?q=1&side=settings/duties", {});
+      app.history.closeSide();
+      await app.settle();
+      expect(app.trail()).toEqual(["/home", "/game", DUTIES, "[/lineup?q=1]"]);
+      app.press();
+      await app.settle();
+      expect(app.history.location.href).toBe(DUTIES);
+      app.history.closeSide();
+      await app.settle();
+      expect(app.trail()[1]).toBe("[/game]");
+    });
+    it("is not thrown off by a Back that comes with it", async () => {
+      const app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      app.press();
+      app.history.closeSide();
+      await app.settle();
+      expect(app.trail()[1]).toBe("[/game]");
+      app.history.closeSide();
+      await app.settle();
+      expect(app.trail()[1]).toBe("[/game]");
+    });
+    it("happens in place when the browser does not answer", async () => {
+      const app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      app.history.closeSide();
+      app.win.queue.length = 0;
+      await app.giveUp();
+      expect(app.win.queue).toEqual([]);
+      expect(app.trail()).toEqual(["/home", "/game", "[/game]"]);
+    });
+    it.each(["push", "replace"] as const)(
+      "is what a %s of the page without it does",
+      async (kind) => {
+        const app = await onGame(exact);
+        app.history.push(DUTIES, {});
+        app.history[kind]("/game", {});
+        await app.settle();
+        expect(app.trail()).toEqual(["/home", "[/game]", DUTIES]);
+        app.press();
+        await app.settle();
+        expect(app.history.location.href).toBe("/home");
+      },
+    );
+    it("is what such a replace does where nothing answers", async () => {
+      const app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      app.history.replace("/game", {});
+      app.win.queue.length = 0;
+      await app.giveUp();
+      expect(app.win.queue).toEqual([]);
+      expect(app.trail()).toEqual(["/home", "/game", "[/game]"]);
+    });
+    it("is not what a replace that leaves something in the entry does", async () => {
+      const app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      app.history.replace("/game", { workDialog: "1" });
+      await app.settle();
+      expect(app.trail()).toEqual(["/home", "/game", "[/game]"]);
+      expect(app.history.location.state).toMatchObject({ workDialog: "1" });
+    });
+  });
+
+  describe("beside a page that changes", () => {
+    it("keeps the page's filter when it closes", async () => {
+      const app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      app.history.replace("/game?q=owls&side=settings/duties", {});
+      const { key } = app.history.location.state;
+      app.press();
+      await app.settle();
+      expect(app.trail()[1]).toBe("[/game?q=owls]");
+      expect(app.loads.at(-1)).toBe("BACK /game?q=owls");
+      expect(app.history.location.state.key).toBe(key);
+      expect(app.history.lastMove().direction).toBe("same");
+    });
+    it("comes back over the filter set without it", async () => {
+      const app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      app.press();
+      await app.settle();
+      app.history.replace("/game?q=owls", {});
+      app.win.history.go(1);
+      await app.settle();
+      expect(app.history.location.href).toBe(
+        "/game?q=owls&side=settings/duties",
+      );
+      app.history.closeSide();
+      await app.settle();
+      expect(app.trail()[1]).toBe("[/game?q=owls]");
+    });
+    it("leaves a filter that is a step of its own to Back", async () => {
+      const app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      app.history.push("/game?q=owls&side=settings/duties", {});
+      app.press();
+      await app.settle();
+      expect(app.history.location.href).toBe(DUTIES);
+    });
+  });
+
+  describe("Back and Forward across places", () => {
+    it("bring back each place with the side it had, a reload in between", async () => {
+      let app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      app.history.push("/lineup?side=settings/duties", {});
+      const step = async (by: number, href: string) => {
+        app.win.history.go(by);
+        await app.settle();
+        expect(app.history.location.href).toBe(href);
+      };
+      await step(-1, DUTIES);
+      expect(app.history.lastMove().direction).toBe("back");
+      app = again(app);
+      const visit = app.history.visit();
+      await step(-1, "/game");
+      await step(1, DUTIES);
+      expect(app.history.visit()).toBe(visit);
+      await step(1, "/lineup?side=settings/duties");
+      expect(app.history.visit()).toBe(visit + 1);
+      expect(app.history.lastMove().direction).toBe("forward");
+      await step(-2, "/game");
+      await step(-1, "/home");
+    });
+  });
+
+  describe("with a tool of the page open", () => {
+    it("closes the tool and takes its entry", async () => {
+      const app = await onGame(exact);
+      const { closed } = await app.open("Move a player");
+      app.history.push(DUTIES, {});
+      await app.settle();
+      expect(closed).toEqual(["Move a player"]);
+      expect(app.trail()).toEqual(["/home", "/game", `[${DUTIES}]`]);
+      app.press();
+      await app.settle();
+      expect(app.trail()[1]).toBe("[/game]");
+    });
+    it("closes two of them, the top one first", async () => {
+      const app = await onGame(exact);
+      const { closed } = await app.open("Move a player");
+      await app.open("Menu", closed);
+      app.history.push(DUTIES, {});
+      await app.settle();
+      expect(closed).toEqual(["Menu", "Move a player"]);
+      expect(app.trail()).toEqual(["/home", "/game", `[${DUTIES}]`]);
+    });
+    it("closes one that has no entry yet", async () => {
+      const app = await onGame(exact);
+      const { closed } = app.layer("Move a player");
+      app.history.push(DUTIES, {});
+      await app.settle();
+      expect(closed).toEqual(["Move a player"]);
+      expect(app.trail()).toEqual(["/home", "/game", `[${DUTIES}]`]);
+    });
+    it("needs no second word from a menu that closes by itself", async () => {
+      const app = await onGame(exact);
+      const menu = await app.open("menu");
+      app.history.push(DUTIES, {});
+      menu.close();
+      await app.settle();
+      expect(menu.closed).toEqual([]);
+      expect(app.trail()).toEqual(["/home", "/game", `[${DUTIES}]`]);
+    });
+    it("leaves a filter in between where it belongs", async () => {
+      const app = await onGame(exact);
+      await app.open("Filters");
+      app.history.replace("/game?q=owls", {});
+      app.history.push("/game?q=owls&side=me", {});
+      await app.settle();
+      expect(app.trail()).toEqual([
+        "/home",
+        "/game?q=owls",
+        "[/game?q=owls&side=me]",
+      ]);
+    });
+    /** A tool with words: it stays, and asks in a dialog of its own. */
+    const words = async () => {
+      const app = await onGame(exact);
+      let question: ReturnType<typeof app.layer> | undefined;
+      const release = app.history.openLayer(() => {
+        question ??= app.layer("Discard?");
+        return false;
+      });
+      await app.settle();
+      app.history.push(DUTIES, {});
+      await app.settle();
+      expect(app.trail()).toEqual(["/home", "/game", "/game+", "[/game++]"]);
+      return { app, release, question };
+    };
+    it("opens once its words are given up", async () => {
+      const { app, release, question } = await words();
+      question?.close();
+      release();
+      await app.settle();
+      expect(app.trail()).toEqual(["/home", "/game", `[${DUTIES}]`]);
+    });
+    it("stays closed when they are kept", async () => {
+      const { app, release, question } = await words();
+      question?.close();
+      await app.settle();
+      expect(app.trail().slice(0, 3)).toEqual(["/home", "/game", "[/game+]"]);
+      release();
+      await app.settle();
+      expect(app.trail()[1]).toBe("[/game]");
+    });
+    it("stays closed after the person has gone on", async () => {
+      const { app } = await words();
+      app.history.push("/lineup", {});
+      await app.settle();
+      expect(app.trail()).toEqual(["/home", "/game", "[/lineup]"]);
+    });
+    it("stays closed when the tool is busy and says nothing", async () => {
+      const app = await onGame(exact);
+      const release = app.history.openLayer(() => false);
+      await app.settle();
+      app.history.push(DUTIES, {});
+      await app.settle();
+      await app.giveUp();
+      release();
+      await app.settle();
+      expect(app.trail()[1]).toBe("[/game]");
+    });
+  });
+
+  describe("with a layer of its own", () => {
+    it("gives that layer an entry, and Back takes one at a time", async () => {
+      const app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      const { closed } = await app.open("menu");
+      expect(app.trail()).toEqual(["/home", "/game", DUTIES, `[${DUTIES}+]`]);
+      app.press();
+      await app.settle();
+      expect(closed).toEqual(["menu"]);
+      expect(app.history.location.href).toBe(DUTIES);
+      app.press();
+      await app.settle();
+      expect(app.trail()[1]).toBe("[/game]");
+    });
+    it("closes together with it", async () => {
+      const app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      const dialog = await app.open("Delete?");
+      app.history.closeSide();
+      dialog.close();
+      await app.settle();
+      expect(app.trail()[1]).toBe("[/game]");
+      app.press();
+      await app.settle();
+      expect(app.trail()[0]).toBe("[/home]");
+    });
+    it("changes under it", async () => {
+      const app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      const { closed } = await app.open("menu");
+      app.history.replace("/game?side=settings/away", {});
+      await app.settle();
+      expect(closed).toEqual([]);
+      app.press();
+      await app.settle();
+      expect(closed).toEqual(["menu"]);
+      expect(app.history.location.href).toBe("/game?side=settings/away");
+      app.history.closeSide();
+      await app.settle();
+      expect(app.trail()[1]).toBe("[/game]");
+    });
+    it("goes back to the side after a reload", async () => {
+      const before = await onGame(exact);
+      before.history.push(DUTIES, {});
+      await before.open("menu");
+      const app = again(before);
+      await app.settle();
+      expect(app.trail()[2]).toBe(`[${DUTIES}]`);
+      app.history.closeSide();
+      await app.settle();
+      expect(app.trail()[1]).toBe("[/game]");
+    });
+  });
+
+  describe("unsaved words", () => {
+    it("of the page are not asked about", async () => {
+      const app = await onGame(exact);
+      const asked = vi.fn(() => true);
+      app.history.block({ blockerFn: asked });
+      app.history.push(DUTIES, {});
+      app.history.replace("/game?side=me", {});
+      app.press();
+      await app.settle();
+      app.win.history.go(1);
+      await app.settle();
+      app.history.closeSide();
+      await app.settle();
+      expect(asked).not.toHaveBeenCalled();
+      expect(app.trail()[1]).toBe("[/game]");
+    });
+    it("of the page are asked about when the place changes, the side's only when it closes", async () => {
+      const app = await onGame(exact);
+      const page = vi.fn(() => false);
+      app.history.block({ blockerFn: page });
+      app.history.push(DUTIES, {});
+      const { asked, answer } = guarded(app);
+      app.history.push("/lineup?side=settings/duties", {});
+      await app.settle();
+      expect(page).toHaveBeenCalledTimes(1);
+      expect(asked).not.toHaveBeenCalled();
+      app.press();
+      await app.settle();
+      expect(page).toHaveBeenCalledTimes(2);
+      expect(asked).not.toHaveBeenCalled();
+      expect(app.history.location.href).toBe(DUTIES);
+      app.history.push("/lineup", {});
+      await app.settle();
+      expect(asked).toHaveBeenCalledOnce();
+      expect(app.history.location.href).toBe(DUTIES);
+      answer(false);
+      await app.settle();
+      expect(app.history.location.href).toBe("/lineup");
+    });
+    it.each([true, false])(
+      "of the side are asked about on Back, and staying is %s",
+      async (stays) => {
+        const app = await onGame(exact);
+        app.history.push(DUTIES, {});
+        app.loads.length = 0;
+        const { asked, answer } = guarded(app);
+        app.press();
+        await app.settle();
+        expect(asked).toHaveBeenCalledOnce();
+        const question = await app.open("Discard?");
+        expect(app.trail().at(-1)).toBe(`[${DUTIES}+]`);
+        expect(app.loads).toEqual([]);
+        question.close();
+        answer(stays);
+        await app.settle();
+        expect(app.history.location.href).toBe(stays ? DUTIES : "/game");
+        expect(app.loads).toEqual(stays ? [] : ["BACK /game"]);
+        app.press();
+        await app.settle();
+        expect(asked).toHaveBeenCalledTimes(stays ? 2 : 1);
+      },
+    );
+    it("of the side are asked about before another side and before Forward", async () => {
+      const app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      app.history.push("/game?side=me", {});
+      app.press();
+      await app.settle();
+      const { asked, answer } = guarded(app);
+      app.win.history.go(1);
+      await app.settle();
+      expect(app.history.location.href).toBe(DUTIES);
+      answer(true);
+      await app.settle();
+      app.history.push("/game?side=me", {});
+      await app.settle();
+      expect(asked).toHaveBeenCalledTimes(2);
+      expect(app.history.location.href).toBe(DUTIES);
+      answer(false);
+      await app.settle();
+      expect(app.history.location.href).toBe("/game?side=me");
+    });
+    it("lead on with the page's filter of now", async () => {
+      const app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      app.history.push("/game?side=me", {});
+      app.press();
+      await app.settle();
+      app.history.replace("/game?q=owls&side=settings/duties", {});
+      const { answer } = guarded(app);
+      app.win.history.go(1);
+      await app.settle();
+      await app.open("Discard?");
+      answer(false);
+      await app.settle();
+      expect(app.history.location.href).toBe("/game?q=owls&side=me");
+    });
+    it("cost no step when there are none", async () => {
+      const app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      app.history.guardSide(() => false);
+      app.press();
+      await app.land();
+      expect(app.win.queue).toEqual([]);
+      expect(app.trail()[1]).toBe("[/game]");
+    });
+    it("are told which side would stand there", async () => {
+      const app = await onGame(exact);
+      app.history.push("/game?side=me", {});
+      app.history.push(DUTIES, {});
+      const { asked, answer } = guarded(app);
+      app.history.push("/game?side=settings%2Fduties%2Ft1", {});
+      expect(asked).toHaveBeenLastCalledWith("settings/duties/t1");
+      answer(true);
+      await app.settle();
+      app.press();
+      await app.settle();
+      expect(asked).toHaveBeenLastCalledWith("me");
+      answer(true);
+      await app.settle();
+      app.history.push("/other", {});
+      expect(asked).toHaveBeenLastCalledWith("");
+    });
+    it("are not asked about by Close, which has asked", async () => {
+      const app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      const { asked } = guarded(app);
+      app.history.closeSide();
+      await app.settle();
+      expect(asked).not.toHaveBeenCalled();
+      expect(app.trail()[1]).toBe("[/game]");
+    });
+    it("are asked about again when the one who asked has gone", async () => {
+      const app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      const first = guarded(app);
+      app.press();
+      await app.settle();
+      first.release();
+      await tick();
+      const second = guarded(app);
+      app.press();
+      await app.settle();
+      expect(second.asked).toHaveBeenCalledOnce();
+    });
   });
 });

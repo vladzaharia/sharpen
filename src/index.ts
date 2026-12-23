@@ -13,6 +13,8 @@ import review from "../web/generated/motion-review.html?raw";
 import reviewHashes from "../web/generated/motion-review-csp.json";
 import napkinPage from "../web/generated/napkin-review.html?raw";
 import napkinHashes from "../web/generated/napkin-review-csp.json";
+import plusPage from "../web/generated/plus.html?raw";
+import plusHashes from "../web/generated/plus-csp.json";
 import privacy from "../web/generated/privacy.html?raw";
 import rinksidePage from "../web/generated/rinkside.html?raw";
 import rinksideHashes from "../web/generated/rinkside-csp.json";
@@ -80,6 +82,7 @@ import {
   PAGE_HEADERS,
   type PageHashes,
 } from "./core/content-policy";
+import { chosen } from "./core/holidays";
 import { MARKER_HEADER } from "./core/marker";
 import { MINIMUM_BUILD, MINIMUM_BUILD_HEADER } from "./core/minimum-build";
 import {
@@ -97,7 +100,15 @@ import {
   type SectionId,
   valueAt,
 } from "./core/sections";
-import { isTheme, readAppearance, readTheme, themeCookie } from "./core/theme";
+import {
+  dateOf,
+  holidayCookie,
+  isTheme,
+  readAppearance,
+  readHolidayMark,
+  readWorn,
+  themeCookie,
+} from "./core/theme";
 import { creditRoute } from "./credits/routes";
 import { verifyDiscordRequest } from "./discord";
 import { outsideServer, refuse, says } from "./discord/refusals";
@@ -175,13 +186,14 @@ const motionPreviews = new Map([
   ["/motion/rinkside", { html: rinksidePage, hashes: rinksideHashes }],
 ]);
 
-function localLinks(page: Response, origin: string) {
+/** `keep` names one path whose links stay on this host. */
+function localLinks(page: Response, origin: string, keep = "") {
   if (hostMode(new URL(origin).hostname) !== "single")
     page = new HTMLRewriter()
       .on('a[href^="/"], link[rel="alternate"][href^="/docs/"]', {
         element(link) {
           const path = link.getAttribute("href");
-          if (path && !path.startsWith("//"))
+          if (path && path !== keep && !path.startsWith("//"))
             link.setAttribute("href", publicUrl(path, origin));
         },
       })
@@ -196,6 +208,7 @@ function supportPage(
   html: string,
   origin: string,
   status = 200,
+  keep = "",
 ) {
   const attr = (value: string) =>
     value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
@@ -210,6 +223,7 @@ function supportPage(
     false,
     "",
     status,
+    keep,
   );
 }
 
@@ -221,6 +235,7 @@ function hashedPage(
   preview = false,
   extra = "",
   status = 200,
+  keep = "",
 ) {
   let page = new Response(html, {
     status,
@@ -230,7 +245,7 @@ function hashedPage(
       "Content-Security-Policy": hashedPolicy(hashes, origin, extra),
     },
   });
-  page = localLinks(page, origin);
+  page = localLinks(page, origin, keep);
   ownPolicy.add(page);
   return page;
 }
@@ -506,7 +521,8 @@ async function route(
       const { docsHashes, docsHtml, docsResource } = await import("./docs");
       const resource = await docsResource(path, url.origin, env.ASSETS);
       if (resource) return resource;
-      const trimmed = path.replace(/\/+$/, "");
+      // A plus sign typed or pasted as %2B leads to the same page.
+      const trimmed = path.replace(/\/+$/, "").replace(/%2B/gi, "+");
       const hashes = docsHashes(trimmed);
       if (hashes) {
         if (trimmed !== path)
@@ -519,8 +535,12 @@ async function route(
           url.origin,
           installUrl(env.DISCORD_APPLICATION_ID),
         );
-        if (html !== null)
-          return hashedPage(html, hashes, url.origin, false, DOCS_EXTRA);
+        if (html !== null) {
+          const page = hashedPage(html, hashes, url.origin, false, DOCS_EXTRA);
+          if (/^\/docs\/hone\+(\/|$)/.test(path))
+            page.headers.set("X-Robots-Tag", "noindex");
+          return page;
+        }
       }
       if (/^\/docs\//.test(path) && browserNavigation(request))
         return supportPage(env, "missing", missingPage, url.origin, 404);
@@ -535,6 +555,11 @@ async function route(
   )
     return rinkPage(request, env.ASSETS);
   if (request.method === "GET" && role === "apex") {
+    // For teams with an invitation: open to anyone with the link, listed nowhere.
+    if (url.pathname === "/hone+")
+      return hashedPage(plusPage, plusHashes, url.origin, true);
+    if (/^\/hone(?:\+|%2B)\/?$/i.test(url.pathname))
+      return Response.redirect(`${url.origin}/hone+${url.search}`, 301);
     if (url.pathname === "/motion/hone")
       return marketingPage(env, url.origin, {
         preview: {
@@ -587,15 +612,23 @@ async function route(
     // With `next`, the page this leads back to can move on to the app. The
     // script's own post needs the redirect to know that the theme was saved.
     const moves = postedForm(request) && url.searchParams.has("next");
+    const kept = chosen({
+      theme,
+      mark: readHolidayMark(request.headers.get("Cookie")),
+      date: dateOf(request),
+    });
     const saved = new Response(null, {
       status: 303,
       headers: {
         // From a page at this very address, a fragment alone would load nothing.
         Location: moves ? url.href : `${url.href}#theme-open`,
-        "Set-Cookie": themeCookie(theme, url),
         "Cache-Control": "no-store",
       },
     });
+    if (kept.theme)
+      saved.headers.append("Set-Cookie", themeCookie(kept.theme, url));
+    if (kept.mark)
+      saved.headers.append("Set-Cookie", holidayCookie(kept.mark, url));
     return moves ? leavesHost(saved) : saved;
   }
   if (
@@ -618,7 +651,7 @@ async function route(
         session,
         url.origin,
         await ownAccount(request, session, env),
-        readTheme(request.headers.get("Cookie")),
+        readWorn(request),
         // The demo has no methods of its own.
         session.audience
           ? undefined
@@ -631,7 +664,7 @@ async function route(
       next,
       await signedServer(env, next),
       url.origin,
-      readTheme(request.headers.get("Cookie")),
+      readWorn(request),
       undefined,
       request.headers.get("User-Agent") ?? "",
       sheet?.attempt,
@@ -682,7 +715,7 @@ async function route(
       next,
       await signedServer(env, next),
       url.origin,
-      readTheme(request.headers.get("Cookie")),
+      readWorn(request),
       undefined,
       request.headers.get("User-Agent") ?? "",
       undefined,
@@ -792,7 +825,15 @@ async function route(
       });
     }
     if (url.pathname === "/emojis")
-      return supportPage(env, "emojis", emojiPage, url.origin);
+      return supportPage(
+        env,
+        "emojis",
+        emojiPage,
+        url.origin,
+        200,
+        // Inside Discord, Front Office opens in the frame.
+        url.searchParams.has("frame_id") ? "/dashboard" : "",
+      );
     if (url.pathname === "/emojis.js")
       return new Response(emojiScript, {
         headers: { "Content-Type": "text/javascript; charset=utf-8" },

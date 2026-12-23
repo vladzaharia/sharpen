@@ -60,10 +60,10 @@ function Holder({ cut }: { cut: string }) {
   );
 }
 
-/** The steel without a hollow, while nothing is known about it. */
-export function Bare({ paint }: { paint: "accent" | "steel" }) {
+/** The steel without a hollow, when there is none to show. */
+export function Bare() {
   return (
-    <div {...paintProps(paint)} className="stride-skates__hero" aria-hidden>
+    <div {...paintProps("accent")} className="stride-skates__hero" aria-hidden>
       <div className="stride-skates__slope">
         <div {...paintProps("black")} className="stride-skates__holder">
           <span>
@@ -72,9 +72,7 @@ export function Bare({ paint }: { paint: "accent" | "steel" }) {
           </span>
         </div>
         <Blade label="" blades={[{ hollow: FLAT, word: " " }]} />
-        <p {...paintProps("snow")} className="stride-skates__ice">
-          {paint === "steel" && <i className="stride-skates__ghost" />}
-        </p>
+        <p {...paintProps("snow")} className="stride-skates__ice" />
       </div>
     </div>
   );
