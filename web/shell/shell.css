@@ -45,12 +45,7 @@
     > .ui-stack__field
     > .ui-stack__inside {
     padding-block-start: calc(
-      var(--head) +
-      var(--safe-top) -
-      100vw *
-      var(--tan) +
-      8px *
-      var(--lip)
+      var(--head) + var(--safe-top) - 100vw * var(--tan) + 8px * var(--lip)
     );
   }
   .shell-shell[data-strip] .ui-poster {
@@ -180,6 +175,36 @@
     .shell-shell:is([data-wing="beside"], [data-wing="over"])
       > .shell-shell__main {
       clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%);
+    }
+    /* The bar of a row that waits ends at the page's edge, so it stands in from
+       it by the cut at the row's own height, and leans with it. Where nothing
+       can follow the scroll, it stands in by the whole cut. */
+    .shell-shell:is([data-wing="beside"], [data-wing="over"])
+      > .shell-shell__main
+      .ui-stack__block[data-bar]
+      > .ui-stack__field
+      > .ui-stack__inside::after {
+      translate: calc(var(--lean) * -1);
+      transform: skewX(atan(var(--tan) * -1));
+    }
+    @supports (animation-range: entry-crossing 50% exit-crossing 50%) {
+      .shell-shell:is([data-wing="beside"], [data-wing="over"])
+        > .shell-shell__main
+        .ui-stack__block[data-bar]
+        > .ui-stack__field
+        > .ui-stack__inside::after {
+        animation: shell-row-bar linear both;
+        animation-timeline: view(block 0px);
+        animation-range: entry-crossing 50% exit-crossing 50%;
+      }
+    }
+    @keyframes shell-row-bar {
+      from {
+        translate: calc(var(--lean) * -1);
+      }
+      to {
+        translate: 0;
+      }
     }
     .shell-shell:not([data-wing="beside"], [data-wing="over"])
       > .shell-shell__main {
