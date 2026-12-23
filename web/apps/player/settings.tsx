@@ -23,7 +23,12 @@ import { useWorkspace } from "../../workspace";
 import { PlanPreferences } from "../device/app-preferences";
 import { usePhone } from "../device/context";
 import device from "../device/device.css?url";
-import { Credits, useCreditsShown, useCreditTeams } from "../hone/credits";
+import {
+  Credits,
+  useCreditsKnown,
+  useCreditsShown,
+  useCreditTeams,
+} from "../hone/credits";
 import { runKey, storedRun } from "../run";
 import { AccountSettings } from "../shell";
 import { meQuery, type PlayerMe, type Read } from "./api";
@@ -171,6 +176,11 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
     refetchOnMount: "always",
   });
   const me = read.data;
+  // The Credits row stands among the others: all are drawn once its balances answered.
+  const known = useCreditsKnown(
+    { surface: "player", personId: me?.personId ?? undefined, guild },
+    me?.personId ? me.teams : [],
+  );
   useReturnFocus();
   const inner: Inner | undefined =
     name === "credits"
@@ -220,7 +230,7 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
   if (!body)
     body = !teamOn ? (
       <More />
-    ) : read.isPending && !read.isPaused ? (
+    ) : (read.isPending && !read.isPaused) || !known ? (
       // Credits are tall: their sheet stands at full height before they arrive.
       <div
         className={inner === "credits" ? "stride-settings__hold" : undefined}

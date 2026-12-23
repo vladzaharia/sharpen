@@ -433,7 +433,12 @@ export function RinkBeside({ rest, onClose }: SideProps) {
   return (
     <RinkSide
       rest={rest}
-      waiting={!reader || (!game && read.isLoading && !read.failureCount)}
+      // Their own ice stands in the guide: it is drawn once, with it.
+      waiting={
+        !reader ||
+        reader.reading ||
+        (!game && read.isLoading && !read.failureCount)
+      }
       reader={reader ?? undefined}
       match={
         game?.rink

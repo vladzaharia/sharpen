@@ -151,7 +151,7 @@ const stridePages = [
   stride("settings", "/settings", { mock: { meFields: {} } }),
   stride("rules", "/rules"),
   stride("blocked people", "/blocked", { edit: blocks }),
-  // What opens beside Next. A rink's side joins when the rink branch is in.
+  // What opens beside Next.
   ...[
     "settings",
     "settings/duties",
@@ -160,6 +160,7 @@ const stridePages = [
     "profile",
     "blocked",
     "messages",
+    "rink/everett",
   ].map((side) =>
     stride(`side ${side}`, `?side=${side}`, {
       side: true,

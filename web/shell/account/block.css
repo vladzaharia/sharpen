@@ -3,7 +3,6 @@
     --list-inset: 0px;
     outline: 0;
     max-width: 1096px;
-    padding-block-start: 28px;
     /* Searching never moves the field under the thumb. */
     min-height: 70dvh;
     min-width: 0;
