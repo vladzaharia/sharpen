@@ -16,11 +16,12 @@ import { useSessionClock } from "../../session-clock";
 import { DetailsPlace } from "../../shell/place";
 import { useWorkspace } from "../../workspace";
 import { usePlayerIdentity } from "../player/app";
+import { isAhead } from "../player/calendar-look";
 import { GameAnswer } from "../player/game-answer";
 import { Late } from "../player/late";
 import { kitOf, numberOf } from "../player/next/parts";
 import { dayWord, scoreOf, timeParts } from "../player/next/words";
-import { opponentTeam, ownTeam } from "../player/shared";
+import { opponentTeam, ownTeam, previousTime } from "../player/shared";
 import { feel } from "./feel";
 import { Road } from "./road";
 import { minuteAt, nightOf, timeAt } from "./road-map";
@@ -36,14 +37,17 @@ import {
   WithAnswer,
 } from "./trip-tools";
 import {
+  answerAsk,
   bagOf,
   daylight,
+  holdsSpot,
   lookAt,
   type Part,
   partAt,
   partsOf,
   roomOf,
   short,
+  spotWords,
   stopsOf,
   waiting,
   wordsOf,
@@ -127,8 +131,9 @@ export function TripStage(props: TripProps) {
   const index = parts.indexOf(part);
   const before = parts[index - 1];
   const after = parts[index + 1];
-  const asks =
-    !!row && !plan.confirmed && !row.guest && !row.mine && live === "night";
+  const ask = row && answerAsk(row, isAhead(row, now / 1000));
+  const asks = ask === "first" && !plan.confirmed && live === "night";
+  const again = ask === "again";
   const said = asks
     ? {
         lede: [
@@ -142,6 +147,12 @@ export function TripStage(props: TripProps) {
       }
     : wordsOf(plan, part, now, isLive);
   const paints = usePaints(row);
+  const wrong =
+    !asks &&
+    spotWords(
+      holdsSpot(plan.confirmed, row),
+      row ? previousTime(row, plan.zone) : "",
+    );
   const paint: Paint = asks
     ? paints.ask
     : row || part === "night" || part === "playing"
@@ -154,6 +165,8 @@ export function TripStage(props: TripProps) {
   const line = tripLine(plan, row, !!score);
   const pack = plan.pack !== undefined && part === "night" && !asks;
   const idle = parts.slice(index + 1, index + (pack ? 2 : 3));
+  const answers = (answerer: Answerer) =>
+    row && <GameAnswer row={row} now={now / 1000} answerer={answerer} />;
   const tools = (answerer?: Answerer) =>
     late && answerer ? (
       <Late answerer={answerer} close={() => setLate(false)} />
@@ -167,6 +180,7 @@ export function TripStage(props: TripProps) {
         lines={!!hero?.lineup}
         ended={!!score}
         answerer={answerer}
+        answers={again && answerer ? answers(answerer) : undefined}
         late={() => setLate(true)}
       />
     );
@@ -240,9 +254,7 @@ export function TripStage(props: TripProps) {
                   on={after && (() => look(after))}
                 />
                 {props.trouble}
-                {!plan.confirmed && !asks && (
-                  <Notice tone="warning">Your spot isn’t confirmed.</Notice>
-                )}
+                {wrong && <Notice tone="warning">{wrong}</Notice>}
                 <div className="device-trip__facts" key={`${part} facts`}>
                   <Facts
                     items={factsOf({ plan, part, row, hero, parking }).slice(
@@ -257,11 +269,7 @@ export function TripStage(props: TripProps) {
                   {(answerer) =>
                     asks ? (
                       <Foot>
-                        <GameAnswer
-                          row={row}
-                          now={now / 1000}
-                          answerer={answerer}
-                        />
+                        {answers(answerer)}
                         <Actions>
                           <OpenGame id={row.id} />
                           {options.length > 1 && (
@@ -295,7 +303,7 @@ export function TripStage(props: TripProps) {
                   </Block>,
                 ]
               : []),
-            ...(asks ? [] : idle).map((next) => {
+            ...(asks || again ? [] : idle).map((next) => {
               const { name, at: time } = waiting(plan, next);
               return (
                 <Block

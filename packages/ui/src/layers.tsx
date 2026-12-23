@@ -4,6 +4,7 @@ import {
   type ComponentProps,
   type ReactNode,
   type RefObject,
+  Suspense,
   type SyntheticEvent,
   useLayoutEffect,
   useRef,
@@ -357,7 +358,22 @@ function letGo(
   };
 }
 
-function Layer({
+type Opener = ReturnType<typeof layerOpener>;
+
+/** What a layer still waits for, its styles above all, holds up that layer
+ * alone. Without a boundary of its own the page and every layer under it would
+ * go and come back. */
+function Layer(props: LayerProps & { kind: Kind }) {
+  const [opener] = useState(layerOpener);
+  return (
+    <Suspense fallback={null}>
+      <Panel {...props} opener={opener} />
+    </Suspense>
+  );
+}
+
+function Panel({
+  opener,
   kind,
   title,
   titleContent,
@@ -372,12 +388,11 @@ function Layer({
   sign,
   fact,
   className = "",
-}: LayerProps & { kind: Kind }) {
+}: LayerProps & { kind: Kind; opener: Opener }) {
   const body = useRef<HTMLDivElement>(null);
   const popup = useRef<HTMLDivElement | null>(null);
   const scrim = useRef<HTMLDivElement>(null);
   const submission = useLayerSubmission(busy);
-  const [opener] = useState(layerOpener);
   const latest = useRef<{ busy: boolean; onClose: () => unknown }>({
     busy,
     onClose,

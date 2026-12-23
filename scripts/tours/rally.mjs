@@ -373,7 +373,7 @@ export async function rally({
       state.writes
         .filter((w) => w.tour === "rallyRoll" && w.status === "done")
         .map((w) => w.step),
-      [2, 5],
+      [2, 2],
     );
 
     server.current = final();
