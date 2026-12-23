@@ -49,6 +49,8 @@
     left: calc(50% - 1.5px);
     inline-size: 3px;
     background: var(--accent);
+    /* A press on the line reaches the slider it marks. */
+    pointer-events: none;
   }
   .ui-ruler__flag b {
     position: absolute;
@@ -110,3 +112,6 @@
     }
   }
 }
+
+/* Base UI hides the range input in a way nothing can press, so it lies over its own flag. */
+.ui-ruler__flag input { position: absolute !important; margin: 0 !important; clip-path: none !important; opacity: 0; }
