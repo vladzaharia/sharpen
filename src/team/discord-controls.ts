@@ -1,6 +1,7 @@
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
+import { says } from "../discord/refusals";
 import { InputError } from "../errors";
 import type { Interaction } from "../protocol";
 import type { Actor } from "../settings";
@@ -52,7 +53,7 @@ export const unknownControl = () =>
   new InputError(
     "This control is no longer available.",
     undefined,
-    "This button expired",
+    says("outdated_button", {}),
   );
 
 export const teamOwns = (i: Interaction) =>

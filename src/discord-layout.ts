@@ -90,7 +90,7 @@ declare global {
   // Set only by the test setup, which sees every message a builder returns, also inside a Durable Object.
   var __messageBuilt: ((message: Message) => void) | undefined;
 }
-const built = (message: Message) => {
+export const built = (message: Message) => {
   globalThis.__messageBuilt?.(message);
   return message;
 };

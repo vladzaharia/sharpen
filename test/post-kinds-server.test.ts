@@ -25,6 +25,7 @@ const linksOf = async (name: string, known = false) => {
       if (known) state.storage.kv.put("guild-id", name);
       for (const kind of probe.kinds.keys()) {
         probe.kinds.set(kind, {
+          ring: "ice.session",
           render: () => {
             seen.set(kind, webUrl("/probe"));
             return richMessage(

@@ -11,9 +11,12 @@ import { buttonClass } from "../../../../packages/ui/src/buttons";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { PlaceSign } from "../../../shell/sign";
+import { useTourPlan } from "../../../tour/context";
 import { useRollRows } from "../attendance";
+import type { ScreenProps } from "../frame";
 import { goalieMissing } from "../jobs";
-import type { Mark } from "../ops";
+import { MARK_WORDS, type Mark } from "../ops";
+import { stepStarts } from "../steps";
 import { type Day, type JobOf, type Look, useNight } from "./context";
 import { gameLine, LaterAction, TabAction, useGameLink } from "./parts";
 import { Tonight } from "./tonight";
@@ -33,6 +36,12 @@ export const MARKED: Record<
   none: "unmarked",
 };
 
+/** A sweater's mark. A no-show is drawn as out and said in its own word: "Out" is an answer. */
+export const onBoard = (mark?: Mark) => ({
+  state: MARKED[mark ?? "none"],
+  said: mark === "no_show" ? MARK_WORDS.no_show.toLowerCase() : undefined,
+});
+
 const hereWords = ({ here, total }: RollJob["roll"]) => `${here} of ${total}`;
 export const rollLook = ({ game, roll }: RollJob, { home }: Day): Look => ({
   paint: "snow",
@@ -43,6 +52,32 @@ export const rollLook = ({ game, roll }: RollJob, { home }: Day): Look => ({
   },
   opened: gameLine(game, home),
 });
+
+/** The roll call's tour begins on its own page: from the day's page it is offered, and leads there. */
+export function useRollTour(props: ScreenProps) {
+  const { game, time, step } = props;
+  const { missing } = useRollRows(props);
+  const open =
+    game.status === "scheduled" &&
+    game.kind !== "practice" &&
+    !game.result &&
+    time.nowMs >= time.opens * 1000 &&
+    time.nowMs < stepStarts(game).after * 1000;
+  useTourPlan(
+    "rallyRoll",
+    open && missing.length
+      ? {
+          offer: false,
+          lead: { to: `/apps/gameday/${game.id}`, search: { tab: "roll" } },
+        }
+      : undefined,
+  );
+  // The overview is not offered either once people arrive.
+  useTourPlan(
+    "gameday-captain",
+    open && missing.length && step === "roll" ? { offer: false } : undefined,
+  );
+}
 
 /** Everybody as a number with his mark. A press opens the roll call at him. */
 export function RollBody({ job, turn }: { job: RollJob; turn: Turn }) {
@@ -67,7 +102,7 @@ export function RollBody({ job, turn }: { job: RollJob; turn: Turn }) {
         name: firstName(person.name),
         number: person.number,
         letter: markLetter(person.mark),
-        state: MARKED[marks.get(id)?.status ?? "none"],
+        ...onBoard(marks.get(id)?.status),
       },
     ];
   });

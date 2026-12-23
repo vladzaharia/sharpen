@@ -83,6 +83,8 @@ export function settledNoticeSent(
       id: undoneId(id),
       userId,
       message: JSON.parse(row.undone),
+      ring: "dm.sharpened",
+      startsAt: null,
     });
 }
 
@@ -143,6 +145,8 @@ export function withdrawSettledNotices(
         id: undoneId(row.id),
         userId,
         message: replacement,
+        ring: "dm.sharpened",
+        startsAt: null,
       });
     // On its way: a retry says the new text, and an earlier try that arrived is edited once its id is known.
     else

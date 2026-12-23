@@ -144,7 +144,7 @@ describe("reservations and ring usage", () => {
     });
     expect(refusal?.message).toBe("Bookings are closed for this session.");
     expect(refusal?.message).not.toContain("<@");
-    expect(refusal?.discord).toBe("Reservations closed");
+    expect(refusal?.discord).toBe("Too late to reserve. You have no slot");
     const eligible = action(create.id, "book");
     if (eligible.member) eligible.member.roles = [role];
     await registeredHandle(eligible);
@@ -605,7 +605,7 @@ describe("Discord delivery", () => {
     await workshop().handle(queuedReply());
     outbound.mockImplementation(async (url, init) =>
       String(url).includes("/webhooks/") &&
-      !String(init?.body).includes("Couldn’t")
+      !String(init?.body).includes("Something broke on our end")
         ? new Response("{}", { status: 400 })
         : Response.json({ id: nextId() }),
     );
@@ -614,7 +614,7 @@ describe("Discord delivery", () => {
     const sent = webhooks().length;
     expect(
       webhooks().some(([, init]) =>
-        String(init?.body).includes("Couldn’t complete"),
+        String(init?.body).includes("Something broke on our end"),
       ),
     ).toBe(true);
     expect(
@@ -653,14 +653,16 @@ describe("Discord delivery", () => {
       state.storage.sql.exec("DELETE FROM replies"),
     );
     outbound.mockImplementation(async (_url, init) =>
-      String(init?.body).includes("Couldn’t")
+      String(init?.body).includes("Something broke on our end")
         ? Response.json({ id: nextId() })
         : new Response("{}", { status: 403 }),
     );
     await due();
     await runDurableObjectAlarm(workshop());
     expect(webhooks()).toHaveLength(2);
-    expect(String(webhooks()[1]?.[1]?.body)).toContain("Couldn’t post");
+    expect(String(webhooks()[1]?.[1]?.body)).toContain(
+      "That channel is closed to Sharpen",
+    );
     expect(await rows<{ active: number }>("SELECT active FROM posts")).toEqual([
       { active: 0 },
     ]);
