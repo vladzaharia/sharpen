@@ -23,7 +23,7 @@ import { type Phone, usePhone } from "./context";
 import styles from "./device.css?url";
 import { menu, type PreferencePage, PreferenceSheet } from "./phone";
 import { canEstimate, firstTrip, upcoming } from "./plans";
-import { Beside, usePreference } from "./preference";
+import { Beside, isPlace, usePreference } from "./preference";
 import { nextTime } from "./timeline";
 
 const MySignInMethods = lazy(() =>
@@ -87,7 +87,7 @@ function Parts({ phone, player }: { phone: Phone; player: boolean }) {
       lead={<Icon size={21} aria-hidden />}
       meta={summary}
       open={
-        key === "ice" ? (
+        isPlace(key) ? (
           // A place of its own, not a part of the settings.
           <Link
             to={playerPaths.schedule}
@@ -168,7 +168,7 @@ function Parts({ phone, player }: { phone: Phone; player: boolean }) {
   const page =
     !phone.unavailable &&
     [...trips, ...local].find(
-      ([key]) => key === requested && key !== "ice",
+      ([key]) => key === requested && !isPlace(key),
     )?.[0];
   return (
     <>
