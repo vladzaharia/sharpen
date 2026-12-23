@@ -515,7 +515,7 @@ function together(
           label: "Pick the games",
           look: "main",
         }),
-        press("in", idOf(context, "all-in"), {
+        press("in", idOf(context, "all-in", shown.at(-1)?.id), {
           label: `In for all ${shown.length}`,
           look: "plain",
         }),
@@ -629,31 +629,34 @@ function respond(
   );
 }
 
+/** Out or Maybe would give up a published spot: the game card's own question instead. */
+export function askFirst(
+  context: TeamContext,
+  mine: Seat,
+  id: string,
+  status: Answer,
+) {
+  if (status === "in" || mine.answers.get(id)?.status !== "in") return;
+  if (!publishedSpot(context.core.storage.sql, id, mine.personId)) return;
+  const handler = context.dm ? DM_GAME_HANDLERS[status] : GAME_HANDLERS[status];
+  return handler?.({
+    ...context,
+    target: {
+      scope: context.dm ? "dm" : "game",
+      subject: context.dm ? `mg:${id}` : id,
+      action: status,
+    },
+  });
+}
+
 const answerNext =
   (status: Answer): TeamHandler =>
   (context) => {
     const mine = seat(context);
     if (!mine) return respond(context);
     const id = gameIn(context);
-    // Giving up a published spot is confirmed first, by the card's own panel.
-    if (
-      status !== "in" &&
-      publishedSpot(context.core.storage.sql, id, mine.personId) &&
-      mine.answers.get(id)?.status === "in"
-    ) {
-      const handler = context.dm
-        ? DM_GAME_HANDLERS[status]
-        : GAME_HANDLERS[status];
-      if (handler)
-        return handler({
-          ...context,
-          target: {
-            scope: context.dm ? "dm" : "game",
-            subject: context.dm ? `mg:${id}` : id,
-            action: status,
-          },
-        });
-    }
+    const asked = askFirst(context, mine, id, status);
+    if (asked) return asked;
     const { refused, offer } = save(context, mine, [[id, status]]);
     const game = context.core.storage.sql
       .exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, id)
@@ -677,7 +680,12 @@ const lastAll = (context: TeamContext) => `all-in:${context.actor.id}`;
 const allIn: TeamHandler = (context) => {
   const mine = seat(context);
   if (!mine) return respond(context);
-  const picked = unanswered(mine).slice(0, 5);
+  // Only up to the last night the view showed: pressed again, no unseen one.
+  const last = context.i.data?.custom_id?.split(":").at(-2);
+  const end = mine.games.findIndex((game) => game.id === last);
+  const picked = unanswered(mine)
+    .filter((game) => mine.games.indexOf(game) <= end)
+    .slice(0, 5);
   const { saved, refused } = save(
     context,
     mine,
@@ -796,10 +804,18 @@ const severalSubmit: TeamHandler = (context) => {
     return respond(context, {
       done: `${full(both)} is in both lists. Nothing was saved`,
     });
+  // A published spot is not given up by a list: the others are saved, then it is asked.
+  const held = no.filter(
+    (id) =>
+      mine.answers.get(id)?.status === "in" &&
+      publishedSpot(context.core.storage.sql, id, mine.personId),
+  );
   const { saved, refused } = save(context, mine, [
     ...yes.map((id) => [id, "in"] as const),
-    ...no.map((id) => [id, "out"] as const),
+    ...no.filter((id) => !held.includes(id)).map((id) => [id, "out"] as const),
   ]);
+  const asked = held[0] && askFirst(context, mine, held[0], "out");
+  if (asked) return asked;
   return respond(context, {
     done: refused || (saved.length ? `Saved ${saved.length}` : undefined),
   });

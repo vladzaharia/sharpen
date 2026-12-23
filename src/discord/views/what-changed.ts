@@ -13,9 +13,14 @@ const DAY = 86_400;
 const BACK = 30 * DAY;
 const BEFORE = 4;
 const lookedKey = (context: TeamContext) => `changes:${context.actor.id}`;
+type Look = { since: number; at: number };
+/** A look again this soon is the same look: its new list stays. */
+const AGAIN = 600;
+const lastLook = (context: TeamContext) =>
+  context.core.storage.kv.get<Look>(lookedKey(context));
 /** The last look; a first one counts a week. */
 const looked = (context: TeamContext, now: number) =>
-  context.core.storage.kv.get<number>(lookedKey(context)) ?? now - 7 * DAY;
+  lastLook(context)?.at ?? now - 7 * DAY;
 
 type Row = {
   id: string;
@@ -151,9 +156,11 @@ export function changedNote(context: TeamContext, mine: Seat) {
 function changedView(context: TeamContext) {
   const mine = seat(context);
   const now = Math.floor(Date.now() / 1000);
-  const since = looked(context, now);
+  const last = lastLook(context);
+  const since =
+    last && now - last.at < AGAIN ? last.since : looked(context, now);
   const all = mine ? changes(context, mine, now) : [];
-  context.core.storage.kv.put(lookedKey(context), now);
+  context.core.storage.kv.put(lookedKey(context), { since, at: now });
   const fresh = all.filter((one) => one.at > since);
   const before = all.filter((one) => one.at <= since).slice(0, BEFORE);
   const said = sinceWords(since, now);

@@ -11,17 +11,19 @@ import { modalValue } from "../../discord-ui";
 import { InputError } from "../../errors";
 import { teamClub } from "../../pictures/club";
 import type { Settings } from "../../settings";
-import { type Answer, answer } from "../../team/availability";
+import type { Answer } from "../../team/availability";
 import { type CardGame, GAME_SQL, versus } from "../../team/card";
 import type { TeamContext, TeamHandler } from "../../team/discord-controls";
 import { SKIP_GAMES } from "../../team/my-games";
+import { withOffer } from "../../team/offer-discord";
+import { answerWithOffer, type ShownOffer } from "../../team/offer-store";
 import { publishedSpot } from "../../team/roster";
 import { acceptedSpot } from "../../team/sub-seat";
-import { isAway, saveTimeAway, takeTimeAwayBack } from "../../team/time-away";
+import { saveTimeAway, takeTimeAwayBack, tripsOf } from "../../team/time-away";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { fact, pick, press, row, text, view } from "../parts";
 import { says } from "../refusals";
-import { nextView, nightRow, whenAndWear, whoLines } from "./next";
+import { askFirst, nextView, nightRow, whenAndWear, whoLines } from "./next";
 import {
   answerTo,
   clock,
@@ -199,6 +201,27 @@ function head(mine: Seat, games: CardGame[]) {
   return `${nightsOf(games.length)} before ${after}${open ? `, ${open} to answer` : ""}`;
 }
 
+/** Typed days are the club's days, wherever a game is played. */
+const clubZone = (context: TeamContext) =>
+  context.core.storage.kv.get<Partial<Settings>>("settings")?.timeZone ??
+  DEFAULT_TIMEZONE;
+/** "Dec 27 to Jan 3, 2027": a year is named when it is not this one. */
+function span(
+  first: Temporal.PlainDate,
+  last: Temporal.PlainDate,
+  today: Temporal.PlainDate,
+) {
+  const words = (date: Temporal.PlainDate) =>
+    date.toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      ...(date.year === today.year ? {} : { year: "numeric" }),
+    });
+  return first.equals(last)
+    ? words(first)
+    : `${words(first)} to ${words(last)}`;
+}
+
 export function calendarView(context: TeamContext, done?: string) {
   const mine = seat(context);
   const ways = four(context, "calendar");
@@ -213,7 +236,7 @@ export function calendarView(context: TeamContext, done?: string) {
       ],
       ways,
     });
-  const today = local(mine.now).toPlainDate();
+  const today = local(mine.now, clubZone(context)).toPlainDate();
   // Weeks run Monday to Sunday.
   const sunday = today.add({ days: 7 - today.dayOfWeek });
   const groups: [string, CardGame[]][] = [
@@ -251,14 +274,21 @@ export function calendarView(context: TeamContext, done?: string) {
           text([`**${title}**`, ...dayLines(context, mine, inside)].join("\n")),
         ),
       nights(context, mine),
-      row(
-        isAway(context.core.storage.sql, mine.personId, mine.now)
-          ? [
-              ...ranging,
-              press("undo", idOf(context, "away-undo"), { label: "Not away" }),
-            ]
-          : ranging,
+      ...tripsOf(context.core.storage.sql, mine.personId, mine.now).map(
+        (trip) => ({
+          type: 9 as const,
+          components: [
+            {
+              type: 10 as const,
+              content: `**Away** ${span(Temporal.PlainDate.from(trip.first_day), Temporal.PlainDate.from(trip.last_day), today)}`,
+            },
+          ],
+          accessory: press("undo", idOf(context, "away-undo", trip.id), {
+            label: "Not away",
+          }),
+        }),
       ),
+      row([...ranging]),
     ],
     ways,
   });
@@ -304,7 +334,12 @@ function nightView(
   });
 }
 
-function show(context: TeamContext, id: string, done?: string) {
+function show(
+  context: TeamContext,
+  id: string,
+  done?: string,
+  offer: ShownOffer | null = null,
+) {
   const mine = seat(context);
   // A game under way has nothing to answer: it is shown as Next shows it.
   if (id && mine?.live?.id === id) return answerTo(context, nextView(context));
@@ -325,11 +360,15 @@ function show(context: TeamContext, id: string, done?: string) {
         ways: under(context, "calendar"),
       }),
     );
-  return answerTo(
-    context,
+  const message =
     mine && game
       ? nightView(context, mine, game, done)
-      : calendarView(context, done),
+      : calendarView(context, done);
+  return answerTo(
+    context,
+    offer
+      ? withOffer(message, context, offer, Math.floor(Date.now() / 1000))
+      : message,
   );
 }
 
@@ -339,24 +378,30 @@ const answerNight =
     const mine = seat(context);
     const id = context.target.subject.replace(/^mg:/, "");
     let done: string | undefined;
+    let offer: ShownOffer | null = null;
     if (mine) {
+      const asked = askFirst(context, mine, id, status);
+      if (asked) return asked;
       try {
-        answer(context.core.storage.sql, mine.who, mine.now, {
+        offer = answerWithOffer(context.core.storage, mine.who, mine.now, {
           gameId: id,
           status,
           ...(context.dm ? { source: "dm" as const } : {}),
-        });
+        }).offer;
         done = `${MARK[status][1]} saved`;
       } catch (error) {
         if (!(error instanceof InputError)) throw error;
         done = error.message;
       }
     }
-    return show(context, id, done);
+    return show(context, id, done, offer);
   };
 
 const MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
-/** "Dec 27", "December 27" or "2027-01-03". A day without a year is the next one to come. */
+/** The longest one trip can be. */
+const MOST_DAYS = 60;
+
+/** "Dec 27", "December 27" or "2027-01-03". A day without a year is the next one to come, unless it has only just passed. */
 export function readDay(
   typed: string,
   today: Temporal.PlainDate,
@@ -372,7 +417,13 @@ export function readDay(
       { year: today.year, month, day: Number(found[2]) },
       { overflow: "reject" },
     );
-    return Temporal.PlainDate.compare(date, today) < 0
+    const justPast = (one: Temporal.PlainDate) => {
+      const ago = one.until(today).days;
+      return ago > 0 && ago <= MOST_DAYS;
+    };
+    const before = date.subtract({ years: 1 });
+    if (justPast(before)) return before;
+    return Temporal.PlainDate.compare(date, today) < 0 && !justPast(date)
       ? date.add({ years: 1 })
       : date;
   } catch {
@@ -400,7 +451,7 @@ const openAway: TeamHandler = (context) => {
       .addLabelComponents(
         field("from", "First day away", "Dec 27"),
         field("to", "Last day away", "Jan 3").setDescription(
-          "Out for every night in these days, also one added later. Your team sees Out, not why",
+          "Out for these nights, new ones too; a moved night keeps your answer. Your team sees Out, not why",
         ),
       )
       .toJSON(),
@@ -409,10 +460,7 @@ const openAway: TeamHandler = (context) => {
 
 const saveAway: TeamHandler = (context) => {
   const now = Math.floor(Date.now() / 1000);
-  // Typed days are the club's days, wherever a game is played.
-  const zone =
-    context.core.storage.kv.get<Partial<Settings>>("settings")?.timeZone ??
-    DEFAULT_TIMEZONE;
+  const zone = clubZone(context);
   const today = local(now, zone).toPlainDate();
   const day = (id: string, like: string, after = today) => {
     const typed = String(modalValue(context.i, id)?.value ?? "");
@@ -428,37 +476,58 @@ const saveAway: TeamHandler = (context) => {
   const from = day("from", "Dec 27");
   // The last day follows the first, also over the new year.
   const to = day("to", "Jan 3", from);
+  if (Temporal.PlainDate.compare(from, today) < 0)
+    throw new InputError(`${span(from, from, today)} has passed`, "from");
+  if (Temporal.PlainDate.compare(to, from) < 0)
+    throw new InputError("The last day is before the first", "to");
+  if (from.until(to).days >= MOST_DAYS)
+    throw new InputError(`Time away is ${MOST_DAYS} days at most`, "to");
   // Every night in the days, past what one list holds.
   const mine = seat(context, 500);
   if (!mine) return answerTo(context, calendarView(context));
   const sql = context.core.storage.sql;
-  const teams = sql
-    .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
-    .toArray()
-    .map((team) => team.id)
-    .filter((id) => mine.who.rank(id));
+  // A published spot is not given up by saving days: that night is asked about.
+  const held = mine.games.filter((game) => {
+    const on = local(game.starts_at, zone).toPlainDate();
+    return (
+      Temporal.PlainDate.compare(on, from) >= 0 &&
+      Temporal.PlainDate.compare(on, to) <= 0 &&
+      mine.answers.get(game.id)?.status === "in" &&
+      publishedSpot(sql, game.id, mine.personId)
+    );
+  });
   const { out, refused } = saveTimeAway(sql, mine.who, now, {
     first: from,
     last: to,
     zone,
-    teams,
-    games: mine.games,
+    games: mine.games.filter((game) => !held.includes(game)),
   });
-  const short = (date: Temporal.PlainDate) =>
-    date.toLocaleString("en-US", { month: "short", day: "numeric" });
+  const away = `Away ${span(from, to, today)}`;
+  const asked =
+    held[0] &&
+    (askFirst(context, mine, held[0].id, "out") as
+      | { data: { components: object[] } }
+      | undefined);
+  if (asked) {
+    asked.data.components.unshift(text(away));
+    return asked;
+  }
   return answerTo(
     context,
     calendarView(
       context,
-      refused ??
-        `Away ${short(from)} to ${short(to)}. Out for ${out} ${out === 1 ? "night" : "nights"}`,
+      refused
+        ? `${away}. ${refused}`
+        : `${away}. Out for ${out} ${out === 1 ? "night" : "nights"}`,
     ),
   );
 };
 
 const cancelAway: TeamHandler = (context) => {
   const mine = seat(context);
-  if (mine) takeTimeAwayBack(context.core.storage.sql, mine.personId, mine.now);
+  const trip = context.i.data?.custom_id?.split(":").at(-2);
+  if (mine && trip)
+    takeTimeAwayBack(context.core.storage.sql, mine.personId, trip, mine.now);
   return answerTo(context, calendarView(context, "Time away removed"));
 };
 

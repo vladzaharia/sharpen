@@ -1,11 +1,21 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { Temporal } from "@js-temporal/polyfill";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { readDay } from "../src/discord/views/calendar";
 import { DEFAULT_CHOICES, linkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
+import { subCandidates } from "../src/team/subs";
 import { timeAwaySchema } from "../src/team/time-away";
 import { guildId, interaction, userId, workshop } from "./helpers";
+import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -138,7 +148,7 @@ describe("private views", () => {
     const next = await press("next");
     expect(next).toContain("3 nights to answer");
     expect(next).toContain("In for all 3");
-    await press("all-in");
+    await press("all-in", /tm:me:([^:"]+):all-in/.exec(next)?.[1]);
     expect((await statuses()).map((one) => one.status)).toEqual([
       "in",
       "in",
@@ -294,7 +304,13 @@ describe("Everything's notes and What changed", () => {
     expect(first).toContain("vs Northshore is at");
     expect(first).toContain("the game vs Northshore was cancelled");
     expect(first).toContain("You were given the beer");
+    const back = await press("open-view", "-", ["changed"]);
+    expect(back).toContain("3 things changed since");
+    expect(await press("everything")).not.toContain("things since");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 3_600_000);
     const again = await press("open-view", "-", ["changed"]);
+    vi.useRealTimers();
     expect(again).toContain("Nothing changed since");
     expect(again).toContain("**Before**");
   });
@@ -440,7 +456,7 @@ describe("time away", () => {
       "out",
       "maybe",
     ]);
-    await press("away-undo");
+    await press("away-undo", (await ids())[0]);
     expect((await rows()).map((one) => one.game_id)).toEqual(["g1", "g3"]);
     await game(5);
     expect(await rows()).toHaveLength(2);
@@ -484,6 +500,240 @@ describe("time away", () => {
     ).toEqual([{ person_id: "hand", source: "away" }]);
   });
 
+  const ids = () =>
+    inServer((sql) =>
+      sql
+        .exec<{ id: string }>("SELECT id FROM time_away ORDER BY starts_at")
+        .toArray()
+        .map((one) => one.id),
+    );
+  const lineup = (id: string) =>
+    inServer((sql) =>
+      sql.exec(
+        `INSERT OR REPLACE INTO rosters (game_id, state, published_slots, updated_at) VALUES (?, 'published', '[{"slot":"L1C","personId":"me"}]', 0)`,
+        id,
+      ),
+    );
+  const at = async (iso: string, run: () => Promise<void>) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(iso));
+    try {
+      await run();
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+
+  it("keeps the Out of a played game once the days are gone", async () => {
+    await game(3);
+    await game(4);
+    await away(date(0), date(10));
+    await inServer((sql) => sql.exec("DELETE FROM time_away"));
+    await evictDurableObject(workshop());
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET status = 'final' WHERE id = 'g1'");
+      sql.exec("UPDATE games SET archived_at = 1 WHERE id = 'g2'");
+    });
+    expect((await rows()).map((one) => one.game_id)).toEqual(["g1", "g2"]);
+  });
+
+  it("refuses reversed days, a day just past and more than 60 days", async () => {
+    await at("2026-12-22T20:00:00Z", async () => {
+      await press("away");
+      for (const [from, to, why] of [
+        ["Jan 5", "Jan 3", "Nothing was saved"],
+        ["Dec 20", "Dec 27", "Dec 20 has passed"],
+        ["2026-12-27", "2027-03-01", "60 days at most"],
+      ] as const) {
+        expect(JSON.stringify(await away(from, to))).toContain(why);
+        expect(await ids()).toEqual([]);
+      }
+      expect(JSON.stringify(await away("Dec 27", "Jan 3"))).toContain(
+        "Dec 27 to Jan 3, 2027",
+      );
+    });
+  });
+
+  it("takes back one trip, and no Out he gave himself", async () => {
+    await game(1);
+    await game(6);
+    await press("next-out", "g1");
+    await away(date(0), date(2));
+    await away(date(5), date(7));
+    const [first, later] = await ids();
+    const shown = await press("calendar");
+    expect(shown).toContain(`tm:me:${first}:away-undo`);
+    expect(shown).toContain(`tm:me:${later}:away-undo`);
+    await press("away-undo", first);
+    expect(await ids()).toEqual([later]);
+    expect((await rows()).map((one) => one.game_id)).toEqual(["g1", "g2"]);
+  });
+
+  it("tells the game card when a trip is taken back", async () => {
+    await game(3);
+    await away(date(0), date(10));
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO posts (id, module, kind, channel_id, expires_at, publish_at, next_attempt) VALUES ('game:g1:card', 'team', 'card', '1', 9999999999999, 0, 0)",
+      ),
+    );
+    const revision = () =>
+      inServer(
+        (sql) =>
+          sql.exec<{ revision: number }>("SELECT revision FROM posts").one()
+            .revision,
+      );
+    const before = await revision();
+    await press("away-undo", (await ids())[0]);
+    expect(await rows()).toEqual([]);
+    expect(await revision()).toBeGreaterThan(before);
+  });
+
+  it("stops answering for a team he has left", async () => {
+    await away(date(0), date(10));
+    await inServer((sql) =>
+      sql.exec("UPDATE profiles SET roles = ?", JSON.stringify([role])),
+    );
+    await evictDurableObject(workshop());
+    await game(3, "t2");
+    await game(4);
+    expect((await rows()).map((one) => one.game_id)).toEqual(["g2"]);
+  });
+
+  it("logs the answer it gives a night added later", async () => {
+    await away(date(0), date(10));
+    await game(3);
+    expect(
+      await inServer((sql) =>
+        sql.exec("SELECT status, source FROM availability_log").toArray(),
+      ),
+    ).toEqual([{ status: "out", source: "away" }]);
+  });
+
+  it("keeps one trip when the same days are saved twice", async () => {
+    await away(date(1), date(3));
+    await away(date(1), date(3));
+    expect(await ids()).toHaveLength(1);
+  });
+
+  it("answers only the nights shown when In for all is pressed twice", async () => {
+    for (let day = 1; day <= 8; day++) await game(day);
+    const shown = /tm:me:([^:"]+):all-in/.exec(await press("next"))?.[1];
+    await Promise.all([press("all-in", shown), press("all-in", shown)]);
+    expect(await statuses()).toHaveLength(5);
+  });
+
+  it("asks before a published spot is given up", async () => {
+    await game(3);
+    await press("next-in", "g1");
+    await lineup("g1");
+    for (const gave of [
+      () => press("night-out", "g1"),
+      () => press("night-maybe", "g1"),
+      async () => JSON.stringify(await away(date(0), date(10))),
+      async () =>
+        JSON.stringify(
+          await workshop().handle(
+            interaction({
+              member,
+              type: 5,
+              message: { id: "100000000000000050", flags: 64 },
+              data: {
+                custom_id: "tm:me:-:several-submit",
+                components: [
+                  {
+                    type: 18,
+                    component: { type: 3, custom_id: "no", values: ["g1"] },
+                  },
+                ],
+              },
+            }),
+          ),
+        ),
+    ]) {
+      expect(await gave()).toContain("Give up your spot?");
+      expect((await statuses()).map((one) => one.status)).toEqual(["in"]);
+    }
+  });
+
+  it("says which nights stay as answered", async () => {
+    expect(await press("away")).toContain("keeps your answer");
+  });
+
+  it("goes back to Calendar from a night in a direct message", async () => {
+    await game(2);
+    outbound.mockImplementation(async () =>
+      Response.json({ roles: [role, second] }),
+    );
+    const {
+      guild_id,
+      member: _,
+      ...rest
+    } = interaction({
+      member,
+      type: 3,
+      message: { id: "100000000000000050", flags: 64 },
+      data: { custom_id: `tm:dm:${guildId}:mg:calendar:back` },
+    });
+    const reply = await workshop().handleDm(
+      { ...rest, user: member.user },
+      "https://sharpen.example",
+    );
+    const queued = await inServer((sql) =>
+      sql.exec("SELECT * FROM replies ORDER BY rowid DESC LIMIT 1").toArray(),
+    );
+    expect(JSON.stringify([reply, queued])).toContain("Pick the games");
+  });
+
+  it("starts This week in the club's zone", async () => {
+    // 06:00 UTC on Monday is still Sunday in Los Angeles.
+    await at("2026-12-21T06:00:00Z", async () => {
+      await runInDurableObject(workshop(), async (_, state) => {
+        state.storage.kv.put("settings", { timeZone: "Europe/London" });
+      });
+      await game(1);
+      expect(await press("calendar")).toContain("**This week**");
+    });
+  });
+
+  it("answers from a night of Calendar as Next does, offers included", async () => {
+    await game(3);
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO sharpen_offers (session_id, user_id, team_id, game_id, score, via, shown_at, expires_at) VALUES ('s1', ?, 't1', 'g1', 1, 'dm', 1, 9999999999)",
+        userId,
+      ),
+    );
+    await press("night-out", "g1");
+    expect(
+      await inServer((sql) =>
+        sql.exec("SELECT outcome FROM sharpen_offers").toArray(),
+      ),
+    ).toEqual([{ outcome: "withdrawn" }]);
+  });
+
+  it("marks a sub who is away that night", async () => {
+    const id = await game(3);
+    await inServer((sql) => {
+      sql.exec("INSERT INTO people (id, name) VALUES ('kim', 'Kim')");
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000077', 'kim', ?)",
+        JSON.stringify([second]),
+      );
+      sql.exec(
+        "INSERT INTO player_prefs (person_id, sub_requests, sub_positions) VALUES ('kim', 'any', '[\"C\"]')",
+      );
+      sql.exec(
+        "INSERT INTO time_away (id, person_id, first_day, last_day, starts_at, ends_at, note, at) VALUES ('a1', 'kim', '', '', 0, 9999999999, '', 0)",
+      );
+      expect(
+        subCandidates(sql, id, { kind: "skater" }, nowSeconds()).find(
+          (one) => one.personId === "kim",
+        ),
+      ).toMatchObject({ away: true });
+    });
+  });
+
   it("can make its table again", async () => {
     await runInDurableObject(workshop(), async (_, state) => {
       timeAwaySchema(state.storage.sql);
@@ -507,6 +757,12 @@ describe("a day typed for time away", () => {
     expect(readDay("Dec 27", today)?.toString()).toBe("2026-12-27");
     expect(readDay("january 3", today)?.toString()).toBe("2027-01-03");
     expect(readDay("2027-02-01", today)?.toString()).toBe("2027-02-01");
+  });
+
+  it("reads a day just past as that day", () => {
+    expect(readDay("Dec 20", today)?.toString()).toBe("2026-12-20");
+    const after = Temporal.PlainDate.from("2027-01-02");
+    expect(readDay("Dec 28", after)?.toString()).toBe("2026-12-28");
   });
 
   it("refuses a day nobody can read", () => {

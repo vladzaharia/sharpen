@@ -1374,6 +1374,7 @@ export const ASK_MODE_LABEL = "How to ask";
 export const ASK_ALL_GETS = "Everyone at once. The first yes takes the spot.";
 export const ASK_NOBODY = "Nobody to ask.";
 export const ASK_CLOSED = "Too close to the game to ask.";
+export const ASK_AWAY = "Away";
 export const ASK_REQUESTS_OFF = "Requests off";
 export const ASK_CLASH = "Clash";
 export const SUB_NOT_SAVED = "Not saved yet";
