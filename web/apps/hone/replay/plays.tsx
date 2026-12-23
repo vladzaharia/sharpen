@@ -6,6 +6,7 @@ import { highlightNames } from "../../../../src/team/coaching/replay-highlights"
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import { FilmMoments } from "../film";
 import { highlightStill, useStills } from "../film/stills";
+import type { AnswerSide } from "./answer-paint";
 import { stamps } from "./clock";
 import {
   Drill,
@@ -102,9 +103,14 @@ export function Breakdown({
   run,
   back,
   index,
+  answer,
+  side,
   ...actions
 }: PracticeActions & {
   study: Study;
+  /** The play drawn, with the switch to it, and the side that shows. */
+  answer?: ReactNode;
+  side?: AnswerSide;
   index?: number;
   onStep: (n: number) => void;
   run: () => void;
@@ -116,7 +122,7 @@ export function Breakdown({
       <Name label="All plays" back={back}>
         {play.title}
       </Name>
-      <Cue>{play.cue}</Cue>
+      {answer ?? <Cue>{play.cue}</Cue>}
       <Drill
         activity={activity}
         practice={actions.practice}
@@ -144,8 +150,8 @@ export function Breakdown({
                     ))}
                   </span>
                 )}
-                <span>{s.read}</span>
-                <span>{s.action}</span>
+                {side !== "do" && <span>{s.read}</span>}
+                {side !== "film" && <span>{s.action}</span>}
               </span>
               <time>{replayClock(s.seconds)}</time>
             </button>

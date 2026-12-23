@@ -55,6 +55,9 @@ export function runOf(line: string): number {
     0,
   );
 }
+/** The step of a waiting name's size, for `data-run`: the page that is not running yet has no style of its own. */
+export const runStep = (name: string) =>
+  Math.min(9, Math.max(2, Math.ceil(runOf(name))));
 const widest = (words: string[]) => Math.max(0.2, ...words.map(runOf));
 const hasTail = (line: string) => /[gjpqyQ,;]/.test(line);
 

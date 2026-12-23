@@ -38,6 +38,9 @@ export const states: States = {
   Locked: () => (
     <Reorder label="Locked" items={drills} onChange={() => {}} disabled />
   ),
+  "No up button": () => (
+    <Reorder label="Carried" items={drills} onChange={() => {}} up={false} />
+  ),
   "One item": () => (
     <Reorder label="One" items={drills.slice(0, 1)} onChange={() => {}} />
   ),

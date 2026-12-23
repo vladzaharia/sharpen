@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { url } from "./gameday-harness.mjs";
 import { gameName } from "./hone-browser-fixture.mjs";
 import { mockDesk } from "./hone-desk-fixture.mjs";
-import { visitHone } from "./hone-menu.mjs";
+import { hubHeading, openDoor, visitHone } from "./hone-menu.mjs";
 import { checkAutoplay, frame } from "./hone-replay-check.mjs";
 import { dates, gameId, outlet } from "./hone-replay-fixture.mjs";
 
@@ -18,34 +18,29 @@ export function checkTeaching(capture) {
   return async function teachingPlay(t, traffic, { staff }) {
     const { page } = t;
     const lesson = page
-      .locator(".hone-read")
+      .locator(".hone-home__from")
       .filter({ hasText: "Completed pass" });
     await lesson.waitFor();
     const body = (await lesson.textContent()) ?? "";
     assert.match(body, /Highlight/);
     assert.doesNotMatch(body, /My focus|Game focus/);
     assert.equal(body.includes("During shift 1"), !staff);
-    /** @param {string} name */
-    const column = (name) =>
-      page.getByRole("heading", { name, exact: true }).boundingBox();
-    const datesBox = await column("Scrimmages");
-    const toolsBox = await column("Practice");
-    const reviewBox = await column(staff ? "Team review" : "Film room");
-    assert.ok(datesBox && toolsBox && reviewBox);
-    if (reviewBox.x > datesBox.x + datesBox.width) {
-      assert.ok(
-        Math.abs(toolsBox.x - reviewBox.x) < 1,
-        "Practice balances the film column",
-      );
-    } else {
-      assert.ok(toolsBox.y > reviewBox.y && reviewBox.y > datesBox.y);
-    }
+    // What to train stands first, the scrimmages under it, and the film review
+    // is behind the drill library.
+    const drill = page.locator('.hone-home [data-job="drill"]');
+    const scrimmages = page.locator('.hone-home [data-job="scrimmages"]');
+    const drillBox = await drill.boundingBox();
+    const datesBox = await scrimmages.boundingBox();
+    assert.ok(drillBox && datesBox && datesBox.y > drillBox.y);
     await capture(t, staff ? "rally-teaching" : "stride-teaching");
-    await page
-      .getByRole("button", {
-        name: staff ? "Scrimmages" : `View all ${dates.length}`,
-        exact: true,
-      })
+    const review = staff ? "Team findings" : "My review";
+    await openDoor(page, review);
+    await page.getByRole("heading", { name: review, exact: true }).waitFor();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await hubHeading(page, "Hone+");
+    await scrimmages.locator("button.ui-strip__press").click();
+    await scrimmages
+      .getByRole("button", { name: `View all ${dates.length}`, exact: true })
       .click();
     const resources = page.getByRole("region", { name: "Team film" });
     const picker = resources.getByRole("combobox", { name: "Team example" });
@@ -132,6 +127,7 @@ export function checkTeaching(capture) {
     assert.equal(await picker.textContent(), selected);
     assert.equal(await jersey.inputValue(), "0");
     await back.click();
+    await drill.locator("button.ui-strip__press").click();
     await page.getByRole("button", { name: "Watch play", exact: true }).click();
     await checkAutoplay(page, 10.2);
     await frame(page, "blue");
@@ -204,14 +200,26 @@ export function checkTeaching(capture) {
         await capture(t, `stride-archive-${screen.toLowerCase()}`);
       }
       await visitHone(page, "Overview");
-      await page.getByText("10:21 on ice", { exact: true }).waitFor();
+      const shut = scrimmages.locator(
+        'button.ui-strip__press[aria-expanded="false"]',
+      );
+      await drill.waitFor();
+      if (await shut.count()) await shut.click();
+      await scrimmages.getByText(/^10:21 on ice *$/).waitFor();
       const mine = page.getByRole("list", {
         name: "My scrimmages",
         exact: true,
       });
       assert.equal(await mine.getByRole("listitem").count(), 3);
       assert.match((await mine.textContent()) ?? "", /#8 · Light blue/);
+      // A reviewed date opens My review; its shift chart is the scrimmage report.
       await mine.getByRole("button", { name: /Jan 12/ }).click();
+      await page
+        .getByRole("button", { name: "Shift chart", exact: true })
+        .click();
+      await page
+        .getByRole("heading", { name: "Scrimmages", exact: true })
+        .waitFor();
       const report = page.getByRole("button", {
         name: "Report a wrong jersey",
       });
@@ -249,9 +257,10 @@ export function checkLearning(capture) {
     const focus = staff ? "Game focus" : "My focus";
     const name = staff ? "outlet" : "entry";
     const screen = page.locator(".hone-film-focus");
-    const entry = staff
-      ? button("Choose game focus")
-      : page.locator(".hone-read").filter({ hasText: focus });
+    // One of the actions under the film that leads the home.
+    const entry = page
+      .locator('.hone-home [data-job="clips"]')
+      .getByRole("button", { name: focus, exact: true });
     await entry.waitFor();
     await capture(t, `${name}-hub`);
     await entry.click();
@@ -375,11 +384,11 @@ export function checkLearning(capture) {
     await heading(focus);
     await screen.getByRole("heading", { name: "Pass", exact: true }).waitFor();
     await button("Back").click();
-    await heading(staff ? "Team coaching" : "My coaching");
+    await hubHeading(page, "Hone+");
     if (staff) {
       const desk = await mockDesk(page, new URL(page.url()).origin);
       try {
-        await button("Manage film").click();
+        await openDoor(page, "Manage film");
         await heading("Replay colors");
         await page.getByRole("button", { name: /^Set colors for/ }).click();
         const dialog = page.getByRole("dialog", { name: "Replay colors" });
@@ -403,7 +412,10 @@ export function checkLearning(capture) {
       } finally {
         await desk.close();
       }
-      await button("Why these lines").click();
+      await page
+        .locator('.hone-home [data-job="games"] button.ui-strip__press')
+        .click();
+      await page.getByRole("button", { name: /^Why these lines/ }).click();
       const sheet = page.getByRole("dialog", { name: "Why these lines" });
       await sheet.getByText("Past plays together").waitFor();
       await sheet

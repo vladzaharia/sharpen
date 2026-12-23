@@ -1,0 +1,45 @@
+import { describe, expect, it, vi } from "vitest";
+import type { HubData } from "../data";
+import type { HomeProps } from "../hub";
+import { moments } from "../replay/moments";
+import { clipsBlock, latestClips } from "./clips";
+
+vi.mock("../replay/moments", () => ({ moments: vi.fn() }));
+vi.mock("../replay/answer", () => ({
+  Answer: () => null,
+  answered: () => false,
+}));
+
+const game = { game: "g", startsAt: 0, opponent: "Wolves" };
+const data = { replays: [game], now: 0 } as unknown as HubData;
+const found = (...keys: string[]) =>
+  vi.mocked(moments).mockReturnValue(
+    keys.map((key) => ({
+      moment: { id: key, key, goalie: true },
+    })) as unknown as ReturnType<typeof moments>,
+  );
+
+describe("latestClips for a goalie", () => {
+  it("leaves out a skater's play and keeps what a goalie answers", () => {
+    found("support", "scout14", "goalieSet");
+    expect(latestClips(data, false)?.list.map((m) => m.key)).toEqual([
+      "scout14",
+      "goalieSet",
+    ]);
+  });
+
+  it("has no clips block when every play is a skater's", () => {
+    found("support");
+    expect(latestClips(data, false)).toBeUndefined();
+  });
+
+  it("keeps the film side black, as a skater's", () => {
+    found("goalieSet");
+    const clips = latestClips(data, false);
+    if (!clips) throw new Error("no clips");
+    const props = { data } as unknown as HomeProps;
+    expect(
+      clipsBlock(props, clips, { index: 0, side: "film" }, () => {}).quiet,
+    ).toBe(true);
+  });
+});

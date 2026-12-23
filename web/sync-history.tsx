@@ -180,7 +180,7 @@ export function SyncHistory() {
       {query.isError ? (
         <QueryFailure error={query.error} retry={() => void query.refetch()} />
       ) : query.isPending ? (
-        <Pending page />
+        <Pending />
       ) : (
         <History history={query.data} />
       )}

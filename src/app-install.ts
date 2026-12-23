@@ -1,3 +1,4 @@
+import { runStep } from "../packages/ui/src/poster-shape";
 import {
   installFor,
   PINNED_ACCOUNT,
@@ -17,6 +18,7 @@ import {
   ownerOf,
 } from "./hosts";
 import { pageLook } from "./shell/look";
+import { placeName } from "./shell/place-names";
 import { themeLink } from "./shell/theme-sheet";
 import { volumeOf } from "./shell/volume";
 import { dashboardPage } from "./web-routes";
@@ -149,11 +151,9 @@ export async function appDocument(
   hosted?: boolean,
 ) {
   const url = new URL(request.url);
-  const look = pageLook(
-    id,
-    volumeOf(id, internalPath(url) + url.search),
-    readWorn(request),
-  );
+  const path = internalPath(url) + url.search;
+  const name = placeName(id, path);
+  const look = pageLook(id, volumeOf(id, path), readWorn(request));
   const { ground } = look;
   const page = await env.ASSETS.fetch(new Request(new URL("/index.html", url)));
   return paintFirst(new HTMLRewriter(), look)
@@ -165,6 +165,12 @@ export async function appDocument(
         },
       },
     )
+    .on(".pending__name", {
+      element(waiting) {
+        waiting.setAttribute("data-run", String(runStep(name)));
+        waiting.setInnerContent(name);
+      },
+    })
     .on("title", {
       element(title) {
         title.before(

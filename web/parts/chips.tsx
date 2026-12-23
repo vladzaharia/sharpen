@@ -38,6 +38,21 @@ export const states: States = {
       />
     );
   },
+  "An empty value": () => {
+    const [value, setValue] = useState([""]);
+    return (
+      <Chips
+        single
+        label="Muscle"
+        options={[
+          { value: "", label: "Any" },
+          { value: "legs", label: "Legs" },
+        ]}
+        value={value}
+        onChange={setValue}
+      />
+    );
+  },
   Blocked: () => <Any blocked="Filters need a signal" />,
   "One by itself": () => <Toggle defaultPressed>Basics</Toggle>,
   "Long label": () => (

@@ -13,7 +13,7 @@ export const variants: Record<string, Variant> = {
     why: "A hard first touch can send the puck past your stopping point.",
     fix: "Finish the arc before pickup. Keep the puck within reach through the stop.",
     setup:
-      "Set a puck 1 m short of the attacking blue line in the left lane. Start 4 m back and two strides toward the middle.",
+      "Set a puck 3 feet short of the attacking blue line in the left lane. Start 13 feet back and two strides toward the middle.",
     gear: "1 puck",
     steps: [
       "Glide into a wide arc. Pick up the still puck before the line.",
@@ -120,7 +120,7 @@ export const variants: Record<string, Variant> = {
     why: "Turning straight up the boards can send your pass wide of the gate.",
     fix: "Check the gate before pickup. Finish your pass toward its center.",
     setup:
-      "Put a puck in your left corner. Set a 3 m gate across the wall lane 1 m below the dot. Start low in the circle.",
+      "Put a puck in your left corner. Set a 10-foot gate across the wall lane 3 feet below the dot. Start low in the circle.",
     gear: "1 puck, 2 cones",
     steps: [
       "Check the gate over your inside shoulder. Collect the puck and turn up the wall.",
@@ -241,11 +241,11 @@ export const variants: Record<string, Variant> = {
     why: "A stiff blade sends the bank back toward the wall.",
     fix: "Show a flat blade. Give with the bank and guide the puck into your next stride.",
     setup:
-      "In the attacking zone, center a 2 m gate 3 m off the left boards. Start with the puck 4 m back, facing up ice.",
+      "In the attacking zone, center a 6-foot gate 10 feet off the left boards. Start with the puck 13 feet back, facing up ice.",
     gear: "1 puck, 2 cones",
     steps: [
       "Bank a soft pass off the boards level with the gate. Skate between the cones.",
-      "Meet the return about 3 m past the gate. Give with your blade and carry two strides at the same pace. Stop and reset.",
+      "Meet the return about 10 feet past the gate. Give with your blade and carry two strides at the same pace. Stop and reset.",
     ],
     target:
       "Control 3 of 4 playable returns for two strides without slowing. Repeat banks out of reach. A bank cannot test timing with a passer.",
@@ -360,7 +360,7 @@ export const variants: Record<string, Variant> = {
     why: "Pulling the puck inside brings it within reach of a chasing stick.",
     fix: "Look through the gate. Keep the puck farther from the cone than your skates.",
     setup:
-      "Set a cone 3 m off the left wall. Put a 2 m gate diagonally up ice toward the middle. Start along the wall 4 m up ice from the cone.",
+      "Set a cone 10 feet off the left wall. Put a 6-foot gate diagonally up ice toward the middle. Start along the wall 13 feet up ice from the cone.",
     gear: "1 puck, 3 cones",
     steps: [
       "Carry slowly down the wall toward the cone. Look behind you, bend your knees and turn through the gate with the puck outside.",
@@ -508,7 +508,7 @@ export const variants: Record<string, Variant> = {
     why: "Hugging the wall leaves the puck too far inside to collect.",
     fix: "Look inside before the gate. Angle toward the puck and collect it in stride.",
     setup:
-      "Set a 4.5 m gate on the left 5 m inside your blue line. Start 2.5 m back. Put a puck 1.5 m past the gate on the half away from the wall.",
+      "Set a 15-foot gate on the left 16 feet inside your blue line. Start 8 feet back. Put a puck 5 feet past the gate on the half away from the wall.",
     gear: "1 puck, 2 cones",
     steps: [
       "Glide wide. Check over your inside shoulder before pushing through the gate.",
@@ -612,7 +612,7 @@ export const variants: Record<string, Variant> = {
     why: "A wide recovery leaves a direct lane to the net.",
     fix: "Check over your shoulder. Cut back through the gate and brake before the last cone.",
     setup:
-      "Start on your blue line in the left dot lane. Mark the middle just outside blue. Set a 4 m gate high in the slot and a stop cone 3 m out from the goal line.",
+      "Start on your blue line in the left dot lane. Mark the middle just outside blue. Set a 13-foot gate high in the slot and a stop cone 10 feet out from the goal line.",
     gear: "4 cones",
     steps: [
       "Skate forward toward the middle. Look over your shoulder for the cone outside blue before the gate.",
@@ -916,7 +916,7 @@ export const variants: Record<string, Variant> = {
     why: "A straight approach leaves little room to adjust when the feed is late.",
     fix: "A, bend your route while B waits. Keep both skates outside until the puck clears the line.",
     setup:
-      "A starts 3.5 m short of the attacking blue line on the left. B waits with the puck 2.5 m toward the middle.",
+      "A starts 12 feet short of the attacking blue line on the left. B waits with the puck 8 feet toward the middle.",
     gear: "1 puck",
     roles: ["Enter", "Feed"],
     steps: [
@@ -967,7 +967,7 @@ export const variants: Record<string, Variant> = {
       },
       beats: [
         "A starts wide with B holding the puck inside.",
-        "A arcs outside the line while the puck is still short.",
+        "A arcs outside the line until the puck is across.",
         "A follows the puck over blue and stops with it.",
       ],
       asset: "c0-show",
@@ -1020,7 +1020,7 @@ export const variants: Record<string, Variant> = {
     why: "Carrying up the boards can cost you a short pass to the middle.",
     fix: "Check inside before pickup. Pass to B’s blade when the middle is clear.",
     setup:
-      "Set a 2 m gate along the left wall below your faceoff dot. Leave a puck in the corner. A starts near the circle. B waits inside, below the dot.",
+      "Set a 6-foot gate across the wall lane below your faceoff dot. Leave a puck in the corner. A starts near the circle. B waits inside, below the dot.",
     gear: "1 puck, 2 cones",
     roles: ["Retrieve", "Call and receive"],
     steps: [
@@ -1159,7 +1159,7 @@ export const variants: Record<string, Variant> = {
     why: "The cone stands in for a checker’s stick on the inside of the turn.",
     fix: "Check the called route first. Keep the puck outside the turn until you face the exit.",
     setup:
-      "Place a cone 3 m off the left boards. Set a 2 m gate just up ice toward the middle. A starts about 4 m up ice from the cone with the puck. B waits inside.",
+      "Place a cone 10 feet off the left boards. Set a 6-foot gate just up ice toward the middle. A starts about 13 feet up ice from the cone with the puck. B waits inside.",
     gear: "1 puck, 3 cones",
     roles: ["Turn", "Call"],
     steps: [
@@ -1350,7 +1350,7 @@ export const variants: Record<string, Variant> = {
     why: "Leaving before B turns takes away the short passing option.",
     fix: "Wait for B to turn up ice. Push through the gate and cushion the pass in stride.",
     setup:
-      "Set a 4.5 m gate in the left lane 5 m inside your blue line. A waits 2 m behind it toward your net. B stands toward the middle with the puck.",
+      "Set a 15-foot gate in the left lane 16 feet inside your blue line. A waits 6 feet behind it toward your net. B stands toward the middle with the puck.",
     gear: "1 puck, 2 cones",
     roles: ["Receive", "Feed"],
     steps: [
@@ -1484,7 +1484,7 @@ export const variants: Record<string, Variant> = {
     why: "A wide recovery leaves a direct lane from B to the net.",
     fix: "Check for B before the gate. Brake between B and the net.",
     setup:
-      "Set a 4 m gate in the high slot and a stop cone 3 m in front of the goal line. Start A above the gate on the left. B stands beside the approach in the middle.",
+      "Set a 13-foot gate in the high slot and a stop cone 10 feet in front of the goal line. Start A above the gate on the left. B stands beside the approach in the middle.",
     gear: "3 cones",
     roles: ["Recover", "Watch"],
     steps: [
@@ -2485,7 +2485,7 @@ export const variants: Record<string, Variant> = {
     why: "Moving toward the passer too soon leaves the gate unguarded.",
     fix: "Watch B’s blade. Step toward the gate as the puck leaves.",
     setup:
-      "B stands with the puck 8 m across from a 2 m gate. A starts halfway across, 2 m off the lane toward the blue line.",
+      "B stands with the puck 26 feet across from a 6-foot gate. A starts halfway across, 6 feet off the lane toward the blue line.",
     gear: "1 puck, 2 cones",
     steps: [
       "A, find the gate, then watch the puck. B, stay put, vary the pause and pass softly toward the gate.",
@@ -2583,7 +2583,7 @@ export const variants: Record<string, Variant> = {
     why: "Shifting away from B opens a pass to the slot.",
     fix: "Stay outside the crease on B’s side. Put your blade between the puck and the gate.",
     setup:
-      "Center a 2 m gate 4 m above the front of the crease. A starts just above the crease. B stands wide on the goal line with the puck.",
+      "Center a 6-foot gate 13 feet above the front of the crease. A starts just above the crease. B stands wide on the goal line with the puck.",
     gear: "1 puck, 2 cones, 1 empty net",
     steps: [
       "A, shift toward B outside the crease. Put your blade in the lane to the gate.",
@@ -2794,7 +2794,7 @@ export const variants: Record<string, Variant> = {
     why: "The call tells A to look back. The lane still has to be clear.",
     fix: "Look back for B’s blade on the call. Bank softly and keep the puck clear of the posts.",
     setup:
-      "A starts with the puck below the goal line just outside one post. B stands on the same side, 3 m wide of that post.",
+      "A starts with the puck below the goal line just outside one post. B stands on the same side, 10 feet wide of that post.",
     gear: "1 puck, 1 empty net",
     steps: [
       "A, glide slowly behind the net. B, stay put and call “reverse” only if open. Mix three calls and three silent turns.",
@@ -2918,7 +2918,7 @@ export const variants: Record<string, Variant> = {
     why: "Even with the puck deep, the middle needs cover during a change.",
     fix: coveredChange,
     setup:
-      "Set two cones 3 m apart well away from the bench. A starts in the middle three strides from the gate. B stays to one side.",
+      "Set two cones 10 feet apart well away from the bench. A starts in the middle three strides from the gate. B stays to one side.",
     gear: "2 cones",
     roles: ["Change", "Call both"],
     steps: [
@@ -3046,7 +3046,7 @@ export const variants: Record<string, Variant> = {
     why: "Backing too close to the net opens the pass across the slot.",
     fix: "A, stay goal side of C. Keep your blade in the passing lane and clear of C’s skates.",
     setup:
-      "Three skaters. B and C stand at opposite edges of the slot by an empty net. B has the puck. A starts 3 m from C toward the middle.",
+      "Three skaters. B and C stand at opposite edges of the slot by an empty net. B has the puck. A starts 10 feet from C toward the middle.",
     gear: "1 puck, 1 empty net",
     steps: [
       "B and C, stay put. A, glance at C and take one short step to the goal side of C. Keep your blade in the lane.",
@@ -3133,7 +3133,7 @@ export const variants: Record<string, Variant> = {
     why: "A catch in a lane called closed still counts as a missed read.",
     fix: "Check both lanes before pickup. Pass low if clear. Look to the wall if the middle closes.",
     setup:
-      "A starts two strides from a puck at the boards. B waits inside the dot. C stands about 6 m up the wall.",
+      "A starts two strides from a puck at the boards. B waits inside the dot. C stands about 20 feet up the wall.",
     gear: "1 puck",
     roles: ["Retrieve", "Low option", "Wall option"],
     space:
@@ -3267,7 +3267,7 @@ export const variants: Record<string, Variant> = {
     why: "Drawing level with the wings takes away the pass back.",
     fix: "C, stay a stride behind both wings. Cushion the pass before sending it on to B.",
     setup:
-      "A and B stop about 6 m apart, both 5 m inside blue. A holds the puck. C starts in the middle just outside the line.",
+      "A and B stop about 20 feet apart, both 16 feet inside blue. A holds the puck. C starts in the middle just outside the line.",
     gear: "1 puck",
     roles: ["Feed", "Receive", "Trail"],
     space:
@@ -3358,7 +3358,7 @@ export const variants: Record<string, Variant> = {
     why: "B calls the state of the puck. Only C can confirm cover in the middle.",
     fix: coveredChange,
     setup:
-      "Mark a gate 2 m wide, 4 m to one side of the middle. A starts in the middle. B and C stand clear of the gate.",
+      "Mark a gate 6 feet wide, 13 feet to one side of the middle. A starts in the middle. B and C stand clear of the gate.",
     gear: "2 cones",
     roles: ["Change", "Call control", "Call cover"],
     space:

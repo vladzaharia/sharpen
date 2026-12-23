@@ -262,13 +262,19 @@ try {
         await page.goto(`${origin}/apps?from=app`);
       }
       // Without an app the page is titled by what it says.
-      await page
-        .getByRole("heading", {
-          name: name === "none" ? "No apps for this account" : "My apps",
-          exact: true,
-        })
-        .waitFor();
-      if (pending) {
+      const heading = page.getByRole("heading", {
+        name: name === "none" ? "No apps for this account" : "My apps",
+        exact: true,
+      });
+      if (!pending) await heading.waitFor();
+      else {
+        // The banner names the page until the list is in.
+        await page
+          .locator(".pending--page")
+          .getByRole("status")
+          .or(page.locator(".pending--page[role='status']"))
+          .waitFor();
+        assert.equal(await heading.count(), 0);
         const header = await homeHeader(page);
         // Nothing stands for the account until it can be opened.
         assert.equal(await myAccount(page).count(), 0);
@@ -276,6 +282,7 @@ try {
         assert.equal(await back(page).count(), 0);
         assert.equal(await appList(page).count(), 0);
         pending.resolve();
+        await heading.waitFor();
         await myAccount(page).waitFor();
         assert.equal(
           (await accountPage(page)).searchParams.get("guild"),
@@ -1434,7 +1441,7 @@ async function checkLoadingGeometry(page, trigger, dialog, apps, size) {
           .count(),
         0,
       );
-      assert.equal(await dialog.locator("li").count(), count);
+      assert.equal(await dialog.locator(".pending").count(), 1);
       const before = await geometry();
       if (count === 4 && zoom === 100)
         await page.screenshot({
@@ -1853,7 +1860,7 @@ async function checkThemeAccess() {
   await picker(page)
     .getByRole("button", { name: /Harbor Hockey/ })
     .click();
-  await themeFill(page, startingTeam.color);
+  await themeFill(page, startingTeam("team").color);
   await page.keyboard.press("Escape");
   await themeFill(page, "#123664");
   state.apps = [];

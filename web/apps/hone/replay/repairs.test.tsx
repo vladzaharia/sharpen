@@ -27,7 +27,7 @@ describe("a play that did not work", () => {
       unclear: 0,
     } as Moment;
     expect(renderToStaticMarkup(<Seen moment={moment} />)).toContain(
-      "When the puck clears the line",
+      "Did your teammate keep a skate back",
     );
   });
 });

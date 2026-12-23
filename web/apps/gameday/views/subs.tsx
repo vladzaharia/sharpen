@@ -65,7 +65,7 @@ export default function Subs({ team, guild }: ViewProps) {
         retry={() => void read.refetch()}
       />
     );
-  if (!read.data) return <Pending />;
+  if (!read.data) return <Pending page />;
 
   const list = withQueued(read.data.list, read.data.addable, queued);
   const version = nextVersion(read.data.version, queued);

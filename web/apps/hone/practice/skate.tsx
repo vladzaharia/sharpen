@@ -1,5 +1,5 @@
 import { Check, RotateCcw } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Empty, Modal, Panel } from "../../../../packages/ui/src";
 import { type Activity, activity } from "../../../../src/training/practice";
 import { validSetup } from "../../../../src/training/summary";
@@ -10,6 +10,7 @@ import { scrollerOf } from "../../scroller";
 import { Lesson, stopPlayback } from "../lesson";
 import { DrillJerseys } from "../lesson/jersey";
 import { DrillPreview } from "../lesson/preview";
+import { useHonePages } from "../pages";
 import { Countdown } from "./countdown";
 import { DrillStyles, Heading, Setup, Steps } from "./drill";
 import { type Editor, roles, type Skate } from "./session";
@@ -79,12 +80,46 @@ export function TimedSkate({
   const { drills, people, goalie, shareId } = skate;
   const i = drills[step];
   const top = useRef<HTMLDivElement>(null);
-
-  if (
+  const gone =
     i === undefined ||
     !validSetup(i, people, goalie) ||
-    (shareId && !state.shared.some((s) => s.id === shareId))
-  ) {
+    Boolean(shareId && !state.shared.some((s) => s.id === shareId));
+  // The session is the person's work on the ice: every way out asks first.
+  const protectPlan = useHonePages()?.protectPlan;
+  const finished = useRef(false);
+  const leaving = useRef<(cancel: boolean) => void>(undefined);
+  useEffect(() => {
+    if (gone || !protectPlan) return;
+    const unblock = protectPlan(() => {
+      if (finished.current) return Promise.resolve(false);
+      return new Promise<boolean>((resolve) => {
+        if (leaving.current) return resolve(true);
+        leaving.current = resolve;
+        stopPlayback();
+        ask(true);
+      });
+    }, true);
+    return () => {
+      unblock();
+      leaving.current?.(true);
+      leaving.current = undefined;
+    };
+  }, [protectPlan, gone]);
+  /** Closes the question, and says whether another page was waiting on it. */
+  function answer(cancel: boolean) {
+    const waiting = leaving.current;
+    leaving.current = undefined;
+    ask(false);
+    waiting?.(cancel);
+    return Boolean(waiting);
+  }
+  function end() {
+    if (answer(false)) return;
+    finished.current = true;
+    back();
+  }
+
+  if (gone || i === undefined) {
     return (
       <Empty
         action={
@@ -127,13 +162,17 @@ export function TimedSkate({
         people,
         goalie,
       })
-    )
+    ) {
+      finished.current = true;
+      // The question, if it is open, stands until the drills are logged.
+      answer(true);
       logged();
+    }
   }
   function complete() {
     stopPlayback();
     if (step + 1 === drills.length) {
-      if (staff) back();
+      if (staff) end();
       else void log(step + 1);
     } else {
       scrollerOf(top.current)?.scrollTo(0, 0);
@@ -207,21 +246,21 @@ export function TimedSkate({
       {ending && (
         <Modal
           title={staff ? "End practice?" : "End session?"}
-          onClose={() => ask(false)}
+          onClose={() => answer(true)}
           busy={busy}
           footer={
             <>
-              <Button disabled={busy} onClick={() => ask(false)}>
+              <Button disabled={busy} onClick={() => answer(true)}>
                 Continue
               </Button>
-              <Button disabled={busy} variant="danger" onClick={back}>
+              <Button disabled={busy} variant="danger" onClick={end}>
                 {staff ? "End practice" : "Leave without logging"}
               </Button>
               {!staff && step > 0 && (
                 <Button
                   disabled={busy}
                   variant="primary"
-                  onClick={() => log(step)}
+                  onClick={() => void log(step)}
                 >
                   Log completed drills
                 </Button>

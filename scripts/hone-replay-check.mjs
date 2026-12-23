@@ -1,6 +1,7 @@
 // @ts-check
 import assert from "node:assert/strict";
 import sharp from "sharp";
+import { hubHeading, openDoor } from "./hone-menu.mjs";
 import {
   gameId,
   partSeconds,
@@ -793,7 +794,7 @@ async function freeze(page, group, name, at, color) {
 /** @param {Page} page @param {Traffic} traffic @param {()=>Promise<void>} [capture] */
 async function scoutReplay(page, traffic, capture) {
   const start = traffic.replays.length;
-  await button(page, "Scouting").click();
+  await openDoor(page, "Scouting");
   await button(page, "Ice Hogs vs Blue Team").click();
   const watch = button(page, "Watch 2:44 · Inside pressure · Ice Hogs");
   await watch.waitFor();
@@ -861,12 +862,14 @@ async function scoutReplay(page, traffic, capture) {
   await button(page, "Avoid").click();
   await playback(page, "Play").waitFor();
   await privateScreen(page);
-  for (const heading of ["Game review", "Scouting", "Team coaching"]) {
+  for (const heading of ["Game review", "Scouting"]) {
     await button(page, "Back").click();
     await page
       .getByRole("heading", { name: heading, exact: true, level: 1 })
       .waitFor();
   }
+  await button(page, "Back").click();
+  await hubHeading(page, "Hone+");
 }
 
 /** The line runs the whole recording, not the clip last watched.

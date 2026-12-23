@@ -143,6 +143,8 @@ export const fixed = {
   black: "#000000",
   white: "#ffffff",
   tile: "#20272b",
+  /** What a blade leaves behind: the line of a wait. */
+  lime: "#c9fa3d",
 };
 export const fonts = {
   heading: "Archivo, system-ui, sans-serif",
