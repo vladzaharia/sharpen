@@ -34,7 +34,7 @@ export const slots = [
 }));
 
 export function game(id, overrides = {}) {
-  return {
+  const made = {
     id,
     teamId: "t1",
     team: { id: "t1", name: "Blue Team", logo: logo("#2f6fed") },
@@ -95,4 +95,7 @@ export function game(id, overrides = {}) {
     revision: 1,
     ...overrides,
   };
+  // The server always says when a game ends.
+  made.endsAt ??= made.startsAt + made.minutes * 60;
+  return made;
 }

@@ -1376,7 +1376,6 @@ export const SOMEONE_ELSE = "Someone else";
 export const ASK_START = "Start asking";
 export const ASK_STOP = "Stop asking";
 export const ASK_MODE_LABEL = "How to ask";
-export const ASK_ALL_GETS = "Everyone at once. The first yes takes the spot.";
 export const ASK_NOBODY = "Nobody to ask.";
 export const ASK_CLOSED = "Too close to the game to ask.";
 export const ASK_REQUESTS_OFF = "Requests off";
