@@ -893,3 +893,11 @@
     }
   }
 }
+
+@layer screens {
+  .stride-skates__wait {
+    display: grid;
+    align-content: center;
+    min-block-size: 70svh;
+  }
+}

@@ -103,7 +103,10 @@ export function SharpeningPage() {
       ) : (
         <>
           <Place id="skates" title={TITLE} paint="black" bare>
-            <Pending page />
+            {/* A bare place runs under the header, so the wait stands clear of it. */}
+            <div className="stride-skates__wait">
+              <Pending page />
+            </div>
           </Place>
           <Beside>
             <EmptyStall />
