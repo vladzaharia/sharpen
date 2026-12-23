@@ -112,6 +112,3 @@
     }
   }
 }
-
-/* Base UI hides the range input in a way nothing can press, so it lies over its own flag. */
-.ui-ruler__flag input { position: absolute !important; margin: 0 !important; clip-path: none !important; opacity: 0; }
