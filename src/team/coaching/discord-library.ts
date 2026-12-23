@@ -82,33 +82,46 @@ function search(c: Training) {
           new TextInputBuilder()
             .setCustomId("query")
             .setStyle(1)
+            .setPlaceholder("Passing")
             .setRequired(false)
             .setMaxLength(80),
         ),
-      new LabelBuilder()
-        .setLabel("Skill")
-        .setStringSelectMenuComponent(
-          select("category", "Skill", categoryChoices),
-        ),
+      new LabelBuilder().setLabel("Skill").setStringSelectMenuComponent(
+        select(
+          "category",
+          "Skill",
+          categoryChoices.map((o) =>
+            o.value === "0" ? { ...o, label: "Any" } : o,
+          ),
+        ).setRequired(false),
+      ),
       new LabelBuilder()
         .setLabel("Players")
         .setStringSelectMenuComponent(
           select("group", "Players", [
-            { label: "Any group", value: "any", default: true },
+            { label: "Any", value: "any", default: true },
             ...groups
               .filter((g) => net === undefined || g.goalie === net)
               .map(({ label, value }) => ({ label, value })),
-          ]),
+          ]).setRequired(false),
         ),
       new LabelBuilder()
         .setLabel("Difficulty")
         .setStringSelectMenuComponent(
-          select("level", "Difficulty", options(levels)),
+          select(
+            "level",
+            "Difficulty",
+            options(["Any", ...levels.slice(1)]),
+          ).setRequired(false),
         ),
       new LabelBuilder()
         .setLabel("How tired")
         .setStringSelectMenuComponent(
-          select("effort", "How tired", options(effortLabels)),
+          select(
+            "effort",
+            "How tired",
+            options(["Any", ...effortLabels.slice(1)]),
+          ).setRequired(false),
         ),
     );
   return { type: 9, data: modal.toJSON() };
