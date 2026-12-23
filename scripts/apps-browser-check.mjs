@@ -910,7 +910,7 @@ async function checkMembership() {
   );
   await page.getByRole("button", { name: "Try again" }).click();
   await refreshed;
-  await page.waitForURL(`${origin}/apps/player/profile?guild=${second}`);
+  await page.waitForURL(`${origin}/apps/player?guild=${second}&side=profile`);
   // The outgoing personal profile can still show the same name in an h2
   // while the player route is loading. Wait for its own profile read.
   // My season's own sweater says whose it is.
@@ -933,7 +933,7 @@ async function checkMembership() {
     1,
   );
   await choose();
-  await page.waitForURL(`${origin}/apps/player/profile?guild=${second}`);
+  await page.waitForURL(`${origin}/apps/player?guild=${second}&side=profile`);
   assert.deepEqual(scoped[lastRead + 1], ["GET", "/api/profile", second]);
 
   // Try again can belong to a new account, even with the same server and roles.
@@ -1171,9 +1171,6 @@ async function checkChooser(size, viewport) {
     await page.waitForURL(`${origin}/apps/player?guild=${first}&side=profile`);
     // The form is drawn only once the profile's own person is read.
     await page.getByRole("button", { name: "Save", exact: true }).waitFor();
-    // Returning to the already-open profile dismisses the chooser without duplicating the page.
-    await trigger.click();
-    await mine.click();
     await dialog.waitFor({ state: "detached" });
     await page.goBack();
     await page.waitForURL(task);

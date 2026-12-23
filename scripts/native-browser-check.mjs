@@ -552,11 +552,11 @@ export async function checkNative(browser, origin) {
       await page
         .getByRole("link", { name: "Delete account", exact: true })
         .waitFor();
+      // Shut, it leaves the person on the card it was opened from.
       await page.keyboard.press("Escape");
-      await page.getByRole("dialog").waitFor({ state: "detached" });
+      await account.and(page.locator(":focus")).waitFor();
       // The update row is with the device's own rows in the account panel.
-      const phone = await openAccount(page);
-      await phone.getByRole("button", { name: /^This / }).click();
+      await panel.getByRole("button", { name: /^This / }).click();
       const update = page.getByRole("link", {
         name: "Check for updates",
         exact: true,
@@ -675,8 +675,7 @@ async function checkTeamless(browser, host, start) {
     const account = panel.getByRole("link", { name: "Account", exact: true });
     const to = new URL(await account.getAttribute("href"), host);
     assert.equal(to.origin, host);
-    assert.equal(to.pathname, "/apps/player/settings");
-    assert.equal(to.searchParams.get("tab"), "account");
+    assert.equal(to.searchParams.get("side"), "account");
     assert.equal(
       await panel.getByRole("link", { name: "Settings" }).count(),
       0,

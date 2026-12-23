@@ -1313,12 +1313,10 @@ export default async function run(options) {
         await button(t.page, "Add email").waitFor();
         await button(t.page, "Link Google").waitFor();
         await t.page.goto(trips);
-        await t.page.getByRole("button", { name: /^Travel times/ }).click();
-        await button(
-          t.page.getByRole("form", { name: "Travel times" }),
-          "Save times",
-        ).waitFor();
-        const reads = t.state.tripReads;
+        // The address of the times opens them again, with Save below the form.
+        await t.page.getByRole("form", { name: "Travel times" }).waitFor();
+        await button(t.page, "Save times").waitFor();
+        const reads = t.state.tripReads ?? 0;
         await openTrip(t.page);
         await time(t.page, "Leave", "6:15 PM");
         assert.equal(t.state.tripReads, reads + 1);
