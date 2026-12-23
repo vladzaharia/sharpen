@@ -422,13 +422,10 @@ export const JOIN_TWO_ACCOUNTS =
   "Both players have a Discord account. Only one of them can stay linked.";
 export const JOIN_KEEP_ACCOUNT =
   "Keep the record with the Discord account and join the other into it.";
-export const JOIN_CHOOSE_PLAYER = "Choose a player";
+export const JOIN_BOTH = "Both have a Discord account";
 export const JOIN_KEEP = "Keep";
 export const JOIN_ACTION = "Join";
 export const JOINED = "Records joined.";
-export const joinSame = (name: string) => `Same person as ${name}`;
-export const joinTitle = (keep: string, drop: string) =>
-  `Join ${drop} into ${keep}?`;
 /** One option of the picker: enough to tell two records apart. */
 export const joinOption = (name: string, account: boolean, games: number) =>
   [name, account && "Discord account", games > 0 && counted(games, "game")]

@@ -113,111 +113,109 @@ export function SkipGames({
   }
   const on = selected.filter((game) => !game.away).length;
   return (
-    <>
-      <Styles href={styles} />
-      <Task
-        title="Skip games"
-        onClose={onClose}
-        busy={busy !== null}
-        footer={
-          <Button
-            type="submit"
-            form="player-skip"
-            variant="primary"
-            size="big"
-            wide
-            disabled={busy !== null || !on}
-          >
-            {on ? `Skip ${plural(on, "game")}` : "Skip games"}
-          </Button>
-        }
-      >
-        <Form
-          id="player-skip"
-          className="stride-skip-games"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit(selected.filter((game) => !game.away));
-          }}
+    <Task
+      title="Skip games"
+      onClose={onClose}
+      busy={busy !== null}
+      footer={
+        <Button
+          type="submit"
+          form="player-skip"
+          variant="primary"
+          size="big"
+          wide
+          disabled={busy !== null || !on}
         >
-          <div className="stride-skip-games__dates">
-            <DateField
-              label="From"
-              required={!!range.to}
-              max={range.to || undefined}
-              value={range.from}
-              disabled={busy !== null}
-              onValueChange={(from) => dates({ ...range, from })}
-            />
-            <DateField
-              label="To"
-              required={!!range.from}
-              min={range.from || undefined}
-              value={range.to}
-              disabled={busy !== null}
-              onValueChange={(to) => dates({ ...range, to })}
-            />
-          </div>
-          {shown.length ? (
-            <fieldset
-              className="stride-skip-games__games"
-              disabled={busy !== null}
-            >
-              <legend className="sr-only">Games</legend>
-              {shown.map((game) => {
-                const practice = game.kind === "practice";
-                const row = rows.find(({ id }) => id === game.id);
-                const opponent = game.opponent.trim() || OPPONENT_FALLBACK;
-                const club = teams.find(({ id }) => id === game.teamId);
-                return (
-                  <label key={game.id} data-away={game.away || undefined}>
-                    <Crest
-                      team={
-                        practice
-                          ? clubCrest(club ?? { name: game.teamName })
-                          : row
-                            ? opponentTeam(row)
-                            : { name: opponent }
-                      }
-                      size={28}
-                      decorative
-                    />
-                    <span>
-                      <b>
-                        {practice ? matchupName(game.teamName, game) : opponent}
-                      </b>
-                      <small>
-                        {several && !practice ? `${game.teamName} · ` : ""}
-                        {when(game)}
-                        {game.away
-                          ? " · Already skipped"
-                          : game.published
-                            ? " · In the lineup"
-                            : ""}
-                      </small>
-                    </span>
-                    <input
-                      type="checkbox"
-                      value={game.id}
-                      disabled={game.away}
-                      checked={game.away || checked.includes(game.id)}
-                      onChange={(event) =>
-                        setChecked(
-                          event.target.checked
-                            ? [...checked, game.id]
-                            : checked.filter((id) => id !== game.id),
-                        )
-                      }
-                    />
-                  </label>
-                );
-              })}
-            </fieldset>
-          ) : (
-            <p className="stride-skip-games__none">No games in these dates</p>
-          )}
-        </Form>
-      </Task>
-    </>
+          {on ? `Skip ${plural(on, "game")}` : "Skip games"}
+        </Button>
+      }
+    >
+      <Styles href={styles} />
+      <Form
+        id="player-skip"
+        className="stride-skip-games"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit(selected.filter((game) => !game.away));
+        }}
+      >
+        <div className="stride-skip-games__dates">
+          <DateField
+            label="From"
+            required={!!range.to}
+            max={range.to || undefined}
+            value={range.from}
+            disabled={busy !== null}
+            onValueChange={(from) => dates({ ...range, from })}
+          />
+          <DateField
+            label="To"
+            required={!!range.from}
+            min={range.from || undefined}
+            value={range.to}
+            disabled={busy !== null}
+            onValueChange={(to) => dates({ ...range, to })}
+          />
+        </div>
+        {shown.length ? (
+          <fieldset
+            className="stride-skip-games__games"
+            disabled={busy !== null}
+          >
+            <legend className="sr-only">Games</legend>
+            {shown.map((game) => {
+              const practice = game.kind === "practice";
+              const row = rows.find(({ id }) => id === game.id);
+              const opponent = game.opponent.trim() || OPPONENT_FALLBACK;
+              const club = teams.find(({ id }) => id === game.teamId);
+              return (
+                <label key={game.id} data-away={game.away || undefined}>
+                  <Crest
+                    team={
+                      practice
+                        ? clubCrest(club ?? { name: game.teamName })
+                        : row
+                          ? opponentTeam(row)
+                          : { name: opponent }
+                    }
+                    size={28}
+                    decorative
+                  />
+                  <span>
+                    <b>
+                      {practice ? matchupName(game.teamName, game) : opponent}
+                    </b>
+                    <small>
+                      {several && !practice ? `${game.teamName} · ` : ""}
+                      {when(game)}
+                      {game.away
+                        ? " · Already skipped"
+                        : game.published
+                          ? " · In the lineup"
+                          : ""}
+                    </small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    value={game.id}
+                    disabled={game.away}
+                    checked={game.away || checked.includes(game.id)}
+                    onChange={(event) =>
+                      setChecked(
+                        event.target.checked
+                          ? [...checked, game.id]
+                          : checked.filter((id) => id !== game.id),
+                      )
+                    }
+                  />
+                </label>
+              );
+            })}
+          </fieldset>
+        ) : (
+          <p className="stride-skip-games__none">No games in these dates</p>
+        )}
+      </Form>
+    </Task>
   );
 }

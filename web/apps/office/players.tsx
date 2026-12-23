@@ -26,13 +26,13 @@ import { QueryFailure } from "../../dashboard";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { Place } from "../../shell/place";
 import { Styles } from "../../shell/styles";
-import { JoinPlayers } from "../../team/join-players";
 import { PlayerSheet } from "../../team/player-sheet";
 import { usePageDetail, usePageQuery } from "../../use-page-search";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { AddPlayer } from "./add-player";
 import { ImportPositions } from "./import";
+import { JoinPane } from "./join";
 import {
   NameCell,
   orNone,
@@ -236,6 +236,7 @@ function Players({
   };
   const show = (next?: typeof pane) => {
     write.reset();
+    setJoining(undefined);
     setPane(next);
   };
   const select = (ids: readonly (string | number)[]) => {
@@ -407,7 +408,12 @@ function Players({
             bulk={
               <>
                 {chosen.length === 1 && (
-                  <Button onClick={() => setJoining(chosen[0]?.key)}>
+                  <Button
+                    onClick={() => {
+                      show();
+                      setJoining(chosen[0]?.key);
+                    }}
+                  >
                     {JOIN_RECORDS}
                   </Button>
                 )}
@@ -512,14 +518,15 @@ function Players({
       )}
       {(joinRow || openRow) && <RosterStyles />}
       {joinRow && (
-        <JoinPlayers
+        <JoinPane
+          key={joinRow.key}
           guild={guild}
           csrf={data.csrf}
           row={joinRow}
           onClose={() => setJoining(undefined)}
         />
       )}
-      {openRow && (
+      {openRow && !joinRow && (
         <PlayerSheet
           key={selectionKey(openRow)}
           row={openRow}
@@ -529,6 +536,10 @@ function Players({
           teams={teams}
           busy={write.isPending}
           run={run}
+          onJoin={() => {
+            write.reset();
+            setJoining(openRow.key);
+          }}
           onClose={detail.close}
         />
       )}

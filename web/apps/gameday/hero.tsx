@@ -1,9 +1,7 @@
-import { type ReactNode, useSyncExternalStore } from "react";
-import { startShort } from "../../../src/copy";
+import type { ReactNode } from "react";
 import { clubCrest, GameHero, gameMatchup } from "../../brand";
 import { useSessionClock } from "../../session-clock";
 import type { Game } from "./ops";
-import { readShort, subscribeShort } from "./roll-bar";
 
 type HeroGame = Pick<
   Game,
@@ -57,7 +55,6 @@ export function Hero({
   showEnd?: boolean;
 }) {
   const now = useSessionClock([], game.timeZone, game.serverClock, 1);
-  const short = useSyncExternalStore(subscribeShort, readShort);
   return (
     <GameHero
       heading="h2"
@@ -77,9 +74,6 @@ export function Hero({
             : game.lockerRoom
       }
       jersey={typeof game.jersey === "string" ? game.jersey : null}
-      under={
-        short ? <strong className="gd-short">{startShort(short)}</strong> : null
-      }
     />
   );
 }

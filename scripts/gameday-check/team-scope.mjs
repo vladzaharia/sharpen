@@ -152,7 +152,7 @@ export async function run(h, size) {
     await page.goto(find("g2"));
     await page.getByText("Game not found.").waitFor();
     assert.ok(!seats.some(([, id]) => id === "g2"));
-    await page.getByRole("link", { name: "Back to Game day" }).click();
+    await page.getByRole("link", { name: "Back to Next" }).click();
     await page.waitForURL(home("t1"));
     await t.context.close();
   }
@@ -200,8 +200,15 @@ export async function run(h, size) {
     await failurePanel.getByRole("button", { name: "Try again" }).click();
     await failurePanel.waitFor({ state: "detached" });
     await page.getByRole("button", { name: "Add", exact: true }).click();
+    // One sheet adds every kind of entry; an event is one of its choices.
+    await page.getByRole("radio", { name: "Event" }).check({ force: true });
     await page.getByRole("button", { name: "Add event" }).waitFor();
+    // The kind picked is an unsaved choice, so closing asks first.
     await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Discard", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "Add to calendar" })
+      .waitFor({ state: "hidden" });
     assert.equal(await page.getByRole("link", { name: /^Back/ }).count(), 0);
     await h.toPlace(page, /^(\s*, \d+ left)?\s*Next(\s*, \d+ left)?\s*$/);
     await page.waitForURL(home("t1"));

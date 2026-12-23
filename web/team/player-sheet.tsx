@@ -1,6 +1,7 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import {
+  JOIN_RECORDS,
   linkAccountReplaces,
   linkAccountTitle,
   OPEN_IN_DISCORD,
@@ -14,6 +15,14 @@ import {
 } from "../../src/copy";
 import type { PlayerRow, Status } from "../../src/team/players";
 import {
+  HistoryPane,
+  hasHistory,
+  LeaguePane,
+  LinkAccountPane,
+  Loses,
+  MergePane,
+} from "../apps/office/links";
+import {
   chipText,
   leagueKey,
   type PlayersView,
@@ -24,18 +33,13 @@ import {
 import { PageSheet } from "../apps/page-actions";
 import { JerseyDisc } from "../brand";
 import { ApiError } from "../client";
-import { ListRow, RowList } from "../list";
 import { TeamCrest } from "../office-roster";
 import {
   type BadgeState,
   Button,
   ConfirmDialog,
-  Form,
-  Modal,
   Notice,
-  SelectField,
   StatusBadge,
-  when,
 } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
 
@@ -43,12 +47,6 @@ type Suggestion = PlayerRow["suggestions"][number];
 type LeaguePlayer = PlayerRow["links"][number];
 type TeamRef = PlayersView["teams"][number];
 type Account = PlayersView["accounts"][number];
-type MergeField = "name" | "number" | "team";
-const MERGE_FIELDS: { field: MergeField; label: string }[] = [
-  { field: "name", label: "Name" },
-  { field: "number", label: "Number" },
-  { field: "team", label: "Team" },
-];
 
 /** Only exceptions and outcomes get a badge; Review and League only are the ordinary states of a row. */
 const STATUS_BADGE: Partial<Record<Status, BadgeState>> = {
@@ -109,7 +107,8 @@ type Intent =
   | { kind: "move"; suggestion: Suggestion }
   | { kind: "unlink"; player: LeaguePlayer }
   | { kind: "remove"; team: Pick<TeamRef, "id" | "name"> }
-  | { kind: "undo" | "add" }
+  | { kind: "undo" | "add" | "league" | "history" }
+  | { kind: "account"; chosen?: string }
   | { kind: "merge" | "link"; account: Account };
 
 /** One player of the list. */
@@ -121,6 +120,7 @@ export function PlayerSheet({
   error,
   reset,
   run,
+  onJoin,
   onClose,
 }: {
   row: PlayerRow;
@@ -130,6 +130,7 @@ export function PlayerSheet({
   error: Error | null;
   reset: () => void;
   run: (payload: object, done?: () => void) => void;
+  onJoin: () => void;
   onClose: () => void;
 }) {
   const { guild } = useWorkspace();
@@ -189,25 +190,6 @@ export function PlayerSheet({
     row.links.find(
       (link) => leagueKey(link.ref) === leagueKey(s.ref) && link.ref !== s.ref,
     );
-  const events = [
-    ...row.passedOver.map((item) => ({
-      key: `${item.at}-${item.target}-${item.chosen}`,
-      at: item.at,
-      label: `Passed over for ${item.chosen} by ${item.by}`,
-    })),
-    ...row.history.map((item) => ({
-      key: `${item.at}-${item.subject}-${item.after}`,
-      at: item.at,
-      label:
-        item.subject === "merge"
-          ? item.after
-            ? "Merged"
-            : "Unlinked account"
-          : item.after
-            ? "Linked"
-            : "Unlinked",
-    })),
-  ].sort((a, b) => b.at - a.at);
   const item = (s: Suggestion) => ({
     personId,
     targetRef: s.ref,
@@ -270,6 +252,142 @@ export function PlayerSheet({
     );
   const moving = intent?.kind === "move" ? intent.suggestion : undefined;
   const replaces = moving && !!(moving.holder || previousLink(moving));
+  const stands = intent?.kind;
+  if (stands === "league" || stands === "unlink")
+    return (
+      <>
+        <LeaguePane
+          row={row}
+          teams={teams}
+          timeZone={data.timeZone}
+          busy={busy}
+          onUnlink={(player) => ask({ kind: "unlink", player })}
+          onClose={close}
+        />
+        {intent?.kind === "unlink" && (
+          <ConfirmDialog
+            {...confirmProps}
+            onClose={() => ask({ kind: "league" })}
+            title={`${UNLINK_LEAGUE} ${name} from the league?`}
+            confirm={UNLINK_LEAGUE}
+            tone="danger"
+            onConfirm={() =>
+              run(
+                {
+                  action: "player-unlink",
+                  personId,
+                  targetRef: intent.player.ref,
+                },
+                onClose,
+              )
+            }
+          >
+            <p>{chipText(intent.player)}</p>
+          </ConfirmDialog>
+        )}
+      </>
+    );
+  if (stands === "history" || stands === "undo")
+    return (
+      <>
+        <HistoryPane
+          row={row}
+          timeZone={data.timeZone}
+          busy={busy}
+          onUndo={() => ask({ kind: "undo" })}
+          onClose={close}
+        />
+        {stands === "undo" && row.merge && (
+          <ConfirmDialog
+            {...confirmProps}
+            onClose={() => ask({ kind: "history" })}
+            title={undoMergeTitle(row.merge.name || "the account")}
+            confirm={UNDO_MERGE}
+            cancel="Keep merged"
+            onConfirm={() =>
+              run(
+                {
+                  action: "player-account-unlink",
+                  discordId: row.merge?.discordId,
+                },
+                onClose,
+              )
+            }
+          >
+            <p>{undoMergeBody(row.merge.name || "The account")}</p>
+          </ConfirmDialog>
+        )}
+      </>
+    );
+  if (intent?.kind === "merge" && personId)
+    return (
+      <MergePane
+        account={intent.account}
+        row={row}
+        busy={busy}
+        error={error}
+        onClose={() =>
+          ask({ kind: "account", chosen: intent.account.discordId })
+        }
+        onMerge={(fields) =>
+          run(
+            {
+              action: "player-merge",
+              personId,
+              discordId: intent.account.discordId,
+              fields,
+            },
+            onClose,
+          )
+        }
+      />
+    );
+  if (stands === "account" || stands === "link")
+    return (
+      <>
+        <LinkAccountPane
+          accounts={accounts}
+          initial={intent?.kind === "account" ? intent.chosen : undefined}
+          busy={busy}
+          onPick={linkAccount}
+          onClose={close}
+        />
+        {linking && target && (
+          <ConfirmDialog
+            {...confirmProps}
+            onClose={() => ask({ kind: "account", chosen: linking.discordId })}
+            title={linkAccountTitle(linking.name || "the account", name)}
+            confirm="Link"
+            cancel="Back"
+            onConfirm={() =>
+              run(
+                {
+                  action: "player-link",
+                  items: [{ personId: linking.personId, targetRef: target }],
+                  expectedCandidates: candidateIds,
+                  ...(replacing ? { move: true } : {}),
+                  expectedLink: {
+                    holderId: null,
+                    previous: previous ?? null,
+                    accountId: linking.discordId,
+                  },
+                },
+                onClose,
+              )
+            }
+          >
+            <Loses
+              lines={[
+                ...(replacing ? [linkAccountReplaces(replacing)] : []),
+                ...(passOver.length > 0
+                  ? [`Passes over ${passOver.join(", ")}.`]
+                  : []),
+              ]}
+            />
+          </ConfirmDialog>
+        )}
+      </>
+    );
   return (
     <PageSheet
       title={name}
@@ -408,66 +526,30 @@ export function PlayerSheet({
               </a>
             </div>
           )}
-          {row.links.map((player) => (
-            <div key={player.ref} className="actions">
-              {row.links.length > 1 && <strong>{chipText(player)}</strong>}
-              <LeagueLink url={player.url} />
-              {personId && (
-                <Button
-                  variant="quiet"
-                  className="is-danger"
-                  disabled={busy}
-                  onClick={() => ask({ kind: "unlink", player })}
-                >
-                  {UNLINK_LEAGUE}
-                </Button>
-              )}
-            </div>
-          ))}
         </section>
       )}
-      {!discord && accounts.length > 0 && (
-        <SelectField
-          label="Link account"
-          options={accounts.map((a) => ({
-            value: a.discordId,
-            label: a.number
-              ? `${a.name || "Discord account"} #${a.number}`
-              : a.name || "Discord account",
-          }))}
-          value=""
-          empty="Choose an account"
-          disabled={busy}
-          onValueChange={linkAccount}
-        />
-      )}
-      {row.merge && (
-        <div className="player-removal">
-          <strong>{row.merge.name || "Discord account"}</strong>
-          <Button
-            variant="quiet"
-            className="is-danger"
-            disabled={busy}
-            onClick={() => ask({ kind: "undo" })}
-          >
-            {UNDO_MERGE}
+      <div className="actions">
+        {row.links.length > 0 && (
+          <Button disabled={busy} onClick={() => ask({ kind: "league" })}>
+            League
           </Button>
-        </div>
-      )}
-      {events.length > 0 && (
-        <section className="player-facts roster-list">
-          <h3>History</h3>
-          <RowList label="History" cells={{}}>
-            {events.map((event) => (
-              <ListRow
-                key={event.key}
-                name={event.label}
-                meta={when(event.at / 1000, data.timeZone)}
-              />
-            ))}
-          </RowList>
-        </section>
-      )}
+        )}
+        {!discord && accounts.length > 0 && (
+          <Button disabled={busy} onClick={() => ask({ kind: "account" })}>
+            Link account
+          </Button>
+        )}
+        {personId && (
+          <Button disabled={busy} onClick={onJoin}>
+            {JOIN_RECORDS}
+          </Button>
+        )}
+        {hasHistory(row) && (
+          <Button disabled={busy} onClick={() => ask({ kind: "history" })}>
+            Record history
+          </Button>
+        )}
+      </div>
       {row.removable.map((team) => (
         <div className="player-removal" key={team.id}>
           <strong>{team.name}</strong>
@@ -498,76 +580,10 @@ export function PlayerSheet({
           {...confirmProps}
           title={`Add ${name} as a separate player?`}
           confirm="Add as player"
-          tone="danger"
+          cancel="Back"
           onConfirm={add}
         >
-          <p>Passes over {passOver.join(", ")}.</p>
-        </ConfirmDialog>
-      )}
-      {intent?.kind === "unlink" && (
-        <ConfirmDialog
-          {...confirmProps}
-          title={`${UNLINK_LEAGUE} ${name} from the league?`}
-          confirm={UNLINK_LEAGUE}
-          tone="danger"
-          onConfirm={() =>
-            run(
-              {
-                action: "player-unlink",
-                personId,
-                targetRef: intent.player.ref,
-              },
-              onClose,
-            )
-          }
-        >
-          <p>{chipText(intent.player)}</p>
-        </ConfirmDialog>
-      )}
-      {intent?.kind === "merge" && personId && (
-        <MergeModal
-          account={intent.account}
-          row={row}
-          busy={busy}
-          onClose={close}
-          error={error}
-          onMerge={(fields) =>
-            run(
-              {
-                action: "player-merge",
-                personId,
-                discordId: intent.account.discordId,
-                fields,
-              },
-              onClose,
-            )
-          }
-        />
-      )}
-      {linking && target && (
-        <ConfirmDialog
-          {...confirmProps}
-          title={linkAccountTitle(linking.name || "the account", name)}
-          confirm="Link"
-          onConfirm={() =>
-            run(
-              {
-                action: "player-link",
-                items: [{ personId: linking.personId, targetRef: target }],
-                expectedCandidates: candidateIds,
-                ...(replacing ? { move: true } : {}),
-                expectedLink: {
-                  holderId: null,
-                  previous: previous ?? null,
-                  accountId: linking.discordId,
-                },
-              },
-              onClose,
-            )
-          }
-        >
-          {replacing && <p>{linkAccountReplaces(replacing)}</p>}
-          {passOver.length > 0 && <p>Passes over {passOver.join(", ")}.</p>}
+          <Loses lines={[`Passes over ${passOver.join(", ")}.`]} />
         </ConfirmDialog>
       )}
       {intent?.kind === "remove" && personId && (
@@ -587,36 +603,12 @@ export function PlayerSheet({
           <p>{REMOVE_PLAYER_NOTE}</p>
         </ConfirmDialog>
       )}
-      {intent?.kind === "undo" && row.merge && (
-        <ConfirmDialog
-          {...confirmProps}
-          title={undoMergeTitle(row.merge.name || "the account")}
-          confirm={UNDO_MERGE}
-          tone="danger"
-          onConfirm={() =>
-            run(
-              {
-                action: "player-account-unlink",
-                discordId: row.merge?.discordId,
-              },
-              onClose,
-            )
-          }
-        >
-          <strong>
-            {name}
-            {row.number ? ` #${row.number}` : ""}
-          </strong>
-          <p>{undoMergeBody(row.merge.name || "The account")}</p>
-        </ConfirmDialog>
-      )}
       {moving && (
         <ConfirmDialog
           {...confirmProps}
           title={`${replaces ? "Move" : "Link"} ${chipText(moving)}?`}
           confirm={replaces ? "Move link" : "Confirm"}
           cancel={replaces ? "Keep current" : "Cancel"}
-          tone="danger"
           onConfirm={() => link(moving, !!replaces)}
         >
           <dl className="roster-facts">
@@ -649,95 +641,5 @@ export function PlayerSheet({
         </ConfirmDialog>
       )}
     </PageSheet>
-  );
-}
-
-/** Merge profiles (design 6.5): one choice per field that differs, the account holder's value first. */
-function MergeModal({
-  account,
-  row,
-  error,
-  busy,
-  onClose,
-  onMerge,
-}: {
-  account: Account;
-  row: PlayerRow;
-  error: Error | null;
-  busy: boolean;
-  onClose: () => void;
-  onMerge: (fields: Partial<Record<MergeField, "account" | "player">>) => void;
-}) {
-  const player: Record<MergeField, string> = {
-    name: row.name,
-    number: row.number,
-    team: row.team,
-  };
-  const differ = MERGE_FIELDS.filter(
-    ({ field }) =>
-      account[field] && player[field] && account[field] !== player[field],
-  );
-  const [fields, setFields] = useState<
-    Partial<Record<MergeField, "account" | "player">>
-  >(() => Object.fromEntries(differ.map(({ field }) => [field, "account"])));
-  return (
-    <Modal
-      title="Merge profiles"
-      busy={busy}
-      onClose={onClose}
-      footer={
-        <>
-          <Button disabled={busy} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            form="merge-profiles"
-            variant="primary"
-            disabled={busy}
-          >
-            Merge
-          </Button>
-        </>
-      }
-    >
-      <Form
-        id="merge-profiles"
-        className="stack"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onMerge(fields);
-        }}
-      >
-        {error && <Notice tone="error">{error.message}</Notice>}
-        <dl className="roster-facts">
-          <div>
-            <dt>Discord account</dt>
-            <dd>{account.name}</dd>
-          </div>
-          <div>
-            <dt>Player record</dt>
-            <dd>{playerName(row)}</dd>
-          </div>
-        </dl>
-        {differ.map(({ field, label }) => (
-          <fieldset className="join-options" key={field}>
-            <legend>{label}</legend>
-            {(["account", "player"] as const).map((side) => (
-              <label key={side}>
-                <input
-                  type="radio"
-                  name={field}
-                  value={side}
-                  checked={fields[field] === side}
-                  onChange={() => setFields({ ...fields, [field]: side })}
-                />
-                {side === "account" ? account[field] : player[field]}
-              </label>
-            ))}
-          </fieldset>
-        ))}
-      </Form>
-    </Modal>
   );
 }

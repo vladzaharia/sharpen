@@ -333,7 +333,7 @@ export function ShutBlock({
 }) {
   const { game, guild } = props;
   const search = useSearch({ strict: false });
-  const { restore } = useGameActions(props);
+  const { restore, layers } = useGameActions(props);
   const early = game.status !== "cancelled" && game.status !== "postponed";
   const word = game.status === "cancelled" ? "Cancelled" : "Postponed";
   const colors = homeOf(props).team?.jerseyColors?.home;
@@ -395,6 +395,7 @@ export function ShutBlock({
       </div>
       <div className="rally-roll__foot rally-roll__foot--beside">
         {restore}
+        {layers}
         <Actions>
           <Link
             className={ACTION}

@@ -11,7 +11,7 @@ import {
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import type { Paint } from "../../../packages/ui/src/paint";
-import type { Plan } from "../../../src/mobile/model";
+import type { Agenda, Plan } from "../../../src/mobile/model";
 import { driveKey, type Preferences } from "../../../src/mobile/planner";
 import { useSessionClock } from "../../session-clock";
 import { DetailsPlace, Place } from "../../shell/place";
@@ -32,10 +32,13 @@ import roadStyles from "./road.css?url";
 import { nightOf } from "./road-map";
 import styles from "./trip.css?url";
 import { Alone, CalendarAction } from "./trip-alone";
-import { TripRow } from "./trip-list";
+import { useTripGame } from "./trip-game";
+import { planName, TripRow } from "./trip-list";
 import { WithPhone } from "./trip-night";
 import { SETTING_PAGES, type SettingPage, TripSettings } from "./trip-settings";
 import { TripStage } from "./trip-stage";
+import { OpenGame } from "./trip-tools";
+import { lostTrip } from "./trip-words";
 
 /** The way to the ice and back: the trip that the address names, or the next one. */
 export default function TripPage({ phone }: { phone: Phone }) {
@@ -62,6 +65,11 @@ export default function TripPage({ phone }: { phone: Phone }) {
       agenda?.zone,
       serverClock,
     ) * 1000;
+  const lost = plan ? undefined : lostTrip(snapshot?.plans ?? [], chosen);
+  const called =
+    lost === "cancelled"
+      ? snapshot?.plans.find(({ id }) => id === chosen)
+      : undefined;
   usePageDefaults({
     trip: snapshot && agenda && !phone.failed ? plan?.id : undefined,
   });
@@ -178,7 +186,7 @@ export default function TripPage({ phone }: { phone: Phone }) {
       bare
       id="trip"
       title="Trip"
-      paint={plan ? worn : options.length ? "steel" : "accent"}
+      paint={plan ? worn : options.length || lost ? "steel" : "accent"}
     >
       <link rel="stylesheet" href={roadStyles} precedence="trip" />
       <link rel="stylesheet" href={styles} precedence="trip" />
@@ -200,25 +208,35 @@ export default function TripPage({ phone }: { phone: Phone }) {
           }}
           choose={choose}
         />
-      ) : options.length ? (
+      ) : options.length || lost ? (
         <>
           <Alone paint="steel" name="Trip">
-            <Poster lede="That plan changed" lines={["Choose another"]} />
+            {called ? (
+              <Called plan={called} agenda={agenda} />
+            ) : (
+              <Poster
+                lede="That plan changed"
+                lines={[options.length ? "Choose another" : "Night off"]}
+              />
+            )}
             {trouble}
-            <div className="device-trip__choices">
-              <RowList label="Trips" cells={ROW}>
-                {options.map((other) => (
-                  <TripRow
-                    key={other.id}
-                    plan={other}
-                    now={now}
-                    choose={choose}
-                  />
-                ))}
-              </RowList>
-            </div>
+            {!!options.length && (
+              <div className="device-trip__choices">
+                <RowList label="Trips" cells={ROW}>
+                  {options.map((other) => (
+                    <TripRow
+                      key={other.id}
+                      plan={other}
+                      now={now}
+                      choose={choose}
+                    />
+                  ))}
+                </RowList>
+              </div>
+            )}
             <Foot>
               <Actions>
+                {called && <Opened plan={called} agenda={agenda} />}
                 <CalendarAction />
                 <DetailsPlace />
               </Actions>
@@ -276,6 +294,21 @@ export default function TripPage({ phone }: { phone: Phone }) {
       )}
     </Place>
   );
+}
+
+/** The game of this trip is off: nothing counts down to it. */
+function Called({ plan, agenda }: { plan: Plan; agenda: Agenda }) {
+  const { row } = useTripGame(plan, agenda);
+  return (
+    <Poster
+      lede={planName(plan)}
+      lines={[row?.state === "postponed" ? "Postponed" : "Cancelled"]}
+    />
+  );
+}
+function Opened({ plan, agenda }: { plan: Plan; agenda: Agenda }) {
+  const id = agenda.entries.find((e) => e.plan.id === plan.id)?.gameId;
+  return id ? <OpenGame id={id} /> : null;
 }
 
 /** Before there is a trip to show. */

@@ -92,11 +92,13 @@ export async function run(h, size) {
     await t.context.close();
   }
 
-  // Edit, Cancel and Restore from the game's Options.
+  // Edit, Cancel and Restore from the game's Details.
   {
     const t = await open(size);
     await t.page.goto(url("/g1"));
-    await t.page.getByRole("button", { name: "Options" }).click();
+    // Below the desktop width the actions are behind Details.
+    if (size[0] !== "desktop")
+      await t.page.getByRole("button", { name: "Details" }).click();
     await t.page.getByRole("button", { name: "Edit game" }).click();
     const edit = t.page.getByRole("dialog", { name: "Edit game" });
     await edit.getByLabel("Time").fill("19:15");
@@ -118,16 +120,17 @@ export async function run(h, size) {
       Promise.allSettled(node.getAnimations().map((a) => a.finished)),
     );
     const box = await receipt.boundingBox();
-    const dock = await t.page.locator(".app-dock").boundingBox();
+    const dock = await t.page
+      .getByRole("button", { name: "Cancel game" })
+      .boundingBox();
     assert.ok(
       // On top of the actions, or beside them where the receipt is narrow.
       box.y + box.height <= dock.y ||
         box.x + box.width <= dock.x ||
         dock.x + dock.width <= box.x,
-      "Game saved leaves Options reachable",
+      "Game saved leaves Cancel game reachable",
     );
     await shot(t, "edit-game-saved");
-    await t.page.getByRole("button", { name: "Options" }).click();
     await t.page.getByRole("button", { name: "Cancel game" }).click();
     const confirm = t.page.getByRole("dialog", {
       name: "Cancel this game?",
@@ -137,7 +140,7 @@ export async function run(h, size) {
       confirm.getByRole("button", { name: "Cancel game" }).click(),
     );
     assert.equal(cancelled.action, "game-cancel");
-    await t.page.getByText("Cancelled.").waitFor();
+    await t.page.getByRole("region", { name: "Cancelled" }).first().waitFor();
     await shot(t, "cancelled-restore");
     await t.page.getByRole("button", { name: "Restore game" }).click();
     const restoring = t.page.getByRole("dialog", { name: /^Restore / });
@@ -145,7 +148,10 @@ export async function run(h, size) {
       restoring.getByRole("button", { name: "Restore game" }).click(),
     );
     assert.equal(restored.action, "game-restore");
-    await t.page.getByText("Cancelled.").waitFor({ state: "detached" });
+    await t.page
+      .getByRole("region", { name: "Cancelled" })
+      .first()
+      .waitFor({ state: "detached" });
     await t.context.close();
   }
 
