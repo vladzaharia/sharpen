@@ -1377,6 +1377,9 @@ export const NEXT_FIRST = "Next first";
 export const SOMEONE_ELSE = "Someone else";
 export const ASK_START = "Start asking";
 export const ASK_STOP = "Stop asking";
+/** A Captain passes on what the sub answered outside the app. */
+export const SAID_YES = "Said yes";
+export const SAID_NO = "Said no";
 export const ASK_MODE_LABEL = "How to ask";
 export const ASK_NOBODY = "Nobody to ask.";
 export const ASK_CLOSED = "Too close to the game to ask.";

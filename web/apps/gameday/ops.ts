@@ -148,6 +148,8 @@ export type RosterPayload = Chained & {
   /** Sent after a "Publish anyway?" refusal, with the hash it gave. */
   anyway?: boolean;
   hash?: string;
+  /** Seated first, in the same write. */
+  put?: { personId: string; to: string };
 };
 /** The team's lineup method, chosen from a game: its draft takes it now, locks kept. */
 export type MethodPayload = {

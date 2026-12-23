@@ -503,6 +503,14 @@ export async function open(
             },
           });
         }
+        if (payload.put)
+          g.roster.slots = g.roster.slots.flatMap((x) =>
+            x.slot === payload.put.to
+              ? { ...x, personId: payload.put.personId }
+              : x.personId === payload.put.personId
+                ? []
+                : x,
+          );
         if (payload.action === "roster-move") {
           const from = g.roster.slots.find((x) => x.slot === payload.from);
           const to = g.roster.slots.find((x) => x.slot === payload.to);

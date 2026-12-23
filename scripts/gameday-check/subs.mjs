@@ -171,6 +171,26 @@ export function server(h) {
       return { saved: true, changed: true, current: ask, revision: 2 };
     }
     const ask = state.asks.find((item) => item.askId === body.askId);
+    if (body.action === "ask-reply") {
+      const yes = body.reply === "accept";
+      const person = ask.askedPeople.find(
+        (item) => item.personId === body.personId,
+      );
+      person.state = yes ? "yes" : "no";
+      const next = yes ? undefined : ask.next.shift();
+      if (next) ask.askedPeople.push({ ...next, state: "asked", at: h.now });
+      ask.upPersonId = next?.personId ?? null;
+      ask.current = next
+        ? {
+            personId: next.personId,
+            name: next.name,
+            until: h.now + 25 * 60,
+          }
+        : null;
+      if (yes) ask.acceptedBy = who(body.personId);
+      if (!next) ask.state = yes ? "filled" : "ended";
+      return { saved: true, changed: true, current: ask, revision: 3 };
+    }
     ask.state = "stopped";
     ask.current = null;
     ask.upPersonId = null;

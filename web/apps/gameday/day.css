@@ -254,9 +254,28 @@
     font-weight: 600;
     text-align: end;
   }
-  .rally-day__cans {
+  /* Asked, and not in yet. */
+  .rally-day__asked {
+    --sweater: min(82cqh, 40cqi);
     display: flex;
-    gap: 6px;
+    opacity: 0.4;
+  }
+  .rally-day__ask {
+    min-block-size: 44px;
+    margin-block: -10px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .rally-day__ask:disabled {
+    opacity: 0.55;
+    cursor: default;
   }
   .rally-day__menu {
     display: grid;

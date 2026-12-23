@@ -76,7 +76,14 @@ export type SubPayload =
       personIds: string[];
       availableOnly?: true;
     }
-  | { action: "ask-stop"; askId: string };
+  | { action: "ask-stop"; askId: string }
+  /** What the sub said outside the app. */
+  | {
+      action: "ask-reply";
+      askId: string;
+      personId: string;
+      reply: "accept" | "decline";
+    };
 
 type Answer = {
   current?: unknown;
