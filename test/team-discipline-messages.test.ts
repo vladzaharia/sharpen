@@ -302,7 +302,7 @@ describe("discipline messages", () => {
           submitted({ reason: "other" }),
         ),
       ),
-    ).toContain("Already decided");
+    ).toContain("Somebody was faster. Nothing was saved");
   });
 
   it("adds a suspension from the warning", async () => {

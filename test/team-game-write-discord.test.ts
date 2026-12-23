@@ -231,7 +231,10 @@ describe("Add game from Discord", () => {
       const reason = await web(manager, { ...WEB, ...body });
       expect(reason).not.toBe("");
       const reply = text(await added(form));
-      expect(reply).toContain(said(reason));
+      // A time that is not written as asked has one refusal; the rest keep the web's words.
+      expect(reply).toContain(
+        form.time === "7pm" ? "is not a time. Nothing was saved" : said(reason),
+      );
       expect(reply).toContain('tm:game:t1:add-next"');
     }
     expect(await count()).toBe(0);
@@ -632,10 +635,10 @@ describe("fixes from review", () => {
     expect((await games())[0]?.time_zone).toBe("America/New_York");
   });
 
-  it("a validation refusal has no denied emoji and the panel names the type", async () => {
+  it("a validation refusal carries the denied mark and the panel names the type", async () => {
     await seed();
     const refused = text(await added({ date: "2020-01-15" }));
-    expect(refused).not.toContain("sharpen_denied");
+    expect(refused).toContain("sharpen_denied");
     const ok = text(await added({ kind: "practice" }));
     expect(ok).toContain("Practice");
     expect(ok).not.toContain("Game <t:");

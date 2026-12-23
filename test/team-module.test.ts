@@ -628,11 +628,11 @@ describe("/team and tm: routing", () => {
     await on();
     for (const id of ["tm:zzz:x", "tm:game:g1:card", "tm:offer:o1", "tm:"])
       expect(text(await workshop().handle(component(id)))).toContain(
-        "This button expired",
+        "That button is out of date. Nothing was saved",
       );
     // A direct-message id pressed in a server is not a control there.
     expect(text(await workshop().handle(component(dmId("open"))))).toContain(
-      "This button expired",
+      "That button is out of date. Nothing was saved",
     );
   });
 
@@ -743,7 +743,7 @@ describe("direct messages", () => {
     member([role]);
     expect(
       text(await workshop().handleDm({ ...press, id: nextId() })),
-    ).toContain("This button expired");
+    ).toContain("That button is out of date. Nothing was saved");
   });
 });
 
@@ -810,7 +810,7 @@ describe("direct-message entry", () => {
       const body = await (
         await SELF.fetch(await signed(dm(dmId("check"))))
       ).text();
-      expect(body).toContain("Couldn’t complete that");
+      expect(body).toContain("Something of ours broke");
       expect(body).toContain('"url":"https://sharpen.example/"');
       expect(body).not.toContain("guild=");
     } finally {

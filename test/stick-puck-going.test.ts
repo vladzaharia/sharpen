@@ -41,7 +41,7 @@ const WEEK = "2026-12-14";
 const CHANNEL = "100000000000000777";
 const RINKS = SEATTLE.rinks.map((r) => r.id);
 const at = (iso: string) => Date.parse(iso);
-/** Tuesday 7:40 AM in Seattle: Monday's and Tuesday's early sessions have started. */
+/** Tuesday 9:40 AM in Seattle: Monday's sessions and Tuesday's early ones have started. */
 const TUESDAY = "2026-12-15T17:40:00Z";
 const MAYA = "100000000000000501";
 const THEO = "100000000000000502";
@@ -380,7 +380,7 @@ describe("the private Going message", () => {
       "Sat, Dec 19",
       "Sun, Dec 20",
     ]);
-    expect(menu?.options?.[0]?.description).toBe("4 sessions");
+    expect(menu?.options?.[0]?.description).toBe("3 sessions");
     expect(words(open)).toContain("Not going to any");
   });
 
@@ -436,7 +436,7 @@ describe("the private Going message", () => {
     expect(refused.type).toBe(7);
     expectRich(refused.data as never);
     expect(words(refused)).toMatch(
-      /^## .* Already started\nYour picks didn’t change$/,
+      /\*\*Already started\*\*\nYour picks didn’t change$/,
     );
     expect(picksOf(refused)).toEqual([a]);
     expect(selects(refused)[0]?.options?.map((o) => o.value)).toEqual(
@@ -452,7 +452,7 @@ describe("the private Going message", () => {
     for (const value of ["kraken:1:", other]) {
       const refused = await handled(press(PICK("kraken"), MAYA, [a, value]));
       expect(words(refused)).toMatch(
-        /No longer scheduled\nYour picks didn’t change$/,
+        /\*\*No longer scheduled\*\*\nYour picks didn’t change$/,
       );
       expect(selects(refused)).toHaveLength(1);
     }

@@ -427,10 +427,12 @@ describe("a post in flight when its channel changes", () => {
       expect(calls).toContain(
         `DELETE /channels/${gamesSlot}/messages/${STRAY}`,
       );
-      expect(bodies).toHaveLength(1);
-      expect(bodies[0]?.nonce).toBe(
+      // By day the other team's card is due too: it is the only other send.
+      expect(bodies.map((body) => body.nonce)).toEqual([
         await postNonce(cardPostId("g-t1"), 0, own),
-      );
+        expect.any(String),
+      ]);
+      expect(JSON.stringify(bodies[1])).toContain("tm:game:g-t2:in");
       expect(after.strays).toEqual([]);
       expect(after.post.message_id).toBe("20000000000000100");
       expect(await sendChannel()).toBeNull();
