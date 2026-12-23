@@ -24,7 +24,13 @@ import { checkDesk } from "./hone-desk-check.mjs";
 import { checkGoalie } from "./hone-goalie-check.mjs";
 import { checkIce } from "./hone-ice-check.mjs";
 import { checkLearning, checkTeaching } from "./hone-learning-check.mjs";
-import { drillLibrary, drillRow, hubHeading, visitHone } from "./hone-menu.mjs";
+import {
+  drillLibrary,
+  drillRow,
+  hubHeading,
+  openDoor,
+  visitHone,
+} from "./hone-menu.mjs";
 import {
   checkAutoplay,
   checkGameReplay,
@@ -326,14 +332,23 @@ async function enter(t, options) {
     );
     return field && getComputedStyle(field).backgroundColor === color;
   }, rgb(colors["--theme-accent"]));
-  if (!options.archive || options.learning)
+  if (options.skating) {
+    // With no play of their own to watch, the review is one of the doors behind the drill's Library.
+    await drill
+      .getByRole("button", { name: "Start drill", exact: true })
+      .waitFor();
+    await drill.getByRole("button", { name: "Library", exact: true }).click();
+    const library = drillLibrary(page);
+    await library
+      .getByRole("button", { name: "My review", exact: true })
+      .waitFor();
+    await page.keyboard.press("Escape");
+    await library.waitFor({ state: "hidden" });
+  } else if (!options.archive || options.learning)
     await drill
       .getByRole("button", {
-        name: options.skating
-          ? "My review"
-          : options.archive && options.learning
-            ? "Watch play"
-            : "Start drill",
+        name:
+          options.archive && options.learning ? "Watch play" : "Start drill",
         exact: true,
       })
       .waitFor();
@@ -424,9 +439,11 @@ async function enter(t, options) {
   );
   // What leads the stack, and its action above the fixed bar on a phone.
   await page.evaluate(() => document.fonts.ready);
-  if (options.archive && !options.learning) {
+  // An archive of scrimmages brings no game replays, so no clips stand over the drill.
+  if (options.archive) {
     assert.ok(jobs.includes("scrimmages"));
     assert.equal(jobs.includes("clips"), false);
+    assert.equal(jobs[0], "drill");
   } else assert.equal(jobs[0], plus ? "clips" : "drill");
   if (plus && t.size[0] === "phone") {
     const action = hub
@@ -1898,13 +1915,15 @@ async function skatingReview(t, traffic) {
       duplicateKeys.push(msg.text());
   });
   const back = button(page, "Back");
-  await heading(page, "Film room");
-  await heading(page, "Scrimmages");
-  await heading(page, "Practice");
-  await page.getByText("Total ice", { exact: true }).waitFor();
+  const scrimmages = page.locator('.hone-home [data-job="scrimmages"]');
+  await scrimmages.locator("button.ui-strip__press").click();
+  // Total ice, the shifts and their length.
+  await scrimmages.getByText(/^\d+:\d\d on ice *$/).first().waitFor();
+  await scrimmages.getByText(/^\d+ shifts?$/).waitFor();
+  await scrimmages.getByText(/^\d+:\d\d a shift$/).waitFor();
   assert.equal(await page.locator(".hone-skate-film").count(), 0);
   await capture(t, "skating-home");
-  await button(page, "My review").click();
+  await openDoor(page, "My review");
   await page
     .getByText(/toward the middle on 3 shifts across 3 scrimmages/)
     .waitFor();
