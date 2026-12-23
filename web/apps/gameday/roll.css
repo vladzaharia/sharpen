@@ -134,7 +134,8 @@
   }
   .rally-roll__foot--marks {
     position: sticky;
-    inset-block-end: 0;
+    /* Above the phone's bar, which lies over the page. */
+    inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px));
     z-index: 1;
   }
   .rally-roll__row {
