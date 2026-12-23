@@ -1,4 +1,4 @@
-import { useLocation, useRouter } from "@tanstack/react-router";
+import { useLocation, useRouter, useRouterState } from "@tanstack/react-router";
 import { CheckCheck } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -19,6 +19,7 @@ import { durations, media } from "../../packages/ui/src/tokens";
 import type { GroupId } from "../../src/shell/app";
 import type { Entry } from "../../src/shell/directory";
 import { HoneMark } from "../apps/hone/mark";
+import { SIDE, sideAt } from "./area";
 import { Find } from "./find";
 import { useFrame } from "./frame";
 import {
@@ -105,6 +106,14 @@ const Row = memo(function Row({
   const router = useRouter();
   const { show } = useLayer(entry.sheet ?? "");
   const { name, fact, sign, sheet } = entry;
+  // What is open beside the page is marked as well.
+  const beside = useRouterState({
+    select: ({ location }) => (location.search as { side?: string }).side,
+  });
+  const open =
+    entry.to.startsWith("?") &&
+    !!beside &&
+    new URLSearchParams(entry.to).get(SIDE) === beside;
   return (
     <li
       role={id && "presentation"}
@@ -117,7 +126,7 @@ const Row = memo(function Row({
         {...(id && { id, role: "option", tabIndex: -1, "aria-selected": top })}
         className="shell-everything__row"
         href={router.buildLocation(placeAt(router, entry.to)).publicHref}
-        aria-current={here ? "page" : undefined}
+        aria-current={here ? "page" : open ? "true" : undefined}
         aria-haspopup={sheet && !id ? "dialog" : undefined}
         onClick={(event) => {
           onPick(entry, event);
@@ -144,6 +153,11 @@ const Row = memo(function Row({
 
 /** The parts of a path as the router wants them. */
 export function placeAt(router: ReturnType<typeof useRouter>, path: string) {
+  // `?side=…` opens beside the page the person is on.
+  if (path.startsWith("?"))
+    return sideAt(
+      new URLSearchParams(path).get(SIDE) ?? "",
+    ) as unknown as Parameters<typeof router.buildLocation>[0];
   const { pathname, search, hash } = new URL(path, "https://place.invalid");
   return {
     to: pathname,

@@ -14,8 +14,14 @@ function entryKey(state: HistoryLocation["state"]) {
 export function useCurrentPage(): () => boolean {
   const router = useRouter();
   const key = useRouterState({
-    select: (state) =>
-      state.status === "idle" ? entryKey(state.location.state) : undefined,
+    select: ({ status, location, resolvedLocation }) => {
+      const key = entryKey(location.state);
+      // Something else beside the page is no other page, also while it loads.
+      return status === "idle" ||
+        (resolvedLocation && entryKey(resolvedLocation.state) === key)
+        ? key
+        : undefined;
+    },
   });
   const mounted = useRef(false);
   useLayoutEffect(() => {

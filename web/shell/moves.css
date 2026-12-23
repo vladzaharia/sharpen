@@ -36,6 +36,20 @@
   )::view-transition-old(root) {
     animation: none;
   }
+  /* What stands beside the page is no part of it, and does not move with it. */
+  @media (min-width: 68.75em) {
+    .shell-moves:active-view-transition-type(forward, back) .shell-shell__side {
+      view-transition-name: shell-side;
+    }
+    .shell-moves::view-transition-group(shell-side),
+    .shell-moves::view-transition-old(shell-side),
+    .shell-moves::view-transition-new(shell-side) {
+      animation: none;
+    }
+    .shell-moves::view-transition-old(shell-side) {
+      display: none;
+    }
+  }
 }
 @keyframes shell-cut {
   from {

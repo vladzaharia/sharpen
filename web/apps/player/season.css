@@ -29,6 +29,11 @@
     --on: var(--accent);
     --block: var(--on-accent);
   }
+  /* While the page waits, the chosen tab already has the colours it keeps. */
+  .stride-season__over[data-quiet] .stride-season__tabs {
+    --on: var(--white);
+    --block: var(--black);
+  }
   .stride-season__row {
     display: flex;
     flex-wrap: wrap;

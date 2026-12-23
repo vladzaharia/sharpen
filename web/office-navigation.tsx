@@ -35,7 +35,7 @@ import {
   officeNavigation,
   teamScoped,
 } from "./navigation";
-import { ownProfilePath } from "./own-profile";
+import { ownProfileDoor, ownProfilePath } from "./own-profile";
 import { ACCOUNT_TITLE } from "./shell/account/context";
 import { OfficeAccount } from "./shell/account/office";
 import { Avatar, Button, IconButton, toast } from "./ui";
@@ -208,8 +208,7 @@ function StaffActions({
         <Link
           ref={first as RefObject<HTMLAnchorElement | null>}
           className="nav-link"
-          to={ownProfilePath(viewer.player)}
-          search={search}
+          {...ownProfileDoor(viewer.player, search)}
           replace
           preload={false}
         >

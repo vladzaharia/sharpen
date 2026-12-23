@@ -132,6 +132,8 @@ export type LayerProps = {
   title: string;
   children: ReactNode;
   onClose: () => void;
+  /** The address holds it, so Back needs no entry from it. */
+  addressed?: boolean;
   busy?: boolean;
   wide?: boolean;
   titleContent?: ReactNode;
@@ -378,6 +380,7 @@ function Panel({
   title,
   titleContent,
   children,
+  addressed,
   onClose,
   busy = false,
   wide,
@@ -408,7 +411,7 @@ function Panel({
     if (flushSync(() => latest.current.onClose()) === false) return false;
     return !popup.current || topLayer() === popup.current;
   });
-  useOpenLayer(true, close);
+  useOpenLayer(!addressed, close);
 
   const [attach] = useState(() => (node: HTMLDivElement | null) => {
     if (!node) return;

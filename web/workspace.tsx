@@ -65,7 +65,7 @@ import {
 } from "./navigation";
 import { OfficeHeader } from "./office-navigation";
 import { offlineOf } from "./offline/attached";
-import { ownProfilePath } from "./own-profile";
+import { ownProfileDoor } from "./own-profile";
 import { accessLost } from "./query-client";
 import { mayPass } from "./refusals";
 import type { Search } from "./router";
@@ -893,6 +893,8 @@ function WorkspaceScope() {
     server,
     servers: servers.filter((item) => item.operator),
   };
+  // What is open beside the page, when it is one of the phone's settings.
+  const sideName = search.side?.split("/")[0];
   const key = profileAccessKey(own.data);
   // The screens below start anew with this key, so nothing shows what another person or server left.
   rememberFor(`${guild}:${own.data.profile.discord_id}`);
@@ -915,8 +917,10 @@ function WorkspaceScope() {
               <>
                 <Link
                   className="button"
-                  to={ownProfilePath(own.data?.player)}
-                  search={scopedSearch(search, guild)}
+                  {...ownProfileDoor(
+                    own.data?.player,
+                    scopedSearch(search, guild),
+                  )}
                 >
                   {MY_PROFILE}
                 </Link>
@@ -1015,8 +1019,7 @@ function WorkspaceScope() {
             link={
               search.kit === "bag" ||
               search.kit === "rink" ||
-              ((pathname === playerPaths.settings ||
-                pathname === playerPaths.schedule) &&
+              ((sideName === "settings" || pathname === playerPaths.schedule) &&
                 (/^trips(\.|$)/.test(search.preference ?? "") ||
                   (moduleOn(scope, "stick-puck") &&
                     (search.preference === "ice" ||
@@ -1024,7 +1027,8 @@ function WorkspaceScope() {
             }
             preferences={
               !embedded &&
-              (pathname === playerPaths.settings ||
+              (sideName === "settings" ||
+                sideName === "account" ||
                 pathname === playerPaths.schedule ||
                 pathname === "/apps/gameday/team/settings")
             }

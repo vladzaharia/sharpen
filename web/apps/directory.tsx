@@ -6,7 +6,7 @@ import { MY_APPS, MY_PROFILE } from "../../src/copy";
 import { APP_NAMES, type AppId } from "../../src/core/app-names";
 import { mobileBrowser } from "../../src/core/page-link";
 import { type AppList, appHref, appsQuery, embedded } from "../client";
-import { ownProfilePath } from "../own-profile";
+import { ownProfileDoor } from "../own-profile";
 import { ProductIcon } from "../product-icon";
 import { leave } from "../shell/history";
 import { ExternalLink, scopedSearch, useActivityGuild } from "../workspace";
@@ -143,7 +143,10 @@ export function ClubProfileLink({
   dismiss: () => void;
 }) {
   const search = useSearch({ strict: false });
-  const to = ownProfilePath(club.rows.some(({ app }) => app.id === "player"));
+  const door = ownProfileDoor(
+    club.rows.some(({ app }) => app.id === "player"),
+    scopedSearch(search, club.guildId),
+  );
   // Replace a changed destination between pointer down and up, but keep keyboard focus.
   const focused = useRef(false);
   const keepFocus = useCallback((node: HTMLAnchorElement | null) => {
@@ -155,11 +158,10 @@ export function ClubProfileLink({
   }, []);
   return (
     <Link
-      key={`${club.guildId}:${to}`}
+      key={`${club.guildId}:${door.to}`}
       ref={keepFocus}
       className="choice-profile"
-      to={to}
-      search={scopedSearch(search, club.guildId)}
+      {...door}
       replace
       onClick={(event) => {
         if (!plainClick(event)) return;

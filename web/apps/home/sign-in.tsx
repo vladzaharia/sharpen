@@ -39,6 +39,7 @@ import { nativeClient } from "../../../src/core/native-client";
 import { internalPath, publicUrl } from "../../../src/hosts";
 import { get, post } from "../../client";
 import { ProfileFormStyles } from "../../profile-form";
+import { playerPaths } from "../../routes";
 import staffStyles from "../../staff-profile.css?url";
 import {
   Button,
@@ -190,18 +191,24 @@ function LinkProvider({
   disabled: boolean;
 }) {
   const here = new URL(location.href);
-  const path = internalPath(here);
+  let path = internalPath(here);
   if (inApp) {
+    // The account stands beside any page of Stride, at Settings' old address.
+    if (
+      path.startsWith("/apps/player") &&
+      here.searchParams.get("side") === "account"
+    ) {
+      path = "/apps/player/settings";
+      here.searchParams.delete("side");
+    }
     // Installed versions compare a trusted provider tap with the exact
     // Settings origin, server and (in Rally) team. Section and duty filters
-    // are page choices, outside that account-link contract.
-    if (
-      path === "/apps/player/settings" ||
-      path === "/apps/gameday/team/settings"
-    ) {
-      here.searchParams.delete("tab");
-      if (path === "/apps/player/settings") here.searchParams.delete("team");
-    }
+    // are page choices, outside that account-link contract; so is all that
+    // the page under the account names.
+    if (path === "/apps/player/settings")
+      for (const key of [...here.searchParams.keys()])
+        if (key !== "guild" && key !== "sig") here.searchParams.delete(key);
+    if (path === "/apps/gameday/team/settings") here.searchParams.delete("tab");
     const next = path + here.search;
     return (
       <PhoneLink
@@ -265,13 +272,21 @@ function PhoneLink({
   const ask = () => {
     const here = new URL(location.href);
     if (internalPath(here) + here.search !== next) {
+      const there = new URL(next, here);
       void navigate({
-        to: ".",
-        search: Object.fromEntries(new URL(next, here).searchParams),
+        to: there.pathname,
+        search: {
+          ...Object.fromEntries(there.searchParams),
+          side: undefined,
+        },
         replace: true,
         resetScroll: false,
-        // A view the address named stays open.
-        state: { linking: true },
+        // A view the address named stays open: in Stride the account then
+        // stands in the entry, as the phone apps know the address without it.
+        state: {
+          linking: true,
+          ...(there.pathname === playerPaths.settings && { side: "account" }),
+        },
       });
     }
     setExpired(false);
