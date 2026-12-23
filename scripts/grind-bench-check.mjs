@@ -263,6 +263,20 @@ const checks = {
     assert.equal(t.state.sent[0].hollow, "radius-5_8");
     assert.equal(t.state.sent[0].cyclesPerBlade, 14);
   },
+  async "a booked hollow change says its extra passes"(t) {
+    // Books 5/8" and skates on 1/2".
+    Object.assign(t.state.skaters[0], {
+      hollow_id: "radius-5_8",
+      hollow_change: 1,
+      current: "radius-1_2",
+    });
+    await t.page.reload();
+    await t.front
+      .getByText(/Hollow change needs 10 passes/)
+      .waitFor({ timeout: 5000 });
+    await t.front.locator("s").waitFor({ timeout: 5000 });
+    assert.equal(await t.passes(t.front).inputValue(), "10");
+  },
   async "a waiting Walk-in is next after a label"(t) {
     await walkInBetween(t);
     t.state.label = t.state.skaters[0].user_id;
