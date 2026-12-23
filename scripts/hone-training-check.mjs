@@ -259,6 +259,8 @@ export function checkDraft(capture) {
     );
     await capture(t, "rally-lines");
     await sheet.getByRole("link", { name: "Open lineup" }).click();
+    // Rally keeps the reasons with the lineup's setup.
+    await button("Lineup setup").click();
     await page.getByRole("button", { name: /^Why these lines/ }).click();
     assert.equal(new URL(page.url()).searchParams.get("tab"), "lineup");
     await sheet.getByText("Kim Lee", { exact: true }).waitFor();
