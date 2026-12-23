@@ -442,10 +442,10 @@ export function checkLearning(capture) {
       assert.ok(traffic.replays.some((r) => r.id === "team-0"));
 
       await page.goto(url("/team/players"));
-      const roster = page.locator(".gd-players .player-row");
-      await roster.filter({ hasText: "Kim Lee" }).click();
-      const playerSheet = page.getByRole("dialog", { name: "Kim Lee" });
-      const coaching = playerSheet.getByRole("link", {
+      // A player is a page of its own, opened from the sweaters.
+      await page.locator('[data-player="p1"]').click();
+      await heading("Kim Lee");
+      const coaching = page.locator(".hone-footer").getByRole("link", {
         name: /Player coaching/,
       });
       await coaching.waitFor();
