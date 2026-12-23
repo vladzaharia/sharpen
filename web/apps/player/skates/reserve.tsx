@@ -82,11 +82,7 @@ export function ReserveDeck({ sessionId }: { sessionId: string }) {
       }}
     >
       <h2 className="sr-only">Reserve a slot</h2>
-      <ul
-        className="stride-skates__when is-wide"
-        aria-label="Session"
-        data-tour="player-slot-time"
-      >
+      <ul className="stride-skates__when is-wide" aria-label="Session">
         {all.map((session) => {
           const open = free(session);
           const first = open
@@ -94,7 +90,12 @@ export function ReserveDeck({ sessionId }: { sessionId: string }) {
             : null;
           const parts = first === null ? null : timeParts(first, zone);
           return (
-            <li key={session.id}>
+            // The row that holds the time, not the list: at large text the list is taller
+            // than a phone, and a card has nowhere to stand beside it.
+            <li
+              key={session.id}
+              data-tour={session === chosen ? "player-slot-time" : undefined}
+            >
               <button
                 type="button"
                 aria-pressed={session === chosen}

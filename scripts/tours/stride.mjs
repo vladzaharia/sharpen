@@ -457,6 +457,11 @@ async function gameReply({ page, player, state, open, shot, width, origin }) {
   player.scenario = "quiet";
   state.gameTeams.set("g-ask", "t2");
   await open("", "strideAnswer");
+  // Another game stands open: nothing is offered for the ask that lies shut under it.
+  const ask = page.locator('[data-job^="sub-"] button.ui-strip__press');
+  await ask.and(page.locator('[aria-expanded="false"]')).waitFor();
+  assert.equal(await offer(page).count(), 0);
+  await ask.click();
   await start(page, "Answer a game");
   await checkCue(page, "player-game-time", "1 of 4");
   await next("player-turn", "2 of 4");
@@ -525,7 +530,9 @@ async function gameReply({ page, player, state, open, shot, width, origin }) {
   game = gamePayload("cancelled", PINNED_NOW);
   select("g-cancelled", "cancelled");
   await open("/games/g-cancelled", "strideAnswer");
-  await page.getByText("Cancelled", { exact: true }).first().waitFor();
+  await page
+    .getByText("Cancelled. No ice that night.", { exact: true })
+    .waitFor();
   assert.equal(await offer(page).count(), 0);
   assert.equal(state.writes.length, before);
 }
