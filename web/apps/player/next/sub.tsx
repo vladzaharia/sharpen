@@ -22,8 +22,11 @@ import { playerKey } from "../api";
 import { clock, dateShort, dayNumber, subSeat, weekday } from "../shared";
 import { SubAnswer } from "../sub-answer";
 import { useTripOf } from "../trip";
+import { Beside } from "./beside";
 import { FindIce } from "./clear";
 import { type Home, type JobOf, type Look, useHome } from "./context";
+import { IceNear } from "./ice-near";
+import { ComingUp } from "./night";
 import {
   Away,
   crestOf,
@@ -73,7 +76,7 @@ function awayTimes({ ask, ended }: JobOf<"sub">) {
 }
 
 export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
-  const { now, keep } = useHome();
+  const { now, keep, ahead } = useHome();
   const { guild } = useWorkspace();
   const { ask, ended } = job;
   const { game } = ask;
@@ -166,7 +169,9 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
           )}
         </Actions>
       </Foot>
-      {!ended && (
+      {ended ? (
+        <Beside of={job.id} />
+      ) : (
         <Touches
           of={job.id}
           title={game.teamName}
@@ -184,6 +189,8 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
               </RowList>
             </Group>
           )}
+          <ComingUp rows={ahead} />
+          <IceNear />
         </Touches>
       )}
     </>
