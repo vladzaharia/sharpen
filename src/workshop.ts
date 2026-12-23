@@ -8110,7 +8110,12 @@ export class Workshop extends DurableObject<Env> {
   }
   private sharpenerList(
     config: SessionConfig,
-    said: { done?: string; undo?: string; stale?: string } = {},
+    said: {
+      done?: string;
+      undo?: string;
+      stale?: string;
+      allSettled?: boolean;
+    } = {},
   ): Message {
     const queue = this.turnOf(config);
     const next = inTurn(queue)[0];
@@ -8211,6 +8216,8 @@ export class Workshop extends DurableObject<Env> {
     if (chosen === "rings") return show(this.ringList());
     if (chosen === "requests") return show(requestsMessage(this.requestRows()));
     if (chosen === "cancel") return show(askCancelSession(this.turnOf(config)));
+    if (chosen === "settled")
+      return show(this.sharpenerList(config, { allSettled: true }));
     // The option names its pair: whoever is next by now is left alone.
     const [option, player = ""] = chosen.split(":");
     if (option === "no") return show(this.notSharpened(config, actor, player));

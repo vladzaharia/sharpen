@@ -330,6 +330,33 @@ describe("the sharpener's queue", () => {
     );
   });
 
+  it("shows sweater numbers and what became of the settled pairs", async () => {
+    const { session, players } = await club("radius-1_2", "radius-1_2");
+    await stored(
+      `UPDATE people SET number = '17' WHERE id IN (SELECT person_id FROM profiles WHERE discord_id = '${players[1]}')`,
+    );
+    const after = await press(`sharpen:done:${session}:${players[0]}`);
+    expect(after).toContain(" #17");
+    expect(after).not.toContain(" #<");
+    expect(after).toContain("1/2″, sharpened");
+    expect(after).not.toContain('"settled"');
+  });
+
+  it("keeps a long run of settled pairs behind a press", async () => {
+    const { session, players } = await club(
+      ...Array<string>(8).fill("radius-1_2"),
+    );
+    let after = "";
+    for (const player of players.slice(0, 6))
+      after = await press(`sharpen:done:${session}:${player}`);
+    expect(after).not.toContain("″, sharpened");
+    expect(after).toContain('"settled"');
+    const shown = await press(`sharpen:bench-more:${session}`, {
+      values: ["settled"],
+    });
+    expect(shown.match(/″, sharpened/g)).toHaveLength(6);
+  });
+
   it("marks only the pair that Not sharpened named", async () => {
     const { session, players } = await club("radius-1_2", "radius-1_2");
     const list = `sharpen:bench-more:${session}`;

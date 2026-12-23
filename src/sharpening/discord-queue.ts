@@ -49,6 +49,10 @@ export const CHANGE_PASSES = 10;
 
 const called = (pair: Pair) => pair.player_name || pair.user_name || "Player";
 const said = (pair: Pair) => name(called(pair));
+const worn = (pair: Pair) =>
+  pair.player_number ? ` #${name(pair.player_number)}` : "";
+/** More settled pairs than this wait behind a press. */
+const SETTLED_SHOWN = 5;
 const size = (pair: Pair) => hollowSize(pair.hollow_id ?? "");
 export const passesFor = (pair: Pair, passes: number) =>
   pair.hollow_change ? CHANGE_PASSES : passes;
@@ -78,7 +82,17 @@ function listed(queue: Queue, pair: Pair) {
   const from = pair.hollow_change ? queue.from[pair.user_id] : undefined;
   const mark =
     from && from !== to ? textEmoji("hollow_change") : hollowMark(to);
-  return `${mark} **${when(queue, pair)}** ${said(pair)}, ${from && from !== to ? `${hollowSize(from)} to ` : ""}${size(pair)}`;
+  return `${mark} **${when(queue, pair)}** ${said(pair)}${worn(pair)}, ${from && from !== to ? `${hollowSize(from)} to ` : ""}${size(pair)}`;
+}
+
+function settledLine(queue: Queue, pair: Pair) {
+  const done = bookingOutcome(pair) === "sharpened";
+  const at =
+    "slot" in pair
+      ? clock(slotAt(queue.config, pair.slot), queue.zone)
+      : "Walk-in";
+  const hollow = pair.actual_hollow_id ?? pair.hollow_id ?? "";
+  return `${textEmoji(done ? "complete" : "skipped")} **${at}** ${said(pair)}${worn(pair)}, ${hollowSize(hollow)}, ${done ? "sharpened" : "not sharpened"}`;
 }
 
 /** One press marks the next pair done; a ring change is said, and pressed, before the pair that needs it. */
@@ -89,7 +103,10 @@ export function bench(
     undo,
     low,
     stale,
+    allSettled,
   }: {
+    /** Asked for behind "Something else". */
+    allSettled?: boolean;
     /** Why the list was drawn again instead of doing what was pressed. */
     stale?: string;
     done?: string;
@@ -103,6 +120,10 @@ export function bench(
   const [next, ...rest] = inTurn(queue);
   const id = config.id;
   if (!next) return ended(queue, undo, stale);
+  const settled = [...queue.bookings, ...queue.walkIns].filter(
+    (pair) => pair.completed_at,
+  );
+  const listSettled = allSettled || settled.length <= SETTLED_SHOWN;
   const change = next.hollow_id !== queue.machine;
   const x = size(next);
   const togo = `${rest.length + 1} to go`;
@@ -119,9 +140,9 @@ export function bench(
       );
   return only(
     ticket({
-      say: change ? `Change to ${x}` : `${said(next)}, ${x}`,
+      say: change ? `Change to ${x}` : `${said(next)}${worn(next)}, ${x}`,
       note: change
-        ? `For ${said(next)}, ${when(queue, next)}. ${low ?? togo}`
+        ? `For ${said(next)}${worn(next)}, ${when(queue, next)}. ${low ?? togo}`
         : `${when(queue, next)}, ${passesFor(next, queue.passes)} passes per blade. ${togo}`,
       above: [
         row([primary]),
@@ -161,6 +182,16 @@ export function bench(
               ),
             ]
           : []),
+        ...(listSettled && settled.length
+          ? [
+              text(
+                settled
+                  .slice(-20)
+                  .map((pair) => settledLine(queue, pair))
+                  .join("\n"),
+              ),
+            ]
+          : []),
         pick(`sharpen:bench-more:${id}`, "Something else", [
           {
             label: "Not sharpened",
@@ -176,6 +207,15 @@ export function bench(
           { label: "Rings", value: "rings" },
           { label: "Hollow requests", value: "requests" },
           { label: "Cancel session", value: "cancel" },
+          ...(listSettled
+            ? []
+            : [
+                {
+                  label: "Done and not sharpened",
+                  value: "settled",
+                  note: plural(settled.length, "pair"),
+                },
+              ]),
         ]),
       ],
     }),
