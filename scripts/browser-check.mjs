@@ -1318,6 +1318,8 @@ try {
     const save = page
       .locator("main")
       .getByRole("button", { name: "Save", exact: true });
+    // The page's name stands while its settings are read.
+    await save.waitFor();
     assert.equal(await save.count(), 1);
     assert.equal(await save.isDisabled(), true);
     await page.getByLabel("Slot length").fill("6");
