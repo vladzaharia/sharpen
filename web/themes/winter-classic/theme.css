@@ -14,7 +14,7 @@
   --th-edge-h: 30px;
   --th-poster: linear-gradient(#ffc58f 0 58%, #a9c8e2 0) 0 0 / 100% 100%;
   --th-letters: transparent;
-  --wc-l: 0.006em;
+  --wc-l: 0.005em;
   --th-poster-rim: drop-shadow(
       calc(var(--wc-l) * 1) calc(var(--wc-l) * 0.53) 0 #25394d
     )
