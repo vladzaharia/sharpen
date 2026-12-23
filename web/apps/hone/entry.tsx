@@ -111,9 +111,16 @@ export function PlayerCoach({
   );
 }
 
-function useAuthorizedFilm(team: string, staff: boolean, game?: string) {
+function useAuthorizedFilm(
+  team: string | undefined,
+  staff: boolean,
+  game?: string,
+) {
   const { guild } = useWorkspace();
-  const q = useQuery(honeQuery(guild, team, staff, game));
+  const q = useQuery({
+    ...honeQuery(guild, team ?? "", staff, game),
+    enabled: !!team,
+  });
   const data = q.data;
   // A pending access check is distinct from an unavailable report. Never
   // expose a cached report while the current viewer is being checked.
@@ -131,7 +138,7 @@ function useAuthorizedFilm(team: string, staff: boolean, game?: string) {
 }
 
 export function useCurrentFilmAccess(
-  team: string,
+  team: string | undefined,
   staff: boolean,
   game?: string,
 ) {

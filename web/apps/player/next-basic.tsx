@@ -5,20 +5,16 @@ import { useWorkspace } from "../../workspace";
 import { type HubData, honeQuery } from "../hone/data";
 import { lastJob } from "./jobs";
 import type { LeadDrill } from "./next/drill";
-import { type LastOf, StrideNext } from "./next/stage";
+import type { LastOf } from "./next/stage";
 import { DrillBody, drillLook } from "./next/training";
 
-/** Next of a team without Hone+: the drill that its training opens with waits last. */
-export function NextBasic({
-  team,
-  goalie,
-  shared = false,
-}: {
-  team?: string;
-  goalie: boolean;
-  /** The page with Hone+ reads this team itself: take its read and do not ask again. */
-  shared?: boolean;
-}) {
+/** What waits last in Next without film: the drill that the team's training opens with. */
+export function useDrillLast(
+  team: string | undefined,
+  goalie: boolean,
+  /** The film of Hone+ reads this team itself: take its read and do not ask again. */
+  shared: boolean,
+): LastOf | undefined {
   const { guild } = useWorkspace();
   const read = useQuery({
     ...honeQuery(guild, team ?? "", false),
@@ -27,26 +23,24 @@ export function NextBasic({
   const held = useRef<number>(undefined);
   const drill = useDrill(read.isError ? undefined : read.data, goalie, held);
   const data = read.data;
-  const last: LastOf | undefined =
-    team && drill && data
-      ? {
-          job: lastJob("drill", team),
-          draw: (job, turn) => (
-            <Block key={job.id} id={job.id} {...drillLook(drill)}>
-              <DrillBody
-                drill={drill}
-                team={team}
-                data={data}
-                hold={() => {
-                  held.current = drill.i;
-                }}
-                turn={turn}
-              />
-            </Block>
-          ),
-        }
-      : undefined;
-  return <StrideNext last={last} />;
+  return team && drill && data
+    ? {
+        job: lastJob("drill", team),
+        draw: (job, turn) => (
+          <Block key={job.id} id={job.id} {...drillLook(drill)}>
+            <DrillBody
+              drill={drill}
+              team={team}
+              data={data}
+              hold={() => {
+                held.current = drill.i;
+              }}
+              turn={turn}
+            />
+          </Block>
+        ),
+      }
+    : undefined;
 }
 
 /** Nobody waits for it: without the catalogue there is one job less. */
