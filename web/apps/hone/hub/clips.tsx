@@ -1,5 +1,5 @@
 import { Eye, Film, Target, Timer, Tv } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import type { BlockProps } from "../../../../packages/ui/src";
 import {
   Action,
@@ -7,6 +7,8 @@ import {
   Button,
   Climb,
   Foot,
+  ListRow,
+  RowList,
 } from "../../../../packages/ui/src";
 import { goalieCounters } from "../../../../src/team/coaching/reads";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
@@ -15,17 +17,19 @@ import { plural } from "../../../team/format";
 import type { HubData } from "../data";
 import {
   DrillRow,
+  DrillStill,
   FilmRuler,
   momentStills,
+  type Playhead,
   plusPaint,
   Reel,
-  useFilm,
   useStills,
 } from "../film";
 import type { HomeProps } from "../hub";
 import { dayName } from "../jobs";
 import { PlusMark } from "../mark";
 import { Answer, answered } from "../replay/answer";
+import { answerWords } from "../replay/answer-words";
 import { type Moment, moments } from "../replay/moments";
 import { drillFor, setupCode } from "../training-choice";
 
@@ -45,6 +49,10 @@ export function latestClips(data: HubData, staff: boolean): Clips | undefined {
   }
 }
 
+/** A goalie did it as it should be done. */
+const saved = (moment: Moment) =>
+  moment.goalie && answerWords(moment, true).good;
+
 const inNet = (key: Moment["key"]) =>
   topics[key].kind === "goalie" || !!goalieCounters[key];
 
@@ -53,6 +61,7 @@ export type Shown = { index: number; side: "film" | "do" };
 export function clipsBlock(
   props: HomeProps,
   { game, list }: Clips,
+  film: Playhead,
   shown: Shown,
   show: (next: Shown) => void,
 ): Omit<BlockProps, "id"> {
@@ -66,13 +75,15 @@ export function clipsBlock(
   const moment = list[index];
   return {
     paint: plusPaint,
-    quiet: shown.side === "film",
+    // A save made in time is lit. Whatever asks for something stays black.
+    quiet: shown.side === "film" && !(moment && saved(moment)),
     shut: line,
     opened: line,
     children: moment && (
       <Body
         key={moment.id}
         {...props}
+        film={film}
         game={game}
         list={list}
         moment={moment}
@@ -89,6 +100,7 @@ function Body({
   staff,
   go,
   jump,
+  film,
   game,
   list,
   moment,
@@ -96,6 +108,7 @@ function Body({
   side,
   show,
 }: HomeProps & {
+  film: Playhead;
   game: ReplayListing;
   list: Moment[];
   moment: Moment;
@@ -103,16 +116,13 @@ function Body({
   side: Shown["side"];
   show(next: Shown): void;
 }) {
-  const film = useFilm(
-    { id: game.id, start: moment.start, end: moment.end },
-    moment.decision,
-  );
+  useEffect(() => () => film.pause(), [film]);
   const { near, pictures } = useStills(
     moment.clip ? momentStills({ id: moment.clip, stills: moment.stills }) : {},
   );
   const [stage, setStage] = useState<HTMLElement | null>(null);
   const [strip, setStrip] = useState<HTMLElement | null>(null);
-  const own = drillFor(moment.key, moment.goalie);
+  const own = drillOf(moment);
   return (
     <>
       <div className="hone-home__film" ref={near}>
@@ -133,39 +143,43 @@ function Body({
       {side === "film" && (
         <FilmRuler film={film} label="Time of the clip" bleed />
       )}
-      <div className="hone-home__say">
-        <Answer
-          moment={moment}
-          film={film}
-          goalie={moment.goalie}
-          side={side}
-          onSide={(next) => show({ index, side: next })}
-          stage={stage}
-          strip={strip}
-          under
-          self={staff ? undefined : (data.practice?.self?.number ?? "You")}
-        />
-      </div>
-      <div className="hone-home__duo">
-        {own ? (
-          <Button
-            variant="primary"
-            size="big"
-            onClick={() => go(own.i, own.detail)}
-          >
-            <Timer aria-hidden /> Start drill
-          </Button>
-        ) : null}
-        {list.length > 1 && (
-          <Button
-            size="big"
-            onClick={() =>
-              show({ index: (index + 1) % list.length, side: "film" })
-            }
-          >
-            Next clip
-          </Button>
-        )}
+      <div className="hone-home__act">
+        <div className="hone-home__say">
+          <Answer
+            moment={moment}
+            film={film}
+            goalie={moment.goalie}
+            side={side}
+            onSide={(next) => show({ index, side: next })}
+            stage={stage}
+            strip={strip}
+            under
+            self={staff ? undefined : (data.practice?.self?.number ?? "You")}
+          />
+        </div>
+        <div className="hone-home__duo">
+          {own ? (
+            <Button
+              variant="primary"
+              size="big"
+              className="hone-home__start"
+              onClick={() => go(own.i, own.detail)}
+            >
+              <Timer aria-hidden /> Start drill
+            </Button>
+          ) : null}
+          {list.length > 1 && (
+            <Button
+              size="big"
+              className="hone-home__next"
+              onClick={() =>
+                show({ index: (index + 1) % list.length, side: "film" })
+              }
+            >
+              Next clip
+            </Button>
+          )}
+        </div>
       </div>
       <Fixes data={data} game={game} list={list} go={go} narrow />
       <Foot>
@@ -224,6 +238,8 @@ export function Fixes({
       (log) => log.at > game.startsAt + game.seconds && log.drills.includes(i),
     );
   const count = fixes.filter(({ i }) => done(i)).length;
+  const pick = (fix: (typeof fixes)[number]) => go(fix.i, setupCode(fix.x));
+  const [only] = fixes;
   return (
     <section
       className="hone-home__row hone-home__fix"
@@ -234,21 +250,35 @@ export function Fixes({
       >
         The fix
       </Heading>
-      <DrillRow
-        label="The fix"
-        across={3}
-        drills={fixes.map(({ i, x }) => ({
-          id: String(i),
-          drill: x,
-          name: x.title,
-          note: `${x.minutes} min`,
-          done: done(i),
-        }))}
-        onPick={(id) => {
-          const fix = fixes.find(({ i }) => String(i) === id);
-          if (fix) go(fix.i, setupCode(fix.x));
-        }}
-      />
+      {fixes.length === 1 && only ? (
+        <RowList label="The fix" cells={{ lead: true, fact: true }}>
+          <ListRow
+            lead={<DrillStill drill={only.x} cut />}
+            name={only.x.title}
+            meta={done(only.i) ? "Done" : undefined}
+            fact={
+              <span className="hone-home__min">{`${only.x.minutes} min`}</span>
+            }
+            open={<button type="button" onClick={() => pick(only)} />}
+          />
+        </RowList>
+      ) : (
+        <DrillRow
+          label="The fix"
+          across={3}
+          drills={fixes.map(({ i, x }) => ({
+            id: String(i),
+            drill: x,
+            name: x.title,
+            note: `${x.minutes} min`,
+            done: done(i),
+          }))}
+          onPick={(id) => {
+            const fix = fixes.find(({ i }) => String(i) === id);
+            if (fix) pick(fix);
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -271,11 +301,15 @@ export function Heading({
   );
 }
 
+/** What a goalie does against another team is a drill of its own. */
+export const drillOf = ({ key, goalie }: Pick<Moment, "key" | "goalie">) =>
+  drillFor(key, goalie && topics[key].kind === "scout");
+
 /** One drill for each kind of play on the film, three at most. */
 export function fixesOf(list: readonly Pick<Moment, "key" | "goalie">[]) {
   const fixes = new Map<number, NonNullable<ReturnType<typeof drillFor>>>();
-  for (const { key, goalie } of list) {
-    const fix = drillFor(key, goalie);
+  for (const moment of list) {
+    const fix = drillOf(moment);
     if (fix && !fixes.has(fix.i)) fixes.set(fix.i, fix);
     if (fixes.size === 3) break;
   }

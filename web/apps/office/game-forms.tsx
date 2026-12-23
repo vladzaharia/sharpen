@@ -187,7 +187,8 @@ export function EditGame({
             onStale: setStale,
           }}
           timeZone={data.timeZone}
-          error={write.error as ScheduleError}
+          // A closed game says why once, over Save.
+          error={closed ? null : (write.error as ScheduleError)}
           pending={write.isPending}
           onSubmit={(fields) => {
             if (!fields) return onClose();

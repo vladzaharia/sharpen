@@ -25,6 +25,7 @@ import {
   LEAGUE_CHECKING_AGAIN,
   resultAction,
 } from "../../../src/copy";
+import { APP_NAMES } from "../../../src/core/app-names";
 import { restorable } from "../../../src/team/restorable";
 import { ApiError, get, workspaceKey } from "../../client";
 import { QueryFailure } from "../../dashboard";
@@ -89,7 +90,9 @@ export function GamePanel({ id }: { id: string }) {
     () => () => {
       focusSoon(() => {
         const now = document.activeElement;
-        if (now !== document.body && !now?.closest("[data-leaving]")) return;
+        // The shell may have given the arriving list's heading the focus first: nobody chose that.
+        const nowhere = now === document.body || now?.id === "shell-heading";
+        if (!nowhere && !now?.closest("[data-leaving]")) return;
         const list = document.querySelector<HTMLElement>(".office-games__list");
         const link = list?.querySelector(`a[href*="/games/${CSS.escape(id)}"]`);
         return link?.closest("tr") ?? list;
@@ -132,6 +135,17 @@ const focusSoon = (find: () => HTMLElement | null | undefined) =>
   requestAnimationFrame(() =>
     setTimeout(() => find()?.focus({ preventScroll: true })),
   );
+
+/** The tab names the open game, the home team last when it is away, and the list again after. */
+function useGameTab(game: string) {
+  useEffect(() => {
+    const list = document.title;
+    document.title = `${game} · ${APP_NAMES.dashboard}`;
+    return () => {
+      document.title = list;
+    };
+  }, [game]);
+}
 
 type Dialog = "edit" | "result" | "cancel" | "restore" | "delete";
 
@@ -179,6 +193,13 @@ function Game({
   const played = data.status === "final" || now > data.ends_at;
   const title = practice ? "Practice" : opponentOf(data);
   const team = data.team?.name ?? "Team";
+  useGameTab(
+    practice
+      ? `${team} practice`
+      : data.home === 0
+        ? `${title} vs ${team}`
+        : `${team} vs ${title}`,
+  );
   const day = dayLabel(data.starts_at, data.timeZone).replaceAll(" ", "\u00a0");
   const act = (
     payload: { action: string; key?: string },

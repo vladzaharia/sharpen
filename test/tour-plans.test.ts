@@ -205,3 +205,21 @@ describe("a card limited above its target", () => {
     expect(shortOf(placeCard(screen, low, 197), low, 197)).toBe(0);
   });
 });
+
+describe("a target scrolled out of the room", () => {
+  const area = { left: 0, top: 0, width: 320, height: 299 };
+  const inside = (anchorTop: number) => {
+    const placed = placeCard(
+      area,
+      { left: 16, top: anchorTop, width: 288, height: 52 },
+      181,
+    );
+    return [placed.top >= area.top, placed.top + 181 <= area.height];
+  };
+  it("keeps the card on screen when the target is below it", () => {
+    expect(inside(438)).toEqual([true, true]);
+  });
+  it("keeps the card on screen when the target is above it", () => {
+    expect(inside(-200)).toEqual([true, true]);
+  });
+});

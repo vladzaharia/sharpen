@@ -5,7 +5,6 @@ import { setTextScale } from "../player-checks/fixture.mjs";
 import { administrator, staffProfile } from "../staff-fixture.mjs";
 import {
   button,
-  checkCounts,
   checkCue,
   chooseTour,
   coach,
@@ -109,6 +108,7 @@ async function staff(page, origin, club, writes) {
               : dashboard.hollows,
         });
       case "/api/settings":
+        if (searchParams.has("sync")) return ok([]);
         return ok({
           ...settings,
           ...account,
@@ -369,21 +369,27 @@ export async function office({
       for (const view of ["Coming up", "Played"])
         await dates.getByText(view, { exact: true }).waitFor();
     };
-    const roster = () =>
-      checkCounts(page, ".game-roster .nr-headcount li", [
-        "In",
-        "Waitlist",
-        "Maybe",
-        "Out",
-        "No reply",
-      ]);
+    const lines = page.locator(
+      `.office-game__lines[aria-label="Who's in"] .office-game__line`,
+    );
+    const roster = async () => {
+      await lines.first().waitFor();
+      assert.deepEqual(
+        await lines.locator(".office-game__what > b").allTextContents(),
+        ["Skaters", "Goalie", "Lineup"],
+      );
+      assert.deepEqual(
+        await lines.locator(".office-game__end").allTextContents(),
+        ["0 of 12", "None", "None yet"],
+      );
+    };
     if (filtersOnly) {
       state.available = [];
       await schedule();
       await shot("dates");
       await open("/games/next", manager, ["team"]);
       await roster();
-      await page.locator(".game-roster .nr-headcount").scrollIntoViewIfNeeded();
+      await lines.first().scrollIntoViewIfNeeded();
       await shot("roster");
       assert.deepEqual(errors, []);
       assert.deepEqual(writes, []);
@@ -528,6 +534,10 @@ export async function office({
     await coach(page).waitFor({ state: "detached" });
     assert.equal(await name.inputValue(), "Orcas");
     await page.keyboard.press("Escape");
+    await button(
+      page.getByRole("dialog", { name: "Discard changes?" }),
+      "Discard",
+    ).click();
     await name.waitFor({ state: "detached" });
 
     await open("/settings/ice-times?part=posts", admin, ["stick-puck"], "area");

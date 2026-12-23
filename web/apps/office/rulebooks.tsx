@@ -16,6 +16,7 @@ import {
   toast,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
+import { ROLE_UNSET } from "../../../src/copy";
 import type { RulebookSettings } from "../../../src/team/rules/books/settings";
 import { QueryContent } from "../../dashboard";
 import { Place } from "../../shell/place";
@@ -158,7 +159,10 @@ function Matrix({
           />
         ))}
       </RowList>
-      <Group name="Books">
+      <Group
+        name="Books"
+        fact={administrator ? undefined : ROLE_UNSET.administrators}
+      >
         <RowList label="Books" cells={{ action: true }}>
           {data.books.map((book) => (
             <ListRow

@@ -12,6 +12,11 @@
     margin: 0;
     padding: 0 0 0.75rem;
   }
+  .office-messages__panel > h2 a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--control-height);
+  }
   .office-messages__row {
     padding: 0.75rem 0;
     border-top: 1px solid var(--rule);

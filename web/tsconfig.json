@@ -36,6 +36,7 @@
     "../test/my-sign-in.test.tsx",
     "../test/platform-accounts-view.test.tsx",
     "../test/web-states.test.tsx",
+    "../test/pending-name.test.tsx",
     "../test/team-scope.test.tsx",
     "../test/settings-modules.test.tsx",
     "../test/office-messages-pending.test.tsx",

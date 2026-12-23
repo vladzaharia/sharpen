@@ -10,9 +10,11 @@ import { useRemembered } from "../../shell/memory";
 import { useStage, useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import type { HubData, Screen, Visit } from "./data";
+import { useFilm } from "./film";
 import { FilmStyles } from "./film/styles";
 import { latestClips, type Shown } from "./hub/clips";
 import { FilmPlace } from "./hub/doors";
+import { MoreDrills } from "./hub/drill";
 import css from "./hub/home.css?url";
 import { Library } from "./hub/library";
 import { type Room, ToolsBeside, ToolsFoot } from "./hub/tools";
@@ -53,6 +55,16 @@ export function Hub(props: HomeProps) {
     undefined,
   );
   const [shown, setShown] = useState<Shown>({ index: 0, side: "film" });
+  const clip = film?.list[Math.min(shown.index, film.list.length - 1)];
+  // The film and the ice beside it are at the same second.
+  const head = useFilm(
+    {
+      id: film?.game.id ?? "",
+      start: clip?.start ?? 0,
+      end: clip?.end ?? 0,
+    },
+    clip?.decision,
+  );
   const [turn, setTurn] = useState(0);
   const [room, setRoom] = useState<Room>();
   const wide = useWide();
@@ -64,6 +76,7 @@ export function Hub(props: HomeProps) {
     turn,
     onTurn: () => setTurn((n) => n + 1),
     library: () => setRoom("drills"),
+    beside: wide,
   };
   const blocks = honeJobs({
     plus,
@@ -79,7 +92,7 @@ export function Hub(props: HomeProps) {
       (!!strength.active || !!strength.plan?.length || !!strength.log.length),
   }).flatMap(({ id }) => {
     const block =
-      plusBlock(id, props, film, shown, setShown) ??
+      plusBlock(id, props, film, head, shown, setShown) ??
       basicBlock(id, props, turning);
     return block ? [{ id, block }] : [];
   });
@@ -105,6 +118,10 @@ export function Hub(props: HomeProps) {
 
   const tools = { data, staff, go: props.go, plus, open: setRoom };
   const beside = wide && <ToolsBeside {...tools} drills={blocks.length > 0} />;
+
+  const more = wide && (
+    <MoreDrills selection={selection} turn={turn} go={props.go} across={1} />
+  );
 
   return (
     <div
@@ -135,12 +152,14 @@ export function Hub(props: HomeProps) {
         <FilmTouches
           {...props}
           film={film}
+          head={wide ? head : undefined}
           shown={shown}
           show={setShown}
+          more={more}
           tools={beside}
         />
       ) : (
-        <HoneTouches {...props} tools={beside} />
+        <HoneTouches {...props} more={more} tools={beside} />
       )}
       {room === "drills" && (
         <Library {...props} onClose={() => setRoom(undefined)} />

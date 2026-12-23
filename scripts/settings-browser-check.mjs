@@ -757,6 +757,23 @@ try {
     );
 
     await scenario(
+      "rulebooks-manager",
+      { tier: "manager" },
+      async ({ page, open, shot }) => {
+        await open("/teams?part=rulebooks");
+        const book = page.getByRole("switch", {
+          name: "Kraken Hockey League",
+          exact: true,
+        });
+        await book.waitFor();
+        assert.ok(await book.isDisabled());
+        await page
+          .getByText("Administrators only", { exact: true })
+          .waitFor({ timeout: 5000 });
+        await shot("locked");
+      },
+    );
+    await scenario(
       "rulebooks",
       {},
       async ({ page, open, pick, shot, layout }) => {
@@ -2092,6 +2109,11 @@ try {
         behaviour.revoke = true;
         await save.click();
         await page.locator('[data-tour="office-access-limited"]').waitFor();
+        await panel("Server")
+          .getByText("Only an administrator can change this", {
+            exact: true,
+          })
+          .waitFor({ timeout: 5000 });
         await locked(
           panel("Server"),
           "announcementsChannelId",

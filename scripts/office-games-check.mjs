@@ -8,7 +8,7 @@ import {
   fixtureMedia,
   teamImage,
 } from "./browser-media.mjs";
-import { chromium } from "./browsers.mjs";
+import { chromium, webkit } from "./browsers.mjs";
 import {
   gameDetail,
   gameRow,
@@ -62,8 +62,10 @@ async function writes(page) {
 const oneGame = (page, data) =>
   page.route("**/api/team/game?*", (route) => route.fulfill({ json: data() }));
 
-// Closing a dialog is a step back, which would cancel a goto begun before it lands.
-const settled = (page) => page.waitForFunction(() => !history.state?.layers);
+// Closing a dialog is a step back, which would cancel a goto begun before it lands. The pane
+// beside the list keeps its own step, so that Back closes it.
+const settled = (page) =>
+  page.waitForFunction(() => (history.state?.layers?.ids.length ?? 0) <= 1);
 
 const parts = {
   async schedule({ page, screenshot }) {
@@ -186,6 +188,32 @@ const parts = {
     await adding.waitFor({ state: "hidden" });
   },
 
+  async typed({ page }) {
+    await page.goto(at("/games"));
+    await rows(page).first().waitFor();
+    const add = exact(page, "button", "Add game").first();
+    const adding = pane(page, "Add game");
+    const words = adding.getByLabel("Team name");
+    const ask = page.getByRole("dialog", { name: "Discard changes?" });
+    await add.click();
+    await words.fill("Wolves");
+    // Another row takes the pane only once the typed words are given up.
+    const score = rows(page).first().getByRole("cell").last();
+    await score.click();
+    await exact(ask, "button", "Cancel").click();
+    await ask.waitFor({ state: "hidden" });
+    assert.equal(await words.inputValue(), "Wolves");
+    await score.click();
+    await exact(ask, "button", "Discard").click();
+    await page.waitForURL(/\/games\/[^/?]+/);
+    await adding.waitFor({ state: "hidden" });
+    // Nothing is typed in the game that opened, so Add game follows at once.
+    await add.click();
+    await adding.waitFor();
+    assert.equal(await ask.count(), 0);
+    assert.equal(await words.inputValue(), "");
+  },
+
   async face({ page, screenshot }) {
     await page.route("**/league-logos/**", (route) =>
       route.fulfill({ path: teamImage }),
@@ -209,7 +237,7 @@ const parts = {
 
     await page.goto(at("/games/g-next"));
     const next = pane(page, "Fog Hawks");
-    await next.getByText("LR5").waitFor();
+    await next.getByText("Locker room 5").waitFor();
     assert.equal(
       await next.getByRole("link", { name: /Rink 2/ }).getAttribute("href"),
       "/rinks/iceplex?sheet=2",
@@ -361,7 +389,12 @@ const parts = {
     await page.waitForURL((url) => url.pathname === "/games");
     await rows(page).first().waitFor();
     // The closed game gives the focus back to its row.
-    await page.locator(".office-games__list tr:has(:focus)").first().waitFor();
+    await page
+      .locator(
+        ".office-games__list tr:focus, .office-games__list tr:has(:focus)",
+      )
+      .filter({ hasText: "Practice" })
+      .waitFor();
   },
 
   async clock({ page }) {
@@ -422,7 +455,7 @@ const parts = {
     const link = page.locator(".office-messages__panel h2 a").first();
     await link.waitFor();
     await screenshot("team-messages");
-    const days = page.getByRole("radiogroup", {
+    const days = page.getByRole("group", {
       name: "Players get the Who's in card",
     });
     const saved = page.waitForResponse("**/api/team/action*");
@@ -450,7 +483,10 @@ assert(!only || Object.hasOwn(parts, only), `no part has the name ${only}`);
 // A part that is about narrow screens runs on a phone.
 const narrow = new Set(["access", "messages"]);
 if (pictures) await mkdir(pictures, { recursive: true });
-const browser = await chromium.launch({ headless: true });
+// SHARPEN_BROWSER is the engine: chromium, or webkit for Safari's.
+const engine = { chromium, webkit }[process.env.SHARPEN_BROWSER || "chromium"];
+assert(engine, "SHARPEN_BROWSER is chromium or webkit");
+const browser = await engine.launch({ headless: true });
 let failed = 0;
 try {
   for (const [name, run] of Object.entries(parts)) {
