@@ -5236,14 +5236,14 @@ try {
       };
     });
     await page
-      .getByRole("button", { name: "Create batch", exact: true })
+      .getByRole("button", { name: "New batch", exact: true })
       .click();
     const create = page.getByRole("dialog", {
-      name: "Create label batch",
+      name: "New batch",
       exact: true,
     });
     await create
-      .getByRole("spinbutton", { name: "Labels", exact: true })
+      .getByRole("textbox", { name: "Labels", exact: true })
       .fill("3");
     await assertLayerFits(create, "Create batch");
     await create
@@ -5255,12 +5255,16 @@ try {
       });
     await page.waitForURL((url) => url.searchParams.get("batch") === "batch");
     const codeLink = (code) =>
-      page.getByRole("link", { name: code, exact: true });
+      page.getByRole("link", { name: new RegExp(`${code}$`) });
+    const status = (name) =>
+      page
+        .getByLabel("Status", { exact: true })
+        .getByText(new RegExp(`^${name}( \\d+)?$`))
+        .click();
     await codeLink(extraLabel.code).click();
-    const extraEditor = page.getByRole("dialog", {
-      name: `Label ${extraLabel.code}`,
-      exact: true,
-    });
+    const extraEditor = page
+      .getByRole("dialog")
+      .filter({ hasText: extraLabel.code });
     await extraEditor.getByRole("button", { name: "Label actions" }).click();
     await page.getByRole("menuitem", { name: "Revoke code" }).click();
     const revokeLabel = page.getByRole("dialog", {
@@ -5274,9 +5278,9 @@ try {
     assert.equal(revocation.expectedLabelRevision, reviewedRevoke);
     await page.getByText("Revoked", { exact: true }).waitFor();
     await screenshot("labels");
-    await page.getByRole("combobox", { name: "Status", exact: true }).click();
-    await page.getByRole("option", { name: "Assigned", exact: true }).click();
-    const labelSearch = page.getByPlaceholder("Code or player");
+    await extraEditor.waitFor({ state: "hidden" });
+    await status("Assigned");
+    const labelSearch = page.getByRole("searchbox", { name: "Search labels" });
     await labelSearch.fill("Alex");
     await page.waitForURL(
       (url) =>
@@ -5288,6 +5292,10 @@ try {
     // The chosen batch also has an unassigned label and a revoked one.
     await page
       .getByRole("button", { name: "Print batch", exact: true })
+      .click();
+    await page
+      .getByRole("dialog", { name: "Print batch", exact: true })
+      .getByRole("button", { name: "Print", exact: true })
       .click();
     await page.waitForFunction(() => window.printedJobs.length === 1);
     assert.deepEqual(
@@ -5316,19 +5324,17 @@ try {
     assert.equal(Math.round(bounds.width), 120);
     assert.equal(Math.round(bounds.height), 120);
     await page.emulateMedia({ media: "screen" });
-    await page.getByRole("combobox", { name: "Status", exact: true }).click();
-    await page.getByRole("option", { name: "All labels", exact: true }).click();
+    await status("All");
     await labelSearch.clear();
     await codeLink(labels[1].code).click();
-    const editor = page.getByRole("dialog", {
-      name: `Label ${labels[1].code}`,
-      exact: true,
-    });
+    const editor = page
+      .getByRole("dialog")
+      .filter({ hasText: labels[1].code });
     await editor
       .getByRole("searchbox", { name: "Player", exact: true })
       .fill("87");
     await editor.getByRole("button", { name: /Alex Skater/ }).click();
-    await editor.getByLabel("Name", { exact: true }).fill("Right skate");
+    await editor.getByRole("textbox", { name: "Label name", exact: true }).fill("Right skate");
     const printOneButton = editor.getByRole("button", {
       name: "Print label",
       exact: true,
@@ -5338,12 +5344,10 @@ try {
       await editor.getByRole("button", { name: "Download SVG" }).count(),
       0,
     );
-    assert.equal(
-      await editor.getByRole("img", { name: "Skate label preview" }).count(),
-      0,
-    );
+    // The mat draws the draft; printing and downloading wait for the save.
+    await editor.getByRole("img", { name: "Skate label preview" }).waitFor();
     const assigned = await written(() =>
-      editor.getByRole("button", { name: "Save", exact: true }).click(),
+      editor.getByRole("button", { name: "Save label", exact: true }).click(),
     );
     await page
       .getByRole("status")
@@ -5352,7 +5356,7 @@ try {
     assert.equal(assigned.action, "label-assign");
     assert.equal(assigned.expectedProfileId, null);
     assert.equal(assigned.expectedLabelRevision, labelRevision(labels[1]));
-    await editor.getByLabel("Design", { exact: true }).selectOption("team");
+    await editor.getByRole("radio", { name: "Team logo", exact: true }).check();
     await editor.getByRole("img", { name: "Skate label preview" }).waitFor();
     await assertLayerFits(editor, "Label editor");
     await editor
@@ -5389,8 +5393,10 @@ try {
     await editor.getByRole("button", { name: "Close", exact: true }).click();
     await editor.waitFor({ state: "hidden" });
     assert.equal(await page.locator(".print-sheet img").count(), 0);
-    await page.getByRole("combobox", { name: "Batch", exact: true }).click();
-    await page.getByRole("option", { name: /^1 ·/ }).click();
+    await page
+      .getByRole("region", { name: "Batches", exact: true })
+      .locator('button[aria-pressed="false"]')
+      .click();
     await page.waitForURL(
       (url) => url.searchParams.get("batch") === "previous",
     );
