@@ -199,6 +199,8 @@ export type IceTime = {
   goal?: Person[];
   /** A drop-in's goalie spots left. */
   goalies?: number;
+  /** Another arena than the Iceplex. */
+  rink?: string;
 } & Partial<
   Pick<Session, "kind" | "name" | "group" | "lockerRooms" | "posting">
 >;
@@ -232,9 +234,10 @@ const session = ({
   kind = "stick-puck",
   going: _,
   goal: __,
+  rink = "kraken",
   ...rest
 }: IceTime): Session => ({
-  rinkId: "kraken",
+  rinkId: rink,
   ref: at,
   kind,
   ...(kind === "stick-puck" && { surface: "Rink 3" }),
@@ -259,7 +262,15 @@ export const iceTimes =
         sql,
         {
           area: "seattle",
-          groups: ["drop-in:45-plus"],
+          groups: [
+            "drop-in:45-plus",
+            "drop-in:female",
+            ...times.flatMap(({ group, name }) =>
+              group === "named" && name
+                ? [`drop-in:named:${name.toLowerCase()}` as const]
+                : [],
+            ),
+          ],
           ...((!times.length ||
             times.some(({ kind }) => kind !== "drop-in")) && {
             channelId: CHANNELS["ice-times"],
@@ -267,7 +278,13 @@ export const iceTimes =
           ...(times.some(({ kind }) => kind === "drop-in") && {
             dropInChannelId: CHANNELS["ice-times"],
           }),
-          follow: { all: false, regions: [], rinks: ["kraken"] },
+          follow: {
+            all: false,
+            regions: [],
+            rinks: [
+              ...new Set(times.map(({ rink }) => rink ?? "kraken")),
+            ].concat(times.length ? [] : ["kraken"]),
+          },
         },
         admin.id,
         // Set the day before: a rink followed only now still waits for its first ice times.
@@ -283,7 +300,7 @@ export const iceTimes =
           setPicks(
             core,
             weekOf(one.startsAt),
-            "kraken",
+            one.rinkId,
             PEOPLE[name].id,
             [key],
             [key],

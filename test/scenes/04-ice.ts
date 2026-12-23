@@ -71,6 +71,28 @@ const DROP: IceTime[] = [
   { ...drop(19, "16:00", 6, 2), going: THREE },
   drop(20, "19:00", 12, 1),
 ];
+/** The named drop-ins of another arena. */
+const named = (
+  day: number,
+  hour: string,
+  left: number,
+  goalies: number,
+  rest: Partial<IceTime>,
+): IceTime => ({
+  ...drop(day, hour, left, goalies),
+  rink: "lynnwood",
+  ...rest,
+});
+const NAMED: IceTime[] = [
+  named(17, "21:45", 7, 1, { group: "named", name: "Novice" }),
+  named(18, "12:00", 3, 0, {
+    group: "named",
+    name: "Lunch hockey",
+    going: ["Sam"],
+  }),
+  named(19, "20:30", 11, 2, { group: "45-plus" }),
+  named(20, "10:00", 0, 0, { group: "female", name: "Women's" }),
+];
 const MANY = [14, 15, 16, 17, 18, 19, 20].flatMap((day) =>
   ["06:00", "09:30", "12:00", "15:15", "20:45"].map((hour) => ({
     at: `2026-12-${day}T${hour}`,
@@ -180,6 +202,18 @@ const scenes: Scene[] = [
     ),
     "2026-12-17T18:10",
   ),
+  post("Named drop-ins, another arena", NAMED),
+  post("Stick and Puck: Desktop", both),
+  {
+    page: "04",
+    title: "Desktop, both kinds in one channel",
+    ...stored(club(SUNDAY, iceTimes([...both, ...DROP])), async (bench) => {
+      await at(THURSDAY)(bench);
+      return bench.out
+        .filter(({ reader, message }) => !reader && message)
+        .slice(-2);
+    }),
+  },
   post(
     "An arena that shows no spots",
     DROP.map(({ left: _, goalies: __, ...time }) => time),
