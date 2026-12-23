@@ -446,7 +446,12 @@ async function enter(t, options) {
     assert.ok(jobs.includes("scrimmages"));
     assert.equal(jobs.includes("clips"), false);
     assert.equal(jobs[0], "drill");
-  } else assert.equal(jobs[0], plus ? "clips" : "drill");
+  }
+  // A goalie on Stride gets only a goalie's clips, and the fixture has none on the rink view.
+  else {
+    const clips = plus && !(options.goalie && !options.staff);
+    assert.equal(jobs[0], clips ? "clips" : "drill");
+  }
   if (plus && t.size[0] === "phone") {
     const action = hub
       .locator("[data-job]")
