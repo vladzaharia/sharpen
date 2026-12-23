@@ -164,12 +164,6 @@ function Game({
   const what = noun(data.kind);
   const canRestore = !data.seasonDeleted && restorable(data);
   const live = !data.seasonDeleted && !off && data.status !== "final";
-  // Called off or played while its form was open: say why the form went.
-  useEffect(() => {
-    if (dialog !== "edit" || live) return;
-    setDialog(undefined);
-    toast("This game can't be changed any more.");
-  }, [dialog, live]);
   const mayEnter =
     !data.seasonDeleted &&
     data.mayEnterResult &&
@@ -228,7 +222,8 @@ function Game({
     );
   }, [part]);
   const back = () => change({ part: undefined, line: undefined }, true);
-  if (dialog === "edit" && live)
+  // Called off or played while its form is open: the form stays and says why.
+  if (dialog === "edit")
     return (
       <EditGame
         data={data}

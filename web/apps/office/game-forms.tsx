@@ -106,6 +106,18 @@ const editable = (data: OpenGame): EditableGame => ({
   dressMinutes: data.dress_minutes ?? null,
 });
 
+/** Why a game can no longer be edited, when that is so. */
+export function closedReason(
+  data: Pick<OpenGame, "status" | "kind" | "seasonDeleted">,
+) {
+  const what = data.kind === "practice" ? "practice" : "game";
+  if (data.seasonDeleted) return "This season was removed.";
+  if (data.status === "cancelled" || data.status === "postponed")
+    return `This ${what} was ${data.status}.`;
+  if (data.status === "final" || data.status === "forfeit")
+    return "The result is in.";
+}
+
 export function EditGame({
   data,
   reread,
@@ -122,6 +134,7 @@ export function EditGame({
   const { guild } = useWorkspace();
   const write = useScheduleWrite(guild, data.csrf, "team-game");
   const practice = data.kind === "practice";
+  const closed = closedReason(data);
   return (
     <OfficePane
       title={practice ? "Edit practice" : `Edit ${sides(data).them.name}`}
@@ -132,14 +145,20 @@ export function EditGame({
       className="office-game office-games__form"
       footer={
         <>
-          {data.told && (
-            <p className="office-tells">{tellsLine(data.told, moved)}</p>
+          {closed ? (
+            <p className="office-tells" role="status">
+              {closed}
+            </p>
+          ) : (
+            data.told && (
+              <p className="office-tells">{tellsLine(data.told, moved)}</p>
+            )
           )}
           <Button
             type="submit"
             form="edit-game"
             variant="primary"
-            disabled={write.isPending || stale}
+            disabled={write.isPending || stale || Boolean(closed)}
           >
             Save
           </Button>
