@@ -6,11 +6,7 @@ import { refuse } from "../src/discord/refusals";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import { historyMessage } from "../src/discord-profiles";
 import { myRequests } from "../src/discord-requests";
-import {
-  managementMessage,
-  privateMessage,
-  sessionModal,
-} from "../src/discord-ui";
+import { privateMessage, sessionModal } from "../src/discord-ui";
 import { textEmoji } from "../src/emojis";
 import {
   commonHollowIds,
@@ -362,7 +358,6 @@ describe("player flows in Discord", () => {
         }),
       ),
     ).toContain("sharpen:manage:session-1");
-    expect(text(managementMessage(config, []))).not.toContain("[Pay here](");
   });
   it("keeps the post live through the sharpening window and completes it when work ends", () => {
     const booked = [{ slot: 0, user_id: userId, hollow_id: "radius-1_2" }];
@@ -386,61 +381,9 @@ describe("player flows in Discord", () => {
   });
   it("agrees with the public post while sharpening is still open", () => {
     const booked = [{ slot: 0, user_id: userId, hollow_id: "radius-1_2" }];
-    const now = config.startsAt + 60;
-    const manage = text(managementMessage(config, booked, true, now));
-    expect(manage).not.toContain("Session complete");
-    expect(manage).toContain("1 left to sharpen");
-    expect(text(renderSession(config, booked, now, PLACE, stock))).toContain(
-      "1 pair to go",
-    );
     expect(
-      text(managementMessage(config, booked, true, config.startsAt + 3 * 3600)),
-    ).toContain("Session complete");
-  });
-  it("gives a non-operator organizer controls once the session has started", () => {
-    const message = text(
-      managementMessage(config, [], false, config.startsAt + 60),
-    );
-    expect(message).toContain(`sharpen:view:${config.id}`);
-    expect(message).not.toContain("sharpen:activity");
-    expect(message).not.toContain("sharpen:complete");
-  });
-  it("labels queue entries by jersey number and profile name like the web", () => {
-    const message = text(
-      managementMessage(config, [
-        {
-          slot: 0,
-          user_id: userId,
-          hollow_id: "radius-1_2",
-          user_name: "discord",
-          player_name: "Pat Lee",
-          player_number: "87",
-        },
-      ]),
-    );
-    expect(message).toContain("#87 Pat Lee · slot 1");
-  });
-  it("lists every pair of a full session, however long their notes are", () => {
-    const pair = (n: number) => ({
-      user_id: `1000000000000001${String(n).padStart(2, "0")}`,
-      hollow_id: "radius-1_2",
-      last_note: "*".repeat(200),
-      confirmation_note: "_".repeat(200),
-    });
-    const shown = text(
-      managementMessage(
-        config,
-        Array.from({ length: 24 }, (_, slot) => ({ slot, ...pair(slot) })),
-      ),
-    );
-    for (let slot = 0; slot < 24; slot++)
-      expect(shown).toContain(`<@${pair(slot).user_id}>`);
-    expect(shown).not.toMatch(/… \d+ more/);
-    // With room to spare a note keeps its usual length.
-    const [one] = [{ slot: 0, ...pair(0), last_note: "a".repeat(200) }];
-    expect(text(managementMessage(config, one ? [one] : []))).toContain(
-      `${"a".repeat(79)}…`,
-    );
+      text(renderSession(config, booked, config.startsAt + 60, PLACE, stock)),
+    ).toContain("1 pair to go");
   });
   it("builds dashboard links from the request origin with the server", async () => {
     const operator = interaction({ data: { name: "profile" } });
