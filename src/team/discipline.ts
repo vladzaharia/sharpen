@@ -2395,7 +2395,14 @@ export function disciplineView(
     [...new Set([...people, ...record.rows.map((row) => row.personId)])].map(
       (personId) => {
         const own = standing(sql, personId);
-        return [personId, { ...own, covered: own.covered.filter(visibleGame) }];
+        const items = own.items.map((item) => ({
+          ...item,
+          covered: item.covered.filter(visibleGame),
+        }));
+        return [
+          personId,
+          { ...own, items, covered: own.covered.filter(visibleGame) },
+        ];
       },
     ),
   );
