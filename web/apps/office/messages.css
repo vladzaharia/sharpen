@@ -73,17 +73,17 @@
     max-inline-size: 44rem;
     margin-block-end: 1rem;
   }
-  .office-messages-page {
+  .office-messages__all {
     container-type: inline-size;
   }
-  .office-messages-page__body {
+  .office-messages__all-body {
     display: grid;
     grid-template-columns: minmax(0, 44rem);
     align-items: start;
     gap: 1.5rem;
   }
   @container (min-width: 62rem) {
-    .office-messages-page__body {
+    .office-messages__all-body {
       grid-template-columns: minmax(0, 44rem) minmax(16rem, 26rem);
     }
   }
@@ -140,7 +140,18 @@
     inline-size: 1.5rem;
     block-size: 1.5rem;
     border-radius: 0.3rem;
-    background: color-mix(in srgb, currentColor 14%, transparent);
+    position: relative;
+    isolation: isolate;
+  }
+
+  .office-messages__mark::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: currentColor;
+    opacity: 0.14;
   }
   .office-messages__mark.is-card {
     background: var(--accent);

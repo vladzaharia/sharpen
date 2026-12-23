@@ -506,8 +506,8 @@ export function MessagesPage({
         </div>
       )}
       {at < 0 ? (
-        <div className="office-messages-page">
-          <div className="office-messages-page__body">
+        <div className="office-messages__all">
+          <div className="office-messages__all-body">
             <div className="office-messages">
               {loaded.length > 0 && <Lanes pages={loaded} onPick={setChosen} />}
               <Choices
