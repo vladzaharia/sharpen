@@ -414,7 +414,7 @@ describe("the confirmation conversion", () => {
     ]);
   });
 
-  it("reaches a member who only wants changes", async () => {
+  it("expires for a member who only wants changes", async () => {
     const s = await setup();
     const player = s.players[0] ?? "";
     await say(s, player, "in");
@@ -426,8 +426,8 @@ describe("the confirmation conversion", () => {
     );
     vi.setSystemTime(START + 14 * MINUTE);
     await tick();
-    expect((await offers())[0]?.outcome).toBeNull();
-    expect(await offerNotices()).toHaveLength(1);
+    expect((await offers())[0]?.outcome).toBe("expired");
+    expect(await offerNotices()).toEqual([]);
   });
 
   // 2030-03-10 is the spring-forward night in Los Angeles: quiet hours end at 08:00 PDT, 15:00 UTC.
@@ -499,9 +499,15 @@ describe("a player who waits as a Walk-in", () => {
 
 describe("the sweep", () => {
   it("opens offerSweepHours before the session, offers In members by DM once, and rolls a declined offer once", async () => {
-    const s = await setup({ players: 2, slots: 1 });
-    const [a = "", b = ""] = s.players;
+    const s = await setup({ players: 3, slots: 1 });
+    const [a = "", b = "", essentials = ""] = s.players;
     for (const player of s.players) await rawIn(s, player);
+    await inside((storage) =>
+      storage.sql.exec(
+        "UPDATE profiles SET reminders = 'essentials' WHERE discord_id = ?",
+        essentials,
+      ),
+    );
     await startSweeps();
     expect(await offers()).toEqual([]);
     // The session is at 02:00 UTC on Jan 9; the sweep window opens 24 hours before.
@@ -536,12 +542,12 @@ describe("the sweep", () => {
   it.each([
     ["all", 1],
     ["gameday", 1],
-    ["essentials", 1],
+    ["essentials", 0],
   ])(
-    "a %s member gets %s offer DM from the sweep: a spot waited for comes at every level",
+    "a %s member gets %s offer DM from the sweep, and the spot goes on to the next in line",
     async (level, sent) => {
       const s = await setup({ players: 2, slots: 1 });
-      const [skipped = ""] = s.players;
+      const [skipped = "", next = ""] = s.players;
       for (const player of s.players) await rawIn(s, player);
       await inside((storage) =>
         storage.sql.exec(
@@ -557,31 +563,77 @@ describe("the sweep", () => {
       const open = (await offers()).filter((r) => r.outcome === null);
       expect(open).toHaveLength(1);
       expect(open.some((r) => r.user_id === skipped)).toBe(sent === 1);
+      if (!sent) expect(open[0]?.user_id).toBe(next);
       expect(
         (await offerNotices()).some((n) => n.id.endsWith(`:${skipped}`)),
       ).toBe(sent === 1);
     },
   );
 
-  it("an offer queued for someone who then chooses Changes only is still sent", async () => {
+  it("an offer queued for someone who then chooses Changes only is dropped once, and the next in line is offered", async () => {
     const s = await setup({ players: 2, slots: 1 });
     for (const player of s.players) await rawIn(s, player);
     await startSweeps();
     vi.setSystemTime(Date.UTC(2030, 0, 8, 2));
     await tick();
-    const chosen =
-      (await offers()).find((r) => r.outcome === null)?.user_id ?? "";
+    const first = (await offers()).find((r) => r.outcome === null);
+    const chosen = first?.user_id ?? "";
+    const id = `offer:${s.sessionId}:${chosen}`;
+    expect(await inside((storage) => offerNoticeReady(storage, id))).toBe(
+      "send",
+    );
     await inside((storage) =>
       storage.sql.exec(
         "UPDATE profiles SET reminders = 'essentials' WHERE discord_id = ?",
         chosen,
       ),
     );
+    // Asked twice, as a duplicate delivery would: it drops both times and expires the offer once.
+    for (let i = 0; i < 2; i++)
+      expect(await inside((storage) => offerNoticeReady(storage, id))).toBe(
+        "drop",
+      );
     expect(
-      await inside((storage) =>
-        offerNoticeReady(storage, `offer:${s.sessionId}:${chosen}`),
+      (await offers()).filter(
+        (r) => r.user_id === chosen && r.outcome === "expired",
       ),
-    ).toBe("send");
+    ).toHaveLength(1);
+    await tick();
+    const open = (await offers()).filter((r) => r.outcome === null);
+    expect(open.map((r) => r.user_id)).toEqual(
+      s.players.filter((p) => p !== chosen),
+    );
+  });
+
+  it("a restart between the level expiry and the sweep still offers the next person once", async () => {
+    const s = await setup({ players: 2, slots: 1 });
+    for (const player of s.players) await rawIn(s, player);
+    await startSweeps();
+    vi.setSystemTime(Date.UTC(2030, 0, 8, 2));
+    await tick();
+    const first = (await offers()).find((r) => r.outcome === null);
+    const chosen = first?.user_id ?? "";
+    const id = `offer:${s.sessionId}:${chosen}`;
+    await inside((storage) =>
+      storage.sql.exec(
+        "UPDATE profiles SET reminders = 'essentials' WHERE discord_id = ?",
+        chosen,
+      ),
+    );
+    expect(await inside((storage) => offerNoticeReady(storage, id))).toBe(
+      "drop",
+    );
+    await evictDurableObject(workshop());
+    await tick();
+    await evictDurableObject(workshop());
+    await tick();
+    const open = (await offers()).filter((r) => r.outcome === null);
+    expect(open.map((r) => r.user_id)).toEqual(
+      s.players.filter((p) => p !== chosen),
+    );
+    expect((await offers()).filter((r) => r.user_id === chosen)).toHaveLength(
+      1,
+    );
   });
 
   it("someone on Changes only still gets the offer when they answer In", async () => {
@@ -738,7 +790,7 @@ describe("redeploy", () => {
         stale,
       );
       storage.sql.exec(
-        "UPDATE availability SET status = 'out' WHERE person_id = (SELECT person_id FROM profiles WHERE discord_id = ?)",
+        "UPDATE profiles SET reminders = 'essentials' WHERE discord_id = ?",
         stale,
       );
     });

@@ -49,11 +49,13 @@ export function reminderLevel(sql: Sql, personId: string): ReminderLevel {
 
 /** The kinds of reminder DM a level decides; the levels' descriptions in copy.ts say which each level sends. */
 export type ReminderKind =
-  "nudge" | "gameday" | "sub" | "change" | "lineup" | "bench";
+  "nudge" | "gameday" | "sub" | "offer" | "change" | "lineup" | "bench";
 const KIND_LEVELS: Record<ReminderKind, readonly ReminderLevel[]> = {
   nudge: ["all"],
   gameday: ["all", "gameday"],
   sub: ["all", "gameday"],
+  // A sharpening spot nobody asked for.
+  offer: ["all", "gameday"],
   change: ["all", "gameday", "essentials"],
   lineup: ["all", "gameday", "essentials"],
   bench: ["all", "gameday"],
@@ -79,7 +81,7 @@ const YOUR_NIGHT = [
   "when to leave, your room and your line",
 ] as const;
 const SUB_ASKS = ["roster_sub", "", "Requests to sub"] as const;
-/** A spot somebody waits for is their own wish, so it comes at every level. */
+/** A sharpening spot, at the levels that are offered one. */
 const SPOT = ["sharpening", "Sharpening", "a spot you waited for"] as const;
 /** The first line and what reaches the player, for each level. */
 const REACHES: Record<
@@ -136,7 +138,10 @@ function remindersView(
       text(
         [
           `### ${say}`,
-          ...[...facts, ...(sharpens ? [SPOT] : [])].map((one) => fact(...one)),
+          ...[
+            ...facts,
+            ...(sharpens && levelSends(level, "offer") ? [SPOT] : []),
+          ].map((one) => fact(...one)),
         ].join("\n"),
       ),
       pick(
@@ -145,7 +150,10 @@ function remindersView(
         REMINDER_LEVELS.map(({ label, value, description }) => ({
           label,
           value,
-          note: sharpens ? `${description}, ${SPOT_NOTE}` : description,
+          note:
+            sharpens && levelSends(value, "offer")
+              ? `${description}, ${SPOT_NOTE}`
+              : description,
         })),
         level,
       ),
