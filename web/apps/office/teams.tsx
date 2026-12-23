@@ -7,9 +7,10 @@ import {
 } from "@tanstack/react-router";
 import { Plus, Shield } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { DataTable } from "../../../packages/ui/src";
+import { Badge, DataTable } from "../../../packages/ui/src";
 import { CANT_ADD, NO_THREAD, SLOT_COPY } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
+import { dayLabel } from "../../../src/core/game-clock";
 import { moduleOn } from "../../../src/core/module-registry";
 import type { Team } from "../../../src/profiles";
 import {
@@ -38,8 +39,10 @@ import { useTourPlan } from "../../tour/context";
 import { Button, Empty, Failure, Pending, toast } from "../../ui";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { fetchLeague } from "./league-changes";
 import { NameCell, orNone, PersonCellStyles } from "./parts/person-cells";
 import { playersQuery } from "./players-query";
+import { leagueState } from "./sync-words";
 import { TeamPane } from "./team";
 import { gameTime, useNextGames } from "./team-data";
 import { type Open, TeamDialog } from "./team-dialog";
@@ -113,7 +116,14 @@ function useCounts(on: boolean) {
   const counts = new Map<string, number>();
   for (const player of data?.players ?? [])
     for (const id of player.teams) counts.set(id, (counts.get(id) ?? 0) + 1);
-  return data && counts;
+  if (!data) return undefined;
+  /** "Hal 46" for everyone who wears the letter. */
+  const wearing = (teamId: string, letter: "C" | "A") =>
+    data.players
+      .filter((player) => player.letters?.[teamId] === letter)
+      .map((player) => [player.name, player.number].filter(Boolean).join(" "))
+      .join(", ");
+  return { counts, wearing };
 }
 
 const isSuggestion = (item?: Suggestion): item is Suggestion => !!item;
@@ -144,6 +154,9 @@ function TeamList({
   const counts = useCounts(works);
   const games = useNextGames(works);
   const zone = useQuery(officeHomeQuery(scope)).data?.timeZone;
+  // Only a manager may read it, and it names only the teams with a confirmed link.
+  const league = useQuery({ ...fetchLeague(guild), enabled: works }).data
+    ?.teams;
   /** One call per suggestion, so each outcome stands alone and the toast says what happened to each. */
   const acceptEach = async (
     items: Suggestion[],
@@ -249,7 +262,24 @@ function TeamList({
       : { steps: [] },
   );
   const editing = dialog?.kind === "edit";
+  // Sent to an administrator only, for the teams that have Hone+.
+  const plus = Object.keys(data.honePlus ?? {}).length > 0;
   const pane = editing || !!teamId;
+
+  const feed = (teamId: string) => {
+    const state = leagueState(
+      league?.find((one) => one.id === teamId),
+      (at) => dayLabel(at, zone),
+    );
+    if (!state) return orNone();
+    return state.tone ? (
+      <Badge key="league" tone={state.tone === "danger" ? "error" : state.tone}>
+        {state.words}
+      </Badge>
+    ) : (
+      state.words
+    );
+  };
 
   const row = (team: Team) => {
     const link = linkOf(data, team);
@@ -448,7 +478,11 @@ function TeamList({
         </span>,
         ...(works
           ? [
-              counts ? (counts.get(team.id) ?? 0) : "",
+              counts ? (counts.counts.get(team.id) ?? 0) : "",
+              ...(["C", "A"] as const).map(
+                (letter) =>
+                  counts && (counts.wearing(team.id, letter) || orNone()),
+              ),
               games &&
                 (game ? (
                   <span key="game" className="office-teams__game">
@@ -458,12 +492,23 @@ function TeamList({
                 ) : (
                   orNone()
                 )),
+              data.records?.[team.id] ?? orNone(),
             ]
           : []),
         roles.length
           ? roles.join(" ")
           : (suggestion(roleSuggestion) ?? orNone()),
         channel() ?? suggestion(channelSuggestion) ?? orNone(),
+        ...(league?.length ? [feed(team.id)] : []),
+        ...(plus
+          ? [
+              data.honePlus?.[team.id] === undefined
+                ? orNone()
+                : data.honePlus[team.id]
+                  ? "On"
+                  : "Off",
+            ]
+          : []),
         <span key="act" className="office-teams__act">
           {action}
           {menu}
@@ -551,11 +596,18 @@ function TeamList({
               ...(works
                 ? [
                     { key: "players", label: "Players", num: true },
+                    { key: "captain", label: "Captain", extra: true },
+                    { key: "alternate", label: "Alternate", extra: true },
                     { key: "game", label: "Next game", extra: true },
+                    { key: "record", label: "Record", extra: true },
                   ]
+                : []),
+              ...(league?.length
+                ? [{ key: "league", label: "League", extra: true }]
                 : []),
               { key: "roles", label: "Roles", extra: true },
               { key: "channel", label: "Channel", extra: true },
+              ...(plus ? [{ key: "plus", label: "Hone+", extra: true }] : []),
               { key: "act", label: "" },
             ]}
             rows={data.teams.map(row)}

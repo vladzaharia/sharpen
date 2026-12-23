@@ -1,7 +1,11 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { TrafficCone } from "lucide-react";
 import { Crest, DataTable } from "../../../packages/ui/src";
-import { lockerRoomName, OPPONENT_FALLBACK } from "../../../src/copy";
+import {
+  lockerRoomName,
+  NO_GOALIE,
+  OPPONENT_FALLBACK,
+} from "../../../src/copy";
 import type { Search } from "../../router";
 import { calledOffKey, clock, dayLabel } from "../../team/format";
 import { gameSearch } from "../../team/schedule";
@@ -15,6 +19,7 @@ import {
   marksOf,
   resultWords,
 } from "./games-list";
+import { lacksGoalie } from "./short";
 
 function When({
   game,
@@ -110,6 +115,11 @@ function Opponent({
               {mark.word}
             </b>
           ))}
+          {lacksGoalie(game) && (
+            <b className="office-games__short" data-tone="danger">
+              {NO_GOALIE}
+            </b>
+          )}
           {team && <span className="office-games__club">{team.name}</span>}
           {rink && (
             <span className="office-games__rink">
@@ -160,7 +170,12 @@ export function GamesTable({
           ...(oneTeam ? [] : [{ key: "team", label: "Team" }]),
           { key: "opponent", label: "Opponent" },
           { key: "rink", label: "Rink" },
-          ...(upcoming ? [] : [{ key: "score", label: "Score", num: true }]),
+          ...(upcoming
+            ? [
+                { key: "skaters", label: "Skaters" },
+                { key: "goalie", label: "Goalie" },
+              ]
+            : [{ key: "score", label: "Score", num: true }]),
         ]}
         onOpen={(id) =>
           void navigate({
@@ -228,7 +243,23 @@ export function GamesTable({
                   .join(", ")}
               </span>,
               ...(upcoming
-                ? []
+                ? [
+                    <span key="skaters" className="office-games__seats">
+                      {!game.seats ? null : game.seats.skaters === null ? (
+                        <span className="office-games__unasked">Not asked</span>
+                      ) : game.seats.most === null ? (
+                        game.seats.skaters
+                      ) : (
+                        `${game.seats.skaters} of ${game.seats.most}`
+                      )}
+                    </span>,
+                    <span key="goalie" className="office-games__seats">
+                      {game.seats?.goalies.join(", ") ||
+                        (game.seats && game.seats.skaters !== null ? (
+                          <b data-tone="danger">None</b>
+                        ) : null)}
+                    </span>,
+                  ]
                 : [
                     <span key="score" className="office-games__score">
                       {off || game.kind === "practice"

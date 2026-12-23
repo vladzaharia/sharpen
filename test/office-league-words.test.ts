@@ -3,6 +3,7 @@ import type { Attempt, SyncSource } from "../src/sync-history";
 import { changeOf, type Held } from "../web/apps/office/league-changes";
 import {
   feedState,
+  leagueState,
   moment,
   sourceParts,
   taskWord,
@@ -115,6 +116,21 @@ describe("a sync in words", () => {
       "Game sheets",
     );
     expect(taskWord({ id: "members", task: "Work" })).toBe("Work");
+  });
+
+  it("says in a team list what is wrong, else when it was last read", () => {
+    // No confirmed link, or not the reader's to see: nothing was sent.
+    expect(leagueState(undefined, time)).toBeNull();
+    expect(leagueState(fine, time)).toBeNull();
+    expect(leagueState({ problem: null, lastSync: game }, time)).toEqual({
+      words: "Updated 9:18 PM",
+    });
+    expect(
+      leagueState({ problem: { kind: "failed" }, lastSync: game }, time),
+    ).toEqual({ words: "Failed", tone: "danger" });
+    expect(
+      leagueState({ problem: { kind: "stale" }, lastSync: game }, time),
+    ).toEqual({ words: "Stale", tone: "warning" });
   });
 
   it("gives a plain update no word", () => {

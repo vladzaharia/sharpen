@@ -170,6 +170,11 @@ export function SettingsIndex({
   });
   const unfinished =
     data.access.administrator && !data.paused ? (data.setupModules ?? []) : [];
+  /** "2 steps left" for a module, or nothing when none are. */
+  const left = (id: ModuleId) => {
+    const steps = data.setupLeft?.[id];
+    return steps ? counted(steps, "step left", "steps left") : "";
+  };
   const setup = (label: string, quiet = false) => (
     <Link
       to="/setup"
@@ -217,10 +222,14 @@ export function SettingsIndex({
             ))}
           </ul>
         )}
-        {module &&
-          unfinished.length === 1 &&
-          unfinished[0] === module &&
-          setup(`Set up ${heading}`)}
+        {module && unfinished.length === 1 && unfinished[0] === module && (
+          <>
+            {left(module) && (
+              <p className="office-settings__left">{left(module)}</p>
+            )}
+            {setup(`Set up ${heading}`)}
+          </>
+        )}
       </section>
     );
   };
@@ -233,7 +242,13 @@ export function SettingsIndex({
           <Fault
             sign={<TriangleAlert />}
             name="Setup is not finished"
-            since={unfinished.map((id) => MODULE_NAMES[id]).join(", ")}
+            since={unfinished
+              .map((id) =>
+                left(id)
+                  ? `${MODULE_NAMES[id]} · ${left(id)}`
+                  : MODULE_NAMES[id],
+              )
+              .join(", ")}
             action={setup("Continue setup", true)}
           />
         </ul>

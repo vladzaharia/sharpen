@@ -198,11 +198,27 @@
   .office-games__rink {
     display: none;
   }
+  .office-games__unasked {
+    color: var(--muted);
+  }
+  .office-games__seats {
+    overflow-wrap: anywhere;
+  }
+  /* The goalie column says it. A narrow list says it under the game. */
+  .office-games__who small > b.office-games__short {
+    display: none;
+  }
   .office-games__place {
     color: var(--muted);
     overflow-wrap: anywhere;
   }
   @container office-games (inline-size <= 700px) {
+    .office-games__table:not([data-played]) :is(th, td):nth-last-child(-n + 2) {
+      display: none;
+    }
+    .office-games__who small > b.office-games__short {
+      display: inline;
+    }
     .office-games__table:not([data-teams]) :is(th, td):nth-child(4),
     .office-games__table[data-teams]
       :is(th, td):is(:nth-child(3), :nth-child(5)) {

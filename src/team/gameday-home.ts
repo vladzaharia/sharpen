@@ -145,7 +145,7 @@ export type GamedayHome = {
   record: string | null;
 };
 
-function seasonRecord(sql: Sql, teamId: string): string | null {
+export function seasonRecord(sql: Sql, teamId: string): string | null {
   const season = currentSeason(sql, teamId);
   const row = sql
     .exec<{ games: number; wins: number; ties: number }>(

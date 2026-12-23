@@ -13,6 +13,7 @@ import { noteGoneGame } from "./gone-games";
 import { seasonRemoved } from "./league/active";
 import { checkedToday } from "./league/jobs";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "./limits";
+import { listSeats } from "./list-seats";
 import {
   forgetUnsent,
   queueCancelled,
@@ -34,6 +35,7 @@ import { forgetTeam, markDirty } from "./smartmatch/store";
 import { forgetGameAsks } from "./sub-asks";
 import { type MarkRow, teamMark } from "./team-marks";
 import { localInstant, quietAdjust } from "./timing";
+import { maximums } from "./waitlist";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -1338,6 +1340,21 @@ export function gamesView(
       "held",
     );
   }
+  // Only a game still to be played says who is coming.
+  const ahead = games.filter(
+    (game) => game.status === "scheduled" && game.ends_at >= now,
+  );
+  const seats = listSeats(sql, ahead);
+  const most = new Map(
+    [...new Set(ahead.map((game) => game.team_id))].map((id) => [
+      id,
+      maximums(sql, id).skaters,
+    ]),
+  );
+  const seatsOf = (game: { id: string; team_id: string }) => {
+    const held = seats.get(game.id);
+    return held ? { ...held, most: most.get(game.team_id) ?? null } : null;
+  };
   return {
     manager: who.access.manager,
     now,
@@ -1352,6 +1369,7 @@ export function gamesView(
       const live = game.status === "scheduled" || game.status === "postponed";
       return {
         ...game,
+        seats: seatsOf(game),
         seasonKey: keyOf(game),
         problem:
           problems.get(game.id) ??

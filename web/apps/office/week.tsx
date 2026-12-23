@@ -3,7 +3,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { CalendarClock } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { Group } from "../../../packages/ui/src";
-import { MODULE_NAMES, SERVER_PAUSED } from "../../../src/copy";
+import { MODULE_NAMES, NO_GOALIE, SERVER_PAUSED } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { officeAccess, officeAttention } from "../../../src/core/office";
 import type { overviewGames } from "../../../src/team/overview-games";
@@ -19,11 +19,13 @@ import {
   workspaceKey,
 } from "../../client";
 import { QueryFailure } from "../../dashboard";
+import { ListRow, RowList } from "../../list";
 import { syncOverview } from "../../office-home";
 import { accessRefused } from "../../query-client";
 import { useSessionClock } from "../../session-clock";
 import { Place } from "../../shell/place";
 import { Styles } from "../../shell/styles";
+import { stamp } from "../../team/format";
 import { Empty, Failure } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarDay } from "../calendar/dates";
@@ -33,6 +35,7 @@ import { jobCount, officeJobs, weekTitle } from "./jobs";
 import { type Lane, Lanes, weekDays } from "./lanes";
 import { fetchLeague } from "./league-changes";
 import { ModulesSection } from "./module-switch";
+import { playersQuery } from "./players-query";
 import { Quiet } from "./quiet";
 import css from "./week.css?url";
 
@@ -89,6 +92,60 @@ function Ghost() {
   );
 }
 
+/** The games of the last seven days: the score, or that none is in. */
+function LastWeek({
+  games,
+  teams,
+  zone,
+  link,
+}: {
+  games: Week["last"];
+  teams: WeekTeam[];
+  zone: string;
+  link: ReturnType<typeof scopedSearch>;
+}) {
+  return (
+    <RowList label="Last week" cells={{ lead: true, fact: true, last: true }}>
+      {games.map((game) => {
+        const team = teams.find((item) => item.id === game.teamId);
+        const { goalsFor: us, goalsAgainst: them } = game;
+        const scored = us !== null && them !== null;
+        const word = !scored
+          ? "Played"
+          : us > them
+            ? "Beat"
+            : us < them
+              ? "Lost to"
+              : "Tied";
+        const extra = game.decidedIn === "REG" ? null : game.decidedIn;
+        return (
+          <ListRow
+            key={game.id}
+            lead={team && <Crest team={clubCrest(team)} size={28} decorative />}
+            name={`${word} ${game.opponent}`}
+            meta={[team?.name, stamp(game.startsAt, zone)]
+              .filter(Boolean)
+              .join(" · ")}
+            fact={
+              scored
+                ? [`${us}–${them}`, extra].filter(Boolean).join(" ")
+                : "No score"
+            }
+            tone={scored ? undefined : "warning"}
+            open={
+              <Link
+                to="/games/$gameId"
+                params={{ gameId: game.id }}
+                search={link}
+              />
+            }
+          />
+        );
+      })}
+    </RowList>
+  );
+}
+
 /** Front Office's first page: what waits for a decision, then the week. */
 export function OfficeWeek() {
   const scope = useWorkspace();
@@ -129,6 +186,10 @@ export function OfficeWeek() {
     ...fetchLeague(guild),
     enabled: reads && access.teams && (!!due.held || failed),
   });
+  const review = useQuery({
+    ...playersQuery(guild, "", "review"),
+    enabled: reads && access.teams,
+  });
   const zone = home.data?.timeZone;
   const now = useSessionClock([], zone, league.data?.serverClock, true);
   const today = calendarDay(now, zone ?? DEFAULT_TIMEZONE);
@@ -136,6 +197,7 @@ export function OfficeWeek() {
     void home.refetch();
     if (access.server) void history.refetch();
     if (access.teams) void games.refetch();
+    if (access.teams) void review.refetch();
     if (access.sharpening) void work.refetch();
     if (league.isEnabled) void league.refetch();
   };
@@ -246,7 +308,9 @@ export function OfficeWeek() {
     failedPanels: due.failedPanels,
     held: due.held,
     changes: league.data?.held,
+    review: review.data?.players.map((row) => row.name),
     requests: due.requests,
+    asked: work.data?.requests,
     lowRings: due.lowRings ?? 0,
     noTeams: teams?.count === 0,
     noSessions:
@@ -278,7 +342,8 @@ export function OfficeWeek() {
               decorative
             />
           ),
-        under: `${game.counts.in} in`,
+        under: game.noGoalie ? NO_GOALIE : `${game.counts.in} in`,
+        short: game.noGoalie,
         moved:
           league.data?.held.find(
             (row) =>
@@ -394,6 +459,16 @@ export function OfficeWeek() {
               <Lanes lanes={lanes} today={today} now={now} zone={zone} />
             )
           )}
+        </Group>
+      )}
+      {team && !!games.data?.last?.length && teams?.count !== 0 && (
+        <Group name="Last week">
+          <LastWeek
+            games={games.data.last}
+            teams={games.data.teams}
+            zone={zone}
+            link={link}
+          />
         </Group>
       )}
       {quiet}

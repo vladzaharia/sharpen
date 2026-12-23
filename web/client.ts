@@ -115,6 +115,12 @@ export type ChannelChoice = {
 export type { LeagueLogoState } from "../src/team/league/logos";
 export type Teams = {
   teams: Team[];
+  /** Managers: this season's record by team. */
+  records?: Record<string, string>;
+  /** Administrators: whether Hone+ is on, for the teams that have it. */
+  honePlus?: Record<string, boolean>;
+  /** Managers: every game of each team that has any. */
+  games?: Record<string, number>;
   roles: (Choice & { color: string | null })[];
   guildRoleIds: string[];
   /** Null when Discord could not be read. */

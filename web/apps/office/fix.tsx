@@ -9,10 +9,13 @@ import {
   Shield,
   Trophy,
   Unplug,
+  Users,
 } from "lucide-react";
 import type { ReactElement } from "react";
 import { Fault, WasNow } from "../../../packages/ui/src";
 import { counted, MODULE_NAMES, SESSION_POSTS } from "../../../src/copy";
+import { dayLabel } from "../../../src/core/game-clock";
+import { hollowLabel } from "../../../src/hollows";
 import { Crest, clubCrest } from "../../brand";
 import { stamp } from "../../team/format";
 import { useScheduleWrite } from "../../team/schedule";
@@ -24,6 +27,13 @@ import { changeOf, type Held, type LeagueData } from "./league-changes";
 import type { WeekGame, WeekTeam } from "./week";
 
 export type OfficeJob = Job<Held, WeekGame>;
+
+/** The first three by name, then how many more. */
+const named = (names: readonly string[]) =>
+  [
+    ...names.slice(0, 3),
+    ...(names.length > 3 ? [`${names.length - 3} more`] : []),
+  ].join(", ");
 
 /** One row for each thing that waits, with its fix. */
 export function Fixes({
@@ -253,9 +263,33 @@ export function Fixes({
             first,
           ),
         };
+      case "review":
+        return {
+          name: counted(
+            job.names.length,
+            "player to review",
+            "players to review",
+          ),
+          since: named(job.names),
+          sign: <Users />,
+          action: go(
+            "Review",
+            <Link to="/players" search={{ ...link, status: "review" }} />,
+            first,
+          ),
+        };
       case "requests":
         return {
-          name: counted(job.count, "hollow request"),
+          name: job.hollow
+            ? `${job.count} ${job.count === 1 ? "wants" : "want"} a ${hollowLabel(job.hollow)} hollow`
+            : counted(
+                job.count,
+                job.more ? "more hollow request" : "hollow request",
+              ),
+          since:
+            job.names && job.since
+              ? `${named(job.names)} · since ${dayLabel(job.since / 1000, zone)}`
+              : undefined,
           sign: <Inbox />,
           action: go("Answer", <Link to="/requests" search={link} />, first),
         };

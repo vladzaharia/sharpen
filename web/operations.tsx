@@ -22,6 +22,7 @@ import {
 } from "../src/session-state";
 import { bookedWork, bookingOutcome } from "../src/sharpening/work";
 import { DEFAULT_TIMEZONE } from "../src/zones";
+import { bookingsLost } from "./apps/office/takes";
 import { useWorkDialog } from "./apps/sharpening/dialog";
 import {
   OfficeSession,
@@ -446,6 +447,10 @@ function SessionsContent({ data }: { data: Dashboard }) {
     rejected,
   });
   const action = changed ? undefined : requested;
+  const lost =
+    action?.kind === "cancel"
+      ? bookingsLost(data.sessions, action.session, cancelScope === "following")
+      : 0;
   const privateSessions = operator && !data.schedulingOnly;
   const [receipt, setReceipt] = useState<{
     created: number;
@@ -857,6 +862,11 @@ function SessionsContent({ data }: { data: Dashboard }) {
           }
         >
           <SessionSummary session={action.session} zone={zone} named />
+          {lost > 0 && (
+            <p>
+              {counted(lost, "booking is", "bookings are")} cancelled with it.
+            </p>
+          )}
           {action.session.seriesId && (
             <Field label="Cancel">
               <select
