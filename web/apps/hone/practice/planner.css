@@ -13,6 +13,9 @@
     ) {
     gap: var(--space-sm);
   }
+  .hone-practice .hp-sequence .list-row__last .button {
+    white-space: nowrap;
+  }
   .hp-size,
   .hp-conditions,
   .hp-totals {
@@ -108,11 +111,6 @@
   .hp-summary > :first-child {
     flex: 1 1 8rem;
     min-inline-size: 0;
-  }
-  .hp-first {
-    display: block;
-    margin-block-start: var(--space-xs);
-    font-size: var(--text-action);
   }
   .hp-log .hp-history > details {
     padding-block: var(--space-sm);

@@ -79,10 +79,6 @@
     position: static;
     padding-block-start: calc(var(--head) + var(--safe-top) + 18px);
   }
-  /* The first load stands under the header, not behind its icons. */
-  .shell-shell__main > .pending--page {
-    padding-block-start: calc(var(--head, 56px) + var(--safe-top, 0px) + 8px);
-  }
   .shell-shell__main:focus {
     outline: none;
   }
@@ -250,6 +246,16 @@
   @media print {
     .shell-shell > :not(.shell-shell__main) {
       display: none;
+    }
+    /* The room of the rail and the bar goes with them, and the page runs on over the sheets. */
+    .shell-shell__page .shell-shell,
+    .shell-shell__page .shell-shell > .shell-shell__main {
+      display: block;
+      block-size: auto;
+      min-block-size: 0;
+      padding: 0;
+      overflow: visible;
+      clip-path: none;
     }
   }
 

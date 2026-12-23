@@ -4,10 +4,11 @@ import { TRAINING } from "../../../src/copy";
 import { levelOf, trainingName } from "../../../src/shell/level";
 import { playerPaths } from "../../routes";
 import { SideLink } from "../../shell/area";
-import { Empty, Failure, Pending } from "../../ui";
+import { Pending } from "../../ui";
 import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { Hone } from "../hone";
+import { Standing, Unread } from "../hone/hub/states";
 import { meQuery } from "./api";
 import { PlayerPage } from "./app";
 import { preferredTeam } from "./preferred-team";
@@ -43,34 +44,43 @@ export function HonePage() {
       kind="own"
     >
       {!here ? null : identity.error || stuck ? (
-        <Failure
+        <Unread
           error={identity.error ?? new Error("Training unavailable offline.")}
+          name={title}
           retry={() => void identity.refetch()}
         />
       ) : identity.isPending ? (
-        <Pending />
+        <Pending page />
       ) : active ? (
-        <Hone team={active.id} guild={guild} staff={false} />
+        <Hone
+          team={active.id}
+          guild={guild}
+          staff={false}
+          name={title}
+          color={active.color || undefined}
+        />
       ) : (
-        <Empty
-          action={
-            teams[0] ? (
+        <Standing lines={["No team", "selected"]}>
+          {teams.length ? (
+            teams.map((team, i) => (
               <Link
-                className="button button--secondary"
+                key={team.id}
+                className={`button button--big ${i ? "button--secondary" : "button--primary"}`}
                 to={playerPaths.hone}
-                search={scopedSearch(search, guild, { team: teams[0].id })}
+                search={scopedSearch(search, guild, { team: team.id })}
               >
-                {teams[0].name}
+                {team.name}
               </Link>
-            ) : (
-              <SideLink side="profile" className="button button--secondary">
-                My profile
-              </SideLink>
-            )
-          }
-        >
-          No team selected.
-        </Empty>
+            ))
+          ) : (
+            <SideLink
+              side="profile"
+              className="button button--big button--primary"
+            >
+              My profile
+            </SideLink>
+          )}
+        </Standing>
       )}
     </PlayerPage>
   );

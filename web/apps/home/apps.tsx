@@ -48,6 +48,8 @@ import { offlineOf } from "../../offline/attached";
 import { useSignal } from "../../offline/signal";
 import { ownProfileDoor } from "../../own-profile";
 import { playerPaths } from "../../routes";
+import account from "../../shell/account/account.css?url";
+import accountBlock from "../../shell/account/block.css?url";
 import { HomeAccount } from "../../shell/account/home";
 import { needsSignal } from "../../shell/account/phone";
 import { ThemeButton } from "../../shell/account/theme-button";
@@ -61,7 +63,7 @@ import place from "../../shell/place.css?url";
 import signalStyle from "../../shell/signal.css?url";
 import { Styles } from "../../shell/styles";
 import { announceHoliday, useProductTheme } from "../../theme";
-import { focusAfterDialog } from "../../ui";
+import { focusAfterDialog, Pending } from "../../ui";
 import {
   ExternalLink,
   scopedSearch,
@@ -173,7 +175,7 @@ export function MyApps() {
   return (
     <div
       className="home-apps"
-      data-look={kit.look}
+      data-look={state === "loading" ? undefined : kit.look}
       data-state={state}
       style={kit.style}
     >
@@ -181,6 +183,9 @@ export function MyApps() {
       <Styles href={place} />
       <Styles href={door} />
       <Styles href={apps} />
+      {/* For what arrives with the list: a sheet asked for then would take the page away again. */}
+      <Styles href={account} />
+      <Styles href={accountBlock} />
       <Door
         signal={strip}
         server={
@@ -354,11 +359,18 @@ function Page({
     asked.current = "pressed";
     retry();
   };
+  // The same element stays round both, so what was asked for is remembered.
+  if (state === "loading")
+    return (
+      <div ref={root} className="home-apps__page">
+        <Pending page />
+      </div>
+    );
   return (
     <div
       ref={root}
       className="home-apps__page"
-      data-busy={state === "loading" || (busy && !!poster) || undefined}
+      data-busy={(busy && !!poster) || undefined}
     >
       <div className="home-apps__plane">
         <Cloth />
@@ -381,11 +393,6 @@ function Page({
               )}
             </div>
           </>
-        )}
-        {state === "loading" && (
-          <p role="status" className="sr-only">
-            Loading your apps
-          </p>
         )}
         {guest && club && (
           <Join

@@ -212,6 +212,14 @@ export function duringShifts(log: Log) {
   );
 }
 
+/** Goals while on the ice, in words: "4 goals for, 2 against". */
+export function goalWords(scored: number, allowed: number) {
+  const goals = (n: number) => (n === 1 ? "1 goal" : `${n} goals`);
+  if (scored && allowed) return `${goals(scored)} for, ${allowed} against`;
+  if (scored) return `${goals(scored)} for`;
+  return allowed > 0 && `${goals(allowed)} against`;
+}
+
 export function shiftDetail(log: Log, shift: Jump) {
   const w = shiftWindow(shift, Infinity);
   if (!w) return shift.detail;
@@ -226,8 +234,7 @@ export function shiftDetail(log: Log, shift: Jump) {
   }
   return [
     shift.detail,
-    scored > 0 && `${scored} for`,
-    allowed > 0 && `${allowed} against`,
+    goalWords(scored, allowed),
     moments > 0 && (moments === 1 ? "1 moment" : `${moments} moments`),
   ]
     .filter(Boolean)

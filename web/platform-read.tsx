@@ -34,7 +34,7 @@ export function PrivateRead<T>({
   query: UseQueryResult<T, Error>;
   children: (data: T) => ReactNode;
 }) {
-  if (query.isPending) return <Pending page />;
+  if (query.isPending) return <Pending />;
   if (query.isError)
     return (
       <QueryFailure

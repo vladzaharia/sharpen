@@ -4652,7 +4652,7 @@ export const motion: Record<string, Pair> = {
     },
     drill: 0,
     transfer:
-      "Vary the carrier’s speed. Count entries with the puck ahead of the supporting wing.",
+      "Vary the carrier’s speed. Count entries with the puck ahead of the wing.",
   },
   retrieval: {
     show: {
@@ -6776,7 +6776,7 @@ export const motion: Record<string, Pair> = {
       beats: [
         "Approach the middle cone on the same straight glide.",
         "A turns but sweeps out of the lane. Slow down and pivot closer to the middle cone.",
-        "A finishes more than 3 m from the row.",
+        "A finishes more than 10 feet from the row.",
       ],
       facing: [
         [0, 0],
@@ -6909,7 +6909,7 @@ export const motion: Record<string, Pair> = {
       },
       beats: [
         "Start beside the first cone. Link three pushes and build speed.",
-        "At the 10 m marker, ease off and begin braking.",
+        "At the 33-foot marker, ease off and begin braking.",
         "Check the gap between your stop and the last cone.",
       ],
       asset: "d21-show",
@@ -7033,7 +7033,7 @@ export const motion: Record<string, Pair> = {
       },
       beats: [
         "Start beside the same cone.",
-        "After coasting on the first push, A is still short of 10 m.",
+        "After coasting on the first push, A is still short of 33 feet.",
         "A reaches the braking area later and stops short of the final cone.",
       ],
       asset: "d21-avoid",
@@ -7522,7 +7522,7 @@ export const motion: Record<string, Pair> = {
       beats: [
         "Use the same approach to the far cone.",
         "A keeps moving through a turn beside the cone.",
-        "A finishes more than 2 m below the starting point.",
+        "A finishes more than 6 feet below the starting point.",
       ],
       asset: "d23-avoid",
     },
@@ -8202,7 +8202,7 @@ export const motion: Record<string, Pair> = {
       beats: [
         "B starts in the same inside lane.",
         "B retreats early and leaves about three stick lengths at the line.",
-        "A stops short of the cone with B nearly 6 m away.",
+        "A stops short of the cone with B nearly 20 feet away.",
       ],
       asset: "d25-avoid",
     },

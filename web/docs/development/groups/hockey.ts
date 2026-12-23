@@ -63,7 +63,7 @@ export const examples = [
       Badge:
         "Pass the exception or outcome as children. Choose any Tone for tone and an optional neutral, warning or danger fill.",
       Pending:
-        "For a first load only. Set page for ghosts in the shape of a page. Keep what is already shown.",
+        "For a first load only. A line runs where the first row will be. For a whole page set page and its name: the name stands on a slab until the page takes its place. Keep what is already shown.",
       Empty:
         "State the fact as children, in one line. Include an action the reader can take, a heading when needed, and poster for a page with nothing on it.",
     },

@@ -80,6 +80,9 @@ export const drawn = {
         value.opponentTeamLogo = logos.opponent;
         value.teamLogo = logos.team;
       }
+      // Every clip of the drawn game has its three pictures.
+      if (value.replay && value.angle === "rink")
+        value.stills = { at: 1, before: 0, after: 2 };
       Object.values(value).forEach(walk);
     };
     walk(data);

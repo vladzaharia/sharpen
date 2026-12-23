@@ -9,6 +9,7 @@ import {
 import { Sweater } from "../../../../packages/ui/src";
 import type { SweaterColors } from "../../../../packages/ui/src/ice";
 import { move } from "../../../../packages/ui/src/motion";
+import { RinkLines } from "../../../../packages/ui/src/rink-lines";
 import type { PlayClock } from "./answer-clock";
 import {
   type Board,
@@ -55,17 +56,16 @@ function Ice({ board }: { board: Board }) {
           }`}
           strokeWidth={line}
         >
-          <path d="M11 0V85M189 0V85" />
-          <path d="M75 0V85M125 0V85M100 0V85" strokeWidth={1} />
           <circle cx={100} cy={42.5} r={15} />
           {[31, 169].flatMap((a) =>
             [20.5, 64.5].map((b) => (
               <g key={`${a} ${b}`}>
                 <circle cx={a} cy={b} r={15} />
-                <circle cx={a} cy={b} r={0.9} data-dot="" />
+                {!frame.small && <circle cx={a} cy={b} r={1} />}
               </g>
             )),
           )}
+          <RinkLines px={(frame.small ? 0.5 : 1) / feet} edged />
           {[11, 189].map((a) => {
             const to = a < 100 ? 1 : -1;
             return (
@@ -119,11 +119,7 @@ function draw(root: HTMLElement, board: Board, time: number) {
         ? ""
         : "hidden";
   set("done", time > 1 ? lineOf(board.run(play.scene.focus, 0, time)) : "");
-  if (puck)
-    set(
-      "puck",
-      lineOf(board.run("p", Math.max(0, time - 24), Math.max(1, time))),
-    );
+  if (puck) set("puck", lineOf(board.trail(Math.max(0, time - 24), time)));
 }
 
 /** The drawn play. The paint of the block is the ice: no sheet and no frame. */
@@ -235,7 +231,11 @@ export function AnswerRink({
             >
               <Sweater
                 colors={role.ours ? ours : theirs}
-                number={role.ours && !small ? numbers[role.id] : undefined}
+                number={
+                  small && !role.acts
+                    ? undefined
+                    : (numbers[role.id] ?? role.id.replace("-", ""))
+                }
               />
             </span>
           ))}

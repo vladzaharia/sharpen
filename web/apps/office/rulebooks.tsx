@@ -53,7 +53,7 @@ export function RulebooksPage({
       <Styles href={css} />
       <div className="office-rulebooks">
         {notice}
-        <QueryContent query={query}>
+        <QueryContent headed query={query}>
           {(items) =>
             items.rulebooks ? (
               <Matrix

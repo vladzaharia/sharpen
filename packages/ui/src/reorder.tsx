@@ -58,12 +58,15 @@ export function Reorder<T extends SortItem>({
   label,
   items,
   disabled,
+  up = true,
   onChange,
   children,
 }: {
   label: string;
   items: readonly T[];
   disabled?: boolean;
+  /** Without the button where the row already offers every move. */
+  up?: boolean;
   onChange: (items: T[]) => void;
   /** What a row shows in place of its label. */
   children?: (item: T, index: number) => ReactNode;
@@ -232,17 +235,19 @@ export function Reorder<T extends SortItem>({
             <div className="ui-reorder__item">
               {children ? children(item, index) : <b>{item.label}</b>}
             </div>
-            <IconButton
-              label={`Move ${item.label} up`}
-              variant="quiet"
-              disabled={disabled}
-              aria-disabled={disabled || index === 0}
-              onClick={() => {
-                if (index) place(index, index - 1);
-              }}
-            >
-              <ArrowUp aria-hidden />
-            </IconButton>
+            {up && (
+              <IconButton
+                label={`Move ${item.label} up`}
+                variant="quiet"
+                disabled={disabled}
+                aria-disabled={disabled || index === 0}
+                onClick={() => {
+                  if (index) place(index, index - 1);
+                }}
+              >
+                <ArrowUp aria-hidden />
+              </IconButton>
+            )}
           </li>
         ))}
       </ol>

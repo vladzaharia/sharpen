@@ -58,6 +58,8 @@
     "../test/shell-history.test.ts",
     "../test/shell-page-overlay.test.ts",
     "../test/parts-places.test.tsx",
+    "../test/place-names.test.ts",
+    "../test/wait.test.ts",
     "../test/stride-rink-repairs.test.tsx",
     "../test/shell-frame.test.tsx",
     "../test/shell-moves.test.ts",

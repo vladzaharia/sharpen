@@ -891,14 +891,13 @@
     border-block-start: 1px solid var(--line);
   }
   .app-row,
-  .choice-placeholder,
   .server-choices button {
     display: grid;
     align-items: center;
     text-decoration: none;
     gap: 14px;
   }
-  .choice-dialog :is(.app-row, .choice-placeholder),
+  .choice-dialog .app-row,
   .server-choices button {
     position: relative;
     grid-template-columns: 32px minmax(0, 1fr) 20px;
@@ -914,50 +913,26 @@
     inline-size: 30px;
     block-size: 30px;
   }
-  .choice-dialog :is(.app-row, .choice-placeholder) {
+  .choice-dialog :is(.app-row, .choice-wait) {
     font-size: 1.5rem;
     line-height: var(--leading-tight);
     min-block-size: max(var(--choice-row), 1lh + 20px);
   }
-  /* Only the geometry of a previous grant survives rechecking it. */
-  .app-list[aria-busy] .choice-placeholder {
-    --tone: color-mix(in oklab, var(--surface), var(--ink) 12%);
-    pointer-events: none;
+  /* As tall as the apps were the last time, so that the panel keeps its size. */
+  .choice-dialog .choice-wait {
+    --row: max(var(--choice-row), 1lh + 20px);
+    min-block-size: calc(var(--rows) * (var(--row) + 1px) - 1px);
   }
-  .app-list[aria-busy] .choice-placeholder::before,
-  .app-list[aria-busy] .choice-placeholder::after {
-    content: "";
-    block-size: 30px;
-    inline-size: 30px;
-    border-radius: 7px;
-    background: var(--tone);
-  }
-  .app-list[aria-busy] .choice-placeholder::after {
-    inline-size: min(80%, 4.8em);
-    block-size: 0.7em;
-    border-radius: 4px;
+  .choice-wait > .pending {
+    min-block-size: var(--row);
+    padding-inline: 14px;
+    outline: none;
   }
   @container chooser (width < 11rem) {
-    .choice-dialog :is(.app-row, .choice-placeholder) {
+    .choice-dialog .app-row {
       gap: 6px;
       padding-inline: 6px;
       --display-width: 68%;
-    }
-  }
-  @media (forced-colors: active) {
-    .app-list[aria-busy] .choice-placeholder {
-      --tone: GrayText;
-      forced-color-adjust: none;
-    }
-  }
-  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-    .app-list[aria-busy] .choice-placeholder::after {
-      animation: checking-access var(--motion-scan);
-    }
-    @keyframes checking-access {
-      to {
-        opacity: 0.72;
-      }
     }
   }
   .choice-dialog :where(.app-row, .server-choices button) > svg {
@@ -1080,7 +1055,7 @@
     .choice-dialog::backdrop {
       background: color-mix(in srgb, var(--scrim) 60%, transparent);
     }
-    .choice-dialog :is(.app-row, .choice-placeholder) {
+    .choice-dialog :is(.app-row, .choice-wait) {
       font-size: 1.375rem;
     }
   }
@@ -1995,7 +1970,8 @@
     body {
       background: var(--background);
     }
-    body > :not(.print-sheet) {
+    /* Only while a sheet of labels is waiting; any other page prints itself. */
+    body:has(> .print-sheet:not(:empty)) > :not(.print-sheet) {
       display: none;
     }
     .print-sheet {
