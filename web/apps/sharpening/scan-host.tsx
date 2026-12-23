@@ -26,6 +26,7 @@ import type { WorkTarget } from "../../sharpening";
 import { toast } from "../../ui";
 import { useCurrentPage } from "../../use-current-page";
 import { scopedSearch } from "../../workspace";
+import { UNDO_CLOSED } from "./bench/pair";
 import { decodeQr, useCamera } from "./camera";
 import { type CamView, ScanBody } from "./scan";
 import {
@@ -40,7 +41,8 @@ import { AssignTask, CodeTask, FindTask, ScanReview } from "./scan-tasks";
 
 export type EntryMode = "camera" | "people" | "code" | "image";
 type Layer =
-  { kind: "code" | "people" | "assign" } | { kind: "review"; player: string };
+  | { kind: "code" | "people" | "assign" }
+  | { kind: "review"; player: string; late?: boolean };
 
 /** What the bench needs to know of the scanner that stands in it. */
 export type ScanOnBench = {
@@ -494,6 +496,7 @@ export function ScanHost({
         <ScanReview
           key={layer.player}
           player={layer.player}
+          late={layer.late}
           guild={guild}
           target={target}
           roster={roster}
@@ -522,6 +525,14 @@ export function ScanHost({
               { undo },
             );
             if (current) returnToWork();
+          }}
+          onUndoFailed={({ message }, booked) => {
+            const open = (late?: boolean) =>
+              setLayer({ kind: "review", player: layer.player, late });
+            if (booked && UNDO_CLOSED.test(message)) return open(true);
+            toast(message, "error", {
+              action: { label: "Open", run: () => open() },
+            });
           }}
           onNext={armed ? dismiss : undefined}
         />

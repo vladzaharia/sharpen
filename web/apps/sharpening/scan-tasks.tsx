@@ -415,7 +415,9 @@ export function ScanReview({
   onDenied,
   onClose,
   onSaved,
+  onUndoFailed,
   onNext,
+  late,
 }: {
   player: string;
   guild: string;
@@ -426,7 +428,11 @@ export function ScanReview({
   onDenied: () => void;
   onClose: () => void;
   onSaved: (sharpened: boolean, name: string, undo?: () => void) => void;
+  /** An Undo pressed after this closed did not go through. */
+  onUndoFailed: (error: Error, booked: boolean) => void;
   onNext?: () => void;
+  /** Opens on the correction. */
+  late?: boolean;
 }) {
   const client = useQueryClient();
   const event = target.kind === "event" ? roster : undefined;
@@ -440,6 +446,7 @@ export function ScanReview({
     <PairWork
       player={player}
       event={event}
+      late={late}
       {...(event && {
         draft: draftFor(kept.drafts.get(player), booked).draft,
         tries: kept.attempts,
@@ -479,7 +486,7 @@ export function ScanReview({
                     sessionId: event.id,
                     completedAt,
                   })
-                  .catch((error: Error) => toast(error.message, "error"))
+                  .catch((error: Error) => onUndoFailed(error, !!booked))
             : undefined,
         );
       }}
