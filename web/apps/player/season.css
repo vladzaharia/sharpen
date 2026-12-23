@@ -971,6 +971,8 @@
     }
     .stride-season__none > .ui-poster {
       grid-area: 2 / 1;
+      /* The sweater stands beside: a theme's drawing would end in mid-air. */
+      --th-day: none;
     }
     .stride-season__stand {
       grid-area: 3 / 1;
