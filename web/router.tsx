@@ -140,7 +140,10 @@ const league = createRoute({
 const rules = createRoute({
   getParentRoute: () => root,
   path: "/rules",
-  component: lazyRouteComponent(() => import("./team/rules"), "RulesPage"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/rules-page"),
+    "RulesPage",
+  ),
 });
 const season = createRoute({
   getParentRoute: () => root,
