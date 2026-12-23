@@ -232,7 +232,6 @@ export const jerseyWords = (game: DayGame) =>
 
 /** Rink, room and sweater, painted on the ice under the net. */
 export function IceWords({ game }: { game: DayGame }) {
-  const { guild, home } = useDay();
   const rink = String(game.rink ?? "");
   const room = roomOf(game);
   const jersey = jerseyWords(game);
@@ -242,13 +241,7 @@ export function IceWords({ game }: { game: DayGame }) {
       {place && (
         <span className="rally-day__place">
           <MapPin aria-hidden />
-          {rallyPlaceLink(
-            guild,
-            home.team.id,
-            { id: game.id, rink },
-            "hero",
-            place,
-          ) ?? place}
+          {rallyPlaceLink(rink, place) ?? place}
         </span>
       )}
       {jersey && (

@@ -16,8 +16,10 @@ import type { Paint } from "../../../packages/ui/src/paint";
 import { RUNNING_LATE, runningLateWords } from "../../../src/copy";
 import { rinkGuideFor } from "../../../src/core/rink-guides";
 import type { Agenda, Plan, Snapshot } from "../../../src/mobile/model";
+import { sideOfRink } from "../../rinks/browse";
 import { mapDirections } from "../../rinks/navigation";
 import { playerPaths } from "../../routes";
+import { SideLink } from "../../shell/area";
 import { DetailsPlace } from "../../shell/place";
 import type { PlayerGameRow } from "../player/api";
 import { GameDetailsLink } from "../player/game-link";
@@ -103,12 +105,13 @@ export function Tools({
   const follows = phone.status?.following === plan.id;
   const mayFollow = canFollow(plan, snapshot, phone);
   const follow = () => void run("follow", { plan: plan.id, enabled: !follows });
-  const guide = rinkGuideFor(plan.place);
+  const rink = rinkGuideFor(plan.place);
+  const guide = sideOfRink(plan.place);
   const ways = !!plan.place && phone.supports("directions");
   const map =
-    !ways && guide
+    !ways && rink
       ? mapDirections(
-          guide,
+          rink,
           "drive",
           /iPhone|iPad|Mac/.test(navigator.userAgent) ? "apple" : "google",
         )
@@ -184,14 +187,9 @@ export function Tools({
       wayMain || game("Open game")
     ) : part === "arrive" ? (
       row && guide ? (
-        <GameDetailsLink
-          className={BIG}
-          origin="schedule"
-          gameId={row.id}
-          venue
-        >
+        <SideLink className={BIG} side={guide}>
           <MapIcon aria-hidden /> Show me the way
-        </GameDetailsLink>
+        </SideLink>
       ) : (
         game("Open game")
       )
@@ -244,14 +242,9 @@ export function Tools({
         {part === "arrive" &&
           bag(ACTION, inAction(<Package aria-hidden />, "My bag"))}
         {part === "dressing" && row && guide && (
-          <GameDetailsLink
-            className={ACTION}
-            origin="schedule"
-            gameId={row.id}
-            venue
-          >
+          <SideLink className={ACTION} side={guide}>
             {inAction(<MapIcon aria-hidden />, "Rink guide")}
-          </GameDetailsLink>
+          </SideLink>
         )}
         {mayFollow && !followMain && (part !== "arrive" || follows) && (
           <Action

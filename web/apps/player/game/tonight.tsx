@@ -27,7 +27,8 @@ import {
   RUNNING_LATE,
   runningLateWords,
 } from "../../../../src/copy";
-import { rinkGuideFor } from "../../../../src/core/rink-guides";
+import { sideOfRink } from "../../../rinks/browse";
+import { SideLink } from "../../../shell/area";
 import { usePageDetail } from "../../../use-page-search";
 import { untilWords } from "../../calendar/dates";
 import { TripClash } from "../../device/phone";
@@ -46,7 +47,6 @@ import {
   subSeat,
   useAnswerer,
 } from "../shared";
-import { GuideLink } from "./details";
 import { useNews } from "./news";
 import { roomOf } from "./room";
 import { useView } from "./view";
@@ -73,15 +73,16 @@ export function PlaceFacts({ who = true }: { who?: boolean }) {
   );
   const mayCount = view.team || game.guest?.state === "accepted";
   const bench = who && mayCount && benchWords(data.hero.counts);
+  const guide = sideOfRink(rink);
   const items: Fact[] = [
     ...(rink
       ? [
           {
             icon: MapPin,
-            text: rinkGuideFor(rink) ? (
-              <GuideLink gameId={game.id} className="stride-game-before__fact">
+            text: guide ? (
+              <SideLink side={guide} className="stride-game-before__fact">
                 {rink}
-              </GuideLink>
+              </SideLink>
             ) : (
               rink
             ),

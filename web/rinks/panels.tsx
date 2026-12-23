@@ -59,6 +59,7 @@ export function RinkFacts({
   onArrive,
   onScreens,
   onAll,
+  children,
 }: {
   guide: RinkGuide;
   survey: Survey;
@@ -67,6 +68,7 @@ export function RinkFacts({
   onArrive: () => void;
   onScreens: () => void;
   onAll: () => void;
+  children?: ReactNode;
 }) {
   const [street, town] = addressLines(guide);
   return (
@@ -122,6 +124,7 @@ export function RinkFacts({
           Hockey
         </Button>
       </div>
+      {children}
       {shelves(guide.id, new Date()).map(({ name, rows }) => (
         <Group key={name} name={name}>
           <Shelf rows={rows} />

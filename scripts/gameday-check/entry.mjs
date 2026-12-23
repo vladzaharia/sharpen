@@ -83,7 +83,10 @@ export async function run(h, size) {
       .waitFor();
     assert.equal(await t.page.getByRole("heading", { level: 1 }).count(), 1);
     // The next lineup is a place of the bar itself: Next leads home.
-    await h.toPlace(t.page, /^(\s*, \d+ left)?\s*Next(\s*, \d+ left)?\s*$/);
+    await h.toPlace(
+      t.page,
+      /^(\s*, \d+ left)?\s*Next(\s*, \d+ left|\s+\d+ to do)?\s*$/,
+    );
     await t.page.waitForURL(`${url()}&team=t1`);
     await t.context.close();
   }

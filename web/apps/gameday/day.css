@@ -276,9 +276,6 @@
   .rally-day__word {
     margin-block-start: 12px;
   }
-  .rally-day__word[data-busy] {
-    opacity: 0.6;
-  }
   .rally-day .rally-day__word + .facts-row {
     margin-block-start: 16px;
   }

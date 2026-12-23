@@ -17,6 +17,7 @@ import {
 } from "../../../../src/team/coaching/ice-api";
 import { ApiError, workspaceKey } from "../../../client";
 import { useSignal } from "../../../offline/signal";
+import { useSide } from "../../../shell/area";
 import { PageBack } from "../../../shell/back";
 import { Failure } from "../../../ui";
 import { useCurrentPage } from "../../../use-current-page";
@@ -69,6 +70,7 @@ function Workspace(props: Props) {
   const client = useQueryClient();
   const { on } = useSignal();
   const navigate = useNavigate();
+  const side = useSide();
   const search = useSearch({ strict: false });
   const locked = useRef(false);
   const [stage, setStage] = useState<"preview" | "save" | "watch">();
@@ -312,22 +314,23 @@ function Workspace(props: Props) {
             }}
             submit={() => void act("save")}
             offline={!on}
-            credits={() =>
+            credits={() => {
+              // A player's credits open beside this page; Rally's have their own.
+              if (!props.staff) {
+                show(undefined);
+                return side.open(`credits/${props.team}`);
+              }
               void navigate({
-                ...(props.staff
-                  ? {
-                      to: "/apps/gameday/team/$view" as const,
-                      params: { view: "settings" },
-                    }
-                  : { to: "/apps/player/settings" as const }),
+                to: "/apps/gameday/team/$view",
+                params: { view: "settings" },
                 search: {
                   ...search,
                   guild: props.guild,
                   team: props.team,
                   tab: CREDITS_TAB,
                 },
-              })
-            }
+              });
+            }}
             account={account}
             club={club}
           />

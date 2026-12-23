@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useContext } from "react";
+import { Poster } from "../../../packages/ui/src";
 import { matchupName, OPPONENT_FALLBACK } from "../../../src/copy";
 import { Crest, DayBlock, gameTime } from "../../brand";
 import { playerPaths } from "../../routes";
@@ -47,7 +48,7 @@ function GameItem({
   const cancelled = row.state === "cancelled" || row.state === "postponed";
   const rail = !compact && needsAnswer(row);
   const date = dateShort(row.startsAt, row.timeZone);
-  const place = gamePlaceLink(row, "games");
+  const place = gamePlaceLink(row);
   return (
     <li
       className={`player-game${rail ? " player-game--rail" : ""}${cancelled || compact ? " player-game--quiet" : ""}`}
@@ -164,19 +165,16 @@ export function Upcoming({ data }: { data: PlayerGames }) {
   const now = useNow(useContext(GameClock));
   if (!data.games.length)
     return (
-      <PlayerEmpty
-        action={
-          <Link
-            className="button button--primary"
-            to={playerPaths.schedule}
-            search={clubSearch(guild)}
-          >
-            View calendar
-          </Link>
-        }
-      >
-        No games coming up.
-      </PlayerEmpty>
+      <div className="calendar-results__none">
+        <Poster as="h2" lines={["No games", "coming up"]} />
+        <Link
+          className="button button--primary"
+          to={playerPaths.schedule}
+          search={clubSearch(guild)}
+        >
+          Calendar
+        </Link>
+      </div>
     );
   const divider = data.divider;
   const before =

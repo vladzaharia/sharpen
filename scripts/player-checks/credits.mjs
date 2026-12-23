@@ -52,7 +52,12 @@ export default async function ({ browser, origin, output }) {
         await setTextScale(page, null);
         await page.evaluate(() => scrollTo(0, 0));
       }
-      await checkUsage(page, true, `${output}/player-credits-${width}`);
+      await checkUsage(
+        page,
+        true,
+        `${output}/player-credits-${width}`,
+        teams[0].name,
+      );
       if (width === 390) await keyboardReturns(page, origin);
     } finally {
       await page.context().close();
@@ -126,7 +131,11 @@ async function keyboardReturns(page, origin) {
   const ticket = page.locator(".hone-credits__ticket").first();
   await ticket.focus();
   await page.keyboard.press("Enter");
-  const dialog = page.getByRole("dialog");
+  // The side may be a sheet itself: the one that asks holds the price.
+  const dialog = page
+    .getByRole("dialog")
+    .filter({ has: page.locator(".hone-cost-sheet") })
+    .last();
   await dialog.waitFor();
   assert.ok(
     await dialog.evaluate((node) => node.contains(document.activeElement)),

@@ -12,8 +12,8 @@ const root = resolve(import.meta.dirname, "..");
 
 /** The source an app loads on demand. Front Office only starts, so it names none. */
 export const APP_SOURCES = {
-  player: ["web/apps/player/", "web/rinks/browser"],
-  gameday: ["web/apps/gameday/", "web/rinks/browser"],
+  player: ["web/apps/player/"],
+  gameday: ["web/apps/gameday/"],
   sharpening: ["web/apps/sharpening/"],
   admin: [],
   rinks: ["web/rinks/public"],

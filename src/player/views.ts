@@ -271,6 +271,7 @@ export type StreamItem =
 /** A public listing to open in Calendar. It isn't a Going response. */
 export type HomeIce = Pick<
   IceSession,
+  | "key"
   | "kind"
   | "kindName"
   | "rinkId"

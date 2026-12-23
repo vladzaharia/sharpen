@@ -190,7 +190,7 @@ describe("every place that lists pages", () => {
       "web/apps/hone/index.tsx",
       "web/apps/gameday/gameday.tsx",
       "web/apps/sharpening/tools.tsx",
-      "web/rinks/browser.tsx",
+      "web/rinks/guide.tsx",
       "web/rinks/public.tsx",
     ];
     const bundle = {

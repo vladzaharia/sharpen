@@ -232,7 +232,9 @@ jobs:
             parts,
             players-1,
             players-2,
+            players-3,
             settings,
+            reach,
             rest,
           ]
     env:
@@ -247,7 +249,7 @@ jobs:
         with:
           playwright: "true"
           firefox: ${{ matrix.group == 'components' }}
-          webkit: ${{ matrix.group == 'hone-1' }}
+          webkit: ${{ matrix.group == 'reach' || matrix.group == 'hone-1' }}
       - run: node scripts/build-client.mjs
       - name: Browser checks against the local preview
         run: |

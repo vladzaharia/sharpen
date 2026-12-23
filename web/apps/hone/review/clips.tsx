@@ -120,8 +120,8 @@ function Movie({
     const observer =
       typeof IntersectionObserver === "undefined"
         ? null
-        : new IntersectionObserver(([entry]) => {
-            if (entry && !entry.isIntersecting) pause();
+        : new IntersectionObserver((entries) => {
+            if (entries.at(-1)?.isIntersecting === false) pause();
           });
     observer?.observe(video);
     document.addEventListener("visibilitychange", hide);

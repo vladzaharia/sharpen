@@ -204,17 +204,14 @@ async function responsiveSections(browser, origin) {
         );
       }
     }
-    // Credits are a page of their own: Back returns to the sheet, and Escape leads to Next.
-    await page.getByRole("link", { name: "Credits" }).press("Enter");
-    await page
-      .getByRole("heading", { level: 1, name: /^Credits(,|$)/ })
-      .waitFor();
-    await sheet(page).waitFor({ state: "hidden" });
-    await page.locator(".hone-credits").waitFor();
-    await page.goBack();
+    // A view inside the sheet leads back to it, and Escape leads to Next.
+    const credits = page.getByRole("link", { name: "Credits" });
+    await credits.press("Enter");
+    const inner = page.getByRole("dialog", { name: "Credits" });
+    await inner.waitFor();
+    await button(inner, "Settings").press("Enter");
     await sheet(page).waitFor();
-    // Back lands on the part of the sheet they were on.
-    assert.equal(new URL(page.url()).searchParams.get("tab"), "player");
+    assert.equal(new URL(page.url()).searchParams.get("tab"), null);
     await page.keyboard.press("Escape");
     await sheet(page).waitFor({ state: "hidden" });
     assert.ok(!new URL(page.url()).pathname.endsWith("/settings"));
@@ -443,10 +440,13 @@ export default async function ({ browser, origin, output }) {
     });
     await heading(page, "No profile yet").waitFor();
     const link = page.getByRole("link", { name: "Open my profile" });
-    assert.equal(
-      new URL(await link.getAttribute("href"), origin).href,
-      playerUrl(origin, "/profile"),
-    );
+    // It opens beside the page one is on, in place of the settings.
+    const to = new URL(await link.getAttribute("href"), origin);
+    assert.equal(to.pathname, new URL(page.url()).pathname);
+    assert.equal(to.searchParams.get("side"), "profile");
+    await link.click();
+    await page.getByRole("dialog", { name: "Register" }).waitFor();
+    assert.equal(new URL(page.url()).pathname, to.pathname);
     await context.close();
   }
 

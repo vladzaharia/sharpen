@@ -6,7 +6,6 @@ import {
   useRef,
 } from "react";
 import { drag, move } from "../../../packages/ui/src";
-import { leftFrom } from "./return";
 
 const blocks = (root: Element | null) =>
   [...(root?.querySelectorAll<HTMLElement>(".ui-stack__block") ?? [])].filter(
@@ -58,30 +57,6 @@ export function useRise(root: RefObject<HTMLElement | null>, day: string) {
         { from: { translate: "0px 60px" }, spring: "settle", delay: at * 40 },
       );
   }, [root, day]);
-}
-
-/** The day that opened stands in sight, under what comes before it. */
-export function useInSight(
-  root: RefObject<HTMLElement | null>,
-  open: string | null,
-) {
-  // A reader who comes back is put where they were, not at the plan's head.
-  const returned = useRef(leftFrom());
-  useEffect(() => {
-    if (open && open === returned.current) {
-      returned.current = undefined;
-      return;
-    }
-    const block = open && root.current?.querySelector('[data-form="open"]');
-    if (!block) return;
-    if (block.getBoundingClientRect().top > window.innerHeight * 0.3)
-      block.scrollIntoView({
-        block: "start",
-        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "instant"
-          : "smooth",
-      });
-  }, [root, open]);
 }
 
 /** Up and down go from day to day, left and right turn the week. */
