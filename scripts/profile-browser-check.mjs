@@ -2479,10 +2479,7 @@ try {
             new URL(target, origin).searchParams.get("id"),
             profile.discord_id,
           );
-          await menu
-            .getByRole("button", { name: "Close", exact: true })
-            .click();
-          await menu.waitFor({ state: "hidden" });
+          await closeOfficeMenu(menu);
         }
         teamsOn = false;
       }
