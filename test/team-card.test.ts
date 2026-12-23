@@ -627,6 +627,31 @@ describe("answers", () => {
     expect(changing[2]?.reply).not.toContain("Kim is told");
   });
 
+  it("writes a Captain's name as words, with no mark and no mention", async () => {
+    await seed();
+    await captain();
+    await inServer((_, sql) =>
+      sql.exec("UPDATE people SET name = '**K**<@1>@here' WHERE id = 'cap'"),
+    );
+    const id = await game(nowSeconds() + DAY);
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE games SET starts_at = ? WHERE id = ?",
+        nowSeconds() - 60,
+        id,
+      ),
+    );
+    const late = await workshop().handle(click(`tm:game:${id}:in`));
+    const told = await workshop().handle(click(`tm:game:${id}:here`));
+    for (const reply of [late, told]) {
+      const words = (reply as { data: { components: { content?: string }[] } })
+        .data.components[0]?.content;
+      expect(words).toContain("K");
+      expect(words).not.toContain("**K**<@1>");
+      expect(words).not.toContain("@here");
+    }
+  });
+
   it("warns about a clash and answers Out for the other game", async () => {
     await seed();
     const one = await game(nowSeconds() + DAY);

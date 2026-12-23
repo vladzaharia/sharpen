@@ -645,7 +645,9 @@ function started(context: TeamContext, game: CardGame, personId: string) {
             ]),
           ]
         : dmRows(),
-      first ? `${first} can still add you if you are at the rink` : undefined,
+      first
+        ? `${name(first)} can still add you if you are at the rink`
+        : undefined,
     ),
     context.i,
   );

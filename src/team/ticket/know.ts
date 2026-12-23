@@ -29,13 +29,16 @@ const inOrder = (cas: Ca[]) =>
   [...cas].sort((a, b) =>
     a.rank === b.rank ? 0 : a.rank === "captain" ? -1 : 1,
   );
+/** A first name as a message writes it. A form and a button take it as it is. */
+const written = (one: Ca) => name(first(one));
 /** The first name a player is told: the Captain's, else an Alternate's. */
 export const captainName = (cas: Ca[]) => {
   const [captain] = inOrder(cas);
   return captain && first(captain);
 };
 /** "Kim and Nik", by first name. */
-export const captainNames = (cas: Ca[]) => listed(inOrder(cas).map(first));
+export const captainNames = (cas: Ca[]) =>
+  listed(inOrder(cas).map(written));
 
 export function knowForm(id: string, kind: Knows, cas: Ca[]) {
   const [captain] = inOrder(cas);
@@ -45,7 +48,7 @@ export function knowForm(id: string, kind: Knows, cas: Ca[]) {
     F.write("reach", `How ${captain ? first(captain) : "they"} reaches them`, {
       max: 80,
       hint: "Phone or Discord name",
-      about: `Only ${captainNames(cas)} ${cas.length === 1 ? "sees" : "see"} it`,
+      about: `Only ${listed(inOrder(cas).map(first))} ${cas.length === 1 ? "sees" : "see"} it`,
     }),
   ]);
 }
@@ -127,7 +130,7 @@ export function lateForm(
         ...(late ? [{ value: "0", label: ON_TIME }] : []),
       ],
       captain
-        ? `The team sees it, and ${first(captain)} gets a message`
+        ? `The team sees it, and ${written(captain)} gets a message`
         : "The team sees it on the ticket",
     ),
   ]);
