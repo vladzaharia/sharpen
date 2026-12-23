@@ -8,6 +8,7 @@ import { ALL_TEAMS } from "../../apps/player/preferred-team";
 import { appsQuery, embedded, rememberServer } from "../../client";
 import { playerPaths } from "../../routes";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { SideLink, sideAt } from "../area";
 import { AccountCenter } from "./center";
 import type { Club, TeamPicker } from "./choices";
 import {
@@ -80,14 +81,9 @@ export function PlayerAccount({
         }
       : undefined);
   const settings = (
-    <Link
-      className={door}
-      to={playerPaths.settings}
-      search={scopedSearch(search, guild)}
-      replace
-    >
+    <SideLink className={door} side="settings" replace>
       <DoorFace sign={<Settings />} name="Settings" />
-    </Link>
+    </SideLink>
   );
   const skates = sharpening && (
     <Link
@@ -121,8 +117,7 @@ export function PlayerAccount({
       {registered === false && (
         <Link
           className="shell-account__stripe"
-          to={playerPaths.profile}
-          search={scopedSearch(search, guild)}
+          {...sideAt("profile")}
           replace
           data-paint="accent"
         >

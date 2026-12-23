@@ -864,8 +864,8 @@ async function checkMembership() {
     return route.fulfill({ status: 503, json: { error: "Offline." } });
   });
   const choose = async () => {
-    await page.getByRole("combobox", { name: "Server" }).click();
-    await page.getByRole("option", { name: /Harbor Hockey/ }).click();
+    // The refused page lists the servers themselves.
+    await page.getByRole("button", { name: /Harbor Hockey/ }).click();
     await page.waitForURL((url) => url.searchParams.get("guild") === second);
   };
   await page.goto(
@@ -927,7 +927,10 @@ async function checkMembership() {
   );
   assert.ok(lastRead >= 0);
   assert.deepEqual(scoped.slice(lastRead), [["GET", "/api/profile", first]]);
-  assert.equal(await page.getByRole("combobox", { name: "Server" }).count(), 1);
+  assert.equal(
+    await page.getByRole("button", { name: /Harbor Hockey/ }).count(),
+    1,
+  );
   await choose();
   await page.waitForURL(`${origin}/apps/player/profile?guild=${second}`);
   assert.deepEqual(scoped[lastRead + 1], ["GET", "/api/profile", second]);

@@ -36,10 +36,10 @@ export const browser = await chromium.launch({ headless: true });
 export async function open(
   size,
   setup,
-  { hasTouch = false, userAgent, timezoneId } = {},
+  { hasTouch = false, userAgent, timezoneId, engine = browser } = {},
 ) {
   const [, width, height] = size;
-  const context = await browser.newContext({
+  const context = await engine.newContext({
     viewport: { width, height },
     hasTouch,
     userAgent,

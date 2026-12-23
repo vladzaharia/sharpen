@@ -5,7 +5,7 @@ import {
   fixtureMedia,
 } from "./browser-media.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
-import { openStaffActions } from "./office-navigation.mjs";
+import { openStaffActions, refreshOffice } from "./office-navigation.mjs";
 import { administrator } from "./staff-fixture.mjs";
 
 const guildId = "100000000000000002";
@@ -136,6 +136,18 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       }
       if (pathname === "/api/apps") return json({ apps: [] });
       if (pathname === "/api/setup") return json({ offered: false });
+      // What This week reads before the walk leaves it.
+      if (pathname === "/api/team/overview-games")
+        return json({ teams: [], games: [] });
+      if (pathname === "/api/team/league")
+        return json({ csrf: "", teams: [], held: [], features: {} });
+      if (pathname === "/api/dashboard") return json(fixture);
+      if (
+        pathname === "/api/settings" &&
+        !params.has("home") &&
+        !params.has("sync")
+      )
+        return json({ scope: "manager", paused: false });
       if (pathname === "/api/tours")
         return json({ available: [], progress: {} });
       if (pathname === "/api/settings") {
@@ -172,15 +184,18 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
         });
       }
     }
+    // The list of places asks for the teams; this check has none to name.
+    if (pathname === "/api/team/overview")
+      return route.fulfill({ status: 403, json: { error: "Denied." } });
     failures.push(`Unexpected ${req.method()} ${pathname}`);
     return route.fulfill({ status: 403, json: { error: "Denied." } });
   });
   const direct = `${origin}/profiles?guild=${guildId}&registered=1`;
   const main = page.getByRole("main");
-  const rows = main.getByRole("list", { name: "People" });
+  const rows = main.getByRole("table", { name: "People" });
   const search = main.getByRole("searchbox");
   const button = (name) => main.getByRole("button", { name, exact: true });
-  const count = main.locator(".roster-count");
+  const count = main.locator(".ui-band__fact");
   const screenshot = async (name) => {
     await page.evaluate(() => document.fonts.ready);
     assert.ok(
@@ -191,19 +206,37 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     );
     await page.screenshot({ path: `${output}/people-${name}.png` });
   };
-  const refresh = async () => {
-    const menu = await openStaffActions(page);
-    await menu.getByRole("button", { name: "Refresh" }).click();
-    await menu.waitFor({ state: "hidden" });
+  const refresh = () => refreshOffice(page);
+  const choice = (name) => main.getByRole("radio", { name, exact: true });
+  // Member sync is the one entry of the page's More menu.
+  const action = page.getByRole("menuitem", { name: /^Sync members/ });
+  const openSync = async () => {
+    await button("More").click();
+    await action.waitFor();
+  };
+  const closeSync = async () => {
+    await page.keyboard.press("Escape");
+    await action.waitFor({ state: "hidden" });
   };
   try {
     await page.goto(`${origin}/dashboard?guild=${guildId}`);
-    await main.getByRole("link", { name: /102 Registered profiles/ }).tap();
+    const registered = main.getByRole("link", {
+      name: "Registered profiles",
+      exact: true,
+    });
+    await main
+      .getByRole("listitem")
+      .filter({
+        has: page.getByRole("link", {
+          name: "Registered profiles",
+          exact: true,
+        }),
+      })
+      .getByText("102", { exact: true })
+      .waitFor();
+    await registered.tap();
     await rows.waitFor();
-    assert.equal(
-      await button("Registered").getAttribute("aria-pressed"),
-      "true",
-    );
+    assert.ok(await choice("Registered").isChecked());
     assert.equal(await count.textContent(), "102");
     assert.equal(await rows.getByRole("link").count(), 100);
     assert.equal(await rows.getByText("Cameron").count(), 0);
@@ -226,7 +259,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     await main.getByText("1–100 of 102").waitFor();
     await main.getByRole("link", { name: "Next", exact: true }).click();
     await main.getByText("101–102 of 102").waitFor();
-    await button("All").click();
+    await choice("All").check();
     await main.getByText("1–100 of 103").waitFor();
     for (const key of ["registered", "offset"])
       assert.equal(new URL(page.url()).searchParams.has(key), false);
@@ -238,7 +271,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       .waitFor({ state: "attached" });
     await rows.getByText("00", { exact: true }).first().waitFor();
     await screenshot("all");
-    await assertStyleOrder(page, "office-roster");
+    await assertStyleOrder(page, "screens");
     for (const [width, height] of [
       [820, 1180],
       [1440, 900],
@@ -266,27 +299,28 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       search.fill("Nobody"),
     ]);
     assert.equal(await rows.count(), 0);
-    assert.equal(await count.textContent(), "");
-    assert.ok(await button("Sync members").isDisabled());
+    assert.equal(await count.count(), 0);
+    await openSync();
+    assert.equal(await action.getAttribute("aria-disabled"), "true");
+    await closeSync();
     assert.equal(new URL(page.url()).searchParams.has("offset"), false);
     hold.resolve();
     hold = undefined;
-    await main.getByText("No matching profiles.").waitFor();
+    await main.getByText("No matching profiles", { exact: true }).waitFor();
     await screenshot("none");
     await button("Clear search").click();
     await rows.waitFor();
-    assert.equal(
-      await button("Registered").getAttribute("aria-pressed"),
-      "true",
-    );
+    assert.ok(await choice("Registered").isChecked());
     assert.equal(await search.inputValue(), "");
     sync = Promise.withResolvers();
-    const action = button("Sync members");
+    await openSync();
     await Promise.all([
       page.waitForRequest(`${origin}/api/profile-action**`),
       action.click(),
     ]);
-    await action.and(page.locator(":disabled")).waitFor();
+    await openSync();
+    await action.and(page.locator('[aria-disabled="true"]')).waitFor();
+    await closeSync();
     progress = { count: 1, completedAt: null, error: null };
     sync.resolve();
     await page.getByText("Syncing members.").waitFor();
@@ -294,7 +328,10 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       writes.map((w) => w.action),
       ["sync-members"],
     );
-    await action.and(page.locator('[aria-busy="true"]')).waitFor();
+    await main
+      .getByRole("status")
+      .filter({ hasText: /^\s*Syncing members$/ })
+      .waitFor();
     progress = {
       count: 1,
       completedAt: null,
@@ -302,14 +339,19 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     };
     await refresh();
     await main.getByText(progress.error).waitFor();
-    assert.ok(await action.isEnabled());
+    await openSync();
+    assert.equal(await action.getAttribute("aria-disabled"), null);
     denyWrite = true;
     await action.click();
     await page.getByText("Operator access required.").waitFor();
     await page.setViewportSize({ width: 1440, height: 900 });
-    await rows.getByText("Registered Dec 31, 2029").first().waitFor();
+    await rows
+      .getByRole("columnheader", { name: "Registered", exact: true })
+      .waitFor();
+    await rows.getByText("Dec 31, 2029", { exact: true }).first().waitFor();
     assert.equal(await rows.locator(".hollow-value").count(), 0);
-    assert.equal(await action.count(), 0);
+    assert.equal(await button("More").count(), 0);
+    assert.equal(await button("Sync members").count(), 0);
     for (const toast of await page
       .getByRole("button", { name: "Dismiss", exact: true })
       .all())
@@ -335,16 +377,13 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     await page.goBack();
     await rows.waitFor();
     assert.equal(await search.inputValue(), "Alex");
-    assert.equal(
-      await button("Registered").getAttribute("aria-pressed"),
-      "true",
-    );
+    assert.ok(await choice("Registered").isChecked());
     for (const status of [400, 403]) {
       error = status;
       await refresh();
       await main.getByText("Directory unavailable.").waitFor();
       assert.equal(await rows.count(), 0);
-      assert.equal(await count.textContent(), "");
+      assert.equal(await count.count(), 0);
       error = undefined;
       await button("Try again").click();
       await rows.waitFor();
@@ -352,10 +391,10 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     empty = true;
     live = { ...manager, manager: false, operator: true };
     await page.goto(direct);
-    await main.getByText("No registered profiles.").waitFor();
+    await main.getByText("No registered profiles", { exact: true }).waitFor();
     await button("Show all").click();
-    await main.getByText("No members yet.").waitFor();
-    await action.waitFor();
+    await main.getByText("No members yet", { exact: true }).waitFor();
+    await button("Sync members").waitFor();
     empty = false;
     await refresh();
     await rows.locator(".hollow-value").first().waitFor();

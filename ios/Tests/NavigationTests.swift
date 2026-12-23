@@ -93,6 +93,15 @@ final class NavigationTests: XCTestCase {
             XCTAssertFalse(product.accepts(product.publicURL(product.root + "/team/unknown")))
             XCTAssertFalse(product.accepts(product.publicURL("/apps/player")))
         #endif
+        let guides = product.root + "/rink-guides"
+        XCTAssertTrue(product.accepts(product.publicURL(guides)))
+        XCTAssertTrue(product.accepts(product.publicURL(guides + "/iceplex")))
+        for path in ["/", "/iceplex/", "/iceplex/2", "/ice.plex", "/" + String(repeating: "a", count: 101), "-old"] {
+            #if RALLY
+                if path == "-old" { continue }  // One token under the root names a game.
+            #endif
+            XCTAssertFalse(product.accepts(product.publicURL(guides + path)), path)
+        }
     }
 
     func testUniversalLinksKeepScopeAndRejectNonAppRoutes() throws {

@@ -1,89 +1,23 @@
 @layer tokens, base, components, layout, features, print;
 
 @layer features {
-  .office-overview,
   .office-history {
     container: office-overview / inline-size;
   }
-  .office-overview:has([data-tour="office-sessions"]) {
-    --content-width: 60rem;
-  }
-  :is(.office-overview, .office-history) .page-heading {
+  .office-history .page-heading {
     gap: var(--space);
     margin: 0;
   }
-  :is(.office-overview, .office-history) .page-heading h1 {
+  .office-history .page-heading h1 {
     flex: 1 1 auto;
     overflow-wrap: anywhere;
   }
-  .office-totals {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1px;
-    overflow: clip;
-    background: var(--line);
-    border-radius: var(--radius-panel);
-  }
-  .office-totals > a {
-    background: var(--surface);
-    padding: clamp(12px, 2cqi, 24px);
-    color: var(--dim);
-    font-size: var(--text-action);
-    font-weight: var(--weight-strong);
-    text-decoration: none;
-    overflow-wrap: anywhere;
-    min-inline-size: 0;
-  }
-  .office-totals > a:hover {
-    background: var(--raised);
-    color: var(--ink);
-  }
-  .office-totals > a:focus-visible {
-    outline-offset: -2px;
-  }
-  .office-totals .ui-metric {
-    color: inherit;
-  }
-  .office-totals:has(> :nth-child(3):last-child) {
-    grid-template-columns: repeat(3, minmax(min-content, 1fr));
-  }
-  .office-totals :where(.ui-metric > span) {
-    overflow-wrap: break-word;
-  }
   @container office-overview (inline-size < 25rem) {
-    :is(.office-overview, .office-history) .page-heading h1 {
+    .office-history .page-heading h1 {
       font-size: var(--text-xl);
-    }
-    .office-totals > a {
-      font-size: var(--text-sm);
-      padding-inline: clamp(8px, 3cqi, 12px);
-    }
-  }
-  @container office-overview (inline-size < 18rem) {
-    .office-totals {
-      display: flex;
-      flex-direction: column;
-    }
-    .office-totals .ui-metric {
-      flex-wrap: wrap;
-      display: flex;
-      align-items: center;
-      gap: var(--space-sm) var(--space);
-    }
-    .office-totals .ui-metric > strong {
-      font-size: var(--text-xl);
-    }
-  }
-  @container office-overview (inline-size >= 40rem) {
-    .office-totals {
-      grid-template-columns: none;
-      grid-auto-flow: column;
-      grid-auto-columns: minmax(0, 1fr);
     }
   }
 
-  .office-summary,
-  .office-summary > div,
   .office-group,
   .office-history {
     display: grid;
@@ -91,9 +25,6 @@
     align-content: start;
     align-items: start;
     gap: clamp(20px, 2.2dvw, 28px);
-  }
-  .office-summary > div:empty {
-    display: none;
   }
   .office-group {
     gap: var(--space-sm);
@@ -103,15 +34,6 @@
   }
   .office-group > .panel-heading {
     gap: var(--space-sm) var(--space);
-  }
-  @container office-overview (inline-size >= 45rem) {
-    .office-summary:has(> :first-child:not(:empty)),
-    .office-summary > div:empty + div:has(> :nth-child(2)) {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .office-summary > div:empty + div:has(> :only-child) {
-      max-inline-size: 36rem;
-    }
   }
 
   .office-group .list-rows:has(.list-row:nth-child(2)) {
@@ -181,19 +103,20 @@
     background: var(--danger);
   }
   @container list-rows (inline-size >= 32rem) {
-    .office-summary .office-source {
+    .office-week__quiet-syncs .office-source {
       grid-template-columns: minmax(0, 1fr) 28% 6rem;
     }
-    .office-summary .office-trace {
+    .office-week__quiet-syncs .office-trace {
       grid-column: 2;
       grid-row: 1;
       block-size: 12px;
     }
-    .office-summary .office-source-status {
+    .office-week__quiet-syncs .office-source-status {
       grid-column: 3;
       text-align: end;
     }
   }
+
   @container list-rows (inline-size < 17rem) {
     .office-source {
       grid-template-columns: minmax(0, 1fr);

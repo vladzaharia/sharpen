@@ -69,32 +69,30 @@ function panel(s: View, outcome?: string) {
   } = s;
   const button = (id: string, label: string) =>
     new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(2).toJSON();
-  const reply = privateMessage(
-    richMessage(
-      gameName(game),
-      [
-        `${textEmoji("game")} Game <t:${game.starts_at}:F>`,
-        privatePlaceLine(game, room),
-        gameKitLine(game),
-        outcome ? escapeMarkdown(outcome) : "",
-      ].filter(Boolean),
-      [
-        {
-          type: 1,
-          components: [
-            ...roomButtons(game, room, guild, dm),
-            button(s.control("room-refresh"), "Refresh"),
-            dm
-              ? button(`tm:dm:${guild}:-:my-games`, "My games")
-              : button(`tm:me:${game.team_id}:team`, "Back to team"),
-          ],
-        },
-      ],
-    ),
+  const reply = richMessage(
+    gameName(game),
+    [
+      `${textEmoji("game")} Game <t:${game.starts_at}:F>`,
+      privatePlaceLine(game, room),
+      gameKitLine(game),
+      outcome ? escapeMarkdown(outcome) : "",
+    ].filter(Boolean),
+    [
+      {
+        type: 1,
+        components: [
+          ...roomButtons(game, room, guild, dm),
+          button(s.control("room-refresh"), "Refresh"),
+          dm
+            ? button(`tm:dm:${guild}:-:my-games`, "My games")
+            : button(`tm:me:${game.team_id}:team`, "Back to team"),
+        ],
+      },
+    ],
   );
   // An original game-day DM keeps its lineup, attendance and reminder controls.
   // Its delivery record drives the same edit as every other teammate's DM.
-  return (i.message?.flags ?? 0) & 64 ? { type: 7, data: reply.data } : reply;
+  return privateMessage(reply, i);
 }
 
 function compose(s: View) {

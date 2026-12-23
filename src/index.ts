@@ -13,6 +13,8 @@ import review from "../web/generated/motion-review.html?raw";
 import reviewHashes from "../web/generated/motion-review-csp.json";
 import napkinPage from "../web/generated/napkin-review.html?raw";
 import napkinHashes from "../web/generated/napkin-review-csp.json";
+import plusPage from "../web/generated/plus.html?raw";
+import plusHashes from "../web/generated/plus-csp.json";
 import privacy from "../web/generated/privacy.html?raw";
 import rinksidePage from "../web/generated/rinkside.html?raw";
 import rinksideHashes from "../web/generated/rinkside-csp.json";
@@ -109,8 +111,9 @@ import {
 } from "./core/theme";
 import { creditRoute } from "./credits/routes";
 import { verifyDiscordRequest } from "./discord";
+import { outsideServer, refuse, says } from "./discord/refusals";
 import { webUrl, withWebOrigin } from "./discord-layout";
-import { privateReply } from "./discord-ui";
+import { privateMessage, privateReply } from "./discord-ui";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
 import { gamedayBenchRoute } from "./gameday-bench-routes";
@@ -143,6 +146,7 @@ import { ownAccount, signedServer } from "./server-brand";
 
 export { brandKey, signedServer } from "./server-brand";
 
+import { todaysInteraction } from "./discord/old-ids";
 import { botLines } from "./stick-puck/adapters/index";
 import { rinkLimits } from "./stick-puck/packs/index";
 import { dmGuild } from "./team/dm";
@@ -181,13 +185,14 @@ const motionPreviews = new Map([
   ["/motion/rinkside", { html: rinksidePage, hashes: rinksideHashes }],
 ]);
 
-function localLinks(page: Response, origin: string) {
+/** `keep` names one path whose links stay on this host. */
+function localLinks(page: Response, origin: string, keep = "") {
   if (hostMode(new URL(origin).hostname) !== "single")
     page = new HTMLRewriter()
       .on('a[href^="/"], link[rel="alternate"][href^="/docs/"]', {
         element(link) {
           const path = link.getAttribute("href");
-          if (path && !path.startsWith("//"))
+          if (path && path !== keep && !path.startsWith("//"))
             link.setAttribute("href", publicUrl(path, origin));
         },
       })
@@ -202,6 +207,7 @@ function supportPage(
   html: string,
   origin: string,
   status = 200,
+  keep = "",
 ) {
   const attr = (value: string) =>
     value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
@@ -216,6 +222,7 @@ function supportPage(
     false,
     "",
     status,
+    keep,
   );
 }
 
@@ -227,6 +234,7 @@ function hashedPage(
   preview = false,
   extra = "",
   status = 200,
+  keep = "",
 ) {
   let page = new Response(html, {
     status,
@@ -236,7 +244,7 @@ function hashedPage(
       "Content-Security-Policy": hashedPolicy(hashes, origin, extra),
     },
   });
-  page = localLinks(page, origin);
+  page = localLinks(page, origin, keep);
   ownPolicy.add(page);
   return page;
 }
@@ -496,7 +504,8 @@ async function route(
       const { docsHashes, docsHtml, docsResource } = await import("./docs");
       const resource = await docsResource(path, url.origin, env.ASSETS);
       if (resource) return resource;
-      const trimmed = path.replace(/\/+$/, "");
+      // A plus sign typed or pasted as %2B leads to the same page.
+      const trimmed = path.replace(/\/+$/, "").replace(/%2B/gi, "+");
       const hashes = docsHashes(trimmed);
       if (hashes) {
         if (trimmed !== path)
@@ -509,14 +518,23 @@ async function route(
           url.origin,
           installUrl(env.DISCORD_APPLICATION_ID),
         );
-        if (html !== null)
-          return hashedPage(html, hashes, url.origin, false, DOCS_EXTRA);
+        if (html !== null) {
+          const page = hashedPage(html, hashes, url.origin, false, DOCS_EXTRA);
+          if (/^\/docs\/hone\+(\/|$)/.test(path))
+            page.headers.set("X-Robots-Tag", "noindex");
+          return page;
+        }
       }
       if (/^\/docs\//.test(path) && browserNavigation(request))
         return supportPage(env, "missing", missingPage, url.origin, 404);
     }
   }
   if (request.method === "GET" && role === "apex") {
+    // For teams with an invitation: open to anyone with the link, listed nowhere.
+    if (url.pathname === "/hone+")
+      return hashedPage(plusPage, plusHashes, url.origin, true);
+    if (/^\/hone(?:\+|%2B)\/?$/i.test(url.pathname))
+      return Response.redirect(`${url.origin}/hone+${url.search}`, 301);
     if (/^\/rinks(?:\/|$)/.test(url.pathname))
       return rinkPage(request, env.ASSETS);
     if (url.pathname === "/motion/hone")
@@ -784,7 +802,15 @@ async function route(
       });
     }
     if (url.pathname === "/emojis")
-      return supportPage(env, "emojis", emojiPage, url.origin);
+      return supportPage(
+        env,
+        "emojis",
+        emojiPage,
+        url.origin,
+        200,
+        // Inside Discord, Front Office opens in the frame.
+        url.searchParams.has("frame_id") ? "/dashboard" : "",
+      );
     if (url.pathname === "/emojis.js")
       return new Response(emojiScript, {
         headers: { "Content-Type": "text/javascript; charset=utf-8" },
@@ -1263,7 +1289,7 @@ async function route(
   if (interaction.application_id !== env.DISCORD_APPLICATION_ID)
     return new Response("Wrong application", { status: 403 });
   // A team button in a direct message carries its server: only those reach a Workshop from a DM.
-  const dmServer = dmGuild(interaction);
+  const dmServer = dmGuild(todaysInteraction(interaction));
   if (dmServer)
     try {
       return Response.json(
@@ -1275,10 +1301,8 @@ async function route(
     } catch {
       console.error(JSON.stringify({ event: "interaction_failed" }));
       return Response.json(
-        privateReply(
-          "Couldn’t complete that",
-          openSharpen(url.origin),
-          "Try again",
+        privateMessage(
+          refuse("broke_after", {}, { rows: openSharpen(url.origin) }),
         ),
       );
     }
@@ -1288,7 +1312,10 @@ async function route(
     !interaction.member
   )
     return Response.json(
-      privateReply("Use Sharpen in a server channel", openSharpen(url.origin)),
+      privateReply(
+        says(outsideServer(interaction.data), {}),
+        openSharpen(url.origin),
+      ),
     );
   try {
     return Response.json(
@@ -1304,10 +1331,12 @@ async function route(
       );
     console.error(JSON.stringify({ event: "interaction_failed" }));
     return Response.json(
-      privateReply(
-        "Couldn’t complete that",
-        errorControls(interaction.data?.custom_id),
-        "Try again",
+      privateMessage(
+        refuse(
+          "broke_after",
+          {},
+          { rows: errorControls(interaction.data?.custom_id) },
+        ),
       ),
     );
   }

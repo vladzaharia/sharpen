@@ -54,18 +54,12 @@ export function useDashboardRefresh(close: () => void) {
   const { guild } = useWorkspace();
   const client = useQueryClient();
   return async function refresh() {
-    // Close the rejected form before reloading. A failed read must not reopen it.
-    const page = window.location.href;
+    // Close the rejected form before reading again. The list stays on screen,
+    // so the dialog can hand focus back to what opened it.
     close();
-    await client.resetQueries({
+    await client.refetchQueries({
       queryKey: dashboardQuery(guild).queryKey,
       exact: true,
     });
-    // The previous trigger left with the old list.
-    if (
-      window.location.href === page &&
-      document.activeElement === document.body
-    )
-      document.getElementById("main")?.focus({ preventScroll: true });
   };
 }

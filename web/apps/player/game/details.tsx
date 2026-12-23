@@ -1,10 +1,8 @@
-import { Link } from "@tanstack/react-router";
 import { Clock3, Globe, MapIcon, StickyNote } from "lucide-react";
-import type { ReactNode } from "react";
 import { Group, ListRow, RowList, Sheet } from "../../../../packages/ui/src";
 import { timingWords } from "../../../../src/copy";
-import { rinkGuideFor } from "../../../../src/core/rink-guides";
-import { playerPaths } from "../../../routes";
+import { findInMaps, sideOfRink } from "../../../rinks/browse";
+import { SideLink } from "../../../shell/area";
 import { calendarTime } from "../../calendar/dates";
 import { PhoneButton } from "../../device/phone";
 import { PlayerCoach } from "../../hone/entry";
@@ -118,44 +116,24 @@ export function Details({
   );
 }
 
-/** The guide of the rink stands on this page too, under its own tab. */
+/** The guide of the rink opens beside this page. */
 export function GuideRow() {
   const { data } = useView();
-  const guide = rinkGuideFor(data.rink);
-  if (!guide) return null;
+  const side = sideOfRink(data.rink);
+  if (!data.rink) return null;
   return (
     <ListRow
       lead={<MapIcon aria-hidden />}
-      name="Rink guide"
-      meta={data.rink || undefined}
-      open={<GuideLink gameId={data.game.id}>{null}</GuideLink>}
+      name={side ? "Rink guide" : "Find in Maps"}
+      meta={data.rink}
+      open={
+        side ? (
+          <SideLink side={side} />
+        ) : (
+          // biome-ignore lint/a11y/useAnchorContent: the row gives the link its name.
+          <a href={findInMaps(data.rink)} target="_blank" rel="noreferrer" />
+        )
+      }
     />
-  );
-}
-export function GuideLink({
-  gameId,
-  className,
-  children,
-}: {
-  gameId: string;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <Link
-      className={className}
-      to={playerPaths.game}
-      params={{ gameId }}
-      search={(current) => ({
-        ...current,
-        tab: "rink",
-        entry: undefined,
-        section: undefined,
-        topic: undefined,
-        detail: undefined,
-      })}
-    >
-      {children}
-    </Link>
   );
 }

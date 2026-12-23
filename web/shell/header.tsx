@@ -57,7 +57,12 @@ export const AppMark = ({
 }) => (
   <span
     className="shell-header__mark"
-    style={{ "--mark": `url("${interfaceMarkPath(app)}")` } as CSSProperties}
+    style={
+      {
+        "--mark": `url("${interfaceMarkPath(app)}")`,
+        "--mark-night": `url("${interfaceMarkPath(app, "snow")}")`,
+      } as CSSProperties
+    }
   >
     <ProductIcon app={app} night={night} alt="" width="26" height="26" />
   </span>

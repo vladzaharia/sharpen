@@ -1,0 +1,559 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Ellipsis, Plus, Users } from "lucide-react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  Button,
+  DataTable,
+  Empty,
+  IconButton,
+  Menu,
+  MenuItem,
+  Pending,
+  Plate,
+  toast,
+} from "../../../packages/ui/src";
+import { counted, JOIN_RECORDS, PLAYER_ADD } from "../../../src/copy";
+import type { PlayerRow } from "../../../src/team/players";
+import { ApiError, get, workspaceKey } from "../../client";
+import { QueryFailure } from "../../dashboard";
+import { RosterStyles, useRosterDenial } from "../../office-roster";
+import { Place } from "../../shell/place";
+import type { Leaving } from "../../shell/side";
+import { Styles } from "../../shell/styles";
+import { JoinPlayers } from "../../team/join-players";
+import { PlayerSheet } from "../../team/player-sheet";
+import { usePageDetail, usePageQuery } from "../../use-page-search";
+import { useWrite } from "../../use-write";
+import { scopedSearch, useWorkspace } from "../../workspace";
+import { AddPlayer } from "./add-player";
+import { ImportPositions } from "./import";
+import {
+  NameCell,
+  orNone,
+  PersonCellStyles,
+  TeamCell,
+} from "./parts/person-cells";
+import { PlayerFilters } from "./player-filters";
+import css from "./players.css?url";
+import {
+  type Batch,
+  type Bulk,
+  conflicted,
+  FROM_ROSTER,
+  found,
+  leagueWords,
+  matchVerb,
+  type Order,
+  ordered,
+  type PlayersView,
+  paneStep,
+  playerName,
+  playerRef,
+  STATUSES,
+  selectionKey,
+  statusWord,
+  teamIds,
+} from "./players-list";
+import { ReviewPane } from "./review";
+
+const COLUMNS = [
+  { key: "number", label: "No.", sort: true },
+  { key: "name", label: "Name", sort: true },
+  { key: "team", label: "Team" },
+  { key: "plays", label: "Plays" },
+  { key: "discord", label: "Discord" },
+];
+
+const playersQuery = (guild: string, team: string, status: string) => ({
+  queryKey: [...workspaceKey(guild), "team-players", team, status],
+  queryFn: async ({ signal }: { signal: AbortSignal }) => {
+    const data = await get<PlayersView>("/api/team/players", {
+      guild,
+      signal,
+      values: { team, status },
+    });
+    if (data.guildId !== guild || !data.manager)
+      throw new ApiError("Players unavailable.", 403);
+    return data;
+  },
+  retry: (count: number, error: Error) =>
+    !(error instanceof ApiError && error.status < 500) && count < 2,
+});
+
+function Frame({
+  fact,
+  action,
+  children,
+}: {
+  fact?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Place
+      id="office-players"
+      title="Players"
+      paint="snow"
+      low
+      sign={<Users />}
+      fact={fact}
+      action={action && <div className="office-players__do">{action}</div>}
+      wide
+    >
+      <Styles href={css} />
+      <PersonCellStyles />
+      <div className="office-players">{children}</div>
+    </Place>
+  );
+}
+
+export function PlayersPage() {
+  const { guild, manager } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const team = search.team === "all" ? "" : (search.team ?? "");
+  const status =
+    STATUSES.find((option) => option.value === search.status)?.value ?? "";
+  const q = search.q ?? "";
+  const query = useQuery({
+    ...playersQuery(guild, team, status),
+    enabled: manager,
+    placeholderData: (previous) =>
+      previous?.guildId === guild && previous.manager ? previous : undefined,
+  });
+  // What each chip would show comes from the whole club.
+  const all = useQuery({
+    ...playersQuery(guild, "", ""),
+    enabled: manager && !!(team || status),
+  });
+  const { data } = query;
+  const invalidTeam =
+    !!team &&
+    team !== "none" &&
+    !query.isPlaceholderData &&
+    !!data &&
+    !data.teams.some((row) => row.id === team);
+  const invalidStatus =
+    FROM_ROSTER.includes(status) && !!data && !data.league.roster;
+  const apply = useCallback(
+    (nextTeam: string, nextStatus: string, text: string, replace = false) =>
+      void navigate({
+        to: "/players",
+        replace,
+        search: scopedSearch(search, guild, {
+          team: nextTeam || undefined,
+          status: nextStatus || undefined,
+          q: text || undefined,
+        }),
+      }),
+    [navigate, search, guild],
+  );
+  useEffect(() => {
+    if (invalidTeam || invalidStatus)
+      apply(invalidTeam ? "" : team, invalidStatus ? "" : status, q, true);
+  }, [invalidTeam, invalidStatus, team, status, q, apply]);
+  if (query.isError || !manager || !data)
+    return (
+      <Frame>
+        {query.isError || !manager ? (
+          <QueryFailure
+            error={query.error ?? new Error("Players unavailable.")}
+            retry={() => void query.refetch()}
+          />
+        ) : (
+          <Pending page />
+        )}
+      </Frame>
+    );
+  return (
+    <Players
+      key={guild}
+      data={data}
+      everyone={(team || status ? all.data : data)?.players}
+      filtering={query.isPlaceholderData || invalidTeam || invalidStatus}
+      team={team}
+      status={status}
+      apply={apply}
+      refresh={async () => (await query.refetch()).data}
+    />
+  );
+}
+
+function Players({
+  data,
+  everyone,
+  filtering,
+  team,
+  status,
+  apply,
+  refresh,
+}: {
+  data: PlayersView;
+  everyone?: PlayerRow[];
+  filtering: boolean;
+  team: string;
+  status: string;
+  apply(team: string, status: string, text: string, replace?: boolean): void;
+  refresh(): Promise<PlayersView | undefined>;
+}) {
+  const { guild } = useWorkspace();
+  const route = useSearch({ strict: false });
+  const client = useQueryClient();
+  const denied = useRosterDenial(guild, "team-players");
+  const write = useWrite(guild, data.csrf, "team");
+  const { text, change } = usePageQuery();
+  const detail = usePageDetail("player");
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [order, setOrder] = useState<Order>(null);
+  const [pane, setPane] = useState<"add" | "import" | Batch>();
+  const [joining, setJoining] = useState<string>();
+  // A selection belongs to the list it was made in.
+  const filter = `${team}:${status}`;
+  const [listed, setListed] = useState(filter);
+  const drop = () => {
+    setPicked(new Set());
+    // A batch on its way stays, to say how it went.
+    if (!write.isPending)
+      setPane((open) => (typeof open === "object" ? undefined : open));
+  };
+  if (listed !== filter) {
+    setListed(filter);
+    drop();
+  }
+  const teams = useMemo(
+    () => new Map(data.teams.map((item) => [item.id, item])),
+    [data.teams],
+  );
+  const shown = useMemo(
+    () => (filtering ? [] : ordered(found(data.players, text), order)),
+    [data.players, text, order, filtering],
+  );
+  const chosen = shown.filter(
+    (row) => row.personId && picked.has(selectionKey(row)),
+  );
+  const run = (payload: object, done?: () => void) => {
+    if (write.isPending || filtering) return;
+    write.mutate(payload, {
+      onSuccess: (result) => {
+        toast((result as { message?: string }).message || "Saved.");
+        done?.();
+      },
+      onError: (error) => {
+        if (denied(error)) return;
+        if (error instanceof ApiError && error.field === "matches")
+          void client.invalidateQueries({
+            queryKey: [...workspaceKey(guild), "team-players"],
+          });
+      },
+    });
+  };
+  const adding = useRef<Leaving>(null);
+  const close = () => {
+    write.reset();
+    setPane(undefined);
+  };
+  const show = (next?: typeof pane, then?: () => void) => {
+    const step = paneStep(pane, next, write.isPending);
+    if (step === "stay") return;
+    const go = () => {
+      write.reset();
+      setPane(next);
+      then?.();
+    };
+    if (step === "ask" && adding.current) adding.current(go);
+    else go();
+  };
+  const select = (ids: readonly (string | number)[]) => {
+    const next = shown.filter((row) => row.personId && ids.includes(row.key));
+    setPicked(new Set(next.map(selectionKey)));
+    if (typeof pane === "object") show();
+  };
+  const batch = (kind: Bulk) =>
+    show({
+      kind,
+      rows: chosen.filter(
+        (row) => kind === "player-ignore" || row.suggestions.length,
+      ),
+    });
+  const again = async () => {
+    if (typeof pane !== "object") return;
+    const now = await refresh();
+    if (!now) return;
+    write.reset();
+    if (pane.kind === "all") {
+      const review = now.matchReview;
+      return setPane(
+        review?.matches.length ? { kind: "all", review } : undefined,
+      );
+    }
+    const keys = new Set(pane.rows.map((row) => row.key));
+    const rows = now.players.filter(
+      (row) =>
+        keys.has(row.key) &&
+        row.personId &&
+        (pane.kind === "player-ignore" || row.suggestions.length),
+    );
+    setPicked(new Set(rows.map(selectionKey)));
+    setPane(rows.length ? { kind: pane.kind, rows } : undefined);
+  };
+  const open = (row: PlayerRow) =>
+    show(undefined, () =>
+      detail.open(playerRef(row), { q: text || undefined }),
+    );
+  const openRow =
+    !filtering && detail.value
+      ? data.players.find((row) => playerRef(row) === detail.value)
+      : undefined;
+  const joinRow = data.players.find((row) => row.key === joining);
+  const review = data.matchReview?.matches.length
+    ? data.matchReview
+    : undefined;
+  const canMatch = chosen.some((row) => row.suggestions.length > 0);
+  const restoring = status === "ignored";
+  const several = data.teams.length > 1;
+  const clear = () => {
+    change("");
+    drop();
+    apply("", "", "");
+  };
+  return (
+    <Frame
+      fact={filtering ? undefined : shown.length}
+      action={
+        <>
+          <Menu
+            label="More"
+            trigger={
+              <IconButton label="More" disabled={filtering}>
+                <Ellipsis aria-hidden />
+              </IconButton>
+            }
+          >
+            <MenuItem onClick={() => show("import")}>Import positions</MenuItem>
+          </Menu>
+          {data.teams.length > 0 && (
+            <Button
+              variant={pane ? "secondary" : "primary"}
+              disabled={filtering}
+              onClick={() => show("add")}
+            >
+              <Plus aria-hidden />
+              {PLAYER_ADD}
+            </Button>
+          )}
+        </>
+      }
+    >
+      <span className="sr-only" aria-live="polite">
+        {!filtering && counted(shown.length, "player")}
+      </span>
+      {review && (
+        <Button
+          className="office-players__review"
+          disabled={filtering || write.isPending}
+          onClick={() => show({ kind: "all", review })}
+        >
+          Review {counted(review.matches.length, "match", "matches")}
+        </Button>
+      )}
+      <PlayerFilters
+        data={data}
+        everyone={everyone}
+        team={team}
+        status={status}
+        text={text}
+        onText={(value) => {
+          change(value);
+          drop();
+        }}
+        apply={(nextTeam, nextStatus) => apply(nextTeam, nextStatus, text)}
+      />
+      {filtering ? (
+        <Pending />
+      ) : shown.length === 0 ? (
+        text.trim() || team || status ? (
+          <Empty action={<Button onClick={clear}>Clear filters</Button>}>
+            No matching players
+          </Empty>
+        ) : (
+          <Empty
+            action={
+              data.teams.length === 0 && (
+                <Link
+                  className="button"
+                  to="/teams"
+                  search={scopedSearch(route, guild)}
+                >
+                  Teams
+                </Link>
+              )
+            }
+          >
+            No players
+          </Empty>
+        )
+      ) : (
+        <div
+          className="office-players__table"
+          data-teams={several || undefined}
+          data-tour="office-player-selection"
+        >
+          <DataTable
+            label="Players"
+            found={text}
+            columns={COLUMNS.filter((one) => several || one.key !== "team")}
+            sort={order ?? undefined}
+            onSort={setOrder}
+            selected={chosen.map((row) => row.key)}
+            onSelect={select}
+            onOpen={(key) => {
+              const row = shown.find((one) => one.key === key);
+              if (row) open(row);
+            }}
+            bulk={
+              <>
+                {chosen.length === 1 && (
+                  <Button onClick={() => setJoining(chosen[0]?.key)}>
+                    {JOIN_RECORDS}
+                  </Button>
+                )}
+                <Button
+                  disabled={write.isPending}
+                  onClick={() => batch("player-ignore")}
+                >
+                  {restoring ? "Unignore" : "Ignore"}
+                </Button>
+                {canMatch && (
+                  <>
+                    <Button
+                      disabled={write.isPending}
+                      onClick={() => batch("player-dismiss")}
+                    >
+                      Dismiss
+                    </Button>
+                    <Button
+                      variant={pane ? "secondary" : "primary"}
+                      disabled={write.isPending || chosen.every(conflicted)}
+                      onClick={() => batch("player-link")}
+                    >
+                      {matchVerb(
+                        chosen
+                          .filter((row) => !conflicted(row))
+                          .map((row) => row.suggestions.some((s) => s.claim)),
+                      )}
+                    </Button>
+                  </>
+                )}
+              </>
+            }
+            rows={shown.map((row) => {
+              const name = playerName(row);
+              const league = row.links[0];
+              return {
+                id: row.key,
+                name,
+                className: row.personId ? undefined : "office-players__league",
+                current: row === openRow,
+                fixed: !row.personId,
+                cells: [
+                  <Plate
+                    key="number"
+                    number={row.number}
+                    size={36}
+                    label={row.number ? `${name}, ${row.number}` : name}
+                  />,
+                  <NameCell
+                    key="name"
+                    name={name}
+                    word={statusWord(row)}
+                    under={
+                      (league && leagueWords(row, league)) || row.positions
+                    }
+                    onOpen={() => open(row)}
+                  />,
+                  ...(several
+                    ? [
+                        <TeamCell
+                          key="team"
+                          teams={teamIds(row).flatMap(
+                            (id) => teams.get(id) ?? [],
+                          )}
+                        />,
+                      ]
+                    : []),
+                  orNone(row.positions),
+                  orNone(row.discord?.name),
+                ],
+              };
+            })}
+          />
+        </div>
+      )}
+      {pane === "import" && (
+        <ImportPositions guild={guild} csrf={data.csrf} onClose={close} />
+      )}
+      {pane === "add" && data.teams.length > 0 && (
+        <AddPlayer
+          guild={guild}
+          csrf={data.csrf}
+          teams={data.teams}
+          selectedTeam={teams.get(team)?.id}
+          leaving={adding}
+          onClose={close}
+        />
+      )}
+      {typeof pane === "object" && (
+        <ReviewPane
+          batch={pane}
+          latest={review}
+          players={data.players}
+          conflicts={(everyone ?? []).filter(
+            (row) => row.status === "conflict",
+          )}
+          teams={teams}
+          restoring={restoring}
+          busy={write.isPending}
+          error={write.error}
+          refresh={() => void again()}
+          submit={(payload) =>
+            run(payload, () => {
+              setPicked(new Set());
+              close();
+            })
+          }
+          onClose={close}
+        />
+      )}
+      {(joinRow || openRow) && <RosterStyles />}
+      {joinRow && (
+        <JoinPlayers
+          guild={guild}
+          csrf={data.csrf}
+          row={joinRow}
+          onClose={() => setJoining(undefined)}
+        />
+      )}
+      {openRow && (
+        <PlayerSheet
+          key={selectionKey(openRow)}
+          row={openRow}
+          data={data}
+          error={write.error}
+          reset={write.reset}
+          teams={teams}
+          busy={write.isPending}
+          run={run}
+          onClose={detail.close}
+        />
+      )}
+    </Frame>
+  );
+}

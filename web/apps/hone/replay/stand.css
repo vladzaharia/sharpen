@@ -1,0 +1,74 @@
+@layer base {
+  .hone-stand button {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    cursor: pointer;
+  }
+}
+@layer screens {
+  /* The page stands on its own paint, from the header to the foot. */
+  .hone-stand {
+    --film-dim: color-mix(in srgb, var(--film-ink) 70%, var(--film));
+    --film-rule: color-mix(in srgb, var(--film-ink) 20%, var(--film));
+    --film-off: color-mix(in srgb, var(--film-ink) 38%, var(--film));
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    container-type: inline-size;
+    min-width: 0;
+    min-height: 100dvh;
+    padding-top: calc(var(--head) + var(--safe-top));
+    padding-bottom: calc(var(--nav, 0px) + var(--safe-bottom) + 24px);
+    background: var(--block);
+    color: var(--ink);
+  }
+  .hone-stand svg.lucide {
+    flex: none;
+    width: var(--icon-size, 1.25rem);
+    height: var(--icon-size, 1.25rem);
+    stroke-width: var(--icon-stroke, 2.2);
+    fill: var(--icon-fill, none);
+  }
+  .hone-stand :is(h3, p, ol, ul) {
+    margin: 0;
+  }
+  .hone-stand :is(ol, ul) {
+    padding: 0;
+    list-style: none;
+  }
+  .hone-stand :disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .hone-stand {
+    --rise: calc(100cqi * var(--tan));
+  }
+  @media (min-width: 68.75em) {
+    .hone-stand:not([data-clip]) {
+      padding-block: 0;
+      min-height: 0;
+    }
+  }
+  /* Inside another page only the film and its controls stand. */
+  .hone-stand[data-clip] {
+    display: flex;
+    height: auto;
+    min-height: 0;
+    margin-inline: calc(var(--clip-gutter, 0px) * -1);
+    padding: 0;
+    overflow: visible;
+    --rise: 0px;
+    background: none;
+    color: inherit;
+  }
+  .hone-stand[data-clip]::after {
+    content: none;
+  }
+}

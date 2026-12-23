@@ -360,13 +360,248 @@ const orders = {
   },
 };
 
+/** With something beside the page, on a wide screen and as a sheet on a phone. */
+const sides = {
+  async "a step of the side leaves the page as it is"({ page, at, back }) {
+    const scroll = () => page.evaluate(() => Math.round(scrollY));
+    const link = (name) => page.getByRole("link", { name, exact: true });
+    const alone = async (title) => {
+      await at(title);
+      await page.waitForTimeout(100);
+      assert.equal(await scroll(), 400, title);
+      assert.equal(await note.inputValue(), "Ice at six");
+      assert.equal(await page.evaluate(() => window.work()), true, title);
+    };
+    const note = page.getByLabel("Note", { exact: true });
+    await note.fill("Ice at six");
+    await page.getByRole("button", { name: "Start work" }).click();
+    await page.evaluate(() => {
+      scrollTo(0, 400);
+      window.heard = [];
+    });
+    await page.waitForTimeout(100);
+    await link("Settings").click();
+    await alone("Games?side=settings");
+    await link("Duties").click();
+    await alone("Games?side=settings%2Fduties");
+    await back();
+    await alone("Games?side=settings");
+    await back();
+    await alone("Games");
+    await page.getByLabel("Name").waitFor({ state: "detached" });
+    await page.goForward();
+    await alone("Games?side=settings");
+    assert.ok(
+      !(await page.evaluate(() => window.heard)).includes("transition"),
+    );
+    await link("Side: players").click();
+    await at("Players");
+    assert.equal(await page.evaluate(() => window.work()), false);
+    if (await page.evaluate(() => !!document.startViewTransition))
+      assert.ok(
+        (await page.evaluate(() => window.heard)).includes("transition"),
+      );
+  },
+  async "another place and back, with a reload between"({ page, at, back }) {
+    const down = () => page.waitForFunction(() => Math.round(scrollY) === 400);
+    await page.evaluate(() => scrollTo(0, 400));
+    await page.waitForTimeout(100);
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await at("Games?side=settings");
+    await page.getByRole("link", { name: "Side: players" }).click();
+    await at("Players");
+    await page.waitForFunction(() => scrollY === 0);
+    await back();
+    await at("Games?side=settings");
+    await page.getByLabel("Name").waitFor();
+    await down();
+    await page.reload();
+    await at("Games?side=settings");
+    await page.getByLabel("Name").waitFor();
+    await down();
+    await back();
+    await at("Games");
+    await down();
+    await page.goForward();
+    await at("Games?side=settings");
+    await page.goForward();
+    await at("Players");
+    await back();
+    await back();
+    await at("Games");
+    await back();
+    await at("Home");
+  },
+  async "Close goes back to where the side was opened, also after a reload"({
+    page,
+    at,
+    back,
+  }) {
+    const close = page.getByRole("button", { name: "Close", exact: true });
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await at("Games?side=settings");
+    await page.reload();
+    await at("Games?side=settings");
+    await close.click();
+    await at("Games");
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.getByRole("link", { name: "Duties" }).click();
+    await at("Games?side=settings%2Fduties");
+    await close.click();
+    await at("Games");
+    await back();
+    await at("Games?side=settings");
+    await back();
+    await at("Games");
+    await back();
+    await at("Home");
+  },
+  async "words in the side are asked about before it goes"({
+    page,
+    at,
+    seen,
+    shut,
+    back,
+  }) {
+    const words = page.getByLabel("Name");
+    const keep = async () => {
+      await seen("Discard?");
+      await back();
+      await shut("Discard?");
+      await page.waitForTimeout(150);
+      await at("Games?side=settings");
+      assert.equal(await words.inputValue(), "Vera");
+    };
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await words.fill("Vera");
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await keep();
+    await back();
+    await keep();
+    await page.getByRole("link", { name: "Side: players" }).click();
+    await keep();
+    await back();
+    await seen("Discard?");
+    await page.getByRole("button", { name: "Discard" }).click();
+    await at("Games");
+    await words.waitFor({ state: "detached" });
+    await shut("Discard?");
+    await page.waitForTimeout(150);
+    await back();
+    await at("Home");
+  },
+  async "words in the page are asked about for another place only"({
+    page,
+    at,
+    seen,
+    shut,
+    back,
+  }) {
+    await page.getByLabel("Unsaved").check();
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await at("Games?side=settings");
+    await page.getByRole("link", { name: "Duties" }).click();
+    await at("Games?side=settings%2Fduties");
+    await shut("Leave?");
+    await page.getByRole("link", { name: "Side: players" }).click();
+    await seen("Leave?");
+    await back();
+    await shut("Leave?");
+    await at("Games?side=settings%2Fduties");
+    await page.getByRole("link", { name: "Side: players" }).click();
+    await seen("Leave?");
+    await page.getByRole("button", { name: "Leave" }).click();
+    await at("Players");
+    await back();
+    await at("Games?side=settings%2Fduties");
+  },
+  async "a side opened from a sheet closes the sheet"({
+    page,
+    at,
+    open,
+    shut,
+    back,
+  }) {
+    await open("Filters");
+    await page.getByRole("button", { name: "Only Owls" }).click();
+    await at("Games?q=owls");
+    await page.getByRole("link", { name: "Filters: settings" }).click();
+    await at("Games?q=owls&side=settings");
+    await shut("Filters");
+    await back();
+    await at("Games?q=owls");
+    await shut("Filters");
+    await page.waitForTimeout(150);
+    await back();
+    await at("Home");
+  },
+};
+const phone = { width: 390, height: 844 };
+const wide = { width: 1280, height: 800 };
+/** The page can only be used beside the side on a wide screen. */
+const wideOnly = {
+  async "a side that stays goes along to another place with its words"({
+    page,
+    at,
+    back,
+  }) {
+    const words = page.getByLabel("Name");
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await words.fill("Vera");
+    await page.getByRole("link", { name: "Keep the side" }).click();
+    await at("Players?side=settings");
+    assert.equal(await words.inputValue(), "Vera");
+    await back();
+    await at("Games?side=settings");
+    assert.equal(await words.inputValue(), "Vera");
+    await page.goForward();
+    await at("Players?side=settings");
+    await words.fill("");
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await at("Players");
+    await back();
+    await at("Games?side=settings");
+    await back();
+    await at("Games");
+  },
+  async "a sheet over the page and the side closes first"({
+    page,
+    at,
+    open,
+    shut,
+    back,
+  }) {
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await at("Games?side=settings");
+    await open("Filters");
+    await back();
+    await shut("Filters");
+    await at("Games?side=settings");
+    await back();
+    await at("Games");
+    await back();
+    await at("Home");
+  },
+};
+const named = (list, viewport, where) =>
+  Object.entries(list).map(([name, order]) => [
+    `${name}${where}`,
+    order,
+    viewport,
+  ]);
+const all = [
+  ...named(orders, wide, ""),
+  ...named(sides, phone, ", on a phone"),
+  ...named({ ...sides, ...wideOnly }, wide, ", on a wide screen"),
+];
+
 async function check(engine, older = false) {
   const browser = await engine.launch();
   const label = `${engine.name()}${older ? " without the Navigation API" : ""}`;
   const failed = [];
   try {
-    for (const [name, order] of Object.entries(orders)) {
-      const page = await browser.newPage();
+    for (const [name, order, viewport] of all) {
+      const page = await browser.newPage({ viewport });
       page.setDefaultTimeout(4000);
       // Safari before 26.2.
       if (older)
@@ -379,11 +614,18 @@ async function check(engine, older = false) {
       page.on("console", (message) => {
         if (message.type() === "error") problems.push(message.text());
       });
-      const at = (title) =>
-        page
+      const at = async (title) => {
+        await page
           .getByRole("heading", { level: 1, includeHidden: true })
           .and(page.locator(`text="${title}"`))
           .waitFor({ state: "attached" });
+        // While a page moves, its picture lies over it and takes every press.
+        await page.waitForFunction(
+          () =>
+            !CSS.supports("selector(:active-view-transition)") ||
+            !document.querySelector(":active-view-transition"),
+        );
+      };
       const dialog = (title) =>
         page.getByRole("dialog", { name: title, includeHidden: true });
       const seen = (title) => dialog(title).waitFor();

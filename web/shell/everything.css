@@ -138,28 +138,14 @@
     scrollbar-color: var(--steel) var(--ground);
     scrollbar-width: thin;
   }
-  .shell-everything__next {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: space-between;
-    min-block-size: 56px;
-    margin: 0 12px 12px 0;
-    padding: 0 30px 0 20px;
-    color: var(--snow);
-    font: 850 var(--t-title) / 1 var(--heading);
-    font-stretch: 76%;
-    text-decoration: none;
-    outline-offset: -5px;
-    clip-path: polygon(
-      0 0,
-      100% 0,
-      calc(100% - 14px * var(--lip)) 100%,
-      0 100%
-    );
+  /* A toast stands at the foot of the list: the last places scroll clear of it. */
+  .shell-everything[data-view="pane"]
+    .shell-everything__list:is(html[data-toast] *) {
+    padding-block-end: calc(40px + var(--toast-size));
   }
-  .shell-everything__next[aria-current] {
-    background: var(--raised);
+  /* Next stands alone, above the groups. */
+  .shell-everything__first {
+    margin-block-end: 4px;
   }
   .shell-everything[data-view="pane"] .shell-everything__name {
     color: var(--frost);
@@ -446,13 +432,6 @@
   }
 
   /* Front Office: level, dense, and the place you are in is a lit row. */
-  .shell-everything[data-calm] .shell-everything__next {
-    min-block-size: 44px;
-    margin: 0 8px 8px 0;
-    background: none;
-    font-size: 1.25rem;
-    clip-path: none;
-  }
   .shell-everything[data-calm][data-view="pane"] {
     border-inline-end: 1px solid var(--rule);
   }
@@ -468,11 +447,11 @@
     color: var(--snow);
   }
   .shell-everything[data-calm][data-view="pane"]
-    :is(.shell-everything__row, .shell-everything__next)[aria-current] {
+    .shell-everything__row[aria-current] {
     position: relative;
   }
   .shell-everything[data-calm][data-view="pane"]
-    :is(.shell-everything__row, .shell-everything__next)[aria-current]::before {
+    .shell-everything__row[aria-current]::before {
     content: "";
     position: absolute;
     inset: 0 auto 0 0;
@@ -498,15 +477,12 @@
   }
   @media (min-width: 68.75em) and (pointer: fine) {
     .shell-everything[data-view="pane"] .shell-everything__row {
-      min-block-size: 38px;
+      min-block-size: 40px;
     }
     .shell-everything__fold,
     .shell-everything:is([data-view="pane"], [data-view="wide"])
       .shell-everything__title {
       min-block-size: 44px;
-    }
-    .shell-everything:not([data-calm]) .shell-everything__next {
-      min-block-size: 52px;
     }
   }
   /* With large text on a small screen the fact stands under the name. */

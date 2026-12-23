@@ -2,6 +2,7 @@ import { useCallback, useSyncExternalStore } from "react";
 
 const kept = new Map<string, unknown>();
 const watchers = new Set<() => void>();
+const forgetters = new Set<() => void>();
 let owner: string | undefined;
 
 const changed = () => {
@@ -20,7 +21,20 @@ export function rememberFor(next: string) {
   if (next === owner) return;
   owner = next;
   kept.clear();
+  for (const forget of [...forgetters]) forget();
 }
+
+/** For words and answers a page keeps in a store of its own: they go when
+ * another person or server starts. */
+export function onNewPerson(forget: () => void) {
+  forgetters.add(forget);
+  return () => {
+    forgetters.delete(forget);
+  };
+}
+
+/** The server and person whose state this is. */
+export const rememberedFor = () => owner;
 
 /** State that is still there when the person comes back to a place: the open job, the week, a
  * filter. It lasts until the app is loaded again and is never written to the device. */

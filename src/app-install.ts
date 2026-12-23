@@ -149,7 +149,11 @@ export async function appDocument(
   hosted?: boolean,
 ) {
   const url = new URL(request.url);
-  const look = pageLook(id, volumeOf(id, internalPath(url)), readWorn(request));
+  const look = pageLook(
+    id,
+    volumeOf(id, internalPath(url) + url.search),
+    readWorn(request),
+  );
   const { ground } = look;
   const page = await env.ASSETS.fetch(new Request(new URL("/index.html", url)));
   return paintFirst(new HTMLRewriter(), look)

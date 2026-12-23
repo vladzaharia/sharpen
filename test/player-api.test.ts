@@ -767,6 +767,7 @@ describe("Player API reads", () => {
       at(6),
     ]);
     expect(page.availableIce?.[0]).toStrictEqual({
+      key: sessionKey(first),
       kind: "stick-puck",
       kindName: expect.any(String),
       rinkId: "kraken",

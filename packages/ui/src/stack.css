@@ -45,6 +45,11 @@
   .ui-stack__block[data-form="open"] {
     flex: 1 0 auto;
   }
+  /* What lies over the page, for whoever brings the open line into view. */
+  .ui-stack__block[data-form="open"] .ui-strip {
+    scroll-margin-block: calc(var(--head, 0px) + var(--safe-top, 0px))
+      calc(var(--nav, 0px) + var(--safe-bottom, 0px));
+  }
   .ui-stack__field {
     --rise: calc(100cqi * var(--tan));
     pointer-events: auto;

@@ -18,9 +18,9 @@ import {
   sightingBytes,
   validSightings,
 } from "./team/coaching/replay-sightings";
-import type { ReplayLocation } from "./team/coaching/replays";
+import { type ReplayLocation, showsHighlights } from "./team/coaching/replays";
 
-const privateHeaders = {
+export const privateHeaders = {
   "Cache-Control": "private, no-store",
   "Cross-Origin-Resource-Policy": "same-origin",
   "X-Content-Type-Options": "nosniff",
@@ -108,7 +108,7 @@ export async function movieResponse(
   });
 }
 
-async function metadata(
+export async function metadata(
   bucket: R2Bucket,
   path: string,
   limit: number,
@@ -178,11 +178,7 @@ export async function replayResponse(
     (puck !== null && (puck !== "1" || highlights !== "1" || !full)) ||
     (highlights !== null &&
       (highlights !== "1" ||
-        (!loc.history && !loc.fullGame) ||
-        loc.master ||
-        loc.replayOnly ||
-        window ||
-        loc.required ||
+        !showsHighlights(loc) ||
         part !== null ||
         sightings !== null ||
         plays !== null)) ||
@@ -268,14 +264,10 @@ export async function replayResponse(
     return Response.json(index, {
       headers: {
         ...privateHeaders,
-        ...((loc.history || loc.fullGame) &&
-          !loc.master &&
-          !loc.replayOnly &&
-          !window &&
-          !loc.required && {
-            "X-Replay-Highlights": "1",
-            ...(full && index.lens && { "X-Replay-Puck": "1" }),
-          }),
+        ...(showsHighlights(loc) && {
+          "X-Replay-Highlights": "1",
+          ...(full && index.lens && { "X-Replay-Puck": "1" }),
+        }),
       },
     });
   const selected = index.parts.find((p) => p.index === Number(part));

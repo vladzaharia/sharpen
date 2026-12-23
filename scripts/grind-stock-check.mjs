@@ -188,6 +188,10 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
   await by("button", "Refresh requests", stale).click();
   await list.getByText("Before warmup").waitFor();
   assert.equal(writes.length, before + 1);
+  // The list was read again where it stands: the search stays, and focus is on what opened.
+  await by("button", first.name, list).and(page.locator(":focus")).waitFor();
+  assert.equal(await search.inputValue(), first.name);
+  await search.fill("");
   await by("button", last.name, list).click();
   await confirm.getByText("Available now").waitFor();
   assert.equal(await confirm.getByText(/unavailable/).count(), 0);

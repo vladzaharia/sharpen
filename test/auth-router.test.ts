@@ -279,7 +279,7 @@ describe("the auth page", () => {
           `href="https://home.sharpen.here/?from=app&#38;guild=${guildId}"`,
         );
         expect(html).toContain(
-          `href="https://stride.sharpen.here/apps/player/profile?guild=${guildId}"`,
+          `href="https://stride.sharpen.here/?side=profile&#38;guild=${guildId}"`,
         );
         expect(html).toContain("<small>Harbor</small>");
       } else {

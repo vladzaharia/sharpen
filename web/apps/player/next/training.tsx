@@ -28,14 +28,13 @@ import {
 import { post } from "../../../client";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
-import { Touches } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
 import { type HubData, honeQuery, clock as length } from "../../hone/data";
 import { HoneLink } from "../../hone/entry";
 import { HoneMark } from "../../hone/mark";
-import { type Look, useHome } from "./context";
+import { Beside } from "./beside";
+import type { Look } from "./context";
 import type { LeadDrill } from "./drill";
-import { ComingUp, LastGame } from "./night";
 import { ACTION, inAction, LaterAction } from "./parts";
 
 /** A workout left in the middle keeps its way back. */
@@ -171,9 +170,7 @@ export function FilmBody({ film, turn }: { film: Film; turn: Turn }) {
           <DetailsPlace />
         </Actions>
       </Foot>
-      <Touches of="film" title="Last game" paint="snow">
-        <LastGame />
-      </Touches>
+      <Beside of="film" />
     </>
   );
 }
@@ -217,16 +214,7 @@ function inTwo(title: string) {
 }
 
 /** Keeps the drill among the person's saved ones, or takes it out. */
-function SaveAction({
-  data,
-  drill,
-  hold,
-}: {
-  data: HubData;
-  drill: number;
-  /** The drill stays where it is while its own mark changes. */
-  hold(): void;
-}) {
+function SaveAction({ data, drill }: { data: HubData; drill: number }) {
   const { guild } = useWorkspace();
   const client = useQueryClient();
   const sending = useRef(false);
@@ -235,7 +223,6 @@ function SaveAction({
     if (sending.current || !data.practice) return;
     sending.current = true;
     const { queryKey } = honeQuery(guild, data.team, false);
-    hold();
     try {
       await client.cancelQueries({ queryKey });
       const next = await post<HubData>("/api/player/hone", guild, data.csrf, {
@@ -271,17 +258,14 @@ export function DrillBody({
   drill,
   team,
   data,
-  hold,
   turn,
 }: {
   drill: LeadDrill;
   team: string;
   data: HubData;
-  hold(): void;
   turn: Turn;
 }) {
   const { i, x, detail, group, planned, Picture } = drill;
-  const { ahead } = useHome();
   return (
     <>
       <HoneLink
@@ -319,16 +303,13 @@ export function DrillBody({
               planned ? "My plan" : TRAINING_TITLES.onice,
             )}
           </HoneLink>
-          <SaveAction data={data} drill={i} hold={hold} />
+          <SaveAction data={data} drill={i} />
           {data.practice?.strength?.active && <ResumeWorkout team={team} />}
           <LaterAction {...turn} />
           <DetailsPlace />
         </Actions>
       </Foot>
-      <Touches of="drill" title="Coming up" paint="snow">
-        <ComingUp rows={ahead} />
-        <LastGame />
-      </Touches>
+      <Beside of="drill" />
     </>
   );
 }

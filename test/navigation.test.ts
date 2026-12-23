@@ -66,9 +66,9 @@ const work = ["Sessions", "Hollows", "Requests", "Labels", "Reports"];
 const controls = ["Bookings", "Session posts", "Equipment", "Offers"];
 
 describe("Front Office destinations", () => {
-  it("puts Home first, followed by permitted groups in the same order on every screen", () => {
+  it("puts This week first, followed by permitted groups in the same order on every screen", () => {
     const nav = officeNavigation(admin, capabilities);
-    expect(nav.direct?.label).toBe("Home");
+    expect(nav.direct?.label).toBe("This week");
     expect(nav.groups.map((group) => group.label)).toEqual([
       "Server",
       "Teams",
@@ -166,7 +166,7 @@ describe("Front Office destinations", () => {
       operator: false,
       scheduler: false,
     });
-    expect(officeNavigation(who).direct?.label).toBe("Home");
+    expect(officeNavigation(who).direct?.label).toBe("This week");
     expect(names(who)).toEqual({
       Server: server.filter((name) => name !== "People"),
     });
@@ -261,7 +261,7 @@ describe("current destination", () => {
     const nav = officeNavigation(admin, capabilities);
     const current = (pathname: string, search: Record<string, string> = {}) =>
       currentDestination(nav, pathname, search)?.label;
-    expect(current("/")).toBe("Home");
+    expect(current("/")).toBe("This week");
     expect(current("/teams/t1")).toBe("Team list");
     expect(current("/games/g1")).toBe("Games");
     expect(current("/league/seasons/s1")).toBe("League sync");

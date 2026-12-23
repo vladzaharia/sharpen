@@ -140,7 +140,9 @@ export async function capture(page, name, options = {}) {
   if (studies.includes(`/docs/img/${name}.webp`))
     throw new Error(`${name}: choose a separate filename for the guide`);
   await settle(page);
+  // Only the unlisted Hone+ guide shows these.
   if (
+    !name.startsWith("hone-plus-") &&
     /\bHone\s*(?:\+|plus\b)|\bLiveBarn\b/i.test(
       (await page.locator("body").textContent()) ?? "",
     )

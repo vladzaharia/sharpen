@@ -82,8 +82,8 @@
 
 .top38--legal { padding-top: 26px; }
 .prose [tabindex="-1"]:focus { outline: none; }
-.prose .steps > li { position: relative; display: block; padding-left: 52px; } .prose .steps > li::before { position: absolute; left: 0; top: 18px; } .prose .steps > li > :is(p, ul, h3) + * { margin-top: 6px; } .prose .steps > li > * + :is(figure, .btns, .said, .pic) { margin-top: 14px; }
-@media (min-width: 768px) { .prose .steps > li { padding-left: 72px; } .prose .steps > li::before { top: 22px; } }
+.prose .steps > li { position: relative; display: block; min-height: calc(2.665rem + 34px); padding-left: 52px; } .prose .steps > li::before { position: absolute; left: 0; top: 18px; } .prose .steps > li > :is(p, ul, h3) + * { margin-top: 6px; } .prose .steps > li > * + :is(figure, .btns, .said, .pic) { margin-top: 14px; }
+@media (min-width: 768px) { .prose .steps > li { min-height: calc(2.665rem + 40px); padding-left: 72px; } .prose .steps > li::before { top: 22px; } }
 
 @media (min-width: 768px) { .top38--page .big { padding-top: calc(100cqi * var(--tan) * 0.45); } .top38--legal .big { padding-top: calc(100cqi * var(--tan) * 0.75); } }
 @media (min-width: 1100px) { .top38--page .big { padding-top: calc(100cqi * var(--tan) * 0.6); } .top38--legal .big { padding-top: calc(100cqi * var(--tan) * 0.6); } }
@@ -114,10 +114,15 @@
 .prose .guide-app { display: flex; align-items: center; gap: 10px; } .prose .guide-app img { width: 28px; height: 28px; }
 .pair { display: flex; align-items: flex-start; gap: 14px; } .prose > :is(.pair, .shot, .dc) { margin-block: 20px; } .shot { flex: 1 1 0; min-width: 0; margin: 0; } .pair > .shot { flex-grow: var(--r); }
 .shot .zoom { display: block; padding: 5px; border-radius: 10px; background: #2b353b; cursor: zoom-in; transition: background-color 140ms; } .shot img { display: block; width: 100%; height: auto; border-radius: 6px; } .shot.phone .zoom { border-radius: 16px; } .shot.phone img { border-radius: 11px; } .prose > .shot.phone, .sc > .shot.phone { max-width: 272px; } .shot figcaption { margin-top: 8px; color: #b9c3c9; font-size: 0.9375rem; line-height: 1.4; }
+/* A phone picture stands beside the words it shows, and under them on a phone. */
+.beside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 272px); gap: 20px 28px; align-items: start; margin-block: 20px; } .beside > div > :first-child { margin-top: 0; } .beside > .shot.phone { max-width: none; margin: 0; }
+@media (max-width: 767px) { .beside { grid-template-columns: minmax(0, 1fr); } .beside > .shot.phone { max-width: 248px; } }
 @media (hover: hover) { .shot .zoom:hover { background: var(--accent); } }
 @media (max-width: 767px) { .pair:has(> .shot:not(.phone)) { flex-direction: column; } .pair:has(> .shot:not(.phone)) > .shot { width: 100%; } .pair:has(> .shot:not(.phone)) > .phone { max-width: 248px; } }
 .dc :is(.btn, .btns, .menu, .title, .app, .card, .name) { flex: none; min-width: 0; margin-inline: 0; overflow: visible; clip-path: none; text-align: start; box-shadow: none; transform: none; } .prose .dc :is(p, li) { color: inherit; } .prose .dc strong { color: #f2f3f5; } .prose .dc h3 { font: 700 1.1875rem/1.3 inherit; }
-.guide-scene { margin-block: 20px; }
+.rink-play { margin-block: 20px; } .rink-play svg { display: block; width: 100%; height: auto; }
+.ice__lines { fill: none; stroke: currentColor; stroke-width: 0.4; opacity: 0.45; } .ice__boards { stroke-width: 0.8; } .ice__blue { stroke-width: 1.4; } .ice__center { stroke-width: 1; stroke-dasharray: 3 2; } .ice__dot { fill: currentColor; stroke: none; }
+.ice__pass, .ice__done { fill: none; stroke-linecap: round; stroke-linejoin: round; } .ice__pass { stroke: currentColor; stroke-width: 0.9; stroke-dasharray: 0.1 2; } .ice__done { stroke: var(--accent); stroke-width: 1.3; } .ice__head { fill: var(--accent); } .ice__puck { fill: #000; stroke: #fff; stroke-width: 0.4; }
 .nohits { display: grid; } .hits a b { overflow-wrap: anywhere; }
 .has-shut { overflow: hidden; }
 .back { display: none; }
@@ -132,8 +137,6 @@ html:not([data-live]) :is(.seek38, .cp, .code38__copy, .h-bar__more) { display: 
 @media (min-width: 1100px) { html[data-live] .rail38 { padding-top: 0; } .hits38 { padding-top: 34px; } }
 .h-view [data-zoom][aria-pressed="false"] s-icon + s-icon, .h-view [data-zoom][aria-pressed="true"] s-icon:first-child { display: none; }
 @media print { :root { color-scheme: light; } html, body, .shell.site, .prose :is(.note, .warn, .code), .code38 { background: #fff !important; color: #000 !important; } .h-bar, .h-foot, .foot-bar, .rail38, .here, .turns38, .cp, .code38__copy, .crumb, .seek38, .ice-actions { display: none !important; } .top38 { padding: 0 0 12px !important; background: none !important; color: #000 !important; clip-path: none !important; } .top38 .big { transform: none; padding: 0; } .top38 .big > span { width: auto; font-size: 34pt; line-height: 1; white-space: normal; } .top38 br { display: none; } .cols { display: block; padding: 0; } .prose { max-width: none; font-size: 11pt; } .prose *:not(.dc, .dc *) { color: #000 !important; } .prose .steps > li::before { color: #000; } .prose :is(.note, .warn) { padding: 8px 0; clip-path: none; } .prose :is(.steps > li, .shot, .dc, .note, .warn, tr) { break-inside: avoid; } .prose :is(h2, h3) { break-after: avoid; } .shot { max-width: 45%; } .role, .others section { break-inside: avoid; } .role { background: none !important; color: #000 !important; clip-path: none !important; padding: 0 0 12px !important; margin: 0 !important; } }
-.guide-scene .ice-transport { margin-inline-start: auto; }
-@media (prefers-reduced-motion: reduce), (scripting: none) { .guide-scene .ice-transport { display: none; } }
 
 /* The S is cut once, on the home page. Between guides it stands. */
 .h-logo .mark * {

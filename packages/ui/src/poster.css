@@ -6,6 +6,10 @@
     --tall: 0.235;
     container-type: inline-size;
   }
+  /* A headline that leans over a control beside it leaves that control its presses. */
+  .ui-poster:not(:has(a, button), a *, button *) {
+    pointer-events: none;
+  }
   .ui-poster[data-lines="2"] {
     --tall: 0.27;
   }

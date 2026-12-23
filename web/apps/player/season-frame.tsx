@@ -1,3 +1,4 @@
+import { useIsFetching } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ComponentProps, ReactNode } from "react";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
@@ -62,7 +63,8 @@ export function SeasonFrame({
 > & {
   title: string;
   view: SeasonView;
-  paint: Paint;
+  /** None while it waits: the page stands on the ground colour. */
+  paint?: Paint;
   /** A field with nothing on it yet, dressed by a special theme. */
   dress?: boolean;
   /** The team the other tabs open with. */
@@ -80,10 +82,19 @@ export function SeasonFrame({
   children: ReactNode;
 }) {
   const { pane } = useFrame();
-  useTop(paint);
+  useTop(paint ?? null);
+  const field = paint ? paintProps(paint) : undefined;
   const open = useOpenView(picked);
+  // While the season is read, the header cannot say yet which team it is.
+  const reading = useIsFetching() > 0;
   return (
-    <PlayerPage title={title} kind="bare" paint={paint} {...page}>
+    <PlayerPage
+      title={title}
+      kind="bare"
+      paint={paint}
+      {...page}
+      teamLoading={page.teamLoading || (waits && reading)}
+    >
       <Styles href={styles} />
       <div
         className="stride-season"
@@ -91,7 +102,9 @@ export function SeasonFrame({
       >
         <div
           className="stride-season__over"
-          {...paintProps(paint)}
+          data-quiet={(!paint && waits) || undefined}
+          aria-busy={waits || undefined}
+          {...field}
           data-dress={dress ? "flush" : undefined}
         >
           <Slab
@@ -106,7 +119,7 @@ export function SeasonFrame({
         </div>
         <div
           className="stride-season__hero"
-          {...paintProps(paint)}
+          {...field}
           data-dress={dress ? "" : undefined}
         >
           {children}

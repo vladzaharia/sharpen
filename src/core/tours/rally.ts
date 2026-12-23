@@ -225,7 +225,8 @@ export const RALLY_TOURS: readonly TourDescriptor[] = [
       {
         route: game,
         anchor: "gd-enter-score",
-        kind: "do",
+        // Nothing can be saved before a score is set, so the tour does not wait for the press.
+        kind: "point",
         title: "Wrap-up",
         body: "Save when both scores are right.",
       },

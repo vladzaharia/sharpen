@@ -31,6 +31,7 @@
     --nav: 60px;
     --pad-r: var(--pad);
     --stuck: 0px;
+    --aside-width: clamp(400px, 31vw, 560px);
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -338,6 +339,25 @@
   }
 
   [data-night] {
+    --block: var(--ground);
+    --ink: var(--snow);
+    --dim: var(--muted);
+    --on: var(--accent);
+    --on-ink: var(--on-accent);
+    --off: var(--steel);
+    --off-ink: var(--snow);
+    --held: var(--accent-tint);
+    --edge: var(--accent);
+    --focus: var(--accent);
+    --solid: var(--raised);
+    --solid-ink: var(--snow);
+    --solid-muted: var(--muted);
+    --solid-go: var(--go);
+    --solid-warning: var(--warning);
+    --solid-danger: var(--danger);
+    --solid-edge: var(--line-strong);
+    --solid-rim: 4px;
+    --solid-seam: var(--block);
     --snow: #f3f7f8;
     --frost: #e6edef;
     --muted: #abb5bc;
@@ -356,7 +376,6 @@
     --rule: #2a3034;
     --waiting: #171d20;
     --accent: var(--theme-paint, #c9fa3d);
-    --focus: var(--accent);
   }
 
   @supports (color: oklch(from red l c h)) {

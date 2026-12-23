@@ -14,6 +14,7 @@ import { type Camera, camera, focusCamera, videoMesh } from "./lens";
 import { moments } from "./moments";
 import { mountSurface, pausedMarks, type ReplayFocus } from "./surface";
 
+vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("./jersey-frames.css?url", () => ({ default: "/jersey-frames.css" }));
 vi.mock("./lens", async (original) => ({
   ...(await original<typeof import("./lens")>()),

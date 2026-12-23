@@ -29,6 +29,8 @@ export const ACCESS_ERRORS = {
   stale: "This page is out of date.",
 };
 export const CHOOSE_GAME = "Choose a game.";
+export const PUCK_UNSEEN = "Puck not seen";
+export const ANALYZE = "Analyze";
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;
@@ -193,7 +195,6 @@ export const POST_NO_CHANNEL = "Discord channel not found.";
 export const POST_REJECTED = "Discord rejected the post.";
 
 /** Settings live on the dashboard: the private answer to an old settings control, and its link. */
-export const SETTINGS_ON_DASHBOARD = "Settings are on the dashboard";
 export const OPEN_SETTINGS = "Open settings";
 /** The same for the controls that moved with it: equipment sharing, teams, a team's game settings. */
 export const EQUIPMENT_ON_DASHBOARD = "Equipment sharing is on the dashboard";
@@ -771,6 +772,7 @@ export const LEAGUE_RECEIVES = {
 export const ROLE_REQUESTED = "Discord role requested";
 /** The profile destination, one spelling in the header, the menu and the page. */
 export const MY_PROFILE = "My profile";
+export const MY_SEASON = "My season";
 
 /** Accepting the league matches the app suggests: one verb and noun on the Players and Season pages. */
 export const acceptMatches = (count: number) =>
@@ -945,7 +947,7 @@ export function appealDeadlineStatus(deadline: string, today: string) {
 }
 export const APPEAL_RECORD = "Record appeal";
 export const APPEAL_NOT_ALLOWED =
-  "Only the player, a Captain, an Alternate or a manager can record this.";
+  "You can’t record this. Only the player, a Captain, an Alternate or a manager can.";
 export const APPEAL_RECORD_CONFIRM = "Record";
 
 /** A team's suspensions in Game Day. */
@@ -1524,7 +1526,6 @@ export const RULES_RESTORE = "Restore";
 export const RULES_EDIT = "Edit";
 export const RULES_SAVE = "Save";
 export const RULES_CLEAR = "Clear";
-export const RULES_VERSION = "Version";
 export const RULES_TOPIC = "Topic";
 export const RULES_NONE = "No rules yet.";
 export const RULES_OFFLINE = "You are offline.";
@@ -1539,12 +1540,6 @@ export const RULES_RESTORED = "Restored.";
 export const RULES_PUBLISHED = "Published.";
 export const RULES_PUBLISHED_LOCKED =
   "The published rules don’t change. Start a new version.";
-/** A version in the picker: its title and revision, marked while it is still a draft. */
-export const rulesVersionLabel = (
-  title: string,
-  revision: string,
-  draft: boolean,
-) => `${title} ${revision}${draft ? " (draft)" : ""}`;
 /** The revision a new version starts with. */
 export const rulesCopyLabel = (revision: string) => `${revision} (copy)`;
 /** Team events in Game Day: the form, the row, the cancel dialog and what each save says. */

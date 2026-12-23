@@ -1,0 +1,165 @@
+@layer screens {
+  @media (min-width: 68.75em) {
+    .hone-angles {
+      padding-right: calc(var(--from-cut) + 6px + var(--edge));
+    }
+    .hone-angles:is(.hone-room[data-full] *) {
+      padding-right: var(--edge);
+    }
+  }
+  .hone-angles {
+    position: absolute;
+    z-index: 2;
+    inset: 100% 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    --between: 8px;
+    gap: 10px var(--between);
+    margin-top: -1px;
+    padding: 6px var(--pad) 16px;
+    background: var(--film);
+  }
+  .hone-angles[hidden] {
+    display: none;
+  }
+  .hone-angles[data-docked] {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .hone-angles__angle {
+    position: relative;
+    width: calc((100% - 2 * var(--between)) / 3);
+    max-width: 172px;
+    display: grid;
+    gap: 7px;
+    text-align: left;
+    font: 750 0.9375rem / 1.1 var(--heading);
+    font-stretch: 84%;
+    color: var(--film-dim);
+    outline-offset: 2px;
+  }
+  .hone-angles__angle-pic {
+    position: relative;
+    display: block;
+    aspect-ratio: 16 / 10;
+    overflow: clip;
+    background: var(--film-empty);
+  }
+  .hone-angles__angle-pic :is(.hone-still, .hone-replay-surface) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+  }
+  .hone-angles__angle-pic .hone-still + .hone-still {
+    clip-path: polygon(
+      0 calc(50% + 6px),
+      100% calc(50% - 4px),
+      100% 100%,
+      0 100%
+    );
+  }
+  .hone-angles__angle-pic::after {
+    background: var(--film);
+  }
+  .hone-angles__angle-pic:has(.hone-still + .hone-still)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    clip-path: polygon(
+      0 calc(50% + 4px),
+      100% calc(50% - 6px),
+      100% calc(50% - 3px),
+      0 calc(50% + 7px)
+    );
+  }
+  .hone-angles__angle::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(1.1em + 7px);
+    height: 5px;
+    background: var(--accent);
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+    transition: transform 200ms var(--spring-settle);
+  }
+  .hone-angles__angle[aria-pressed="true"] {
+    color: var(--film-ink);
+  }
+  .hone-angles__angle[aria-pressed="true"]::after {
+    transform: none;
+  }
+  .hone-angles__angle small {
+    font: inherit;
+    color: var(--film-dim);
+  }
+  @media (min-width: 48em) {
+    .hone-angles {
+      --between: 12px;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .hone-angles__angle-pic .hone-still + .hone-still {
+      clip-path: polygon(
+        calc(50% + 5px) 0,
+        100% 0,
+        100% 100%,
+        calc(50% - 4px) 100%
+      );
+    }
+    .hone-angles__angle-pic:has(.hone-still + .hone-still)::after {
+      clip-path: polygon(
+        calc(50% + 3px) 0,
+        calc(50% + 6px) 0,
+        calc(50% - 3px) 100%,
+        calc(50% - 6px) 100%
+      );
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hone-angles__angle::after {
+      transition: none;
+    }
+  }
+  @media (max-width: 47.99em) {
+    .hone-angles:not([data-docked] *):has(
+      > .hone-angles__angle:nth-child(4):last-child
+    ) {
+      --between: 6px;
+    }
+    .hone-angles__angle:is(.hone-angles > *):first-child:nth-last-child(4),
+    .hone-angles__angle:is(
+      .hone-angles > .hone-angles__angle:first-child:nth-last-child(4) ~ *
+    ) {
+      width: calc((100% - 3 * var(--between)) / 4);
+      font-size: min(0.875rem, 15px);
+    }
+  }
+  .hone-angles:is(.hone-room[data-full] *) {
+    inset: auto 0 100% auto;
+    padding: 14px var(--pad) 12px;
+    width: 100%;
+  }
+  @media (min-width: 560px) {
+    .hone-angles:is(.hone-room[data-full] *) {
+      flex-wrap: nowrap;
+      align-items: center;
+      width: max-content;
+    }
+    .hone-angles__angle:is(.hone-room[data-full] *) {
+      width: 150px;
+    }
+    .hone-angles__cam:is(.hone-room[data-full] *) {
+      flex-direction: column;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .hone-angles:is(.hone-room[data-full] *) {
+      padding-right: var(--pad);
+    }
+  }
+}
