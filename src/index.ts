@@ -150,6 +150,7 @@ import {
 } from "./web-routes";
 
 export { EquipmentPool } from "./equipment";
+export { Pictures } from "./pictures/render";
 export { RinkFeed } from "./stick-puck/feed";
 export { LeagueFeed } from "./team/league/feed";
 

@@ -474,6 +474,7 @@ export const REMOVE_PLAYER_NOTE =
   "Their answers, lineup spots and duties in coming games and events go. Past games keep them.";
 export const CA_ONLY = "Captains and Alternates only";
 export const ANSWERS_CLOSED = "Answers closed";
+export const alreadyAsking = (name: string) => `${name} is already asking.`;
 
 /**
  * The Reminders levels (design 8.4): each says which notifications it sends, where the player chooses.
@@ -766,6 +767,8 @@ export const LEAGUE_RECEIVES = {
   synced: "Games, scores and players come from the league",
 } as const;
 
+/** A Discord role somebody asked for and nobody has given yet. */
+export const ROLE_REQUESTED = "Discord role requested";
 /** The profile destination, one spelling in the header, the menu and the page. */
 export const MY_PROFILE = "My profile";
 
@@ -1155,7 +1158,7 @@ export const PHONE_SAVED_BY = {
 } as const;
 export const PHONE_CHANGE_LABEL = "Change";
 /** League claims and access, as the Discord profile card and the Player app's Profile say them. */
-export const THATS_ME = "That's me";
+export const THATS_ME = "That’s me";
 export const NOT_ME = "Not me";
 export const ASK_FOR_ACCESS = "Request Discord role";
 export const ACCESS_ASKED = "Access asked";
@@ -1456,6 +1459,8 @@ export const dutyHeading = (count: number) =>
   count === 1 ? "Duty" : DUTIES_HEADING;
 export const DUTY_SET = "Set";
 export const DUTY_OPEN = "Open";
+export const DUTY_SKIPPED = "Skipped";
+export const DUTY_UNSKIP = "Undo skip";
 export const DUTY_NOBODY = "Nobody";
 export const DUTY_TOLD = "They get a message on Discord.";
 export const DUTY_SAVING = "Saving…";
@@ -1665,19 +1670,6 @@ export const SYNC_CHECKING = "Checking the league for changes";
 export const WATCH_HEADING = "Players to look out for";
 const count = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
-/** An opposing player's published line in words; a zero is left out ("3 assists in 9 games"). */
-export function watchLine(player: {
-  games: number;
-  goals: number;
-  assists: number;
-}) {
-  const parts = [
-    player.goals > 0 && count(player.goals, "goal", "goals"),
-    player.assists > 0 && count(player.assists, "assist", "assists"),
-  ].filter(Boolean);
-  return `${parts.length ? parts.join(", ") : "No points"} in ${count(player.games, "game", "games")}`;
-}
-
 export const CHOOSE_REASON = "Choose a reason";
 /** A source's value for a game's time, rink or locker room, held until a Captain, an Alternate or a manager answers. */
 const SCHEDULE_WHAT = {

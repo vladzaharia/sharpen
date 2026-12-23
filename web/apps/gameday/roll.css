@@ -1,0 +1,305 @@
+/* A sweater that takes the focus stops clear of the bars at the foot: the page's own scroll. */
+@layer held {
+  html:has(.rally-roll__foot--marks) {
+    /* Enlarged text never claims more of a short screen than the bars do. */
+    scroll-padding-block-end: min(8.5rem, 46vh);
+  }
+}
+@layer screens {
+  .rally-roll__page {
+    display: contents;
+  }
+  /* What somebody else did meanwhile: black across the block, with its two answers. */
+  .rally-roll__meanwhile {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 14px;
+    min-block-size: 52px;
+    margin: 0 calc(var(--pad-r) * -1) 12px calc(var(--pad) * -1);
+    padding: 0 var(--pad-r) 0 var(--pad);
+    background: var(--block);
+    color: var(--ink);
+    font-weight: 650;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .rally-roll__meanwhile > span,
+  .rally-roll__meanwhile > .gd-dock-line {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+  .rally-roll__meanwhile .button {
+    min-block-size: 48px;
+    padding-inline: 4px;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  /* The answers follow their sentence: the header's buttons float over the far corner. */
+  @media (min-width: 68.75em) {
+    .rally-roll__meanwhile > span {
+      flex-grow: 0;
+    }
+  }
+  .rally-roll__left {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 12px;
+    min-block-size: 48px;
+  }
+  .rally-roll__left > .rally-day__rest {
+    min-inline-size: 0;
+    font-size: min(var(--t-title), 4.7cqi);
+    min-block-size: 48px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: start;
+    cursor: pointer;
+  }
+  .rally-roll__saved {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-inline-size: 0;
+    margin-inline-start: auto;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: end;
+  }
+  /* The words fold in their own height: the board under them does not move. */
+  .rally-roll__saved > span {
+    min-inline-size: 0;
+    max-inline-size: 11em;
+    text-wrap: balance;
+  }
+  .rally-roll__saved > .button {
+    flex: none;
+  }
+  /* It comes and goes with every mark, so it takes no room. */
+  .rally-roll__unsent {
+    position: absolute;
+    inset-block-start: calc(100% - 10px);
+    font-size: 0.8125rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+  }
+  .rally-roll__unsent > svg {
+    inline-size: 20px;
+    block-size: 20px;
+  }
+  /* The one who is next stands in a double line. */
+  .rally-roll__board [data-next] .ui-board__plate {
+    outline: 3px solid var(--ink, currentColor);
+    outline-offset: 3px;
+    border-radius: 9px;
+  }
+  .rally-roll__foot {
+    display: grid;
+    gap: 8px;
+    margin-block-start: 14px;
+  }
+  .rally-roll__foot--marks {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+  }
+  .rally-roll__row {
+    display: flex;
+    gap: 8px;
+  }
+  .rally-roll__row > .icon-button {
+    flex: none;
+    inline-size: 56px;
+    block-size: 56px;
+  }
+  .rally-roll__main.button {
+    flex: 1 1 0;
+    min-block-size: 56px;
+    font-size: var(--t-lead, 1.125rem);
+    font-weight: 750;
+    white-space: nowrap;
+  }
+  .rally-roll__main[aria-disabled] {
+    opacity: 0.62;
+  }
+  .rally-roll__side {
+    display: grid;
+    gap: 14px;
+  }
+  .rally-roll__none {
+    margin: 0;
+    font-weight: 650;
+  }
+  .rally-roll__others > summary {
+    min-block-size: 48px;
+    align-content: center;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .rally-roll__at {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 6px 0 0;
+    font-weight: 650;
+  }
+  .rally-roll__early {
+    position: relative;
+    flex: 1 1 auto;
+    display: grid;
+    align-content: start;
+    min-block-size: 60cqi;
+  }
+  .rally-roll__ghost {
+    --sweater: 100%;
+    position: absolute;
+    inset: 34cqi -10px auto auto;
+    inline-size: min(64cqi, 360px);
+    opacity: 0.55;
+  }
+  /* Nobody dresses: the sweaters stay on the rail, in the light of the room. */
+  .rally-roll__rail {
+    --w: min(18cqi, 50cqb);
+    --drop: calc(100cqi * var(--tan));
+    position: relative;
+    flex: 1 0 auto;
+    aspect-ratio: 2.12;
+    max-block-size: 260px;
+    margin: 16px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
+    container-type: size;
+    overflow: clip;
+  }
+  .rally-roll__rail::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--frost);
+    clip-path: polygon(
+      0 var(--drop),
+      100% 0,
+      100% calc(100% - var(--drop)),
+      0 100%
+    );
+  }
+  .rally-roll__rail::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--drop) + 16cqb) 0 auto;
+    block-size: 6px;
+    background: var(--steel);
+    opacity: 0.72;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .rally-roll__rail > span {
+    --sweater: 100%;
+    --x: calc((var(--i) + 0.5) * 100cqi / 5);
+    position: absolute;
+    z-index: 1;
+    inset-inline-start: var(--x);
+    inset-block-start: calc(16cqb + (100cqi - var(--x)) * var(--tan) + 2px);
+    inline-size: var(--w);
+    translate: -50% 0;
+  }
+  .rally-roll__rail > span > * {
+    transform-origin: 50% 0;
+    animation: rally-hang 900ms calc(260ms + var(--i) * 70ms) ease-in-out
+      backwards;
+  }
+  @keyframes rally-hang {
+    0% {
+      translate: 0 -26px;
+      rotate: none;
+    }
+    30% {
+      translate: 0 0;
+      rotate: calc(var(--cut) * -1.8);
+    }
+    55% {
+      rotate: calc(var(--cut) * 1.2);
+    }
+    78% {
+      rotate: calc(var(--cut) * -0.6);
+    }
+    100% {
+      rotate: none;
+    }
+  }
+  .rally-roll__foot--beside > .button {
+    min-block-size: 60px;
+    font-size: var(--t-lead, 1.125rem);
+    font-weight: 750;
+  }
+  /* The time that no longer holds is struck through; the day under it stays. */
+  .rally-roll__struck {
+    display: grid;
+    justify-items: start;
+  }
+  .rally-roll__struck > :first-child {
+    position: relative;
+  }
+  .rally-roll__struck > :first-child::after {
+    content: "";
+    position: absolute;
+    inset: 44% -4% auto;
+    block-size: 4px;
+    background: var(--ice-red);
+    transform: skewY(var(--cut));
+  }
+  @media (min-width: 68.75em) {
+    .rally-roll__rail {
+      --w: min(17cqi, 58cqb);
+      max-block-size: min(36cqi, 420px);
+      flex-basis: 30cqi;
+      aspect-ratio: auto;
+    }
+    /* Beside the header, not under it: the line of the page starts at the top. */
+    .rally-roll__full
+      .ui-stack__block[data-first]
+      .ui-stack__inside
+      > .ui-strip {
+      margin-block-start: calc(var(--rise) * -0.7);
+    }
+    .rally-roll__full .ui-poster[data-capped] {
+      --tall: 0.18;
+    }
+    /* The quiet actions stand next to the way on, not out on their own. */
+    .rally-roll__foot--beside:has(> :nth-child(2)) {
+      grid-template-columns: minmax(0, 34rem) auto;
+      justify-content: start;
+      column-gap: 24px;
+      align-items: center;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rally-roll__rail > span > * {
+      animation: none;
+    }
+  }
+  @media (min-width: 48em) {
+    .rally-roll__board .ui-board__places {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+}
+
+@layer held {
+  /* The answers stay side by side on a phone, however large the text is. */
+  .rally-roll__foot--marks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rally-roll__marks .ui-slab > .ui-slab__option {
+    font-size: min(var(--t-body), 4.2vw);
+  }
+  .rally-roll__marks .ui-slab__words {
+    padding-inline: 2px;
+  }
+}

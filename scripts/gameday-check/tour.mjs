@@ -131,7 +131,7 @@ export async function run(h, size) {
   await page.locator('[data-tour="gd-step-after"]').click();
   await card("Result").waitFor();
   await coach.getByText("7 of 7", { exact: true }).waitFor();
-  await placed("result", "gd-result");
+  await placed("result", "gd-score-fields");
   await coach.getByRole("button", { name: "Done", exact: true }).click();
   await coach.waitFor({ state: "detached" });
   await page.waitForFunction(() => true);
@@ -142,7 +142,7 @@ export async function run(h, size) {
 
   // A completed tour stays available in the switcher, without another offer.
   await page.goto(url());
-  await page.locator('[data-tour="gd-who"]').waitFor();
+  await page.locator('.rally-day__first[data-tour="gd-who"]').waitFor();
   const choices = await chooseTour(page);
   assert.equal(await coach.count(), 0);
   await button(choices, "Run a game").click();
@@ -156,7 +156,9 @@ export async function run(h, size) {
     rollCall: { by: null, at: null },
   });
   await page.reload();
-  await page.locator('.gd-roll-head[data-tour="gd-who"]').waitFor();
+  // Unanswered players still stand first; the arrivals count is on the roll call line.
+  await page.locator('.rally-day__first[data-tour="gd-who"]').waitFor();
+  await page.getByRole("button", { name: /Roll call\s*0 of 6/ }).waitFor();
   await chooseTour(page, "Run a game");
   await card("Who’s in").getByText(first, { exact: true }).waitFor();
   await coach.getByText("1 of 7", { exact: true }).waitFor();

@@ -1,0 +1,33 @@
+/** The calendar's list: each thing is a line, found by its heading, that opens in place. */
+export const days = (page) =>
+  page.getByRole("region", { name: /^(Days|The day|Coming up)$/ });
+
+/** Opens the line and gives it back. A lone line, or one kept in the address, is open already. */
+export async function openLine(page, name) {
+  const heading = days(page).getByRole("heading", { level: 2, name });
+  await heading.waitFor();
+  const press = heading.getByRole("button", { expanded: false });
+  if (await press.count()) await press.click();
+  const open = days(page).locator("section.ui-stack__body");
+  await open.waitFor();
+  await settled(page);
+  return open;
+}
+
+/** What an opened line touches: beside it from 1100 px, under it behind "Details". */
+export async function openBeside(page) {
+  if (page.viewportSize().width >= 1100) return page.locator("body");
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  return page.getByRole("dialog");
+}
+
+/** Lets what is entering arrive, so a picture and its measures are of the page at rest. */
+export const settled = (page) =>
+  page.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+        .map((a) => a.finished),
+    ),
+  );

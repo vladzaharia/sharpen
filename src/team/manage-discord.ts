@@ -12,6 +12,7 @@ import {
   CA_ONLY,
   counted,
   DUTY_NAMES,
+  DUTY_SKIPPED,
   GAME_ADDED,
   GAME_CANCEL_TELLS,
   GAME_DAY,
@@ -80,7 +81,13 @@ import {
 import { contactLimits } from "./contact";
 import type { TeamContext, TeamHandler } from "./discord";
 import { refusalRows } from "./dm";
-import { DUTIES, type Duty, gameDuties } from "./duties";
+import {
+  DUTIES,
+  type Duty,
+  dutiesOn,
+  gameDuties,
+  skippedDuties,
+} from "./duties";
 import { applyDutyPick, dutyVersion, dutyWord } from "./duties-discord";
 import {
   AnswerAnywayError,
@@ -1508,11 +1515,14 @@ function seatSelect(context: TeamContext, game: CardGame) {
   if (!captainSeat(context, game.team_id)) return undefined;
   const sql = context.core.storage.sql;
   const who = whoIsIn(sql, game.id, "");
-  const duties = gameDuties(sql, game.id).map((row) => ({
-    label: `${DUTY_NAMES[row.duty]} duty`,
-    value: `d:${row.duty}`,
-    emoji: componentEmoji(`duty_${row.duty}`),
-    description: who.duties.find((d) => d.duty === row.duty)?.name ?? "Open",
+  const skipped = skippedDuties(sql, game.id);
+  const duties = dutiesOn(sql, game.team_id).map((duty) => ({
+    label: `${DUTY_NAMES[duty]} duty`,
+    value: `d:${duty}`,
+    emoji: componentEmoji(`duty_${duty}`),
+    description: skipped.includes(duty)
+      ? DUTY_SKIPPED
+      : (who.duties.find((d) => d.duty === duty)?.name ?? "Open"),
   }));
   const players = who.groups
     .filter((group) => !["maybe", "none", "out"].includes(group.key))
@@ -1643,12 +1653,13 @@ function dutyPanel(
     (row) => row.duty === duty,
   )?.personId;
   const version = dutyVersion(sql, game.id, duty);
+  const skipped = skippedDuties(sql, game.id).includes(duty);
   const label = names(sql, [...seated(sql, game.id)]);
   const players = [...label]
     .sort((a, b) => a[1].label.localeCompare(b[1].label))
     .slice(0, MAX_OPTIONS - 1);
   lines.push(
-    `${dutyWord(duty)} duty · ${holder ? (names(sql, [holder]).get(holder)?.text ?? "Player") : "Open"}`,
+    `${dutyWord(duty)} duty · ${holder ? (names(sql, [holder]).get(holder)?.text ?? "Player") : skipped ? DUTY_SKIPPED : "Open"}`,
   );
   return richMessage(
     title,
@@ -1665,7 +1676,7 @@ function dutyPanel(
               {
                 label: "Open",
                 value: `${OPEN_DUTY}.${version}`,
-                default: !holder,
+                default: !holder && !skipped,
               },
               ...players.map(([id, name]) => ({
                 label: name.label.slice(0, 100),

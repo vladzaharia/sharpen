@@ -131,6 +131,29 @@ export async function accountControls(page, shot) {
   }
   await signInControls(page, shot);
   await linkControls(page, shot);
+  await phoneFeatures(page, shot);
+  const blocks = `${origin}/api/people/blocks**`;
+  const api = (route) =>
+    route.fulfill({
+      json: { players: [], blocked: [{ id: "block-1", name: "Sam", at: 1 }] },
+    });
+  await page.route(blocks, api);
+  try {
+    await button(page, "Blocked people").click();
+    const list = page.getByRole("dialog", { name: "Blocked people" });
+    await button(list, "Unblock Sam").click();
+    await page.getByRole("dialog", { name: "Unblock Sam?" }).waitFor();
+    await page.keyboard.press("Escape");
+    await button(list, "Unblock Sam").waitFor();
+    await button(list, "Close").click();
+    await list.waitFor({ state: "hidden" });
+  } finally {
+    await page.unroute(blocks, api);
+  }
+}
+
+/** The sheet of what this phone offers the app: search, and widgets on Android. */
+export async function phoneFeatures(page, shot) {
   await button(page, "Phone features").click();
   const features = page.getByRole("dialog", { name: "Phone features" });
   const search = features.getByRole("switch", {
@@ -181,8 +204,19 @@ export async function accountControls(page, shot) {
       if (action === "widgetTraining" && size.width >= 1100) {
         // Let the desktop popup finish closing before switching to a phone.
         await page.locator(".select-positioner").waitFor({ state: "hidden" });
+        const close = async () => {
+          await button(features, "Close").click();
+          await features.waitFor({ state: "hidden" });
+        };
+        // Stride's settings leave the side for a sheet, which would open over
+        // this one. Open it again on the narrow screen.
+        await close();
         try {
           await page.setViewportSize({ width: 390, height: 844 });
+          await page
+            .locator(".shell-side--task")
+            .waitFor({ state: "detached" });
+          await button(page, "Phone features").click();
           await shot("widget-training");
           await page.setViewportSize({ width: 320, height: 680 });
           await setTextScale(page, 200);
@@ -203,7 +237,14 @@ export async function accountControls(page, shot) {
           await shot("widget-large-text");
         } finally {
           await setTextScale(page, null);
+          await close();
           await page.setViewportSize(size);
+          await page
+            .locator(".shell-side--sheet")
+            .waitFor({ state: "detached" });
+          await button(page, "Phone features").click();
+          await widgetPicker.click();
+          await page.getByRole("option", { name: choice, exact: true }).click();
         }
       }
       await add.click();
@@ -377,7 +418,7 @@ async function iconControls(page, trigger, shot) {
 const address = "player.with.a.long.address@example.com";
 const linkTicket = "B".repeat(43);
 
-async function linkControls(page, shot) {
+export async function linkControls(page, shot) {
   // Only the visible, trusted tap may leave Settings. An automatic click
   // has no user activation in either native shell.
   const here = new URL(page.url());
@@ -452,7 +493,7 @@ async function linkControls(page, shot) {
   await page.unroute(links, intercept);
 }
 
-async function signInControls(page, shot) {
+export async function signInControls(page, shot) {
   await page.getByRole("heading", { name: "Sign-in methods" }).waitFor();
   const add = button(page, "Add email");
   const size = page.viewportSize();

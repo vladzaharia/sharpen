@@ -81,7 +81,13 @@ describe("Stride's places", () => {
     for (const level of ["plus", "basic", "off"] as const) {
       const entries = stridePlaces(everybody, level);
       expect(new Set(entries.map(({ id }) => id)).size).toBe(entries.length);
-      expect(new Set(entries.map(({ to }) => to)).size).toBe(entries.length);
+      // My season is my profile: one page, listed under Games and under Team.
+      const own = entries.filter(({ name }) => name !== "My profile");
+      expect(own.length).toBe(entries.length - 1);
+      expect(new Set(own.map(({ to }) => to)).size).toBe(own.length);
+      const at = (name: string) =>
+        entries.find((entry) => entry.name === name)?.to;
+      expect(at("My profile")).toBe(at("My season"));
     }
   });
 });

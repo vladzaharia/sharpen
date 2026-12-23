@@ -18,9 +18,14 @@ import { APP_NAMES, type AppId } from "../../src/core/app-names";
 import type { Entry } from "../../src/shell/directory";
 import type { Job } from "../../src/shell/jobs";
 import type { Level } from "../../src/shell/level";
-import { type Bar as Places, placeOf } from "../../src/shell/places";
+import {
+  address,
+  barPlace,
+  type Bar as Places,
+  placeOf,
+} from "../../src/shell/places";
 import { PageBacks, usePageBacks } from "./back";
-import { Bar, type BarPlace, Slats } from "./bar";
+import { Bar, Slats } from "./bar";
 import { Everything, placeAt, useEverything } from "./everything";
 import { FrameContext } from "./frame";
 import {
@@ -137,14 +142,14 @@ export function Shell({
     [marked, pathname, entries, search],
   );
   // A host serves one of its places at `/`, which is then that place's own page.
-  const address = pathname === "/" && here ? front(here.to) : pathname;
-  const at = placeInBar(address, bar, here);
+  const page =
+    pathname === "/" && here ? address(here.to) : address(pathname, search);
+  const at = barPlace(page, undefined, bar, here);
+  const shows = (to: string) => page === address(to);
   const isFront =
-    (at === "next" && front(address) === front(bar.next)) ||
-    (at === "main" && !!bar.main && front(address) === front(bar.main.to)) ||
-    (at === "training" &&
-      !!bar.training &&
-      front(pathname) === front(bar.training.to));
+    (at === "next" && shows(bar.next)) ||
+    (at === "main" && !!bar.main && shows(bar.main.to)) ||
+    (at === "training" && !!bar.training && shows(bar.training.to));
 
   const [seen, setSeen] = useRemembered("next.seen", NOBODY);
   const count = useMemo(() => tally(seen, jobs, Date.now()), [seen, jobs]);
@@ -378,18 +383,6 @@ export function Shell({
       </StageContext>
     </FrameContext>
   );
-}
-
-/** Which of the four holds this page. */
-function placeInBar(
-  pathname: string,
-  { next, main, training }: Places,
-  here: Entry | undefined,
-): BarPlace | undefined {
-  if (front(pathname) === front(next)) return "next";
-  // Some places are the main page in a mode, as all events are of the calendar.
-  if (main && here && front(here.to) === front(main.to)) return "main";
-  if (training && here?.group === "training") return "training";
 }
 
 const FIELDS =

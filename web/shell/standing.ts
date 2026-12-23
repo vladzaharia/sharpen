@@ -33,18 +33,24 @@ export function useArrivals(
     arrive(title: string, heading: HTMLElement | null) {
       hush();
       const address = router.state.location.publicHref;
-      const again = stood.current === address;
+      const before = stood.current;
+      const again = before === address;
       stood.current = address;
       // The first page of all takes nothing: the browser reads it from its start.
       if (!count.current++) return;
+      const { direction } = (router.history as ShellHistory).lastMove();
       // What stood while this address loaded gives way: a focus the person holds stays theirs.
+      // So does one outside the page while the address only fills in what it left out.
+      const held = document.activeElement;
       if (
-        again &&
-        document.activeElement &&
-        document.activeElement !== document.body
+        held &&
+        held !== document.body &&
+        (again ||
+          (direction === "same" &&
+            !main.current?.contains(held) &&
+            filledIn(before, address)))
       )
         return say(title);
-      const { direction } = (router.history as ShellHistory).lastMove();
       if (direction !== "back") main.current?.scrollTo({ top: 0 });
       const last = pressed.on(router.state.location.publicHref);
       const back =
@@ -60,6 +66,19 @@ export function useArrivals(
     },
   }));
   return kept;
+}
+
+/** Whether an address is the one before with nothing but parameters added to it. */
+function filledIn(before: string | undefined, after: string) {
+  if (before === undefined) return false;
+  const from = new URL(before, location.origin);
+  const to = new URL(after, location.origin);
+  return (
+    from.pathname === to.pathname &&
+    [...from.searchParams].every(([name, value]) =>
+      to.searchParams.getAll(name).includes(value),
+    )
+  );
 }
 
 /** Gives the focus to what was pressed once a page that was still loading has drawn it, unless

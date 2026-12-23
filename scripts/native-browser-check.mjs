@@ -99,7 +99,7 @@ export async function checkRail(page, destinations, invitation) {
         elements.map((element) => {
           const rail = element.parentElement.getBoundingClientRect();
           const rect = element.getBoundingClientRect();
-          const label = element.querySelector("span:not([class])");
+          const label = element.querySelector(":scope > span:not([class])");
           return (
             label.getBoundingClientRect().height <=
               parseFloat(getComputedStyle(label).lineHeight) + 0.5 &&
@@ -550,7 +550,11 @@ export async function checkNative(browser, origin) {
         await update.click({ trial: true });
       } else assert.equal(await update.count(), 0);
       await logo.click();
-      await page.locator(".player-ice").waitFor();
+      await page
+        .getByRole("main")
+        .getByText("Out", { exact: true })
+        .first()
+        .waitFor();
       assert.equal(new URL(page.url()).origin, host);
       if (suffix === "iOS Stride") {
         await mockTours(page, host, ["strideIce"]);
@@ -565,12 +569,17 @@ export async function checkNative(browser, origin) {
           .waitFor();
         await checkRail(page, 4, offer(page));
         await logo.click();
-        await page.locator(".player-ice").waitFor();
+        await page
+          .getByRole("main")
+          .getByText("Out", { exact: true })
+          .first()
+          .waitFor();
         // Keep a real unresolved reply error while editing and rotating.
         state.refuse = "fail";
         await page
-          .locator(".player-ice")
+          .getByRole("main")
           .getByText("Out", { exact: true })
+          .first()
           .tap();
         const receipt = page.locator(".toast--error:visible");
         await receipt.waitFor();

@@ -1,0 +1,142 @@
+@layer screens {
+  .rinks-alone {
+    --nav: 0px;
+    --screen: 100dvh;
+    position: relative;
+    min-block-size: 100dvh;
+    background: var(--ground);
+    color: var(--snow);
+    font-family: var(--body);
+  }
+  .rinks-alone--over {
+    position: fixed;
+    z-index: 60;
+    inset: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .rinks-alone__bar {
+    position: absolute;
+    z-index: 5;
+    inset: 0 0 auto;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    block-size: var(--head);
+    margin-block-start: var(--safe-top);
+    padding-inline: var(--pad);
+  }
+  .rinks-alone__main {
+    container: shell-main / inline-size;
+    min-inline-size: 0;
+  }
+  .rinks-alone__logo {
+    display: inline-flex;
+    gap: 10px;
+    align-items: center;
+    min-block-size: 44px;
+    color: var(--snow);
+    font: 850 1.25rem / 1 var(--heading);
+    text-decoration: none;
+  }
+  .rinks-alone__logo > img {
+    inline-size: 32px;
+    block-size: 32px;
+  }
+  .rinks-alone__nav {
+    display: flex;
+    gap: 6px 22px;
+    align-items: center;
+  }
+  .rinks-alone__nav > a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    color: var(--snow);
+    font: 700 1rem / 1 var(--heading);
+    text-decoration: none;
+  }
+  /* The drawing under the header is dark in every theme, light ones too. */
+  .rinks-alone:not(.rinks-alone--over):is([data-scheme="light"] *)
+    :is(.rinks-alone__logo, .rinks-alone__nav > a) {
+    color: var(--ground);
+  }
+  .rinks-alone__foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 24px;
+    padding-block: 18px var(--safe-bottom);
+  }
+  .rinks-alone__foot > a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    color: var(--muted);
+    font: 700 var(--t-body) / 1 var(--heading);
+    text-decoration: none;
+  }
+  .rinks-alone__nav svg {
+    inline-size: 20px;
+    block-size: 20px;
+    margin-inline-end: 8px;
+  }
+  @media (min-width: 68.75em) {
+    .rinks-alone:has(.rinks-all) {
+      --wing: clamp(446px, calc(100vw - 68dvh), 1240px);
+    }
+    .rinks-alone:has(.rinks-all) .rinks-all__list > ul {
+      grid-template-columns: 1fr 1fr;
+      column-gap: 32px;
+    }
+    .rinks-alone .rinks-all__list li:nth-child(2) {
+      border-block-start: 0;
+    }
+    .rinks-alone:has(.rinks-all) .rinks-all__row {
+      grid-template-columns: 144px minmax(0, 1fr) auto;
+      min-block-size: 104px;
+    }
+    .rinks-alone:has(.rinks-all) .rinks-all__shot {
+      block-size: 84px;
+    }
+    .rinks-alone {
+      --wing: clamp(400px, 31vw, 560px);
+      --screen: max(100dvh, 640px);
+      --lean: calc(var(--screen) * var(--tan));
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) var(--wing);
+      block-size: var(--screen);
+      overflow: clip;
+    }
+    .rinks-alone__main {
+      block-size: 100%;
+      overflow-y: auto;
+      clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%);
+      scrollbar-width: none;
+    }
+    .rinks-alone__pane {
+      position: relative;
+      margin-inline-start: calc(var(--lean) * -1);
+      overflow: clip;
+      clip-path: polygon(
+        calc(var(--lean) + 6px) 0,
+        100% 0,
+        100% 100%,
+        6px 100%
+      );
+    }
+    /* Beside the drawing the links stand on the page's own ground. */
+    .rinks-alone:not(.rinks-alone--over):is([data-scheme="light"] *)
+      .rinks-alone__nav
+      > a {
+      color: var(--snow);
+    }
+    .rinks-alone__bar > .rinks-alone__nav {
+      padding: 0 20px 0 34px;
+      margin-inline-end: calc(var(--pad) * -1);
+      block-size: 100%;
+      background: var(--ground);
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 12px 100%);
+    }
+  }
+}

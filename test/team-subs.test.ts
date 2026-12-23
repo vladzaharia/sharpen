@@ -557,6 +557,93 @@ describe("sub asks", () => {
   // The queued sub DM is a stand-in; its Accept and Decline controls come with the Discord side.
   beforeEach(() => allowNoControl());
 
+  it("refuses a second goalie ask while one is open, naming who asked", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      const input = (personIds: string[]) => ({
+        kind: "goalie" as const,
+        mode: "all" as const,
+        personIds,
+      });
+      const first = startAsk(sql, as("cap"), gameId, input(["g1"]), now, QUIET);
+      // The same ask again, and another Captain's that waited for a signal.
+      for (const [who, ids] of [
+        ["cap", ["g1"]],
+        ["alt", ["s3"]],
+      ] as const)
+        expect(
+          fails(() =>
+            startAsk(sql, as(who), gameId, input([...ids]), now + 600, QUIET),
+          ),
+        ).toBe("cap is already asking.");
+      expect(notices(sql)).toHaveLength(1);
+      stopAsk(sql, as("cap"), first.id, now + 700);
+      startAsk(sql, as("alt"), gameId, input(["s3"]), now + 800, QUIET);
+      expect(replyAsk(sql, first.id, "g1", "accept", now + 900, QUIET)).toEqual(
+        {
+          state: "closed",
+        },
+      );
+    });
+  });
+
+  it("lets only one goalie take the net when two asks are open after a merge", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      const ask = (personId: string) =>
+        startAsk(
+          sql,
+          as("cap"),
+          gameId,
+          { kind: "goalie", mode: "all", personIds: [personId] },
+          now,
+          QUIET,
+        );
+      const first = ask("g1");
+      sql.exec("UPDATE sub_asks SET game_id = 'other'");
+      const second = ask("s3");
+      sql.exec("UPDATE sub_asks SET game_id = ?", gameId);
+      expect(replyAsk(sql, first.id, "g1", "accept", now + 1, QUIET)).toEqual({
+        state: "subbing",
+      });
+      expect(replyAsk(sql, second.id, "s3", "accept", now + 2, QUIET)).toEqual({
+        state: "closed",
+      });
+    });
+  });
+
+  it("does not ask again someone who declined or let their turn pass in an open ask", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId }) => {
+      const now = at("2027-01-12", "10:00");
+      const input = (personIds: string[]) => ({
+        kind: "skater" as const,
+        mode: "order" as const,
+        personIds,
+      });
+      const first = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        input(["s1", "s2", "s3"]),
+        now,
+        QUIET,
+      );
+      replyAsk(sql, first.id, "s1", "decline", now + 1, QUIET);
+      sql.exec(
+        "UPDATE sub_ask_people SET state = 'expired' WHERE ask_id = ? AND person_id = 's2'",
+        first.id,
+      );
+      expect(
+        fails(() =>
+          startAsk(sql, as("alt"), gameId, input(["s1", "s2"]), now + 2, QUIET),
+        ),
+      ).toBe("Already asking them.");
+    });
+  });
+
   it("only Captains and Alternates start or stop an ask", async () => {
     const { inside } = await server();
     await inside(({ sql, gameId, startsAt }) => {

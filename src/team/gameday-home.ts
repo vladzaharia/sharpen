@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { scheduleRange } from "../core/calendar-range";
 import { answersFor, goaliesIn, shownAnswers } from "./availability";
 import { teamMemberIds } from "./card";
@@ -46,6 +47,7 @@ import {
 } from "./roster";
 import { gameSettings } from "./settings";
 import { lineupOptions, usesPositions } from "./smartmatch/method";
+import { currentSeason } from "./stats";
 import { acceptedSpot } from "./sub-seat";
 import { fixtureHome, opponentMark, teamMarks } from "./team-marks";
 import { benchCount, seated, waitingFor } from "./waitlist";
@@ -83,6 +85,8 @@ export type GameStanding = {
   nudge: { count: number; people: PersonRef[] };
   /** How many duties the team has on for this game, so Home reserves their panel before it is read. */
   duties: number;
+  /** Those of them nobody holds. */
+  openDuties: number;
 };
 
 /** The few facts of a game Home draws a row from. */
@@ -113,7 +117,13 @@ export type GamedayHome = {
   /** Every team the caller may open, to draw the team switch. */
   teams: ReturnType<typeof teamRef>[];
   /** The game today: the next one, else the last one that ended today; null on a day without one. */
-  today: (GamedaySnapshot & { standing: GameStanding }) | null;
+  today:
+    | (GamedaySnapshot & {
+        standing: GameStanding;
+        /** Roll call not confirmed or no MVP yet; `played` leaves today's game out. */
+        wrapUp: boolean;
+      })
+    | null;
   upcoming: (GameLine & { standing: GameStanding })[];
   calledOff: (GameLine & { restorable: boolean })[];
   played: (GameLine & {
@@ -129,7 +139,26 @@ export type GamedayHome = {
   attention: ReturnType<typeof teamAlertViews>;
   /** The team has a league source, so Sync now has something to ask. */
   leagueLinked: boolean;
+  /** Games of this Monday-to-Sunday week that are not called off, played ones included. */
+  weekGames: number;
+  /** Wins, losses (overtime and shootout ones included) and ties of the season's games, as "7–3–1"; null before the first result. */
+  record: string | null;
 };
+
+function seasonRecord(sql: Sql, teamId: string): string | null {
+  const season = currentSeason(sql, teamId);
+  const row = sql
+    .exec<{ games: number; wins: number; ties: number }>(
+      `SELECT COUNT(*) AS games, COALESCE(SUM(result = 'W'), 0) AS wins, COALESCE(SUM(result = 'T'), 0) AS ties
+         FROM games WHERE team_id = ?1 AND kind = 'game' AND result IS NOT NULL
+           AND (?2 = '' OR provider || ':' || league_ref || ':' || season_ref = ?2)`,
+      teamId,
+      season,
+    )
+    .one();
+  const { games, wins, ties } = row;
+  return games ? `${wins}–${games - wins - ties}–${ties}` : null;
+}
 
 type GameRow = Record<string, SqlStorageValue> &
   ScoreRow & {
@@ -237,9 +266,11 @@ function standing(
   context: StandingContext,
 ): GameStanding {
   const reach = context.reach.get(gameId) ?? [];
+  const duties = gameDuties(sql, gameId);
   return {
     ...standingFacts(sql, gameId, context),
-    duties: gameDuties(sql, gameId).length,
+    duties: duties.length,
+    openDuties: duties.filter((duty) => !duty.personId).length,
     nudge: {
       count: reach.length,
       people: reach
@@ -570,12 +601,16 @@ export function gamedayHome(
   )
     .filter((row) => row.id !== todayId)
     .slice(0, PLAYED_LIMIT);
+  const listed = [
+    ...(todayId ? [todayId] : []),
+    ...played.map((row) => row.id),
+  ];
   const wrapUp = new Set(
-    played.length
+    listed.length
       ? sql
           .exec<{ id: string; confirmed: number | null }>(
-            `SELECT g.id, g.roll_call_confirmed_at AS confirmed FROM games g WHERE g.id IN (${played.map(() => "?").join(",")}) AND ${WRAP_UP_OPEN}`,
-            ...played.map((row) => row.id),
+            `SELECT g.id, g.roll_call_confirmed_at AS confirmed FROM games g WHERE g.id IN (${listed.map(() => "?").join(",")}) AND ${WRAP_UP_OPEN}`,
+            ...listed,
           )
           .toArray()
           .filter((game) => needsWrapUp(sql, game))
@@ -614,10 +649,25 @@ export function gamedayHome(
     now,
     !!caller.rank(id),
   );
+  const today = Temporal.PlainDate.from(dayOf(now, zone));
+  const monday = today.subtract({ days: today.dayOfWeek - 1 });
+  const sunday = monday.add({ days: 6 }).toString();
+  const weekGames = sql
+    .exec<{ starts_at: number }>(
+      `SELECT g.starts_at FROM games g WHERE g.team_id = ? AND g.archived_at IS NULL AND ${live} AND g.starts_at > ? AND g.starts_at < ?`,
+      id,
+      now - 8 * 86400,
+      now + 8 * 86400,
+    )
+    .toArray()
+    .map((row) => dayOf(row.starts_at, zone))
+    .filter((day) => day >= monday.toString() && day <= sunday).length;
   return {
     now,
+    weekGames,
+    record: seasonRecord(sql, id),
     leagueLinked: leagueLinked(sql, id),
-    date: dayOf(now, zone),
+    date: today.toString(),
     team: {
       ...teamRef(sql, id, caller),
       minDressed: gameSettings(sql, id).min_dressed,
@@ -638,6 +688,7 @@ export function gamedayHome(
             rooms.private?.get(todayId),
           ),
           standing: standing(sql, todayId, context),
+          wrapUp: wrapUp.has(todayId),
         }
       : null,
     upcoming: upcoming.map((row) => ({

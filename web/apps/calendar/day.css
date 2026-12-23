@@ -1,0 +1,54 @@
+/* An opened day: a struck start, and who comes in the numbers they wear. */
+@layer screens {
+  .calendar-day__struck {
+    position: relative;
+    display: inline-block;
+  }
+  .calendar-day__struck::after {
+    content: "";
+    position: absolute;
+    inset-inline: -4%;
+    inset-block-start: 44%;
+    block-size: 4px;
+    background: var(--danger);
+    transform: skewY(var(--cut));
+  }
+  .calendar-day__who {
+    --on: var(--accent);
+    display: grid;
+    gap: 10px;
+    margin-block-end: 6px;
+  }
+  .calendar-day__ticks {
+    display: flex;
+    gap: 2px;
+    block-size: 10px;
+    margin-inline: 2px;
+    transform: skewX(var(--slant));
+  }
+  .calendar-day__ticks > i {
+    flex: 1 1 0;
+    min-inline-size: 1px;
+    background: var(--steel);
+  }
+  .calendar-day__ticks > i[data-on] {
+    background: var(--on);
+  }
+  .calendar-day__plates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  @media (forced-colors: active) {
+    .calendar-day__ticks > i {
+      outline: 1px solid CanvasText;
+    }
+    .calendar-day__ticks > i[data-on] {
+      background: Highlight;
+      forced-color-adjust: none;
+    }
+  }
+}

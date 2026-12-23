@@ -2072,7 +2072,7 @@ try {
                 strong: false,
               },
             ],
-            reinstallUrl: `https://discord.com/oauth2/authorize?client_id=100000000000000001&scope=bot+applications.commands&permissions=2252143411088384&guild_id=${guildId}&disable_guild_select=true`,
+            reinstallUrl: `https://discord.com/oauth2/authorize?client_id=100000000000000001&scope=bot+applications.commands&permissions=2252143411186688&guild_id=${guildId}&disable_guild_select=true`,
             setup: teamsOn
               ? null
               : { captainRoleId: "100000000000000502", alternateRoleId: "" },
@@ -2758,7 +2758,7 @@ try {
         assert.equal(reinstall.searchParams.get("guild_id"), guildId);
         assert.equal(
           reinstall.searchParams.get("permissions"),
-          "2252143411088384",
+          "2252143411186688",
         );
         await screenshot("teams-no-thread");
         await teamRow(team.name)

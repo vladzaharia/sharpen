@@ -249,9 +249,9 @@ export async function run(browser, kinds) {
         await dialog(page)
           .getByRole("link", { name: "Open checklist" })
           .click();
-        await page.getByRole("checkbox", { name: "Dark jersey" }).check();
-        await page.getByRole("checkbox", { name: "Helmet and gloves" }).check();
-        const selector = ".trip-kit";
+        await button(page, "Dark jersey").click();
+        await button(page, "Skates").click();
+        const selector = ".device-bag";
         await focus(page, selector);
         await shot("kit-bag", { selector });
         await page.getByRole("link", { name: "At the rink" }).click();

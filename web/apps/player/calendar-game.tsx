@@ -1,234 +1,463 @@
-import { ChevronRight } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
-  matchupName,
-  OPPONENT_FALLBACK,
-  runningLateWords,
-} from "../../../src/copy";
+  AlarmClock,
+  Check,
+  Clock3,
+  Compass,
+  Globe,
+  Hourglass,
+  Info,
+  SquarePen,
+  Trophy,
+} from "lucide-react";
+import { useState } from "react";
+import {
+  Action,
+  Actions,
+  Button,
+  Climb,
+  type Fact,
+  Facts,
+  Foot,
+  type LateMinutes,
+  LatePick,
+  Notice,
+  Poster,
+  ScoreEntry,
+  WasNow,
+} from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
+import { NO_GOALIE, RUNNING_LATE, runningLateWords } from "../../../src/copy";
 import { gameDateTime } from "../../../src/core/game-clock";
 import { HERO_FROM_HOUR } from "../../../src/player/timing";
-import { gameMatchup } from "../../brand";
-import { GuideLabel } from "../../rinks/report";
-import { calendarRoom } from "../../rinks/room";
+import { playerPaths } from "../../routes";
+import { DetailsPlace } from "../../shell/place";
 import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
-import { GameOverview } from "../calendar/game-overview";
-import { CalendarRow } from "../calendar/row";
-import { TrainingLink } from "../calendar/training";
-import { CalendarTrip } from "../device/calendar-trip";
-import { PlayerCoach } from "../hone/entry";
-import { type PlayerGameRow, playerKey } from "./api";
-import { GameDetailsLink, gamePlaceLink } from "./game-link";
+import { untilWords } from "../calendar/dates";
+import { FindIceMain, useFindIce } from "../calendar/find-ice";
+import { hereFact } from "../calendar/here";
+import { useHoldReturn } from "../calendar/return";
+import { Puck } from "../calendar/signs";
+import { gameQuery, type PlayerGameRow } from "./api";
+import { usePlayerIdentity } from "./app";
 import {
-  ANSWER_WORDS,
-  ClashLine,
-  dateShort,
-  GameStatusBadge,
-  GuestGame,
-  LateControl,
+  calledOff,
+  endedFor,
+  inviteOver,
+  isAhead,
+  isOver,
+  withDuties,
+} from "./calendar-look";
+import { CalendarGamePane } from "./calendar-pane";
+import { dutySign } from "./duties";
+import { GameAnswer } from "./game-answer";
+import { GameDetailsLink } from "./game-link";
+import { NoteModal } from "./game-reply";
+import {
+  ACTION,
+  DirectionsAction,
+  inAction,
+  placeFacts,
+  spotFact,
+  whoFact,
+} from "./next/parts";
+import { hereTimes, SUB_ASKED, SUB_ENDED, subDeadline } from "./next/sub-words";
+import {
+  dayWord,
+  finalWords,
+  isPractice,
+  openNet,
+  scoreOf,
+  teamPaint,
+  timeParts,
+} from "./next/words";
+import {
+  clubSearch,
+  dutyWords,
+  NoShowBadge,
   opponentTeam,
+  ordinal,
   ownTeam,
   previousTime,
-  ReplyButton,
-  ReplyChoices,
+  subSeat,
   useAnswerer,
-  WaitlistLine,
 } from "./shared";
+import { SubAnswer, Until, useReplying } from "./sub-answer";
+import { useTripOf } from "./trip";
 
-export const gameMarker = (row: PlayerGameRow) =>
-  row.kind === "practice" ? null : opponentTeam(row);
+const PLACE = {
+  origin: "schedule",
+  className: "cal-place rink-place-link",
+} as const;
 
-function CalendarGameReply({
-  row,
-  now,
-  csrf,
-  origin,
-}: {
+type Props = {
   row: PlayerGameRow;
   now: number;
-  csrf: string;
-  origin: "schedule" | "home";
+  /** The game this one collides with, where the calendar has it. */
+  near?: PlayerGameRow;
+};
+
+/** A game or practice of mine, opened in the calendar. */
+export function CalendarGame({ row, now, near }: Props) {
+  if (calledOff(row)) return <CalledOff row={row} now={now} />;
+  if (isOver(row, now)) return <Done row={row} now={now} />;
+  if (row.guest) return <Guest row={row} now={now} near={near} />;
+  return <Ahead row={row} now={now} near={near} />;
+}
+
+const detailsWords = (row: PlayerGameRow) =>
+  isPractice(row) ? "Practice details" : "Game details";
+
+function DetailsLink({
+  row,
+  main,
+  words = detailsWords(row),
+}: {
+  row: PlayerGameRow;
+  main?: boolean;
+  words?: string;
 }) {
-  const reply = usePageDetail("replyGame");
-  const { close } = reply;
-  const { guild } = useWorkspace();
-  const scheduled = row.state === "scheduled" && row.startsAt > now;
-  const active =
-    (row.state === "scheduled" || row.state === "started") && now < row.endsAt;
-  const cancelled = row.state === "cancelled" || row.state === "postponed";
-  const { value, busy, answer, stillIn, runningLate, onTime, dialog } =
-    useAnswerer(row, "toast", close);
-  const local = gameDateTime(now, row.timeZone);
-  const day = gameDateTime(row.startsAt, row.timeZone).toPlainDate();
-  const lateOpen =
-    !row.reconfirm &&
-    value === "in" &&
-    local.toPlainDate().equals(day) &&
-    local.hour >= HERO_FROM_HOUR;
-  const late = lateOpen && row.mine?.runningLate;
-  const status = row.reconfirm
-    ? "Confirm"
-    : late
-      ? runningLateWords(late.minutes).replace(" minutes", " min")
-      : value
-        ? ANSWER_WORDS[value]
-        : "Reply";
-  const subject = matchupName(row.teamName, row);
-  const date = dateShort(row.startsAt, row.timeZone);
+  return (
+    <GameDetailsLink
+      guide
+      origin="schedule"
+      gameId={row.id}
+      className={
+        main
+          ? buttonClass({ variant: "primary", size: "big", wide: true })
+          : ACTION
+      }
+    >
+      {main ? words : inAction(<Info aria-hidden />, words)}
+    </GameDetailsLink>
+  );
+}
+
+function CalledOff({ row, now }: Props) {
+  const postponed = row.state === "postponed";
+  const look = useFindIce();
   return (
     <>
-      <ReplyButton
-        text={scheduled ? status : "Details"}
-        late={!!late}
-        label={`${subject}, ${date}`}
-        open={() => reply.open(row.id)}
-      />
-      {reply.value === row.id && (
-        <GameOverview
-          kind={row.kind}
-          matchup={gameMatchup({
-            team: ownTeam(row),
-            opponent: gameMarker(row),
-            home: row.home,
-            status: row.state,
-            result: row.result,
-          })}
-          clock={{
-            startsAt: row.startsAt,
-            endsAt: row.endsAt,
-            timeZone: row.timeZone,
-          }}
-          now={now}
-          jersey={row.jersey}
-          rink={row.rink}
-          place={row.place}
-          busy={busy !== null}
-          close={close}
-          context={{
-            guild,
-            gameId: row.id,
-            team: row.teamName,
-            csrf,
-            room: calendarRoom(row.room, active),
-            scheduleRoom: active ? null : undefined,
-            refresh: [playerKey(guild)],
-          }}
-          guide={
-            <GameDetailsLink
-              gameId={row.id}
-              origin={origin}
-              venue
-              className="button button--secondary"
-            >
-              <GuideLabel />
-            </GameDetailsLink>
-          }
-          footer={
-            scheduled && (
-              <ReplyChoices
-                value={value}
-                busy={busy !== null}
-                reconfirm={row.reconfirm}
-                answer={(status) =>
-                  void (row.reconfirm && value === status && status !== "out"
-                    ? stillIn()
-                    : answer(status))
-                }
-              />
-            )
-          }
-        >
-          {scheduled && (
-            <CalendarTrip
-              gameId={row.id}
-              startsAt={row.startsAt}
-              endsAt={row.endsAt}
-            />
-          )}
-          {row.reconfirm && scheduled && (
-            <span>
-              <GameStatusBadge row={row} />
-            </span>
-          )}
-          {active && <WaitlistLine row={row} />}
-          {scheduled && <ClashLine row={row} />}
-          {scheduled && lateOpen && (
-            <LateControl
-              row={row}
-              busy={busy !== null}
-              runningLate={runningLate}
-              onTime={onTime}
-            />
-          )}
-          <div className="calendar-options">
-            <GameDetailsLink
-              className="calendar-next"
-              gameId={row.id}
-              origin={origin}
-            >
-              <span>
-                {row.kind === "practice" ? "Practice details" : "Game details"}
-                {row.spot && <small>{row.spot}</small>}
-              </span>
-              <ChevronRight size={17} aria-hidden />
-            </GameDetailsLink>
-            {!cancelled && <PlayerCoach row={row} ended={now >= row.endsAt} />}
-            {!cancelled && row.kind === "practice" && (
-              <TrainingLink teamId={row.teamId} ended={!active} />
-            )}
-          </div>
-          {dialog}
-        </GameOverview>
-      )}
+      <Poster lines={[postponed ? "Postponed" : "Cancelled"]} cap={0.17} />
+      {postponed && <Climb>No new time yet</Climb>}
+      <Facts items={placeFacts({ game: row }, PLACE)} />
+      <Foot className="cal-foot">
+        {look ? <FindIceMain look={look} /> : <DetailsLink row={row} main />}
+        <Actions>
+          {look && <DetailsLink row={row} />}
+          <DetailsPlace />
+        </Actions>
+      </Foot>
+      <CalendarGamePane row={row} now={now} />
     </>
   );
 }
 
-export function CalendarGame({
-  row,
-  now,
-  csrf,
-  origin = "schedule",
-}: {
-  row: PlayerGameRow;
-  now: number;
-  csrf: string;
-  origin?: "home" | "schedule";
-}) {
-  const practice = row.kind === "practice";
-  const scheduled = row.state === "scheduled" && row.startsAt > now;
-  const available = scheduled || (row.state === "started" && now < row.endsAt);
-  const place =
-    row.room?.source === "team" && now >= row.endsAt ? row.rink : row.place;
+function Done({ row, now }: Props) {
+  const { guild } = useWorkspace();
+  const score = scoreOf(row);
+  const { lede, lines, say } = finalWords(row, now);
   return (
-    <CalendarRow
-      startsAt={row.startsAt}
-      endsAt={row.endsAt}
-      timeZone={row.timeZone}
-      title={practice ? "Practice" : row.opponent.trim() || OPPONENT_FALLBACK}
-      team={row.teamName}
-      marker={gameMarker(row)}
-      place={place}
-      placeAction={gamePlaceLink(row, origin, place)}
-      now={now}
-      link={(contents) => (
-        <GameDetailsLink gameId={row.id} origin={origin}>
-          {contents}
-        </GameDetailsLink>
+    <>
+      {score && (
+        <div className="cal-board">
+          <ScoreEntry
+            readOnly
+            value={score}
+            home={{ ...ownTeam(row), paint: teamPaint(row.teamColor) }}
+            away={{ ...opponentTeam(row), paint: teamPaint(row.opponentColor) }}
+          />
+        </div>
       )}
-      action={
-        !row.guest && (
-          <CalendarGameReply row={row} now={now} csrf={csrf} origin={origin} />
-        )
-      }
-    >
-      {row.previousStartsAt && <s>{previousTime(row)}</s>}
-      {row.state === "final" && row.result?.score && (
-        <strong>{row.result.score}</strong>
+      {!score && (
+        <Poster
+          lede={lede}
+          lines={lines}
+          cap={0.15}
+          width={0.6}
+          aside={untilWords(row.startsAt, row.endsAt, row.timeZone)}
+        />
       )}
-      <GameStatusBadge row={row} />
-      {available && row.guest ? <GuestGame row={row} /> : null}
-      {!row.guest && <WaitlistLine row={row} />}
-      {scheduled && row.clash && <ClashLine row={row} />}
-    </CalendarRow>
+      {say && <Climb>{say}</Climb>}
+      {row.mark && <NoShowBadge />}
+      <Facts
+        items={[
+          ...(score && lines[0] !== "Final"
+            ? [{ sign: <Puck />, text: lines.join(", ") }]
+            : []),
+          ...placeFacts({ game: row }, PLACE),
+          ...(score
+            ? [
+                {
+                  icon: Clock3,
+                  text: untilWords(row.startsAt, row.endsAt, row.timeZone),
+                },
+              ]
+            : []),
+        ]}
+      />
+      <Foot className="cal-foot">
+        <DetailsLink row={row} main words={score ? "The recap" : undefined} />
+        <Actions>
+          {!isPractice(row) && (
+            <Link
+              className={ACTION}
+              to={playerPaths.games}
+              search={clubSearch(guild, { segment: "results" })}
+            >
+              {inAction(<Trophy aria-hidden />, "Results")}
+            </Link>
+          )}
+          <DetailsPlace />
+        </Actions>
+      </Foot>
+      <CalendarGamePane row={row} now={now} />
+    </>
+  );
+}
+
+/** A game of another team I was asked to sub for, or do. */
+function Guest({ row, now, near }: Props) {
+  const { close } = usePageDetail("replyGame");
+  const findIce = useFindIce();
+  const [gone, setGone] = useState<{
+    askId: string;
+    how: "taken" | "closed";
+  } | null>(null);
+  const { guest, startsAt, timeZone } = row;
+  const askId = guest?.state === "asked" ? guest.askId : undefined;
+  const replying = useReplying(askId);
+  const ended =
+    endedFor(gone, askId) ??
+    (guest && !replying && inviteOver(guest, now) ? "closed" : null);
+  if (!guest) return null;
+  if (ended)
+    return (
+      <>
+        <Poster lines={SUB_ENDED[ended]} cap={0.26} />
+        <Facts items={placeFacts({ game: row }, PLACE)} />
+        <Foot className="cal-foot">
+          <Button variant="primary" size="big" wide onClick={close}>
+            <Check aria-hidden /> Got it
+          </Button>
+          {findIce && (
+            <Actions>
+              <Action sign={<Compass aria-hidden />} onClick={findIce}>
+                Find ice
+              </Action>
+            </Actions>
+          )}
+        </Foot>
+      </>
+    );
+  const asked = guest.state === "asked" && isAhead(row, now) ? guest : null;
+  const seat = guest.state === "closed" ? null : subSeat(guest);
+  const here = asked && hereTimes(asked, startsAt, timeZone, false).deadline;
+  return (
+    <>
+      {asked ? (
+        <Poster
+          lede={
+            !asked.turnEnded && (
+              <Until ask={{ ...asked, game: row }} now={now} />
+            )
+          }
+          lines={SUB_ASKED}
+          width={0.6}
+          aside={untilWords(row.startsAt, row.endsAt, timeZone)}
+        />
+      ) : (
+        <Poster
+          lede="Subbing"
+          lines={[dayWord(startsAt, now, timeZone)]}
+          width={0.6}
+          aside={untilWords(row.startsAt, row.endsAt, timeZone)}
+        />
+      )}
+      {asked?.turnEnded && (
+        <Climb>Your turn ended. The spot is still open.</Climb>
+      )}
+      <Facts
+        items={[
+          ...(seat ? spotFact({ ...row, spot: row.spot ?? seat }) : []),
+          ...placeFacts({ game: row }, PLACE),
+          ...(asked?.turnEnded
+            ? [{ icon: Hourglass, text: subDeadline(asked, now, timeZone) }]
+            : []),
+          ...(here ? [{ icon: Globe, text: here }] : []),
+          ...hereFact(row.startsAt, row.timeZone),
+        ]}
+      />
+      <Foot className="cal-foot">
+        {asked && (
+          <SubAnswer
+            ask={asked}
+            game={row}
+            now={now}
+            onEnd={(how) => setGone(how && { askId: asked.askId, how })}
+            joined={close}
+          />
+        )}
+        <Actions>
+          {!asked && <DetailsLink row={row} />}
+          <DirectionsAction rink={row.rink} />
+          <DetailsPlace />
+        </Actions>
+      </Foot>
+      <CalendarGamePane row={row} now={now} near={near} />
+    </>
+  );
+}
+
+/** What stands at poster size over my own game, before it is over. */
+function lead(row: PlayerGameRow, now: number) {
+  const { startsAt, timeZone } = row;
+  const day = dayWord(startsAt, now, timeZone);
+  const status = row.mine?.status;
+  if (startsAt <= now) return { lines: ["On the ice"], cap: 0.16 };
+  if (row.reconfirm)
+    return {
+      lede: <WasNow was={previousTime(row)} now="" />,
+      lines: [timeParts(startsAt, timeZone).time],
+    };
+  if (row.clash && row.clashWith && status !== "out")
+    return {
+      lede: `${row.clashWith.name.split(" vs ")[0]} too, ${timeParts(row.clashWith.startsAt, timeZone).time}`,
+      lines: [day],
+    };
+  if (row.waitlist && status !== "out")
+    return {
+      lede: `${ordinal(row.waitlist.place)} on the ${row.waitlist.seat} waitlist`,
+      lines: [day],
+    };
+  return {
+    lede:
+      status === "in"
+        ? "You’re in"
+        : status === "maybe"
+          ? "Maybe"
+          : status === "out"
+            ? "You’re out"
+            : "In or out?",
+    lines: [day],
+  };
+}
+
+function Ahead({ row: game, now, near }: Props) {
+  const { guild } = useWorkspace();
+  const { data: me } = usePlayerIdentity();
+  const more = useQuery(gameQuery(guild, game.id));
+  useHoldReturn(more.isLoading);
+  const hero = more.data?.hero;
+  const answerer = useAnswerer(game);
+  const { row, isBusy, runningLate, onTime } = answerer;
+  const [panel, setPanel] = useState<"late" | "note" | null>(null);
+  const [minutes, setMinutes] = useState<LateMinutes | null>(null);
+  const trip = useTripOf()(game);
+  const status = row.mine?.status;
+  const out = status === "out";
+  const open = isAhead(row, now);
+  const seat =
+    me?.kind === "goalie" ? hero?.counts?.goalies : hero?.counts?.skaters;
+  const full = !!seat?.max && seat.in >= seat.max && status !== "in";
+  const local = gameDateTime(now, row.timeZone);
+  const lateOpen =
+    open &&
+    !row.reconfirm &&
+    status === "in" &&
+    local
+      .toPlainDate()
+      .equals(gameDateTime(row.startsAt, row.timeZone).toPlainDate()) &&
+    local.hour >= HERO_FROM_HOUR;
+  const late = row.mine?.runningLate;
+  return (
+    <>
+      {hero && open && !out && !isPractice(game) && openNet(hero) && (
+        <Notice tone="error">{NO_GOALIE} yet</Notice>
+      )}
+      <Poster
+        {...lead(row, now)}
+        width={0.6}
+        aside={untilWords(row.startsAt, row.endsAt, row.timeZone)}
+      />
+      <Facts
+        items={withDuties<Fact>(
+          [
+            ...placeFacts(
+              { game: row, hero },
+              { ...PLACE, arrive: out ? undefined : trip?.arrive },
+            ),
+            ...hereFact(row.startsAt, row.timeZone),
+            ...(out ? [] : spotFact(row)),
+          ],
+          out
+            ? []
+            : row.duties.map((duty) => ({
+                sign: dutySign(duty),
+                text: dutyWords(duty),
+              })),
+          whoFact({ game: row, hero }),
+        )}
+      />
+      <Foot className="cal-foot">
+        {panel === "late" ? (
+          <>
+            <LatePick
+              value={late ? ((late.minutes ?? null) as LateMinutes | null) : 0}
+              pending={isBusy("running-late") ? minutes : null}
+              onChange={(next) => {
+                setMinutes(next);
+                void (next === 0 ? onTime() : runningLate(next));
+              }}
+            />
+            <div className="cal-late">
+              <p>Captains and Alternates see it</p>
+              <Button variant="primary" onClick={() => setPanel(null)}>
+                Done
+              </Button>
+            </div>
+          </>
+        ) : (
+          open && (
+            <GameAnswer row={game} answerer={answerer} now={now} full={full} />
+          )
+        )}
+        <Actions>
+          {open && status && (
+            <Action
+              sign={<SquarePen aria-hidden />}
+              aria-haspopup="dialog"
+              onClick={() => setPanel("note")}
+            >
+              {row.mine?.note ? "Edit note" : "Add note"}
+            </Action>
+          )}
+          <DirectionsAction rink={row.rink} />
+          {lateOpen && panel !== "late" && (
+            <Action
+              sign={<AlarmClock aria-hidden />}
+              onClick={() => setPanel("late")}
+            >
+              {late ? runningLateWords(late.minutes) : RUNNING_LATE}
+            </Action>
+          )}
+          <DetailsLink row={row} />
+          <DetailsPlace />
+        </Actions>
+      </Foot>
+      {panel === "note" && (
+        <NoteModal row={row} onClose={() => setPanel(null)} />
+      )}
+      <CalendarGamePane
+        row={row}
+        now={now}
+        hero={hero}
+        who={more.data?.whoIsIn}
+        trip={trip}
+        near={near}
+      />
+    </>
   );
 }

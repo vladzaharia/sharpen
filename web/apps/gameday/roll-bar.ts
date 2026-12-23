@@ -46,3 +46,32 @@ export const subscribeShort = (listener: () => void) => {
   };
 };
 export const readShort = () => short;
+
+/** A press this soon after somebody else's change was aimed at what stood before it. */
+export const MOMENT_MS = 1200;
+
+export type Changes = Map<string, { version: number; at: number }>;
+
+/** When this page first showed each mark as it stands. What it opened with, and its own, is no change. */
+export function changesSeen(
+  before: Changes | null,
+  rows: { personId: string; version: number; byId: string | null }[],
+  viewerId: string,
+  now: number,
+): Changes {
+  return new Map(
+    rows.map((row) => {
+      const known = before?.get(row.personId);
+      const theirs = before !== null && row.byId !== viewerId;
+      return [
+        row.personId,
+        known?.version === row.version
+          ? known
+          : { version: row.version, at: theirs ? now : 0 },
+      ];
+    }),
+  );
+}
+
+export const justChanged = (changes: Changes | null, id: string, now: number) =>
+  now - (changes?.get(id)?.at ?? 0) < MOMENT_MS;

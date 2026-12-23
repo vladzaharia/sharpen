@@ -183,6 +183,9 @@ describe("public rink pages", () => {
     expect(html).toContain(rinkGuide("iceplex").address);
     expect(html).toContain(rinkGuide("iceplex").checkIn);
     expect(html).toContain(`tel:${rinkGuide("iceplex").phone}`);
+    expect(html).toContain(
+      `property="og:image" content="${origin}/rink-cards/iceplex.jpg"`,
+    );
     expect(html).not.toMatch(/private-|[?&]sheet|Old/);
     expect(response.headers.get("Set-Cookie")).toBeNull();
   });
@@ -197,7 +200,7 @@ describe("public rink pages", () => {
       origin,
       cookie,
     );
-    const { attributes, ground } = pageLook("player", "loud", theme, null);
+    const { attributes, ground } = pageLook("launcher", "loud", theme, null);
     for (const [name, value] of Object.entries(attributes))
       expect(html).toContain(`${name}="${value}"`);
     expect(html.includes("data-scheme")).toBe("data-scheme" in attributes);
@@ -206,6 +209,8 @@ describe("public rink pages", () => {
     );
     expect(html).toContain(`name="theme-color" content="${ground}"`);
     expect(html).not.toContain("<script>");
+    expect(html).not.toContain("Stride");
+    expect(html).toContain('property="og:site_name" content="Sharpen"');
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
   });
   it("redirects a misplaced guide and rejects unknown or nested slugs", async () => {

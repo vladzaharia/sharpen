@@ -1,4 +1,4 @@
-import { MapPin, Radio, Search } from "lucide-react";
+import { Compass, MapPin, Radio } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   deviceKey,
@@ -14,7 +14,6 @@ import { tabletMedia } from "../../use-tablet-up";
 import type { Game } from "../gameday/ops";
 import { type Feature, failureText, type Reply } from "./bridge";
 import { type Phone, usePhone } from "./context";
-import type { IceSearch } from "./ice-trips";
 import { canFollow, followLabel } from "./plans";
 
 export const PhoneSettings = lazy(() => import("./settings"));
@@ -37,13 +36,11 @@ export function PreferenceSheet({
   phone,
   page,
   chosen,
-  search,
   close,
 }: {
   phone: Phone;
   page: PreferencePage;
   chosen?: string;
-  search?: IceSearch;
   close: () => void;
 }) {
   // Keep the same layer while it's open so rotating or resizing keeps drafts.
@@ -62,7 +59,6 @@ export function PreferenceSheet({
           phone={phone}
           initial={page}
           chosen={chosen}
-          search={search}
           close={close}
         />
       </Suspense>
@@ -70,31 +66,22 @@ export function PreferenceSheet({
   );
 }
 
-export function FindIceButton({ search }: { search: IceSearch }) {
+export function FindIceButton() {
   const phone = usePhone();
   const detail = usePageDetail("preference");
   if (!phone || phone.unavailable) return null;
   return (
-    <>
-      <Button
-        aria-haspopup="dialog"
-        onClick={() => {
-          phone.refresh();
-          detail.open("ice");
-        }}
-      >
-        <Search size={17} aria-hidden />
-        {menu.ice}
-      </Button>
-      {detail.value?.split(".")[0] === "ice" && (
-        <PreferenceSheet
-          phone={phone}
-          page="ice"
-          search={search}
-          close={detail.close}
-        />
-      )}
-    </>
+    <Button
+      variant="primary"
+      data-find-ice=""
+      onClick={() => {
+        phone.refresh();
+        detail.open("ice");
+      }}
+    >
+      <Compass size={18} aria-hidden />
+      {menu.ice}
+    </Button>
   );
 }
 
@@ -210,6 +197,17 @@ function gamePlan(phone: Phone, match: Match) {
   return plan;
 }
 
+/** What the phone knows against a trip that is still ahead. It stands on the page,
+ * beside the answer, and not only with the trip's controls. */
+export function TripClash(match: Match) {
+  const phone = usePhone();
+  if (!phone?.native || phone.agenda?.app !== "player") return null;
+  const { snapshot } = phone;
+  const plan = gamePlan(phone, match);
+  if (!snapshot || !plan || plan.start <= snapshot.at) return null;
+  return <PrivateClash phone={phone} plan={plan} />;
+}
+
 export function PhoneButton({
   returning = false,
   ...match
@@ -242,9 +240,6 @@ export function PhoneButton({
   );
   return (
     <>
-      {player && !returning && plan.start > snapshot.at && (
-        <PrivateClash phone={phone} plan={plan} />
-      )}
       {follow ? (
         <div className="phone-trip">
           {details}

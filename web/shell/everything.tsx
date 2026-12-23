@@ -102,7 +102,13 @@ const Row = memo(function Row({
   const { show } = useLayer(entry.sheet ?? "");
   const { name, fact, sign, sheet } = entry;
   return (
-    <li role={id && "presentation"}>
+    <li
+      role={id && "presentation"}
+      data-game={
+        (!id && entry.group === "games" && sign.startsWith("crest:")) ||
+        undefined
+      }
+    >
       <a
         {...(id && { id, role: "option", tabIndex: -1, "aria-selected": top })}
         className="shell-everything__row"

@@ -15,6 +15,9 @@
     --tone-error: var(--theme-tone-error, #402422);
     --scrim: #000000b8;
     --ice-red: #e2384a;
+    --black: #000000;
+    --white: #ffffff;
+    --tile: #20272b;
     --shadow-overlay: 0 6px 24px #0005;
     --shadow-sheet: 0 18px 60px #0007;
     --heading: Archivo, system-ui, sans-serif;
@@ -354,6 +357,13 @@
     --waiting: #171d20;
     --accent: var(--theme-paint, #c9fa3d);
     --focus: var(--accent);
+  }
+
+  @supports (color: oklch(from red l c h)) {
+    [data-night] {
+      --accent: oklch(from var(--theme-paint, #c9fa3d) max(l, 0.74) c h);
+      --on-accent: #000000;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {

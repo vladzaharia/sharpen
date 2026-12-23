@@ -54,7 +54,13 @@ export function AppPreferences(
   );
 }
 
-function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
+export function PlanPreferences({
+  phone,
+  player,
+}: {
+  phone: Phone;
+  player: boolean;
+}) {
   const detail = usePageDetail("preference", ["trip"]);
   const workspace = useWorkspace();
   const kit = player && moduleOn(workspace, "team");

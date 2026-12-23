@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight } from "lucide-react";
+import { ListRow } from "../../../packages/ui/src";
 import type { IceSession, MyTeam } from "../../../src/player/views";
 import { useWorkspace } from "../../workspace";
 import { HoneLink } from "../hone/entry";
@@ -26,16 +26,14 @@ export function IceFilmLink({
   });
   if (!q.isFetchedAfterMount || q.error || !q.data) return null;
   return (
-    <HoneLink
-      team={team.id}
-      section="ice"
-      detail={q.data}
-      staff={staff}
-      className="calendar-next"
-    >
-      <HoneMark plus size={24} />
-      <span>Open ice{multiple && ` · ${team.name}`}</span>
-      <ChevronRight size={17} aria-hidden />
-    </HoneLink>
+    <ListRow
+      lead={<HoneMark plus size={24} />}
+      name={`Open ice${multiple ? ` · ${team.name}` : ""}`}
+      open={
+        <HoneLink team={team.id} section="ice" detail={q.data} staff={staff}>
+          {null}
+        </HoneLink>
+      }
+    />
   );
 }

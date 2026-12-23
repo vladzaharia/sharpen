@@ -94,10 +94,16 @@ export const subsKey = (guild: string, team: string, game: string | null) => [
 ];
 
 /** The team's sub list and who may be added; with a game, also who could be asked and the asks. Refreshed while open. */
-export function useSubsRead(guild: string, team: string, game: string | null) {
+export function useSubsRead(
+  guild: string,
+  team: string,
+  game: string | null,
+  enabled = true,
+) {
   const online = useOnline();
   return useQuery({
     queryKey: subsKey(guild, team, game),
+    enabled,
     queryFn: (query) =>
       get<SubsRead>("/api/gameday/bench/subs", {
         guild,

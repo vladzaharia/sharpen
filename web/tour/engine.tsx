@@ -410,7 +410,8 @@ export default function TourEngine({
         !event.shiftKey &&
         event.target instanceof Element &&
         !event.target.closest(".coach") &&
-        event.target.closest(selector)
+        // A way through to the anchor, such as the button of its sheet, is not its use.
+        event.target.closest(selector)?.matches(":not([data-tour-through])")
       )
         dispatch({ type: "used" });
     };
@@ -489,9 +490,8 @@ export default function TourEngine({
         watching.observe(anchor);
         watched = anchor;
       }
-      const owner = state.tour?.steps[state.index]?.within
-        ? anchor.closest(DIALOG)
-        : null;
+      // A page a phone shows as a sheet holds the card too, or the sheet keeps the focus and presses.
+      const owner = anchor.closest(DIALOG);
       if (owner !== host) {
         setHost(owner);
         return;
@@ -545,9 +545,12 @@ export default function TourEngine({
         frame: round(frame),
         dialog: host && round(host.getBoundingClientRect()),
         spot: round({
-          left: rect.left - SPOT_PAD,
+          // An anchor from edge to edge keeps its outline on the screen.
+          left: Math.max(0, rect.left - SPOT_PAD),
           top: fieldTop - SPOT_PAD,
-          width: rect.width + 2 * SPOT_PAD,
+          width:
+            Math.min(innerWidth, rect.right + SPOT_PAD) -
+            Math.max(0, rect.left - SPOT_PAD),
           height: rect.bottom - fieldTop + 2 * SPOT_PAD,
         }),
         layer: round(layer.current.getBoundingClientRect()),

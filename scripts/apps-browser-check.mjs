@@ -912,8 +912,8 @@ async function checkMembership() {
   await page.waitForURL(`${origin}/apps/player/profile?guild=${second}`);
   // The outgoing personal profile can still show the same name in an h2
   // while the player route is loading. Wait for its own profile read.
-  const playerHeading = () =>
-    page.getByRole("heading", { level: 1, name: viewer.name, exact: true });
+  // My season's own sweater says whose it is.
+  const playerHeading = () => playerName(page, viewer.name, viewer.number);
   await playerHeading().waitFor();
   // A membership revoked after listing is denied by the live profile. Recovery
   // must not request a replacement server's data until the person chooses it.
@@ -1168,7 +1168,8 @@ async function checkChooser(size, viewport) {
     await focused(current);
     await mine.press("Enter");
     await page.waitForURL(`${origin}/apps/player/profile?guild=${first}`);
-    await page.locator(".profile-head").waitFor();
+    // The Edit button is drawn only once the profile's own person is read.
+    await page.getByRole("button", { name: "Edit", exact: true }).waitFor();
     // Returning to the already-open profile dismisses the chooser without duplicating the page.
     await trigger.click();
     await mine.click();
@@ -1716,11 +1717,11 @@ async function checkThemeAccess() {
     route.fulfill({ json: { ...data, guildId: first, csrf: "example" } }),
   );
   await page.goto(`${origin}/apps/player/games/g1?guild=${first}`);
-  await page.locator(".game-hero").first().waitFor();
+  await page.getByRole("region", { name: "This game", exact: true }).waitFor();
   await themeFill(page, "#123664");
   state.meFields.teams = state.meFields.teams.slice(0, 1);
   await reload();
-  await page.locator(".game-hero").first().waitFor();
+  await page.getByRole("region", { name: "This game", exact: true }).waitFor();
   await page.locator(".shell-header__team").first().waitFor();
   await themeFill(page, "#14d6ff");
   await page.goto(`${origin}/apps?from=app&guild=${first}`);

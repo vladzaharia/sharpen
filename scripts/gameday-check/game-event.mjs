@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { Temporal } from "@js-temporal/polyfill";
+import { openLine } from "../calendar-lines.mjs";
 
 const path = "/api/gameday/bench/events";
 const zone = "America/Los_Angeles";
@@ -160,7 +161,8 @@ export async function run(h, size) {
     });
   });
 
-  await page.goto(h.url());
+  // The game's own events stand on its page.
+  await page.goto(`${h.url("/g1")}&tab=game`);
   const section = page.locator(".gd-linked-events");
   const addTo = sheet(page, "Add to game");
   const open = async () => {
@@ -336,9 +338,7 @@ export async function run(h, size) {
   await page.goto(
     `${h.url("/team/games")}&team=t1&day=${tomorrow}&view=agenda`,
   );
-  const calendar = page
-    .locator(".calendar-row", { hasText: "Clubhouse" })
-    .first();
+  const calendar = await openLine(page, /Clubhouse|Team dinner/);
   await calendar.getByRole("link", { name: /After Wolves/ }).waitFor();
   assert.equal(await page.getByText("Private table").count(), 0);
   await calendar.getByRole("button", { name: /1 player in/ }).click();

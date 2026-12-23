@@ -46,6 +46,7 @@ export function Next<J extends KindOfJob>({
   render,
   leaving = "done",
   rest,
+  beside,
 }: {
   /** Undefined until they are known. */
   jobs: J[] | undefined;
@@ -54,6 +55,8 @@ export function Next<J extends KindOfJob>({
   leaving?: Leaving;
   /** On the clean sheet: what to do with the evening. */
   rest?: ReactNode;
+  /** Drawn with the job that stands open, for what may only be said of a job on the screen. */
+  beside?: (job: J | undefined) => ReactNode;
 }) {
   const heading = useArrival("next", "Next");
   const { setLit } = useStage();
@@ -129,6 +132,7 @@ export function Next<J extends KindOfJob>({
 
   return (
     <>
+      {beside?.(waiting.find(({ id }) => id === open))}
       <h1 className="sr-only" tabIndex={-1} ref={heading}>
         Next
       </h1>

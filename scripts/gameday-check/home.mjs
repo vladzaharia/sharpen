@@ -6,20 +6,21 @@ export async function run(h, size) {
   if (size[0] === "phone") {
     const t = await open(["small", 320, 568]);
     await t.page.goto(url());
-    const nudge = t.page.getByRole("button", { name: "Nudge 2", exact: true });
+    const nudge = t.page.getByRole("button", { name: "Nudge all 2 players" });
     await nudge.waitFor();
     await t.page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
     });
-    const names = t.page
-      .locator(".gd-need", { has: nudge })
-      .locator(".gd-cells");
-    const list = await names.boundingBox();
+    const list = await t.page
+      .getByRole("main")
+      .getByRole("group", { name: "No reply" })
+      .boundingBox();
     const action = await nudge.boundingBox();
     assert.ok(
       action.y >= list.y + list.height,
       "Nudge leaves room for names at 200%",
     );
+    await noOverflow(t, "reply at 200%");
     await t.context.close();
   }
 
@@ -174,32 +175,31 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(url());
-    await t.page
+    // The next game's rink, beside what is known of it.
+    const hero = t.page
       .getByRole("main")
-      .getByRole("heading", { name: "Games", exact: true, level: 2 })
-      .waitFor();
+      .getByRole("link", { name: /KCI Smrt/ })
+      .first();
+    const rink = await hero.getAttribute("href");
+    // Below the desktop width the list is behind Details.
+    if (size[0] !== "desktop")
+      await t.page.getByRole("button", { name: "Details" }).click();
+    const games = t.page.getByRole("list", { name: "Games", exact: true });
+    await games.waitFor();
     await noOverflow(t, "games");
     await shot(t, "home-games");
-    const hero = t.page.locator(".game-hero .rink-place-link");
-    const venues = t.page.locator(".gd-game-body .rink-place-link");
-    assert.deepEqual(await venues.allTextContents(), [
-      "KCI Smrt",
-      "Sno-King Renton Large",
-    ]);
-    const venue = venues.first();
-    assert.equal(
-      await hero.getAttribute("href"),
-      await venue.getAttribute("href"),
-    );
+    const venue = games.getByRole("link", { name: /KCI Smrt/ });
+    assert.equal(await venue.getAttribute("href"), rink);
     assert.match(
-      await venues.last().getAttribute("href"),
+      await t.page
+        .getByRole("list", { name: "Played" })
+        .getByRole("link", { name: /Sno-King Renton Large/ })
+        .getAttribute("href"),
       /\/past\?.*tab=rink/,
     );
-    if (size[0] === "phone") {
+    if (size[0] !== "desktop") {
       await venue.click();
-      await t.page
-        .locator('.rg-map-pin[data-place="r2"][data-sheet]')
-        .waitFor();
+      await h.planMark(t.page, "r2");
       assert.deepEqual(Object.fromEntries(new URL(t.page.url()).searchParams), {
         guild: guildId,
         team: "t1",
@@ -208,12 +208,10 @@ export async function run(h, size) {
       });
       await t.page.goBack();
       // The next game's rink stands twice; Back returns to a link to that rink.
-      await t.page
-        .locator(
-          `.rink-place-link[href="${await venue.getAttribute("href")}"]:focus`,
-        )
-        .waitFor();
+      await t.page.locator(`.rink-place-link[href="${rink}"]:focus`).waitFor();
+      await t.page.getByRole("button", { name: "Details" }).click();
     }
+    await games.waitFor();
     assert.equal(
       await t.page
         .getByRole("button", { name: "Restore", exact: true })
@@ -229,8 +227,16 @@ export async function run(h, size) {
     await t.page
       .getByRole("button", { name: "Restore", exact: true })
       .waitFor({ state: "detached" });
+    // The restored game is now the next one, and its own block stands.
+    await t.page
+      .getByRole("heading", { name: /Tomorrow/, includeHidden: true })
+      .waitFor();
     // Edit from the row, then cancel from the edit sheet.
-    await t.page.getByRole("button", { name: /^Edit game vs Hawks/ }).click();
+    // By key: Edit stands where Restore was, and a second pointer press in
+    // that spot, right after the blocks move, is dropped as a double press.
+    await t.page
+      .getByRole("button", { name: /^Edit game vs Hawks/ })
+      .press("Enter");
     const edit = t.page.getByRole("dialog", { name: "Edit game" });
     await edit.getByLabel("Time").fill("19:15");
     await shot(t, "edit-game-row");
@@ -272,7 +278,7 @@ export async function run(h, size) {
         name: size[0] === "phone" ? /^Everything$/ : /^Team/,
       })
       .click();
-    const link = t.page.getByRole("link", { name: /^Players/ });
+    const link = t.page.getByRole("link", { name: "Players", exact: true });
     await link.waitFor();
     assert.match(
       await link.getAttribute("href"),
@@ -321,4 +327,279 @@ export async function run(h, size) {
     );
     await t.context.close();
   }
+  await today(h, size);
 }
+
+/** The open job of a game day, and what stands beside it. */
+async function today(h, size) {
+  const { open, shot, url, guildId, now, game } = h;
+  const phone = size[0] !== "desktop";
+  /** The pane of today: beside the page, or behind Details below the desktop width. */
+  const pane = async (t) => {
+    if (phone)
+      await t.page.getByRole("button", { name: "Details" }).first().click();
+    // Behind Details, the pane is a sheet of the same name.
+    const region = t.page.getByRole(phone ? "dialog" : "region", {
+      name: /^Tonight/,
+    });
+    await region.waitFor();
+    return region;
+  };
+
+  // One person is nudged by id, and the answer says when the message goes.
+  {
+    const t = await open(size, (s) => {
+      s.action = (route, payload) =>
+        payload.action === "game-nudge"
+          ? route.fulfill({
+              json: {
+                saved: true,
+                changed: true,
+                current: { queued: 1, at: now + 3600, quiet: true },
+                revision: 2,
+              },
+            })
+          : route.fallback();
+    });
+    await t.page.goto(url());
+    await t.page.getByRole("button", { name: "Alex, 88" }).click();
+    const sent = await t.written(() =>
+      t.page.getByRole("button", { name: "Nudge Alex", exact: true }).click(),
+    );
+    assert.deepEqual(
+      [sent.action, sent.gameId, sent.personId],
+      ["game-nudge", "g1", "p4"],
+    );
+    await t.page.getByText(/^1 nudge held until \d{1,2}:\d{2}/).waitFor();
+    await t.context.close();
+  }
+
+  // A pick who answers while the button is in view: it keeps his name and sends nothing.
+  {
+    let server;
+    const t = await open(size, (s) => {
+      server = s;
+    });
+    await t.page.goto(url());
+    await t.page.getByRole("button", { name: "Alex, 88" }).click();
+    const nudge = t.page.getByRole("button", {
+      name: "Nudge Alex",
+      exact: true,
+    });
+    await nudge.waitFor();
+    const [first] = server.games;
+    first.nudgeable = (first.nudgeable ?? ["p1", "p2", "p4"]).filter(
+      (id) => id !== "p4",
+    );
+    // Coming back to the page reads Home again.
+    await t.page.evaluate(() =>
+      window.dispatchEvent(new Event("visibilitychange")),
+    );
+    await t.page
+      .getByRole("button", { name: "Alex, 88" })
+      .waitFor({ state: "detached" });
+    assert.equal(await nudge.isDisabled(), true);
+    assert.equal(
+      await t.page.getByRole("button", { name: /^Nudge all/ }).count(),
+      0,
+    );
+    await nudge.click({ force: true });
+    // The player leaves the board in motion; the picture is of the rest.
+    await t.page.waitForTimeout(1500);
+    await shot(t, "nudge-gone");
+    assert.equal(
+      t.writes.filter(({ action }) => action === "game-nudge").length,
+      0,
+    );
+    await t.context.close();
+  }
+
+  // The pane begins with the player who is picked.
+  {
+    const t = await open(size);
+    await t.page.goto(url());
+    await t.page.getByRole("button", { name: "Alex, 88" }).click();
+    const region = await pane(t);
+    await region.getByText("Alex Wu").first().waitFor();
+    const first = await region
+      .getByRole("heading")
+      .filter({ hasNotText: "Tonight" })
+      .first()
+      .textContent();
+    assert.match(first, /Alex/);
+    await shot(t, "reply-pane");
+    await t.context.close();
+  }
+
+  // Water is skipped, and Undo brings it back. The pane begins with the duties.
+  {
+    const t = await open(
+      size,
+      (s) => (s.games = [game("g1", { nudgeable: [] })]),
+    );
+    await t.page.route("**/api/gameday/bench/duties**", (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({
+            json: {
+              game: "g1",
+              duties: [
+                {
+                  duty: "water",
+                  holder: null,
+                  version: null,
+                  mayEdit: true,
+                  skipped: false,
+                },
+              ],
+              eligible: [{ personId: "p1", name: "Kim Lee" }],
+              timeZone: "America/Los_Angeles",
+              csrf: t.server.csrf,
+              viewer: t.server.viewer,
+              guildId,
+            },
+          })
+        : route.fallback(),
+    );
+    await t.page.goto(url());
+    const skip = t.page.getByRole("button", { name: "Skip water" });
+    await skip.waitFor();
+    const region = await pane(t);
+    assert.match(
+      await region
+        .getByRole("heading")
+        .filter({ hasNotText: "Tonight" })
+        .first()
+        .textContent(),
+      /dut/i,
+    );
+    if (phone) await t.page.keyboard.press("Escape");
+    const skipped = await t.benched(() => skip.click());
+    assert.equal(skipped.action, "skip-duty");
+    const back = await t.benched(() =>
+      t.page.getByRole("button", { name: "Undo" }).click(),
+    );
+    assert.equal(back.action, "unskip-duty");
+    await skip.waitFor();
+    await t.context.close();
+  }
+
+  // A player on the roll call board opens roll call at that player.
+  {
+    const t = await open(size, (s) => {
+      s.games = [game("g1", { nudgeable: [], startsAt: now - 60 })];
+    });
+    await t.page.goto(url());
+    const board = t.page.getByRole("group", { name: "Roll call" });
+    await board.getByRole("button").first().click();
+    await t.page.waitForURL(/\/g1\?.*tab=roll.*#roll-p\d$/);
+    await t.context.close();
+  }
+
+  // Find goalie opens and stays open.
+  {
+    const t = await open(size, (s) => {
+      s.games = [
+        game("g1", {
+          nudgeable: [],
+          alerts: [
+            {
+              id: "a1",
+              kind: "goalie-out",
+              gameId: "g1",
+              claimedBy: null,
+              claimedById: null,
+              claimedAt: null,
+              slot: null,
+              personId: "p6",
+              suggest: null,
+            },
+          ],
+        }),
+      ];
+    });
+    await t.page.goto(url());
+    await t.page.getByRole("link", { name: "Find goalie" }).first().click();
+    // A third pane at the desktop width, a sheet below it.
+    const panel = t.page.getByRole(
+      size[0] === "desktop" ? "region" : "dialog",
+      {
+        name: /goalie/i,
+      },
+    );
+    await panel.waitFor();
+    // Everything it reads has answered; it is still there.
+    await t.page.waitForLoadState("networkidle");
+    assert.ok(await panel.isVisible(), "Find goalie stays open");
+    await t.context.close();
+  }
+
+  // Bench cues are there with Hone+ and only then.
+  for (const plus of [false, true]) {
+    const t = await open(size, (s) => {
+      s.games = [game("g1", { nudgeable: [] })];
+      if (plus) s.teams = [{ ...s.teams[0], hone: "plus" }];
+    });
+    await t.page.route("**/api/gameday/hone?**", (route) =>
+      route.fulfill({ json: hone(h) }),
+    );
+    await t.page.goto(url());
+    const cues = t.page.getByRole("button", { name: /Bench cues/ });
+    await t.page.getByRole("main").getByRole("heading").first().waitFor();
+    await t.page.waitForLoadState("networkidle");
+    if (plus) await cues.waitFor();
+    assert.equal(await cues.count(), plus ? 1 : 0, `Bench cues, Hone+ ${plus}`);
+    await t.context.close();
+  }
+}
+
+const hone = ({ guildId, now }) => {
+  const seen = (key, hits, of) => ({
+    key,
+    hits,
+    seen: of,
+    unclear: 0,
+    games: [
+      {
+        id: "g0",
+        title: "Wolves",
+        at: now - 14 * 86400,
+        hits,
+        seen: of,
+        unclear: 0,
+        clips: [],
+        examples: [],
+      },
+    ],
+    clips: [],
+    examples: [],
+  });
+  return {
+    plus: true,
+    hone: true,
+    guildId,
+    team: "t1",
+    name: "Blue Team",
+    now,
+    last: null,
+    next: {
+      id: "g1",
+      title: "Wolves",
+      opponent: "wolves",
+      startsAt: now + 38 * 60,
+      endsAt: now + 113 * 60,
+      kind: "game",
+      spot: null,
+      unit: [],
+      official: false,
+    },
+    reviews: [],
+    evidence: {
+      personal: [],
+      team: [],
+      group: [seen("postSeal", 4, 6), seen("press1", 3, 5)],
+      players: [],
+      matchups: [],
+      scouts: [],
+    },
+  };
+};

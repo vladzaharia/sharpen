@@ -49,6 +49,7 @@ import {
   playerUrl,
   zone,
 } from "./player-checks/fixture.mjs";
+import { tally } from "./tally.mjs";
 
 /** @typedef {import("playwright").Page} Page */
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
@@ -63,9 +64,17 @@ const heading = (page, name) =>
 const places = (page) => page.getByRole("navigation", { name: "Places" });
 /** Next is the app's front, on the bar and atop the side. @param {Page} page */
 const home = (page) => places(page).getByRole("link", { name: /^Next/ });
+const parts = tally();
 const mint = "#12e8ca";
 /** @param {string} hex */
 const rgb = (hex) => `rgb(${Buffer.from(hex.slice(1), "hex").join(", ")})`;
+
+/** What Next says about the open game: beside it on a wide screen, behind Details on the others.
+ * @param {Harness} t */
+async function gameOnNext({ page, size }) {
+  await home(page).click();
+  if (size[0] !== "desktop") await button(page, "Details").click();
+}
 
 /** @param {Harness} t @param {string} name */
 async function capture(t, name) {
@@ -113,26 +122,30 @@ async function enter(t, options) {
   if (homeFilm) {
     const available = page.getByRole("switch", { name: "Available to sub" });
     try {
-      await page.locator(".player-board > .pending").waitFor();
-      await heading(page, "Coming up");
+      // The rest of Next stands without the film, which joins when it arrives.
+      await page
+        .getByRole("region", { name: "Next", exact: true })
+        .getByRole("list")
+        .getByRole("listitem")
+        .first()
+        .waitFor();
+      assert.equal(await page.locator("[data-job]").count(), 0);
       assert.equal(await available.isVisible(), false);
     } finally {
       filmRead.resolve(undefined);
     }
-    await page.locator(".player-board > .pending").waitFor({ state: "hidden" });
+    const latest = page.getByRole("region", { name: /^Latest scrimmage / });
+    await latest.waitFor();
     assert.equal(await available.count(), 0);
     const account = await openAccount(page);
     await available.waitFor();
     await page.keyboard.press("Escape");
     await account.waitFor({ state: "hidden" });
-    const film = page.getByRole("link", {
-      name: /Against .+ · #0 · Light blue.*Video score/,
-    });
-    await film.waitFor();
+    await latest.getByText("#0 · Light blue", { exact: true }).waitFor();
+    const film = latest.getByRole("link", { name: "Scrimmages", exact: true });
     await assertTouchLink(film);
-    const drill = page.locator(".player-board__drill");
-    await drill.waitFor();
-    await assertTouchLink(drill);
+    // With film to watch, no drill waits on Next.
+    assert.equal(await page.locator(".stride-next__drill").count(), 0);
     const review = page.getByRole("link", { name: "My review", exact: true });
     await assertTouchLink(review);
     const replay = page.getByRole("link", {
@@ -635,8 +648,8 @@ async function player(t, traffic) {
   assert.deepEqual(traffic.clips, []);
   await button(page, "Back").click();
   await heading(page, "My coaching");
-  await home(page).click();
-  const prep = page.getByRole("link", { name: /^Game prep/ });
+  await gameOnNext(t);
+  const prep = page.getByRole("link", { name: /Game prep/ });
   await prep.waitFor();
   const cue = await prep.textContent();
   assert.match(cue ?? "", /On-time entries · 3 of 5/);
@@ -709,7 +722,7 @@ async function finalReview(t, traffic) {
   const { page } = t;
   // A new roster position must not hide the game they played as a skater.
   traffic.usual = "goalie";
-  await home(page).click();
+  await gameOnNext(t);
   const review = page.getByRole("link", { name: /^Your game/ });
   await review.waitFor();
   assert.match((await review.textContent()) ?? "", /12:00 on ice/);
@@ -727,7 +740,7 @@ async function finalReview(t, traffic) {
   await checkAutoplay(page, 0);
   await replayFrame(page, "blue");
   assert.equal(traffic.replays[0]?.id, gameId);
-  await home(page).click();
+  await gameOnNext(t);
   await review.click();
   await heading(page, "My review");
   assert.equal(new URL(page.url()).searchParams.get("role"), "skater");
@@ -811,21 +824,29 @@ async function scrimmageRink(page) {
   assert.equal(await place.getByRole("button", edit).count(), 0);
   const report = new URL(page.url());
   await place.getByRole("button", { name: "Rink guide" }).click();
-  const guide = page.getByRole("dialog", { name: "Rink guide" });
+  const guide = page.locator(".rinks-alone--over");
   await guide
-    .getByRole("button", {
-      name: "Rink 3 · Virginia Mason Franciscan Health",
-      pressed: true,
-    })
+    .getByRole("heading", { level: 1, name: "Kraken Community Iceplex" })
     .waitFor();
-  assert.equal(await guide.getByRole("button", edit).count(), 0);
+  const lit = guide.locator("button[data-pin][data-lit]");
+  await lit.waitFor();
+  assert.equal(
+    await lit.getAttribute("aria-label"),
+    "Rink 3, Virginia Mason Franciscan Health",
+  );
+  // The page it lies over is out of reach, as it was behind a dialog.
+  assert.ok(await place.evaluate((node) => node.closest("[inert]") !== null));
   const opened = new URL(page.url());
   assert.equal(opened.pathname, report.pathname);
   assert.equal(opened.searchParams.get("venue"), "iceplex");
   assert.equal(opened.searchParams.get("pad"), "3");
-  await page.keyboard.press("Escape");
+  await guide.getByRole("button", { name: "Back", exact: true }).click();
   await guide.waitFor({ state: "hidden" });
   assert.equal(page.url(), report.href);
+  assert.equal(
+    await place.evaluate((node) => node.closest("[inert]") !== null),
+    false,
+  );
 }
 
 /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
@@ -988,7 +1009,7 @@ async function scrimmages(t, traffic, { staff }) {
   if (staff) assert.equal(await profile.count(), 0);
   else {
     await profile.click();
-    await button(page, "That's me").waitFor();
+    await button(page, "That’s me").waitFor();
     for (const name of ["team", "section", "game", "detail"])
       assert.equal(new URL(page.url()).searchParams.has(name), false);
     assert.deepEqual(traffic.writes, []);
@@ -1059,6 +1080,13 @@ async function gated(t, traffic, { staff, tier }) {
 /** @param {typeof sizes[number] | undefined} size @param {Scenario} options @param {(t:Harness,requests:Traffic,options:Scenario)=>Promise<void>} run */
 async function check(size, options, run) {
   assert.ok(size);
+  const name = `Hone ${size[0]} ${options.staff ? "Rally" : "Stride"} ${run.name}`;
+  if (await parts.run(name, () => scene(size, options, run)))
+    console.log(name, "ok");
+}
+
+/** @param {typeof sizes[number]} size @param {Scenario} options @param {(t:Harness,requests:Traffic,options:Scenario)=>Promise<void>} run */
+async function scene(size, options, run) {
   const contextOptions = { hasTouch: size[0] === "phone", timezoneId: zone };
   const t = await open(size, undefined, contextOptions);
   try {
@@ -1068,13 +1096,9 @@ async function check(size, options, run) {
     await enter(t, options);
     assert.deepEqual(traffic.replays, [], "The hub must not prefetch replays");
     await run(t, traffic, options);
-    console.log(
-      "Hone",
-      size[0],
-      options.staff ? "Rally" : "Stride",
-      run.name,
-      "ok",
-    );
+  } catch (error) {
+    await capture(t, `failed-${run.name}`).catch(() => {});
+    throw error;
   } finally {
     await t.context.close();
   }
@@ -1240,13 +1264,17 @@ async function checkTrainingFromHome() {
       scenario: "day",
     });
     await page.goto(playerUrl(origin));
-    const offer = page.getByText("Sharpen before puck drop?", { exact: true });
+    const offer = page.getByRole("button", {
+      name: /^Sharpen before the game\?/,
+    });
     for (const dismiss of [false, true]) {
       if (dismiss) await home(page).click();
       await offer.waitFor();
       if (dismiss) {
+        await offer.click();
         await button(page, "No thanks").click();
-        await offer.waitFor({ state: "detached" });
+        await button(page, "No thanks").waitFor({ state: "detached" });
+        assert.equal(await offer.count(), 0);
       }
       await visitHone(page, "TrainAway Training");
       await heading(page, "TrainAway Training");
@@ -1887,7 +1915,8 @@ async function checkScrimmages(size) {
 
 async function runChecks() {
   if (process.argv.includes("--training")) return checkTraining();
-  if (process.argv.includes("--draft")) return checkDraftTeam();
+  if (process.argv.includes("--draft"))
+    return parts.run("Hone draft team", checkDraftTeam);
   if (process.argv.includes("--goalie") || process.argv.length === 2) {
     for (const size of sizes) {
       await check(
@@ -1914,11 +1943,14 @@ async function runChecks() {
     return;
   }
   await check(sizes[0], { tier: "plus", legacyLogs: true }, savedInRally);
-  await checkWatch(false);
-  await checkWatch(true);
+  await parts.run("Hone Stride watch", () => checkWatch(false));
+  await parts.run("Hone Rally watch", () => checkWatch(true));
   for (const staff of [false, true]) {
-    await checkHealth("iOS", staff);
-    await checkHealth("Android", staff);
+    for (const phone of /** @type {const} */ (["iOS", "Android"]))
+      await parts.run(
+        `Hone ${phone} ${staff ? "Rally" : "Stride"} workouts`,
+        () => checkHealth(phone, staff),
+      );
   }
   const replayOnly = process.argv.includes("--replay");
   if (!replayOnly) {
@@ -2034,7 +2066,7 @@ async function checkTraining() {
       );
     }
   }
-  await checkTrainingFromHome();
+  await parts.run("Hone training from home", checkTrainingFromHome);
   await check(
     sizes[0],
     { tier: "plus", progress: true },
@@ -2048,7 +2080,7 @@ async function checkTraining() {
   await check(sizes[0], { tier: "plus" }, checkWorkout(capture));
   await check(sizes[2], { tier: "plus" }, checkWorkout(capture));
   await check(sizes[0], { tier: "plus" }, practiceDraft);
-  await checkDraftTeam();
+  await parts.run("Hone draft team", checkDraftTeam);
   await check(sizes[0], { tier: "plus" }, checkPlan(capture));
   await check(sizes[2], { tier: "plus" }, checkPlan(capture));
   await check(sizes[0], { staff: true }, savedSession);
@@ -2082,3 +2114,4 @@ try {
 } finally {
   await browser.close();
 }
+parts.end();

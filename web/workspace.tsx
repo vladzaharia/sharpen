@@ -1124,15 +1124,12 @@ function WorkspaceScope() {
             link={
               search.kit === "bag" ||
               search.kit === "rink" ||
-              (pathname === playerPaths.settings &&
-                (search.preference === "trips" ||
-                  search.preference === "trips.drive" ||
-                  search.preference === "trips.times")) ||
               ((pathname === playerPaths.settings ||
                 pathname === playerPaths.schedule) &&
-                moduleOn(scope, "stick-puck") &&
-                (search.preference === "ice" ||
-                  search.preference === "ice.times"))
+                (/^trips(\.|$)/.test(search.preference ?? "") ||
+                  (moduleOn(scope, "stick-puck") &&
+                    (search.preference === "ice" ||
+                      search.preference === "ice.times"))))
             }
             preferences={
               !embedded &&

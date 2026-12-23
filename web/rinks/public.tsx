@@ -1,15 +1,24 @@
 import { useEffect, useState } from "react";
-import { APP_NAMES } from "../../src/core/app-names";
 import { guideId, publicRinkPath, rinkGuide } from "../../src/core/rink-guides";
 import { publicUrl } from "../../src/hosts";
 import { ProductIcon } from "../product-icon";
 import { useProductTheme } from "../theme";
-import { Directory } from "./directory";
+import { AllRinks } from "./all";
+import { Alone } from "./alone";
 import { Guide } from "./guide";
-import { GuideStyles } from "./styles";
+import { publicSheet } from "./navigation";
+import { RinkSign } from "./plan/signs";
 
+const FOOT = [
+  ["Guides", "/docs"],
+  ["Terms", "/terms"],
+  ["Privacy", "/privacy"],
+] as const;
+const at = (path: string) => publicUrl(path, location.origin);
+
+/** The guides as anyone may read them, without an account. */
 export default function RinkPage() {
-  useProductTheme("player", null);
+  useProductTheme("launcher", null);
   const id = guideId(location.pathname.split("/")[2]);
   const [params, update] = useState(() => new URLSearchParams(location.search));
   useEffect(() => {
@@ -17,47 +26,75 @@ export default function RinkPage() {
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
   }, []);
-  const sheet = Number(params.get("sheet"));
-  const brand = (
-    <a
-      className="rg-brand display"
-      href={publicUrl("/docs/player/app", location.origin)}
-    >
-      <ProductIcon app="player" alt="" width="32" height="32" />
-      {APP_NAMES.player}
-    </a>
+  const sheet = id && publicSheet(rinkGuide(id), params.get("sheet"));
+  const foot = (
+    <nav className="rinks-alone__foot" aria-label="More">
+      {FOOT.map(([name, path]) => (
+        <a key={name} href={at(path)}>
+          {name}
+        </a>
+      ))}
+    </nav>
   );
   return (
-    <main className="rg-public">
+    <Alone
+      bar={
+        <>
+          <a className="rinks-alone__logo" href={at("/")}>
+            <ProductIcon app="launcher" night alt="" width="32" height="32" />
+            Sharpen
+          </a>
+          <nav className="rinks-alone__nav" aria-label="Rinks and account">
+            {id && (
+              <a href={at(publicRinkPath())}>
+                <RinkSign name="map" />
+                Rinks
+              </a>
+            )}
+            <a href={at("/signin")}>Sign in</a>
+          </nav>
+        </>
+      }
+    >
       {id ? (
         <Guide
           guide={rinkGuide(id)}
-          brand={brand}
           initialSheet={sheet}
+          foot={foot}
+          browse={(next) => location.assign(at(publicRinkPath(next)))}
           navigation={{
             section: params.get("section") ?? undefined,
             topic: params.get("topic") ?? undefined,
             show(section, topic) {
               const url = new URL(
-                publicUrl(publicRinkPath(id, sheet), location.origin),
+                at(publicRinkPath(id, sheet)),
                 location.origin,
               );
               if (section !== "map") url.searchParams.set("section", section);
               if (topic) url.searchParams.set("topic", topic);
               if (url.href === location.href) return;
-              history.pushState(null, "", url);
+              // A sheet counts its entries, so closing it goes back over them.
+              const rinksSheet =
+                section === "hockey" || section === "services"
+                  ? (history.state?.rinksSheet ?? 0) + 1
+                  : 0;
+              history.pushState(rinksSheet ? { rinksSheet } : null, "", url);
+              update(url.searchParams);
+            },
+            close() {
+              const depth = history.state?.rinksSheet;
+              if (depth) return history.go(-depth);
+              const url = new URL(location.href);
+              url.searchParams.delete("section");
+              url.searchParams.delete("topic");
+              history.replaceState(null, "", url);
               update(url.searchParams);
             },
           }}
         />
       ) : (
-        <div className="rg rg-index">
-          <GuideStyles />
-          <header className="rg-top">{brand}</header>
-          <h1>Seattle rink guides</h1>
-          <Directory />
-        </div>
+        <AllRinks foot={foot} />
       )}
-    </main>
+    </Alone>
   );
 }

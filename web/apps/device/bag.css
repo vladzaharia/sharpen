@@ -1,0 +1,313 @@
+@layer screens {
+  .device-bag {
+    display: grid;
+    align-content: start;
+  }
+  .device-bag__say > * {
+    animation: device-trip-hop 320ms var(--ease-out, ease-out);
+  }
+  .device-bag[data-kind="rink"] {
+    gap: 14px;
+  }
+
+  /* Slats of the boards, three beside one another. A short last row is filled. */
+  .device-bag__slats {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 5px 2px;
+    min-width: 0;
+    margin: 14px 0 0;
+    padding: 0;
+    border: 0;
+    isolation: isolate;
+  }
+  .device-bag__slats > button {
+    position: relative;
+    display: grid;
+    grid-column: span 2;
+    align-content: center;
+    justify-items: center;
+    gap: 6px;
+    min-width: 0;
+    min-height: 74px;
+    padding: 4px 10px;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    cursor: pointer;
+    font: 700 0.875rem / 1.1 var(--body);
+    text-align: center;
+    text-wrap: balance;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      scale 140ms var(--spring-settle, ease-out),
+      color 120ms ease-out var(--wait, 0ms);
+  }
+  .device-bag__slats > button:nth-child(3n + 2):last-child {
+    grid-column: span 6;
+  }
+  .device-bag__slats > button:nth-child(3n + 2):nth-last-child(2),
+  .device-bag__slats > button:nth-child(3n):last-child {
+    grid-column: span 3;
+  }
+  /* Enlarged text: two slats beside one another, so no word is cut in two. */
+  @container shell-main (width < 18rem) {
+    .device-bag__slats > button:nth-child(n) {
+      grid-column: span 3;
+    }
+    .device-bag__slats > button:nth-child(odd):last-child {
+      grid-column: span 6;
+    }
+  }
+  .device-bag__slats > button::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0 5px;
+    background: var(--ink);
+    content: "";
+    opacity: 0.09;
+    transform: skewX(var(--slant));
+    transition: opacity 140ms ease-out var(--wait, 0ms);
+  }
+  @media (hover: hover) {
+    .device-bag__slats > button:hover::before {
+      opacity: 0.17;
+    }
+  }
+  .device-bag__slats > button:active {
+    scale: 0.95;
+  }
+  .device-bag__slats > button[aria-pressed="true"] {
+    --focus: var(--block);
+    color: var(--block);
+  }
+  .device-bag__slats > button[aria-pressed="true"]::before {
+    opacity: 1;
+  }
+  .device-bag__slats > button:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: -5px;
+  }
+  .device-bag__slats svg {
+    width: 34px;
+    height: 34px;
+    stroke-width: 1.9;
+  }
+  .device-bag__slats .device-bag__tick {
+    position: absolute;
+    top: 7px;
+    right: 13%;
+    width: 18px;
+    height: 18px;
+    color: var(--accent);
+    scale: 0;
+    stroke-width: 3.6;
+    transition: scale 260ms var(--spring-bounce, ease-out) var(--wait, 0ms);
+  }
+  .device-bag__slats > button[aria-pressed="true"] .device-bag__tick {
+    scale: 1;
+  }
+  /* A light theme's accent is dark: on the black slats the mark goes white. */
+  .device-bag__slats .device-bag__tick:where([data-scheme="light"] *),
+  .device-bag__zip[data-shut] > span:where([data-scheme="light"] *) {
+    color: var(--block);
+  }
+  .device-bag__slats[data-many] > button {
+    min-height: 57px;
+    gap: 3px;
+  }
+  .device-bag__slats[data-many] svg:not(.device-bag__tick) {
+    width: 24px;
+    height: 24px;
+  }
+
+  /* The zip lies across the block and closes behind its pull. */
+  .device-bag__zip {
+    --tall: 56px;
+    --teeth: 24px;
+    --pull: 18px;
+    position: relative;
+    height: var(--tall);
+    margin: calc(100cqi * var(--tan) + 4px) calc(var(--pad-r) * -1) 0
+      calc(var(--pad) * -1);
+    background: var(--ink);
+    overflow: clip;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .device-bag__zip > i:first-child {
+    position: absolute;
+    inset: var(--teeth) 0 auto;
+    height: 14px;
+    background:
+      repeating-linear-gradient(
+        to right,
+        var(--block) 0 5px,
+        transparent 5px 11px
+      )
+      0 0 / 100% 7px no-repeat,
+      repeating-linear-gradient(
+        to right,
+        var(--block) 0 5px,
+        transparent 5px 11px
+      )
+      5.5px 100% / 100% 7px no-repeat;
+  }
+  .device-bag__zip > i:nth-child(2) {
+    position: absolute;
+    inset: 0;
+    translate: calc(var(--at) * 100%);
+    background: var(--block);
+    clip-path: polygon(
+      0 50%,
+      90px 14px,
+      100% 6px,
+      100% calc(100% - 6px),
+      90px calc(100% - 14px)
+    );
+  }
+  .device-bag__zip > span {
+    position: absolute;
+    inset: var(--pull) 54px auto 4px;
+    translate: calc(var(--at) * 100%);
+    transform-origin: 24px 50%;
+    display: flex;
+    align-items: center;
+    height: 26px;
+    color: var(--accent);
+  }
+  .device-bag__zip > :is(i:nth-child(2), span) {
+    transition: translate var(--run, 380ms) var(--spring-settle, ease-out)
+      var(--land, 0ms);
+  }
+  .device-bag__zip b {
+    width: 26px;
+    height: 26px;
+    background: currentColor;
+    clip-path: polygon(0 0, 100% 18%, 100% 82%, 0 100%);
+  }
+  .device-bag__zip b + b {
+    width: 22px;
+    height: 12px;
+    margin-inline-start: -2px;
+    clip-path: polygon(0 20%, 100% 0, 100% 100%, 0 80%);
+  }
+
+  /* The last one is in: the pull hits the end and the bag jolts. */
+  .device-bag__zip[data-just] {
+    animation: device-bag-jolt 420ms ease-out
+      calc(var(--land) + var(--run) * 0.7);
+  }
+  .device-bag__zip[data-just] > span {
+    animation: device-bag-slam 520ms ease-out
+      calc(var(--land) + var(--run) * 0.7);
+  }
+  @keyframes device-bag-jolt {
+    20% {
+      translate: 7px 2px;
+    }
+    45% {
+      translate: -4px -1px;
+    }
+    70% {
+      translate: 2px 0;
+    }
+  }
+  @keyframes device-bag-slam {
+    20% {
+      color: var(--snow);
+      scale: 1.5;
+    }
+    60% {
+      scale: 0.92;
+    }
+  }
+  .device-bag__toss {
+    position: fixed;
+    z-index: 60;
+    pointer-events: none;
+    stroke-width: 2.2;
+  }
+
+  @media (max-width: 47.99em) and (max-height: 780px) {
+    .device-bag__slats {
+      gap: 2px;
+      margin-block-start: 10px;
+    }
+    .device-bag__slats > button {
+      min-height: 57px;
+      gap: 3px;
+    }
+    .device-bag__slats[data-many] > button {
+      min-height: 50px;
+    }
+    .device-bag__slats svg:not(.device-bag__tick) {
+      width: 28px;
+      height: 28px;
+    }
+    .device-bag__zip {
+      --tall: 44px;
+      --teeth: 15px;
+      --pull: 9px;
+    }
+  }
+  @media (min-width: 48em) {
+    .device-bag__slats {
+      gap: 10px;
+    }
+    .device-bag__slats > button {
+      min-height: 128px;
+      font-size: 1rem;
+    }
+    .device-bag__slats svg:not(.device-bag__tick) {
+      width: 48px;
+      height: 48px;
+    }
+    .device-bag__zip {
+      --tall: 84px;
+      --teeth: 35px;
+      --pull: 29px;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .device-bag__slats > button {
+      min-height: 100px;
+    }
+    .device-bag__slats svg:not(.device-bag__tick) {
+      width: 38px;
+      height: 38px;
+    }
+    .device-bag__slats[data-many] > button {
+      min-height: 62px;
+    }
+    .device-bag__slats[data-many] svg:not(.device-bag__tick) {
+      width: 30px;
+      height: 30px;
+    }
+  }
+  @media (min-width: 68.75em) and (max-height: 1000px) {
+    .device-bag__slats {
+      margin-block-start: 12px;
+    }
+    .device-bag__slats > button {
+      min-height: 80px;
+    }
+    .device-bag__zip {
+      --tall: 56px;
+      --teeth: 24px;
+      --pull: 18px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .device-bag *,
+    .device-bag__slats > button,
+    .device-bag__slats > button::before,
+    .device-bag__zip[data-just],
+    .device-bag__zip[data-just] > span,
+    .device-bag__zip > :is(i:nth-child(2), span) {
+      animation: none;
+      transition: none;
+    }
+  }
+}

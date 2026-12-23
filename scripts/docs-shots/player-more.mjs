@@ -77,7 +77,7 @@ export async function run(browser, kinds) {
   await open(["register"], "/profile", { me: player }, async (page, shot) => {
     await button(page, "Register").click();
     const form = dialog(page);
-    await form.getByLabel("Jersey number").fill("9");
+    await form.getByLabel("Number", { exact: true }).fill("9");
     await form.getByRole("combobox", { name: "Team", exact: true }).click();
     await page.getByRole("option", { name: "Ice Owls" }).click();
     await shot("register", { selector: "[role=dialog]", pad: 0 });
@@ -124,8 +124,8 @@ export async function run(browser, kinds) {
     ],
   };
   await open(["claim"], "/profile", { me: claims }, async (page, shot) => {
-    await focus(page, ".profile-claims");
-    await shot("claim", { selector: ".profile-claims" });
+    await focus(page, ".stride-claims");
+    await shot("claim", { selector: ".stride-claims" });
   });
   const linked = {
     gameDay: undefined,

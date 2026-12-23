@@ -273,7 +273,11 @@ export async function open(
           team: { ...team, minDressed: 6 },
           teams: server.teams,
           today: isToday
-            ? { ...gameSnapshot(live[0]), standing: standing(live[0]) }
+            ? {
+                ...gameSnapshot(live[0]),
+                standing: standing(live[0]),
+                wrapUp: live[0].wrapUp ?? true,
+              }
             : null,
           upcoming: upcoming.map((item) => ({
             ...item,
@@ -1156,9 +1160,14 @@ export const guide = async (t, name) => {
       if (
         box.width &&
         box.right > width + 1 &&
-        // A drawing clips its own lines. Its frame is measured like any other.
-        !node.ownerSVGElement &&
+        // A drawing cuts off its own shapes. The drawing itself is measured.
+        !(
+          node.ownerSVGElement &&
+          getComputedStyle(node.ownerSVGElement).overflow !== "visible"
+        ) &&
         !node.closest(".sr-only, [hidden], .sheet-viewport, .modal-viewport") &&
+        // A result's halves stand aside for the winner; their board clips them.
+        !node.closest(".ui-score-entry__board") &&
         getComputedStyle(node).position !== "fixed"
       )
         wide.push(`${node.tagName}.${node.className}`);
@@ -1195,6 +1204,16 @@ export const guide = async (t, name) => {
     assert.ok(!word.test(found.text), `${where}: shows ${word}`);
 };
 
+/** The plan of the open rink guide: a sheet in the address stands lit, a
+ * game's own sheet is marked as ours, and a chosen place is pressed. */
+export const planMark = (page, id) =>
+  page
+    .getByRole("region", { name: "Plan" })
+    .locator(
+      `.rinks-plan__view:not([data-old]) [data-pin="${id}"]:is([data-lit], [data-ours], [aria-pressed="true"])`,
+    )
+    .first()
+    .waitFor();
 // Where an element stands on the page, however far the page or a column of the
 // frame has scrolled.
 export const placed = (locator) =>

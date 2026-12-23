@@ -12,12 +12,14 @@ import {
 import { createPortal } from "react-dom";
 import { Action } from "../../packages/ui/src/actions-row";
 import { Button, IconButton } from "../../packages/ui/src/buttons";
-import { Sheet } from "../../packages/ui/src/layers";
+import { topLayer, watchLayers } from "../../packages/ui/src/layer-stack";
+import { ConfirmDialog, Sheet } from "../../packages/ui/src/layers";
 import { type Paint, paintProps } from "../../packages/ui/src/paint";
 import { useFrame } from "./frame";
 import { useBackCloses, useLayer } from "./layers";
 import side from "./side.css?url";
 import { Styles } from "./styles";
+import { useTyped } from "./typed";
 
 type Spot = "pane" | "sheet";
 type Caret = HTMLInputElement | HTMLTextAreaElement;
@@ -182,7 +184,23 @@ function useLastPane() {
   const { pane } = useFrame();
   const last = useRef(pane);
   if (pane) last.current = pane;
-  return { wide: pane !== null, pane: pane ?? last.current };
+  return {
+    wide: useAfterQuestion(pane !== null),
+    pane: pane ?? last.current,
+  };
+}
+
+/** Narrowed under an open question, it counts as wide until that is answered: a sheet that
+ * came now would stand over the question. */
+function useAfterQuestion(wide: boolean) {
+  const [held, setHeld] = useState(wide);
+  useLayoutEffect(() => {
+    if (wide || !topLayer()) return setHeld(wide);
+    return watchLayers(() => {
+      if (!topLayer()) setHeld(false);
+    });
+  }, [wide]);
+  return wide || held;
 }
 
 /** What the open thing touches: the third pane from 1100 px, below that a sheet behind
@@ -192,12 +210,18 @@ export function Touches({
   title,
   paint = "accent",
   fact,
+  news = false,
+  tour,
   children,
 }: {
   of: string;
   title: string;
   paint?: Paint;
   fact?: ReactNode;
+  /** Something in it is new. The button of a phone shows a dot. */
+  news?: boolean;
+  /** The tour anchor on "Details", which leads to the step's own control in the sheet. */
+  tour?: string;
   children: ReactNode;
 }) {
   const { quiet } = useFrame();
@@ -228,7 +252,13 @@ export function Touches({
   }, [wide, details.show, details.close, at.held]);
 
   const button = (
-    <Button variant="quiet" aria-haspopup="dialog" onClick={details.show}>
+    <Button
+      variant="quiet"
+      data-tour={tour}
+      data-tour-through={tour && ""}
+      aria-haspopup="dialog"
+      onClick={details.show}
+    >
       Details
     </Button>
   );
@@ -245,6 +275,11 @@ export function Touches({
         (quiet
           ? createPortal(
               <Action
+                className="shell-side__news"
+                data-news={news || undefined}
+                data-tour={tour}
+                data-tour-through={tour && ""}
+                aria-label={news ? "Details, new announcement" : undefined}
                 sign={<Ellipsis aria-hidden="true" />}
                 aria-haspopup="dialog"
                 onClick={details.show}
@@ -298,6 +333,8 @@ export type TaskProps = {
   /** The buttons that finish it. A submit button names its form. */
   footer?: ReactNode;
   busy?: boolean;
+  /** Whether closing would lose something. Without it, the typed fields are compared. */
+  unsaved?: boolean;
   className?: string;
   children: ReactNode;
 };
@@ -320,6 +357,7 @@ function TaskFrame({
   fact,
   footer,
   busy = false,
+  unsaved,
   className,
   children,
 }: TaskProps) {
@@ -329,16 +367,35 @@ function TaskFrame({
   const id = useId();
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
   const inPane = at.placed === "pane" && wide;
+  const typed = useTyped(at.held.own);
+  const [asking, setAsking] = useState(false);
+  /** Escape, Back, a press outside and Close. Unsaved words are asked about first. */
+  const leave = () => {
+    if (!(unsaved ?? typed())) return onClose();
+    // The dialog gives the focus back to what has it now.
+    at.held.focused()?.focus({ preventScroll: true });
+    setAsking(true);
+    return false;
+  };
   // While busy it stays, and Back keeps its place.
-  useBackCloses(inPane, () => {
-    if (busy) return false;
-    onClose();
-  });
+  useBackCloses(inPane, () => (busy ? false : leave()));
 
-  const latest = useRef({ busy, onClose });
+  const latest = useRef({ busy, leave });
   useLayoutEffect(() => {
-    latest.current = { busy, onClose };
+    latest.current = { busy, leave };
   });
+  const discard = asking && (
+    <ConfirmDialog
+      title="Discard changes?"
+      tone="danger"
+      confirm="Discard"
+      onClose={() => setAsking(false)}
+      onConfirm={() => {
+        setAsking(false);
+        onClose();
+      }}
+    />
+  );
   useEffect(() => {
     if (!inPane) return;
     // Under the search the task is inert, and the key is the search's. Asked before it
@@ -357,7 +414,7 @@ function TaskFrame({
         document.querySelector("[role=listbox][data-open]")
       )
         return;
-      if (!latest.current.busy) latest.current.onClose();
+      if (!latest.current.busy) latest.current.leave();
     };
     window.addEventListener("keydown", look, true);
     document.addEventListener("keydown", close);
@@ -406,6 +463,7 @@ function TaskFrame({
           <section
             className={`shell-side shell-side--task ${className ?? ""}`}
             aria-labelledby={id}
+            data-tour-pane=""
           >
             <header
               className="layer-heading"
@@ -420,7 +478,7 @@ function TaskFrame({
                 label="Close"
                 variant="quiet"
                 disabled={busy}
-                onClick={onClose}
+                onClick={leave}
               >
                 <X size={21} aria-hidden />
               </IconButton>
@@ -440,11 +498,13 @@ function TaskFrame({
           footer={footer}
           busy={busy}
           className={`shell-side--sheet ${className ?? ""}`}
-          onClose={onClose}
+          onClose={leave}
         >
           <div className="shell-side__slot" ref={at.sheet} />
+          {discard}
         </Sheet>
       )}
+      {!at.in("sheet") && discard}
     </>
   );
 }

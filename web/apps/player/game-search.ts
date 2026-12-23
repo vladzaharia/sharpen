@@ -38,6 +38,15 @@ export function gamesSearch(params: GamesParams): Search {
   };
 }
 
+/** The results that stand while the picked list loads; never once it has failed. */
+export function keptResults<T extends { segment: string }>(
+  data: T | undefined,
+  known: T | undefined,
+  pending: boolean,
+): T | null {
+  return data ?? (pending && known?.segment === "results" ? known : null);
+}
+
 /** Only local, known destinations. A fresh Discord link has no origin. */
 export function gameDestination(search: Query) {
   const { origin } = search;

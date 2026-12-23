@@ -270,6 +270,8 @@ function PhoneLink({
         search: Object.fromEntries(new URL(next, here).searchParams),
         replace: true,
         resetScroll: false,
+        // A view the address named stays open.
+        state: { linking: true },
       });
     }
     setExpired(false);
