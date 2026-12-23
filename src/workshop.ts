@@ -625,7 +625,12 @@ import {
   savePositions,
 } from "./team/positions";
 import { importPositions } from "./team/positions-import";
-import { followChannels, quietTimes, turnOnCounts } from "./team/posts";
+import {
+  followChannels,
+  nightfall,
+  quietTimes,
+  turnOnCounts,
+} from "./team/posts";
 import { effectiveRank, isOnTeam } from "./team/ranks";
 import { enterResult } from "./team/result";
 import { companyNames } from "./team/rink/company-names";
@@ -10819,6 +10824,13 @@ export class Workshop extends DurableObject<Env> {
           );
       }
     }
+    // Before the posts are chosen, so a ticket whose night has come goes out as the second one.
+    if (enabled.has("team"))
+      await runModuleStep(this.ctx.storage, "team", "nightfall", async () =>
+        this.ctx.storage.transactionSync(() =>
+          nightfall(this.leagueCore(), Math.floor(Date.now() / 1000)),
+        ),
+      );
     await this.sweepStrays();
     // A channel the scrub has not verified yet waits for it; the scrub ran first in this pass.
     const waiting = heldChannels(this.ctx.storage);

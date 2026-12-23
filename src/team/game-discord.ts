@@ -999,7 +999,11 @@ function openLate(context: TeamContext) {
   return {
     type: 9,
     data: new ModalBuilder()
-      .setCustomId(`tm:dm:${guildOf(context)}:${target.subject}:late-submit`)
+      .setCustomId(
+        context.dm
+          ? `tm:dm:${guildOf(context)}:${target.subject}:late-submit`
+          : `tm:game:${target.subject}:late-submit`,
+      )
       .setTitle(`${RUNNING_LATE} ${versus(game)}`.slice(0, 45))
       .addLabelComponents(
         new LabelBuilder().setLabel("How late").setStringSelectMenuComponent(
@@ -1207,6 +1211,8 @@ export const GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
       confirmed: true,
     }),
   more: openMore,
+  late: openLate,
+  "late-submit": submitLate,
   note: openNote,
   "note-submit": submitNote,
   sync: gameSync,

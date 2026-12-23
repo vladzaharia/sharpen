@@ -4,6 +4,7 @@
  */
 import type { CardGame } from "../card";
 import { cardPostId } from "../card-post";
+import { teamRoom } from "../rink/room";
 import { readRoster } from "../roster";
 import { gameSettings } from "../settings";
 import { benchCount } from "../waitlist";
@@ -63,9 +64,8 @@ const over = (status: string) => status === "final" || status === "forfeit";
 const night = (facts: TicketFacts) =>
   nightFrom(facts.startsAt, facts.timeZone, facts.linesOut);
 
-/** The night's ticket, in every state from there to the end; a practice keeps its week's. */
-export const isNight = (facts: TicketFacts, now: number) =>
-  !facts.practice && now >= night(facts);
+/** The night's ticket, in every state from there to the end. */
+export const isNight = (facts: TicketFacts, now: number) => now >= night(facts);
 
 export const ticketMoved = (state: TicketState) =>
   state === "moved_time" || state === "new_date";
@@ -178,7 +178,7 @@ export function ticketFacts(
           "SELECT published_at AS at FROM rosters WHERE game_id = ?",
         ).at
       : null,
-    room: game.locker_room ?? "",
+    room: teamRoom(sql, game.id, now)?.label ?? "",
     filled:
       one<{ n: number }>(
         "SELECT COUNT(*) AS n FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id JOIN availability v ON v.game_id = a.game_id AND v.person_id = p.person_id WHERE a.game_id = ? AND a.kind = 'goalie' AND p.state = 'accepted' AND v.status = 'in'",

@@ -143,6 +143,8 @@ export const ACTIONS = {
   guide: ["Rink guide", "plain"],
   post: ["Post it again", "main"],
   drop: ["Can't make it", "plain"],
+  late: ["Running late", "plain"],
+  down: ["Tonight's ticket", "plain"],
   reminders: ["Reminders", "plain"],
   going: ["I'm going", "yes"],
   goal: ["I'm in goal", "main"],
