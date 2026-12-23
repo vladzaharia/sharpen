@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Button,
   Form,
@@ -215,6 +215,19 @@ export function ScorePane({
     if (write.error) write.reset();
   };
   const { us, them } = sides(data);
+  // The server names the number it refused: that field takes the focus.
+  const refused = (write.error as ScheduleError | null)?.field;
+  const wrong =
+    refused === "goalsFor"
+      ? "home"
+      : refused === "goalsAgainst"
+        ? "away"
+        : undefined;
+  const board = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (wrong)
+      board.current?.querySelector<HTMLElement>("[aria-invalid]")?.focus();
+  }, [wrong]);
   const side = (team: typeof us | typeof them) => ({
     ...team,
     paint: { team: team.colour ?? NO_PAINT, second: "#ffffff" },
@@ -269,6 +282,8 @@ export function ScorePane({
           away={side(them)}
           value={score}
           readOnly={write.isPending}
+          invalid={wrong}
+          ref={board}
           onChange={(next) => {
             change();
             setScore(next);

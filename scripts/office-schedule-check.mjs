@@ -321,32 +321,39 @@ export async function checkGameRights({
   };
   await page.route(pattern, read);
   await page.route(action, write);
+  // A step beside the list is a region on a wide screen and a sheet below it.
+  const pane = (name) =>
+    page.getByRole(page.viewportSize().width >= 1100 ? "region" : "dialog", {
+      name,
+    });
+  const close = () => button("Close").click();
+  const open = () => pane(/^Fog Hawks$/);
+  const line = (name) => open().getByRole("button", { name, exact: true });
+  const rows = () => page.locator(".office-games__list tbody tr");
   try {
     await page.goto(`${game("g-next")}&range=past&q=wolves`);
-    await page.getByText("Game not found.").waitFor();
-    await page
-      .getByRole("main")
-      .getByRole("link", { name: "Games", exact: true })
-      .click();
+    await pane("Game").getByText("Game not found.").waitFor();
+    await close();
     await page.waitForURL(
       (url) =>
         url.pathname === "/games" &&
         url.searchParams.get("range") === "past" &&
         url.searchParams.get("q") === "wolves",
     );
-    await page.locator(".games-schedule .list-row").first().waitFor();
+    await rows().first().waitFor();
     assert.equal(
-      await page
-        .getByRole("searchbox", { name: "Opponent or rink" })
-        .inputValue(),
+      await page.getByRole("searchbox", { name: "Find a game" }).inputValue(),
       "wolves",
     );
     response = { json: final };
-    await page.goto(`${game("g-old")}&part=posts`);
+    await page.goto(game("g-old"));
     await button("Check again").waitFor();
-    assert.equal(await button("Try again").count(), 1);
+    assert.equal(
+      await page.getByRole("button", { name: /^Retry / }).count(),
+      1,
+    );
     await screenshot("game-final-post");
-    await button("Try again").click();
+    await button("Retry Result").click();
     await page.getByText("Retrying.", { exact: true }).waitFor();
     assert.equal(payloads[0].action, "post-retry");
     assert.equal(payloads[0].key, "result");
@@ -358,72 +365,125 @@ export async function checkGameRights({
     await button("Check again").waitFor();
     assert.equal(await button("Check again").isDisabled(), true);
 
-    response = {
-      json: {
-        ...next,
-        lineup: {
-          ...next.lineup,
-          lines: next.lineup.lines.filter((line) => line.kind === "goal"),
-        },
+    const goalieOnly = {
+      ...next,
+      lineup: {
+        ...next.lineup,
+        lines: next.lineup.lines.filter((row) => row.kind === "goal"),
       },
     };
-    await page.goto(`${game("g-next")}&part=lineup`);
-    await button("Full lineup").click();
-    await page.waitForURL((url) => url.searchParams.get("line") === "all");
-    await page.goBack();
-    await page.locator('.game-lineup [data-place="G"]').waitFor();
-    await page.goForward();
-    await button("Full lineup")
-      .and(page.locator('[aria-pressed="true"]'))
-      .waitFor();
-    await button("Goalie").click();
-    await page
-      .locator('.game-lineup [data-place="G"]')
-      .getByText("Vic Hart")
-      .waitFor();
+    response = { json: goalieOnly };
+    await page.goto(game("g-next"));
+    await line("Lineup").click();
+    const shown = (name) => page.getByRole("radio", { name, exact: true });
+    await shown("Goalie").click();
+    await page.waitForURL((url) => url.searchParams.get("line") === "1");
+    await page.locator('[data-place="G"]').getByText("Vic Hart").waitFor();
     await screenshot("game-goalie");
+    await page.goBack();
+    await line("Lineup").waitFor();
+    await page.goForward();
+    await page.getByRole("radio", { name: "Goalie", checked: true }).waitFor();
+    await shown("Full").click();
+    await page.waitForURL((url) => !url.searchParams.has("line"));
+
+    // A called-off game takes its form with it, says why, and a restore does
+    // not bring the form back. Only a manual game is restored and has a type.
+    const manual = { ...next, source: "manual" };
+    response = { json: manual };
+    await page.goto(game("g-next"));
+    await line("Edit").click();
+    const edit = pane(/^Edit /);
+    const rink = edit.getByLabel("Rink", { exact: true });
+    await rink.fill("Updated arena");
+    refusal = { status: 409, json: { error: "This game was cancelled." } };
+    response = { json: { ...manual, status: "cancelled" } };
+    await edit.getByRole("button", { name: "Save", exact: true }).click();
+    await page
+      .getByText("This game can't be changed any more.", { exact: true })
+      .waitFor();
+    await edit.waitFor({ state: "hidden" });
+    refusal = null;
+    await button("Restore game").click();
+    const restore = page.getByRole("dialog", { name: /^Restore .+\?$/ });
+    response = { json: manual };
+    await restore
+      .getByRole("button", { name: "Restore game", exact: true })
+      .click();
+    await line("Edit").waitFor();
+    assert.equal(await edit.count(), 0);
+
+    // A pressed choice is typed work too.
+    await line("Edit").click();
+    await edit.getByRole("button", { name: "Practice", exact: true }).click();
+    await edit.getByRole("button", { name: "Close", exact: true }).click();
+    const discard = page.getByRole("dialog", { name: "Discard changes?" });
+    await discard.getByRole("button", { name: "Discard", exact: true }).click();
+    await edit.waitFor({ state: "hidden" });
+    await page.goto(`${origin}/games?guild=${guildId}`);
+    await button("Add game").click();
+    const add = pane("Add game");
+    await add.getByRole("button", { name: "Practice", exact: true }).click();
+    await add.getByRole("button", { name: "Close", exact: true }).click();
+    await discard.getByRole("button", { name: "Discard", exact: true }).click();
+    await add.waitFor({ state: "hidden" });
+
+    await page.goto(game("g-next"));
+    await open().waitFor();
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
     });
     await screenshot("game-large");
-    await button("Edit").click();
-    const edit = page.getByRole("dialog");
-    await edit.getByLabel("Rink", { exact: true }).fill("Updated arena");
+    await line("Edit").click();
+    await rink.fill("Updated arena");
     await screenshot("game-edit-large");
+    const sent = payloads.length;
     refusal = { status: 403, json: { error: "No longer a manager." } };
     response = refusal;
     await edit.getByRole("button", { name: "Save", exact: true }).click();
-    await page.getByText("No longer a manager.").waitFor();
-    assert.equal(await edit.count(), 0);
-    assert.equal(await page.locator(".game-hero").count(), 0);
+    await page.getByText("No longer a manager.").first().waitFor();
+    await edit.waitFor({ state: "hidden" });
+    assert.equal(await page.locator(".office-game__top").count(), 0);
     // The shell names the place; the matchup is gone with the game.
     assert.equal(await page.title(), "Games · Front Office");
-    assert.equal(payloads.length, 3);
+    assert.equal(payloads.length, sent + 1);
+    refusal = null;
 
     response = { json: { ...next, seasonDeleted: true } };
-    await page.goto(`${game("g-next")}&part=posts`);
-    await page.locator(".game-hero").waitFor();
+    await page.goto(game("g-next"));
+    await page.locator(".office-game__top").waitFor();
     for (const name of [
       "Edit",
-      "Try again",
-      "Game actions",
+      "Cancel game",
+      "Delete game",
       "Restore game",
       "Check again",
     ])
       assert.equal(await button(name).count(), 0);
+    assert.equal(
+      await page.getByRole("button", { name: /^Retry / }).count(),
+      0,
+    );
+    // The way out of a deleted season's game leads to Seasons.
+    await open().getByRole("link", { name: "Seasons", exact: true }).click();
+    await page.waitForURL(
+      (url) =>
+        url.pathname === "/league" && url.searchParams.get("part") === "seasons",
+    );
+    await page.getByRole("radio", { name: /^Seasons/, checked: true }).waitFor();
+
     response = { json: base("g-last") };
     await page.goto(game("g-last"));
     await button("Edit result").click();
-    const result = page.getByRole("dialog", { name: "Edit result" });
-    const ours = result.getByLabel("Ice Owls");
-    const theirs = result.getByLabel("Wolves");
+    const result = pane(base("g-last").opponent);
+    const ours = result.getByLabel("Ice Owls, goals");
+    const theirs = result.getByLabel("Wolves, goals");
     const save = result.getByRole("button", { name: "Save", exact: true });
     const previous = payloads.length;
-    // Native number inputs accept exponents. The team score requires digits.
+    // A score holds digits only: nothing else reaches the server.
     await ours.fill("1e1");
-    await save.click();
-    await result.getByText("Enter a number from 0 to 99.").waitFor();
-    await ours.and(page.locator(":focus")).waitFor();
+    await ours.blur();
+    assert.match(await ours.inputValue(), /^\d{1,2}$/);
     await screenshot("game-score-error");
     assert.equal(payloads.length, previous);
     await ours.fill("3");
@@ -432,12 +492,14 @@ export async function checkGameRights({
       json: { error: "Enter a number from 0 to 99.", field: "goalsAgainst" },
     };
     await save.click();
+    await result.getByText("Enter a number from 0 to 99.").waitFor();
     await theirs.and(page.locator('[aria-invalid="true"]:focus')).waitFor();
+    await screenshot("game-score-refused");
     assert.equal(await ours.inputValue(), "3");
     refusal = null;
     await theirs.fill("1");
     await save.click();
-    await result.waitFor({ state: "hidden" });
+    await save.waitFor({ state: "hidden" });
     assert.deepEqual(
       [payloads.at(-1).goalsFor, payloads.at(-1).goalsAgainst],
       ["3", "1"],
@@ -445,7 +507,7 @@ export async function checkGameRights({
 
     response = { json: { ...base("g-last"), seasonDeleted: true } };
     await page.goto(game("g-last"));
-    await page.locator(".game-hero").waitFor();
+    await page.locator(".office-game__top").waitFor();
     assert.equal(await button("Edit result").count(), 0);
     assert.equal(await button("Check again").count(), 0);
   } finally {
