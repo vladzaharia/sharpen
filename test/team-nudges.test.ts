@@ -709,6 +709,7 @@ describe("delivery", () => {
         enqueueNotice(core.storage, {
           id: nudgeNoticeId(g, GAME, pa.discord),
           userId: pa.discord,
+          ring: "dm.toAnswer",
           module: "team",
           at: 1,
           message: { flags: 0, content: "x" } as never,
@@ -1820,6 +1821,7 @@ describe("game-day DM edits", () => {
       enqueueNotice(core.storage, {
         id: gameDayNoticeId(g, startsAt, pc.discord),
         userId: pc.discord,
+        ring: "dm.night",
         module: "team",
         message: { flags: 0, content: "x" } as never,
       });

@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { InputError } from "./errors";
+import { InputError, UNREAD } from "./errors";
 import { DEFAULT_TIMEZONE } from "./zones";
 
 export function parseLocalTime(
@@ -9,6 +9,8 @@ export function parseLocalTime(
   if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(input)) {
     throw new InputError(
       "Use YYYY-MM-DD for the date and HH:mm (24-hour time) for the time.",
+      /^\d{4}-\d{2}-\d{2} /.test(input) ? "time" : "date",
+      UNREAD,
     );
   }
   try {
@@ -23,6 +25,7 @@ export function parseLocalTime(
   } catch {
     throw new InputError(
       "That date or time is invalid or ambiguous during the daylight-saving change. Choose another time.",
+      "time",
     );
   }
 }

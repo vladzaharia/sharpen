@@ -1,5 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { InputError } from "../errors";
+import { InputError, UNREAD } from "../errors";
 
 const CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -48,6 +48,8 @@ export function localInstant(
   if (!DATE.test(date) || !CLOCK.test(time))
     throw new InputError(
       "Use YYYY-MM-DD for the date and HH:mm (24-hour time) for the time.",
+      DATE.test(date) ? "time" : "date",
+      UNREAD,
     );
   let local: Temporal.PlainDateTime;
   try {

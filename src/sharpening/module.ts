@@ -36,6 +36,8 @@ export function sharpeningModule(host: SharpeningHost): Module {
   const configOf = (post: Post) =>
     post.kind === "session" ? host.config(post.id) : undefined;
   const kind: PostKind = {
+    ring: "ice.session",
+    chosenTime: true,
     render(_: Core, post) {
       const config = configOf(post);
       if (

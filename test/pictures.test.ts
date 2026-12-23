@@ -1,5 +1,5 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core, Post } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
@@ -19,6 +19,10 @@ beforeAll(() => {
   restore = useTeamModule(teamModule);
 });
 afterAll(() => restore());
+// Noon for the club: a card does not wait for the morning.
+beforeEach(() => {
+  vi.setSystemTime(new Date("2030-01-01T20:00:00Z"));
+});
 
 const HEIGHT = (PICTURE_WIDTH * 3) / 5;
 const inServer = <T>(run: (core: Core, sql: SqlStorage) => T | Promise<T>) =>

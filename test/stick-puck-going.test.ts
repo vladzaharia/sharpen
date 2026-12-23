@@ -42,7 +42,7 @@ const CHANNEL = "100000000000000777";
 const RINKS = SEATTLE.rinks.map((r) => r.id);
 const at = (iso: string) => Date.parse(iso);
 /** Tuesday 7:40 AM in Seattle: Monday's and Tuesday's early sessions have started. */
-const TUESDAY = "2026-12-15T15:40:00Z";
+const TUESDAY = "2026-12-15T17:40:00Z";
 const MAYA = "100000000000000501";
 const THEO = "100000000000000502";
 const JUN = "100000000000000503";
@@ -525,7 +525,7 @@ describe("the private Going message", () => {
     expect(buttons(gone).map((b) => (b as { label?: string }).label)).toEqual([
       "Arena site",
     ]);
-    vi.setSystemTime(at("2026-12-21T09:00:00Z"));
+    vi.setSystemTime(at("2026-12-21T17:00:00Z"));
     const ended = await handled(press(BUTTON("kraken"), MAYA));
     expectRich(ended.data as never);
     expect(words(ended)).toContain("This week has ended");
@@ -837,7 +837,7 @@ describe("going end to end", () => {
     const [a] = unstarted("kraken") as [string];
     await handled(press(PICK("kraken"), MAYA, [a]));
     expect(await rows()).toHaveLength(1);
-    vi.setSystemTime(at("2026-12-21T09:00:00Z"));
+    vi.setSystemTime(at("2026-12-21T17:00:00Z"));
     await pass(3);
     expect(await rows()).toEqual([]);
   });

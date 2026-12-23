@@ -272,6 +272,7 @@ export function setPhone(
         {
           id: `phone-set:${personId}:${day}`,
           userId: who.discord_id,
+          ring: "dm.answeredFor",
           module: "team",
           message: phoneSetMessage(actor.guildId, role, actor.guildName),
         },

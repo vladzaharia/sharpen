@@ -798,6 +798,7 @@ function queueDm(
   enqueueNotice(storage, {
     id: offerNoticeId(config.id, userId),
     userId,
+    ring: "dm.offer",
     module: "team",
     replace: true,
     at: at * 1000,

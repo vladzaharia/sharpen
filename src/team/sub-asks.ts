@@ -274,6 +274,8 @@ function askPerson(
     {
       id: `${noticePrefix(ask.id)}${discordId}`,
       userId: discordId,
+      ring: "dm.ask",
+      startsAt: game.starts_at,
       module: "team",
       at: at * 1000,
       message: richMessage(`${SUB} for ${team}`, [`<t:${game.starts_at}:F>`]),

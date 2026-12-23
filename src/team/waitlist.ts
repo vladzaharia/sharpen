@@ -263,6 +263,7 @@ function queueMovedUp(sql: Sql, gameId: string, personId: string, at: number) {
       {
         id: movedUpNoticeId(gameId, at, discord_id),
         userId: discord_id,
+        ring: "dm.offWaitlist",
         module: "team",
         at: HOLD,
         message: { allowed_mentions: noMentions },

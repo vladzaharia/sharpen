@@ -310,6 +310,7 @@ describe("undo of a settled pair", () => {
         enqueueNotice(state.storage, {
           id: name,
           userId,
+          ring: "dm.sharpened",
           message: { allowed_mentions: { parse: [] } },
         });
       withdrawSettledNotices(state.storage, id, userId);

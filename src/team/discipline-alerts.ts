@@ -141,6 +141,7 @@ const noticeOnce = (
   if (core.storage.kv.get(key) !== undefined) return;
   enqueueNotice(core.storage, {
     ...notice,
+    ring: "dm.suspension",
     module: "team",
     at: notice.at * 1000,
   });

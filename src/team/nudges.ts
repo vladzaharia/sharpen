@@ -249,6 +249,8 @@ function queue(
           ? nudgeNoticeId(game.id, game.starts_at, who.discordId)
           : gameDayNoticeId(game.id, game.starts_at, who.discordId),
       userId: who.discordId,
+      ring: kind === "nudge" ? "dm.toAnswer" : "dm.night",
+      startsAt: game.starts_at,
       module: "team",
       at: at * 1000,
       message:
@@ -850,6 +852,7 @@ export function queueLineupChanged(
     enqueueNotice(core.storage, {
       id: lineupNoticeId(game.id, game.starts_at, who.discordId),
       userId: who.discordId,
+      ring: "dm.line",
       module: "team",
       replace: true,
       at: at * 1000,
@@ -950,6 +953,8 @@ export function queueMoved(sql: Sql, gameId: string, reask: boolean): number {
       {
         id: movedNoticeId(game.id, game.starts_at, reask, who.discordId),
         userId: who.discordId,
+        ring: "dm.moved",
+        startsAt: game.starts_at,
         module: "team",
         at: HOLD,
         message: movedMessage(game, "", reask, undefined),
@@ -1059,6 +1064,8 @@ export function queueCancelled(sql: Sql, gameId: string): number {
       {
         id: cancelledNoticeId(game.id, game.revision, who.discordId),
         userId: who.discordId,
+        ring: "dm.cancelled",
+        startsAt: game.starts_at,
         module: "team",
         at: HOLD,
         message: cancelledMessage(game, ""),
@@ -1109,6 +1116,7 @@ export function queueAnsweredFor(
   enqueueNotice(core.storage, {
     id,
     userId: who.discordId,
+    ring: "dm.answeredFor",
     module: "team",
     message: answeredForMessage(game, guildId, status, by),
     at: Date.now() + ANSWERED_DELAY_MS,
@@ -1204,6 +1212,7 @@ export function queueGameDayEdits(sql: Sql, gameId: string, onlyUser?: string) {
       {
         id: gameDayEditId(gameId, row.user_id),
         userId: row.user_id,
+        ring: "dm.night",
         module: "team",
         replace: true,
         at: Date.now() + EDIT_DEBOUNCE_MS,

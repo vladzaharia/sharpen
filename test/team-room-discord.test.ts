@@ -352,6 +352,7 @@ const ready = (who: Actor, first = false) =>
       enqueueNotice(storage, {
         id,
         userId: who.id,
+        ring: "dm.linked",
         module: "team",
         message: { allowed_mentions: { parse: [] } },
       });

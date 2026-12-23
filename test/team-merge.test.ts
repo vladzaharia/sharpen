@@ -1882,6 +1882,7 @@ describe("every table that names a person", () => {
     "ring_history.actor_id": "Discord id of who made the change",
     "usage_log.actor_id": "Discord id of who made the change",
     "team_audit.actor_id": "Discord id of who made the change",
+    "held_forms.user_id": "a Discord id, for one day",
     "module_audit.actor_id": "Discord id of who made the change",
     "player_merges.actor_id": "Discord id of who made the change",
   };

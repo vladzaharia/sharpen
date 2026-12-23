@@ -1813,6 +1813,7 @@ describe("offer messages", () => {
       enqueueNotice(storage, {
         id: dayId,
         userId: player,
+        ring: "dm.night",
         module: "team",
         at: Date.now(),
         message: { components: [] } as never,
@@ -1820,6 +1821,7 @@ describe("offer messages", () => {
       enqueueNotice(storage, {
         id: `offer:${s.sessionId}:${player}`,
         userId: player,
+        ring: "dm.night",
         module: "team",
         replace: true,
         at: Date.now(),

@@ -81,6 +81,7 @@ function queued(storage: DurableObjectStorage, id: string, userId: string) {
   enqueueNotice(storage, {
     id,
     userId,
+    ring: "dm.linked",
     module: "team",
     message: { allowed_mentions: { parse: [] } },
   });

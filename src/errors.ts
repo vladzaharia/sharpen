@@ -1,3 +1,5 @@
+/** `discord` of a day or a time nobody can read: the form comes back with what was typed. */
+export const UNREAD = "Nobody can read that day or time";
 export class InputError extends Error {
   /** The form field that caused the refusal, when one did. */
   field?: string;

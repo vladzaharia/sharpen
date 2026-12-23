@@ -104,6 +104,7 @@ const enqueue = (id: string, module = "sharpening", user = userId) =>
     enqueueNotice(state.storage, {
       id,
       userId: user,
+      ring: "dm.linked",
       module,
       message: deliveryMessage(id),
       at: 0,

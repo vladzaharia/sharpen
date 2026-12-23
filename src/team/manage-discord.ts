@@ -38,6 +38,7 @@ import {
 } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
+import { refused } from "../discord/refusals";
 import {
   escapeMarkdown,
   keepOrder,
@@ -45,12 +46,7 @@ import {
   webUrl,
   withoutEmoji,
 } from "../discord-layout";
-import {
-  ERROR_TONE,
-  modalValue,
-  privateMessage,
-  privateReply,
-} from "../discord-ui";
+import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { componentEmoji, jerseyEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { Message, MessageRows } from "../protocol";
@@ -2445,9 +2441,9 @@ const addFromDraft = (
       if (!(error instanceof InputError)) throw error;
       remember(core, key, draft);
       return update(
-        richMessage(
-          error.message.replace(/\.$/, ""),
-          [],
+        refused(
+          error.message,
+
           keepOrder([
             {
               type: 1,
@@ -2459,9 +2455,7 @@ const addFromDraft = (
               ],
             },
           ]),
-          [],
-          ERROR_TONE,
-        ),
+        ).data,
       );
     }
   });
@@ -2601,9 +2595,9 @@ const addPlayerFrom = (
       if (!(error instanceof InputError)) throw error;
       remember(core, key, draft);
       return update(
-        richMessage(
-          escapeMarkdown(error.message.replace(/\.$/, "")),
-          [],
+        refused(
+          escapeMarkdown(error.message),
+
           keepOrder([
             {
               type: 1,
@@ -2615,9 +2609,7 @@ const addPlayerFrom = (
               ],
             },
           ]),
-          [],
-          ERROR_TONE,
-        ),
+        ).data,
       );
     }
   });
@@ -2701,9 +2693,7 @@ const confirmRemovePlayer: TeamHandler = (context) => {
       );
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
-      return update(
-        richMessage(error.message.replace(/\.$/, ""), [], back, [], ERROR_TONE),
-      );
+      return update(refused(error.message, back).data);
     }
   });
 };

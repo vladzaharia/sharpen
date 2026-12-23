@@ -1,5 +1,13 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { Access } from "../src/core/access";
 import { postNonce } from "../src/core/delivery";
 import type { Core } from "../src/core/module";
@@ -12,6 +20,9 @@ import { teamLinks } from "../src/team-links";
 import { admin, channelId, sentJson, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
+
+// By day: at night a message waits for the morning.
+beforeEach(() => vi.setSystemTime(new Date("2030-01-01T20:00:00Z")));
 
 let restore = () => {};
 beforeAll(() => {

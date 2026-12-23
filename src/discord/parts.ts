@@ -1,0 +1,497 @@
+/**
+ * How a Discord message is put together. Pick the kind, give it words, facts and at most four buttons a row;
+ * whom it rings is not said here but in `rings.ts`, by the name the message is queued under.
+ *
+ *   ticket({
+ *     face,                                       // the drawn picture, with its alt text
+ *     say: "Northshore at Iceplex, Rink 2",       // the first line, at most 60 characters
+ *     facts: [["clock", "Puck drop", left(startsAt)]],
+ *     buttons: answers((answer) => `tm:game:${id}:${answer}`),
+ *   })
+ *
+ * Kinds: ticket, stubs, sentence, sheet, view, form, refusal, alert, jobs. A refusal is made with `refuse`
+ * (`refusals.ts`), which knows the next step. A button's emoji comes from the action map, by its custom id.
+ */
+import {
+  actionEmoji,
+  built,
+  escapeMarkdown,
+  linkEmoji,
+} from "../discord-layout";
+import { componentEmoji, type EmojiName, textEmoji } from "../emojis";
+import { PICTURE_FILE, type PictureSpec } from "../pictures/spec";
+import { type Message, noMentions } from "../protocol";
+
+const V2 = 32768;
+const PRIVATE = 64;
+
+type Part = NonNullable<Message["components"]>[number];
+type Row = Extract<Part, { type: 1 }>;
+type RowOf = Row["components"][number];
+type Section = Extract<Part, { type: 9 }>;
+export type Button = Extract<RowOf, { type: 2 }>;
+export type Select = Extract<RowOf, { type: 3 }>;
+/** One row: a fifth button does not compile. */
+export type Buttons =
+  | readonly [Button]
+  | readonly [Button, Button]
+  | readonly [Button, Button, Button]
+  | readonly [Button, Button, Button, Button];
+/** One row of buttons, or several. */
+export type Rows = Buttons | readonly Buttons[];
+/** `[emoji, label, value]`, or a line that is already written. */
+export type Fact = readonly [EmojiName, string, string] | string;
+export type Thumb = { url: string; description: string };
+type Face = PictureSpec;
+type Words = { say: string; note?: string };
+type Maybe<T> = T | false | null | undefined;
+
+/* ---- words */
+export const cut = (words: string, most = 24) => {
+  const letters = [...words];
+  return letters.length > most
+    ? `${letters
+        .slice(0, most - 1)
+        .join("")
+        .trimEnd()}…`
+    : words;
+};
+/** A name someone typed, short and without markup. */
+export const name = (typed: string) => escapeMarkdown(cut(typed));
+export const list = (words: readonly string[], last = "and") =>
+  words.length < 2
+    ? (words[0] ?? "")
+    : `${words.slice(0, -1).join(", ")} ${last} ${words.at(-1)}`;
+export const names = (people: readonly string[], most = 20) =>
+  people.length > most
+    ? `${people.slice(0, most).map(name).join(", ")} and ${people.length - most} more`
+    : list(people.map(name));
+/** "in 2 days", counted by the reader's own phone. */
+export const left = (at: number) => `<t:${Math.floor(at / 1000)}:R>`;
+export const fact = (emoji: EmojiName, label: string, value: string) =>
+  `${textEmoji(emoji)} **${label}:** ${value}`;
+
+/* ---- buttons */
+const LOOK = { main: 1, plain: 2, yes: 3, danger: 4 } as const;
+/** What every button is called, and how it looks. A word stands here once. */
+export const ACTIONS = {
+  in: ["In", "yes"],
+  maybe: ["Maybe", "plain"],
+  out: ["Out", "plain"],
+  more: ["More", "plain"],
+  open: ["Open the game", "plain"],
+  dashboard: ["Open the dashboard", "plain"],
+  ask: ["Ask", "main"],
+  askmore: ["Ask more", "plain"],
+  else: ["Someone else", "plain"],
+  stop: ["Stop asking", "plain"],
+  reopen: ["Open it again", "main"],
+  leavelist: ["Leave the waitlist", "plain"],
+  stats: ["Game stats", "plain"],
+  next: ["Next", "plain"],
+  calendar: ["Calendar", "plain"],
+  training: ["Training", "plain"],
+  hone: ["Hone+", "plain"],
+  all: ["Everything", "plain"],
+  back: ["Back", "plain"],
+  again: ["Try again", "main"],
+  undo: ["Undo", "plain"],
+  leave: ["Drop out", "danger"],
+  stay: ["Stay in", "plain"],
+  keep: ["Keep ours", "plain"],
+  use: ["Use theirs", "main"],
+  score: ["Enter the score", "main"],
+  sessions: ["View sessions", "plain"],
+  channel: ["Open the channel", "plain"],
+} as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
+export type Action = keyof typeof ACTIONS;
+
+/** `to`: a custom id, or an https address. `label` only where the button names a person or a day. */
+export function press(
+  action: Action,
+  to: string,
+  { label, look }: { label?: string; look?: keyof typeof LOOK } = {},
+): Button {
+  const words = cut(label ?? ACTIONS[action][0], 80);
+  if (to.startsWith("https://")) {
+    const emoji = componentEmoji(linkEmoji(to));
+    return {
+      type: 2,
+      style: 5,
+      label: words,
+      url: to,
+      ...(emoji && { emoji }),
+    };
+  }
+  const icon = actionEmoji(to);
+  const emoji = icon && componentEmoji(icon);
+  return {
+    type: 2,
+    style: LOOK[look ?? ACTIONS[action][1]],
+    label: words,
+    custom_id: to,
+    ...(emoji && { emoji }),
+  };
+}
+/** Four buttons do not fit on a phone with their emoji. */
+export const row = (buttons: Buttons): Row => ({
+  type: 1,
+  components:
+    buttons.length > 3
+      ? buttons.map((button) => {
+          const { emoji: _, ...plain } = button as Button & { emoji?: object };
+          return plain as Button;
+        })
+      : [...buttons],
+});
+const isRows = (rows: Rows): rows is readonly Buttons[] =>
+  Array.isArray(rows[0]);
+const rows = (buttons?: Rows): Row[] =>
+  !buttons?.length ? [] : isRows(buttons) ? buttons.map(row) : [row(buttons)];
+/** In, Maybe, Out, More. `day` where two games stand in one message, so that a screen reader hears which. */
+export const answers = (
+  to: (answer: "in" | "maybe" | "out" | "more") => string,
+  day?: string,
+): Buttons => {
+  const answer = (action: "in" | "maybe" | "out") =>
+    press(action, to(action), {
+      label: day && `${ACTIONS[action][0]} ${day}`,
+    });
+  return [
+    answer("in"),
+    answer("maybe"),
+    answer("out"),
+    press("more", to("more")),
+  ];
+};
+/** A choice from a list. The present one is marked with `now`. */
+export const pick = (
+  id: string,
+  placeholder: string,
+  options: readonly {
+    label: string;
+    value: string;
+    note?: string;
+    emoji?: EmojiName;
+  }[],
+  now?: string,
+): Row => ({
+  type: 1,
+  components: [
+    {
+      type: 3,
+      custom_id: id,
+      placeholder,
+      options: options.slice(0, 25).map(({ label, value, note, emoji }) => {
+        const icon = emoji && componentEmoji(emoji);
+        return {
+          label: cut(label, 100),
+          value,
+          ...(note && { description: cut(note, 100) }),
+          ...(icon && { emoji: icon }),
+          ...(value === now && { default: true }),
+        };
+      }),
+    },
+  ],
+});
+
+/* ---- pieces */
+export const text = (content: string): Part => ({ type: 10, content });
+export const line: Part = { type: 14, spacing: 2 };
+const head = ({ say, note }: Words) =>
+  text(`### ${say}${note ? `\n${note}` : ""}`);
+const bold = ({ say, note }: Words) => `**${say}**${note ? `\n${note}` : ""}`;
+const facts = (given: readonly Maybe<Fact>[] = []) =>
+  given
+    .filter((one): one is Fact => !!one)
+    .map((one) => (typeof one === "string" ? one : fact(...one)))
+    .join("\n");
+const factText = (given?: readonly Maybe<Fact>[]) => {
+  const words = facts(given);
+  return words ? text(words) : undefined;
+};
+const pic = (face: Face): Part => ({
+  type: 12,
+  items: [
+    { media: { url: `attachment://${PICTURE_FILE}` }, description: face.alt },
+  ],
+});
+const lined = (groups: readonly (readonly Part[])[]) =>
+  groups.flatMap((group, at) => (at ? [line, ...group] : [...group]));
+function message(parts: readonly Maybe<Part>[], face?: Face): Message {
+  return built({
+    flags: V2,
+    components: parts.filter((part): part is Part => !!part),
+    allowed_mentions: noMentions,
+    ...(face && { pictures: [face] }),
+  });
+}
+/** The answer to a press that only the person who pressed sees. */
+export type Private = { type: 4; data: Message };
+export const only = (shown: Message): Private => ({
+  type: 4,
+  data: { ...shown, flags: V2 | PRIVATE },
+});
+
+/* ==== the kinds ==== */
+/** One big picture, the first line, the facts and the answers. */
+export const ticket = (
+  given: Words & {
+    face?: Face;
+    facts?: readonly Maybe<Fact>[];
+    buttons?: Rows;
+    more?: readonly Part[];
+  },
+) =>
+  message(
+    [
+      given.face && pic(given.face),
+      head(given),
+      factText(given.facts),
+      ...rows(given.buttons),
+      ...(given.more ?? []),
+    ],
+    given.face,
+  );
+
+type Stub = Words & { thumb?: Thumb; buttons?: Rows };
+const stub = (one: Stub): Part =>
+  one.thumb
+    ? {
+        type: 9,
+        components: [{ type: 10, content: bold(one) }],
+        accessory: {
+          type: 11,
+          media: { url: one.thumb.url },
+          description: one.thumb.description,
+        },
+      }
+    : text(bold(one));
+/** Several games or times as short lines: five at most, then a button to the rest. */
+export const stubs = (
+  given: Words & {
+    items:
+      | readonly [Stub]
+      | readonly [Stub, Stub]
+      | readonly [Stub, Stub, Stub]
+      | readonly [Stub, Stub, Stub, Stub]
+      | readonly [Stub, Stub, Stub, Stub, Stub];
+    buttons?: Rows;
+  },
+) =>
+  message([
+    head(given),
+    ...lined(given.items.map((one) => [stub(one), ...rows(one.buttons)])),
+    (given.items.length > 1 || given.buttons) && line,
+    ...rows(given.buttons),
+  ]);
+
+/** A sentence and its buttons. `mark` only where the message is that status. */
+export const sentence = (
+  given: Words & {
+    mark?: EmojiName;
+    select?: Row;
+    buttons?: Rows;
+    more?: readonly Part[];
+  },
+) =>
+  message([
+    text(`${given.mark ? `${textEmoji(given.mark)} ` : ""}${bold(given)}`),
+    given.select,
+    ...rows(given.buttons),
+    ...(given.more ?? []),
+  ]);
+
+/** Figures, in groups. */
+export const sheet = (
+  given: Words & {
+    face?: Face;
+    groups: readonly { say?: string; facts: readonly Maybe<Fact>[] }[];
+    buttons?: Rows;
+  },
+) =>
+  message(
+    [
+      given.face && pic(given.face),
+      head(given),
+      ...lined(
+        given.groups.map((group) => [
+          text(
+            [group.say && `**${group.say}**`, facts(group.facts)]
+              .filter(Boolean)
+              .join("\n"),
+          ),
+        ]),
+      ),
+      ...rows(given.buttons),
+    ],
+    given.face,
+  );
+
+/** The private place. `done`: what the last press did. `ways`: the tabs, or Back and Next. */
+export const view = (given: {
+  done?: string;
+  body: readonly Part[];
+  ways: Buttons;
+}) =>
+  only(
+    message([
+      !!given.done && text(`${textEmoji("complete")} **${given.done}**`),
+      !!given.done && line,
+      ...given.body,
+      line,
+      row(given.ways),
+    ]),
+  );
+/** The four tabs of the private place; the one shown is the main one. */
+export const tabs = (
+  on: "next" | "calendar" | "training" | "hone" | "all",
+  to: (view: "next" | "calendar" | "training" | "hone" | "all") => string,
+  plus = false,
+): Buttons => {
+  const tab = (view: Parameters<typeof to>[0]) =>
+    press(view, to(view), { look: view === on ? "main" : "plain" });
+  return [
+    tab("next"),
+    tab("calendar"),
+    tab(plus ? "hone" : "training"),
+    tab("all"),
+  ];
+};
+
+/** Nothing was saved. `say`: what did not happen and the fact behind it; `note`: what now. Use `refuse`. */
+export const refusal = (
+  given: Words & { select?: Row; buttons: Rows },
+): Private => only(sentence({ ...given, mark: "denied" }));
+
+/** To the Captain: a question, with the answer as the first button. */
+export const alert = (
+  given: Words & {
+    face?: Face;
+    facts?: readonly Maybe<Fact>[];
+    select?: Row;
+    buttons: Rows;
+  },
+) =>
+  message(
+    [
+      given.face && pic(given.face),
+      head(given),
+      factText(given.facts),
+      given.select,
+      ...rows(given.buttons),
+    ],
+    given.face,
+  );
+
+/** Several troubles in one message: a line each, and beside it the press that settles it. */
+export const jobs = (
+  given: Words & {
+    items: readonly (Words & { button: Button })[];
+    buttons: Buttons;
+  },
+) =>
+  message([
+    head(given),
+    ...lined(
+      given.items.map((one): Section[] => [
+        {
+          type: 9,
+          components: [{ type: 10, content: bold(one) }],
+          accessory: one.button,
+        },
+      ]),
+    ),
+    line,
+    row(given.buttons),
+  ]);
+
+/* ---- forms */
+type Option = { label: string; value: string; note?: string; on?: boolean };
+const option = ({ label, value, note, on }: Option) => ({
+  label: cut(label, 100),
+  value,
+  ...(note && { description: cut(note, 100) }),
+  ...(on && { default: true }),
+});
+const field = (label: string, component: object, description?: string) => ({
+  type: 18 as const,
+  label: cut(label, 45),
+  ...(description && { description: cut(description, 100) }),
+  component,
+});
+export type Field = ReturnType<typeof field>;
+/** The fields of a form. */
+export const F = {
+  choose: (id: string, label: string, options: readonly Option[]) =>
+    field(label, { type: 21, custom_id: id, options: options.map(option) }),
+  tick: (id: string, label: string, options: readonly Option[]) =>
+    field(label, {
+      type: 22,
+      custom_id: id,
+      options: options.map(option),
+      min_values: 0,
+      max_values: options.length,
+      required: false,
+    }),
+  write: (
+    id: string,
+    label: string,
+    {
+      long = false,
+      must = false,
+      max = 100,
+      value = "",
+      hint = "",
+    }: {
+      long?: boolean;
+      must?: boolean;
+      max?: number;
+      value?: string;
+      hint?: string;
+    } = {},
+  ) =>
+    field(label, {
+      type: 4,
+      custom_id: id,
+      style: long ? 2 : 1,
+      required: must,
+      max_length: max,
+      ...(value && { value }),
+      ...(hint && { placeholder: hint }),
+    }),
+  select: (
+    id: string,
+    label: string,
+    options: readonly Option[],
+    must = true,
+  ) =>
+    field(label, {
+      type: 3,
+      custom_id: id,
+      required: must,
+      options: options.slice(0, 25).map(option),
+    }),
+  person: (id: string, label: string, must = false) =>
+    field(label, {
+      type: 5,
+      custom_id: id,
+      required: must,
+      placeholder: "Pick a person",
+    }),
+};
+/** A form opens on a press and never by itself. Discord takes five fields. */
+export const form = (
+  id: string,
+  title: string,
+  fields:
+    | readonly [Field]
+    | readonly [Field, Field]
+    | readonly [Field, Field, Field]
+    | readonly [Field, Field, Field, Field]
+    | readonly [Field, Field, Field, Field, Field],
+) => ({
+  type: 9 as const,
+  data: { custom_id: id, title: cut(title, 45), components: [...fields] },
+});

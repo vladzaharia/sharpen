@@ -20,6 +20,7 @@ import {
   SHARPENER_NOTE,
   WALK_IN,
 } from "./copy";
+import { refused } from "./discord/refusals";
 import {
   COMPONENTS_V2,
   escapeMarkdown,
@@ -65,23 +66,12 @@ import { zoneName } from "./zones";
 export function privateMessage(message: Message) {
   return { type: 4, data: { ...message, flags: (message.flags ?? 0) | 64 } };
 }
-/** The colour of an error message. */
-export const ERROR_TONE = 0xc9463d;
-export function privateReply(
+/** A refusal in the words of the rule that made it; `refuse` where the reason has a name. */
+export const privateReply = (
   content: string,
   rows: MessageRows = [],
   body?: string,
-) {
-  return privateMessage(
-    richMessage(
-      `${textEmoji("denied")} ${content.replace(/\.$/, "")}`,
-      body ? [body] : [],
-      rows,
-      [],
-      ERROR_TONE,
-    ),
-  );
-}
+) => refused(content, rows, body);
 export function sessionModal(settings: Settings, channelId?: string) {
   const input = (
     id: string,

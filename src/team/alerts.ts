@@ -22,6 +22,7 @@ import { runMutation } from "../core/ledger";
 import type { Core, Post, PostKind } from "../core/module";
 import { candidates, teamChannel } from "../core/slots";
 import { DiscordError, discordRequest } from "../discord";
+import type { NoticeRing } from "../discord/rings";
 import {
   escapeMarkdown,
   forServer,
@@ -905,7 +906,23 @@ export function alertMessage(
 
 const alertIdOf = (post: Post) => post.id.slice("ca:".length);
 
+/** How an alert arrives. */
+const alertRing = (kind: AlertKind): NoticeRing =>
+  kind === "late-out"
+    ? "captain.dropout"
+    : kind === "late-in"
+      ? "captain.solved"
+      : "captain.trouble";
+
 const alertPost: PostKind = {
+  ring(core, post) {
+    const kind = findAlert(core, alertIdOf(post))?.kind;
+    return kind ? alertRing(kind) : "captain.trouble";
+  },
+  startsAt(core, post) {
+    const id = findAlert(core, alertIdOf(post))?.game_id;
+    return id ? gameOf(core, id)?.starts_at : undefined;
+  },
   render(core, post) {
     const alert = findAlert(core, alertIdOf(post));
     return alert ? alertMessage(core, alert, false) : null;
@@ -979,6 +996,8 @@ function statusMessage(core: Core, gameId: string, dm = false): Message | null {
 const statusGame = (postId: string) =>
   postId.slice("ca:".length, -":status".length);
 const statusPost: PostKind = {
+  ring: "captain.today",
+  startsAt: (core, post) => gameOf(core, statusGame(post.id))?.starts_at,
   render: (core, post) => statusMessage(core, statusGame(post.id)),
   phase(core, post) {
     const game = gameOf(core, statusGame(post.id));
@@ -996,6 +1015,7 @@ const statusPost: PostKind = {
 
 /** The last post in a Captains thread that moved: a link to the new one. The id is `camoved:<team>:<new thread>`. */
 const movedPost: PostKind = {
+  ring: "captain.jobs",
   render(core, post) {
     const guild = core.storage.kv.get<string>("guild-id");
     if (!guild) return null;
@@ -2422,6 +2442,7 @@ function sendDms(
   message: Message,
   recipients: Ca[],
   at: number,
+  arrival: { ring: NoticeRing; startsAt?: number },
 ) {
   const sent = new Set(core.storage.kv.get<string[]>(dmKey(subject)) ?? []);
   for (const ca of recipients) {
@@ -2430,6 +2451,7 @@ function sendDms(
       id: `ca:${subject}:${ca.discordId}`,
       userId: ca.discordId,
       message,
+      ...arrival,
       module: "team",
       at: at * 1000,
     });
@@ -2450,6 +2472,10 @@ function sendAlertDms(
     forServer(core.storage, () => alertMessage(core, alert, true)),
     recipients,
     at,
+    {
+      ring: alertRing(alert.kind),
+      startsAt: gameOf(core, alert.game_id)?.starts_at,
+    },
   );
 }
 
@@ -2462,7 +2488,11 @@ function sendStatusDms(
   const message = forServer(core.storage, () =>
     statusMessage(core, gameId, true),
   );
-  if (message) sendDms(core, `${gameId}:status`, message, recipients, at);
+  if (message)
+    sendDms(core, `${gameId}:status`, message, recipients, at, {
+      ring: "captain.today",
+      startsAt: gameOf(core, gameId)?.starts_at,
+    });
 }
 
 /** A quiet-hours hold can exist on the thread, on DMs, or both. A failed delivery keeps its retry deadline. */

@@ -5,7 +5,15 @@ import {
   SELF,
 } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { healthReads, slotHealth } from "../src/channel-permissions";
 import { SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "../src/copy";
 import type { Core, Post } from "../src/core/module";
@@ -51,6 +59,9 @@ import {
 import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { swapModule } from "./team-stub";
+
+// By day: at night a message waits for the morning.
+beforeEach(() => vi.setSystemTime(new Date("2030-01-01T20:00:00Z")));
 
 // Both modules own slots: run on the real ones in either mode.
 let restore = () => {};

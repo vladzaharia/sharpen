@@ -202,6 +202,7 @@ export function matchTick(core: Core) {
       enqueueNotice(storage, {
         id: `link:${first}:${discordId}`,
         userId: discordId,
+        ring: "dm.linked",
         module: "team",
         message,
         at: dmAt(core),
@@ -462,6 +463,7 @@ export function queueClaimOutcomes(core: Core, outcomes: ClaimOutcome[]) {
     enqueueNotice(storage, {
       id: `claim-outcome:${target}:${discordId}:${outcome}:${at}`,
       userId: discordId,
+      ring: "dm.linked",
       module: "team",
       at: dmAt(core),
       message: richMessage(

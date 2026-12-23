@@ -167,6 +167,7 @@ export function queueTestDm(
   enqueueNotice(storage, {
     id: `test:${userId}`,
     userId,
+    ring: "dm.linked",
     module: "team",
     replace: true,
     message: testDmMessage(guildId),

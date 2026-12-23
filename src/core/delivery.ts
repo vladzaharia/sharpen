@@ -1,4 +1,5 @@
 import { POST_NOT_SENT } from "../copy";
+import type { NoticeRing } from "../discord/rings";
 import type { Message } from "../protocol";
 import type { Module, Post } from "./module";
 
@@ -69,13 +70,15 @@ export async function postNonce(
     .slice(0, 25);
 }
 
-/** Queues a DM in the outbox. The id always names the recipient for a team notice; a repeated id is ignored, or with `replace` rewrites the message while it is undelivered (the debounce). */
+/** Queues a DM in the outbox. `ring` says how it arrives; `startsAt` (epoch seconds) is the game or session it is about, which counts as day when it is close. The id always names the recipient for a team notice; a repeated id is ignored, or with `replace` rewrites the message while it is undelivered (the debounce). */
 export function enqueueNotice(
   storage: { sql: Pick<SqlStorage, "exec"> },
   notice: {
     id: string;
     userId: string;
     message: Message;
+    ring: NoticeRing;
+    startsAt?: number;
     module?: string;
     replace?: boolean;
     at?: number;
@@ -83,13 +86,15 @@ export function enqueueNotice(
 ) {
   storage.sql.exec(
     notice.replace
-      ? "INSERT INTO notices (id, user_id, message, next_attempt, module) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET message = excluded.message, next_attempt = excluded.next_attempt"
-      : "INSERT OR IGNORE INTO notices (id, user_id, message, next_attempt, module) VALUES (?, ?, ?, ?, ?)",
+      ? "INSERT INTO notices (id, user_id, message, next_attempt, module, ring, starts_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET message = excluded.message, next_attempt = excluded.next_attempt, ring = excluded.ring, starts_at = excluded.starts_at"
+      : "INSERT OR IGNORE INTO notices (id, user_id, message, next_attempt, module, ring, starts_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
     notice.id,
     notice.userId,
     JSON.stringify(notice.message),
     notice.at ?? Date.now(),
     notice.module ?? "sharpening",
+    notice.ring,
+    notice.startsAt ?? null,
   );
 }
 

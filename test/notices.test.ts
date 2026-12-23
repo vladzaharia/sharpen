@@ -60,6 +60,7 @@ const enqueue = async (
     enqueueNotice(state.storage, {
       id,
       userId,
+      ring: "dm.linked",
       module,
       message: deliveryMessage(content),
       at: 0,
@@ -107,6 +108,7 @@ describe("notices", () => {
     expect(channels()).toHaveLength(1);
     expect(sends()[0]?.body).toEqual({
       ...deliveryMessage("sharpen:user:1234567890123456789012345678"),
+      flags: 32768 | 4096,
       nonce: "1234567890123456789012345678".slice(-25),
       enforce_nonce: true,
     });

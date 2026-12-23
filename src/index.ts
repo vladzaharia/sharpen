@@ -100,6 +100,7 @@ import {
 import { isTheme, readAppearance, readTheme, themeCookie } from "./core/theme";
 import { creditRoute } from "./credits/routes";
 import { verifyDiscordRequest } from "./discord";
+import { says } from "./discord/refusals";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
 import type { Env } from "./env";
@@ -1258,11 +1259,7 @@ async function route(
     } catch {
       console.error(JSON.stringify({ event: "interaction_failed" }));
       return Response.json(
-        privateReply(
-          "Couldn’t complete that",
-          openSharpen(url.origin),
-          "Try again",
-        ),
+        privateReply(says("broke", {}), openSharpen(url.origin)),
       );
     }
   if (
@@ -1271,7 +1268,7 @@ async function route(
     !interaction.member
   )
     return Response.json(
-      privateReply("Use Sharpen in a server channel", openSharpen(url.origin)),
+      privateReply(says("server_only", {}), openSharpen(url.origin)),
     );
   try {
     return Response.json(
@@ -1288,9 +1285,8 @@ async function route(
     console.error(JSON.stringify({ event: "interaction_failed" }));
     return Response.json(
       privateReply(
-        "Couldn’t complete that",
+        says("broke", {}),
         errorControls(interaction.data?.custom_id),
-        "Try again",
       ),
     );
   }
