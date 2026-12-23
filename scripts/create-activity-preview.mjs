@@ -7,7 +7,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { ink, source } from "./activity-reel/arena.mjs";
 import { checkVideo } from "./activity-reel/check-video.mjs";
 import { draw, fps, frames } from "./activity-reel/reel-src.js";
 import { chromium } from "./browsers.mjs";
@@ -22,14 +21,6 @@ const work = await mkdtemp(path.join(tmpdir(), "sharpen-reel-"));
 const width = 1920;
 const height = 1080;
 
-function face(family) {
-  const font = source(
-    `public/fonts/${family.toLowerCase()}-latin.woff2`,
-  ).toString("base64");
-  const stretch = family === "Archivo" ? "font-stretch:62% 125%;" : "";
-  return `@font-face{font-family:${family};font-weight:100 900;${stretch}src:url(data:font/woff2;base64,${font}) format("woff2")}`;
-}
-
 async function render() {
   const browser = await chromium.launch();
   try {
@@ -40,28 +31,22 @@ async function render() {
     const errors = [];
     page.on("pageerror", (error) => errors.push(String(error)));
     await page.route("**/*", (route) => route.abort());
-    await page.setContent(`<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
-       ${face("Archivo")}${face("Inter")}
-       body{margin:0;background:${ink}}svg{display:block;width:100vw;height:100vh}
-       </style></head><body><svg id="stage" viewBox="0 0 1024 576" stroke-linejoin="round" stroke-linecap="round"></svg></body></html>`);
-    const loaded = await page.evaluate(async () => {
-      const fonts = await Promise.all(
-        ["820 64px Archivo", "600 48px Inter"].map((f) =>
-          document.fonts.load(f),
-        ),
-      );
-      await document.fonts.ready;
-      return fonts.map((f) => f.length);
-    });
-    assert.deepEqual(loaded, [1, 1]);
+    await page.setContent(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>body{margin:0;background:#000}svg{display:block;width:100vw;height:100vh}</style></head><body><svg id="stage" viewBox="0 0 1024 576"></svg></body></html>`,
+    );
     assert.equal(
       draw(0),
       draw(frames - 1),
-      "Loop seam must return to the invitation",
+      "The last picture must be the first",
     );
     for (let i = 0; i < frames; ++i) {
-      await page.evaluate((scene) => {
-        document.querySelector("#stage").innerHTML = scene;
+      await page.evaluate(async (scene) => {
+        const stage = document.querySelector("#stage");
+        stage.innerHTML = scene;
+        // A crest or a button must be there before the picture is taken.
+        await Promise.all(
+          [...stage.querySelectorAll("image")].map((image) => image.decode()),
+        );
       }, draw(i));
       await page.screenshot({
         path: path.join(work, `f${String(i).padStart(4, "0")}.png`),

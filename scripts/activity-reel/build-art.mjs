@@ -3,140 +3,113 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
 import { chromium } from "../browsers.mjs";
-import { source, xml } from "./arena.mjs";
 import * as gallery from "./gallery.mjs";
+import { xml } from "./kit.mjs";
 import * as art from "./stills.mjs";
 
-const shelf = { width: 2048, height: 1152, frame: [1024, 576] };
-const presence = { width: 1024, height: 1024, frame: [512, 512] };
-const directory = { width: 1920, height: 1080, frame: [1024, 576] };
+const shelf = { width: 2048, height: 1152 };
+const presence = { width: 1024, height: 1024 };
+const directory = { width: 1920, height: 1080 };
 export const STILLS = {
   cover: {
     ...shelf,
-    crop: 13 / 11,
-    draw: art.hero,
+    draw: art.cover,
     title: "Sharpen",
-    description:
-      "A goalie in a dark Ice Owls jersey deflects the puck with an outstretched pad.",
+    description: "In? Black on lime above one cut, lime on black below it.",
   },
   background: {
     ...shelf,
     draw: art.background,
-    title: "Empty rink",
-    description: "Low lights above the ice and a goal in the far corner.",
+    title: "Blue line",
+    description: "One blue line climbs across the dark.",
   },
   "profile-banner": {
     width: 1360,
     height: 480,
-    frame: [1360, 480],
-    crop: 5 / 2,
-    draw: art.bannerImage,
+    draw: art.banner,
     title: "Sharpen",
-    description: "The Ice Owls goalie turns a shot aside.",
+    description: "In? Black on lime above one cut, lime on black below it.",
   },
   "presence-gameday": {
     ...presence,
     draw: art.gameDay,
     title: "Game day",
-    description: "A white goalie mask with a wire cage.",
+    description: "An empty net.",
   },
   "presence-lineup": {
     ...presence,
     draw: art.lineup,
     title: "Lineup",
-    description: "A dark jersey with lime stripes and a white number 7.",
+    description: "An Ice Owls sweater, number 19.",
   },
   "presence-sharpening": {
     ...presence,
     draw: art.sharpening,
     title: "Sharpening",
-    description: "Sparks fly as the wheel touches a skate blade.",
+    description: "A sharpening ring above the hollow it cuts in a blade.",
   },
   "presence-general": {
     ...presence,
     draw: art.general,
     title: "Sharpen",
-    description: "A puck with the Sharpen mark at center ice.",
+    description: "The Sharpen mark on a puck.",
   },
   discovery: {
     ...directory,
-    draw: gallery.discovery,
+    draw: art.discovery,
     title: "Sharpen",
-    description:
-      "From the bench, Ice Owls 19 and 27 watch their goalie make a save.",
+    description: "In? Black on lime above one cut, lime on black below it.",
   },
   "gallery-reply": {
     ...directory,
     draw: gallery.reply,
-    title: "Ice Owls vs Northshore",
+    title: "One tap and you’re in",
     description:
-      "Lu answers In for Thursday’s game. The card now shows 11 skaters and one goalie.",
+      "The ticket for Ice Owls against Northshore in Discord, Thursday at 9:30 PM, with In, Maybe and Out under it.",
   },
   "gallery-lineup": {
     ...directory,
     draw: gallery.lineup,
-    title: "Published lineup",
+    title: "Set your lines",
     description:
-      "Dee can’t play. Remy accepts and Kim updates the lineup with Remy in goal.",
+      "Six Ice Owls sweaters on the ice: Sam 7, Kim 19 and Moe 12 in front, Bo 8 and Nik 4 behind them, Remy 30 in goal.",
   },
   "gallery-sharpening": {
     ...directory,
     draw: gallery.sharpening,
-    title: "Sharpened",
+    title: "Know your hollow",
     description:
-      "Jo’s skates have a half-inch hollow. Four passes per blade used eight ring cycles.",
+      "A receipt: a half-inch hollow, six passes, twelve cycles on the ring.",
   },
 };
 
-export function svg({ width, height, frame, title, description, draw }) {
-  const scene = draw();
-  const fonts = [
-    ["Archivo", "archivo", "font-weight:100 900;font-stretch:62% 125%;"],
-    ["Inter", "inter", "font-weight:100 900;"],
-  ]
-    .filter(([family]) => scene.includes(`font-family="${family}"`))
-    .map(([family, file, range]) => {
-      const font = source(`public/fonts/${file}-latin.woff2`).toString(
-        "base64",
-      );
-      const license = source(`public/fonts/${family}-LICENSE.txt`).toString();
-      return `<metadata>${xml(license)}</metadata>\n<style>@font-face{font-family:${family};${range}src:url(data:font/woff2;base64,${font}) format("woff2")}</style>`;
-    })
-    .join("\n");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${frame.join(" ")}" role="img" stroke-linecap="round" stroke-linejoin="round">
+export function svg({ width, height, title, description, draw }) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img">
 <title>${xml(title)}</title>
 <desc>${xml(description)}</desc>
-${fonts}
-${scene}
+${draw()}
 </svg>\n`;
 }
 
-async function render(page, markup, { width, height, crop }) {
+async function render(page, markup, { width, height }) {
   await page.setViewportSize({ width, height });
   await page.setContent(
-    `<!doctype html><body style="margin:0">${markup}</body>`,
+    `<!doctype html><body style="margin:0">${markup.replace("<svg ", '<svg style="display:block" ')}</body>`,
   );
-  await page.evaluate(
-    async ({ markup, width, height, crop }) => {
-      const doc = new DOMParser().parseFromString(markup, "image/svg+xml");
-      const invalid = doc.querySelector("parsererror");
-      if (invalid) throw new Error(invalid.textContent);
-      await Promise.all([...document.fonts].map((face) => face.load()));
-      await document.fonts.ready;
-      const margin = crop ? (width - height * crop) / 2 : 0;
-      for (const text of document.querySelectorAll("text")) {
-        const { left, top, right, bottom } = text.getBoundingClientRect();
-        if (
-          left < margin ||
-          right > width - margin ||
-          top < 0 ||
-          bottom > height
-        )
-          throw new Error(`Text outside the crop: ${text.textContent}`);
-      }
-    },
-    { markup, width, height, crop },
-  );
+  await page.evaluate(async (markup) => {
+    const doc = new DOMParser().parseFromString(markup, "image/svg+xml");
+    const invalid = doc.querySelector("parsererror");
+    if (invalid) throw new Error(invalid.textContent);
+    if (doc.querySelector("text"))
+      throw new Error("Lettering must be outlines");
+    await Promise.all(
+      [...document.querySelectorAll("image")].map((image) => {
+        const picture = new Image();
+        picture.src = image.getAttribute("href");
+        return picture.decode();
+      }),
+    );
+  }, markup);
   const pixels = await page.screenshot({
     omitBackground: true,
     clip: { x: 0, y: 0, width, height },
