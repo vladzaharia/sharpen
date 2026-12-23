@@ -120,8 +120,9 @@ export function OfficeWeek() {
     sharpening,
   });
   const syncs = useMemo(
-    () => history.data && syncOverview(history.data),
-    [history.data],
+    () =>
+      history.isError ? undefined : history.data && syncOverview(history.data),
+    [history.data, history.isError],
   );
   const failed = syncs?.sources.some((row) => row.status === "Failed") ?? false;
   const league = useQuery({
@@ -166,7 +167,7 @@ export function OfficeWeek() {
         />
       </Frame>
     );
-  if (!home.data || !zone)
+  if (!home.data || !zone || home.isError)
     return home.isError ? (
       <Frame title="Front Office">
         <Failure

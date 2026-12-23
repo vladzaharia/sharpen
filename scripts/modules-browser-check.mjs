@@ -335,6 +335,15 @@ try {
                 json: { error: "Teams are off." },
               }),
       );
+      // The week's games and held changes. Registered later, so they win over the glob above.
+      await page.route(`${origin}/api/team/overview-games**`, (r) =>
+        r.fulfill({ json: { teams: [], games: [] } }),
+      );
+      await page.route(`${origin}/api/team/league**`, (r) =>
+        r.fulfill({
+          json: { csrf: fixture.csrf, teams: [], held: [], features: {} },
+        }),
+      );
       await page.route(`${origin}/api/label?*`, (r) =>
         r.fulfill({ json: { guildId: guild } }),
       );
@@ -386,7 +395,7 @@ try {
     if (size === "desktop")
       await scenario("cold-routes", "administrator", ALL, async ({ page }) => {
         for (const [path, heading] of [
-          ["dashboard", "Server overview"],
+          ["dashboard", "To fix"],
           ["hollows", "Hollows"],
           ["sessions", "Sessions"],
         ]) {
@@ -430,7 +439,9 @@ try {
             .getByRole("link", { name: "Sessions", exact: true })
             .first()
             .waitFor();
-          assert.equal(reads.includes("/api/dashboard"), false);
+          // The week lists the open sessions, so it reads the sharpening work.
+          await page.getByRole("list", { name: "Totals" }).waitFor();
+          assert.equal(reads.includes("/api/dashboard"), true);
           await page.goto(`${origin}/events/${session.id}?guild=${guild}`);
           const sessionTime = page.locator(".sport-session");
           await sessionTime.getByText(/^Tomorrow · 8/).waitFor();
@@ -476,7 +487,7 @@ try {
       assert.equal(
         await page
           .locator(
-            '.session-list,.session-row,.office-totals a[href*="view=reports"]',
+            '.session-list,.session-row,ul[aria-label="Totals"] a[href*="view=reports"]',
           )
           .count(),
         0,
@@ -523,16 +534,17 @@ try {
             const before = await tabs.allTextContents();
             held.resolve();
             await page
-              .getByRole("heading", { name: "Server overview", exact: true })
+              .getByRole("heading", { name: "To fix", exact: true })
               .waitFor();
-            await page.getByText("Server settings", { exact: true }).waitFor();
+            await page.getByRole("list", { name: "Settings" }).waitFor();
+            await page.getByText("2 league changes", { exact: true }).waitFor();
             // The list of places names the teams; the page itself reads none.
-            assert.ok(
-              !reads.some(
-                (path) =>
-                  path.startsWith("/api/team/") &&
-                  path !== "/api/team/overview",
-              ),
+            assert.deepEqual(
+              [...new Set(reads)]
+                .filter((path) => path.startsWith("/api/team/"))
+                .filter((path) => path !== "/api/team/overview")
+                .sort(),
+              ["/api/team/league", "/api/team/overview-games"],
             );
             assert.deepEqual(await tabs.allTextContents(), before);
             assert.equal(reads.includes("/api/dashboard"), false);
@@ -824,13 +836,16 @@ try {
         ["team", "stick-puck"],
         async ({ page, reads }) => {
           await page.goto(`${origin}/dashboard?guild=${guild}`);
-          await page.getByText("Server settings", { exact: true }).waitFor();
+          await page.getByRole("list", { name: "Settings" }).waitFor();
           // The list of places names the teams; the page itself reads none.
-          assert.ok(
-            !reads.some(
-              (path) =>
-                path.startsWith("/api/team/") && path !== "/api/team/overview",
-            ),
+          // The week then reads the coming games and the held changes.
+          await page.getByText("2 league changes", { exact: true }).waitFor();
+          assert.deepEqual(
+            [...new Set(reads)]
+              .filter((path) => path.startsWith("/api/team/"))
+              .filter((path) => path !== "/api/team/overview")
+              .sort(),
+            ["/api/team/league", "/api/team/overview-games"],
           );
           await (await officeLink(page, "Settings")).click();
           await page
@@ -838,7 +853,7 @@ try {
             .waitFor();
           await (await officeLink(page, "This week")).click();
           await page
-            .getByRole("heading", { name: "Server overview", exact: true })
+            .getByRole("heading", { name: "To fix", exact: true })
             .waitFor();
           assert.ok(!(await officeDestinations(page)).includes("Sessions"));
           assert.equal(reads.includes("/api/dashboard"), false);
@@ -993,7 +1008,7 @@ try {
         await page.goto(`${origin}/profile?guild=${guild}`);
         await openHome("/dashboard");
         await page
-          .getByRole("heading", { name: "Server overview", exact: true })
+          .getByRole("heading", { name: "To fix", exact: true })
           .waitFor();
       },
     );
@@ -1162,15 +1177,22 @@ try {
           // The overview remains available without sharpening.
           await page.goto(`${origin}/dashboard?guild=${guild}`);
           await openHome("/dashboard");
-          const modules = page.getByRole("list", { name: "Enabled modules" });
-          await modules.waitFor();
-          assert.deepEqual(
-            await modules
-              .locator(".office-entry")
-              .evaluateAll((rows) =>
-                rows.map((item) => item.firstChild.textContent),
-              ),
-            roles[role].administrator ? ["Teams", "Ice times"] : ["Teams"],
+          const names = (list) =>
+            page
+              .getByRole("list", { name: list })
+              .locator(".list-row__name")
+              .allTextContents();
+          await page.getByRole("list", { name: "Totals" }).waitFor();
+          const totals = await names("Totals");
+          assert.ok(totals.includes("Teams"), `${size} ${role}: ${totals}`);
+          for (const name of ["Sharpenings", "People served"])
+            assert.ok(!totals.includes(name), `${size} ${role}: ${totals}`);
+          const settings = await names("Settings");
+          assert.ok(!settings.includes("Booking"), `${size} ${role}`);
+          assert.equal(
+            settings.includes("Ice times"),
+            !!roles[role].administrator,
+            `${size} ${role}: Ice times`,
           );
           await noPrivateWork(page);
           await shot("off");
@@ -1211,7 +1233,14 @@ try {
           );
         }
         await page.goto(`${origin}/dashboard?guild=${guild}`);
-        await page.getByRole("link", { name: /0 Modules on/ }).waitFor();
+        await page
+          .getByRole("list", { name: "Settings" })
+          .getByRole("listitem")
+          .filter({
+            has: page.getByRole("link", { name: "Modules", exact: true }),
+          })
+          .getByText("0 on", { exact: true })
+          .waitFor();
         assert.equal(
           await page.getByRole("link", { name: "Choose modules" }).count(),
           0,
@@ -1273,7 +1302,11 @@ try {
       [],
       async ({ page, shot, openHome }) => {
         await page.goto(`${origin}/dashboard?guild=${guild}`);
-        await page.getByRole("link", { name: "Choose modules" }).waitFor();
+        for (const name of ["Teams", "Sharpening", "Ice times"])
+          await page
+            .getByRole("main")
+            .getByRole("switch", { name, checked: false })
+            .waitFor();
         await shot("home");
         await openHome("/settings");
       },
@@ -1286,7 +1319,7 @@ try {
       async ({ page, menuLinks, shot }) => {
         await page.goto(`${origin}/dashboard?guild=${guild}`);
         await page
-          .getByRole("heading", { name: "Server overview", exact: true })
+          .getByRole("heading", { name: "To fix", exact: true })
           .waitFor();
         const links = await menuLinks();
         for (const name of ["Games", "Players", "Teams", "League sync"])

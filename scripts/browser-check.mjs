@@ -175,6 +175,14 @@ try {
             json: { error: "Teams are off." },
           }),
     );
+    await page.route(`${origin}/api/team/overview-games**`, (route) =>
+      route.fulfill({ json: { teams: [], games: [] } }),
+    );
+    await page.route(`${origin}/api/team/league**`, (route) =>
+      route.fulfill({
+        json: { csrf: "", teams: [], held: [], features: {} },
+      }),
+    );
     const officeReads = [];
     page.on("request", (request) => {
       const { pathname, searchParams } = new URL(request.url());
@@ -319,13 +327,18 @@ try {
     );
     await page.goto(`${origin}/dashboard`);
     await page
-      .getByRole("heading", { name: "Server overview", exact: true })
+      .getByRole("heading", { name: "To fix", exact: true })
       .waitFor()
       .catch(async (error) => {
         console.error(await page.locator("body").textContent());
         throw error;
       });
-    await page.getByRole("link", { name: /Failed sync/ }).waitFor();
+    const totals = page.getByRole("list", { name: "Totals" });
+    const settings = page.getByRole("list", { name: "Settings" });
+    await totals.getByRole("link", { name: "Failed syncs" }).waitFor();
+    // The held league changes and the low rings are read after the first answer.
+    await page.getByText("2 league changes", { exact: true }).waitFor();
+    await page.getByRole("link", { name: "All games", exact: true }).waitFor();
     await assertOfficeHeader(page, { name: "North Shore" });
     // The list at the side names each team, so a wide screen reads them once.
     // A phone does not until its list is opened.
@@ -348,22 +361,35 @@ try {
             ].includes(r) || r.startsWith("/api/team/"),
         )
         .sort(),
-      [...listed, "history", "home"],
+      [
+        ...listed,
+        "/api/dashboard",
+        "/api/team/league",
+        "/api/team/overview-games",
+        "history",
+        "home",
+        "settings",
+      ].sort(),
     );
-    const totals = page.locator('[data-tour="office-totals"]');
-    assert.deepEqual(
-      await totals.locator(".ui-metric > span").allTextContents(),
-      ["Modules on", "Registered profiles", "Sharpenings", "Failed sync"],
-    );
-    assert.deepEqual(
-      await totals.locator(".ui-metric > strong .sr-only").allTextContents(),
-      ["3", "9", String(fixture.stats.completed), "1"],
-    );
+    const facts = (list) =>
+      list
+        .getByRole("listitem")
+        .evaluateAll((rows) =>
+          rows.map((row) => [
+            row.querySelector(".list-row__name").textContent,
+            row.querySelector(".list-row__fact")?.textContent ?? "",
+          ]),
+        );
+    const served = fixture.people.filter((person) => person.completed > 0);
+    assert.deepEqual(await facts(totals), [
+      ["Registered profiles", "9"],
+      ["Teams", "3"],
+      ["Sharpenings", String(fixture.stats.completed)],
+      ["People served", String(served.length)],
+      ["Failed syncs", "1"],
+    ]);
+    assert.deepEqual((await facts(settings))[0], ["Modules", "3 on"]);
     await assertTapTargets(totals.getByRole("link"));
-    await page
-      .getByText(/hollow requests?/)
-      .first()
-      .waitFor();
     assert.equal(
       await page
         .locator("main .game-hero, main .team-control, main .sport-session")
@@ -374,9 +400,10 @@ try {
     for (const [name, section, param, value] of [
       [/Registered profiles/, "/profiles", "registered", "1"],
       [/Sharpenings/, "/sessions", "by", "hollow"],
-      [/people served/, "/sessions", "by", "people"],
-      [/league changes/, "/league", "part", "review"],
-      [/Session posts/, "/settings/sharpening", "part", "posts"],
+      [/People served/, "/sessions", "by", "people"],
+      [/^Review$/, "/league", "part", "review"],
+      [/^Open posts$/, "/settings/sharpening", "part", "posts"],
+      [/^Choose rinks$/, "/settings/ice-times", "part", "rinks"],
       [/Ice times/, "/settings/ice-times", "part", "rinks"],
       [/Failed sync/, "/sync-history", "status", "failed"],
     ]) {
@@ -578,9 +605,7 @@ try {
     await page.waitForURL(
       (url) => url.searchParams.get("guild") === "100000000000000009",
     );
-    await page
-      .getByRole("heading", { name: "Server overview", exact: true })
-      .waitFor();
+    await page.getByRole("heading", { name: "To fix", exact: true }).waitFor();
     await totals.getByRole("link", { name: /Sharpenings/ }).click();
     await page.waitForURL(
       (url) =>

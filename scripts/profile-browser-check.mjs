@@ -4599,9 +4599,7 @@ try {
       }
       teamsOn = false;
       await page.goto(`${origin}/dashboard?guild=${guildId}`);
-      await page
-        .getByRole("heading", { name: "Server overview", exact: true })
-        .waitFor();
+      await page.getByRole("list", { name: "Totals" }).waitFor();
       assert.equal(await currentDestination(page), "This week");
       const other = await officeDestinations(page);
       assert.ok(!other.includes("Games"));
@@ -6829,7 +6827,7 @@ try {
       for (const skew of [-7200, 7200]) {
         await page.clock.setFixedTime((clubClock.now + skew) * 1000);
         await page.goto(`${origin}/dashboard?guild=${guildId}`);
-        await page.getByText("Server settings", { exact: true }).waitFor();
+        await page.getByRole("list", { name: "Settings" }).waitFor();
         assert.equal(await active.count(), 0, "Home is server-wide");
         assert.equal(await page.locator(".game-hero").count(), 0);
         if (skew < 0) {

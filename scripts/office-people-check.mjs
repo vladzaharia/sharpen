@@ -197,7 +197,21 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
   const refresh = () => refreshOffice(page);
   try {
     await page.goto(`${origin}/dashboard?guild=${guildId}`);
-    await main.getByRole("link", { name: /102 Registered profiles/ }).tap();
+    const registered = main.getByRole("link", {
+      name: "Registered profiles",
+      exact: true,
+    });
+    await main
+      .getByRole("listitem")
+      .filter({
+        has: page.getByRole("link", {
+          name: "Registered profiles",
+          exact: true,
+        }),
+      })
+      .getByText("102", { exact: true })
+      .waitFor();
+    await registered.tap();
     await rows.waitFor();
     assert.equal(
       await button("Registered").getAttribute("aria-pressed"),

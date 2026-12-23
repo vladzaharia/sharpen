@@ -78,7 +78,15 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     if (pathname === "/api/apps") return json({ apps: [] });
     if (pathname === "/api/setup") return json({ offered: false });
     if (pathname === "/api/tours") return json({ available: [], progress: {} });
+    // The week: coming games, open sessions, held changes and whether the server is paused.
+    if (pathname === "/api/team/overview-games")
+      return json({ teams: [], games: [] });
+    if (pathname === "/api/team/league")
+      return json({ csrf: "", teams: [], held: [], features: {} });
+    if (pathname === "/api/dashboard") return json(fixture);
     if (pathname === "/api/settings" && route.request().method() === "GET") {
+      if (!searchParams.has("home") && !searchParams.has("sync"))
+        return json({ scope: "manager", paused: false });
       if (fail && searchParams.has(fail))
         return route.fulfill({
           status: 400,
@@ -111,8 +119,16 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
   });
   const refresh = () => refreshOffice(page);
   const main = page.getByRole("main");
-  const totals = main.locator(".office-totals");
-  const failed = totals.getByRole("link", { name: /Failed sync/ });
+  const totals = main.getByRole("list", { name: "Totals" });
+  const failed = totals.getByRole("link", {
+    name: "Failed syncs",
+    exact: true,
+  });
+  const registered = (count) =>
+    totals
+      .getByRole("listitem")
+      .filter({ hasText: "Registered profiles" })
+      .getByText(count, { exact: true });
   const result = main.getByRole("link", { name: /North Shore · Results/ });
   const sheet = page.getByRole("dialog", { name: "North Shore · Results" });
   const noOverflow = async (label) => {
@@ -128,7 +144,7 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     const home = `${origin}/dashboard?guild=${north}`;
     await page.goto(home);
     await failed.waitFor();
-    const problem = main.getByRole("alert").filter({ hasText: "ring life" });
+    const problem = main.getByRole("listitem").filter({ hasText: "ring life" });
     await problem.waitFor();
     ringCount = 1;
     await problem.getByRole("button", { name: "Try again" }).click();
@@ -145,16 +161,19 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     await failure.waitFor();
     assert.equal(await result.count(), 0);
     assert.equal(await failed.count(), 0);
-    await totals.locator(".ui-roll__cells", { hasText: /^11$/ }).waitFor();
+    await registered("11").waitFor();
     fail = undefined;
     await failure.getByRole("button", { name: "Try again" }).click();
     await failed.waitFor();
     fail = "home";
     await refresh();
-    await failure.waitFor();
+    const unread = main
+      .getByRole("alert")
+      .filter({ hasText: "Couldn’t load Front Office." });
+    await unread.waitFor();
     assert.equal(await totals.count(), 0);
     fail = undefined;
-    await failure.getByRole("button", { name: "Try again" }).click();
+    await unread.getByRole("button", { name: "Try again" }).click();
     await failed.waitFor();
 
     await failed.tap();
@@ -227,14 +246,11 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
       scheduler: false,
     };
     await refresh();
-    await main
-      .getByRole("heading", { name: "Sharpening", exact: true })
-      .waitFor();
-    await main.getByText("Tools", { exact: true }).waitFor();
+    await main.getByRole("list", { name: "Tools" }).waitFor();
     assert.equal(holdHome, undefined);
     hold.resolve();
     await previous.response();
-    assert.equal(await main.getByText("Server settings").count(), 0);
+    assert.equal(await main.getByRole("list", { name: "Settings" }).count(), 0);
     assert.equal(await result.count(), 0);
     live = administrator;
     await refresh();
@@ -244,10 +260,10 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
       .getByRole("region", { name: "Switch club" })
       .getByRole("button", { name: "Harbor Hockey" })
       .click();
-    await totals.locator(".ui-roll__cells", { hasText: /^24$/ }).waitFor();
-    await main.getByText("No sync history.").waitFor();
+    await registered("24").waitFor();
+    await main.getByText("No sync history", { exact: true }).waitFor();
     assert.equal(await result.count(), 0);
-    assert.equal(await totals.getByText("11", { exact: true }).count(), 0);
+    assert.equal(await registered("11").count(), 0);
     for (const link of await main.getByRole("link").all())
       assert.equal(
         new URL(await link.getAttribute("href"), origin).searchParams.get(
