@@ -329,7 +329,9 @@ const gameOf = (core: Core, post: Post): CardGame | undefined =>
     )
     .toArray()[0];
 
+/** A practice is silent: it rings no role. */
 const teamRoleIds = (core: Core, game: CardGame) =>
+  game.kind !== "practice" &&
   gameSettings(core.storage.sql, game.team_id).ping_role
     ? core.storage.sql
         .exec<{ role_id: string }>(

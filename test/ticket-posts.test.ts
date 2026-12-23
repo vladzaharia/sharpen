@@ -70,7 +70,7 @@ beforeEach(() => {
 });
 
 /** A posted ticket for a game two days away with twelve players; `spots` caps the skaters. */
-async function posted(spots?: number) {
+async function posted(spots?: number, kind = "game") {
   await inServer((core, sql) => {
     core.storage.kv.put("guild-id", guildId);
     core.storage.kv.put("settings", {
@@ -110,6 +110,7 @@ async function posted(spots?: number) {
       at,
       at + 3600,
     );
+    sql.exec("UPDATE games SET kind = ?", kind);
     if (spots !== undefined) {
       sql.exec(
         "INSERT OR IGNORE INTO team_game_settings (team_id) VALUES ('t1')",
@@ -580,4 +581,11 @@ it("what a ticket reads is found by an index", async () => {
     ),
   );
   for (const plan of plans) expect(plan).toContain("INDEX");
+});
+
+it("a practice is posted without ringing the team", async () => {
+  await posted(undefined, "practice");
+  expect(
+    JSON.parse(ticketPosts()[0]!.body).allowed_mentions.roles ?? [],
+  ).toEqual([]);
 });
