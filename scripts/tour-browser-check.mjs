@@ -335,11 +335,11 @@ try {
       assert.equal(Object.hasOwn(write, "discordId"), false);
     await shot("ended");
 
-    // A link off the tour's pages: in the bar on a phone, at the side wider.
+    // A link off the tour's pages: in the bar on a phone, in the open group wider.
     const away = () =>
       page
         .getByRole("navigation", { name: "Places", exact: true })
-        .locator('a[href^="/dashboard"]:visible')
+        .locator('a:is([href^="/dashboard"], [href^="/labels"]):visible')
         .first();
     // Later cases resume the tour on its do step, as a reload would.
     const resume = async () => {
