@@ -2,7 +2,7 @@ import { teamMemberIds } from "./card";
 import { todayIn } from "./discipline";
 import type { GamedayLinks } from "./gameday";
 import { failedGamePosts, readableTeams, type Who } from "./games";
-import { lacksGoalie, listSeats } from "./list-seats";
+import { listSeats } from "./list-seats";
 import { fixtureHome, opponentMark, teamMarks } from "./team-marks";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -170,7 +170,7 @@ export function overviewGames(
           ).length,
         },
         lineup: lineups.get(row.id) ?? null,
-        noGoalie: lacksGoalie(seats.get(row.id)),
+        seats: seats.get(row.id),
         postFailed: failed.has(row.id),
       };
     }),

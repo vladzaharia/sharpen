@@ -92,7 +92,7 @@
     inline-size: 24px;
     block-size: 24px;
   }
-  .office-week__lanes-rows [data-short] {
+  .office-week__lanes-rows [data-tone="danger"] {
     color: var(--danger);
     font-weight: 700;
   }
@@ -268,7 +268,7 @@
       color: var(--muted);
       font-size: inherit;
     }
-    .office-week__lane-item > small[data-short] {
+    .office-week__lane-item [data-tone="danger"] {
       color: var(--danger);
       font-weight: 700;
     }

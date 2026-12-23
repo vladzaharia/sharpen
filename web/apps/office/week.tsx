@@ -3,7 +3,12 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { CalendarClock } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { Group } from "../../../packages/ui/src";
-import { MODULE_NAMES, NO_GOALIE, SERVER_PAUSED } from "../../../src/copy";
+import {
+  counted,
+  MODULE_NAMES,
+  NO_GOALIE,
+  SERVER_PAUSED,
+} from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { officeAccess, officeAttention } from "../../../src/core/office";
 import type { overviewGames } from "../../../src/team/overview-games";
@@ -37,6 +42,7 @@ import { fetchLeague } from "./league-changes";
 import { ModulesSection } from "./module-switch";
 import { playersQuery } from "./players-query";
 import { Quiet } from "./quiet";
+import { lacksGoalie } from "./short";
 import css from "./week.css?url";
 
 type Week = ReturnType<typeof overviewGames>;
@@ -141,6 +147,23 @@ function LastWeek({
         );
       })}
     </RowList>
+  );
+}
+
+/** The skaters coming and whether a goalie is in. */
+function Seats({ game }: { game: WeekGame }) {
+  if (!game.seats) return null;
+  const { skaters, goalies } = game.seats;
+  if (skaters === null) return "Not asked";
+  return (
+    <>
+      {counted(skaters, "skater")},{" "}
+      {lacksGoalie(game) ? (
+        <b data-tone="danger">{NO_GOALIE}</b>
+      ) : (
+        counted(goalies.length, "goalie")
+      )}
+    </>
   );
 }
 
@@ -342,8 +365,7 @@ export function OfficeWeek() {
               decorative
             />
           ),
-        under: game.noGoalie ? NO_GOALIE : `${game.counts.in} in`,
-        short: game.noGoalie,
+        under: <Seats game={game} />,
         moved:
           league.data?.held.find(
             (row) =>

@@ -109,10 +109,14 @@ describe("who is coming, on the lists of games", () => {
         Object.fromEntries(
           overviewGames(sql, manager, NOW, ZONE).games.map((game) => [
             game.id,
-            game.noGoalie,
+            game.seats,
           ]),
         ),
-      ).toEqual({ [full]: false, [short]: true, [unasked]: false });
+      ).toEqual({
+        [full]: { skaters: 1, goalies: ["Hal 46"] },
+        [short]: { skaters: 1, goalies: [] },
+        [unasked]: { skaters: null, goalies: [] },
+      });
     }));
 
   it("says nothing about a team the caller does not read", () =>

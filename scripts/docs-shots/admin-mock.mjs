@@ -1221,7 +1221,9 @@ const overview = {
         ? { in: 0, maybe: 0, out: 0, noReply: 13 }
         : { in: 12, maybe: 0, out: 0, noReply: 1 },
       lineup: i ? null : "published",
-      noGoalie: Boolean(i),
+      seats: i
+        ? { skaters: 0, goalies: [] }
+        : { skaters: 11, goalies: ["Hal 46"] },
       postFailed: false,
     })),
   last: [
