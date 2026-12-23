@@ -635,6 +635,7 @@ window.addEventListener('message', (event) => {
     await page.screenshot({ path: `${output}/activity-theme-${name}.png` });
     // A choice applies at once: Undo takes it back.
     await theme.getByRole("button", { name: "Undo" }).click();
+    await theme.locator(".shell-theme__undo").waitFor({ state: "hidden" });
     await theme.getByRole("button", { name: "Close", exact: true }).click();
     await themeTrigger.and(frame.locator(":focus")).waitFor();
     assert.equal(await color(), kept);

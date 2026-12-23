@@ -54,12 +54,15 @@ async function send(
   guild: string,
   { choice, requestId }: { choice: Choice; requestId: string },
 ) {
-  if (offlineOf(client)?.signal.get().on === false)
-    throw new Error(
+  const unheard = () =>
+    new Error(
       choice.action === "block"
         ? "Blocking needs a signal"
         : "Unblocking needs a signal",
     );
+  // A signal that just dropped has not failed a request yet.
+  if (!navigator.onLine || offlineOf(client)?.signal.get().on === false)
+    throw unheard();
   const profile = client.getQueryData(profileQuery(guild).queryKey);
   if (!profile || profile.guildId !== guild) throw new Error("Sign in again.");
   const body =
@@ -67,6 +70,9 @@ async function send(
   const updated = await post<BlockList>(path, guild, profile.csrf, {
     ...body,
     requestId,
+  }).catch((error) => {
+    // What fetch throws when no answer came at all.
+    throw error instanceof TypeError ? unheard() : error;
   });
   const { queryKey } = blocksQuery(guild);
   await client.cancelQueries({ queryKey });
@@ -196,7 +202,7 @@ function Confirm({
     >
       <p>
         {block
-          ? "Their announcements, reply notes and contact details are hidden from you. Nudges and sub requests between you stop. Games and rosters stay."
+          ? "Their announcements, reply notes and contact details are hidden from you. Nudges and sub requests between you stop in this club. Games and rosters stay."
           : "They can reach you again, as your settings allow."}
       </p>
     </ConfirmDialog>
@@ -316,13 +322,18 @@ const unblock = ({ id, personId }: PersonBlock): Choice => ({
 });
 
 function since(at: number) {
+  const then = new Date(at * 1000);
   const parts = new Intl.DateTimeFormat("en-US", {
     weekday: "short",
     month: "short",
     day: "numeric",
-  }).formatToParts(at * 1000);
+    year: "numeric",
+  }).formatToParts(then);
   const say = (type: string) => parts.find((p) => p.type === type)?.value;
-  return `Since ${say("weekday")} ${say("month")} ${say("day")}`;
+  const day = `Since ${say("weekday")} ${say("month")} ${say("day")}`;
+  return then.getFullYear() === new Date().getFullYear()
+    ? day
+    : `${day}, ${say("year")}`;
 }
 
 /** Somebody the reader may not name is told apart by how they reached the reader. */
@@ -405,7 +416,7 @@ export function BlockedPeople({ guild }: { guild: string }) {
   const [selection, choose] = useState<Selection>();
   const landed = useRef<string>(undefined);
   const root = useRef<HTMLDivElement>(null);
-  const { data, isError, error, refetch } = useQuery(blocksQuery(guild));
+  const { data, error, isPaused, refetch } = useQuery(blocksQuery(guild));
   const land = useCallback((row: HTMLLIElement | null) => {
     if (!row || row.dataset.person !== landed.current) return;
     landed.current = undefined;
@@ -415,15 +426,19 @@ export function BlockedPeople({ guild }: { guild: string }) {
       { from: { transform: "translateY(-26px)", opacity: 0 }, ms: 420 },
     );
   }, []);
-  if (isError) return <Failure error={error} retry={() => void refetch()} />;
-  if (!data) return <Pending />;
   const words = find.trim().toLowerCase();
-  const players = data.players.filter(
+  const players = data?.players.filter(
     (p) => p.name.toLowerCase().includes(words) || p.number.startsWith(words),
   );
-  return (
+  // Without a signal a first read waits instead of failing.
+  const failed = error ?? (isPaused && !data ? new Error("No signal") : null);
+  const failure = failed && (
+    <Failure error={failed} retry={() => void refetch()} />
+  );
+  const list = data && players && (
     <div className="shell-block" ref={root} tabIndex={-1}>
       <Styles href={styles} />
+      {failure}
       {data.blocked.length ? (
         <RowList label={BLOCKED_PEOPLE} cells={{ lead: true, action: true }}>
           {data.blocked.map((entry) => (
@@ -486,6 +501,12 @@ export function BlockedPeople({ guild }: { guild: string }) {
           )}
         </section>
       )}
+    </div>
+  );
+  // The question stands apart, so that no read takes it or its answer away.
+  return (
+    <>
+      {list || failure || <Pending />}
       {selection && (
         <Confirm
           guild={guild}
@@ -505,6 +526,6 @@ export function BlockedPeople({ guild }: { guild: string }) {
           }}
         />
       )}
-    </div>
+    </>
   );
 }

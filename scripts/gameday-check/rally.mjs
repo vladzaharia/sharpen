@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { accountTrigger, openClubs } from "../account-controls.mjs";
+import {
+  accountTrigger,
+  closeAccount,
+  openClubs,
+} from "../account-controls.mjs";
 
 /** The day board is interactive, with the same game, player and server as the focused views. */
 export async function run(h, size) {
@@ -123,8 +127,10 @@ export async function run(h, size) {
         .getByRole("button", { name: /Cedar Club/ })
         .evaluate((button) => button === document.activeElement),
     );
+    // Escape goes back to the card first, then closes it.
     await p.keyboard.press("Escape");
     await servers.waitFor({ state: "hidden" });
+    await closeAccount(p);
 
     const rollBounds = await board.boundingBox();
     const rinkBounds = await tactics.boundingBox();

@@ -120,6 +120,10 @@
     .old-page--own {
       padding-block-start: 16px;
     }
+    /* The camera fills what the header leaves, so the header does not lie on it. */
+    .old-page--own:has(.grind-camera) {
+      padding-block-start: calc(var(--head) + var(--safe-top));
+    }
   }
   .shell-shell__main > .game-notice {
     position: sticky;
@@ -130,5 +134,12 @@
 @layer features {
   .old-page--own.app-content {
     padding-block-start: calc(var(--head) + var(--safe-top) + 18px);
+  }
+}
+
+/* Without scripts nothing replaces the frame, and it would cover what says so. */
+@media (scripting: none) {
+  .first-frame {
+    display: none;
   }
 }

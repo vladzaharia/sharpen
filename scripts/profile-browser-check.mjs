@@ -4766,6 +4766,8 @@ try {
     assert.equal(resulted.goalsFor, "2");
     assert.equal(resulted.goalsAgainst, "1");
     // The league's own result lists the MVP and the sheet's goals, with nothing to enter.
+    // Closing the dialog is a step back through history, which would cancel a goto begun before it lands.
+    await page.waitForFunction(() => !history.state?.layers);
     await page.goto(`${origin}/games/g-old?guild=${guildId}`);
     await page.getByText("MVP Jane Doe", { exact: true }).waitFor();
     await page.getByRole("heading", { name: "Goals", exact: true }).waitFor();
@@ -5209,6 +5211,7 @@ try {
       resetMessages.getByRole("button", { name: "Use defaults" }).click(),
     );
     assert.equal(usedDefaults.useDefaults, true);
+    await page.waitForFunction(() => !history.state?.layers);
     await page.goto(`${origin}/settings/offers?guild=${guildId}`);
     await page.getByRole("heading", { name: "Offers", exact: true }).waitFor();
     await screenshot("settings-offers");
@@ -6370,10 +6373,12 @@ try {
         path === "/games/g-next"
           ? page.getByRole("heading", {
               name: "Ice Owls vs Fog Hawks",
-              level: 1,
+              level: 2,
               exact: true,
             })
-          : page.getByRole("heading", { name: "Games", level: 2, exact: true });
+          : page
+              .getByRole("main")
+              .getByRole("heading", { name: "Games", level: 2, exact: true });
       await destination.waitFor();
     }
     const officeGame = new URL(
@@ -6388,10 +6393,11 @@ try {
         url.searchParams.get("tab") === "lineup",
     );
     await page
-      .getByRole("heading", { name: "Ice Owls vs Fog Hawks", level: 1 })
+      .getByRole("heading", { name: "Ice Owls vs Fog Hawks", level: 2 })
       .waitFor();
     await page.goBack();
     await page
+      .getByRole("main")
       .getByRole("heading", { name: "Games", level: 2, exact: true })
       .waitFor();
     await screenshot("captain-gameday");

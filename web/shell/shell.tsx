@@ -141,7 +141,7 @@ export function Shell({
   const at = placeInBar(address, bar, here);
   const isFront =
     (at === "next" && front(address) === front(bar.next)) ||
-    (at === "main" && front(address) === front(bar.main.to)) ||
+    (at === "main" && !!bar.main && front(address) === front(bar.main.to)) ||
     (at === "training" &&
       !!bar.training &&
       front(pathname) === front(bar.training.to));
@@ -388,7 +388,7 @@ function placeInBar(
 ): BarPlace | undefined {
   if (front(pathname) === front(next)) return "next";
   // Some places are the main page in a mode, as all events are of the calendar.
-  if (here && front(here.to) === front(main.to)) return "main";
+  if (main && here && front(here.to) === front(main.to)) return "main";
   if (training && here?.group === "training") return "training";
 }
 

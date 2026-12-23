@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { Portal } from "../../packages/ui/src";
 import type { Paint } from "../../packages/ui/src/paint";
 import type { TeamColor } from "../../src/core/theme";
@@ -273,7 +274,8 @@ function OwnHeading({
         : null;
     };
     look();
-    const changes = new MutationObserver(look);
+    // At once, or two headings of the same name stand there until React's next turn.
+    const changes = new MutationObserver(() => flushSync(look));
     changes.observe(page, {
       childList: true,
       subtree: true,

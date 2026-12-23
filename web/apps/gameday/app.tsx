@@ -124,9 +124,11 @@ export function RallyFrame() {
       level,
     ],
   );
+  // Every page reads the day, some a moment after the frame. Without a signal nothing comes.
+  const reading = !list.data && !list.isError && list.fetchStatus !== "paused";
   const bar = useMemo(
-    () => rallyBar(link("/apps/gameday"), entries),
-    [link, entries],
+    () => rallyBar(link("/apps/gameday"), entries, reading),
+    [link, entries, reading],
   );
   const named = loading
     ? undefined

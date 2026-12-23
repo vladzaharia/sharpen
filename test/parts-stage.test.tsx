@@ -15,7 +15,7 @@ import {
 } from "../packages/ui/src/index";
 import { Echo } from "../packages/ui/src/line-change";
 import { contrast } from "../packages/ui/src/palette";
-import { posterShape, runOf } from "../packages/ui/src/poster";
+import { posterShape, runOf } from "../packages/ui/src/poster-shape";
 
 const nothing = () => {};
 const job = (id: string, pinned = false) => (

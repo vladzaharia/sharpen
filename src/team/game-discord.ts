@@ -307,8 +307,7 @@ export function captainSeat(context: TeamContext, teamId: string) {
 }
 
 type Checked =
-  | { game: CardGame; seat: Standing }
-  | { error: ReturnType<typeof refuse> };
+  { game: CardGame; seat: Standing } | { error: ReturnType<typeof refuse> };
 /** The game and the player, or the card that explains why they cannot answer. */
 function check(context: TeamContext, gameId: string, now: number): Checked {
   const sql = context.core.storage.sql;

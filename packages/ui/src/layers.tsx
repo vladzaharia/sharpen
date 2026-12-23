@@ -12,7 +12,7 @@ import {
 import { flushSync } from "react-dom";
 import { Button, IconButton } from "./buttons.js";
 import { drag } from "./drag.js";
-import { layerOpener, nameFocusGuards } from "./focus-guards.js";
+import { holdTab, layerOpener, nameFocusGuards } from "./focus-guards.js";
 import { focusInvalidControl, revealFieldError } from "./form-focus.js";
 import {
   addLayer,
@@ -402,6 +402,7 @@ function Layer({
       measureLayer(node),
       letGo(node, veil, kind, () => latest.current.busy, close),
       addLayer(node),
+      holdTab(node),
     ];
     const form = formOf(kind);
     move(

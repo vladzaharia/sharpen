@@ -7,11 +7,7 @@ import {
 } from "../settings";
 
 export type Tier =
-  | "administrator"
-  | "manager"
-  | "sharpener"
-  | "organizer"
-  | "member";
+  "administrator" | "manager" | "sharpener" | "organizer" | "member";
 export type Access = {
   /** The highest tier the actor holds. */
   tier: Tier;
