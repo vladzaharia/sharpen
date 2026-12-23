@@ -43,13 +43,12 @@
       calc(var(--m) * var(--per) * 1.4 + 50px + var(--up))
     );
   }
-  .hone-library .hone-plan__down > .hone-library__deep > .hone-drills__still {
+  .hone-plan__down.hone-plan__down > .hone-library__deep > .hone-drills__still {
     inset: 0 0 48px;
     background: var(--ground);
     inline-size: 100%;
   }
-  .hone-library
-    .hone-plan__down
+  .hone-plan__down.hone-plan__down
     > .hone-library__deep
     > .hone-drills__still
     > svg {
@@ -111,12 +110,13 @@
   }
 
   /* What is left of the time stands open. */
-  .hone-library .hone-plan__free {
+  .hone-plan__free.hone-plan__free {
     min-block-size: max(
       calc(64px + var(--up)),
       calc(var(--m) * var(--per) + var(--up))
     );
-    background: color-mix(in srgb, var(--ground) 22%, transparent);
+    --open: color-mix(in srgb, var(--ground) 22%, transparent);
+    background: var(--open);
   }
   .hone-plan__free > .hone-plan__foot {
     padding-inline-end: var(--pad-r);
@@ -125,10 +125,10 @@
     text-decoration: underline;
     text-underline-offset: 3px;
   }
-  .hone-library__foot[data-two] {
+  .hone-plan .hone-library__foot[data-two] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .hone-library__foot[data-two] > .button {
+  .hone-plan .hone-library__foot[data-two] > .button {
     padding-inline: 8px;
   }
   .hone-plan__begin {
@@ -183,8 +183,7 @@
     cursor: pointer;
     outline-offset: 3px;
   }
-  .hone-library .hone-plan__pick > .hone-library__small,
-  .hone-library__side .hone-plan__pick > .hone-library__small {
+  .hone-plan__pick.hone-plan__pick > .hone-library__small {
     --w: calc(50cqi - 7px);
     block-size: calc(50cqi * 0.62);
   }
@@ -209,7 +208,7 @@
     .hone-plan__picks > ul {
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
-    .hone-library .hone-plan__pick > .hone-library__small {
+    .hone-plan__pick.hone-plan__pick > .hone-library__small {
       --w: calc(25cqi - 11px);
       block-size: calc(25cqi * 0.62);
     }
@@ -267,6 +266,8 @@
     transform-origin: 0 0;
   }
   .hone-plan__hook {
+    outline: 0 solid var(--focus, var(--accent));
+    outline-offset: -2px;
     --s: min(124px, 100cqi / var(--n) - 4px);
     position: relative;
     display: grid;
@@ -316,15 +317,17 @@
     max-inline-size: 100%;
     overflow-wrap: anywhere;
   }
-  .hone-plan__hook:not(:has(select:disabled)) > b::after {
+  .hone-plan__hook > b::after {
     content: "";
     display: inline-block;
-    inline-size: 0.42em;
-    block-size: 0.42em;
-    margin: 0 0 0.16em 0.36em;
-    border: solid currentColor;
-    border-width: 0 0.14em 0.14em 0;
-    rotate: 45deg;
+    inline-size: 0.62em;
+    block-size: 0.4em;
+    margin: 0 0 0.12em 0.32em;
+    background: currentColor;
+    clip-path: polygon(0 22%, 16% 0, 50% 56%, 84% 0, 100% 22%, 50% 100%);
+  }
+  .hone-plan__hook:has(select:disabled) > b::after {
+    display: none;
   }
   .hone-plan__hook > select {
     position: absolute;
@@ -344,20 +347,19 @@
     opacity: 0.5;
   }
   .hone-plan__hook:has(select:focus-visible) {
-    outline: 3px solid var(--focus, var(--accent));
-    outline-offset: -2px;
+    outline-width: 3px;
   }
   @media (hover: hover) {
     .hone-plan__hook:hover > .hone-plan__cloth {
-      rotate: -4deg;
+      rotate: calc(var(--cut) * 0.8);
     }
   }
   @keyframes hone-plan-hang {
     from {
-      transform: translateY(-14px) rotate(-8deg);
+      transform: translateY(-14px) rotate(calc(var(--cut) * 1.6));
     }
     60% {
-      transform: rotate(5deg);
+      transform: rotate(calc(var(--cut) * -1));
     }
   }
 
@@ -401,7 +403,7 @@
   }
 
   /* Sessions that are shared. */
-  .hone-library__rows > .hone-plan__shared {
+  .hone-plan__shared.hone-plan__shared {
     display: grid;
     grid-template:
       "who time" auto "ice ice" auto "words words" auto "do do" auto /
