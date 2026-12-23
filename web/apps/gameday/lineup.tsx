@@ -978,6 +978,7 @@ export function PlayerSheet({
         csrf={game.csrf}
         team={game.teamId}
         personId={person.id}
+        mine={game.viewer?.personId === person.id}
       />
       <p className="game-line">
         {[

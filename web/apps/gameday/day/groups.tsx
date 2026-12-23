@@ -288,6 +288,7 @@ export function Contact({ person }: { person: string }) {
           csrf={home.csrf}
           team={home.team.id}
           personId={person}
+          mine={home.viewer?.personId === person}
         />
       </Group>
       {played.length > 0 && (
