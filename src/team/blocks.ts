@@ -3,11 +3,27 @@ import { InputError } from "../errors";
 import { withdrawBlockedSkates } from "./coaching/practice";
 import type { Who } from "./games";
 import { teamMembership } from "./league/matching";
-import { personOf } from "./positions";
+import {
+  type Position,
+  personOf,
+  rankedPositions,
+  skaterRanksByPerson,
+  teamPlayerKinds,
+} from "./positions";
+import { effectiveRank, type RankRoles } from "./ranks";
+import { usesPositions } from "./smartmatch/method";
 import { type Quiet, stopPersonalAsks } from "./sub-asks";
 
 type Sql = Pick<SqlStorage, "exec">;
-type Player = { personId: string; name: string; number: string; team: string };
+/** What a teammate already reads on a player's page and beside a name in a lineup. */
+type Player = {
+  personId: string;
+  name: string;
+  number: string;
+  team: string;
+  position?: Position;
+  mark?: "captain" | "alternate";
+};
 export type BlockSource =
   | { source: "player"; person: string; team: string }
   | { source: "announcement"; announcementId: string; version: number }
@@ -16,8 +32,11 @@ export type PersonBlock = {
   id: string;
   name: string;
   at: number;
-  personId?: string;
-};
+} & (
+  | Omit<Player, "team">
+  /** Someone the reader may not name: only how the reader came to block them. */
+  | { hidden: BlockSource["source"]; personId?: undefined }
+);
 export type BlockList = { blocked: PersonBlock[]; players: Player[] };
 
 const unavailable = () => new InputError("Person unavailable.");
@@ -31,13 +50,16 @@ const active = (sql: Sql, who: Who, team: unknown): team is string =>
 
 /** Same roster grant as a player sheet. Don't include the unlinked league
  * pool, disclose account IDs, or label a sender by a name outside this grant. */
-export function blockList(sql: Sql, who: Who): BlockList {
+export function blockList(sql: Sql, who: Who, roles: RankRoles): BlockList {
   const players = new Map<string, Player>();
+  const kinds = teamPlayerKinds(sql, "");
+  const ranked = skaterRanksByPerson(sql);
   for (const { id } of sql.exec<{ id: string }>(
     "SELECT id FROM teams WHERE archived_at IS NULL ORDER BY name,id",
   )) {
     if (!who.rank(id) && !who.access.manager) continue;
     const ids = teamMembership(sql, id).map((m) => m.personId);
+    const skaters = usesPositions(sql, id);
     for (const row of sql.exec<{
       personId: string;
       name: string;
@@ -49,12 +71,20 @@ export function blockList(sql: Sql, who: Who): BlockList {
       who.actorId,
       JSON.stringify(ids),
     ))
-      if (!players.has(row.personId))
+      if (!players.has(row.personId)) {
+        const position = rankedPositions(
+          kinds.get(row.personId) ?? null,
+          (skaters && ranked.get(row.personId)) || [],
+        )[0]?.position;
+        const mark = effectiveRank(sql, roles, row.personId, id);
         players.set(row.personId, {
           ...row,
           team: id,
           name: row.name.trim() || "Player",
+          ...(position ? { position } : {}),
+          ...(mark === "captain" || mark === "alternate" ? { mark } : {}),
         });
+      }
   }
   const blocked = sql
     .exec<{
@@ -69,22 +99,23 @@ export function blockList(sql: Sql, who: Who): BlockList {
       who.actorId,
     )
     .toArray()
-    .map((row) => {
+    .map((row): PersonBlock => {
       const known = players.get(row.person_id);
       players.delete(row.person_id);
+      const entry = { id: row.id, at: row.blocked_at };
+      if (known) {
+        const { team: _, ...person } = known;
+        return { ...entry, ...person };
+      }
       return {
-        id: row.id,
-        at: row.blocked_at,
-        ...(known
-          ? { name: known.name, personId: known.personId }
-          : {
-              name:
-                row.source === "ask"
-                  ? "Sub request sender"
-                  : row.source === "announcement"
-                    ? "Announcement sender"
-                    : "Former teammate",
-            }),
+        ...entry,
+        hidden: row.source,
+        name:
+          row.source === "ask"
+            ? "Sub request sender"
+            : row.source === "announcement"
+              ? "Announcement sender"
+              : "Former teammate",
       };
     });
   return {

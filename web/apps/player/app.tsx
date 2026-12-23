@@ -7,6 +7,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import {
+  Ban,
   BookOpen,
   CalendarDays,
   Goal,
@@ -35,6 +36,7 @@ import { accessRefused } from "../../query-client";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import { serverNowMs } from "../../server-clock";
+import { useBlockedCount } from "../../shell/account/block";
 import { PlayerAccount } from "../../shell/account/stride";
 import { AppMark } from "../../shell/header";
 import { useTourPlan } from "../../tour/context";
@@ -227,6 +229,7 @@ export function StrideFrame() {
   const ice = moduleOn(scope, "stick-puck");
   const registered = !!header?.personId;
   const rostered = registered && header.teams.length > 0;
+  const blocked = useBlockedCount(guild);
   const messages = registered && (!me || !!me.prefs);
   const trainingTeam = training?.id;
   const entries = useMemo(
@@ -243,6 +246,7 @@ export function StrideFrame() {
           registered,
           rostered,
           messages,
+          blocked,
           trainingTeam,
           team: teamOn,
           phone: installed("player"),
@@ -262,6 +266,7 @@ export function StrideFrame() {
       registered,
       rostered,
       messages,
+      blocked,
       trainingTeam,
       teamOn,
       read?.now,
@@ -371,6 +376,7 @@ const SIGNS = {
   bag: <Package />,
   rink: <MapPin />,
   rules: <BookOpen />,
+  blocked: <Ban />,
   settings: <Settings />,
 } satisfies Record<string, ReactElement>;
 

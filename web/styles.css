@@ -883,16 +883,6 @@
   .theme-option > svg {
     color: var(--accent);
   }
-  .theme-actions {
-    display: flex;
-    gap: 12px;
-    margin-block-start: var(--space-sm);
-    flex-shrink: 0;
-  }
-  .theme-actions .button {
-    flex: 1 1 0;
-    padding-inline: 6px;
-  }
   @media (min-width: 44rem) and (height > 29rem) {
     .choice-dialog:has(.theme-form) {
       --left: calc(100dvw - var(--size) - var(--choice-gap));
@@ -1060,34 +1050,6 @@
   }
   .choice-utilities > a.native-update::before {
     content: none;
-  }
-  .people-blocks,
-  .people-blocks ul {
-    display: grid;
-    min-inline-size: 0;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .people-blocks {
-    gap: var(--space);
-  }
-  .people-blocks-pick,
-  .people-blocks-item {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
-    gap: var(--space-sm);
-    overflow-wrap: anywhere;
-  }
-  .people-blocks-item {
-    align-items: center;
-    padding-block: var(--space-xs);
-    border-block-start: 1px solid var(--line);
-  }
-  .people-blocks small {
-    display: block;
-    color: var(--muted);
   }
   .choice-utilities {
     border-block-start: 1px solid var(--line);
@@ -3086,69 +3048,17 @@
 }
 
 @layer features {
-  .choice-dialog:has(.theme-form) .choice-heading .ui-choices {
-    flex: 1;
-    min-inline-size: 0;
+  .icon-unlock {
+    display: block;
+    margin-inline: auto;
+    border-radius: 25px;
   }
-  .theme-form .icon-preview {
-    border-radius: 8px;
-    outline: 1px solid var(--line-strong);
-  }
-  /* The pack changes only App color and Sharpen. Let it borrow the bottom
-     of the list without moving either tab or the row under a finger. */
-  .choice-dialog:has([data-device-icons]) {
-    block-size: calc(40.5rem + 2 * var(--choice-gap));
-  }
-  .theme-choices {
-    display: contents;
-  }
-  [data-device-icons] .theme-options {
-    flex: 1;
-  }
-  .theme-form .icon-pack {
-    flex: none;
-    margin-block-start: var(--space-sm);
-  }
-  @media (height <= 18rem), (height <= 25rem) and (width <= 36rem) {
-    .theme-choices:has(.icon-pack) {
-      display: block;
-      min-block-size: 0;
-      overflow-y: auto;
-    }
-    .theme-choices:has(.icon-pack) .theme-options {
-      margin-inline: 0;
-      overflow: visible;
-    }
-  }
-  .icon-unlock.popover {
-    inline-size: min(19rem, calc(100dvw - 24px));
-    gap: var(--space);
-  }
-  .icon-unlock-title {
-    display: flex;
-    align-items: center;
-    gap: var(--space);
-    overflow-wrap: anywhere;
-  }
-  .icon-unlock-title img {
-    flex: none;
-    border-radius: 22%;
-  }
-  .icon-unlock .button {
-    flex: 1 1 auto;
-  }
-  .theme-form .ui-color-list + .ui-color-list {
-    margin-block-start: var(--space-sm);
-  }
-  .theme-form .ui-color-list legend,
   .theme-editions {
+    margin: var(--space-sm) 0 0;
     padding-inline: 4px;
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
     color: var(--muted);
-  }
-  .theme-editions {
-    margin: var(--space-sm) 0 0;
   }
   @media screen and (forced-colors: none) {
     :root[data-theme="pride"]

@@ -50,6 +50,7 @@ import { ownProfilePath } from "../../own-profile";
 import { playerPaths } from "../../routes";
 import { HomeAccount } from "../../shell/account/home";
 import { needsSignal } from "../../shell/account/phone";
+import { ThemeButton } from "../../shell/account/theme-button";
 import { homeProfile } from "../../shell/account/words";
 import { ServerChoice } from "../../shell/apps";
 import { Door } from "../../shell/door";
@@ -70,7 +71,6 @@ import {
 import { type Club, useAppDirectory } from "../directory";
 import { SHARE_LINK, useHandoff, useSharePage } from "../page-actions";
 import { APP_PRELOAD } from "../registry";
-import { ThemeButton } from "../theme-picker";
 import apps from "./apps.css?url";
 import { factOf } from "./facts";
 import { backKit } from "./kit";

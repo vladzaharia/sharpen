@@ -1,7 +1,7 @@
 import type { AppId } from "../src/core/app-names";
 import type { TeamPalette } from "../src/core/theme";
-import { ThemeButton } from "./apps/theme-picker";
 import { ProductIcon } from "./product-icon";
+import { ThemeButton } from "./shell/account/theme-button";
 import { useProductTheme } from "./theme";
 
 /** The same lockup and theme control as the script-free Auth header. */
