@@ -715,7 +715,7 @@ const net = $("#net");
 const next = $("#next-goalie");
 // Two posts that run into the ice below and a bar that climbs like every edge.
 const cage = () => {
-  const [w, h] = [net.clientWidth, net.clientHeight];
+  const { clientWidth: w, clientHeight: h } = $(".cage", net);
   if (!w) return;
   const post = Math.max(13, w * 0.032);
   const rise = (w - post) * Math.tan(Math.PI / 36);

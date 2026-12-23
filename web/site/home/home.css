@@ -3544,6 +3544,8 @@ html:has(.site) {
 }
 .beats {
   display: grid;
+  /* A row that opens above must not push the button away. */
+  overflow-anchor: none;
 }
 .beats li {
   display: grid;
@@ -3588,6 +3590,7 @@ html:has(.site) {
   color: var(--success);
 }
 .h-out__net {
+  --cage: 72%;
   position: relative;
   aspect-ratio: 400 / 300;
   margin-inline: 0;
@@ -3602,14 +3605,18 @@ html:has(.site) {
   width: 100%;
   height: 100%;
 }
+/* The net leaves room beside its post, where the next goalie waits. */
+.cage {
+  width: var(--cage);
+}
 .h-net__open {
   position: absolute;
-  left: 50%;
+  left: calc(var(--cage) / 2);
   top: 55%;
   translate: -50% -50%;
   display: grid;
   place-items: center;
-  width: 34%;
+  width: 28%;
   aspect-ratio: 1;
   border: 4px dashed #ff857b;
   border-radius: 18px;
@@ -3620,9 +3627,9 @@ html:has(.site) {
 .h-net__dee,
 .h-net__remy {
   position: absolute;
-  left: 50%;
+  left: calc(var(--cage) / 2);
   top: 55%;
-  width: 46%;
+  width: 40%;
   translate: -50% -50%;
   display: grid;
   justify-items: center;
@@ -3642,16 +3649,28 @@ html:has(.site) {
 .h-out__net[data-beat="0"] .h-net__dee,
 .h-out__net[data-beat="1"] .h-net__dee,
 .h-out__net[data-beat="2"] .h-net__dee {
-  translate: -260% -30%;
+  translate: -150% -50%;
   opacity: 0;
 }
 .h-out__net[data-beat="before"] .h-net__open,
 .h-out__net[data-beat="2"] .h-net__open {
   opacity: 0;
 }
+/* Until Remy answers there is nobody to see; then Remy stands beside the net. */
+.h-net__remy {
+  transform-origin: 50% 100%;
+  translate: 85% -50%;
+  scale: 0.62;
+  opacity: 0;
+}
 .h-out__net[data-beat="1"] .h-net__remy {
-  translate: 18% -78%;
-  scale: 0.5;
+  translate: 75% -50%;
+  opacity: 1;
+}
+.h-out__net[data-beat="2"] .h-net__remy {
+  translate: -50% -50%;
+  scale: 1;
+  opacity: 1;
 }
 .h-out__net[data-beat="2"] .h-net__remy b {
   opacity: 0;
@@ -4875,7 +4894,7 @@ html:has(.site) {
 }
 .h-pic--net {
   --under: calc(var(--rise) * 0.6 + 14px);
-  --in: calc(max(13px, 3.2%) + 16px);
+  --in: calc(28% + max(13px, 2.3%) + 12px);
   --up: calc(var(--rise) + var(--under) + 16px);
   align-self: stretch;
   margin-bottom: calc(var(--under) * -1);
@@ -4907,6 +4926,11 @@ html:has(.site) {
 @media (max-width: 767px) {
   .h-pic--net {
     min-height: 330px;
+  }
+  .h-net__open,
+  .h-net__dee,
+  .h-net__remy {
+    top: 47%;
   }
 }
 .four li:last-child p {
