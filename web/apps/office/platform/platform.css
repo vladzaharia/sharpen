@@ -26,7 +26,6 @@
   .office-platform .platform-head,
   .office-platform .platform-bar,
   .office-platform .platform-actions,
-  .office-platform .platform-links,
   .office-platform .platform-ends {
     display: flex;
     flex-wrap: wrap;
