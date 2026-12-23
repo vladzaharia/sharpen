@@ -1,4 +1,5 @@
 import type { ParsedLocation } from "@tanstack/react-router";
+import { onNewPerson } from "../../shell/memory";
 
 /** One value as it was saved and as it was typed. */
 export type Diff = {
@@ -16,7 +17,10 @@ type Kept = { key: string; edits: Edits; diffs: Diff[] };
 // New grants, a module that went off and a session that ran out take the form
 // away. What was typed on this visit outlives it: the form picks it up again,
 // or the page says what is lost.
-const kept = new WeakMap<ParsedLocation, Kept>();
+let kept = new WeakMap<ParsedLocation, Kept>();
+onNewPerson(() => {
+  kept = new WeakMap();
+});
 
 export const keptOn = (visit: ParsedLocation, key?: string) => {
   const found = kept.get(visit);
