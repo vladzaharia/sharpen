@@ -93,7 +93,7 @@ export async function run(h, size) {
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
     await t.page.getByRole("button", { name: /^Notices, 3 new$/ }).click();
-    const sheet = t.page.getByRole("dialog", { name: "Notices" });
+    const sheet = h.layer(t, "Notices");
     await sheet.getByText("Below the league minimum").waitFor();
     await shot(t, "elig-alerts-sheet");
     await t.context.close();

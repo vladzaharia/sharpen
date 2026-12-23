@@ -27,11 +27,12 @@ const sheet2 = {
 
 /** A failed post and a league change: in the top bar and its sheet, in Home's "Needs you", never for a player. */
 export async function run(h, size) {
-  const { open, shot, noOverflow, url, origin, lineupGame, alert, game } = h;
+  const { open, shot, noOverflow, url, origin, lineupGame, alert, game, layer } =
+    h;
   const height = async (locator) => (await locator.boundingBox()).height;
   const bell = (t) =>
     t.page.getByRole("button", { name: /^Notices, \d+ new$/ });
-  const sheet = (t) => t.page.getByRole("dialog", { name: "Notices" });
+  const sheet = (t) => layer(t, "Notices");
   const item = (t, name) =>
     sheet(t).locator(".rally-alerts-sheet__row", { hasText: name }).first();
   // A player's place on the roll call's sheet of ice, said by first name.

@@ -12,7 +12,6 @@ import {
 import {
   Children,
   type ReactNode,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -52,14 +51,10 @@ export function AlertRow({
   children?: ReactNode;
 }) {
   const Sign = dealt ? Check : SIGNS[sign];
-  // A row keeps the height it had while it was open, so the answers below it stay where they are.
+  // A row keeps the height it had when it was answered, so the answers below it stay where
+  // they are while it waits and when it is dealt with.
   const root = useRef<HTMLDivElement>(null);
   const [held, setHeld] = useState<number>();
-  const open = useRef(0);
-  useLayoutEffect(() => {
-    if (!dealt) open.current = root.current?.offsetHeight ?? 0;
-    setHeld(dealt && open.current ? open.current : undefined);
-  }, [dealt]);
   return (
     <div
       ref={root}
@@ -77,7 +72,14 @@ export function AlertRow({
         {note && <small>{note}</small>}
       </div>
       {!dealt && Children.toArray(children).length > 0 && (
-        <span className="rally-alerts-sheet__answers">{children}</span>
+        <span
+          className="rally-alerts-sheet__answers"
+          onClickCapture={() =>
+            setHeld(root.current?.getBoundingClientRect().height)
+          }
+        >
+          {children}
+        </span>
       )}
       {onDismiss && (
         <IconButton
