@@ -102,7 +102,11 @@ export default function Rules({ team, guild }: ViewProps) {
       return (
         <BookFrame back={back} view="book" paint="accent">
           <Sheet />
-          <div className="rally-book__name" role="status" aria-label="Loading">
+          <div
+            className="rally-rulebook__name"
+            role="status"
+            aria-label="Loading"
+          >
             <Poster as="h2" lines={[RULEBOOK]} cap={0.14} />
           </div>
         </BookFrame>
@@ -152,7 +156,7 @@ export default function Rules({ team, guild }: ViewProps) {
   const choose = (next: string) => select({ topic: next });
   const index = (
     <>
-      {pane && <h2 className="rally-book__head">Topics</h2>}
+      {pane && <h2 className="rally-rulebook__head">Topics</h2>}
       <Topics
         topics={topics}
         rules={matching.length ? matching : data.entries}
@@ -227,7 +231,7 @@ export default function Rules({ team, guild }: ViewProps) {
           beside={{ title: "Topics", body: index }}
         >
           <Sheet />
-          <div className="rally-book__name">
+          <div className="rally-rulebook__name">
             <Poster as="h2" lines={[RULEBOOK]} cap={0.14} />
           </div>
         </BookFrame>

@@ -104,11 +104,11 @@ export function AddPlayer({
       busy={busy}
       unsaved={typed}
       onClose={onClose}
-      className="rally-roster-add"
+      className="rally-roster__add"
       footer={
         <>
           {other && (
-            <p className="rally-roster-add__refused" role="alert">
+            <p className="rally-roster__add-refused" role="alert">
               <CircleAlert size={20} strokeWidth={2.6} aria-hidden />
               <span>{failure.message}</span>
             </p>
@@ -128,7 +128,7 @@ export function AddPlayer({
     >
       <Form
         id="gd-add-player"
-        className="rally-roster-add__form"
+        className="rally-roster__add-form"
         onSubmit={(event) => {
           event.preventDefault();
           void send(false);
@@ -142,7 +142,7 @@ export function AddPlayer({
           autoComplete="off"
           onChange={(event) => setName(event.target.value)}
         />
-        <div className="rally-roster-add__pair">
+        <div className="rally-roster__add-pair">
           <TextField
             label={PLAYER_JERSEY_LABEL}
             error={on("jersey")}
@@ -162,7 +162,7 @@ export function AddPlayer({
             onChange={(event) => setPhone(event.target.value)}
           />
         </div>
-        <p className="rally-roster-add__who">{PHONE_WHO_THEIRS}</p>
+        <p className="rally-roster__add-who">{PHONE_WHO_THEIRS}</p>
         <div>
           <Slab
             label="Skater or Goalie"

@@ -48,7 +48,6 @@
     color: var(--white);
     font: 800 var(--t-lead) / 1 var(--heading);
     font-stretch: 82%;
-    transition: filter 120ms;
   }
   .rally-roster__reach .gd-contact-action:first-child {
     background: var(--accent);
@@ -123,29 +122,29 @@
   }
 
   /* ---------- adding one ---------- */
-  .rally-roster-add__form {
+  .rally-roster__add-form {
     display: grid;
     gap: 16px;
   }
-  .rally-roster-add__pair {
+  .rally-roster__add-pair {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
     gap: 12px;
   }
-  .rally-roster-add__who {
+  .rally-roster__add-who {
     margin: -8px 0 0;
     color: var(--muted);
     font-size: var(--t-small);
   }
-  .rally-roster-add__refused {
+  .rally-roster__add-refused {
     display: flex;
     align-items: center;
     gap: 10px;
     margin: 0 0 12px;
     font-weight: 700;
   }
-  .rally-roster-add__refused > svg {
+  .rally-roster__add-refused > svg {
     flex: none;
     color: var(--ice-red);
   }

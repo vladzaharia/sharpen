@@ -20,7 +20,7 @@ export function RulePage({ rule, data }: { rule: Rule; data: Book }) {
   }, [key]);
   const book = data.groups.find((one) => one.id === rule.rule_set_id);
   return (
-    <div className="rally-book__rule">
+    <div className="rally-rulebook__rule">
       <div ref={heading as Ref<HTMLDivElement>} tabIndex={-1}>
         <Poster
           as="h2"
@@ -29,9 +29,9 @@ export function RulePage({ rule, data }: { rule: Rule; data: Book }) {
           cap={pane ? 0.18 : 0.17}
         />
       </div>
-      <p className="rally-book__text">{rule.body}</p>
+      <p className="rally-rulebook__text">{rule.body}</p>
       {rule.league_decides === 1 && (
-        <p className="rally-book__decides">
+        <p className="rally-rulebook__decides">
           <Info aria-hidden />
           {GAME_LEAGUE_DECIDES}
         </p>
@@ -39,7 +39,7 @@ export function RulePage({ rule, data }: { rule: Rule; data: Book }) {
       {rule.related?.map((link) => (
         <a
           key={`${link.label}-${link.title}`}
-          className="rally-book__other"
+          className="rally-rulebook__other"
           href={link.url}
           target="_blank"
           rel="noreferrer"
@@ -50,7 +50,7 @@ export function RulePage({ rule, data }: { rule: Rule; data: Book }) {
           <ExternalLink aria-hidden />
         </a>
       ))}
-      <div className="rally-book__foot">
+      <div className="rally-rulebook__foot">
         <p>
           {[book?.title, rule.citation].filter(Boolean).join(", ")}
           {rule.edited && ` (${RULES_EDITED.toLowerCase()})`}

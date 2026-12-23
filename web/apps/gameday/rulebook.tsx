@@ -56,15 +56,15 @@ export function BookFrame({
     <>
       <Styles href={season} />
       <div
-        className="stride-season rally-book"
+        className="stride-season rally-rulebook"
         data-view={view}
         data-full={!beside || undefined}
       >
         <div
-          className="stride-season__over rally-book__over"
+          className="stride-season__over rally-rulebook__over"
           {...paintProps(paint)}
         >
-          <search className="rally-book__find">
+          <search className="rally-rulebook__find">
             <Search aria-hidden />
             <input
               ref={seek?.ref}
@@ -129,7 +129,7 @@ export function BookFrame({
             {children}
           </div>
         )}
-        {under && <div className="rally-book__under">{under}</div>}
+        {under && <div className="rally-rulebook__under">{under}</div>}
         {beside && !pane && (
           <div className="stride-season__rest">{beside.body}</div>
         )}
@@ -144,7 +144,7 @@ export function BookFrame({
 }
 
 /** The ice of the book's front: a blue line and a circle, seen low. */
-export const Sheet = () => <span className="rally-book__ice" aria-hidden />;
+export const Sheet = () => <span className="rally-rulebook__ice" aria-hidden />;
 
 /** Nothing to read here: what is so, large, and the one thing to do. */
 export function Nothing({
@@ -171,7 +171,7 @@ export function Nothing({
       )}
       {!plain && <Sheet />}
       <div
-        className="rally-book__nothing"
+        className="rally-rulebook__nothing"
         data-plain={plain || undefined}
         {...paintProps("black")}
       >
