@@ -17,6 +17,7 @@ import {
   gameDates,
 } from "../../../src/team/coaching/reads";
 import type { Metric } from "../../../src/team/coaching/topics";
+import { topics } from "../../../src/team/coaching/topics";
 import { Task } from "../../shell/side";
 import { useTop } from "../../shell/stage";
 import { dayLabel, plural, stamp } from "../../team/format";
@@ -265,30 +266,33 @@ function ByGame({
   const rows = (games ?? read.finding).games;
   const when = recordingDates(rows.map((g) => g.at));
   return (
-    <RowList label="By game">
-      {rows.map((g) => (
-        <ListRow
-          key={g.id}
-          name={`${when(g.at)} · ${g.title === data.name ? "Against us" : `vs ${g.title}`}`}
-          meta={[
-            g.seen > 0 ? count(g) : "No observations",
-            g.id === data.last?.id && data.last.score
-              ? result(data.last.score)
-              : "",
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-          fact={g.seen > 0 && <Ticks hits={g.hits} seen={g.seen} />}
-          open={
-            <button
-              type="button"
-              aria-current={g.id === read.game || undefined}
-              onClick={() => open(g.id)}
-            />
-          }
-        />
-      ))}
-    </RowList>
+    <>
+      <p className="hone-prep__of">{topics[read.finding.key].denom}</p>
+      <RowList label="By game">
+        {rows.map((g) => (
+          <ListRow
+            key={g.id}
+            name={`${when(g.at)} · ${g.title === data.name ? "Against us" : `vs ${g.title}`}`}
+            meta={[
+              g.seen > 0 ? count(g) : "No observations",
+              g.id === data.last?.id && data.last.score
+                ? result(data.last.score)
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            fact={g.seen > 0 && <Ticks hits={g.hits} seen={g.seen} />}
+            open={
+              <button
+                type="button"
+                aria-current={g.id === read.game || undefined}
+                onClick={() => open(g.id)}
+              />
+            }
+          />
+        ))}
+      </RowList>
+    </>
   );
 }
 

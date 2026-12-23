@@ -14,6 +14,7 @@ import { ICE } from "../../../packages/ui/src/ice";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
 import { count, directGames, forGame } from "../../../src/team/coaching/reads";
+import { topics } from "../../../src/team/coaching/topics";
 import { Task } from "../../shell/side";
 import { useTop } from "../../shell/stage";
 import { dayLabel, plural } from "../../team/format";
@@ -209,7 +210,12 @@ export function Match({
                         <b data-lead={row.lead === "ours" || undefined}>
                           {count(row.ours)}
                         </b>
-                        <span>{row.name}</span>
+                        <span>
+                          {row.name}
+                          <span className="hone-prep__of">
+                            {topics[row.key].denom}
+                          </span>
+                        </span>
                         <b data-lead={row.lead === "team" || undefined}>
                           {count(row.team)}
                         </b>

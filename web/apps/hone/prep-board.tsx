@@ -224,6 +224,7 @@ function Habit({
       {filmed && <strong>{topics[finding.key].name}</strong>}{" "}
       <b>{count(finding)}</b>
       {sums && <small>{sampleLabel(finding)}</small>}
+      <span className="hone-prep__of">{topics[finding.key].denom}</span>
     </p>
   );
   const under = (

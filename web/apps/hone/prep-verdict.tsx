@@ -18,6 +18,7 @@ export function Counted({ of: { finding, before } }: { of: Verdict }) {
             {dayLabel(before.at)}
           </span>
         )}
+        <span className="hone-prep__of">{topics[finding.key].denom}</span>
       </p>
     </div>
   );
