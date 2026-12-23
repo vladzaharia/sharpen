@@ -91,6 +91,7 @@ export function SeasonFrame({
         <div
           className="stride-season__over"
           data-quiet={(!paint && waits) || undefined}
+          aria-busy={waits || undefined}
           {...field}
         >
           <Slab
