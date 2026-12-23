@@ -86,6 +86,13 @@ function blocked() {
         return true;
       if (node === hit) break;
     }
+    // A slant further up leans the control and what was hit alike.
+    for (let node = hit.parentElement; node; node = node.parentElement) {
+      const { transform } = getComputedStyle(node);
+      if (transform === "none") continue;
+      const { b, c } = new DOMMatrixReadOnly(transform);
+      if (b || c) return true;
+    }
     return false;
   };
   // A field cut on the slant takes the corner of its line away: what lies above shows there and is
