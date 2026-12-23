@@ -24,6 +24,7 @@ import {
   press,
   ticket,
 } from "../discord/parts";
+import { escapeMarkdown as plain } from "../discord-layout";
 import { textEmoji } from "../emojis";
 import { clubLetters } from "../pictures/club";
 import type { PictureSpec, WeekPicture } from "../pictures/spec";
@@ -376,8 +377,8 @@ function lines(week: ArenaWeek, live: IceTime[], skating: Skating): string {
       const { skate, inGoal, session, name, audience } = time;
       const what = [
         `**${day(time)}** ${tied(time.clock)}${even ? "" : ` to ${tied(time.end)}`}`,
-        sheets && session.surface && tied(cut(session.surface, 40)),
-        name && cut(name, 60),
+        sheets && session.surface && tied(plain(cut(session.surface, 40))),
+        name && plain(cut(name, 60)),
         spotsOf(time, week.kind),
         audience && tied(audience),
       ]

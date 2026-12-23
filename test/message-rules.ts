@@ -1,4 +1,5 @@
 import { RINK_GUIDES } from "../src/core/rink-guides";
+import { ACTIONS, LINK, PRESS } from "../src/discord/parts";
 import registered from "../src/discord-emoji-ids.json" with { type: "json" };
 import { actionEmoji, COMPONENTS_V2, linkEmoji } from "../src/discord-layout";
 import {
@@ -84,22 +85,34 @@ const DATA = [
     ({ name }) => new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"),
   ),
   /Blue Team|Red Team|First team|Large Ice|Small Ice|Rink \d|Player/g,
-  /Ice Owls|Northshore|Wolves|Wolverines of th…|Wolverines of the Northern Valley|Alex Skater|Pat Lee|Jamie Park|Theo Brandt|Bea\b|Kraken Community Iceplex|Sno-King \w+|Everett Community Ice Rink|Lynnwood Ice Center|Olympicview Arena|Kent Valley Ice Centre|Slot \d|Friday game|Game night/g,
+  /Ice Owls|Northshore|Wolves|Wolverines of th…|Wolverines of the Northern Valley|Alex Skater|Pat Lee|Jamie Park|Theo Brandt|Bea\b|Kraken Community Iceplex|Sno-King \w+|Everett Community Ice Rink|Lynnwood Ice Center|Olympicview Arena|Kent Valley Ice Centre|Scale rink \d+|Slot \d|Friday game|Game night/g,
   // Opponents on the isolated mobile practice team.
   /\b(?:Lake Lanterns|Copper Kites|Gullwing Lynx)\b/g,
   // The people of the drawn scenes (test/scenes/club.ts), and the kind of ice as every message names it.
-  /\b(?:Bo|Dee|Kim|Rae|Tay|Drop-ins?)\b/g,
+  /\b(?:Kim|Rae|Tay|Drop-ins?)\b/g,
   // Drop-in session names, as the rinks publish them.
   /Novice|Beginner|Lunch hockey|Weekend|SKAHL beginner|MH's chill|Rocco's|Women's|Moms|Youth|Skills & gameplay/g,
 ];
-/** A label in Title Case: a later word that starts with a capital and has a lowercase letter, not a proper noun. */
-/** Links drawn with an emoji their address does not tell, or with none. */
-const DRAWN_LINKS: Record<string, "rink" | "venue" | undefined> = {
-  "Arena site": "venue",
-  "Rink guide": "rink",
-  "This week's post": undefined,
+/** The product's own exceptions to the maps, by the words on the button. */
+const byWords = (table: typeof LINK) =>
+  new Map(
+    Object.entries(table).map(([action, emoji]) => [
+      ACTIONS[action as keyof typeof ACTIONS][0] as string,
+      emoji || undefined,
+    ]),
+  );
+const DRAWN_LINKS = byWords(LINK);
+const DRAWN_PRESSES = byWords(PRESS);
+const drawnAs = (
+  table: ReturnType<typeof byWords>,
+  label: string,
+  emoji: { id?: string } | undefined,
+) => {
+  const name = table.get(label);
+  return table.has(label) && sameEmoji(emoji, name && componentEmoji(name));
 };
 
+/** A label in Title Case: a later word that starts with a capital and has a lowercase letter, not a proper noun. */
 export function titleCase(label: string): boolean {
   const words = DATA.reduce((text, data) => text.replace(data, " "), label)
     .replace(CUSTOM_EMOJI, " ")
@@ -293,7 +306,7 @@ export function messageViolations(message: unknown): string[] {
       // A button may carry less than the map gives (a control that shares an id with another meaning), never more.
       if (
         emoji &&
-        !(label === "Try again" && sameEmoji(emoji, componentEmoji("sync"))) &&
+        !drawnAs(DRAWN_PRESSES, label, emoji) &&
         !sameEmoji(emoji, icon && componentEmoji(icon))
       )
         found.push(`emoji not from the action map: ${control.custom_id}`);
@@ -306,13 +319,7 @@ export function messageViolations(message: unknown): string[] {
         found.push(`cancel button without the cancel emoji: ${label}`);
     } else if (typeof control.url === "string") {
       if (
-        !(
-          label in DRAWN_LINKS &&
-          sameEmoji(
-            emoji,
-            DRAWN_LINKS[label] && componentEmoji(DRAWN_LINKS[label]),
-          )
-        ) &&
+        !drawnAs(DRAWN_LINKS, label, emoji) &&
         !sameEmoji(emoji, componentEmoji(linkEmoji(control.url)))
       )
         found.push(`emoji not from the link map: ${label}`);

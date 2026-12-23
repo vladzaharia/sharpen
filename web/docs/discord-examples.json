@@ -1428,56 +1428,58 @@
     ]
   },
   "stick": {
-    "accent": 2662524,
     "sent": "Dec 14, 12:00 AM",
     "lines": [
-      "### Stick and Puck · Sno-King Kirkland",
-      "**Mon, Dec 14**",
-      "5:00 AM to 6:45 AM",
-      "7:00 AM to 8:45 AM",
-      "-# {{e:answer_in}} Going 2 · @Sam @Jo",
-      "9:00 AM to 10:45 AM"
+      "### Kim and Rae skate today at 7:00 AM",
+      "**Today** 5:00 AM",
+      "**Today** 7:00 AM",
+      "{{e:answer_in}} **2 going:** Kim and Rae",
+      "**Today** 9:00 AM",
+      "{{e:rink}} Stick and Puck, Kirkland Ice",
+      "1 hour 45 minutes each"
     ],
     "rows": [
       [
         {
-          "label": "{{e:answer_in}} I’m going",
+          "label": "I'm going today 7:00 AM",
           "style": 3
-        }
-      ],
-      [
+        },
         {
-          "label": "{{e:venue}} Rink guide",
+          "label": "Another time",
+          "style": 2
+        },
+        {
+          "label": "{{e:venue}} Arena site",
           "style": 5
         }
       ]
     ]
   },
   "drop": {
-    "accent": 2662524,
     "sent": "Dec 14, 12:00 AM",
     "lines": [
-      "### Drop in · Sno-King Kirkland",
-      "**Mon, Dec 14**",
-      "5:00 AM to 6:45 AM · Novice",
-      "-# 12 skater spots left · 1 goalie spot left",
-      "7:00 AM to 8:45 AM · Lunch hockey",
-      "-# 12 skater spots left · 1 goalie spot left",
-      "-# {{e:answer_in}} Going 1 · @Sam",
-      "9:00 AM to 10:45 AM · Novice",
-      "-# 12 skater spots left · 1 goalie spot left"
+      "### Kim skates today at 7:00 AM. Goalie?",
+      "**Today** 5:00 AM, Novice, 12 skater and 1 goalie spot",
+      "**Today** 7:00 AM, Lunch hockey, 12 skater and 1 goalie spot",
+      "{{e:answer_in}} **1 skater:** Kim",
+      "**Today** 9:00 AM, Novice, 12 skater and 1 goalie spot",
+      "{{e:rink}} Drop-in, Kirkland Ice",
+      "1 hour 45 minutes each",
+      "{{e:venue}} Arena site"
     ],
     "rows": [
       [
         {
-          "label": "{{e:answer_in}} I’m going",
+          "label": "I'm going today 7:00 AM",
           "style": 3
-        }
-      ],
-      [
+        },
         {
-          "label": "{{e:venue}} Rink guide",
-          "style": 5
+          "label": "I'm in goal today",
+          "style": 1
+        },
+        {
+          "label": "Another time",
+          "style": 2
         }
       ]
     ]

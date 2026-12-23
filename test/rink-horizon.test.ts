@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import { messageSize } from "../src/discord-layout";
 import type { Message } from "../src/protocol";
 import { type ArenaWeek, horizonOf } from "../src/stick-puck/arena-week";
-import { BUDGET, LIMITS, partsFor, splitDays } from "../src/stick-puck/layout";
 import { arenaHash } from "../src/stick-puck/posts";
-import { arenaMessage, dayBlocks } from "../src/stick-puck/render";
+import { arenaMessage } from "../src/stick-puck/render";
 import { localDate } from "../src/stick-puck/time";
-import { expectRich } from "./discord-expect";
+import { timesOf } from "../src/stick-puck/times";
+import { messageViolations } from "./message-rules";
 import { arenaWeek, dropInWeek, WEEK_MONDAY } from "./stick-puck-fixtures";
 import {
   drainScale,
@@ -164,19 +164,9 @@ describe("the listing horizon in the feed", () => {
 });
 
 describe("the arena message of a listing horizon", () => {
-  const text = (message: Message | null) => JSON.stringify(message ?? {});
-  const lines = (message: Message | null): string[] => {
-    const out: string[] = [];
-    const visit = (node: unknown) => {
-      if (!node || typeof node !== "object") return;
-      const part = node as Record<string, unknown>;
-      if (part.type === 10) out.push(String(part.content));
-      for (const child of (part.components as unknown[]) ?? []) visit(child);
-      visit(part.accessory);
-    };
-    message?.components?.forEach(visit);
-    return out;
-  };
+  const text = (message: Message) => JSON.stringify(message);
+  const rules = (message: Message) =>
+    expect(messageViolations(message)).toEqual([]);
   /** The week as a source with that horizon returns it: nothing after the last listed day. */
   const withHorizon = (week: ArenaWeek, listedTo: string): ArenaWeek => ({
     ...week,
@@ -187,13 +177,7 @@ describe("the arena message of a listing horizon", () => {
   });
   /** A day before the week, so the week is one still to come. */
   const EARLY = "2026-12-10";
-  const whole = (week: ArenaWeek) =>
-    arenaMessage(
-      week,
-      1,
-      1,
-      dayBlocks(week).map((b) => b.date),
-    );
+  const whole = (week: ArenaWeek) => arenaMessage(week);
 
   it("derives the state from one function", () => {
     const status = (listedTo?: string) => ({ listedTo });
@@ -224,14 +208,14 @@ describe("the arena message of a listing horizon", () => {
     expect(read("2026-12-13", WEEK_MONDAY)).toEqual({ state: "listed" });
   });
 
-  it("says Not listed yet, with the site link and no button, when none of the week is listed", () => {
+  it("says the arena has not listed it, with the site link and no press, when none of the week is listed", () => {
     const week = withHorizon(arenaWeek("kraken", 0, 0, EARLY), "2026-12-13");
     const message = whole(week);
-    expectRich(message as Message);
-    expect(lines(message)).toEqual([
-      "### Kraken Community Iceplex",
-      "Not listed yet",
-    ]);
+    rules(message);
+    expect(text(message)).toContain(
+      "Kraken Community Iceplex has not listed Stick and Puck yet",
+    );
+    expect(text(message)).toContain("Dec 14 to 20");
     expect(text(message)).toContain('"style":5');
     expect(text(message)).not.toContain('"custom_id"');
   });
@@ -239,12 +223,11 @@ describe("the arena message of a listing horizon", () => {
   it("shows the listed days, then Listed through, when the week is partly listed", () => {
     const week = withHorizon(arenaWeek("kraken", 0), "2026-12-16");
     const message = whole(week);
-    expectRich(message as Message);
-    const shown = lines(message);
-    expect(shown.at(-1)).toBe("Listed through Wed, Dec 16");
-    expect(
-      shown.filter((l) => l.startsWith("**")).map((l) => l.split("\n")[0]),
-    ).toEqual(["**Mon, Dec 14**", "**Tue, Dec 15**", "**Wed, Dec 16**"]);
+    rules(message);
+    expect(text(message)).toContain("Listed through Wed, Dec 16");
+    expect(new Set(timesOf(week).map(({ date }) => date))).toEqual(
+      new Set(["2026-12-14", "2026-12-15", "2026-12-16"]),
+    );
     expect(text(message)).toContain('"custom_id"');
   });
 
@@ -255,31 +238,25 @@ describe("the arena message of a listing horizon", () => {
     );
   });
 
-  it("an empty listed part names the listed range, not the whole week", () => {
-    const week = {
-      ...withHorizon(arenaWeek("kraken", 0), "2026-12-16"),
-      sessions: [],
-    };
-    expect(lines(arenaMessage(week, 1, 1, []))).toEqual([
-      "### Kraken Community Iceplex",
-      "No Stick and Puck Dec 14 to 16",
-    ]);
-    const dropIn = {
-      ...withHorizon(dropInWeek("kraken", 0), "2026-12-16"),
-      sessions: [],
-    };
-    expect(lines(arenaMessage(dropIn, 1, 1, []))[1]).toBe(
-      "No drop in Dec 14 to 16",
-    );
+  it("an empty listed part says how far the arena has listed", () => {
+    for (const [of, none] of [
+      [arenaWeek, "No Stick and Puck"],
+      [dropInWeek, "No Drop-in"],
+    ] as const) {
+      const week = {
+        ...withHorizon(of("kraken", 0), "2026-12-16"),
+        sessions: [],
+      };
+      expect(text(whole(week))).toContain(none);
+      expect(text(whole(week))).toContain("Listed through Wed, Dec 16");
+    }
   });
 
-  it("a failed source still reads Schedule not available", () => {
+  it("a failed source says the times can't be read, not that none are listed", () => {
     const week = withHorizon(arenaWeek("kraken", 0, 0, EARLY), "2026-12-13");
     const failed = { ...week, status: { ...week.status, fetchedAt: null } };
-    expect(lines(whole(failed))).toEqual([
-      "### Kraken Community Iceplex",
-      "Schedule not available",
-    ]);
+    expect(text(whole(failed))).toContain("can't be read right now");
+    expect(text(whole(failed))).not.toContain("has not listed");
   });
 
   it("the post is edited as what it shows changes, and only then", () => {
@@ -307,75 +284,40 @@ describe("the arena message of a listing horizon", () => {
       ...base,
       status: { ...base.status, listedTo: "2026-12-16" },
     };
-    const days = dayBlocks(moved).map((b) => b.date);
-    expect(days).toEqual(["2026-12-14", "2026-12-15", "2026-12-16"]);
-    expect(lines(whole(moved)).at(-1)).toBe("Listed through Wed, Dec 16");
+    expect([...new Set(timesOf(moved).map(({ date }) => date))]).toEqual([
+      "2026-12-14",
+      "2026-12-15",
+      "2026-12-16",
+    ]);
+    expect(text(whole(moved))).toContain("Listed through Wed, Dec 16");
     const fewer = withHorizon(base, "2026-12-16");
     expect(arenaHash(moved)).toBe(arenaHash(fewer));
   });
 
-  it("a horizon already behind today is not Not listed yet", () => {
+  it("a horizon already behind today is not a week that is not listed", () => {
     const base = arenaWeek("kraken", 0, 0, "2026-12-16");
     const stale = { ...base.status, listedTo: "2026-12-15" };
     const healthy = { ...base, status: stale };
-    const shown = lines(whole(healthy));
-    expect(shown.some((l) => l.includes("Not listed yet"))).toBe(false);
-    expect(shown.some((l) => l.includes("Listed through"))).toBe(false);
-    expect(shown.some((l) => l.startsWith("**Wed, Dec 16**"))).toBe(true);
+    const shown = text(whole(healthy));
+    expect(shown).not.toContain("not listed");
+    expect(shown).not.toContain("Listed through");
+    expect(timesOf(healthy).map(({ date }) => date)).toContain("2026-12-16");
     for (const status of [
       { ...stale, fetchedAt: null },
       { ...stale, stale: true },
     ])
-      expect(lines(whole({ ...base, status }))).toEqual([
-        "### Kraken Community Iceplex",
-        "Schedule not available",
-      ]);
+      expect(text(whole({ ...base, status }))).toContain(
+        "can't be read right now",
+      );
     expect(arenaHash(healthy)).toBe(arenaHash(base));
   });
 
-  it("a one-day range reads as one day", () => {
-    const week = {
-      ...withHorizon(arenaWeek("kraken", 0, 0, EARLY), "2026-12-14"),
-      sessions: [],
-    };
-    expect(lines(arenaMessage(week, 1, 1, []))).toEqual([
-      "### Kraken Community Iceplex",
-      "No Stick and Puck Dec 14",
-    ]);
-  });
-
-  it("keeps the text and component budgets with the Listed through line", () => {
+  it("keeps a busy, partly listed week within one message's limits", () => {
     const base = withHorizon(arenaWeek("kraken", 6, 4), "2026-12-19");
-    const parts = partsFor(base, 1);
-    const days = splitDays(base, parts);
-    expect(days.every((d, i) => i === 0 || d.length > 0)).toBe(true);
-    days.forEach((d, i) => {
-      const message = arenaMessage(base, i + 1, parts, d);
-      if (!message) return;
-      const size = messageSize(message);
-      expect(size.text).toBeLessThanOrEqual(BUDGET.text);
-      expect(size.text).toBeLessThanOrEqual(LIMITS.text);
-      expect(size.components).toBeLessThanOrEqual(BUDGET.components);
-    });
-    const last = days.length - 1;
-    const final = arenaMessage(base, parts, parts, days[last] ?? []);
-    expect(lines(final).at(-1)).toBe("Listed through Sat, Dec 19");
-  });
-
-  it("keeps the budgets with the Not listed yet message", () => {
-    const base = withHorizon(arenaWeek("kraken", 6, 4, EARLY), "2026-12-13");
-    const parts = partsFor(base, 1);
-    const message = arenaMessage(
-      base,
-      1,
-      parts,
-      splitDays(base, parts)[0] ?? [],
-    );
-    expectRich(message as Message);
-    const size = messageSize(message as Message);
-    expect(size.text).toBeLessThanOrEqual(BUDGET.text);
-    expect(size.text).toBeLessThanOrEqual(LIMITS.text);
-    expect(size.components).toBeLessThanOrEqual(BUDGET.components);
-    expect(lines(message).at(-1)).toBe("Not listed yet");
+    const message = whole(base);
+    rules(message);
+    expect(messageSize(message).text).toBeLessThanOrEqual(4000);
+    expect(messageSize(message).components).toBeLessThanOrEqual(40);
+    expect(text(message)).toContain("Listed through Sat, Dec 19");
   });
 });

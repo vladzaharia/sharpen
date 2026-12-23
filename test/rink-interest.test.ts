@@ -634,7 +634,7 @@ describe("interest", () => {
         rinkId,
         Date.now(),
       );
-      return JSON.stringify(week && arenaMessage(week, 1, 1, []));
+      return JSON.stringify(week && arenaMessage(week));
     };
 
     it("tells the feed what the server follows, and shows a rink the feed has not loaded as not available", async () => {
@@ -657,17 +657,17 @@ describe("interest", () => {
         expect(asked[0]).toMatchObject({ serverId: "ws-1", rinks: ids(1) });
         await drainScale(START + 2 * HOUR);
         await stickPuckTick(core);
-        expect(message(core, "r01")).not.toContain("Schedule not available");
+        expect(message(core, "r01")).not.toContain("can't be read right now");
       });
       await configure(ids(1, 4));
       await runInDurableObject(workshop(), async (_i, state) => {
         const core = { storage: state.storage, rinks: port } as Core;
         await stickPuckTick(core);
-        expect(message(core, "r04")).toContain("Schedule not available");
+        expect(message(core, "r04")).toContain("can't be read right now");
         expect(message(core, "r04")).not.toContain("No Stick and Puck");
         await drainScale(Date.now() + 5 * MINUTE);
         await stickPuckTick(core);
-        expect(message(core, "r04")).not.toContain("Schedule not available");
+        expect(message(core, "r04")).not.toContain("can't be read right now");
       });
     });
 
@@ -792,7 +792,7 @@ describe("interest", () => {
           await tick();
           expect(await rowsOf("r04")).toHaveLength(1);
           expect(await messageOf("r04")).not.toContain(
-            "Schedule not available",
+            "can't be read right now",
           );
           expect(await rowsOf("r01")).toEqual(existing);
         } finally {
@@ -820,7 +820,7 @@ describe("interest", () => {
         const rows = await rowsOf("r04");
         expect(rows).toHaveLength(1);
         expect(rows[0]?.revision).toBe(first[0]?.revision);
-        expect(await messageOf("r04")).not.toContain("Schedule not available");
+        expect(await messageOf("r04")).not.toContain("can't be read right now");
         await tick();
         expect(await rowsOf("r04")).toEqual(rows);
       });
@@ -841,7 +841,7 @@ describe("interest", () => {
         await tick();
         const rows = await rowsOf("r04");
         expect(rows).toHaveLength(1);
-        expect(await messageOf("r04")).toContain("Schedule not available");
+        expect(await messageOf("r04")).toContain("can't be read right now");
         await tick();
         expect(await rowsOf("r04")).toEqual(rows);
       });
@@ -868,7 +868,7 @@ describe("interest", () => {
         await drainScale(Date.now() + 5 * MINUTE);
         await tick();
         expect(await rowsOf("r04")).toHaveLength(1);
-        expect(await messageOf("r04")).not.toContain("Schedule not available");
+        expect(await messageOf("r04")).not.toContain("can't be read right now");
       });
 
       it("changes nothing for a server whose follows did not change", async () => {

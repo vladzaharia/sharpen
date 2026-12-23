@@ -57,7 +57,9 @@ export const cut = (words: string, most = 24) => {
     : words;
 };
 /** A name someone typed, short and without markup. */
-export const name = (typed: string) => escapeMarkdown(cut(typed));
+/** A member with no name here is written as a mention, which stays one. */
+export const name = (typed: string) =>
+  /^<@\d+>$/.test(typed) ? typed : escapeMarkdown(cut(typed));
 export const list = (words: readonly string[], last = "and") =>
   words.length < 2
     ? (words[0] ?? "")
@@ -73,10 +75,16 @@ export const fact = (emoji: EmojiName, label: string, value: string) =>
 
 /* ---- buttons */
 /** The links whose own emoji their address does not tell. */
-const LINK: Partial<Record<Action, EmojiName | false>> = {
+export const LINK: Partial<Record<Action, EmojiName | false>> = {
   post: false,
   site: "venue",
   guide: "rink",
+};
+/** The presses whose emoji their custom id does not tell, or that carry none:
+ * "Open the game" says neither word of the manage emoji. */
+export const PRESS: Partial<Record<Action, EmojiName | false>> = {
+  open: false,
+  again: "sync",
 };
 const LOOK = { main: 1, plain: 2, yes: 3, danger: 4 } as const;
 /** What every button is called, and how it looks. A word stands here once. */
@@ -138,13 +146,7 @@ export function press(
       ...(emoji && { emoji }),
     };
   }
-  // "Open the game" says neither word of the manage emoji, so it carries none.
-  const icon =
-    action === "open"
-      ? undefined
-      : action === "again"
-        ? "sync"
-        : actionEmoji(to);
+  const icon = PRESS[action] ?? actionEmoji(to);
   const emoji = icon && componentEmoji(icon);
   return {
     type: 2,
