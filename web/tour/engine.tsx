@@ -713,8 +713,10 @@ export default function TourEngine({
         aria-labelledby={of > 1 ? `${titleId} ${positionId}` : titleId}
         data-anchor={view.step.anchor}
         data-across={place?.across ? "" : undefined}
+        // From this height the title and the buttons both fit with text at twice
+        // its size, and only the words between them scroll.
         data-limited={
-          place?.maxHeight && place.maxHeight >= 142 ? "" : undefined
+          place?.maxHeight && place.maxHeight >= 128 ? "" : undefined
         }
         aria-describedby={view.step.body ? bodyId : undefined}
         data-side={place?.side}
