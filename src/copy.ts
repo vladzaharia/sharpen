@@ -486,13 +486,12 @@ export const REMINDER_LEVELS = [
   {
     value: "all",
     label: "Everything",
-    description:
-      "Reminders, your night, lineup, subs, changes, sharpening list",
+    description: "Reminders, your night, lineup, subs, changes",
   },
   {
     value: "gameday",
     label: "Your night",
-    description: "When to leave, lineup, subs, changes, sharpening list",
+    description: "When to leave, lineup, subs, changes",
   },
   {
     value: "essentials",
@@ -501,6 +500,8 @@ export const REMINDER_LEVELS = [
   },
 ] as const;
 export type ReminderLevel = (typeof REMINDER_LEVELS)[number]["value"];
+/** What a sharpener's level adds, where it sends the list. */
+export const BENCH_NOTE = "sharpening list";
 /** What every level adds where the server sharpens. */
 export const SPOT_NOTE = "sharpening spots";
 

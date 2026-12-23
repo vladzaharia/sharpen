@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import {
+  BENCH_NOTE,
   REMINDER_LEVEL_REFUSAL,
   REMINDER_LEVELS,
   type ReminderLevel,
@@ -70,6 +71,41 @@ export function levelSends(
   return KIND_LEVELS[kind].includes(known);
 }
 
+/** What the level sends this reader, in the words of its choice; the list only to a sharpener. */
+export function levelWords(
+  storage: Pick<DurableObjectStorage, "sql" | "kv">,
+  discordId: string,
+  level: ReminderLevel,
+): string {
+  const { description } = REMINDER_LEVELS.find((l) => l.value === level) ?? {
+    description: "",
+  };
+  return levelSends(level, "bench") && sharpensFor(storage, discordId)
+    ? `${description}, ${BENCH_NOTE}`
+    : description;
+}
+
+/** The holders of the sharpener role, as the list is sent. */
+function sharpensFor(
+  storage: Pick<DurableObjectStorage, "sql" | "kv">,
+  discordId: string,
+): boolean {
+  const role = storage.kv.get<{ operatorRoleId?: string }>(
+    "settings",
+  )?.operatorRoleId;
+  return (
+    Boolean(role) &&
+    moduleOn(modulesOf(storage), "sharpening") &&
+    storage.sql
+      .exec(
+        "SELECT 1 FROM profiles pr, json_each(pr.roles) held WHERE pr.discord_id = ? AND held.value = ?",
+        discordId,
+        role ?? "",
+      )
+      .toArray().length > 0
+  );
+}
+
 const AT_ONCE = [
   "game_moved",
   "At once",
@@ -82,6 +118,11 @@ const YOUR_NIGHT = [
 ] as const;
 const SUB_ASKS = ["roster_sub", "", "Requests to sub"] as const;
 /** A sharpening spot, at the levels that are offered one. */
+const BENCH = [
+  "sharpening",
+  "Sharpening list",
+  "an hour before a session",
+] as const;
 const SPOT = ["sharpening", "Sharpening", "a spot you waited for"] as const;
 /** The first line and what reaches the player, for each level. */
 const REACHES: Record<
@@ -141,20 +182,31 @@ function remindersView(
           ...[
             ...facts,
             ...(sharpens && levelSends(level, "offer") ? [SPOT] : []),
+            ...(levelSends(level, "bench") &&
+            sharpensFor(context.core.storage, context.actor.id)
+              ? [BENCH]
+              : []),
           ].map((one) => fact(...one)),
         ].join("\n"),
       ),
       pick(
         idOf(context, "reminders-submit"),
         "What you get",
-        REMINDER_LEVELS.map(({ label, value, description }) => ({
-          label,
-          value,
-          note:
-            sharpens && levelSends(value, "offer")
-              ? `${description}, ${SPOT_NOTE}`
-              : description,
-        })),
+        REMINDER_LEVELS.map(({ label, value }) => {
+          const words = levelWords(
+            context.core.storage,
+            context.actor.id,
+            value,
+          );
+          return {
+            label,
+            value,
+            note:
+              sharpens && levelSends(value, "offer")
+                ? `${words}, ${SPOT_NOTE}`
+                : words,
+          };
+        }),
         level,
       ),
       ...(quiet && quiet.quietStart !== quiet.quietEnd
