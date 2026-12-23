@@ -1,0 +1,81 @@
+/* Rally's alerts, behind the bell, in "Who's in" and in a lineup group: one row for all three. */
+@layer screens {
+  .rally-alerts {
+    outline: none;
+  }
+  .rally-alerts > ul,
+  .gd-need-rows,
+  .alert-list:has(> li > .rally-alert) {
+    display: block;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  :is(.rally-alerts > ul, .gd-need-rows, .alert-list) > li + li {
+    border-block-start: 1px solid var(--rule);
+  }
+  .gd-need-rows:has(> li) {
+    border-block-end: 1px solid var(--rule);
+  }
+  .rally-alert {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    min-block-size: 56px;
+    padding-block: 8px;
+  }
+  .rally-alert__sign {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 36px;
+  }
+  .rally-alert__sign > svg {
+    inline-size: 22px;
+    block-size: 22px;
+  }
+  .rally-alert__words {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .rally-alert__words b,
+  .rally-alert__words small {
+    display: block;
+  }
+  .rally-alert__words b {
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .rally-alert__words small {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .rally-alert__answers {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .rally-alert__answers > .button {
+    flex: none;
+    min-block-size: 44px;
+    padding-inline: 14px;
+  }
+  .rally-alert > .icon-button {
+    flex: none;
+    margin-inline: -4px -10px;
+    padding: 0;
+    color: var(--muted);
+  }
+  /* Two answers or more stand under the words, so the words keep the row. */
+  .rally-alert:has(.button + .button) > .rally-alert__words {
+    flex-basis: calc(100% - 110px);
+  }
+  .rally-alert > .rally-alert__answers:has(.button + .button) {
+    flex: 1 1 calc(100% - 46px);
+    order: 1;
+    margin-inline-start: 46px;
+  }
+}

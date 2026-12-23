@@ -14,8 +14,8 @@ import {
   OPEN_LINEUP,
   POST_FAILED_LABEL,
   POST_RETRIED,
-  POST_RETRY,
   SUSPENDED_IN_LINEUP,
+  scheduleTitle,
 } from "../../../src/copy";
 import type { Game, GamePayload } from "./ops";
 
@@ -26,9 +26,13 @@ export type AlertOp = Extract<
   { action: "post-retry" | "league-decide" | "susp-review" }
 >;
 
+/** What the sign before a need stands for. */
+export type NeedSign = "failed" | "time" | "place" | "sheet" | "ban" | "lineup";
+
 /** One thing the game's snapshot asks a Captain to deal with, with the answers it offers. */
 export type Need = {
   key: string;
+  sign: NeedSign;
   title: string;
   note: string | null;
   error: boolean;
@@ -46,13 +50,14 @@ export function needsOf(game: Snapshot): Need[] {
   if (post?.failed)
     needs.push({
       key: "post",
+      sign: "failed",
       title: POST_FAILED_LABEL,
       note: post.reason,
       error: true,
       answers: post.retryable
         ? [
             {
-              label: POST_RETRY,
+              label: "Retry",
               payload: { action: "post-retry", gameId: game.id },
               primary: true,
             },
@@ -62,8 +67,20 @@ export function needsOf(game: Snapshot): Need[] {
   for (const change of game.leagueChanges ?? [])
     needs.push({
       key: `league:${change.id}`,
-      title: change.title ?? leagueChangeTitle(change.what),
-      note: change.note ?? leagueChangeNote(change.league, change.ours),
+      sign: !change.title
+        ? "sheet"
+        : change.title === scheduleTitle("time")
+          ? "time"
+          : "place",
+      // What the source says is the news; which fact differs stands under it.
+      title: change.title
+        ? (change.note ?? change.title)
+        : leagueChangeTitle(change.what),
+      note: change.title
+        ? change.note
+          ? change.title
+          : null
+        : leagueChangeNote(change.league, change.ours),
       error: false,
       answers: change.choices.map((choice, at) => ({
         label: choice.label,
@@ -83,6 +100,7 @@ export function needsOf(game: Snapshot): Need[] {
   for (const issue of game.eligibility?.lineup ?? [])
     needs.push({
       key: `eligibility:${issue.kind}:${issue.personId}`,
+      sign: "ban",
       title:
         issue.kind === "suspended" ? SUSPENDED_IN_LINEUP : INELIGIBLE_IN_LINEUP,
       note: [
@@ -104,6 +122,7 @@ export function needsOf(game: Snapshot): Need[] {
   if (short)
     needs.push({
       key: "below-start",
+      sign: "lineup",
       title: BELOW_MINIMUM,
       note: [
         belowMinimumNote(short.count, short.minimum, short.source),
@@ -118,15 +137,11 @@ export function needsOf(game: Snapshot): Need[] {
   for (const review of game.reviews ?? [])
     needs.push({
       key: `review:${review.id}`,
-      title: DISC_LIKELY,
-      note: [
-        review.name,
-        review.minimum
-          ? discLikelyGames(review.minimum, review.openEnded)
-          : null,
-      ]
-        .filter(Boolean)
-        .join(" · "),
+      sign: "ban",
+      title: `${DISC_LIKELY}: ${review.name}`,
+      note: review.minimum
+        ? discLikelyGames(review.minimum, review.openEnded)
+        : null,
       error: false,
       answers: [],
       review: {
