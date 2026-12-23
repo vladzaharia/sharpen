@@ -510,7 +510,7 @@ function Game({
           }
         >
           <p>{start}</p>
-          {data.told && <p>{tellsLine(data.told, true)}</p>}
+          {data.toldCancel && <p>{tellsLine(data.toldCancel, true)}</p>}
           {scheduled > 0 && (
             <p>
               {`${scheduled} scheduled ${scheduled === 1 ? "post stops" : "posts stop"}.`}

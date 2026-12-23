@@ -1,6 +1,6 @@
 import { LEAGUE_UNREADABLE } from "../../copy";
 import type { Core } from "../../core/module";
-import { CALLED_OFF, toldBy } from "../games";
+import { toldBy } from "../games";
 import { leagueSeasons, seasonName } from "../season";
 import { ACTIVE_FROM, activeWhere, teamZone } from "./active";
 import { providerHost } from "./alerts";
@@ -157,16 +157,24 @@ export function leagueView(
             })
           : [];
       // Taking the league's side is a game change: the game's own rule says who hears.
-      const messages =
-        row.kind === "missing" ||
-        row.field === "time" ||
-        (row.field === "status" && CALLED_OFF.includes(String(detail.league)));
       const by =
         row.game_id && !["result", "adopt", "roster_removed"].includes(row.kind)
-          ? toldBy(sql, row.game_id, Math.floor(Date.now() / 1000))
+          ? toldBy(sql, row.game_id, now, {
+              // A time held without its instant still moves the game to one to come.
+              startsAt:
+                row.field === "time"
+                  ? (leagueAt ?? Math.max(row.starts_at ?? 0, now) + 1)
+                  : undefined,
+              status:
+                row.kind === "missing"
+                  ? "cancelled"
+                  : row.field === "status"
+                    ? String(detail.league)
+                    : undefined,
+            })
           : null;
       return {
-        tells: by && { ...by, players: messages ? by.players : 0 },
+        tells: by,
         id: row.id,
         kind: row.kind,
         candidates,
