@@ -38,10 +38,14 @@ export const over = (anchor: Element | null) => {
   return !!top && !(anchor && top.contains(anchor));
 };
 
+/** A read or a write in hand: what comes next on the page may not be there yet. */
+const LOADING = ".pending, [aria-busy=true]:not(.coach)";
+export const loading = () => !!document.querySelector(LOADING);
+
 export const interrupted = () =>
   Boolean(
     document.querySelector(
-      `${DIALOG}, ${POPUP}, [data-tour-silent], video[autoplay], .gd-roll, .pending, [aria-busy=true]:not(.coach)`,
+      `${DIALOG}, ${POPUP}, [data-tour-silent], video[autoplay], .gd-roll, ${LOADING}`,
     ) ||
       document.activeElement?.matches(
         "input, textarea, select, [contenteditable=true]",

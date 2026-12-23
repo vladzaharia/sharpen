@@ -319,11 +319,19 @@ export async function grind({
     await shot("work-menu");
     await button(picker, name).click();
   };
-  const closeWork = async (changed) => {
+  const closeWork = async () => {
     await button(work, "Close").click();
-    // A pair with changed passes asks before it lets them go.
-    if (changed) await button(page, "Discard").click();
     await work.waitFor({ state: "detached" });
+  };
+  // A pair on the bench keeps what was set on it: closing asks nothing.
+  const closeKeeping = async (name, set) => {
+    await closeWork();
+    await pairPage(name);
+    assert.equal(
+      await work.locator(".grind-pair__step input").inputValue(),
+      set,
+    );
+    await closeWork();
   };
   const lookup = page.getByRole("search", { name: "Find player" });
   const find = async (name) => {
@@ -387,13 +395,14 @@ export async function grind({
     await step("identity", "1 of 3", null);
     await page.keyboard.press("Escape");
     await cue.waitFor({ state: "detached" });
-    await closeWork(true);
+    await closeKeeping("Sam Chen", "5");
 
     // Opening a label dialog or reading the inventory does not look up a code,
     // print or create a batch. The chooser can lead back to the actual Bench.
     await show("/labels");
     await button(page, "New batch").click();
-    const modal = page.getByRole("dialog", { name: "New batch" });
+    // Only the desktop runs this: New batch is a pane beside the labels.
+    const modal = page.getByRole("region", { name: "New batch" });
     await modal.waitFor();
     await noHelp();
     await page.keyboard.press("Escape");
@@ -435,7 +444,7 @@ export async function grind({
       await button(work, "Tours").waitFor();
       assert.equal(await passes.inputValue(), "5");
     }
-    await closeWork(true);
+    await closeKeeping("Sam Chen", "5");
 
     // The pair in hand is the first in the server's order. A roster poll
     // retires the guide instead of pointing it at another skater.

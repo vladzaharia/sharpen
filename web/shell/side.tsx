@@ -433,7 +433,9 @@ function TaskFrame({
     const shown = new ResizeObserver(() => {
       if (!title.checkVisibility()) return;
       shown.disconnect();
-      title.focus({ preventScroll: true });
+      // A tour's card that came with the pane keeps the focus.
+      if (!document.activeElement?.closest(".coach"))
+        title.focus({ preventScroll: true });
     });
     shown.observe(title);
     return () => shown.disconnect();

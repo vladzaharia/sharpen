@@ -155,3 +155,9 @@ export function placeCard(
     maxHeight,
   };
 }
+
+/** How much lower a target must start for a card limited above it to show all its words. */
+export const shortOf = (placed: Placement, anchor: Box, height: number) =>
+  placed.maxHeight !== undefined && placed.top + placed.maxHeight <= anchor.top
+    ? Math.ceil(height - placed.maxHeight)
+    : 0;

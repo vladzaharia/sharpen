@@ -40,6 +40,7 @@ import {
   DOCK_WIDTH,
   type Placement,
   placeCard,
+  shortOf,
 } from "./place";
 import { matches } from "./plan";
 
@@ -147,6 +148,18 @@ function makeRoom(anchor: HTMLElement, spot: Box, frame: Box) {
     behavior: "instant",
   });
   return Math.abs(start - anchor.getBoundingClientRect().top) >= 1;
+}
+
+/** A target its panel already cuts off loses little by starting lower, and
+ * the card above it gains the room for its words. */
+function lower(anchor: HTMLElement, short: number) {
+  const parent = scrollParent(anchor);
+  if (!parent || parent === document.scrollingElement) return false;
+  if (short <= 0 || parent.scrollTop < short) return false;
+  const panel = parent.getBoundingClientRect();
+  if (anchor.getBoundingClientRect().bottom <= panel.bottom) return false;
+  parent.scrollBy({ top: -short, behavior: "instant" });
+  return true;
 }
 
 const focusable =
@@ -600,8 +613,8 @@ export default function TourEngine({
       if (
         entering &&
         placed.maxHeight &&
-        !host &&
-        makeRoom(anchor, next.spot, frame)
+        ((!host && makeRoom(anchor, next.spot, frame)) ||
+          lower(anchor, shortOf(placed, next.spot, next.height)))
       ) {
         measure();
         return;
