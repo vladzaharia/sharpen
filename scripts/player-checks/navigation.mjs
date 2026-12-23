@@ -301,9 +301,9 @@ async function teamShortcuts(browser, origin, output) {
   await panel.waitFor({ state: "hidden" });
   await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
   await openAccount(page);
-  const theme = panel.getByRole("button", { name: "Theme picker" });
+  const theme = panel.getByRole("button", { name: "Theme", exact: true });
   await theme.click();
-  const picker = page.getByRole("dialog", { name: "Theme picker" });
+  const picker = panel.getByRole("radiogroup", { name: "Theme" });
   await picker.waitFor();
   await page.goBack();
   await picker.waitFor({ state: "hidden" });

@@ -1,3 +1,4 @@
+import { Shirt } from "lucide-react";
 import {
   type CSSProperties,
   type ReactNode,
@@ -9,8 +10,7 @@ import {
 import { move, SweaterNumber } from "../../../packages/ui/src";
 import { type SweaterColors, sweaterKit } from "../../../packages/ui/src/ice";
 import { contrastingInk, mix } from "../../../packages/ui/src/palette";
-import { ThemeButton } from "../../apps/theme-picker";
-import { AccountTheme } from "./context";
+import { AccountTheme, useRoom } from "./context";
 
 /** Without a team there is nobody's color: dark cloth with the app's own line. */
 const PLAIN = {
@@ -119,6 +119,7 @@ export function SweaterHead({
   children?: ReactNode;
 }) {
   const theme = useContext(AccountTheme);
+  const { view, open } = useRoom();
   const digits = useRef<HTMLDivElement>(null);
   const cloth = useRef<HTMLDivElement>(null);
   const worn = useRef(sweater);
@@ -134,6 +135,22 @@ export function SweaterHead({
         { from: { transform: "translateY(-46px)", opacity: 0 }, ms: 320 },
       );
   }, [sweater]);
+  const look = theme?.choice;
+  const seen = useRef(look);
+  useLayoutEffect(() => {
+    if (seen.current === look) return;
+    seen.current = look;
+    // The stripes of the hem are sewn on from the left.
+    cloth.current
+      ?.querySelectorAll<HTMLElement>(".shell-account__hem i")
+      .forEach((stripe, i) => {
+        move(
+          stripe,
+          { translate: "0 0" },
+          { from: { translate: "-100% 0" }, ms: 320 + i * 40 },
+        );
+      });
+  }, [look]);
   const last = name?.trim().split(/\s+/).at(-1);
   const { primary = "#1b2023", secondary = "#fff" } = colors;
   const written = /^\d{1,3}$/.test(number?.trim() ?? "");
@@ -144,7 +161,14 @@ export function SweaterHead({
       </div>
       {theme && (
         <div className="shell-account__bar">
-          <ThemeButton theme={theme} account />
+          <button
+            type="button"
+            aria-expanded={view === "theme"}
+            onClick={() => view !== "theme" && open("theme")}
+          >
+            <Shirt aria-hidden />
+            Theme
+          </button>
         </div>
       )}
       <div className="shell-account__id">

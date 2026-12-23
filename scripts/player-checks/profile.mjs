@@ -1173,9 +1173,9 @@ async function profileScopes(browser, origin) {
     );
     const actions = page.locator(".profile-actions");
     assert.deepEqual(await actions.locator("button, a").allTextContents(), [
-      "Block player",
+      "Block Sam Ortiz",
     ]);
-    await actions.getByRole("button", { name: "Block player" }).click();
+    await actions.getByRole("button", { name: "Block Sam Ortiz" }).click();
     await page.getByRole("dialog", { name: "Block Sam Ortiz?" }).waitFor();
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });

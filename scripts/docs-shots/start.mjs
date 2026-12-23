@@ -436,7 +436,9 @@ export async function run(kinds) {
         selector: "dialog[aria-label='Theme picker']",
         pad: 0,
       });
-      await picker.getByRole("button", { name: "Cancel" }).click();
+      // A press is kept: undo it so the later shots wear the default.
+      await picker.getByRole("button", { name: "Undo" }).click();
+      await picker.getByRole("button", { name: "Close" }).click();
       await chooser.getByRole("button", { name: "Close" }).click();
       await chooser.waitFor({ state: "hidden" });
     }

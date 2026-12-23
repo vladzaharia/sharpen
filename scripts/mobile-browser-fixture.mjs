@@ -59,7 +59,7 @@ export async function settingsIndex(page) {
 export async function accountControls(page, shot) {
   const general = page.getByRole("group", { name: "General", exact: true });
   await general.getByText("App color", { exact: true }).waitFor();
-  await button(page, "Blocked people").waitFor();
+  await page.getByRole("link", { name: "Blocked people" }).first().waitFor();
   const insets = await page.evaluate(() =>
     [...document.querySelectorAll(".preference-links .list-row")].map(
       (row) =>
@@ -73,8 +73,10 @@ export async function accountControls(page, shot) {
   );
   await button(general, "Theme picker").click();
   const picker = page.getByRole("dialog", { name: "Theme picker" });
-  await picker.getByRole("radio", { name: "Pride" }).check();
-  await button(picker, "Cancel").click();
+  await picker.getByRole("radio", { name: "Pride" }).locator("..").click();
+  await button(picker, "Undo").click();
+  await picker.locator(".shell-theme__undo").waitFor({ state: "hidden" });
+  await button(picker, "Close").click();
   await picker.waitFor({ state: "hidden" });
   await general.getByText("App color", { exact: true }).waitFor();
   await iconControls(page, button(general, "Theme picker"), shot);
@@ -227,14 +229,16 @@ export async function accountControls(page, shot) {
     });
   await page.route(blocks, api);
   try {
-    await button(page, "Blocked people").click();
-    const list = page.getByRole("dialog", { name: "Blocked people" });
-    await button(list, "Unblock Sam").click();
+    await page.getByRole("link", { name: "Blocked people" }).first().click();
+    await page
+      .getByRole("heading", { name: "Blocked people", level: 1 })
+      .waitFor();
+    await button(page, "Unblock Sam").click();
     await page.getByRole("dialog", { name: "Unblock Sam?" }).waitFor();
     await page.keyboard.press("Escape");
-    await button(list, "Unblock Sam").waitFor();
-    await button(list, "Close").click();
-    await list.waitFor({ state: "hidden" });
+    await button(page, "Unblock Sam").waitFor();
+    await page.goBack();
+    await general.getByText("App color", { exact: true }).waitFor();
   } finally {
     await page.unroute(blocks, api);
   }
@@ -245,17 +249,12 @@ export async function assertPickerInsets(dialog) {
     const box = panel.getBoundingClientRect();
     const rect = (selector) =>
       panel.querySelector(selector).getBoundingClientRect();
-    const heading = (
-      panel.querySelector(".choice-heading .ui-slab") ??
-      panel.querySelector(".choice-heading")
-    ).getBoundingClientRect();
-    const actions = rect(".theme-actions");
+    const heading = rect(".choice-heading h1");
+    const body = rect(".shell-theme");
     return [
-      heading.top - box.top,
       heading.left - box.left,
-      actions.left - box.left,
-      box.right - actions.right,
-      box.bottom - actions.bottom,
+      body.left - box.left,
+      box.right - body.right,
     ];
   });
   assert.ok(
@@ -287,87 +286,92 @@ async function iconControls(page, trigger, shot) {
   assert.equal(await tab(), favicon);
   const option = (name) => dialog.getByRole("radio", { name, exact: true });
   const calls = () => page.evaluate(() => window.iconCalls);
+  const undo = button(dialog, "Undo");
+  const cookie = async () =>
+    (await page.context().cookies()).some((c) => c.name === "sharpen_icon");
+  // A press is kept at once; the icon never restyles the app's own marks.
+  const press = async (name) => {
+    const before = (await calls()).length;
+    await option(name).locator("..").click();
+    await page.waitForFunction(
+      (count) => window.iconCalls.length > count,
+      before,
+    );
+    assert.equal(await mark(), original);
+    assert.equal(await tab(), favicon);
+  };
   const open = async () => {
     await trigger.click();
+    await option("App color").waitFor();
     assert.ok(await option("App color").isChecked());
     await option("App icon").check();
   };
-  const done = async () => {
-    await button(dialog, "Done").click();
+  const close = async () => {
+    await button(dialog, "Close").click();
     await dialog.waitFor({ state: "hidden" });
   };
   await open();
   assert.ok(await option("Enamel").isChecked());
   await assertPickerInsets(dialog);
-  const positions = () =>
-    dialog.evaluate((panel) =>
-      [".choice-heading", ".ui-color-list .ui-choice", ".theme-actions"].map(
-        (selector) => panel.querySelector(selector).getBoundingClientRect().top,
-      ),
-    );
-  const fixed = await positions();
   const image = () =>
-    dialog.locator(".icon-preview").first().getAttribute("src");
+    dialog.locator(".shell-theme__cloth img").first().getAttribute("src");
   const enamel = await image();
-  await option("Clean").check();
+  await press("Clean");
   const clean = await image();
-  await option("Cut Steel").check();
+  await press("Cut Steel");
   assert.equal(new Set([clean, enamel, await image()]).size, 3);
-  assert.equal(await mark(), original);
-  assert.deepEqual(await positions(), fixed);
   await shot("icon-packs");
-  await button(dialog, "Cancel").click();
-  await dialog.waitFor({ state: "hidden" });
-  assert.deepEqual(await calls(), []);
-  await open();
+  await undo.click();
+  await dialog.locator(".shell-theme__undo").waitFor({ state: "hidden" });
+  assert.equal((await calls()).at(-1), "AppIcon");
   assert.ok(await option("Enamel").isChecked());
-  await option("Cut Steel").check();
+  // A refusal says so, keeps what was worn, and Try again goes through.
   await page.evaluate(() => {
     window.failIcon = true;
   });
-  await button(dialog, "Done").click();
-  await dialog.getByText("The app icon didn’t change. Try again.").waitFor();
-  assert.ok(
-    !(await page.context().cookies()).some((c) => c.name === "sharpen_icon"),
-  );
+  await option("Cut Steel").click({ force: true });
+  await dialog
+    .getByRole("alert")
+    .getByText("The icon didn’t change.")
+    .waitFor();
+  assert.ok(await option("Enamel").isChecked());
+  assert.equal(await cookie(), false);
   await page.evaluate(() => {
     window.failIcon = false;
   });
-  await done();
-  assert.deepEqual(await calls(), ["AppSteel", "AppSteel"]);
+  await button(dialog, "Try again").click();
+  await dialog.getByRole("alert").waitFor({ state: "hidden" });
+  assert.deepEqual((await calls()).slice(-2), ["AppSteel", "AppSteel"]);
   assert.equal(await mark(), original);
   assert.equal(await tab(), favicon);
-  assert.equal(
-    (await page.context().cookies()).some((c) => c.name === "sharpen_icon"),
-    false,
-  );
+  assert.equal(await cookie(), false);
+  await close();
   await open();
   assert.ok(await option("Cut Steel").isChecked());
   const tiles = new Set();
   for (const value of ["Team color", "Team dark", "Team light"]) {
-    await option(value).check();
-    assert.equal(await mark(), original);
-    assert.equal(await dialog.locator(".icon-pack").count(), 0);
-    assert.deepEqual(await positions(), fixed, value);
+    await press(value);
+    assert.equal(
+      await dialog.getByRole("radio", { name: "Clean", exact: true }).count(),
+      0,
+    );
     tiles.add(
       await option(value).evaluate(
-        (radio) => radio.closest(".ui-choice").querySelector("img").src,
+        (radio) => radio.closest(".shell-theme__look").querySelector("img").src,
       ),
     );
   }
   assert.equal(tiles.size, 3, "Each team icon has its own preview");
   await shot("team-icon");
-  await done();
   assert.match((await calls()).at(-1), /^Light/);
-  assert.equal(await mark(), original);
-  assert.equal(await tab(), favicon);
+  await close();
   await open();
   assert.ok(await option("Team light").isChecked());
-  await option("App color").check();
+  await press("App color");
   assert.ok(await option("Cut Steel").isChecked());
-  await option("Enamel").check();
-  await done();
+  await press("Enamel");
   assert.equal((await calls()).at(-1), "AppIcon");
+  await close();
 }
 
 const address = "player.with.a.long.address@example.com";

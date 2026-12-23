@@ -12,6 +12,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { Portal } from "../../packages/ui/src";
+import type { Paint } from "../../packages/ui/src/paint";
 import type { TeamColor } from "../../src/core/theme";
 import type { Job } from "../../src/shell/jobs";
 import { embedded } from "../client";
@@ -170,6 +171,8 @@ export function OldPage({
   title,
   kind = "low",
   sign,
+  paint = "accent",
+  fact,
   actions,
   back,
   className = "",
@@ -181,6 +184,10 @@ export function OldPage({
   /** Low under its name, up to the edges with its name only spoken, or with a heading of its own. */
   kind?: "low" | "bare" | "own";
   sign?: ReactElement;
+  /** What the name of a low page stands on. */
+  paint?: Paint;
+  /** Beside the name, such as a count. */
+  fact?: ReactNode;
   actions?: ReactNode;
   /** It has panes of its own and takes all the room. */
   wide?: boolean;
@@ -213,11 +220,12 @@ export function OldPage({
       <Place
         id={id}
         title={title}
-        paint={kind === "bare" ? "black" : "accent"}
+        paint={kind === "bare" ? "black" : paint}
         low={kind === "low" || kind === "bare"}
         bare={kind === "bare"}
         wide={wide}
         sign={sign}
+        fact={fact}
         action={actions}
       >
         {inside}

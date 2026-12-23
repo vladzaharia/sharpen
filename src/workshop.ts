@@ -3000,7 +3000,13 @@ export class Workshop extends DurableObject<Env> {
         if (stored !== digest) throw new InputError(REQUEST_OUT_OF_DATE);
         await this.schedule();
       }
-      return { result: blockList(storage.sql, this.teamGamesWho(actor)) };
+      return {
+        result: blockList(
+          storage.sql,
+          this.teamGamesWho(actor),
+          this.settings(),
+        ),
+      };
     } catch (error) {
       if (error instanceof InputError) return { error: error.message };
       throw error;

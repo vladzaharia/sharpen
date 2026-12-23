@@ -5,7 +5,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
-  canChoosePack,
   type IconPack,
   iconPacks,
   interfaceMark,
@@ -231,13 +230,10 @@ export function useProductTheme(app: Product, activeTeam?: TeamPalette | null) {
     };
   }, [device]);
   const [saved, setSaved] = useState(() => preferences(device));
-  const [preview, setPreview] = useState<Draft>();
-  const pack = preview?.pack ?? saved.pack;
   const [differentClub, setDifferentClub] = useState(false);
   const known = differentClub ? undefined : activeTeam;
   const team = known ?? undefined;
-  const choice = preview?.theme ?? saved.theme;
-  const icon = preview?.icon ?? saved.icon;
+  const { theme: choice, icon, pack } = saved;
   useLayoutEffect(() => {
     applyLook({ app, choice, team: known });
   }, [app, choice, known]);
@@ -261,8 +257,6 @@ export function useProductTheme(app: Product, activeTeam?: TeamPalette | null) {
     team,
     choice,
     icon,
-    preview,
-    setPreview,
     setDifferentClub,
     async save(changes: Draft) {
       if (
@@ -270,22 +264,27 @@ export function useProductTheme(app: Product, activeTeam?: TeamPalette | null) {
         (changes.icon && !isTheme(changes.icon))
       )
         return "This edition isn’t available yet.";
+      // The colors first: a phone that refuses an icon keeps them all the same.
+      if (changes.theme) {
+        const { theme } = changes;
+        saveTheme(theme);
+        setSaved((last) => ({ ...last, theme }));
+      }
       if (changes.icon) {
         if (!canChangeIcon) return "App icons aren’t available on this phone.";
         const reply = await send({
           action: "icon",
-          icon: launcherIcon(app, changes.icon, team, pack).name,
+          icon: launcherIcon(app, changes.icon, team, changes.pack ?? pack)
+            .name,
         });
-        if (!reply.ok) return "The app icon didn’t change. Try again.";
+        if (!reply.ok) return "The icon didn’t change. Try again.";
         saveDeviceChoice(iconKey(app), changes.icon);
-        if (changes.pack && canChoosePack(changes.icon))
-          saveDeviceChoice(packKey(app), changes.pack);
+        if (changes.pack) saveDeviceChoice(packKey(app), changes.pack);
       }
-      if (changes.theme) saveTheme(changes.theme);
       setSaved((last) => ({
-        theme: changes.theme ?? last.theme,
+        theme: last.theme,
         icon: changes.icon ?? last.icon,
-        pack: changes.icon && canChoosePack(changes.icon) ? pack : last.pack,
+        pack: (changes.icon && changes.pack) || last.pack,
       }));
     },
   };
