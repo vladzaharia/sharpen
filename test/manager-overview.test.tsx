@@ -77,6 +77,7 @@ vi.mock("@tanstack/react-query", async (original) => ({
         key === "team-overview-games" ||
         key === "team-league" ||
         key === "settings" ||
+        key === "team-players" ||
         key === "dashboard",
     );
     if (!name)
@@ -145,6 +146,7 @@ describe("Front Office home by grant", () => {
       "team-overview-games",
       "settings",
       "team-league",
+      "team-players",
     ]);
     for (const visible of [
       "To fix",
