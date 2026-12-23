@@ -83,7 +83,7 @@ function changed(task: Reviewed, data: Dashboard, ring?: Ring) {
 /** What a person can do with the rings, and the pane or question it is done in. */
 export function useStock(data: Dashboard, grind: boolean) {
   const { guild } = useWorkspace();
-  const write = useWrite(guild, data.csrf);
+  const write = useWrite(guild, data.csrf, false, "always");
   const [task, setTask] = useState<Reviewed>();
   const open = useRef<Reviewed>(undefined);
   open.current = task;

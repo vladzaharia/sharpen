@@ -121,7 +121,7 @@ function Directory({ data }: { data: Dashboard }) {
   const detail = usePageDetail("session");
   const root = useRef<HTMLDivElement>(null);
   const zone = data.settings.timeZone ?? DEFAULT_TIMEZONE;
-  const write = useWrite(guild, data.csrf);
+  const write = useWrite(guild, data.csrf, false, "always");
   const sending = useRef(false);
   const [local, setLocal] = useState<SessionChange>();
   const [repost, setRepost] = useState<{ session?: Session; error: unknown }>();

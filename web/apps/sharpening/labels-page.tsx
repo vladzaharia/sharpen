@@ -130,7 +130,7 @@ function Inventory({ guild }: { guild: string }) {
     found?.discord_id === id
       ? found
       : undefined;
-  const write = useWrite(guild, data?.csrf ?? "", true);
+  const write = useWrite(guild, data?.csrf ?? "", true, "always");
   const sheet = usePrint(!code && !pending);
   const [seen, setSeen] = useState<Error>();
   const [none, setNone] = useState(false);
