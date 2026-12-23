@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Failure, Form, Group, Sweater } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { paintProps } from "../../../packages/ui/src/paint";
@@ -13,6 +13,7 @@ import { useWorkspace } from "../../workspace";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { usePlayerIdentity } from "./app";
 import { Positions } from "./positions";
+import { saveSheet } from "./profile-save";
 import sheetCss from "./profile-sheet.css?url";
 import registerCss from "./register.css?url";
 import {
@@ -42,8 +43,11 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
   if (!me.data)
     return (
       <Task title={MY_PROFILE} paint="steel" onClose={onClose}>
-        {me.isError ? (
-          <Failure error={me.error} retry={() => void me.refetch()} />
+        {me.isError || me.isPaused ? (
+          <Failure
+            error={me.error ?? new Error("Profile unavailable offline.")}
+            retry={() => void me.refetch()}
+          />
         ) : (
           <span className="sr-only" role="status">
             Loading
@@ -80,21 +84,22 @@ function Profile({ me, onClose }: { me: Read<PlayerMe>; onClose: () => void }) {
     !!me.discipline?.threePenalty ||
     !!me.discipline?.majors;
 
+  // Positions still waiting for a 1st choice are unsaved too.
+  const [choosing, setChoosing] = useState(false);
+  const positions = useRef<HTMLElement>(null);
+
   /** One Save for what is typed. Both are checked before either is sent. */
-  const save = async () => {
-    if (form.working || phone.busy || form.stale || !phone.check()) return;
-    let said: (() => void) | undefined;
-    if (form.unsaved) {
-      said = await form.save();
-      if (!said) return;
-    }
-    if (phone.unsaved) {
-      const sent = await phone.send(phone.value);
-      if (!sent) return;
-      said ??= sent;
-    }
-    said?.();
-    onClose();
+  const save = () => {
+    if (form.working || phone.busy || form.stale) return;
+    void saveSheet(form, phone, {
+      choosing,
+      close: onClose,
+      phoneRefused: phone.focus,
+      positions: () =>
+        positions.current
+          ?.querySelector<HTMLElement>(".stride-settings__ranks button")
+          ?.focus(),
+    });
   };
 
   return (
@@ -104,7 +109,7 @@ function Profile({ me, onClose }: { me: Read<PlayerMe>; onClose: () => void }) {
       className={`stride-register stride-profile-sheet ${form.stale ? "stride-register--stale" : ""}`}
       onClose={onClose}
       busy={form.working || phone.busy}
-      unsaved={form.unsaved || phone.unsaved}
+      unsaved={form.unsaved || phone.unsaved || choosing}
       footer={<RegistrationFoot form={form} label="Save" busy={phone.busy} />}
     >
       <Styles href={registerCss} />
@@ -129,13 +134,13 @@ function Profile({ me, onClose }: { me: Read<PlayerMe>; onClose: () => void }) {
         className="stride-register__form stride-profile-sheet__form"
         onSubmit={(event) => {
           event.preventDefault();
-          void save();
+          save();
         }}
       >
         {form.identity}
         {me.personId && (
-          <section className="stride-profile-sheet__positions">
-            <Positions data={me} />
+          <section ref={positions} className="stride-profile-sheet__positions">
+            <Positions data={me} onUnsaved={setChoosing} />
           </section>
         )}
         {me.personId && (

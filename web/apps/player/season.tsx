@@ -61,7 +61,12 @@ export function SeasonPage() {
           <Failure error={me.error} retry={() => void me.refetch()} />
         </div>
       ) : (
-        <Waits retry={me.isError ? () => void me.refetch() : undefined} />
+        <Waits
+          // Without a signal the read waits rather than fails.
+          retry={
+            me.isError || me.isPaused ? () => void me.refetch() : undefined
+          }
+        />
       )}
     </SeasonFrame>
   );

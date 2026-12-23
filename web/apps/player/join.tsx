@@ -22,6 +22,7 @@ import { ASK_FOR_ACCESS, ROLE_REQUESTED } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { clubCrest } from "../../brand";
 import { playerPaths } from "../../routes";
+import { SideLink } from "../../shell/area";
 import { Next } from "../../shell/next";
 import { DetailsPlace } from "../../shell/place";
 import { Touches } from "../../shell/side";
@@ -146,7 +147,6 @@ function Teamless({
   const { isBusy, write } = useProfileWrite();
   const noSignal = useNeedsSignal("Your request needs a signal");
   const listed = me ? profileTeams(me) : teams;
-  const search = clubSearch(scope.guild);
   const ice = moduleOn(scope, "stick-puck");
   return (
     <>
@@ -199,9 +199,9 @@ function Teamless({
         <FindIce main sign={<Compass aria-hidden />} />
         <Actions>
           <CalendarLink />
-          <Link className={ACTION} to={playerPaths.profile} search={search}>
+          <SideLink className={ACTION} side="profile">
             {inAction(<UserRound aria-hidden />, "My profile")}
-          </Link>
+          </SideLink>
           <RinkGuide team={ice} />
           <DetailsPlace />
         </Actions>

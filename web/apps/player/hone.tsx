@@ -3,6 +3,7 @@ import { Link, useLocation, useSearch } from "@tanstack/react-router";
 import { TRAINING } from "../../../src/copy";
 import { levelOf, trainingName } from "../../../src/shell/level";
 import { playerPaths } from "../../routes";
+import { SideLink } from "../../shell/area";
 import { Empty, Failure, Pending } from "../../ui";
 import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -31,16 +32,21 @@ export function HonePage() {
     : (preferredTeam(me) ?? teams[0]);
   const level = levelOf(active);
   const title = level ? trainingName(level) : TRAINING;
+  // Without a signal the read waits rather than fails.
+  const stuck = identity.isPending && identity.isPaused;
   usePageDefaults({ guild, team: active?.id });
   return (
     // Which training this is comes with the person, so it has no name before them.
     <PlayerPage
-      title={identity.isPending ? "" : title}
+      title={identity.isPending && !stuck ? "" : title}
       team={active}
       kind="own"
     >
-      {!here ? null : identity.error ? (
-        <Failure error={identity.error} retry={() => void identity.refetch()} />
+      {!here ? null : identity.error || stuck ? (
+        <Failure
+          error={identity.error ?? new Error("Training unavailable offline.")}
+          retry={() => void identity.refetch()}
+        />
       ) : identity.isPending ? (
         <Pending />
       ) : active ? (
@@ -48,13 +54,19 @@ export function HonePage() {
       ) : (
         <Empty
           action={
-            <Link
-              className="button button--secondary"
-              to={teams.length ? playerPaths.hone : playerPaths.profile}
-              search={scopedSearch(search, guild, { team: teams[0]?.id })}
-            >
-              {teams[0]?.name ?? "My profile"}
-            </Link>
+            teams[0] ? (
+              <Link
+                className="button button--secondary"
+                to={playerPaths.hone}
+                search={scopedSearch(search, guild, { team: teams[0].id })}
+              >
+                {teams[0].name}
+              </Link>
+            ) : (
+              <SideLink side="profile" className="button button--secondary">
+                My profile
+              </SideLink>
+            )
           }
         >
           No team selected.

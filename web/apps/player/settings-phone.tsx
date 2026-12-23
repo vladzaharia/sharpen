@@ -28,6 +28,8 @@ export function usePhone(data: PlayerMe) {
   const [value, setValue] = useState(saved);
   const [error, setError] = useState<Error>();
   const [clearing, setClearing] = useState(false);
+  // What a Save goes on to do once the person has agreed to clear the number.
+  const carryOn = useRef<() => void>(undefined);
   const busy = isBusy("phone");
   useEffect(() => setValue(saved), [saved]);
 
@@ -62,9 +64,10 @@ export function usePhone(data: PlayerMe) {
     );
   };
   /** Whether what is typed can be sent. Taking a number away is asked about first. */
-  const check = () => {
+  const check = (confirmed?: () => void) => {
     if (value === saved) return true;
     if (!value.trim()) {
+      carryOn.current = confirmed;
       setClearing(true);
       return false;
     }
@@ -80,6 +83,8 @@ export function usePhone(data: PlayerMe) {
     value,
     check,
     send,
+    /** After a refusal, once the field takes the focus again. */
+    focus: () => requestAnimationFrame(() => input.current?.focus()),
     field: (
       <>
         <Field label={PHONE_MODAL_TITLE}>
@@ -121,7 +126,13 @@ export function usePhone(data: PlayerMe) {
             {source ? `${source} ${PHONE_WHO}` : PHONE_WHO}
           </p>
           {saved && (
-            <Button disabled={busy} onClick={() => setClearing(true)}>
+            <Button
+              disabled={busy}
+              onClick={() => {
+                carryOn.current = undefined;
+                setClearing(true);
+              }}
+            >
               {PHONE_CLEAR}
             </Button>
           )}
@@ -139,12 +150,18 @@ export function usePhone(data: PlayerMe) {
           setClearing(false);
           setValue(saved);
         }}
-        onConfirm={() =>
+        onConfirm={() => {
+          const goOn = carryOn.current;
+          carryOn.current = undefined;
+          if (goOn) {
+            setClearing(false);
+            return goOn();
+          }
           void send("").then((said) => {
             said?.();
             input.current?.focus({ preventScroll: true });
-          })
-        }
+          });
+        }}
       >
         <p className="stride-settings__clear">
           <CircleMinus size={18} aria-hidden />

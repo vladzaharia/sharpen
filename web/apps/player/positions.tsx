@@ -1,5 +1,5 @@
 import { CircleAlert } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Reveal } from "../../../packages/ui/src/reveal";
 import { Slab } from "../../../packages/ui/src/slab";
 import {
@@ -32,7 +32,13 @@ function ranking(data: PlayerMe): Ranking | null {
   return choices;
 }
 
-export function Positions({ data }: { data: Read<PlayerMe> }) {
+export function Positions({
+  data,
+  onUnsaved,
+}: {
+  data: Read<PlayerMe>;
+  onUnsaved?: (unsaved: boolean) => void;
+}) {
   const { write } = useProfileWrite();
   const wrong = useId();
   const [said, say] = useState("");
@@ -59,6 +65,7 @@ export function Positions({ data }: { data: Read<PlayerMe> }) {
   // Without a 1st choice nothing can be saved, so the choice waits here.
   const [open, setOpen] = useState<Play>();
   const shown = open ?? kept;
+  useEffect(() => onUnsaved?.(!!open), [open, onUnsaved]);
   // The order holds while choosing: a row never moves away from the finger.
   const [order] = useState(() =>
     [...SKATER_POSITIONS].sort((a, b) => (saved?.[a] ?? 9) - (saved?.[b] ?? 9)),

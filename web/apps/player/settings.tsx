@@ -22,6 +22,7 @@ import { meQuery, type PlayerMe, type Read } from "./api";
 import { HomePage } from "./next";
 import { Preferences } from "./preferences";
 import styles from "./settings.css?url";
+import { useReturnFocus } from "./side-return";
 import { fromSettings, useSidePage } from "./sides";
 
 const MySignInMethods = lazy(() =>
@@ -135,6 +136,7 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
     refetchOnMount: "always",
   });
   const me = read.data;
+  useReturnFocus();
   const inner: Inner | undefined =
     name === "credits"
       ? "extra-usage"
@@ -164,12 +166,26 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
       </div>
     );
   else if (inner === "extra-usage" && me)
-    body = <Credits me={me} rest={rest} />;
-  const shown = body ? inner : undefined;
+    body =
+      me.personId && me.teams.length ? (
+        <Credits me={me} rest={rest} />
+      ) : (
+        <>
+          <h2>{me.personId ? "No team yet" : "No profile yet"}</h2>
+          <SideLink
+            side="profile"
+            className="button button--primary stride-settings__wide"
+          >
+            Open my profile
+          </SideLink>
+        </>
+      );
+  // Trips without a phone show the settings themselves.
+  const shown = inner === "trips" && !phone ? undefined : inner;
   if (!body)
     body = !teamOn ? (
       <More />
-    ) : read.isPending ? (
+    ) : read.isPending && !read.isPaused ? (
       <Pending />
     ) : !me ? (
       <Failure
@@ -177,7 +193,7 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
           read.error instanceof ApiError &&
           ![401, 403].includes(read.error.status)
             ? new ApiError("Settings not loaded.", read.error.status)
-            : read.error
+            : (read.error ?? new Error("Settings unavailable offline."))
         }
         retry={() => void read.refetch()}
       />
@@ -212,7 +228,7 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
     >
       <link rel="stylesheet" href={styles} precedence="player" />
       <div className="stride-settings" data-volume="calm">
-        {shown && (
+        {shown && teamOn && (
           <Button
             className="stride-settings__back"
             onClick={() =>
