@@ -84,7 +84,7 @@ export function RallyGate({
             shut={{ sign: <CalendarX aria-hidden />, name: word }}
             opened={{
               sign: sign ?? <CalendarDays aria-hidden />,
-              name: "Game day",
+              name: "Next",
             }}
           >
             <div className="rally-day__word" data-busy={busy || undefined}>
@@ -235,7 +235,7 @@ export const NoTeamsGate = ({ retry }: { retry: () => void }) => (
 
 /** This server plays without Rally's part. */
 export const OffGate = () => (
-  <RallyGate word="Game day is off" shape="puck">
+  <RallyGate word="Rally is off" shape="puck">
     <ToCalendar />
   </RallyGate>
 );

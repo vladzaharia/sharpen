@@ -1168,6 +1168,11 @@ export const guide = async (t, name) => {
         !node.closest(".sr-only, [hidden], .sheet-viewport, .modal-viewport") &&
         // A result's halves stand aside for the winner; their board clips them.
         !node.closest(".ui-score-entry__board") &&
+        // The sign-in cloth bleeds off both sides, and the page does not scroll.
+        !(
+          node.closest(".auth-cloth") &&
+          document.documentElement.scrollWidth <= width
+        ) &&
         getComputedStyle(node).position !== "fixed"
       )
         wide.push(`${node.tagName}.${node.className}`);
@@ -1307,3 +1312,35 @@ export const alert = (id, kind, more = {}) => ({
 export const step = (t, key) => t.page.locator(`[data-step="${key}"]`);
 export const row = (t, name) =>
   t.page.locator(".player-row-label", { hasText: name });
+
+/** Roll call's sweater: it marks. Named by first name, number and mark. */
+export const sweater = (t, name) =>
+  t.page.getByRole("group", { name: "Roll call" }).getByRole("button", {
+    name: new RegExp(`^${name.split(" ")[0]}, \\d+, `),
+  });
+/** The list of players: beside the page on a desktop, behind "Details" below. */
+export const openList = async (t) => {
+  const list = t.page.getByRole("list", { name: "Players" });
+  const details = t.page.getByRole("button", { name: "Details", exact: true });
+  await list.or(details).first().waitFor();
+  if (!(await list.isVisible())) await details.click();
+  await list.waitFor();
+  return list;
+};
+export const closeList = async (t) => {
+  const sheet = t.page.getByRole("dialog", { name: "Players" });
+  if (!(await sheet.isVisible())) return;
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await sheet.waitFor({ state: "detached" });
+};
+/** One person's sheet with every mark, by "Find player". */
+export const findPlayer = async (t, name) => {
+  await t.page.getByRole("button", { name: "Find player" }).click();
+  await t.page
+    .getByRole("dialog", { name: "Find player" })
+    .getByRole("button", { name })
+    .click();
+  const sheet = t.page.getByRole("dialog", { name });
+  await sheet.waitFor();
+  return sheet;
+};

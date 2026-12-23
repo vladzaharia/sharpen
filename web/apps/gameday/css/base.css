@@ -431,13 +431,6 @@
   .gd-title a:hover {
     text-decoration: underline;
   }
-  .gd-short {
-    display: inline-block;
-    color: var(--accent);
-  }
-  .gd-short::first-letter {
-    text-transform: uppercase;
-  }
   @media (orientation: landscape) and (max-height: 28rem) {
     .gd-page .gd-work {
       padding-block: var(--space-sm);

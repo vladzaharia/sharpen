@@ -4,8 +4,10 @@ import { carAt, minuteAt, nightOf, sceneryOf, timeAt } from "./road-map";
 import {
   daylight,
   lookAt,
+  lostTrip,
   partAt,
   partsOf,
+  spotWords,
   stopsOf,
   waiting,
   wordsOf,
@@ -175,5 +177,22 @@ describe("the road", () => {
     expect(carAt(still, 40)).toBeNull();
     expect(sceneryOf(still)).toMatchObject({ houses: [], lamps: [] });
     expect(sceneryOf(still).room).toBeUndefined();
+  });
+});
+
+describe("a trip whose game changed", () => {
+  it("tells a cancelled game from one that is gone", () => {
+    expect(lostTrip([{ ...plan, cancelled: true }], plan.id)).toBe("cancelled");
+    expect(lostTrip([], plan.id)).toBe("gone");
+    expect(lostTrip([plan], plan.id)).toBeUndefined();
+    expect(lostTrip([], undefined)).toBeUndefined();
+  });
+  it("says that a game moved", () => {
+    expect(spotWords(true, "7:15 PM")).toBe("Time changed, was 7:15 PM.");
+    expect(spotWords(false, "7:15 PM")).toBe(
+      "Time changed, was 7:15 PM. Your spot isn’t confirmed.",
+    );
+    expect(spotWords(false, "")).toBe("Your spot isn’t confirmed.");
+    expect(spotWords(true, "")).toBeUndefined();
   });
 });

@@ -583,6 +583,8 @@ async function publicIce(browser, origin, output) {
   };
   const { page, visit, end } = await openCalendar(browser, origin, 390, {
     scheduleNow: false,
+    // An open ice time reads the shop for its skates.
+    sharpening: sharpeningPayload(PINNED_NOW),
     iceSessions: [
       slot("Community Rink", -3600, everett),
       slot("Main Rink", -1800, {
