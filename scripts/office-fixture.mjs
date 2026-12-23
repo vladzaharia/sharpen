@@ -967,6 +967,18 @@ export async function officeReads(page) {
       league: { roster: true },
       matchReview: { matches: reviewMatches, revision: "r1" },
     }),
+    "/api/team/suspensions": () => ({
+      suspended: [
+        {
+          personId: "pa",
+          name: "Jane Doe",
+          teamId: "red",
+          team: "Red",
+          openEnded: false,
+          remaining: 2,
+        },
+      ],
+    }),
     "/api/team/discipline": () => ({
       ...disciplineFixture,
       ...times,

@@ -384,7 +384,7 @@ function TeamList({
     };
     const action = pending.length ? (
       <Button
-        aria-label={`Review ${pending.length} for ${team.name}`}
+        aria-label={`Review ${plural(pending.length, "link")} for ${team.name}`}
         disabled={busy || accepting}
         onClick={() => accept(pending)}
       >

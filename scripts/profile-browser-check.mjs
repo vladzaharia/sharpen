@@ -810,6 +810,8 @@ try {
             lineupSpots: 2,
           },
         });
+      if (u.pathname === "/api/team/suspensions")
+        return route.fulfill({ json: { suspended: [], guildId: "guild" } });
       if (u.pathname === "/api/team/players")
         return teamsOn
           ? route.fulfill({
@@ -1588,10 +1590,10 @@ try {
         teamsOn = false;
       }
       if (path === "teams") {
-        await page.getByRole("list", { name: "Teams" }).waitFor();
+        await page.getByRole("table", { name: "Teams" }).waitFor();
         await screenshot("teams-table");
         await page
-          .getByRole("button", { name: "Review 2 for Fog Hawks" })
+          .getByRole("button", { name: "Review 2 links for Fog Hawks" })
           .click();
         const review = page.getByRole("dialog", { name: "Link Fog Hawks?" });
         await review.getByText("@Fog Hawks", { exact: true }).waitFor();
@@ -2370,7 +2372,7 @@ try {
           });
         teamsOn = false;
         await page.goto(`${origin}/teams?guild=${guildId}`);
-        await page.getByRole("list", { name: "Teams" }).waitFor();
+        await page.getByRole("table", { name: "Teams" }).waitFor();
       }
       await screenshot(path);
     }
@@ -2905,7 +2907,7 @@ try {
     leagueState = leagueStates.healthy;
     await page.goto(`${origin}/league?guild=${guildId}`);
     await page.getByRole("heading", { name: "League", exact: true }).waitFor();
-    await page.getByRole("list", { name: "Teams" }).waitFor();
+    await page.getByRole("table", { name: "Teams" }).waitFor();
     assert.equal(await currentDestination(page), "League sync");
     assert.equal(await page.locator(".badge").count(), 0);
     // Columns with nothing in them are left out; the budget shows only near its limit.
@@ -2981,7 +2983,7 @@ try {
     await screenshot("league-error");
     leagueState = leagueStates.healthy;
     await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByRole("list", { name: "Teams" }).waitFor();
+    await page.getByRole("table", { name: "Teams" }).waitFor();
     // The page speaks in tasks: no fetcher words, no run log, no quota.
     const leagueText = await page.locator("main").textContent();
     assert.doesNotMatch(
@@ -2997,7 +2999,7 @@ try {
     // A team on cooldown keeps its label and looks disabled.
     leagueState = leagueStates.cooling;
     await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByRole("list", { name: "Teams" }).waitFor();
+    await page.getByRole("table", { name: "Teams" }).waitFor();
     assert.equal(await (await updateItem("first")).isDisabled(), true);
     await page.keyboard.press("Escape");
     assert.equal(await (await updateItem("last")).isEnabled(), true);
@@ -3368,7 +3370,7 @@ try {
     );
     seasonState = seasonStates.running;
     await page.reload();
-    await page.getByRole("list", { name: "Teams" }).waitFor();
+    await page.getByRole("table", { name: "Teams" }).waitFor();
     await page.mouse.move(0, 0);
     await page
       .locator(".toast")
@@ -3439,7 +3441,7 @@ try {
     await screenshot("season-error");
     seasonState = seasonStates.open;
     await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
-    await page.getByRole("list", { name: "Teams" }).waitFor();
+    await page.getByRole("table", { name: "Teams" }).waitFor();
     await page.getByRole("link", { name: "Link", exact: true }).focus();
     await screenshot("season-focus");
     // A playoff season with two players short: marking one exempt takes the row away.

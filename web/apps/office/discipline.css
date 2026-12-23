@@ -41,6 +41,7 @@
     color: var(--muted);
   }
   .office-discipline__press {
+    text-decoration: none;
     display: flex;
     flex: 1;
     align-items: center;
