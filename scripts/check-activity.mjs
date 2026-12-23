@@ -328,17 +328,22 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("heading", { name: "Server overview", exact: true })
       .waitFor();
-    const apps = frame.getByRole("link", {
-      name: "Front Office, Switch apps",
+    const apps = frame.getByRole("button", {
+      name: "Front Office, switch app",
       exact: true,
     });
     await apps.waitFor();
-    const destination = new URL(await apps.getAttribute("href"), embedded);
+    await apps.click();
+    const chooser = frame.getByRole("dialog", { name: "Switch apps" });
+    // The way to the apps page keeps the frame's own parameters.
+    const everyApp = chooser.getByRole("link", {
+      name: "My apps",
+      exact: true,
+    });
+    const destination = new URL(await everyApp.getAttribute("href"), embedded);
     assert.equal(destination.pathname, "/apps");
     assert.equal(destination.searchParams.get("guild"), "100000000000000009");
     assert.equal(destination.searchParams.get("frame_id"), "frame-test");
-    await apps.click();
-    const chooser = frame.getByRole("dialog", { name: "Switch apps" });
     const mine = chooser.getByRole("link", { name: "My profile", exact: true });
     const personal = new URL(await mine.getAttribute("href"), embedded);
     assert.equal(personal.origin, embedded);
@@ -450,7 +455,7 @@ window.addEventListener('message', (event) => {
       .waitFor();
     assert.equal(writes.length, beforePicking);
     await frame
-      .locator("#main")
+      .getByRole("main")
       .getByRole("link", { name: "Open in Grind", exact: true })
       .click();
     await page.waitForFunction(
@@ -463,7 +468,7 @@ window.addEventListener('message', (event) => {
       window.failExternal = true;
     });
     await frame
-      .locator("#main")
+      .getByRole("main")
       .getByRole("link", { name: "Open in Grind", exact: true })
       .click();
     await frame
@@ -601,7 +606,7 @@ window.addEventListener('message', (event) => {
       .click();
     await memberControls.waitFor({ state: "hidden" });
     await frame
-      .getByRole("link", { name: "Stride, Switch apps", exact: true })
+      .getByRole("button", { name: "Front Office, switch app", exact: true })
       .click();
     await chooser.getByRole("link", { name: "Rally", exact: true }).waitFor();
     assert.equal(
@@ -613,20 +618,26 @@ window.addEventListener('message', (event) => {
       0,
     );
     const themeTrigger = chooser.getByRole("button", { name: "Theme picker" });
-    await themeTrigger.click();
-    const theme = frame.getByRole("dialog", { name: "Theme picker" });
-    await theme.getByRole("radio", { name: "Pride" }).check();
     const color = () =>
       frame
         .locator("html")
         .evaluate((node) =>
           getComputedStyle(node).getPropertyValue("--primary").trim(),
         );
+    // What Undo must bring back.
+    const kept = await color();
+    await themeTrigger.click();
+    const theme = frame.getByRole("dialog", { name: "Theme picker" });
+    // The radio lies under its swatch: press the choice as a person does.
+    await theme.locator("label").filter({ hasText: "Pride" }).click();
+    assert.ok(await theme.getByRole("radio", { name: "Pride" }).isChecked());
     assert.equal(await color(), "#ff87ad");
     await page.screenshot({ path: `${output}/activity-theme-${name}.png` });
-    await theme.getByRole("button", { name: "Cancel" }).click();
+    // A choice applies at once: Undo takes it back.
+    await theme.getByRole("button", { name: "Undo" }).click();
+    await theme.getByRole("button", { name: "Close", exact: true }).click();
     await themeTrigger.and(frame.locator(":focus")).waitFor();
-    assert.equal(await color(), "#14d6ff");
+    assert.equal(await color(), kept);
     await chooser.getByRole("link", { name: "My apps", exact: true }).click();
     await frame
       .getByRole("heading", { name: "My apps", exact: true })

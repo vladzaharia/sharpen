@@ -258,7 +258,14 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     assert.deepEqual(failures, []);
 
     // A member stays at the office's address and is told why, with a way out.
-    live = { ...administrator, manager: false, operator: false };
+    // Scheduling alone is staff too: it leads to Sessions, so the member has none.
+    live = {
+      ...administrator,
+      administrator: false,
+      manager: false,
+      operator: false,
+      scheduler: false,
+    };
     await page.goto(home);
     await main.getByText("Staff access required", { exact: true }).waitFor();
     await main.getByRole("link", { name: "My apps", exact: true }).waitFor();

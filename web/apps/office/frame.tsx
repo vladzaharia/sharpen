@@ -23,7 +23,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { media } from "../../../packages/ui/src/tokens";
-import { MY_PROFILE } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { officeAccess } from "../../../src/core/office";
 import { publicUrl } from "../../../src/hosts";
@@ -139,12 +138,13 @@ function ResourceDoors({ refreshing, refresh }: ReturnType<typeof useRefresh>) {
       >
         <DoorFace sign={<RefreshCw />} name="Refresh" />
       </button>
-      <ExternalLink
+      {/* The gallery leads back here, so it opens in place, in Discord too. */}
+      <a
         className={door}
         href={publicUrl(`/emojis?${params}`, location.origin)}
       >
         <DoorFace sign={<Smile />} name="Emojis" />
-      </ExternalLink>
+      </a>
       <ExternalLink className={door} href={appHref("/docs/admin")}>
         <DoorFace sign={<BookOpen />} name="Guides" />
       </ExternalLink>

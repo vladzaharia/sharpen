@@ -54,11 +54,11 @@ export async function checkGameDates({
   await page.route(pattern, fixture);
   try {
     await page.goto(list);
-    await page.locator("#main .pending").waitFor();
+    await page.getByRole("main").locator(".pending").waitFor();
     resolve();
     await page.getByText("No teams.").waitFor();
     assert.match(
-      await page.locator("#main .empty a").getAttribute("href"),
+      await page.getByRole("main").locator(".empty a").getAttribute("href"),
       /\/teams\?/,
     );
     await screenshot("games-no-teams");
@@ -207,7 +207,7 @@ export async function checkGameDates({
       assert.equal(detail.searchParams.get("range"), "past");
       await open.click();
       await page
-        .locator("#main")
+        .getByRole("main")
         .getByRole("link", { name: "Games", exact: true })
         .click();
       await button("Page 2 of 7").waitFor();
@@ -325,7 +325,7 @@ export async function checkGameRights({
     await page.goto(`${game("g-next")}&range=past&q=wolves`);
     await page.getByText("Game not found.").waitFor();
     await page
-      .locator("#main")
+      .getByRole("main")
       .getByRole("link", { name: "Games", exact: true })
       .click();
     await page.waitForURL(

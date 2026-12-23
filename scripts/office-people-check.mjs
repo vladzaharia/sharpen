@@ -5,7 +5,7 @@ import {
   fixtureMedia,
 } from "./browser-media.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
-import { openStaffActions } from "./office-navigation.mjs";
+import { openStaffActions, refreshOffice } from "./office-navigation.mjs";
 import { administrator } from "./staff-fixture.mjs";
 
 const guildId = "100000000000000002";
@@ -172,6 +172,9 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
         });
       }
     }
+    // The list of places asks for the teams; this check has none to name.
+    if (pathname === "/api/team/overview")
+      return route.fulfill({ status: 403, json: { error: "Denied." } });
     failures.push(`Unexpected ${req.method()} ${pathname}`);
     return route.fulfill({ status: 403, json: { error: "Denied." } });
   });
@@ -191,11 +194,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
     );
     await page.screenshot({ path: `${output}/people-${name}.png` });
   };
-  const refresh = async () => {
-    const menu = await openStaffActions(page);
-    await menu.getByRole("button", { name: "Refresh" }).click();
-    await menu.waitFor({ state: "hidden" });
-  };
+  const refresh = () => refreshOffice(page);
   try {
     await page.goto(`${origin}/dashboard?guild=${guildId}`);
     await main.getByRole("link", { name: /102 Registered profiles/ }).tap();

@@ -3,13 +3,14 @@
 // Layout checks run at phone, tablet and desktop widths.
 // Usage: SHARPEN_PREVIEW_URL=http://127.0.0.1:<port> node scripts/setup-browser-check.mjs
 // SETUP_SIZE=<phone|tablet|desktop> narrows a run.
+
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { registerHooks } from "node:module";
 import { chromium, webkit } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 import { officeRead } from "./office-home-fixture.mjs";
-import { assertTapTargets } from "./office-navigation.mjs";
+import { assertTapTargets, officeLink } from "./office-navigation.mjs";
 import { administrator } from "./staff-fixture.mjs";
 
 // The app's own imports leave off ".ts" (the bundler resolves them); plain node needs it.
@@ -453,9 +454,11 @@ try {
         true,
         `${size} ${name}: heading focus`,
       );
-      const top = (await page.locator(".app-header").boundingBox()).height;
-      const bar = await page.locator(".app-nav").boundingBox();
-      const bottom = bar.y >= top ? bar.y : height;
+      const header = await page.getByRole("banner").boundingBox();
+      const top = header.y + header.height;
+      // The bar stands only where the side does not, under the page.
+      const bar = await page.locator(".shell-bar").boundingBox();
+      const bottom = bar && bar.width > bar.height ? bar.y : height;
       const first = page
         .locator(".setup-panel")
         .locator("label:visible, input:visible, a:visible, button:visible")
@@ -545,7 +548,7 @@ try {
           const bounds = await control.evaluate((node) => {
             const rect = node.getBoundingClientRect();
             const top = document
-              .querySelector(".app-header")
+              .querySelector("header")
               .getBoundingClientRect().bottom;
             const bottom = document
               .querySelector(".setup-actions")
@@ -607,10 +610,15 @@ try {
         });
         await field.waitFor();
         const rect = await field.boundingBox();
-        const header = await page.locator(".app-header").boundingBox();
-        const bar = await page.locator(".app-nav").boundingBox();
+        const header = await page.getByRole("banner").boundingBox();
+        const bar = await page.locator(".shell-bar").boundingBox();
+        const under = header.y + header.height;
+        const floor =
+          // Sideways the bar is a rail beside the page, not under it.
+          bar && bar.width > bar.height ? bar.y : page.viewportSize().height;
         assert.ok(
-          rect.y >= header.y + header.height && rect.y + rect.height <= bar.y,
+          rect.y >= under && rect.y + rect.height <= floor,
+          `${size}: landscape field ${JSON.stringify({ rect, header, bar })}`,
         );
         await shot("4-landscape");
         await rotate(false);
@@ -749,13 +757,8 @@ try {
       await page.waitForURL(dashboard);
       await heading("Server overview");
       await page.getByText("Server settings", { exact: true }).waitFor();
-      assert.equal(
-        await page
-          .getByRole("navigation", { name: "Dashboard" })
-          .getByRole("link", { name: "Home", exact: true })
-          .evaluate((link) => link.href),
-        dashboard,
-      );
+      const front = await officeLink(page, "Home");
+      assert.equal(await front.evaluate((link) => link.href), dashboard);
       await page.goto(`${origin}/setup?guild=${guild}`);
       await page.waitForURL(dashboard);
       await heading("Server overview");
