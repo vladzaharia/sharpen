@@ -1,0 +1,84 @@
+import { StringSelectMenuBuilder } from "@discordjs/builders";
+import { describe, expect, it } from "vitest";
+import { type Bench, stored } from "./scenes/bench";
+import { club, game, TEAM } from "./scenes/club";
+
+const FRIDAY = "2026-12-18T09:00";
+
+/** A played game with a line of Bo's: entered by hand, or on a league's sheet. */
+const played =
+  (id: string, at: string, league = false) =>
+  async (bench: Bench) => {
+    await game({ id, at, opponent: "Wolves" })(bench);
+    await bench.inServer((_, sql) => {
+      if (league) {
+        sql.exec(
+          "INSERT INTO league_seasons (provider, league_ref, season_ref, name, discovered_at, started_at) VALUES ('khl', '990001', '1', 'Fall 2026', 1, 1)",
+        );
+        sql.exec(
+          "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', '990001', '1', '920001', 'test', 1)",
+          TEAM,
+        );
+        sql.exec(
+          "UPDATE games SET provider = 'khl', league_ref = '990001', season_ref = '1', game_ref = id WHERE id = ?",
+          id,
+        );
+      }
+      sql.exec(
+        `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, person_id, goalie, goals, assists, pim, source, sheet_hash, fetched_at)
+         VALUES (?, ?, ?, 'Bo', ?, 'Bo', 'Bo', 0, 1, 1, 0, 'upload', 'h', 0)`,
+        league ? "khl" : "team",
+        league ? "990001" : TEAM,
+        id,
+        league ? "920001" : TEAM,
+      );
+    });
+  };
+
+type Part = {
+  type: number;
+  custom_id?: string;
+  components?: Part[];
+  options?: { label: string; value: string; default?: boolean }[];
+};
+const parts = (list: unknown): Part[] =>
+  ((list ?? []) as Part[]).flatMap((p) => [p, ...parts(p.components)]);
+const terms = (bench: Bench) =>
+  parts(bench.out.at(-1)?.message?.components).find((p) =>
+    p.custom_id?.endsWith(":season-term"),
+  );
+
+const open = async (bench: Bench) => {
+  await bench.command("everything");
+  await bench.press("tm:me:-:open-view", "Bo", ["stats"]);
+};
+
+const run = (seed: ReturnType<typeof club>, act: (b: Bench) => Promise<void>) =>
+  stored(seed, act).build();
+
+describe("My season in Discord", () => {
+  it("lists games entered by hand beside a league season, in a list Discord takes", async () => {
+    await run(
+      club(
+        FRIDAY,
+        played("l1", "2026-10-01T21:00", true),
+        played("m1", "2026-11-05T21:00"),
+      ),
+      async (b) => {
+        await open(b);
+        const select = terms(b);
+        expect(() =>
+          new StringSelectMenuBuilder(select as never).toJSON(),
+        ).not.toThrow();
+        expect(select?.options?.map((o) => o.value)).toEqual([
+          "own",
+          "khl:990001:1",
+          "all",
+        ]);
+        await b.press("tm:me:-:season-term", "Bo", ["khl:990001:1"]);
+        await b.press("tm:me:-:season-term", "Bo", ["own"]);
+        expect(terms(b)?.options?.find((o) => o.default)?.value).toBe("own");
+      },
+    );
+  });
+});
