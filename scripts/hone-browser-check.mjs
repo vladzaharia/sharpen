@@ -846,7 +846,8 @@ async function scrimmageRink(page) {
   assert.equal(await place.getByRole("button", edit).count(), 0);
   const report = new URL(page.url());
   await place.getByRole("button", { name: "Rink guide" }).click();
-  const guide = page.locator(".shell-side--task").last();
+  // Beside the report from 1100 px, over it on a phone and a tablet.
+  const guide = page.locator(".shell-side--task, .shell-side--sheet").last();
   await guide
     .getByRole("heading", { name: "Kraken Community Iceplex" })
     .first()

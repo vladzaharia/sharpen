@@ -78,7 +78,7 @@ export async function run(h, size) {
     await h.toPlace(page, /^Players/);
     await page.getByText("Red player").waitFor();
     assert.equal(await page.getByRole("link", { name: /^Back/ }).count(), 0);
-    await h.toPlace(page, /^(\s*, \d+ left)?\s*Next(\s*, \d+ left)?\s*$/);
+    await h.toPlace(page, /^(\s*, \d+ left)?\s*Next(\s*, \d+ left|\s+\d+ to do)?\s*$/);
     await page.waitForURL(home("t2"));
     await page.getByText("vs Hawks").first().waitFor();
     await switchTo(page, "Blue Team");
@@ -210,7 +210,7 @@ export async function run(h, size) {
       .getByRole("dialog", { name: "Add to calendar" })
       .waitFor({ state: "hidden" });
     assert.equal(await page.getByRole("link", { name: /^Back/ }).count(), 0);
-    await h.toPlace(page, /^(\s*, \d+ left)?\s*Next(\s*, \d+ left)?\s*$/);
+    await h.toPlace(page, /^(\s*, \d+ left)?\s*Next(\s*, \d+ left|\s+\d+ to do)?\s*$/);
     await page.waitForURL(home("t1"));
     await t.context.close();
   }

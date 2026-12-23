@@ -532,8 +532,8 @@ export async function checkNative(browser, origin) {
       const account = panel.getByRole("link", { name: "Account", exact: true });
       const to = new URL(await account.getAttribute("href"), host);
       assert.equal(to.origin, host);
-      assert.equal(to.pathname, "/apps/player/settings");
-      assert.equal(to.searchParams.get("tab"), "account");
+      // It opens beside whatever page this is.
+      assert.equal(to.searchParams.get("side"), "account");
       for (const href of await panel
         .getByRole("link")
         .evaluateAll((links) => links.map((link) => link.href)))

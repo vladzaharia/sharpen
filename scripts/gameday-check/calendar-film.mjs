@@ -159,7 +159,7 @@ async function checkEntry(h, t, staff) {
     const line = await openLine(page, new RegExp(item.opponent));
     // The way to the rink stays on the open line.
     await line
-      .getByRole("link", { name: /^Rink guide/ })
+      .getByRole("link", { name: /Rink guide/ })
       .first()
       .waitFor();
     sheet = await openBeside(page);
