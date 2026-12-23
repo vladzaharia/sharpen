@@ -10,7 +10,11 @@ export const KEEP_BYTES = 8 * 1024 * 1024;
 const MIMES = ["image/png", "image/jpeg", "image/gif"];
 const DRAW_MS = 5000;
 const DRAWING = "picture-drawing:";
+const RETRY_MS = 600_000;
 const UNFINISHED_MS = 86_400_000;
+
+/** A drawing whose end was not seen: when it began, and how many in a row. */
+type Mark = { at: number; count: number };
 
 export type Painter = Pick<Pictures, "draw">;
 
@@ -91,18 +95,26 @@ export async function picture(core: Core, spec: PictureSpec, painter: Painter) {
   const key = await pictureKey(drawing);
   const plain = kept(key);
   if (plain) return plain;
-  // Written to disk first: a drawing that takes this object down with it is not
-  // tried again for a day.
+  // Written to disk first: a drawing whose end is never seen, because it takes
+  // this object down or outlasts its time, is tried once more after ten
+  // minutes, and from then on once a day.
   const mark = `${DRAWING}${key}`;
-  if ((core.storage.kv.get<number>(mark) ?? 0) > now - UNFINISHED_MS)
+  const left = core.storage.kv.get<Mark>(mark);
+  if (left && left.at > now - (left.count > 1 ? UNFINISHED_MS : RETRY_MS))
     throw new Error("An earlier drawing did not finish");
-  core.storage.kv.put(mark, now);
+  core.storage.kv.put<Mark>(mark, { at: now, count: (left?.count ?? 0) + 1 });
   await core.storage.sync();
+  let ended = false;
   let bytes: Uint8Array;
   try {
-    bytes = await within(painter.draw(drawing, logos), DRAW_MS);
+    bytes = await within(
+      Promise.resolve(painter.draw(drawing, logos)).finally(() => {
+        ended = true;
+      }),
+      DRAW_MS,
+    );
   } finally {
-    core.storage.kv.delete(mark);
+    if (ended) core.storage.kv.delete(mark);
   }
   sql.exec(
     "INSERT OR REPLACE INTO pictures (key, bytes, used_at) VALUES (?, ?, ?)",

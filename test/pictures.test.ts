@@ -1,4 +1,8 @@
-import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import {
+  abortAllDurableObjects,
+  evictDurableObject,
+  runInDurableObject,
+} from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import type { Core, Post } from "../src/core/module";
@@ -466,6 +470,27 @@ describe("the card's picture", () => {
     expect(payload(calls()[1] as Call).attachments).toEqual([]);
   });
 
+  it("drops the file of an earlier message that a retry in words got back", {
+    timeout: 60_000,
+  }, async () => {
+    await seed();
+    answered();
+    await pass();
+    await inServer((_, sql) => {
+      sql.exec("UPDATE posts SET picture_key = NULL");
+    });
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.put(
+        `picture-refused:${channelId}`,
+        Date.now() + 3_600_000,
+      );
+    });
+    await change();
+    await pass();
+    expect(calls()[1]?.[1].method).toBe("PATCH");
+    expect(payload(calls()[1] as Call).attachments).toEqual([]);
+  });
+
   /** A pass during which the drawing never answers, until its time is up. */
   const slowPass = async (draw: { mock: { calls: unknown[] } }) => {
     await due();
@@ -476,37 +501,96 @@ describe("the card's picture", () => {
       await running;
     });
   };
-  const never = () => new Promise<Uint8Array>(() => {});
+  // Still working when its time is up: a promise nothing will settle is failed
+  // by the runtime at once, which is an end that was seen.
+  const never = (): Promise<Uint8Array> =>
+    scheduler.wait(3000).then(() => new Uint8Array());
 
-  it.each([
-    ["does not answer", () => never()],
-    [
-      "is stopped at a limit",
-      () => Promise.reject(new Error("Worker exceeded CPU time limit.")),
-    ],
-  ])(
-    "goes in words when the drawing, outside the server's object, %s",
-    { timeout: 60_000 },
-    async (_, reply) => {
-      expectLogs("picture_failed");
-      await seed();
-      answered();
-      const draw = vi
-        .spyOn(Pictures.prototype, "draw")
-        .mockImplementationOnce(reply);
-      await slowPass(draw);
-      expect(calls()).toHaveLength(1);
-      expect(calls()[0]?.[1].body).not.toBeInstanceOf(FormData);
-      expect(await posts()).toMatchObject([{ active: 1, attempts: 0 }]);
-      // A failure that was seen is no reason to leave the drawing alone.
-      await change();
-      await pass();
-      expect(draw).toHaveBeenCalledTimes(2);
-      expect(calls()[1]?.[1].body).toBeInstanceOf(FormData);
-    },
-  );
+  it("goes in words when the drawing, outside the server's object, is stopped at a limit", {
+    timeout: 60_000,
+  }, async () => {
+    expectLogs("picture_failed");
+    await seed();
+    answered();
+    const draw = vi
+      .spyOn(Pictures.prototype, "draw")
+      .mockImplementationOnce(() =>
+        Promise.reject(new Error("Worker exceeded CPU time limit.")),
+      );
+    await pass();
+    expect(calls()).toHaveLength(1);
+    expect(calls()[0]?.[1].body).not.toBeInstanceOf(FormData);
+    expect(await posts()).toMatchObject([{ active: 1, attempts: 0 }]);
+    // A failure that was seen is no reason to leave the drawing alone.
+    await change();
+    await pass();
+    expect(draw).toHaveBeenCalledTimes(2);
+    expect(calls()[1]?.[1].body).toBeInstanceOf(FormData);
+  });
 
-  it("is not drawn again for a day after a drawing that never ended", {
+  it("does not start a drawing again for ten minutes after one that did not answer in time", {
+    timeout: 60_000,
+  }, async () => {
+    expectLogs("picture_failed");
+    await seed();
+    answered();
+    const draw = vi
+      .spyOn(Pictures.prototype, "draw")
+      .mockImplementationOnce(never);
+    await slowPass(draw);
+    expect(calls()[0]?.[1].body).not.toBeInstanceOf(FormData);
+    expect(await posts()).toMatchObject([{ active: 1, attempts: 0 }]);
+    await change();
+    await pass();
+    expect(draw).toHaveBeenCalledTimes(1);
+    expect(calls()[1]?.[1].body).not.toBeInstanceOf(FormData);
+    vi.advanceTimersByTime(600_000);
+    await change();
+    await pass();
+    expect(calls()[2]?.[1].body).toBeInstanceOf(FormData);
+  });
+
+  it("is tried once more after ten minutes, then once a day, until an end is seen", {
+    timeout: 60_000,
+  }, async () => {
+    const draw = vi.fn(never);
+    await runInDurableObject(workshop(), async (_, state) => {
+      const run = (painter: Painter) =>
+        picture({ storage: state.storage } as Core, spec(), painter);
+      /** A drawing whose end nobody sees. */
+      const lost = async () => {
+        const before = draw.mock.calls.length;
+        const failure = expect(run({ draw })).rejects.toThrow("Took too long");
+        await vi.waitFor(() => expect(draw.mock.calls.length).toBe(before + 1));
+        await vi.advanceTimersByTimeAsync(5000);
+        await failure;
+      };
+      const left = () =>
+        expect(run({ draw })).rejects.toThrow("did not finish");
+      const wait = (minutes: number) => vi.advanceTimersByTime(minutes * 60_000);
+
+      await lost();
+      wait(9);
+      await left();
+      wait(1);
+      await lost();
+      wait(10);
+      await left();
+      wait(1440);
+      await lost();
+      wait(10);
+      await left();
+      wait(1440);
+      await expect(
+        run({ draw: () => Promise.reject(new Error("Seen")) }),
+      ).rejects.toThrow("Seen");
+      await lost();
+      wait(10);
+      await lost();
+    });
+  });
+
+  it("costs ten minutes, not a day, when a drawing is cut off", {
     timeout: 60_000,
   }, async () => {
     expectLogs("picture_failed");
@@ -517,16 +601,21 @@ describe("the card's picture", () => {
       .mockImplementationOnce(never);
     const lost = pass().catch(() => {});
     await vi.waitFor(() => expect(draw).toHaveBeenCalled());
-    await evictDurableObject(workshop());
+    await abortAllDurableObjects();
     await lost;
     await pass();
     expect(draw).toHaveBeenCalledTimes(1);
     expect(calls()).toHaveLength(1);
     expect(calls()[0]?.[1].body).not.toBeInstanceOf(FormData);
-    vi.advanceTimersByTime(86_400_000);
     await change();
     await pass();
-    expect(calls()[1]?.[1].body).toBeInstanceOf(FormData);
+    expect(draw).toHaveBeenCalledTimes(1);
+    expect(calls()[1]?.[1].body).not.toBeInstanceOf(FormData);
+    // The clock alone: the cut-off drawing's limit must not ring in a gone object.
+    vi.setSystemTime(Date.now() + 600_000);
+    await change();
+    await pass();
+    expect(calls()[2]?.[1].body).toBeInstanceOf(FormData);
   });
 
   it("goes in words when the game's picture cannot be put together", {

@@ -11996,7 +11996,9 @@ export class Workshop extends DurableObject<Env> {
           const payload = {
             ...outgoing(message, !!file),
             // An edit in words drops the file the message had.
-            ...(!file && post.message_id && post.picture_key
+            ...(!file &&
+            post.message_id &&
+            (post.picture_key || post.attachment_id)
               ? { attachments: [] }
               : {}),
             allowed_mentions: mentions
