@@ -17,7 +17,7 @@ import { useGameLink } from "./parts";
 /** Who stands where, with what still waits to be sent. Only actual places are drawn. */
 function useLines() {
   const { home } = useDay();
-  const { props, game } = useNight();
+  const { props, game, ask } = useNight();
   const me = home.viewer.personId;
   const { ops, time } = props;
   const { selectPlayer, selectSlot } = useGamePlace();
@@ -82,15 +82,21 @@ function useLines() {
         onSelect,
       }): IcedPlace[] => {
         const position = positions.get(slot);
+        const asked = position === "G" && !personId ? ask.live?.up : undefined;
         const late = runningLate || (lateMinutes ?? 0) > 0;
         return position
           ? [
               {
                 position,
-                name,
-                number: number == null ? null : String(number),
+                name: asked?.name ?? name,
+                number: asked
+                  ? asked.number
+                  : number == null
+                    ? null
+                    : String(number),
                 me: !!personId && personId === me,
                 onSelect,
+                ...(asked && { state: "asked" }),
                 ...(late && {
                   state: "late",
                   ...(lateMinutes && { note: `${lateMinutes} min late` }),

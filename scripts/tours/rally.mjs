@@ -98,6 +98,9 @@ async function mockRally(page, origin) {
           opponentLogo: null,
           standing: {
             in: match.answers.filter((a) => a.status === "in").length,
+            skaters: match.answers.filter((a) => a.status === "in").length,
+            skatersOf: people.length,
+            goalie: null,
             noReply: missing.length,
             lineup: match.roster?.state ?? null,
             duties: 0,
@@ -442,11 +445,10 @@ export async function rally({
       ];
       await show("lineup");
       await button(page, "Goal, open").click();
-      await target(page, "gd-goalie-filled").waitFor();
-      await chooseTour(page, "Find a goalie");
-      await cue("gd-goalie-filled");
+      // The sheet says it itself: who said yes, and the way on.
+      await page.getByText("Accepted", { exact: true }).waitFor();
       assert.equal(await button(page, "Start asking").count(), 0);
-      await done();
+      await unavailable("Find a goalie");
       subs.asks = [];
 
       server.current = { ...draft("G1"), startsAt: now + 15 * 60 };
@@ -513,7 +515,7 @@ export async function rally({
       await checkCue(page, "gd-reply-counts", "2 of 2");
       assert.match(
         await target(page, "gd-reply-counts").textContent(),
-        new RegExp(`^Players in\\s*1 of ${people.length}\\s*$`),
+        new RegExp(`^Skaters in\\s*1 of ${people.length}\\s*$`),
       );
       await shot("next-game");
       await page.keyboard.press("Escape");

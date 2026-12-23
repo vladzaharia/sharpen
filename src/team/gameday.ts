@@ -94,8 +94,8 @@ type Sql = Pick<SqlStorage, "exec">;
  *   lineup-method           {teamId, method?, lineupEnabled?, matchPositions?}   change the team's lineup choices
  *   roster-move             {from, to (a slot, `spare` or `scratch`), expectedRevision}      stage a move in the lineup
  *   roster-rebuild          {expectedRevision | null}   regenerate the open places; null builds the first draft
- *   roster-publish          {expectedRevision}          Publish Lineup (a draft)
- *   roster-update           {expectedRevision}          Update Lineup (a published lineup)
+ *   roster-publish          {expectedRevision, put?: {personId, to}}   Publish Lineup (a draft); `put` fills one open place first, in the same transaction
+ *   roster-update           {expectedRevision, put?}    Update Lineup (a published lineup)
  *   alert-claim             {alertId}
  *   alert-apply             {alertId, slot, personId, revision}   Move In on a late out: the offer the device saw
  *   alert-add-spare         {alertId}                   late in: add as a spare

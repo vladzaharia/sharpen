@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from "react";
+import type { MouseEvent, ReactElement, ReactNode } from "react";
 import { type Paint, paintProps } from "./paint.js";
 import type { Form } from "./stack-state.js";
 
@@ -59,7 +59,10 @@ export const stripProps = (
 });
 
 type Press =
-  | { href: string; onPress?: () => void }
+  | {
+      href: string;
+      onPress?: (event: MouseEvent<HTMLAnchorElement>) => void;
+    }
   | { href?: never; onPress: () => void };
 /** One line of paint that leads somewhere, cut along the slope. Several in a
  * row close up to one another. */

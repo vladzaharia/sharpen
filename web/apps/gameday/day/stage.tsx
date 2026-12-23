@@ -27,7 +27,7 @@ import {
   wrapLook,
 } from "./moments";
 import { RollBody, rollLook } from "./roll";
-import { WeekBody, weekLook } from "./week";
+import { OtherGames, othersOf, WeekBody, weekLook } from "./week";
 import { apart } from "./words";
 
 /** The plays it draws come with it. */
@@ -60,6 +60,13 @@ export function RallyNext({ jobs }: { jobs: RallyJob[] | undefined }) {
         job.until === undefined ? job : { ...job, until: job.until + ahead },
       )}
       rest={<Clear />}
+      under={(job) => {
+        if (job?.kind !== "week") return null;
+        const { coming, played } = othersOf(day.home, job.game.id);
+        return (
+          coming.length + played.length > 0 && <OtherGames of={job.game.id} />
+        );
+      }}
       render={{
         goalie: (job, turn) =>
           block(

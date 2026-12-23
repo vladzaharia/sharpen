@@ -2080,4 +2080,17 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         );
     },
   },
+  {
+    // The Captain or Alternate who passed on a sub's answer; null is the sub's own.
+    name: "team-0071-sub-answered-by",
+    run(sql) {
+      if (
+        !sql
+          .exec<{ name: string }>("PRAGMA table_info(sub_ask_people)")
+          .toArray()
+          .some((c) => c.name === "answered_by")
+      )
+        sql.exec("ALTER TABLE sub_ask_people ADD COLUMN answered_by TEXT");
+    },
+  },
 ];

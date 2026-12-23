@@ -146,14 +146,14 @@ export function nudgeAim(
 export const afterNudge = (target: Unanswered | undefined, count: number) =>
   target && count > 1 ? ("clear" as const) : ("later" as const);
 
-/** Forwards and defenders in the lineup who have not said they are out. */
+/** Forwards and defenders in the lineup who have not said Out or Maybe. */
 export function skatersIn(
   game: Pick<Game, "roster" | "answers" | "lineupEnabled">,
 ) {
   if (game.lineupEnabled === false || !game.roster) return null;
   const out = new Set(
     game.answers.flatMap(({ personId, status }) =>
-      status === "out" ? [personId] : [],
+      status === "in" ? [] : [personId],
     ),
   );
   const seats = game.roster.slots.filter(

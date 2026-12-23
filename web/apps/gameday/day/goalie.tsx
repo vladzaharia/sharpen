@@ -1,22 +1,28 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import {
   Ban,
+  Check,
   Clock3,
-  LayoutList,
+  Phone,
   RefreshCw,
-  UserPlus,
+  Repeat,
+  Rows3,
   UserRoundX,
   Users,
+  X,
 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   Action,
   Actions,
+  Button,
   Facts,
   Foot,
   Net,
   Plate,
   Poster,
+  Sweater,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { Clock } from "../../../../packages/ui/src/segment";
@@ -24,6 +30,8 @@ import {
   ASK_STOP,
   findWho,
   NO_GOALIE,
+  SAID_NO,
+  SAID_YES,
   SOMEONE_ELSE,
   SUB_ASK_GONE,
 } from "../../../../src/copy";
@@ -32,7 +40,10 @@ import { DetailsPlace } from "../../../shell/place";
 import { PlaceSign } from "../../../shell/sign";
 import { ConfirmDialog } from "../../../ui";
 import { scopedSearch } from "../../../workspace";
+import { gameKey } from "../data";
+import { skatersWords } from "../game-facts";
 import { goneGoalie, skatersIn } from "../jobs";
+import { useContact } from "../phone";
 import { useRallyQueues } from "../queues";
 import { type Day, type JobOf, type Look, useDay, useNight } from "./context";
 import {
@@ -45,7 +56,13 @@ import {
   useGameLink,
 } from "./parts";
 import { Tonight } from "./tonight";
-import { firstName, leftWords, outWords, skaterWords } from "./words";
+import {
+  firstName,
+  leftWords,
+  namesWords,
+  outWords,
+  skaterWords,
+} from "./words";
 
 const MASK = <PlaceSign sign="glyph:goalie-mask" name={NO_GOALIE} />;
 type Job = JobOf<"goalie">;
@@ -53,20 +70,56 @@ type Job = JobOf<"goalie">;
 export function goalieLook({ game }: Job, { home, night }: Day): Look {
   const ask = night?.ask;
   return {
-    paint: "trouble",
+    paint: ask?.winner ? "snow" : "trouble",
     shut: {
       sign: MASK,
-      name: ask?.winner ? `${ask.winner} accepted` : NO_GOALIE,
-      fact: !ask || ask.closed ? undefined : `${leftWords(ask.left)} to ask`,
+      name: ask?.winner ? `${firstName(ask.winner.name)} is in` : NO_GOALIE,
+      fact:
+        !ask || ask.closed || ask.winner
+          ? undefined
+          : `${leftWords(ask.left)} to ask`,
     },
     opened: gameLine(game, home),
   };
 }
 
+/** Calls whoever is up. Without a number the way to the ask stands here. */
+function CallMain({
+  person,
+  name,
+  otherwise,
+}: {
+  person: string;
+  name: string;
+  otherwise: ReactNode;
+}) {
+  const { guild, home } = useDay();
+  const { contact, failed } = useContact(guild, home.team.id, person);
+  if (failed || (contact && !contact.phone)) return otherwise;
+  const words = (
+    <>
+      <Phone aria-hidden />
+      {`Call ${firstName(name)}`}
+    </>
+  );
+  return contact?.phone ? (
+    <a
+      className={buttonClass({ variant: "primary", size: "big", wide: true })}
+      href={`tel:${contact.phone}`}
+    >
+      {words}
+    </a>
+  ) : (
+    <Button variant="primary" size="big" wide disabled>
+      {words}
+    </Button>
+  );
+}
+
 const SHOWN = 3;
 /** The net without a goalie, the time left to ask, and the one press that finds one. */
 export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
-  const { now, guild, online } = useDay();
+  const { now, guild, online, home } = useDay();
   const { ask, findGoalie } = useNight();
   const { game, trouble } = job;
   const open = useGameLink(game);
@@ -74,17 +127,39 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
   const skaters = skatersIn(game);
   const people = new Map(game.people.map((person) => [person.id, person]));
   const gone = goneGoalie(game);
-  const numbers = (ask.can ?? []).filter(({ number }) => number);
   const count = ask.can?.length ?? 0;
-  const known = count > 0 && numbers.length === count && count <= SHOWN;
+  const can =
+    ask.can && count > 0 && count <= SHOWN
+      ? namesWords(ask.can.map(({ name }) => firstName(name)))
+      : count;
   const { subs } = useRallyQueues();
   const [sure, setSure] = useState(false);
   const { live } = ask;
   const up = live?.up;
-  const stopping = subs.ops.some(({ payload }) => {
+  const waiting = subs.ops.some(({ payload }) => {
     const sent = payload as { action: string; askId?: string };
-    return sent.action === "ask-stop" && sent.askId === live?.askId;
+    return (
+      (sent.action === "ask-stop" || sent.action === "ask-reply") &&
+      sent.askId === live?.askId
+    );
   });
+  const said = (personId: string, reply: "accept" | "decline") => {
+    if (live)
+      void subs.run({
+        action: "ask-reply",
+        askId: live.askId,
+        personId,
+        reply,
+      });
+  };
+  const client = useQueryClient();
+  const { winner } = ask;
+  const found = winner?.personId;
+  // The game says where he can stand: read at once, not at its next turn.
+  useEffect(() => {
+    if (found)
+      void client.invalidateQueries({ queryKey: gameKey(guild, game.id) });
+  }, [found, client, guild, game.id]);
   const wait = up ? Math.max(0, up.until - ask.now) : 0;
   const review = (
     <Link
@@ -92,6 +167,39 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
       {...open("lineup")}
     >
       {game.lineupEnabled === false ? "Replies" : "Review lineup"}
+    </Link>
+  );
+  const finder = (
+    <Link
+      className={buttonClass({
+        variant: "primary",
+        size: "big",
+        wide: true,
+      })}
+      to="/apps/gameday/team/$view"
+      params={{ view: "find-sub" }}
+      search={scopedSearch(search, guild, {
+        team: game.teamId,
+        game: game.id,
+        kind: "goalie",
+      })}
+      aria-haspopup="dialog"
+      aria-disabled={!online || undefined}
+      onClick={(event) => {
+        if (
+          event.ctrlKey ||
+          event.metaKey ||
+          event.altKey ||
+          event.shiftKey ||
+          event.button !== 0
+        )
+          return;
+        event.preventDefault();
+        if (!online) return;
+        findGoalie();
+      }}
+    >
+      {ask.asking ? "View ask" : findWho("goalie", null)}
     </Link>
   );
   return (
@@ -102,30 +210,46 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
           cap={0.112}
           lines={
             ask.winner
-              ? [ask.winner, "said yes"]
+              ? [`${firstName(ask.winner.name)} is in`]
               : [up ? `${firstName(up.name)}?` : NO_GOALIE]
           }
         />
       </div>
       <Net ice={<IceWords game={game} />}>
-        {ask.closed ? (
+        {winner ? (
+          <Sweater
+            side="back"
+            number={winner.number}
+            name={firstName(winner.name)}
+            colors={home.team.jerseyColors?.home}
+          />
+        ) : ask.closed ? (
           <p>
             <b>{leftWords(game.startsAt - now)}</b>to puck drop
           </p>
         ) : up ? (
-          <p>
-            <b>
-              {wait < 3600 ? (
-                <Clock
-                  running
-                  time={`${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, "0")}`}
-                />
-              ) : (
-                leftWords(wait)
-              )}
-            </b>
-            to answer
-          </p>
+          <>
+            <span className="rally-day__asked">
+              <Sweater
+                side="back"
+                number={up.number}
+                name={firstName(up.name)}
+              />
+            </span>
+            <p>
+              <b>
+                {wait < 3600 ? (
+                  <Clock
+                    running
+                    time={`${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, "0")}`}
+                  />
+                ) : (
+                  leftWords(wait)
+                )}
+              </b>
+              to answer
+            </p>
+          </>
         ) : (
           <p>
             <b>{leftWords(ask.left)}</b>left to ask
@@ -136,117 +260,111 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
         items={[
           ...(skaters
             ? [{ icon: Users, text: skaterWords(skaters) }]
-            : [{ icon: Users, text: `${game.standing.in} in` }]),
+            : [{ icon: Users, text: skatersWords(game.standing) }]),
           ...(trouble.short && trouble.out.length
             ? [{ icon: UserRoundX, text: outWords(trouble.out) }]
             : []),
           ...(ask.winner
-            ? [{ icon: LayoutList, text: "Goal still open" }]
+            ? [{ icon: Rows3, text: "Not placed" }]
             : ask.closed
               ? [{ icon: Clock3, text: SUB_ASK_GONE }]
               : ask.asking
                 ? [
                     {
-                      icon: RefreshCw,
-                      text: live?.next
-                        ? `Then ${firstName(live.next)}`
-                        : ask.asking,
+                      ...(live?.next
+                        ? {
+                            sign: <Plate number={live.next.number} size={30} />,
+                          }
+                        : { icon: RefreshCw }),
+                      text: (
+                        <button
+                          type="button"
+                          className="rally-day__ask"
+                          disabled={!online}
+                          aria-haspopup="dialog"
+                          onClick={findGoalie}
+                        >
+                          {live?.next
+                            ? `Then ${firstName(live.next.name)}`
+                            : ask.asking}
+                        </button>
+                      ),
                     },
                   ]
                 : [
-                    known
-                      ? {
-                          sign: (
-                            <span className="rally-day__cans">
-                              {numbers.map(({ personId, number }) => (
-                                <Plate
-                                  key={personId}
-                                  number={number}
-                                  size={30}
-                                />
-                              ))}
-                            </span>
-                          ),
-                          text: "Can play",
-                        }
-                      : {
-                          sign: MASK,
-                          // The count holds its place while the list loads, so the actions stay put.
-                          text: ask.can ? (
-                            `${count} can play`
-                          ) : (
-                            <span style={{ visibility: "hidden" }}>
-                              0 can play
-                            </span>
-                          ),
-                        },
+                    {
+                      sign: MASK,
+                      // The words hold their place while the list loads, so the actions stay put.
+                      text: ask.can ? (
+                        `${can} can play`
+                      ) : (
+                        <span style={{ visibility: "hidden" }}>0 can play</span>
+                      ),
+                    },
                   ]),
         ]}
       />
       <Foot className="rally-day__foot">
         {ask.winner || ask.closed ? (
           review
+        ) : up ? (
+          <CallMain
+            key={up.personId}
+            person={up.personId}
+            name={up.name}
+            otherwise={finder}
+          />
         ) : (
-          <Link
-            className={buttonClass({
-              variant: "primary",
-              size: "big",
-              wide: true,
-            })}
-            to="/apps/gameday/team/$view"
-            params={{ view: "find-sub" }}
-            search={scopedSearch(search, guild, {
-              team: game.teamId,
-              game: game.id,
-              kind: "goalie",
-            })}
-            aria-haspopup="dialog"
-            aria-disabled={!online || undefined}
-            onClick={(event) => {
-              if (
-                event.ctrlKey ||
-                event.metaKey ||
-                event.altKey ||
-                event.shiftKey ||
-                event.button !== 0
-              )
-                return;
-              event.preventDefault();
-              if (!online) return;
-              findGoalie();
-            }}
-          >
-            {ask.asking ? "View ask" : findWho("goalie", null)}
-          </Link>
+          finder
         )}
         <Actions>
+          {up && (
+            <>
+              <Action
+                sign={<Check aria-hidden />}
+                disabled={!online || waiting}
+                onClick={() => said(up.personId, "accept")}
+              >
+                {SAID_YES}
+              </Action>
+              <Action
+                sign={<X aria-hidden />}
+                disabled={!online || waiting}
+                onClick={() => said(up.personId, "decline")}
+              >
+                {SAID_NO}
+              </Action>
+            </>
+          )}
           {live && (
             <Action
               sign={<Ban aria-hidden />}
-              disabled={!online || stopping}
+              disabled={!online || waiting}
               onClick={() => setSure(true)}
             >
               {ASK_STOP}
             </Action>
           )}
-          {!ask.winner && !ask.closed && <TabAction game={game} tab="lineup" />}
+          {!ask.winner && !ask.closed && !up && (
+            <TabAction game={game} tab="lineup" />
+          )}
           {!live && <TabAction game={game} tab="roll" />}
           {ask.winner && !ask.closed && (
             <Action
-              sign={<UserPlus aria-hidden />}
+              sign={<Repeat aria-hidden />}
               disabled={!online}
               onClick={findGoalie}
             >
               {SOMEONE_ELSE}
             </Action>
           )}
-          {up ? (
+          {winner ? (
             <CallAction
-              person={up.personId}
-              name={up.name}
+              person={winner.personId}
+              name={winner.name}
               otherwise={<LaterAction {...turn} />}
             />
-          ) : gone ? (
+          ) : up ? null : gone ? (
             <CallAction
               person={gone}
               name={people.get(gone)?.name}

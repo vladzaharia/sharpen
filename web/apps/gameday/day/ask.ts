@@ -3,6 +3,7 @@ import type { Game } from "../ops";
 import { askingNow, askWindow, useAskClock } from "../sub-parts";
 import { type Candidate, useSubsRead } from "../sub-queue";
 
+type Asked = { personId: string; name: string; number?: string };
 export type GoalieAsk = {
   /** Too close to the game to ask anyone. */
   closed: boolean;
@@ -17,10 +18,10 @@ export type GoalieAsk = {
   live?: {
     askId: string;
     up?: { personId: string; name: string; until: number; number?: string };
-    next?: string;
+    next?: Asked;
   };
   /** Said yes, and stands nowhere yet. */
-  winner?: string;
+  winner?: Asked;
 };
 
 /** Only a goal without a goalie reads the list of candidates and whose turn it is. */
@@ -54,6 +55,12 @@ export function useGoalieAsk(game: Game, beforeStart: boolean): GoalieAsk {
     ),
     ...game.people.map(({ id, number }) => [id, number ?? ""] as const),
   ]);
+  const who = (one?: { personId: string; name: string }) =>
+    one && {
+      personId: one.personId,
+      name: one.name,
+      number: numbers.get(one.personId),
+    };
   const up =
     live?.current && live.current.until > now
       ? {
@@ -72,8 +79,8 @@ export function useGoalieAsk(game: Game, beforeStart: boolean): GoalieAsk {
     ...(live &&
       !closed && {
         asking: askingNow(live, stops, game.timeZone, now),
-        live: { askId: live.askId, up, next: live.next[0]?.name },
+        live: { askId: live.askId, up, next: who(live.next[0]) },
       }),
-    ...(stands && { winner: winner.name }),
+    ...(stands && { winner: who(winner) }),
   };
 }

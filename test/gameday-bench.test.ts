@@ -1606,6 +1606,174 @@ describe("the sub list and who was asked", () => {
     ).toBe(true);
   });
 
+  describe("what a sub said outside the app", () => {
+    const ask = async (mode: "order" | "all" = "order") => {
+      allowNoControl();
+      const { g1 } = await seed();
+      await fill();
+      const start = saved(
+        await act(captain, {
+          action: "ask-start",
+          game: g1,
+          kind: "skater",
+          mode,
+          personIds: SUBS,
+        }),
+      ) as { current: { askId: string } };
+      return { g1, id: start.current.askId };
+    };
+    const say = (
+      who: Actor,
+      askId: string,
+      reply: unknown = "accept",
+      extra: object = {},
+    ) =>
+      act(who, { action: "ask-reply", askId, personId: "s1", reply, ...extra });
+    const rows = (gameId: string) =>
+      inServer((sql) => ({
+        people: sql
+          .exec(
+            "SELECT person_id, state, answered_by FROM sub_ask_people ORDER BY seq",
+          )
+          .toArray(),
+        answers: sql
+          .exec(
+            "SELECT status, guest, source, set_by FROM availability WHERE game_id = ? AND person_id = 's1'",
+            gameId,
+          )
+          .toArray(),
+        log: sql
+          .exec<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM availability_log WHERE game_id = ? AND person_id = 's1'",
+            gameId,
+          )
+          .one().n,
+      }));
+    const captainId = () =>
+      inServer(
+        (sql) =>
+          sql
+            .exec<{ person_id: string }>(
+              "SELECT person_id FROM profiles WHERE discord_id = ?",
+              captain.id,
+            )
+            .one().person_id,
+      );
+
+    it("takes a yes from the Captain and keeps who said it", async () => {
+      const { g1, id } = await ask();
+      expect(saved(await say(captain, id))).toMatchObject({
+        changed: true,
+        current: { state: "filled", reply: "subbing" },
+      });
+      const by = await captainId();
+      const at = await rows(g1);
+      expect(at.people[0]).toEqual({
+        person_id: "s1",
+        state: "accepted",
+        answered_by: by,
+      });
+      expect(at.answers).toEqual([
+        { status: "in", guest: 1, source: "ca", set_by: by },
+      ]);
+      // A second press, and a no after it, change nothing.
+      for (const reply of ["accept", "decline"])
+        expect(saved(await say(alternate, id, reply))).toMatchObject({
+          changed: false,
+          current: { reply: "subbing" },
+        });
+      expect(await rows(g1)).toEqual(at);
+    });
+
+    it("takes a no from an Alternate and asks the next one", async () => {
+      const { g1, id } = await ask();
+      expect(saved(await say(alternate, id, "decline"))).toMatchObject({
+        changed: true,
+        current: {
+          state: "asking",
+          reply: "passed",
+          current: { personId: "s2" },
+        },
+      });
+      const { people, answers } = await rows(g1);
+      expect(people[0]).toMatchObject({ state: "declined" });
+      expect(people[0]?.answered_by).toBeTruthy();
+      expect(people[1]).toMatchObject({ state: "asked", answered_by: null });
+      expect(answers).toEqual([]);
+    });
+
+    it("is for a Captain, an Alternate or a manager of the game's team", async () => {
+      const { g1, id } = await ask();
+      const before = await rows(g1);
+      expect(code(await say(player, id))).not.toBe("saved");
+      expect(code(await say(rival, id))).not.toBe("saved");
+      // His own team, and an ask that is not its.
+      expect(code(await say(rival, id, "accept", { team: "t2" }))).toBe(
+        "unknown-game",
+      );
+      expect(code(await say(captain, id, "maybe"))).toBe("bad-input");
+      // Nobody can answer for one who was not asked yet, or never.
+      for (const personId of ["s2", "p1"])
+        expect(code(await say(captain, id, "accept", { personId }))).toBe(
+          "bad-input",
+        );
+      expect(await rows(g1)).toEqual(before);
+      expect(saved(await say(manager, id)).changed).toBe(true);
+    });
+
+    it("lets the sub's own answer stand when it came first", async () => {
+      const { g1, id } = await ask();
+      await inServer((sql) =>
+        replyAsk(sql, id, "s1", "decline", NOW + 1, QUIET),
+      );
+      expect(saved(await say(captain, id))).toMatchObject({
+        changed: false,
+        current: { reply: "passed" },
+      });
+      const at = await rows(g1);
+      expect(at.people[0]).toMatchObject({
+        state: "declined",
+        answered_by: null,
+      });
+      expect(at.answers).toEqual([]);
+    });
+
+    it("seats him once when two say it at the same time, or one request comes twice", async () => {
+      const { g1, id } = await ask("all");
+      const body = {
+        requestId: uuid(),
+        team: "t1",
+        action: "ask-reply",
+        askId: id,
+        personId: "s1",
+        reply: "accept",
+      };
+      const out = await Promise.all([
+        workshop().gamedaySubAction(captain, body),
+        workshop().gamedaySubAction(captain, body),
+        workshop().gamedaySubAction(alternate, { ...body, requestId: uuid() }),
+        workshop().gamedaySubAction(alternate, {
+          ...body,
+          personId: "s2",
+          requestId: uuid(),
+        }),
+      ]);
+      const [first, again, other, late] = out.map((one) =>
+        saved(asOutcome(one)),
+      );
+      expect(again).toEqual(first);
+      expect(first).toMatchObject({ changed: true });
+      expect(other).toMatchObject({
+        changed: false,
+        current: { reply: "subbing" },
+      });
+      expect(late).toMatchObject({ current: { reply: "taken" } });
+      const { log, people } = await rows(g1);
+      expect(log).toBe(1);
+      expect(people.filter((one) => one.state === "accepted")).toHaveLength(1);
+    });
+  });
+
   it("shows an ask of everyone: yes, no, taken and timed out", async () => {
     allowNoControl();
     const { g1 } = await seed();

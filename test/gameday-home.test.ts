@@ -367,22 +367,35 @@ describe("home: standing", () => {
     // Four on the team: Cap, Alt and Skater have accounts, Sub does not.
     expect(standing[answered]).toMatchObject({
       in: 1,
+      skaters: 0,
+      skatersOf: 3,
+      goalie: expect.any(String),
       noReply: 2,
       lineup: null,
       hasGoalie: true,
     });
     expect(standing[silent]).toMatchObject({
       in: 0,
+      skaters: 0,
+      skatersOf: 3,
+      goalie: null,
       noReply: 4,
       lineup: null,
       hasGoalie: false,
     });
     expect(standing[lined]).toMatchObject({
       in: 3,
+      skaters: 2,
       noReply: 1,
       lineup: "published",
       hasGoalie: true,
     });
+    expect(standing[answered]?.goalie).toBe(standing[lined]?.goalie);
+    // A Maybe is neither a skater who is in nor one without a reply.
+    await answer(silent, "cap", "maybe");
+    expect(
+      (await home(alternate)).upcoming.find((g) => g.id === silent)?.standing,
+    ).toMatchObject({ in: 0, skaters: 0, skatersOf: 3, noReply: 3 });
     expect(view.calledOff.map((g) => g.id)).toEqual([called]);
     expect(view.upcoming.map((g) => g.id)).toEqual([lined, answered, silent]);
     expect(view.players).toBe(4);

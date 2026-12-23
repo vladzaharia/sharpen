@@ -29,7 +29,7 @@ import {
   useSubsRead,
 } from "../sub-queue";
 
-import { type AskMode, AskPage, AskTask, NO_FACT } from "./ask-task";
+import { type AskMode, AskTask, NO_FACT } from "./ask-task";
 
 export const title = "Find sub";
 
@@ -61,7 +61,7 @@ export function FindSubPanel({
   serverClock?: ServerClock;
   kind: "skater" | "goalie";
   position: string | null;
-  onClose?: () => void;
+  onClose: () => void;
   /** What stands over the sheet's own content. */
   lead?: ReactNode;
   placement?: (personId: string) => ReactNode;
@@ -87,12 +87,12 @@ export function FindSubPanel({
   const filledAsk = asks.findLast((ask) => ask.state === "filled");
   const live = asks.find((ask) => ask.state === "asking");
   const last = asks.at(-1);
-  /** Somebody is wanted though one said yes. */
-  const [another, setAnother] = useState(false);
+  /** The yes that was passed over. The next one shows again. */
+  const [passed, setPassed] = useState<string>();
   const [picking, setPicking] = useState(false);
   const [added, setAdded] = useState<Mate[]>([]);
   const [ahead, setAhead] = useState<string>();
-  const accepted = live || another ? undefined : filledAsk;
+  const accepted = live || filledAsk?.askId === passed ? undefined : filledAsk;
   const ended =
     !accepted && !live && last && last.state !== "filled" ? last : null;
   // Once an ask shows, the double-tap guard has done its work.
@@ -170,47 +170,30 @@ export function FindSubPanel({
     !live &&
     !accepted &&
     askable.length > 0;
-  const filled =
-    goalie &&
-    accepted?.acceptedBy &&
-    accepted.askedPeople.some(
-      (who) => who.personId === accepted.acceptedBy?.personId,
-    );
   useTourPlan(
     "rallyGoalie",
-    filled
+    canAsk
       ? {
-          subject: `${gameId}:${accepted.askId}`,
-          steps: ["gd-goalie-filled"],
-          offer: false,
+          subject: `${gameId}:${mode}`,
+          steps: [
+            "gd-goalie-options",
+            mode === "order" ? "gd-goalie-order" : "gd-goalie-mode",
+          ],
         }
-      : canAsk
-        ? {
-            subject: `${gameId}:${mode}`,
-            steps: [
-              // A sheet opened from the open slot already says it in its title.
-              ...(onClose ? [] : ["gd-goalie-gap"]),
-              "gd-goalie-options",
-              mode === "order" ? "gd-goalie-order" : "gd-goalie-mode",
-            ],
-          }
-        : { steps: [] },
+      : { steps: [] },
   );
 
-  const surface = (children: ReactNode) =>
-    onClose ? (
-      <Task
-        title={findWho(kind, position)}
-        paint="trouble"
-        fact={NO_FACT}
-        onClose={onClose}
-      >
-        {lead}
-        {children}
-      </Task>
-    ) : (
-      <AskPage title={findWho(kind, position)}>{children}</AskPage>
-    );
+  const surface = (children: ReactNode) => (
+    <Task
+      title={findWho(kind, position)}
+      paint="trouble"
+      fact={NO_FACT}
+      onClose={onClose}
+    >
+      {lead}
+      {children}
+    </Task>
+  );
   if (read.error || (!read.data && read.isPaused))
     return surface(
       <Failure
@@ -319,7 +302,7 @@ export function FindSubPanel({
         swap={() => setAhead(askable[1]?.personId)}
         someoneElse={
           others.length || accepted
-            ? () => (accepted ? setAnother(true) : setPicking(true))
+            ? () => (accepted ? setPassed(accepted.askId) : setPicking(true))
             : undefined
         }
         stop={stop}

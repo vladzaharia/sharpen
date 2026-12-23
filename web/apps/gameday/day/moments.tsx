@@ -1,11 +1,10 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowRight,
   Clock3,
+  Repeat,
   Rows3,
   Trophy,
-  UserPlus,
   UserRoundX,
   Users,
 } from "lucide-react";
@@ -29,11 +28,8 @@ import { DetailsPlace } from "../../../shell/place";
 import { PlaceSign } from "../../../shell/sign";
 import { plural } from "../../../team/format";
 import { toast } from "../../../ui";
-import { gameKey } from "../data";
-import { gameOutcome } from "../game-facts";
+import { gameOutcome, skatersWords } from "../game-facts";
 import { inGoal, openGoal, skatersIn } from "../jobs";
-import { moveOp } from "../lineup-model";
-import type { Game } from "../ops";
 import { type Day, type JobOf, type Look, useDay, useNight } from "./context";
 import { Faceoff } from "./glyphs";
 import { TonightLine } from "./line";
@@ -63,10 +59,10 @@ export const acceptedLook = (
   { game, placement }: Accepted,
   { home }: Day,
 ): Look => ({
-  paint: "accent",
+  paint: "snow",
   shut: {
     sign: <PlaceSign sign="glyph:goalie-mask" name="" />,
-    name: `${firstName(placement.name)} accepted`,
+    name: `${firstName(placement.name)} is in`,
     fact: placement.unplaced ? "Not placed" : undefined,
   },
   opened: gameLine(game, home),
@@ -77,8 +73,7 @@ export function AcceptedBody({ job, turn }: { job: Accepted; turn: Turn }) {
   const { online, home } = useDay();
   const { props, findGoalie } = useNight();
   const { game, placement } = job;
-  const { ops, conflicts, send, sendInOrder, time } = props;
-  const client = useQueryClient();
+  const { ops, conflicts, sendInOrder, time } = props;
   const [busy, setBusy] = useState(false);
   const published = game.roster?.state === "published";
   const open = useGameLink(game);
@@ -93,17 +88,16 @@ export function AcceptedBody({ job, turn }: { job: Accepted; turn: Turn }) {
       ({ payload }) => (payload as { action: string }).action === "roster-move",
     ) ||
     conflicts.some(({ kind }) => kind === "roster" || kind === "answer");
-  /** The lineup is published only once the server has him in goal. */
-  const putIn = async (slot: string, to: string) => {
+  /** In goal and out to the team in one write. */
+  const putIn = async (to: string) => {
     if (serverNowMs(game.serverClock) >= game.startsAt * 1000) return;
     setBusy(true);
     try {
-      if ((await send(moveOp(game, slot, to))) !== "saved") return;
-      const now = client.getQueryData<Game>(gameKey(props.guild, game.id));
       const answer = (await sendInOrder({
         action: published ? "roster-update" : "roster-publish",
         gameId: game.id,
-        expectedRevision: now?.roster?.revision ?? null,
+        expectedRevision: game.roster?.revision ?? null,
+        put: { personId: placement.personId, to },
       })) as { saved?: boolean } | undefined;
       if (answer?.saved)
         toast(published ? "Lineup updated" : "Lineup published");
@@ -144,13 +138,13 @@ export function AcceptedBody({ job, turn }: { job: Accepted; turn: Turn }) {
         ]}
       />
       <Foot className="rally-day__foot">
-        {place && from ? (
+        {place ? (
           <Button
             variant="primary"
             size="big"
             wide
             disabled={blocked || busy}
-            onClick={() => void putIn(from, place)}
+            onClick={() => void putIn(place)}
           >
             {`Put ${firstName(placement.name)} in and ${published ? "update" : "publish"}`}
           </Button>
@@ -163,7 +157,7 @@ export function AcceptedBody({ job, turn }: { job: Accepted; turn: Turn }) {
           <CallAction person={placement.personId} name={placement.name} />
           {goalie && props.time.beforeStart && (
             <Action
-              sign={<UserPlus aria-hidden />}
+              sign={<Repeat aria-hidden />}
               disabled={!online}
               onClick={findGoalie}
             >
@@ -269,7 +263,7 @@ export function ReadyBody({ job, turn }: { job: ReadyJob; turn: Turn }) {
             icon: Users,
             text: roll.here
               ? `${plural(roll.here, "player")} here`
-              : `${plural(game.standing.in, "player")} in`,
+              : skatersWords(game.standing),
           },
           ...(under
             ? []

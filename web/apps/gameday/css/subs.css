@@ -67,21 +67,4 @@
   .gd-ask-foot {
     flex: 1 1 100%;
   }
-  .gd-ask-page {
-    display: grid;
-    gap: 18px;
-  }
-  .gd-ask-page > header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 4px 16px;
-  }
-  .gd-ask-page > header h2 {
-    margin: 0;
-  }
-  .gd-ask-page > header span {
-    font-weight: 650;
-  }
 }
