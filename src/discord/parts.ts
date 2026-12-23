@@ -169,7 +169,7 @@ export const ACTIONS = {
   groupplan: ["Group plan", "plain"],
   start: ["Start", "main"],
   usesession: ["Use session", "main"],
-  replaceplan: ["Replace plan", "danger"],
+  replaceplan: ["Replace it", "danger"],
   sharesession: ["Share", "plain"],
   forget: ["Forget session", "danger"],
   copysession: ["Copy session", "main"],

@@ -583,7 +583,7 @@ describe("Practice sessions in Discord", () => {
       if (i > 0) {
         expect(page.text).toContain("Replace your plan?");
         expect((await state()).revision).toBe(i);
-        page = await click(page.id("Replace plan"));
+        page = await click(page.id("Replace it"));
       }
       expect(page.has("Start")).toBe(true);
       expect(page.has("Share")).toBe(false);
@@ -621,12 +621,12 @@ describe("Practice sessions in Discord", () => {
     for (const id of [
       empty.id("Use session"),
       detail.id("Use session"),
-      confirm.id("Replace plan"),
+      confirm.id("Replace it"),
     ])
       expect((await click(id)).text).toContain("plan changed");
     const fresh = await choose(empty, "Other sessions", me, "9");
     const replace = await click(fresh.id("Use session"));
-    const save = press(replace.id("Replace plan"));
+    const save = press(replace.id("Replace it"));
     const saved = await handle(save);
     await evictDurableObject(workshop());
     expect((await handle(save)).text).toBe(saved.text);
@@ -707,13 +707,13 @@ describe("Practice sessions in Discord", () => {
       "0",
     );
     const replace = await click(other.id("Use session"), captain);
-    expect((await click(replace.id("Replace plan"), me)).text).toContain(
+    expect((await click(replace.id("Replace it"), me)).text).toContain(
       "Training unavailable",
     );
     await db((sql) => {
       sql.exec("DELETE FROM team_roles WHERE team_id=?", team);
     });
-    expect((await click(replace.id("Replace plan"), captain)).text).toContain(
+    expect((await click(replace.id("Replace it"), captain)).text).toContain(
       "Training unavailable",
     );
     expect((await choose(groupList, menu, alternate, "0")).text).toContain(
@@ -3014,7 +3014,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     expect(confirm.text).toContain("Replace your plan?");
     await click(confirm.id("Back"));
     expect((await state()).strength?.plan).toEqual(ids);
-    await click(confirm.id("Replace plan"));
+    await click(confirm.id("Replace it"));
     expect((await state()).strength?.plan).not.toEqual(ids);
     expect((await state()).strength?.active?.key).toBe(planKey(ids));
     expect((await state(peer)).strength).toBeUndefined();

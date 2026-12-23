@@ -132,9 +132,8 @@ function preset(c: Training, action: string) {
     return panel(c, {
       title: "Replace your plan?",
       lines: [
-        `**${title}**`,
-        ...lines,
-        plan.participants.length ? "This clears your player choices." : "",
+        `**Yours:** ${counted(plan.drills.length, "drill")}, ${counted(plan.minutes, "minute")}`,
+        `**New:** ${counted(drills.length, "drill")}, ${counted(minutes, "minute")}`,
       ],
       body: [some(press("replaceplan", c.id("use", token("use"))))],
       back: c.id("session", index),
