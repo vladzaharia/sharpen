@@ -96,3 +96,23 @@ export function offerFor(
   });
   return offers.find((job) => job.resume) ?? offers[0];
 }
+
+/** Whether the page no longer holds the work a running tour began with: it registered another
+ * subject, or the job is gone. Work that is covered has withdrawn its plan, and while the page
+ * loads, what is left does not speak for it: the next place may only be mounting. */
+export function replaced({
+  began,
+  now,
+  offered,
+  resting,
+  loading,
+}: {
+  began?: string;
+  now?: string;
+  offered: boolean;
+  resting: boolean;
+  loading: boolean;
+}) {
+  if (resting || loading) return false;
+  return !offered || !!(began && now && began !== now);
+}
