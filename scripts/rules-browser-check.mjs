@@ -274,6 +274,26 @@ try {
       page.getByRole("dialog", { name, exact: true }).last();
     // A rule opens beside the table, or over it where there is no room.
     const pane = page.locator(".office-rule-editor");
+    // Below 68.75em it is a sheet; from there it stands against the right edge, under the header.
+    const assertPane = async (label) => {
+      if (
+        await page.evaluate(() => !matchMedia("(min-width: 68.75em)").matches)
+      )
+        return assertLayerFits(pane, label);
+      const box = await pane.boundingBox();
+      const header = await page.getByRole("banner").boundingBox();
+      const view = page.viewportSize();
+      assert.ok(
+        box.x > 0 &&
+          Math.abs(box.x + box.width - view.width) <= 1 &&
+          box.y >= header.y + header.height - 1 &&
+          box.y + box.height <= view.height + 1 &&
+          (await pane.evaluate(
+            (node) => node.scrollWidth <= node.clientWidth + 1,
+          )),
+        `${size}: ${label} ${JSON.stringify({ box, header, view })}`,
+      );
+    };
     const version = page.locator(".office-rules-page__version");
     const versions = page.locator(".office-rules-page__versions button");
 
@@ -306,14 +326,14 @@ try {
 
     await row("Penalty lengths").press("Enter");
     await pane.waitFor();
-    await assertLayerFits(pane, "Edit rule");
+    await assertPane("Edit rule");
     await pane.getByRole("checkbox").waitFor();
     await shot("edit");
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
     });
     await pane.getByRole("checkbox").focus();
-    await assertLayerFits(pane, "Edit rule, enlarged");
+    await assertPane("Edit rule, enlarged");
     await shot("rule-large");
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "";
