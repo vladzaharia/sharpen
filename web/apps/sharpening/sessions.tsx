@@ -94,6 +94,12 @@ import {
 import css from "./sessions.css?url";
 import { StockPlace } from "./stock-parts";
 
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    grindChange?: { guild: string; id: string; kind: SessionChange["kind"] };
+  }
+}
+
 export function Sessions() {
   const { guild } = useWorkspace();
   const { pathname } = useLocation();
@@ -121,7 +127,7 @@ function Directory({ data }: { data: Dashboard }) {
   const detail = usePageDetail("session");
   const root = useRef<HTMLDivElement>(null);
   const zone = data.settings.timeZone ?? DEFAULT_TIMEZONE;
-  const write = useWrite(guild, data.csrf);
+  const write = useWrite(guild, data.csrf, false, "always");
   const sending = useRef(false);
   const [local, setLocal] = useState<SessionChange>();
   const [repost, setRepost] = useState<{ session?: Session; error: unknown }>();

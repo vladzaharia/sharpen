@@ -208,7 +208,7 @@ function PlanForm({
   const navigate = useNavigate();
   const client = useQueryClient();
   const isCurrent = useCurrentPage();
-  const write = useWrite(guild, data.csrf);
+  const write = useWrite(guild, data.csrf, false, "always");
   const sending = useRef(false);
   const { settings, channels, roles } = data;
   const zone = settings.timeZone ?? DEFAULT_TIMEZONE;

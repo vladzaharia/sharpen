@@ -64,7 +64,7 @@ function Asked({ data }: { data: Dashboard }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const { choose: stock, pane, beside } = useStock(data, grind);
-  const resolve = useWrite(guild, data.csrf);
+  const resolve = useWrite(guild, data.csrf, false, "always");
   const [decision, setDecision] = useState<Decision>();
   const wants = wishes(data.hollows, data.requests);
   const first = grind && wants[0]?.open === false ? wants[0] : undefined;

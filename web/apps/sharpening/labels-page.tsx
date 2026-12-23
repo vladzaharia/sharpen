@@ -52,7 +52,7 @@ import {
   type LabelRow,
   labelState,
   papersOf,
-  searchedLabels,
+  playerLabels,
   tally,
 } from "./label-list";
 import {
@@ -121,6 +121,11 @@ function Inventory({ guild }: { guild: string }) {
     placeholderData: keepPreviousData,
   });
   const data = inventory.data;
+  const free = useQuery({
+    ...labelsQuery(guild, { q, state: "unassigned" }),
+    enabled: Boolean(id && q),
+    placeholderData: keepPreviousData,
+  });
   const pending = inventory.isPlaceholderData;
   const found = target.data?.profile;
   const player =
@@ -130,7 +135,7 @@ function Inventory({ guild }: { guild: string }) {
     found?.discord_id === id
       ? found
       : undefined;
-  const write = useWrite(guild, data?.csrf ?? "", true);
+  const write = useWrite(guild, data?.csrf ?? "", true, "always");
   const sheet = usePrint(!code && !pending);
   const [seen, setSeen] = useState<Error>();
   const [none, setNone] = useState(false);
@@ -232,10 +237,16 @@ function Inventory({ guild }: { guild: string }) {
       player_number: player.person?.number ?? null,
     }),
   );
-  const mine = own && searchedLabels(own, needle);
-  const counts = mine ? tally(mine) : whole && tally(whole);
+  const mine = own && playerLabels(own, free.data?.labels ?? [], needle);
+  // A player's list is their active labels only, so it has no statuses to count.
+  const counts = whole && tally(whole);
+  // Nothing of theirs matches, and the free ones are still on their way.
+  const seeking =
+    !mine?.length && Boolean(query) && (query !== q || free.isFetching);
   const rows: LabelRow[] | undefined = mine
-    ? mine.filter((label) => !state || labelState(label) === state)
+    ? seeking
+      ? undefined
+      : mine
     : reading
       ? undefined
       : whole && !state
@@ -432,19 +443,19 @@ function Inventory({ guild }: { guild: string }) {
           </Button>
         </div>
       )}
-      {!(player && !own?.length) && (
-        <div className="grind-labels-page__tools">
-          <SearchField
-            label="Search labels"
-            hideLabel
-            placeholder="Search labels"
-            maxLength={100}
-            value={needle}
-            onChange={(event) => {
-              markInput();
-              setNeedle(event.currentTarget.value);
-            }}
-          />
+      <div className="grind-labels-page__tools">
+        <SearchField
+          label="Search labels"
+          hideLabel
+          placeholder="Search labels"
+          maxLength={100}
+          value={needle}
+          onChange={(event) => {
+            markInput();
+            setNeedle(event.currentTarget.value);
+          }}
+        />
+        {!player && (
           <Chips
             single
             label="Status"
@@ -466,23 +477,23 @@ function Inventory({ guild }: { guild: string }) {
                 : label,
             }))}
           />
-          {batch && !player && (chosen || data.labels.length > 0) && (
-            <Button
-              className="grind-labels-page__print"
-              data-tour={grind ? "grind-print-batch" : "office-print-batch"}
-              aria-haspopup="dialog"
-              disabled={sheet.printing || reading}
-              onClick={printBatch}
-            >
-              <Printer size={18} aria-hidden /> Print batch
-            </Button>
-          )}
-        </div>
-      )}
-      {inventory.error && !player ? (
+        )}
+        {batch && !player && (chosen || data.labels.length > 0) && (
+          <Button
+            className="grind-labels-page__print"
+            data-tour={grind ? "grind-print-batch" : "office-print-batch"}
+            aria-haspopup="dialog"
+            disabled={sheet.printing || reading}
+            onClick={printBatch}
+          >
+            <Printer size={18} aria-hidden /> Print batch
+          </Button>
+        )}
+      </div>
+      {(player ? Boolean(query) && free.error : inventory.error) ? (
         <Unread
           said="Couldn’t load labels."
-          retry={() => void inventory.refetch()}
+          retry={() => void (player ? free : inventory).refetch()}
         />
       ) : !rows ? (
         <Ghosts />
@@ -498,7 +509,7 @@ function Inventory({ guild }: { guild: string }) {
             state: { labelFromList: true as const },
           })}
         />
-      ) : player && !own?.length ? (
+      ) : player && !own?.length && !query ? (
         <div className="grind-rings-page__none">
           <h2>{player.person?.name ?? "This player"} has no labels</h2>
         </div>

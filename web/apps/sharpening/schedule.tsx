@@ -21,19 +21,9 @@ import {
   useSessionClock,
 } from "../../session-clock";
 import { zoneLabel } from "../../team/format";
-import {
-  Button,
-  Field,
-  Form,
-  Modal,
-  Notice,
-  Options,
-  PageHeading,
-  Panel,
-} from "../../ui";
+import { Button, Field, Form, Modal, Notice, Options, Panel } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { dayButtonLabel, weekday } from "../calendar/dates";
-import styles from "./schedule.css?url";
 import {
   type Preview,
   type ScheduleInput,
@@ -45,23 +35,17 @@ type Plan = ReturnType<typeof schedulePlan>;
 function SchedulePreview({
   dates,
   importing,
-  grind,
   timeZone,
   channel,
   now,
 }: {
   dates: Preview[];
-  grind: boolean;
   importing: boolean;
   timeZone: string;
   channel?: string;
   now: number;
 }) {
-  const [expanded, setExpanded] = useState(
-    () =>
-      grind &&
-      window.matchMedia("(min-width: 40rem) and (min-height: 40rem)").matches,
-  );
+  const [expanded, setExpanded] = useState(false);
   const first = dates[0];
   const dateLabel = (at: number) => {
     const day = gameDateTime(at, timeZone);
@@ -105,7 +89,7 @@ function SchedulePreview({
     return (
       <section
         className="grind-preview wide"
-        data-tour={grind ? "grind-preview" : "office-schedule-review"}
+        data-tour="office-schedule-review"
       >
         <h2>{counted(dates.length, "session")}</h2>
         {list}
@@ -114,12 +98,12 @@ function SchedulePreview({
   return (
     <details
       className="grind-preview wide"
-      data-tour={grind ? "grind-preview" : "office-schedule-review"}
+      data-tour="office-schedule-review"
       open={expanded}
       onToggle={(event) => setExpanded(event.currentTarget.open)}
     >
       <summary>
-        <strong>{grind ? first.description : "Review dates"}</strong>
+        <strong>Review dates</strong>
         <span>
           {!expanded && stamp(first.startsAt)}
           <ChevronRight className="disclosure-icon" size={16} aria-hidden />
@@ -185,7 +169,7 @@ export function Schedule({
   busy,
   error,
 }: {
-  placement?: "modal" | "inline" | "grind";
+  placement?: "modal" | "inline";
   data: Dashboard;
   receipt?: ReactNode;
   importing: boolean;
@@ -199,7 +183,6 @@ export function Schedule({
   const timeZone = settings.timeZone ?? DEFAULT_TIMEZONE;
   const now = Math.floor(useSessionClock([], timeZone, serverClock, true));
   const inline = placement === "inline";
-  const grind = placement === "grind";
   const [draft, setDraft] = useState<ScheduleInput>(() => ({
     description: "",
     date: "",
@@ -316,7 +299,6 @@ export function Schedule({
     <RepeatFields
       rule={repeat}
       date={draft.date}
-      compact={grind}
       onChange={(value) => {
         setRepeat(value);
         setInvalid("");
@@ -336,13 +318,7 @@ export function Schedule({
         value={draft.date}
         onValueChange={(date) => update({ date })}
         required
-        tour={
-          grind
-            ? undefined
-            : inline
-              ? "office-inline-date"
-              : "office-schedule-date"
-        }
+        tour={inline ? "office-inline-date" : "office-schedule-date"}
       />
       <DateField
         label={`Time (${zone})`}
@@ -357,13 +333,7 @@ export function Schedule({
       <Field label="Slots" suffix={`of ${settings.maxSlots}`}>
         <input
           {...control("slots")}
-          data-tour={
-            grind
-              ? undefined
-              : inline
-                ? "office-inline-slots"
-                : "office-schedule-slots"
-          }
+          data-tour={inline ? "office-inline-slots" : "office-schedule-slots"}
           type="number"
           min="1"
           max={settings.maxSlots}
@@ -380,7 +350,7 @@ export function Schedule({
       <input
         {...control("daysBefore")}
         data-tour={
-          grind || importing
+          importing
             ? undefined
             : inline
               ? "office-inline-post"
@@ -394,11 +364,11 @@ export function Schedule({
     </Field>
   );
   const destination = (
-    <Field label="Channel" className={grind || importing ? "" : "wide"}>
+    <Field label="Channel" className={importing ? "" : "wide"}>
       <Options
         {...control("channelId")}
         data-tour={
-          grind || importing
+          importing
             ? undefined
             : inline
               ? "office-inline-channel"
@@ -457,72 +427,12 @@ export function Schedule({
     <SchedulePreview
       dates={plan.dates}
       importing={importing}
-      grind={grind}
       timeZone={timeZone}
       channel={channel}
       now={now}
     />
   );
 
-  if (grind) {
-    const title = importing ? "Import schedule" : "New session";
-    return (
-      <>
-        <link rel="stylesheet" href={styles} />
-        <PageHeading title={title}>
-          <Button variant="quiet" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-        </PageHeading>
-        <Form
-          id={formId}
-          className="grind-plan"
-          aria-label={title}
-          onSubmit={submit}
-        >
-          <fieldset className="grind-plan__draft" disabled={busy}>
-            <div className="sched-grid" data-tour="grind-dates">
-              {importing ? (
-                paste
-              ) : (
-                <>
-                  {sessionFields}
-                  {recurrence}
-                </>
-              )}
-            </div>
-            <section
-              data-tour="grind-announcement"
-              aria-label="Announcement"
-              className="grind-plan__posting"
-            >
-              <h2>Announcement</h2>
-              <div className="sched-grid">
-                {destination}
-                {post}
-                {priorityBooking}
-              </div>
-            </section>
-          </fieldset>
-          <div className="grind-plan__review">
-            {preview}
-            {!plan && !problem && (
-              <div className="grind-plan__blank">
-                <h2>Preview</h2>
-                <span className="muted">
-                  {importing
-                    ? "No sessions entered."
-                    : "No session details yet."}
-                </span>
-              </div>
-            )}
-            {failure}
-            <div className="grind-plan__submit">{submitButton}</div>
-          </div>
-        </Form>
-      </>
-    );
-  }
   if (inline) {
     const today = gameDateTime(now, timeZone).toPlainDate();
     const days = Array.from({ length: 7 }, (_, index) =>

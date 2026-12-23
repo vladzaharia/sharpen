@@ -646,7 +646,7 @@ function LabelEditor({
     live.current = new AbortController();
     return () => live.current?.abort();
   }, []);
-  const write = useWrite(guildId, data.csrf, true);
+  const write = useWrite(guildId, data.csrf, true, "always");
   const sheet = usePrint();
   const dirty =
     name.trim() !== label.label ||
