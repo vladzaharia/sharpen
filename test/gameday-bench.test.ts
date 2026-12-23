@@ -3108,7 +3108,8 @@ describe("Add player and a Captain's phone number", () => {
   it("adds a player with a number, a kind and a first position, and the answer never has the number", async () => {
     await seed();
     const out = saved(asOutcome(await people(captain, add)));
-    expect(JSON.stringify(out)).not.toMatch(/555-?0177/);
+    // More than three digits of it: the player's random id may well hold "555".
+    expect(JSON.stringify(out)).not.toMatch(/555\D?0177/);
     const { current } = out as { current: { personId: string } };
     expect(out).toMatchObject({
       current: { name: "Cole", jersey: "18", kind: "skater" },
@@ -3236,7 +3237,7 @@ describe("Add player and a Captain's phone number", () => {
       `https://sharpen.example/api/gameday/bench/phone?team=t1&person=p1&guild=${guildId}`,
     );
     expect(response.status).toBe(401);
-    expect(await response.text()).not.toContain("555");
+    expect(await response.text()).not.toMatch(/555\D?0100/);
   });
 
   it("a Captain sets, changes and clears a number; someone else's change is audited without it", async () => {
