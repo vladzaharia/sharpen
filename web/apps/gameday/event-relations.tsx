@@ -84,7 +84,7 @@ export function AttachEvent({
     <Task
       title="Add to game"
       paint="snow"
-      className="rally-event-task"
+      className="rally-event-sheets"
       busy={pending}
       onClose={onClose}
     >
@@ -156,7 +156,7 @@ export function EventReplies({
     <Task
       title="Replies"
       paint="snow"
-      className="rally-event-task"
+      className="rally-event-sheets"
       onClose={onClose}
     >
       <Styles href={sheets} />
@@ -175,7 +175,7 @@ export function EventReplies({
               return (
                 said.length > 0 && (
                   <Group key={answer} name={name} fact={said.length}>
-                    <ul className="rally-replies">
+                    <ul className="rally-event-sheets__replies">
                       {said.map((guest) => (
                         <li key={guest.personId}>
                           <Plate number={guest.numeral} />

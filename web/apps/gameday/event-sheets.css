@@ -1,22 +1,22 @@
 @layer screens {
-  .rally-event-task .gd-event-times {
+  .rally-event-sheets .gd-event-times {
     display: grid;
     grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
     gap: 14px 12px;
   }
-  .rally-event-task .gd-event-context {
+  .rally-event-sheets .gd-event-context {
     display: grid;
     gap: 2px;
   }
-  .rally-event-task .gd-event-context strong {
+  .rally-event-sheets .gd-event-context strong {
     font-size: 1.0625rem;
   }
-  .rally-event-task .gd-event-options {
+  .rally-event-sheets .gd-event-options {
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .rally-event-task .gd-event-options > li {
+  .rally-event-sheets .gd-event-options > li {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -25,12 +25,12 @@
     padding-block: 8px;
     border-block-start: 1px solid var(--hairline, var(--border));
   }
-  .rally-replies {
+  .rally-event-sheets__replies {
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .rally-replies > li {
+  .rally-event-sheets__replies > li {
     display: flex;
     align-items: center;
     gap: 14px;

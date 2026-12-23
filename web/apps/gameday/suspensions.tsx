@@ -1,13 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import {
-  AtSign,
-  Gavel,
-  Phone,
-  TriangleAlert,
-  UserRound,
-  Users,
-} from "lucide-react";
+import { AtSign, Phone, TriangleAlert, UserRound, Users } from "lucide-react";
 import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import {
   Action,
@@ -51,13 +44,20 @@ import {
 import { ACTION, inAction, ourDeepPaint } from "./day/parts";
 import { firstName } from "./day/words";
 import { type DisciplinePayload, isDiscipline } from "./discipline-ops";
+import { TopPaint } from "./events-page";
 import { gameLink } from "./game-links";
 import { useOnline, type ViewProps } from "./gameday";
 import { ListFailure } from "./home";
 import { PhoneRow, useContact } from "./phone";
 import { useNumbers } from "./players-read";
 import { useRallyQueues } from "./queues";
-import { appealLine, sitsOut, tally, ticks } from "./suspension-words";
+import {
+  appealLine,
+  sitsOut,
+  tally,
+  ticks,
+  weekDate,
+} from "./suspension-words";
 import styles from "./suspensions.css?url";
 
 type Suspension = TeamDiscipline["open"][number];
@@ -109,9 +109,10 @@ export function Suspensions({ team, guild }: ViewProps) {
   const paint = ourDeepPaint({ team } as unknown as Home);
   const colors = team.jerseyColors?.home;
   const page = (children: ReactNode, extra?: ReactNode) => (
-    <div className="rally-box">
+    <div className="rally-suspensions">
       <Styles href={styles} />
-      <Band paint={paint} className="rally-box__band">
+      <TopPaint paint={paint} />
+      <Band paint={paint} className="rally-suspensions__band">
         {children}
       </Band>
       {extra}
@@ -137,9 +138,9 @@ export function Suspensions({ team, guild }: ViewProps) {
       );
     return page(
       <>
-        <p className="rally-box__lede">Suspensions</p>
+        <p className="rally-suspensions__lede">Suspensions</p>
         <div
-          className="rally-box__seats"
+          className="rally-suspensions__seats"
           data-ghost={failed ? undefined : ""}
           style={{ "--n": 2 } as CSSProperties}
           aria-hidden
@@ -147,7 +148,7 @@ export function Suspensions({ team, guild }: ViewProps) {
           {[0, 1].map((at) => (
             <div
               key={at}
-              className="rally-box__seat"
+              className="rally-suspensions__seat"
               style={{ "--i": at } as CSSProperties}
             >
               <span>
@@ -156,13 +157,18 @@ export function Suspensions({ team, guild }: ViewProps) {
             </div>
           ))}
         </div>
-        <div {...snow} className="rally-box__boards">
+        <div {...snow} className="rally-suspensions__boards">
+          <i
+            className="rally-suspensions__kick"
+            data-paint="warning"
+            aria-hidden
+          />
           {error ? (
-            <div className="rally-box__fault">
+            <div className="rally-suspensions__fault">
               <Failure error={error} retry={() => void read.refetch()} />
             </div>
           ) : (
-            <p className="rally-box__ghosts" role="status">
+            <p className="rally-suspensions__ghosts" role="status">
               <span className="sr-only">Loading suspensions</span>
               <i />
               <i />
@@ -247,15 +253,23 @@ export function Suspensions({ team, guild }: ViewProps) {
   if (!shown) {
     return page(
       <>
-        <div className="rally-box__zero" aria-hidden>
+        <div className="rally-suspensions__zero" aria-hidden>
           <Clock time="0:00" />
         </div>
-        <div {...snow} className="rally-box__boards rally-box__boards--none">
+        <div
+          {...snow}
+          className="rally-suspensions__boards rally-suspensions__boards--none"
+        >
+          <i
+            className="rally-suspensions__kick"
+            data-paint="warning"
+            aria-hidden
+          />
           <Poster as="h2" lines={["Nobody", "in the box"]} cap={0.2} />
-          <p className="rally-box__line">No open suspensions</p>
+          <p className="rally-suspensions__line">No open suspensions</p>
           <Link
             {...view("players")}
-            className={`${buttonClass({ variant: "primary", wide: true })} rally-box__main`}
+            className={`${buttonClass({ variant: "primary", wide: true })} rally-suspensions__main`}
           >
             <Users aria-hidden /> Players
           </Link>
@@ -273,7 +287,7 @@ export function Suspensions({ team, guild }: ViewProps) {
     ? []
     : sitsOut(home.data?.upcoming ?? [], shown.remaining);
   const below = (
-    <div className="rally-box__below">
+    <div className="rally-suspensions__below">
       {!free && (
         <Group
           name="Games"
@@ -281,7 +295,7 @@ export function Suspensions({ team, guild }: ViewProps) {
           none={shown.matches.length ? undefined : NO_GAMES_TO_MARK}
         >
           {shown.matches.length > 0 && (
-            <ul className="rally-box__games">
+            <ul className="rally-suspensions__games">
               {[...shown.matches].reverse().map((match) => {
                 const held = waiting.marks.get(
                   `${shown.personId}:${match.gameId}`,
@@ -297,7 +311,7 @@ export function Suspensions({ team, guild }: ViewProps) {
                       size={40}
                       decorative
                     />
-                    <span className="rally-box__against">
+                    <span className="rally-suspensions__against">
                       <strong>{match.opponent || "TBD"}</strong>
                       <small>
                         {dateLabel(match.date)}
@@ -376,11 +390,11 @@ export function Suspensions({ team, guild }: ViewProps) {
 
   return page(
     <>
-      <p className="rally-box__lede">
+      <p className="rally-suspensions__lede">
         {boxed.length ? `${boxed.length} suspended` : "Suspensions"}
       </p>
       <fieldset
-        className="rally-box__seats"
+        className="rally-suspensions__seats"
         data-many={seated.length > 2 || undefined}
         style={{ "--n": Math.max(2, seated.length) } as CSSProperties}
       >
@@ -389,7 +403,7 @@ export function Suspensions({ team, guild }: ViewProps) {
           <button
             key={row.id}
             type="button"
-            className="rally-box__seat"
+            className="rally-suspensions__seat"
             data-freed={row.id === freed?.row.id || undefined}
             aria-pressed={row.id === shown.id}
             aria-label={`${row.name}, ${
@@ -403,21 +417,30 @@ export function Suspensions({ team, guild }: ViewProps) {
             }}
           >
             <span>
-              <Sweater number={numbers.get(row.personId)} colors={colors} />
+              <Sweater
+                number={numbers.get(row.personId)}
+                name={firstName(row.name)}
+                colors={colors}
+              />
             </span>
             <b aria-hidden>{firstName(row.name)}</b>
           </button>
         ))}
         {seated.length === 1 && (
           <div
-            className="rally-box__seat"
+            className="rally-suspensions__seat"
             style={{ "--i": 1 } as CSSProperties}
           />
         )}
       </fieldset>
-      <div {...snow} className="rally-box__boards">
+      <div {...snow} className="rally-suspensions__boards">
+        <i
+          className="rally-suspensions__kick"
+          data-paint="warning"
+          aria-hidden
+        />
         {changed === shown.id && (
-          <p className="rally-box__trouble" role="alert">
+          <p className="rally-suspensions__trouble" role="alert">
             <TriangleAlert aria-hidden />
             <span>The ruling changed. Review it again.</span>
             <button type="button" onClick={() => setChanged(null)}>
@@ -426,7 +449,7 @@ export function Suspensions({ team, guild }: ViewProps) {
           </p>
         )}
         <div
-          className="rally-box__words"
+          className="rally-suspensions__words"
           key={shown.id}
           data-free={free || undefined}
         >
@@ -435,10 +458,10 @@ export function Suspensions({ team, guild }: ViewProps) {
             lines={[free ? `${name} can play` : `${name} sits out`]}
             cap={0.14}
           />
-          <p className="rally-box__length">
+          <p className="rally-suspensions__length">
             <span>{free ? tally(shown) : gamesLeft(shown.remaining)}</span>
             {ticks(shown).length > 0 && (
-              <span className="rally-box__ticks" aria-hidden>
+              <span className="rally-suspensions__ticks" aria-hidden>
                 {ticks(shown).map((on, index) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: a tick is its place
                   <i key={index} data-on={on || undefined} />
@@ -447,13 +470,13 @@ export function Suspensions({ team, guild }: ViewProps) {
             )}
           </p>
           {!free && (
-            <p className="rally-box__line">
-              <span>Since {dateLabel(shown.onDate)}</span>
+            <p className="rally-suspensions__line">
+              <span>Since {weekDate(shown.onDate)}</span>
               {sending ? (
                 <span>Appeal waits to send</span>
               ) : (
                 appeal && (
-                  <span data-soon={appeal.soon || undefined}>
+                  <span data-paint={appeal.soon ? "warning" : undefined}>
                     {appeal.text}
                   </span>
                 )
@@ -461,17 +484,17 @@ export function Suspensions({ team, guild }: ViewProps) {
             </p>
           )}
         </div>
-        <div className="rally-box__stand">
+        <div className="rally-suspensions__stand">
           {mayAppeal && (
             <Button
               variant="primary"
               size="big"
               wide
-              className="rally-box__main"
+              className="rally-suspensions__main"
               disabled={sending}
               onClick={() => setRecording(shown)}
             >
-              <Gavel aria-hidden /> {APPEAL_RECORD}
+              {APPEAL_RECORD}
             </Button>
           )}
           <Reach
@@ -513,16 +536,20 @@ export function Suspensions({ team, guild }: ViewProps) {
           title={person.name}
           paint={paint}
           onClose={() => setPerson(null)}
-          className="rally-person"
+          className="rally-suspensions-person"
         >
           <Styles href={styles} />
-          <div className="rally-person__top">
+          <div className="rally-suspensions__person">
             <Poster
               as="p"
               lines={[tally(person), gamesLeft(person.remaining)]}
               cap={0.16}
             />
-            <Sweater number={numbers.get(person.personId)} colors={colors} />
+            <Sweater
+              number={numbers.get(person.personId)}
+              name={firstName(person.name)}
+              colors={colors}
+            />
           </div>
           <PhoneRow
             guild={guild}
@@ -564,7 +591,7 @@ function Reach({
       ? `https://discord.com/users/${contact.discordId}`
       : null;
   return (
-    <Actions className="rally-box__reach">
+    <Actions className="rally-suspensions__reach">
       {contact?.phone ? (
         <Action sign={<Phone aria-hidden />} href={`tel:${contact.phone}`}>
           Call

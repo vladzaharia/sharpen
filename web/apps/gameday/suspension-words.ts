@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import {
   appealDeadlineStatus,
   appealSent,
@@ -32,7 +33,10 @@ export function appealLine(
     return { text: appealSent(dateLabel(appealSentOn)), soon: false };
   if (!appealDeadline) return null;
   const { passed, label } = appealDeadlineStatus(appealDeadline, today);
-  return { text: label, soon: !passed };
+  return {
+    text: passed ? label : `Appeal by ${weekDate(appealDeadline)}`,
+    soon: !passed,
+  };
 }
 
 /** The coming games a suspension covers. With an open length only the next two are named. */
@@ -74,3 +78,13 @@ export function seating<G extends { answer: "in" | "maybe" | "out" }>(
     near: guests.slice(half),
   };
 }
+
+/** A date with its weekday, "Fri Dec 11". */
+export const weekDate = (date: string) =>
+  Temporal.PlainDate.from(date)
+    .toLocaleString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    })
+    .replace(",", "");

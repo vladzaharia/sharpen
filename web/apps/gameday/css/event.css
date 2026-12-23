@@ -1,33 +1,12 @@
 /* Team events: the entry beside Add game, and the date and time fields of the event form. */
 @layer features {
-  .gd-panel-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0.35rem;
-    padding-block: 0.2rem;
+  .rally-page.old-page--own:has(> .gd-home > .rally-events-page) {
+    gap: 0;
+    padding: 0;
   }
-  /* A running sync's words wrap inside the header's height, so the header never moves when it starts or ends. */
-  .gd-panel-head:has(.gd-sync-state) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .gd-panel-head:has(.gd-sync-state) > h2,
-  .gd-sync-state {
-    grid-area: 1 / 1;
-  }
-  .gd-panel-head:has(.gd-sync-state:not(:empty)) > h2 {
-    visibility: hidden;
-  }
-  .gd-sync-state {
-    flex: 1;
-    min-inline-size: 0;
-    line-height: 1.15;
-  }
-  .gd-sync-state .in-flight {
-    align-items: flex-start;
-    font-size: var(--text-xs, 0.75rem);
+  .rally-page.old-page--own > .gd-home:has(> .rally-events-page) {
+    --gutter: var(--pad);
+    padding: 0;
   }
   .gd-event-form {
     container: gd-event-form / inline-size;

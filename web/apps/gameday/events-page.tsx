@@ -9,7 +9,13 @@ import {
   Plus,
   TriangleAlert,
 } from "lucide-react";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useState,
+} from "react";
 import {
   Action,
   Actions,
@@ -35,6 +41,7 @@ import { clock } from "../../../src/core/game-clock";
 import { Crest, clubCrest } from "../../brand";
 import { useFrame } from "../../shell/frame";
 import { Touches } from "../../shell/side";
+import { useStage } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import { dayLabel } from "../../team/format";
 import { Button, toast } from "../../ui";
@@ -54,6 +61,19 @@ const PAST_DAYS = 60;
 const daysBefore = (date: string, days: number) =>
   Temporal.PlainDate.from(date).subtract({ days }).toString();
 
+/** The header stands on the page's own paint. */
+export function TopPaint({ paint }: { paint: Paint }) {
+  const { setTop } = useStage();
+  // After the layout effects: the place around the page has set its own by then.
+  useEffect(() => setTop({ paint, quiet: false }), [paint, setTop]);
+  // Leaving hands it back before the next page sets its own.
+  useLayoutEffect(
+    () => () => setTop({ paint: "steel", quiet: false }),
+    [setTop],
+  );
+  return null;
+}
+
 /** A long table, the guests on both sides of it. */
 function Table({
   event,
@@ -69,18 +89,14 @@ function Table({
   const answers = event.answers ?? [];
   const { seats, far, near } = seating(answers);
   const side = (guests: typeof answers, where: "far" | "near") => (
-    <span className="rally-table__side" data-side={where}>
+    <span className="rally-events-page__table-side" data-side={where}>
       {guests.map((guest) => (
         <span
           key={guest.personId}
-          className="rally-table__chair"
+          className="rally-events-page__table-chair"
           data-maybe={guest.answer === "maybe" || undefined}
         >
-          <Sweater
-            number={guest.numeral}
-            colors={colors}
-            side={where === "far" ? "front" : "back"}
-          />
+          <Sweater number={guest.numeral} name={guest.name} colors={colors} />
         </span>
       ))}
     </span>
@@ -88,13 +104,13 @@ function Table({
   const counts = event.counts;
   return (
     <div
-      className="rally-table"
+      className="rally-events-page__table"
       data-off={event.cancelled || undefined}
       data-ghost={ghost || undefined}
       style={{ "--seats": seats } as CSSProperties}
     >
       <span aria-hidden>{side(far, "far")}</span>
-      <div className="rally-table__top">
+      <div className="rally-events-page__table-top">
         {!counts || (!counts.in && !counts.maybe && !counts.out) ? (
           <span>No replies yet</span>
         ) : (
@@ -124,22 +140,22 @@ function Table({
 /** Nobody is asked yet: a table laid for the whole team. */
 function EmptyTable({ players }: { players?: number }) {
   const chairs = (where: "far" | "near") => (
-    <span className="rally-table__side" data-side={where}>
+    <span className="rally-events-page__table-side" data-side={where}>
       {["a", "b", "c", "d", "e"].map((key) => (
-        <span key={key} className="rally-table__chair">
-          <i className="rally-table__free" />
+        <span key={key} className="rally-events-page__table-chair">
+          <i className="rally-events-page__table-free" />
         </span>
       ))}
     </span>
   );
   return (
     <div
-      className="rally-table"
+      className="rally-events-page__table"
       data-empty=""
       style={{ "--seats": 5 } as CSSProperties}
     >
       <span aria-hidden>{chairs("far")}</span>
-      <div className="rally-table__top">
+      <div className="rally-events-page__table-top">
         {players ? <span>Table for {players}</span> : <span aria-hidden />}
       </div>
       <span aria-hidden>{chairs("near")}</span>
@@ -191,9 +207,10 @@ export function EventsPage({ team, guild, today }: ViewProps) {
     .sort((a, b) => b.event.startsAt - a.event.startsAt);
 
   const page = (paint: Paint, children: ReactNode, below?: ReactNode) => (
-    <div className="rally-events">
+    <div className="rally-events-page">
       <Styles href={styles} />
-      <Band paint={paint} className="rally-events__band">
+      <TopPaint paint={paint} />
+      <Band paint={paint} className="rally-events-page__band">
         {children}
       </Band>
       {below &&
@@ -206,7 +223,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
             {below}
           </Touches>
         ) : (
-          <div className="rally-events__below">{below}</div>
+          <div className="rally-events-page__below">{below}</div>
         ))}
       {events.layers}
     </div>
@@ -264,14 +281,14 @@ export function EventsPage({ team, guild, today }: ViewProps) {
       "steel",
       <>
         <Poster as="h2" lines={["Team events"]} cap={0.14} />
-        <div className="rally-events__stand">{events.failure}</div>
+        <div className="rally-events-page__stand">{events.failure}</div>
       </>,
     );
   if (!shown && events.busy)
     return page(
       "snow",
       <>
-        <p className="rally-events__lede" role="status">
+        <p className="rally-events-page__lede" role="status">
           Team events
         </p>
         <Table
@@ -293,10 +310,10 @@ export function EventsPage({ team, guild, today }: ViewProps) {
     return page(
       "steel",
       <>
-        <p className="rally-events__lede">Team events</p>
+        <p className="rally-events-page__lede">Team events</p>
         <Poster as="h2" lines={["No events", "yet"]} cap={0.19} />
         <EmptyTable players={players.data?.count} />
-        <div className="rally-events__stand">
+        <div className="rally-events-page__stand">
           <Button variant="primary" size="big" wide onClick={events.add}>
             <Plus aria-hidden /> {EVENT_ADD}
           </Button>
@@ -346,7 +363,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
             const said = answers.filter((guest) => guest.answer === answer);
             return (
               said.length > 0 && (
-                <div key={answer} className="rally-events__replies">
+                <div key={answer} className="rally-events-page__replies">
                   <h3>
                     {name} <span>{said.length}</span>
                   </h3>
@@ -371,8 +388,8 @@ export function EventsPage({ team, guild, today }: ViewProps) {
     off ? "steel" : "snow",
     <>
       {(moved || dead) && game && (
-        <p className="rally-events__trouble" role="alert">
-          <TriangleAlert aria-hidden />
+        <p className="rally-events-page__trouble" role="alert">
+          <TriangleAlert aria-hidden data-night />
           <span>
             {dead
               ? "The game is off"
@@ -399,12 +416,12 @@ export function EventsPage({ team, guild, today }: ViewProps) {
           )}
         </p>
       )}
-      <p className="rally-events__lede">
+      <p className="rally-events-page__lede">
         <span>{lede}</span> <small>{shortTime(event.startsAt, zone)}</small>
         {pending && <Badge>{EVENT_TO_SEND}</Badge>}
       </p>
       <Poster as="h2" lines={halves(event.title)} cap={moved ? 0.15 : 0.18} />
-      <ul className="rally-events__facts">
+      <ul className="rally-events-page__facts">
         {facts.map((fact) => (
           <li key={fact.key}>
             {fact.sign}
@@ -437,7 +454,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
         colors={colors}
         onReplies={off || pending ? undefined : () => events.replies(event.id)}
       />
-      <div className="rally-events__stand">
+      <div className="rally-events-page__stand">
         {!off && (
           <Button
             variant="primary"
