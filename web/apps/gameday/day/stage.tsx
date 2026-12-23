@@ -1,5 +1,6 @@
 import { lazy, type ReactElement, Suspense } from "react";
 import { Block, type BlockProps } from "../../../../packages/ui/src";
+import { serverNowMs } from "../../../session-clock";
 import { Next } from "../../../shell/next";
 import { Pending } from "../../../ui";
 import type { RallyJob } from "../jobs";
@@ -51,9 +52,13 @@ export function RallyNext({ jobs }: { jobs: RallyJob[] }) {
       </Block>
     );
   };
+  // A job ends at a time of the server, and the shell reads this phone's clock.
+  const ahead = Date.now() - serverNowMs(day.home.serverClock);
   return (
     <Next<RallyJob>
-      jobs={jobs}
+      jobs={jobs.map((job) =>
+        job.until === undefined ? job : { ...job, until: job.until + ahead },
+      )}
       rest={<Clear />}
       render={{
         goalie: (job, turn) =>

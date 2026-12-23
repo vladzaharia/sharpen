@@ -62,6 +62,11 @@ const fresh = () => [
 /** Suspensions: the open rows, marking a game, a changed row, an appeal, and who cannot reach them. */
 export async function run(h, size) {
   const { open, shot, noOverflow, url, origin, game, people } = h;
+  /** Below the desktop width the pane of today is behind Details. */
+  const details = async (page) => {
+    if (size[1] < 1100)
+      await page.getByRole("button", { name: "Details" }).first().click();
+  };
   /** Tab until the link is focused by keyboard, then read its ring. */
   const ring = async (page, link) => {
     await link.waitFor();
@@ -349,7 +354,7 @@ export async function run(h, size) {
     await t.context.close();
   }
 
-  // Home's Suspended row is one link, reachable by keyboard with a ring.
+  // A suspended player's row on game day is one link, reachable by keyboard with a ring.
   {
     const t = await open(size, (s) => {
       s.games = [
@@ -362,9 +367,16 @@ export async function run(h, size) {
     });
     await serve(t, { open: fresh() });
     await t.page.goto(url());
-    const link = t.page.locator(".gd-need-link");
+    await details(t.page);
+    const row = t.page
+      .getByRole("list", { name: "Who’s in" })
+      .getByRole("listitem")
+      .filter({ hasText: "Suspended" });
+    await row.getByText("Suspended", { exact: true }).waitFor();
+    assert.equal(await row.getByRole("link").count(), 1);
+    const link = row.getByRole("link");
     await ring(t.page, link);
-    await link.click();
+    await link.press("Enter");
     await t.page.getByText("2 games left").waitFor();
     await t.context.close();
   }

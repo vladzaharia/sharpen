@@ -22,7 +22,7 @@ import { Contact, Duties, Players, Watch, Who } from "./groups";
 import { LinePicker } from "./line";
 import { DirectionsAction, jerseyWords, useGameLink } from "./parts";
 import { Said, SaidActions } from "./said";
-import { titleOf } from "./words";
+import { leftWords, titleOf } from "./words";
 
 const ROW = { lead: true, last: true };
 const FACT = { lead: true, fact: true };
@@ -86,7 +86,7 @@ export function Tonight({
 
 /** Where and when, the pages of the game, and what changes the game itself. */
 function TheGame({ children }: { children: ReactNode }) {
-  const { guild, zone, home } = useDay();
+  const { guild, zone, home, now } = useDay();
   const { game, acts, roll } = useNight();
   const open = useGameLink(game);
   const jersey = jerseyWords(game);
@@ -107,7 +107,11 @@ function TheGame({ children }: { children: ReactNode }) {
         {rink && <ListRow lead={<MapPin aria-hidden />} name={guide ?? rink} />}
         <ListRow
           lead={<Clock3 aria-hidden />}
-          name="Puck drop"
+          name={
+            now < game.startsAt
+              ? `Puck drop in ${leftWords(game.startsAt - now)}`
+              : "Puck drop"
+          }
           fact={clock(game.startsAt, zone)}
         />
         {jersey && (

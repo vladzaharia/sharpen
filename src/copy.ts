@@ -1667,19 +1667,6 @@ export const SYNC_CHECKING = "Checking the league for changes";
 export const WATCH_HEADING = "Players to look out for";
 const count = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
-/** An opposing player's published line in words; a zero is left out ("3 assists in 9 games"). */
-export function watchLine(player: {
-  games: number;
-  goals: number;
-  assists: number;
-}) {
-  const parts = [
-    player.goals > 0 && count(player.goals, "goal", "goals"),
-    player.assists > 0 && count(player.assists, "assist", "assists"),
-  ].filter(Boolean);
-  return `${parts.length ? parts.join(", ") : "No points"} in ${count(player.games, "game", "games")}`;
-}
-
 export const CHOOSE_REASON = "Choose a reason";
 /** A source's value for a game's time, rink or locker room, held until a Captain, an Alternate or a manager answers. */
 const SCHEDULE_WHAT = {
