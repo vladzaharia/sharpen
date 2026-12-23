@@ -21,6 +21,7 @@ import {
   limits,
   movementFor,
   setCount,
+  sideWord,
   type Workout,
 } from "../../training/away/workout";
 import { effortLabels, levels, type Rank } from "../../training/platform";
@@ -45,7 +46,7 @@ export function overview(sheet: Workout, unit: LoadUnit) {
     const summary = sets.every((s) => s === sets[0])
       ? `${sets.length} × ${sets[0]}`
       : counted(sets.length, "set");
-    return `${index + 1}. ${x.title} · ${summary}${line.pair ? " · Superset" : ""}`;
+    return `${index + 1}. ${x.title} · ${summary}${sideWord(x)}${line.pair ? " · Superset" : ""}`;
   });
 }
 function build(c: Training) {

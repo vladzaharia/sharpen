@@ -86,6 +86,9 @@ export const LINK: Partial<Record<Action, EmojiName | false>> = {
 /** The presses whose emoji their custom id does not tell, or that carry none:
  * "Open the game" says neither word of the manage emoji, and the question before a drop is words alone. */
 export const PRESS: Partial<Record<Action, EmojiName | false>> = {
+  // A tick means saved, so the button that saves does not wear one.
+  setdone: false,
+  finishworkout: false,
   open: false,
   leave: false,
   stay: false,

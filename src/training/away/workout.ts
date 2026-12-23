@@ -163,6 +163,9 @@ export function completed(sheet: Workout) {
       .map((set) => ({ line: l, set })),
   );
 }
+/** Said after a dose that is for one side at a time. */
+export const sideWord = (x: Parameters<typeof measure>[0]) =>
+  measure(x).sides ? " each side" : "";
 export function recorded(sheet: Workout): Workout {
   // A partial finish keeps only checked work. Never pair an orphan with a
   // different movement when an intervening exercise is left out.

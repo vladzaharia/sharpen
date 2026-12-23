@@ -3002,7 +3002,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     expect((await state()).strength?.plan).toEqual(ids);
     const plan = await click(planPage);
     const active = await click(plan.id("Start"));
-    expect(active.text).toContain("exercise 1 of 4");
+    expect(active.text).toContain("set 1 of");
     const goalie = await choose(
       await menu(page, "Goalie workouts"),
       "Open a workout",
@@ -3033,11 +3033,13 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     );
     const add = await click(emptyAgain.id("Add exercise"));
     const active = await choose(add, "Skater exercises 1 to 25", me, "squat");
-    const renamed = await form(await also(active, "Edit workout"), {
-      name: "After work",
-      note: "Light effort",
-    });
-    expect(renamed.text).toContain("Light effort");
+    const renamed = await form(
+      await also(await click(active.id("Pause")), "Edit workout"),
+      {
+        name: "After work",
+        note: "Light effort",
+      },
+    );
     const edit = await also(renamed, "Edit 1. Bodyweight squat");
     const exerciseAlso = async (page: Page, label: string) =>
       opened(await click(page.id("More")), "More on this exercise", label);
@@ -3053,21 +3055,23 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     });
     const option = await choose(saved, "Choose a routine");
     expect(option.text).toContain("My squats");
-    const pending = await click(option.id("Go on"));
+    const stopped = await click(option.id("Go on"));
+    const pending = await click(stopped.id("Go on"));
     const done = await form(await click(pending.id("Change this set")), {
       count: "9",
       weight: "12.5",
       kind: "Warm-up",
       status: "Completed",
     });
-    expect(done.text).toContain("set 2 of 3");
+    expect(done.text).toContain("Set 2 of 3");
     const paused = await click(done.id("Pause"));
     expect(paused.text).toContain("stopped at");
     expect(paused.has("Set done")).toBe(false);
     const resumed = await click(paused.id("Go on"));
-    const confirm = await also(resumed, "Log completed sets");
-    const finished = await click(confirm.id("Log it"));
-    expect(finished.text).toContain("After work, done in");
+    const stoppedAgain = await click(resumed.id("Pause"));
+    const finished = await click(stoppedAgain.id("Log it"));
+    expect(finished.text).toContain("After work, 1 of");
+    expect(finished.text).toContain("is logged");
     const log = await click(finished.id("Workout log"));
     const entry = await choose(log, "Logged workouts");
     expect(entry.text).toContain("12.5 kg × 9 reps");
@@ -3075,7 +3079,8 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const again = await click(entry.id("Do it again"));
     expect(again.text).toContain("set 1 of 1");
     expect(again.text).toContain("Warm-up");
-    await click((await also(again, "End workout")).id("End workout"));
+    const halted = await click(again.id("Pause"));
+    await click((await also(halted, "End without logging")).id("End workout"));
     const item = await choose(
       await menu(root, "My routines"),
       "Choose a routine",
@@ -3180,10 +3185,16 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     expect((await state()).strength?.active?.done).toBe(1);
     await evictDurableObject(workshop());
     const resume = await click((await click(personal)).id("Resume workout"));
-    expect(resume.text).toContain("set 2 of 2");
-    const undo = await click(resume.id("Undo"));
+    expect(resume.text).toContain("Set 2 of 2");
+    const held = await click(resume.id("Pause"));
+    const undone = await click(held.id("Undo"));
+    expect(undone.text).toContain("Done:** 0 of 8 sets");
+    const undo = await click(undone.id("Go on"));
     expect(undo.text).toContain("set 1 of 2");
-    const end = await also(undo, "End workout");
+    const end = await also(
+      await click(undo.id("Pause")),
+      "End without logging",
+    );
     expect(end.text).toContain("End without logging?");
     await click(end.id("End workout"));
     expect((await state()).strength).toEqual({ saved: [], log: [] });

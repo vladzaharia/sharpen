@@ -265,9 +265,10 @@ export function recordWorkout(
     valid(active.paused !== undefined, "Your workout is already running.");
     return { ...state, active: resumed(active, now) };
   }
-  // Undo takes back a completed set whether or not the clock is stopped.
+  // A stopped workout can be changed and a set taken back; nothing is done or timed.
   valid(
-    active.paused === undefined || move === "uncheck",
+    active.paused === undefined ||
+      !["check", "pause", "skip-rest", "extend-rest"].includes(move),
     "Resume your workout first.",
   );
   if (move === "pause") {

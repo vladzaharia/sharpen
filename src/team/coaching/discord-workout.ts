@@ -172,11 +172,7 @@ export function editWorkout(c: Training, action: string) {
   const run = state?.active;
   const sheet = run && activeSheet(run);
   check(
-    run &&
-      sheet &&
-      state &&
-      run.paused === undefined &&
-      c.arg.split(".")[0] === c.stamp(),
+    run && sheet && state && c.arg.split(".")[0] === c.stamp(),
     "Your workout changed. Open it again.",
   );
   function apply(change: Action) {
@@ -361,17 +357,4 @@ export function editWorkout(c: Training, action: string) {
   const revised = updated && activeSheet(updated);
   check(revised);
   return editor(c, revised, i);
-}
-export function finishPrompt(c: Training) {
-  const current = c.practice.strength?.active;
-  const sheet = current && activeSheet(current);
-  check(current && sheet && current.done > 0 && c.arg === c.stamp());
-  return panel(c, {
-    title: "Log completed sets?",
-    lines: [
-      `${escapeMarkdown(sheet.name)} · ${current.done} of ${counted(setCount(sheet), "set")}`,
-    ],
-    body: [some(press("logit", c.id("away-finish", c.arg)))],
-    back: c.id("away-resume"),
-  });
 }

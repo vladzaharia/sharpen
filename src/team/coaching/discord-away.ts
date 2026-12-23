@@ -1,6 +1,7 @@
 import { counted, TRAINING_TITLES } from "../../copy";
 import { pick, press } from "../../discord/parts";
 import { escapeMarkdown, escapeText } from "../../discord-layout";
+import { textEmoji } from "../../emojis";
 import type { Exercise } from "../../training/away/catalog";
 import {
   exerciseLabel,
@@ -21,7 +22,6 @@ import {
   safety,
   workload,
 } from "../../training/away/session";
-import { awaySkill } from "../../training/away/skills";
 import {
   doseText,
   elapsedSeconds,
@@ -33,14 +33,15 @@ import {
   recorded,
   secondsLeft,
   setCount,
+  sideWord,
   type Workout,
 } from "../../training/away/workout";
 import { ratingText } from "../../training/platform";
 import { awayLibrary, browse } from "./discord-away-library";
-import { check, keyOf, link, type Training } from "./discord-controls";
+import { check, keyOf, type Training } from "./discord-controls";
 import { panel, some, usClub } from "./discord-library";
-import { overview, routines } from "./discord-routines";
-import { editWorkout, finishPrompt } from "./discord-workout";
+import { routines } from "./discord-routines";
+import { editWorkout } from "./discord-workout";
 
 function instructions(x: Exercise) {
   const other = otherPosition(x);
@@ -208,10 +209,21 @@ function changePlan(c: Training) {
   });
 }
 
-const doneTitle = (name: string, seconds?: number) =>
-  seconds === undefined
-    ? `${name}, done`
-    : `${name}, done in ${counted(Math.max(1, Math.round(seconds / 60)), "minute")}`;
+const minutesOf = (seconds: number) =>
+  counted(Math.max(1, Math.round(seconds / 60)), "minute");
+/** `total` is the sets planned, where the log kept only those that were done. */
+function doneTitle(
+  name: string,
+  sheet: Workout,
+  total: number,
+  seconds?: number,
+) {
+  const done = setCount(sheet);
+  const took = seconds === undefined ? "" : minutesOf(seconds);
+  if (done < total)
+    return `${name}, ${done} of ${counted(total, "set")}${took && ` in ${took}`}`;
+  return `${name}, done${took && ` in ${took}`}`;
+}
 const doneLines = (sheet: Workout, unit: LoadUnit) =>
   sheet.lines.map((line) => {
     const x = movementFor(line.id);
@@ -219,8 +231,13 @@ const doneLines = (sheet: Workout, unit: LoadUnit) =>
     const summary = sets.every((s) => s === sets[0])
       ? `${sets.length} × ${sets[0]}`
       : counted(sets.length, "set");
-    return `**${x.title}:** ${summary}`;
+    return `**${x.title}:** ${summary}${sideWord(x)}`;
   });
+/** The first clause of a form check, as something to keep. */
+const keep = (fix: string) => {
+  const clause = (fix.split(/[.;]/)[0] ?? "").replace(/^Keep /, "");
+  return clause.charAt(0).toLowerCase() + clause.slice(1);
+};
 /** "Split squat, 3 sets of 8", where the set just done was an exercise's last. */
 function finished(sheet: Workout) {
   const order = (line: Workout["lines"][number]) =>
@@ -230,24 +247,35 @@ function finished(sheet: Workout) {
   if (!line || !first || line.sets.some((s) => s.order === undefined)) return;
   const x = movementFor(line.id);
   const seconds = measure(x).timed ? " seconds" : "";
-  return `${x.title}, ${counted(line.sets.length, "set")} of ${first.value}${seconds}`;
+  return `${x.title}, ${counted(line.sets.length, "set")} of ${first.value}${seconds}${sideWord(x)}`;
 }
 /** A workout just logged: how long it took and what was done. */
-function logged(c: Training, id?: string) {
+function logged(c: Training, total?: number, id?: string) {
   const state = c.practice.strength;
   const item = state?.log.find((w) => w.id === id) ?? state?.log[0];
   const sheet = item && loggedSheet(item);
   if (!item || !sheet) return history(c);
+  const day = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    weekday: "long",
+  }).format(item.at * 1000);
   return panel(c, {
-    title: doneTitle(escapeMarkdown(sheet.name), elapsedSeconds(item, item.at)),
+    done: `${day} is logged`,
+    title: doneTitle(
+      escapeMarkdown(sheet.name),
+      sheet,
+      total ?? setCount(sheet),
+      elapsedSeconds(item, item.at),
+    ),
     lines: doneLines(sheet, state?.unit ?? item.unit ?? "kg"),
     body: [
       some(
         press("routine", c.id("away-keep", c.stamp(keyOf(item.id)))),
+        press("removelog", c.id("away-delete", c.stamp(keyOf(item.id)))),
         press("workoutlog", c.id("away-log")),
       ),
     ],
-    back: c.id("away", "skater"),
+    back: c.id("away", c.practice.position ?? "skater"),
   });
 }
 
@@ -269,21 +297,8 @@ function active(c: Training) {
   const unit = state.unit ?? "kg";
   const name = escapeMarkdown(sheet.name);
   const end = press("endit", c.id("away-end", stamp));
-  const log = run.done > 0 && press("logsets", c.id("away-wrap", c.stamp()));
   const undo = run.done > 0 && press("undo", c.id("away-undo", stamp));
   const back = c.id("away", step?.x.role ?? "skater");
-  if (run.paused !== undefined)
-    return panel(c, {
-      title: step
-        ? `${name}, stopped at ${step.x.title.toLowerCase()}`
-        : `${name}, paused`,
-      lines: [
-        `**Done:** ${run.done} of ${counted(setCount(sheet), "set")}`,
-        ...overview(sheet, unit),
-      ],
-      body: [some(press("goon", c.id("away-go", c.stamp())), undo, log, end)],
-      back,
-    });
   const options = [
     ...(step
       ? [
@@ -296,9 +311,6 @@ function active(c: Training) {
             c.stamp(step.x.id),
           ),
         ]
-      : []),
-    ...(run.done && step
-      ? [choice("Log completed sets", "away-wrap", c.stamp())]
       : []),
     ...(sheet.lines.length < limits.exercises
       ? [choice("Add exercise", "away-insert", c.stamp())]
@@ -315,13 +327,35 @@ function active(c: Training) {
     ...(sheet.lines.length
       ? [choice("Save as a routine", "away-keep", c.stamp("active"))]
       : []),
-    choice("End workout", "away-end", stamp),
+    choice("End without logging", "away-end", stamp),
   ];
   const more = pick(c.id("away-also"), "More on this workout", options);
+  // Changing the workout is for while it is stopped; a set keeps only its own.
+  if (run.paused !== undefined)
+    return panel(c, {
+      title: step
+        ? `${name}, stopped at ${step.x.title.toLowerCase()}`
+        : `${name}, paused`,
+      lines: [`**Done:** ${run.done} of ${counted(setCount(sheet), "set")}`],
+      body: [
+        some(
+          press("goon", c.id("away-go", c.stamp())),
+          run.done > 0 && press("logit", c.id("away-finish", c.stamp())),
+          undo,
+        ),
+        more,
+      ],
+      back,
+    });
   const note = escapeText(sheet.note ?? "");
   if (!step && run.done > 0)
     return panel(c, {
-      title: doneTitle(name, elapsedSeconds(run, c.data.now)),
+      title: doneTitle(
+        name,
+        recorded(sheet),
+        setCount(sheet),
+        elapsedSeconds(run, c.data.now),
+      ),
       lines: [note, ...doneLines(recorded(sheet), unit)],
       body: [
         some(
@@ -349,36 +383,38 @@ function active(c: Training) {
       ],
       back,
     });
-  const { x, plan, line, n, last, index, set } = step;
+  const { x, line, n, last, index, set } = step;
   const previous = previousSet(state.log, x.id, n - 1);
-  const of = [
-    plan.moves.length > 1
-      ? `${name}, exercise ${index + 1} of ${plan.moves.length}`
-      : "",
-    note,
-  ];
+  const how = pick(c.id("away-also"), "More on this set", [
+    choice("How to do it", "away-show", step.x.id),
+    choice(
+      state.saved.includes(step.x.id) ? "Unsave exercise" : "Save exercise",
+      state.saved.includes(step.x.id) ? "away-unsave" : "away-save",
+      c.stamp(step.x.id),
+    ),
+  ]);
   const movement = measure(x);
   const picture = {
     face: "set",
-    alt: `${x.title}, ${doseText(x, set, unit)}, set ${n} of ${line.sets.length}`,
+    alt: `${x.title}, ${doseText(x, set, unit)}${sideWord(x)}, set ${n} of ${line.sets.length}`,
     data: {
       us: usClub(c),
       name: x.title,
       big: String(set.value),
-      word: movement.timed ? "seconds" : "reps",
+      word: movement.sides ? "each side" : movement.timed ? "seconds" : "reps",
       set: n,
       sets: line.sets.length,
     },
   } as const;
   if (left > 0)
     return panel(c, {
-      title: `Rest, then ${x.title.toLowerCase()}, set ${n} of ${line.sets.length}`,
+      title: `Rest, then ${x.title.toLowerCase()}`,
       done: finished(sheet),
       picture,
       lines: [
-        ...of,
-        `**Go:** <t:${c.data.now + left}:T>, after ${left} seconds`,
-        `**Set ${n} of ${line.sets.length}:** ${doseText(x, set, unit)}`,
+        note,
+        `${textEmoji("clock")} **Go:** <t:${c.data.now + left}:T>, after ${left} seconds`,
+        `**Set ${n} of ${line.sets.length}:** ${doseText(x, set, unit)}${movement.sides ? " on each side" : ""}`,
       ],
       body: [
         some(
@@ -387,7 +423,6 @@ function active(c: Training) {
           press("more15", c.id("away-extend", c.stamp())),
         ),
         some(undo, press("pause", c.id("away-pause", c.stamp()))),
-        more,
       ],
       back,
     });
@@ -395,12 +430,14 @@ function active(c: Training) {
     title: `${x.title}, set ${n} of ${line.sets.length}`,
     picture,
     lines: [
-      ...of,
+      note,
       set.kind && set.kind !== "Working" ? `**Kind:** ${set.kind}` : "",
-      `**Do:** ${doseText(x, set, unit)}${movement.sides ? " each side" : ""}`,
+      set.grams || line.note
+        ? `**Do:** ${doseText(x, set, unit)}${sideWord(x)}`
+        : "",
       previous ? `**Last time:** ${doseText(x, previous, unit)}` : "",
       escapeText(line.note ?? ""),
-      `**Keep:** ${x.fix}`,
+      `**Keep:** ${keep(x.fix)}`,
       last ? "" : `**Then:** ${line.rest} seconds of rest`,
     ],
     body: [
@@ -408,9 +445,8 @@ function active(c: Training) {
         press(last ? "finishworkout" : "setdone", c.id("away-set", stamp)),
         press("changeset", c.id("away-fill", c.stamp(`${index}.${n - 1}`))),
         press("pause", c.id("away-pause", c.stamp())),
-        undo,
       ),
-      more,
+      how,
     ],
     back,
   });
@@ -453,14 +489,15 @@ export function awayAction(c: Training, action: string) {
     case "away-empty":
       c.change({ op: "workout", move: "empty" }, c.stamp());
       return active(c);
+    // Older messages ask under this name; the log's own "Remove" takes it back.
     case "away-wrap":
-      return finishPrompt(c);
     case "away-finish":
     case "away-go": {
       const run = c.practice.strength?.active;
       check(run);
       const sheet = activeSheet(run);
       check(sheet);
+      const total = setCount(sheet);
       c.change(
         {
           op: "workout",
@@ -469,7 +506,7 @@ export function awayAction(c: Training, action: string) {
         },
         c.stamp(),
       );
-      return action === "away-go" ? active(c) : logged(c);
+      return action === "away-go" ? active(c) : logged(c, total);
     }
     case "away-build":
     case "away-generate":
@@ -582,9 +619,11 @@ export function awayAction(c: Training, action: string) {
             : action === "away-undo"
               ? "undo"
               : "set";
+      const planned = live && setCount(live);
       c.change({ op: "strength", key, move }, c.stamp(key));
       if (move === "stop") return browse(c, plan?.role ?? "skater", "away");
-      if (move === "set" && !c.practice.strength?.active) return logged(c);
+      if (move === "set" && !c.practice.strength?.active)
+        return logged(c, planned);
       return active(c);
     }
     case "away-log":
