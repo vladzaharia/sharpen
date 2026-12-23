@@ -213,7 +213,8 @@ const pass = async () => {
 /** Another change to the cards, as an answer makes one. */
 const change = () =>
   inServer((_, sql) => {
-    sql.exec("UPDATE posts SET revision = revision + 1");
+    // Other words than the ones sent last.
+    sql.exec("UPDATE posts SET revision = revision + 1, sent_hash = NULL");
   });
 
 describe("colours and names the drawing is given", () => {

@@ -69,8 +69,9 @@ export const names = (people: readonly string[], most = 20) =>
     : list(people.map(name));
 /** "in 2 days", counted by the reader's own phone. */
 export const left = (at: number) => `<t:${Math.floor(at / 1000)}:R>`;
+/** Without a label only the value stands beside its emoji. */
 export const fact = (emoji: EmojiName, label: string, value: string) =>
-  `${textEmoji(emoji)} **${label}:** ${value}`;
+  `${textEmoji(emoji)} ${label ? `**${label}:** ` : ""}${value}`;
 
 /* ---- buttons */
 const LOOK = { main: 1, plain: 2, yes: 3, danger: 4 } as const;
@@ -120,6 +121,11 @@ export const ACTIONS = {
   reserve: ["Reserve a slot", "yes"],
   sure: ["Yes, reserve", "yes"],
   session: ["Open the session", "plain"],
+  note: ["Add a note", "plain"],
+  guide: ["Rink guide", "plain"],
+  post: ["Post it again", "main"],
+  drop: ["Can't make it", "plain"],
+  reminders: ["Reminders", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 
@@ -154,7 +160,11 @@ export function press(
       ...(emoji && { emoji }),
     };
   }
-  const icon = PLAIN.has(action) ? undefined : actionEmoji(to);
+  // "Open the game" says neither word of the manage emoji; Next and the question before a drop carry none.
+  const icon =
+    PLAIN.has(action) || ["open", "next", "leave", "stay"].includes(action)
+      ? undefined
+      : actionEmoji(to);
   const emoji = icon && componentEmoji(icon);
   const button: Button = {
     type: 2,
@@ -272,7 +282,8 @@ export const ticket = (
     face?: Face;
     facts?: readonly Maybe<Fact>[];
     buttons?: Rows;
-    more?: readonly Part[];
+    /** Parts that stand between the facts and the buttons. */
+    above?: readonly Part[];
   },
 ) =>
   message(
@@ -280,8 +291,8 @@ export const ticket = (
       given.face && pic(given.face),
       head(given),
       factText(given.facts),
+      ...(given.above ?? []),
       ...rows(given.buttons),
-      ...(given.more ?? []),
     ],
     given.face,
   );

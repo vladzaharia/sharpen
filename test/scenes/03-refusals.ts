@@ -31,7 +31,7 @@ const dashboard: { rows: MessageRows } = {
         {
           type: 2,
           style: 5,
-          label: "Open settings",
+          label: "Open the dashboard",
           url: "https://dashboard.sharpen.here/settings",
         },
       ],

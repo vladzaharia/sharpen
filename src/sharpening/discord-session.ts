@@ -10,7 +10,6 @@ import {
   pick,
   press,
   type Rows,
-  row,
   sentence,
   ticket,
 } from "../discord/parts";
@@ -251,25 +250,25 @@ export function upcomingMessage(
     ticket({
       say: `${counted(sessions.length, "session")} to come`,
       facts: said.map((one) => `**${one.day}** ${one.time}, ${one.words}`),
-      more: [
-        ...(open.length
-          ? [
-              pick(
-                "sharpen:choose-session",
-                "Pick a session",
-                open.map((one) => ({
-                  label: `${one.day}, ${one.time}`,
-                  value: one.id,
-                  note: capital(one.note),
-                })),
-              ),
-            ]
-          : []),
-        row([
+      above: open.length
+        ? [
+            pick(
+              "sharpen:choose-session",
+              "Pick a session",
+              open.map((one) => ({
+                label: `${one.day}, ${one.time}`,
+                value: one.id,
+                note: capital(one.note),
+              })),
+            ),
+          ]
+        : [],
+      buttons: [
+        [
           ...make,
           browse,
           press("past", "profile:history:0"),
-        ] as unknown as Buttons),
+        ] as unknown as Buttons,
       ],
     }),
   );

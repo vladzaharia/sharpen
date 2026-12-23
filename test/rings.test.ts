@@ -418,7 +418,7 @@ describe("at night, from the answer to the message", () => {
     });
     await runDurableObjectAlarm(workshop());
     await runDurableObjectAlarm(workshop());
-    expect(told("waitlist")).toHaveLength(1);
+    expect(told("a spot opened")).toHaveLength(1);
   });
 
   it.each([

@@ -228,7 +228,14 @@ const applyEmoji = (slot: string[]) => {
   return /^(?:[cwdgs]|any)$/.test(arg) ? positionEmoji(arg) : undefined;
 };
 const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
-  ...anyOf("answer_in", ["in", "still-in", "stay", "sub-accept", "event-in"]),
+  ...anyOf("answer_in", [
+    "in",
+    "in-other",
+    "still-in",
+    "stay",
+    "sub-accept",
+    "event-in",
+  ]),
   ...anyOf("answer_maybe", ["maybe", "event-maybe"]),
   ...anyOf("answer_out", [
     "out",
@@ -377,7 +384,7 @@ export const linkEmoji = (url: string): EmojiName => {
     /^\/apps\/player\/games\/[^/]+$/.test(internalPath(parsed)) &&
     parsed.searchParams.get("tab") === "rink"
   )
-    return "venue";
+    return "rink";
   if (parsed.hostname === "discord.com") return "servers";
   if (
     parsed.origin === "https://www.youtube.com" &&

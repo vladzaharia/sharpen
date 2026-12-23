@@ -443,7 +443,7 @@ function reminders() {
       answeredForMessage(game, guildId, "in", { rank: "captain", name: "Kim" }),
       at,
     ),
-    promoted: guideMessage(movedUpMessage(game, guildId, card, wing), at),
+    promoted: guideMessage(movedUpMessage(game, guildId, wing), at),
     duty: guideMessage(dutyMessage(game, guildId, "pucks", card), at),
     lineup: guideMessage(
       lineupChangedMessage(game, guildId, card, wing, true),

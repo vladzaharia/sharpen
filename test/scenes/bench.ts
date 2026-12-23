@@ -57,6 +57,17 @@ const every = (parts: Pressed[] = []): Pressed[] =>
     ...(part.accessory ? [part.accessory] : []),
   ]);
 
+/** Where Discord keeps a message's own picture: it names it by this address, never `attachment://`. */
+const cdn = (on: { id: string; channel: string }) =>
+  `https://cdn.discordapp.com/attachments/${on.channel}/${on.id}/`;
+const moveAddresses = <T>(parts: T, from: string, to: string): T =>
+  parts && JSON.parse(JSON.stringify(parts).replaceAll(`"${from}`, `"${to}`));
+/** The names of the files a message shows. */
+const shownFiles = (parts: unknown) =>
+  [...JSON.stringify(parts ?? []).matchAll(/"attachment:\/\/([^"]+)"/g)].map(
+    (found) => found[1] as string,
+  );
+
 /** The seeded club, and the ways Discord reaches it: a command, a press, a form, the alarm. */
 export class Bench {
   /** Everything Discord was given, in the order it came out. */
@@ -202,7 +213,11 @@ export class Bench {
             message: {
               id: on.id,
               flags: on.message?.flags,
-              components: on.message?.components as never,
+              components: moveAddresses(
+                on.message?.components,
+                "attachment://",
+                cdn(on),
+              ) as never,
             },
           }),
         }),
@@ -248,12 +263,26 @@ export class Bench {
     { channel: string; reader: Person; on?: Out }
   >();
 
-  private edit(old: Out, message: Message, files: Shown["files"] = {}) {
+  /** An edit shows the files it sends along, and the old ones it names by their address. No others. */
+  private edit(old: Out, sent: Message, files: Shown["files"] = {}) {
+    const own = cdn(old);
+    const kept = moveAddresses(sent.components, own, "attachment://");
+    const named = JSON.stringify(sent.components ?? []);
+    const message = { ...sent, ...(kept && { components: kept }) };
     this.out.push({
       ...old,
       message: { ...old.message, ...message },
       edited: !old.private,
-      files: { ...old.files, ...files },
+      files: !kept
+        ? { ...old.files, ...files }
+        : Object.fromEntries(
+            shownFiles(kept).flatMap((file) => {
+              const found = named.includes(`${own}${file}`)
+                ? old.files[file]
+                : files[file];
+              return found ? [[file, found]] : [];
+            }),
+          ),
     });
   }
 

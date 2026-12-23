@@ -671,6 +671,9 @@ import {
 import type { ServerBrand } from "./web-routes";
 
 // Discord rejects these for good, so retrying only burns the invalid-request budget.
+/** Discord's own codes: one old message was edited too often, and a message that is gone. */
+const MESSAGE_EDITED_TOO_OFTEN = 30046;
+const MESSAGE_GONE = 10008;
 const PERMANENT = [400, 403, 404];
 /** A settings save that names a seat maximum: seats settle in its transaction. */
 const changesSeats = (patch: Record<string, unknown>) =>
@@ -10537,6 +10540,10 @@ export class Workshop extends DurableObject<Env> {
       "DELETE FROM pending_bookings WHERE expires_at<=?",
       Date.now(),
     );
+    this.ctx.storage.sql.exec(
+      "DELETE FROM pending_notes WHERE expires_at<=?",
+      Math.floor(Date.now() / 1000),
+    );
     dropSettledNotices(this.ctx.storage);
     if (!held && isSnowflake(this.ctx.storage.kv.get<string>("guild-id"))) {
       try {
@@ -11458,6 +11465,31 @@ export class Workshop extends DurableObject<Env> {
                 onRate,
               );
         };
+        let sentHash: string | null = sha256Hex(
+          new TextEncoder().encode(
+            JSON.stringify([
+              outgoing(message, !!drawn),
+              drawn?.key ?? drawn?.file.name ?? null,
+            ]),
+          ),
+        );
+        if (
+          post.message_id &&
+          !reposting &&
+          post.sent_hash === sentHash &&
+          post.pin !== 1
+        ) {
+          // The message says it already.
+          this.ctx.storage.sql.exec(
+            "UPDATE posts SET published_revision = ?, published_phase = ?, attempts = 0, next_attempt = CASE WHEN revision = ? THEN 0 ELSE next_attempt END WHERE id = ? AND channel_id = ?",
+            post.revision,
+            currentPhase,
+            post.revision,
+            post.id,
+            post.channel_id,
+          );
+          return;
+        }
         let result: Awaited<ReturnType<typeof send>>;
         try {
           result = await send(drawn?.file);
@@ -11465,6 +11497,8 @@ export class Workshop extends DurableObject<Env> {
           // The words alone go once, and their answer is the card's.
           if (!drawn || !refusesFile(core, post.channel_id, error)) throw error;
           drawn = null;
+          // The next edit tries the picture again.
+          sentHash = null;
           result = await send(undefined);
         }
         writing = false;
@@ -11492,12 +11526,16 @@ export class Workshop extends DurableObject<Env> {
           return;
         }
         const wrote = this.ctx.storage.sql.exec(
-          "UPDATE posts SET message_id = ?, original = NULL, published_revision = ?, published_phase = ?, picture_key = ?, attachment_id = ?, attempts = 0, next_attempt = 0, last_error = NULL, send_channel = NULL WHERE id = ? AND channel_id = ?",
+          "UPDATE posts SET message_id = ?, original = NULL, published_revision = ?, published_phase = ?, picture_key = ?, attachment_id = ?, sent_hash = CASE WHEN revision = ? THEN ? END, edited_at = ?, attempts = 0, next_attempt = CASE WHEN revision = ? THEN 0 ELSE next_attempt END, last_error = NULL, send_channel = NULL WHERE id = ? AND channel_id = ?",
           messageId,
           post.revision,
           currentPhase,
           drawn?.key ?? null,
           result?.attachments?.[0]?.id ?? null,
+          post.revision,
+          sentHash,
+          Date.now(),
+          post.revision,
           post.id,
           post.channel_id,
         ).rowsWritten;
@@ -11562,6 +11600,39 @@ export class Workshop extends DurableObject<Env> {
           "UPDATE posts SET send_channel = NULL WHERE id = ?",
           post.id,
         );
+      if (
+        error instanceof DiscordError &&
+        error.code === MESSAGE_EDITED_TOO_OFTEN &&
+        !error.global
+      ) {
+        // The limit is this one message's: the channel goes on, and only its newest state is drawn when the wait ends.
+        this.ctx.storage.sql.exec(
+          "UPDATE posts SET next_attempt = ? WHERE id = ?",
+          Date.now() + this.retry(error, 0),
+          post.id,
+        );
+        return;
+      }
+      if (
+        error instanceof DiscordError &&
+        error.code === MESSAGE_GONE &&
+        post.message_id &&
+        kind.deletedTwice
+      ) {
+        const core = { storage: this.ctx.storage };
+        this.ctx.storage.transactionSync(() => {
+          const again = !post.lost;
+          this.ctx.storage.sql.exec(
+            again
+              ? "UPDATE posts SET lost = 1, message_id = NULL, generation = generation + 1, published_revision = -1, sent_hash = NULL, attempts = 0, next_attempt = 0 WHERE id = ?"
+              : "UPDATE posts SET lost = lost + 1, active = 0, last_error = ? WHERE id = ?",
+            ...(again ? [post.id] : [POST_DELETED, post.id]),
+          );
+          if (!again) kind.deletedTwice?.(core, post);
+        });
+        this.touchGameOfPost(post);
+        return;
+      }
       if (
         writing &&
         error instanceof DiscordError &&
