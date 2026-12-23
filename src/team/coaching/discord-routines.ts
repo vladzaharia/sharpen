@@ -1,5 +1,5 @@
 import { counted } from "../../copy";
-import { escapeText, escapeMarkdown } from "../../discord-layout";
+import { escapeMarkdown, escapeText } from "../../discord-layout";
 import type { MessageRows } from "../../protocol";
 import {
   another,

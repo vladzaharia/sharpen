@@ -10,7 +10,7 @@ import {
   press,
   sentence,
 } from "./discord/parts";
-import { escapeText, escapeMarkdown, richMessage } from "./discord-layout";
+import { escapeMarkdown, escapeText, richMessage } from "./discord-layout";
 import { modalValue, privateMessage } from "./discord-ui";
 import { hollowRingEmoji, hollowSize, hollowWords } from "./emojis";
 import {

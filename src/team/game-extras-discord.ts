@@ -20,8 +20,8 @@ import { eventRinkGuide, gameSheet, publicRinkPath } from "../core/rink-guides";
 import { refused } from "../discord/refusals";
 import {
   COMPONENTS_V2,
-  escapeText,
   escapeMarkdown,
+  escapeText,
   keepOrder,
   messageRows,
   richMessage,

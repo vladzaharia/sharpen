@@ -19,8 +19,8 @@ import {
 } from "./copy";
 import { refused } from "./discord/refusals";
 import {
-  escapeText,
   escapeMarkdown,
+  escapeText,
   fitsMessage,
   richMessage,
 } from "./discord-layout";

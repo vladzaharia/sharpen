@@ -1,6 +1,6 @@
 import { counted } from "../../copy";
 import { dayLabel } from "../../core/game-clock";
-import { escapeText, escapeMarkdown } from "../../discord-layout";
+import { escapeMarkdown, escapeText } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import type { MessageRows } from "../../protocol";
 import { filmClock, filmFacts } from "../film-facts";

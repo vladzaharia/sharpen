@@ -1,5 +1,5 @@
 import { dayLabel } from "../../core/game-clock";
-import { escapeText, escapeMarkdown } from "../../discord-layout";
+import { escapeMarkdown, escapeText } from "../../discord-layout";
 import { exerciseIds } from "../../training/away/catalog";
 import { exercise } from "../../training/away/session";
 import { previewDrill } from "../../training/practice";

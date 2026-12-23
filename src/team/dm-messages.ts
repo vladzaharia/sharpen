@@ -15,8 +15,8 @@ import {
 import { enqueueNotice } from "../core/delivery";
 import { cut, name, press, sentence, stubs } from "../discord/parts";
 import {
-  escapeText,
   escapeMarkdown,
+  escapeText,
   keepOrder,
   richMessage,
 } from "../discord-layout";

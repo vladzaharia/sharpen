@@ -4,6 +4,8 @@ import { commands } from "../src/commands";
 import { SCHEDULE_REFUSED } from "../src/copy";
 import { refuse } from "../src/discord/refusals";
 import { COMPONENTS_V2 } from "../src/discord-layout";
+import { historyMessage } from "../src/discord-profiles";
+import { myRequests } from "../src/discord-requests";
 import {
   managementMessage,
   privateMessage,
@@ -16,8 +18,6 @@ import {
   type HollowStock,
   INITIAL_HOLLOWS,
 } from "../src/hollows";
-import { historyMessage } from "../src/discord-profiles";
-import { myRequests } from "../src/discord-requests";
 import type { SessionConfig } from "../src/model";
 import type { PictureSpec } from "../src/pictures/spec";
 import type { Interaction, Message } from "../src/protocol";
@@ -539,9 +539,9 @@ describe("player flows in Discord", () => {
   it("says like last time only after an earlier pair", () => {
     const booked = { slot: 1, hollow_id: "radius-1_2" } as never;
     expect(text(slotCard(config, booked, PLACE))).not.toContain("last time");
-    expect(
-      text(slotCard(config, booked, PLACE, { earlier: true })),
-    ).toContain("like last time");
+    expect(text(slotCard(config, booked, PLACE, { earlier: true }))).toContain(
+      "like last time",
+    );
   });
   it("answers a duplicate delivery with the first response type", async () => {
     const withdraw = card("hollows:withdraw:radius-1_2");
@@ -741,7 +741,9 @@ it("pages the hollows a player asked for, so each can be withdrawn", () => {
   const withdrawn = [page(0), page(1)].flatMap(
     (said) => said.match(/hollows:withdraw:[a-z0-9_-]+/g) ?? [],
   );
-  expect(withdrawn).toEqual(asked.map((one) => `hollows:withdraw:${one.hollow_id}`));
+  expect(withdrawn).toEqual(
+    asked.map((one) => `hollows:withdraw:${one.hollow_id}`),
+  );
   expect(page(0)).toContain("hollows:mine:1");
   expect(page(1)).toContain("hollows:mine:0");
 });

@@ -6,8 +6,8 @@ import {
 import { ruleTopicName } from "../../copy";
 import type { Core } from "../../core/module";
 import {
-  escapeText,
   escapeMarkdown,
+  escapeText,
   richMessage,
   webUrl,
 } from "../../discord-layout";

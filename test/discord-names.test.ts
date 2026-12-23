@@ -14,8 +14,7 @@ const stored = Object.values(
   .flatMap((module) => module ?? [])
   .flatMap((scene) => ("build" in scene ? [scene] : []));
 
-const hostile = (site: string) =>
-  `<@123> <@&1> **x** [a](${site})\nBROKEN \`y`;
+const hostile = (site: string) => `<@123> <@&1> **x** [a](${site})\nBROKEN \`y`;
 // Names link nothing; a text keeps the plain address it was given.
 // What Discord would act on, as it reads when nothing was escaped.
 const live = [
@@ -50,7 +49,9 @@ describe("typed words", () => {
 
   it("keeps a plain address in a text and its lines", () => {
     expect(
-      escapeText("Forms: https://x.example/a_b?c=1#d.\n(https://y.example/e_(f))"),
+      escapeText(
+        "Forms: https://x.example/a_b?c=1#d.\n(https://y.example/e_(f))",
+      ),
     ).toBe(
       "Forms: <https://x.example/a_b?c=1#d>.\n\\(<https://y.example/e_(f)>\\)",
     );
