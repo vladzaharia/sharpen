@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ConfirmDialog, Fault, Switch, toast } from "../../../packages/ui/src";
 import {
   counted,
+  EDITOR_REFUSED,
   MODULE_NAMES,
   MODULE_OFF_EFFECT,
   MODULE_ON_EFFECT,
@@ -259,6 +260,12 @@ function OneSwitch({ data, id }: { data: ManagerSettings; id: ModuleId }) {
           <ModuleSwitch data={data} id={id} modules={modules} named />
         </li>
       </ul>
+      {!data.access.administrator && (
+        <p className="office-settings__locked">
+          <Lock aria-hidden />
+          {EDITOR_REFUSED.admin.replace(/\.$/, "")}
+        </p>
+      )}
       {modules.dialog}
     </>
   );
