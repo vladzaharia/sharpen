@@ -38,7 +38,7 @@ async function accountDuringLoad(page, url) {
       .getByRole("heading", { name: "Sign-in and account", exact: true })
       .waitFor();
     await button(page, "Add email").waitFor();
-    assert.equal(await button(page, "Credit rates").count(), 0);
+    assert.equal(await button(page, "History").count(), 0);
     // The rows are drawn once the credits are known.
     credits.resolve();
     await button(settings, "Settings").click();
@@ -47,7 +47,14 @@ async function accountDuringLoad(page, url) {
   } finally {
     credits.resolve();
   }
-  await button(page, "Credit rates").waitFor();
+  // A team without Hone+ buys nothing, so its page has no prices.
+  await button(page, "History").waitFor();
+  // Shut, the focus is back on the row that opened them.
+  await button(settings, "Settings").click();
+  await settings
+    .getByRole("link", { name: "Credits", exact: true })
+    .and(page.locator(":focus"))
+    .waitFor();
 }
 
 async function captain(h, size, platform, gameDay = "team") {
@@ -451,6 +458,8 @@ export async function run(h, size) {
     await button(page, "Stop following").waitFor();
     await h.shot(t, "mobile-wrap-up");
     await page.getByRole("link", { name: "Game details" }).click();
+    // Another place shuts the sheet: below the desktop width its own Details opens it.
+    if (size[1] < 1100) await button(page, "Details").click();
     await button(page, "Stop following").waitFor();
     assert.equal(await button(page, "Trip").count(), 0);
     assert.equal(await button(page, "Team schedule").count(), 0);
@@ -471,6 +480,7 @@ export async function run(h, size) {
     const { t: previous } = await captain(h, size, platform, true);
     try {
       await previous.page.goto(lineup);
+      await button(previous.page, "Lineup setup").click();
       await button(previous.page, "Bench sheet").waitFor();
       assert.equal(await button(previous.page, "Follow trip").count(), 0);
       assert.equal(await button(previous.page, "Follow team").count(), 0);
@@ -485,12 +495,12 @@ export async function run(h, size) {
     );
     try {
       await legacy.page.goto(lineup);
+      await button(legacy.page, "Lineup setup").click();
       await button(legacy.page, "Bench sheet").waitFor();
       assert.equal(await button(legacy.page, "Follow trip").count(), 0);
-      await legacy.page
-        .getByRole("navigation", { name: "Places" })
-        .getByRole("link", { name: "Roll call", exact: true })
-        .click();
+      await legacy.page.keyboard.press("Escape");
+      await button(legacy.page, "Bench sheet").waitFor({ state: "hidden" });
+      await toPlace(legacy.page, "Roll call");
       // This client is the phone only: the pane is behind Details.
       await button(legacy.page, "Details").click();
       await button(legacy.page, "Follow roll call").click();

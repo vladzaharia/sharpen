@@ -14,7 +14,7 @@ import {
   Flag,
   KeyRound,
 } from "lucide-react";
-import { lazy, type ReactNode, Suspense } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useRef } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
 import { BLOCKED_PEOPLE, RULEBOOK } from "../../../src/copy";
 import { REPORT_ABUSE } from "../../../src/core/app-head";
@@ -61,13 +61,15 @@ export function Settings() {
   const today = list.error ? undefined : list.data;
   const { team } = useTeam(today?.teams, guild, today?.timeZone);
   const trips = !!(phone?.native && today?.canPlanTrips);
-  const credits = !!team && team.coaching !== false;
-  const paying = credits && team ? [team] : [];
-  const [open] = useCreditTeams({ surface: "gameday", guild }, paying);
+  // Credits are a Captain's or an Alternate's: only their teams say what they have.
+  const seats = today?.teams.filter(({ coaching }) => coaching !== false) ?? [];
+  const listed = useCreditTeams({ surface: "gameday", guild }, seats, true);
+  const open = listed.find((item) => item.team.id === team?.id) ?? listed[0];
+  const paying = open?.team ?? (team?.coaching !== false ? team : undefined);
   // The way to the credits stands among the rows: they are all drawn at once.
   const known = useCreditsKnown(
     { surface: "gameday", guild },
-    list.isLoading ? undefined : paying,
+    list.isLoading ? undefined : seats,
   );
   // Linking a sign-in in an installed app takes the view out of the address.
   const linking = useRouterState({ select: (s) => s.location.state.linking });
@@ -109,18 +111,28 @@ export function Settings() {
         )}
       </div>
     );
-  else if (inner === "extra-usage" && credits && team)
+  else if (inner === "extra-usage" && paying)
     body = (
       <Credits
-        key={team.id}
+        key={paying.id}
         surface="gameday"
         guild={guild}
-        team={team.id}
-        teams={[team]}
+        team={paying.id}
+        teams={[paying]}
         beside
       />
     );
   const shown = body ? inner : undefined;
+  // Back to the list: the focus is on the row the person left it by.
+  const rows = useRef<HTMLDivElement>(null);
+  const left = useRef<Inner>(undefined);
+  useEffect(() => {
+    if (shown || !known || !left.current) return;
+    rows.current
+      ?.querySelector<HTMLElement>(`a[href*="tab=${left.current}"]`)
+      ?.focus();
+    left.current = undefined;
+  }, [shown, known]);
   return (
     <>
       <Home />
@@ -136,11 +148,12 @@ export function Settings() {
         }
       >
         <link rel="stylesheet" href={look} precedence="player" />
-        <div className="stride-settings" data-volume="calm">
+        <div ref={rows} className="stride-settings" data-volume="calm">
           {shown && (
             <Button
               className="stride-settings__back"
-              onClick={() =>
+              onClick={() => {
+                left.current = shown;
                 void navigate({
                   to: ".",
                   search: {
@@ -150,8 +163,8 @@ export function Settings() {
                     trip: undefined,
                   },
                   replace: true,
-                })
-              }
+                });
+              }}
             >
               <ArrowLeft aria-hidden />
               Settings
