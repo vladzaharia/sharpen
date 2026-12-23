@@ -487,21 +487,18 @@ export const alreadyAsking = (name: string) => `${name} is already asking.`;
 export const REMINDER_LEVELS = [
   {
     value: "all",
-    label: "All",
-    emoji: "reminder",
-    description: "Who's in, reminders, game day, lineup, offers, changes",
+    label: "Everything",
+    description: "Reminders, your night, lineup, subs, changes",
   },
   {
     value: "gameday",
-    label: "Game day",
-    emoji: "game_day",
-    description: "Game day, lineup, offers, changes",
+    label: "Your night",
+    description: "When to leave, lineup, subs, changes",
   },
   {
     value: "essentials",
-    label: "Essentials",
-    emoji: undefined,
-    description: "Lineup, changes and cancellations",
+    label: "Changes only",
+    description: "Lineup, moves and cancelled games",
   },
 ] as const;
 export type ReminderLevel = (typeof REMINDER_LEVELS)[number]["value"];

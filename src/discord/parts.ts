@@ -26,7 +26,7 @@ import { type Message, noMentions } from "../protocol";
 const V2 = 32768;
 const PRIVATE = 64;
 
-type Part = NonNullable<Message["components"]>[number];
+export type Part = NonNullable<Message["components"]>[number];
 type Row = Extract<Part, { type: 1 }>;
 type RowOf = Row["components"][number];
 type Section = Extract<Part, { type: 9 }>;
@@ -242,8 +242,12 @@ export const pick = (
     value: string;
     note?: string;
     emoji?: EmojiName;
+    /** One of several present ones, in a list that takes more than one. */
+    on?: boolean;
   }[],
   now?: string,
+  /** Any number of them, none included. */
+  many?: boolean,
 ): Row => ({
   type: 1,
   components: [
@@ -251,14 +255,15 @@ export const pick = (
       type: 3,
       custom_id: id,
       placeholder,
-      options: options.slice(0, 25).map(({ label, value, note, emoji }) => {
+      ...(many && { min_values: 0, max_values: Math.min(options.length, 25) }),
+      options: options.slice(0, 25).map(({ label, value, note, emoji, on }) => {
         const icon = emoji && componentEmoji(emoji);
         return {
           label: cut(label, 100),
           value,
           ...(note && { description: cut(note, 100) }),
           ...(icon && { emoji: icon }),
-          ...(value === now && { default: true }),
+          ...((on || value === now) && { default: true }),
         };
       }),
     },

@@ -2,6 +2,7 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { commands } from "../src/commands";
 import { SCHEDULE_REFUSED } from "../src/copy";
+import { pick } from "../src/discord/parts";
 import { refuse } from "../src/discord/refusals";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import { historyMessage } from "../src/discord-profiles";
@@ -775,4 +776,30 @@ it("says the passes, the session and an earlier year in the history", () => {
   expect(said).toContain("10 passes per blade, Night");
   expect(said).toContain("Sep 2, 2020**");
   expect(said).not.toContain(`, ${year}**`);
+});
+
+describe("a list that takes several", () => {
+  it("marks each present option and accepts none or all", () => {
+    const list = pick(
+      "id",
+      "Nothing",
+      [
+        { label: "Beer", value: "beer", on: true },
+        { label: "Pucks", value: "pucks" },
+        { label: "Water", value: "water", on: true },
+      ],
+      undefined,
+      true,
+    ).components[0] as {
+      min_values?: number;
+      max_values?: number;
+      options: { default?: boolean }[];
+    };
+    expect([list.min_values, list.max_values]).toEqual([0, 3]);
+    expect(list.options.map((option) => option.default ?? false)).toEqual([
+      true,
+      false,
+      true,
+    ]);
+  });
 });

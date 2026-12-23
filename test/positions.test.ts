@@ -13,7 +13,6 @@ import {
   validatePositions,
   validateRanking,
 } from "../src/team/positions";
-import { positionsModal } from "../src/team/positions-discord";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import {
   admin,
@@ -320,7 +319,7 @@ describe("Positions in Discord", () => {
     );
   });
 
-  it("refuses the Skater button before opening the modal while teams are off", async () => {
+  it("refuses the Skater button of an older message while teams are off", async () => {
     await registerPlayer();
     await teamsOff();
     const reply = (await workshop().handle(
@@ -339,14 +338,14 @@ describe("Positions in Discord", () => {
     expect(await stored()).toBeNull();
   });
 
-  it("gives no select option an emoji", () => {
-    const { data } = positionsModal("x", null);
-    const options = JSON.stringify(data).match(/"label":"(1st|No)"[^}]*/g);
-    expect(options?.length).toBeGreaterThan(0);
-    expect(JSON.stringify(data)).not.toContain('"emoji"');
-  });
+  const choose = (slot: number, value: string, scope = "tm:me:") =>
+    interaction({
+      type: 3,
+      data: { custom_id: `${scope}${slot}:ranks-pick`, values: [value] },
+      message: { flags: 64 } as never,
+    });
 
-  it("asks Skater or Goalie first, ranks only a Skater, and shows the answer on the profile card", async () => {
+  it("lists each choice, saves one at a time and answers the older buttons and form", async () => {
     await registerPlayer();
     await teamsOn();
     const card = text(
@@ -355,117 +354,47 @@ describe("Positions in Discord", () => {
     expect(card).toContain("tm:me:-:ranks");
     expect(card).toContain("No positions set");
 
-    const ask = (await workshop().handle(
-      press("tm:me:-:ranks"),
-    )) as unknown as {
-      type: number;
-      data: { flags: number };
-    };
-    expect(ask.type).toBe(4);
-    expect(ask.data.flags & 64).toBe(64);
-    expect(ask.data.flags & 32768).toBe(32768);
-    const asked = text(ask);
-    expect(asked).toContain('"label":"Skater"');
-    expect(asked).toContain('"label":"Goalie"');
-    expect(asked).toContain("tm:me:-:ranks-skater");
-    expect(asked).toContain("tm:me:-:ranks-goalie");
+    const asked = text(await workshop().handle(press("tm:me:-:ranks")));
+    for (const slot of [1, 2, 3])
+      expect(asked).toContain(`tm:me:${slot}:ranks-pick`);
+    expect(asked).not.toContain('"default":true');
 
-    const modal = (await workshop().handle(
-      press("tm:me:-:ranks-skater"),
-    )) as unknown as {
-      type: number;
-      data: {
-        title: string;
-        custom_id: string;
-        components: {
-          label: string;
-          component: {
-            custom_id: string;
-            options: { label: string; default?: boolean }[];
-          };
-        }[];
-      };
-    };
-    expect(modal.type).toBe(9);
-    expect(modal.data.title).toBe("Skater");
-    expect(modal.data.custom_id).toBe("tm:me:-:ranks-submit");
-    expect(modal.data.components.map((c) => c.label)).toEqual([
-      "Center",
-      "Wing",
-      "Defense",
-    ]);
-    expect(
-      modal.data.components[0]?.component.options.map((o) => o.label),
-    ).toEqual(["1st", "2nd", "3rd", "No"]);
-
-    const saved = await workshop().handle(submit(all("1", "2", "3")));
-    expect(saved).toMatchObject({ type: 7 });
-    const line = text(saved);
-    expect(line).toContain("Center 1st");
-    expect(line).toContain("Wing 2nd");
-    expect(line).toContain("Defense 3rd");
-    expect(line).not.toContain("Goalie");
-    expect(await stored()).toMatchObject({
-      kind: "skater",
-      ranking: ranking(1, 2, 3),
-    });
-
-    const reopened = (await workshop().handle(
-      press("tm:me:-:ranks-skater"),
-    )) as unknown as typeof modal;
-    expect(
-      reopened.data.components.map((c) =>
-        c.component.options.findIndex((o) => o.default),
-      ),
-    ).toEqual([0, 1, 2]);
-
-    expect(
-      text(await workshop().handle(submit(all("2", "1", "no")))),
-    ).toContain("Wing 1st");
+    await workshop().handle(choose(1, "W"));
+    const second = text(await workshop().handle(choose(2, "C")));
+    expect(second).toContain("You play wing, then center");
+    expect(second).toContain("Second choice: center");
     expect((await stored())?.ranking).toEqual(ranking(2, 1, null));
-    // The same submission twice writes the same ranking.
-    await workshop().handle(submit(all("2", "1", "no")));
-    expect((await stored())?.ranking).toEqual(ranking(2, 1, null));
+    // Taking the first away closes the rest up.
+    await workshop().handle(choose(1, "none"));
+    expect((await stored())?.ranking).toEqual(ranking(1, null, null));
 
-    // Goalie is one step, and clears the ranking.
-    const goalie = text(await workshop().handle(press("tm:me:-:ranks-goalie")));
-    expect(goalie).toContain("Goalie");
-    expect(goalie).not.toContain("Wing 1st");
-    expect(await stored()).toMatchObject({ kind: "goalie", ranking: null });
-    // Changing back to Skater asks for a ranking again.
-    const back = (await workshop().handle(
-      press("tm:me:-:ranks-skater"),
-    )) as unknown as typeof modal;
-    expect(back.type).toBe(9);
+    // Goalie takes the other two lists away and keeps the skating ranks.
+    const goal = text(await workshop().handle(choose(1, "G")));
+    expect(goal).not.toContain("2:ranks-pick");
+    expect(await stored()).toMatchObject({ kind: "goalie" });
+    await workshop().handle(choose(1, "D"));
+    expect((await stored())?.ranking).toEqual(ranking(2, null, 1));
+
+    expect(text(await workshop().handle(submit(all("1", "2", "3"))))).toContain(
+      "You play center, then wing, then defense",
+    );
     expect(
-      back.data.components.map((c) =>
-        c.component.options.findIndex((o) => o.default),
-      ),
-    ).toEqual([-1, -1, -1]);
+      text(await workshop().handle(press("tm:me:-:ranks-goalie"))),
+    ).toContain("You play in goal");
+    expect(
+      text(await workshop().handle(press("tm:me:-:ranks-skater"))),
+    ).toContain("1:ranks-pick");
   });
 
-  it("refuses a repeated rank or no 1st choice and reopens with the submitted values", async () => {
+  it("refuses a repeated rank or no 1st choice from the older form", async () => {
     await registerPlayer();
     await teamsOn();
     await workshop().handle(submit(all("1", "2", "3")));
     const twice = text(await workshop().handle(submit(all("1", "1", "no"))));
     expect(twice).toContain("Use each rank once");
-    expect(twice).toContain("tm:me:11n:ranks");
     const none = text(await workshop().handle(submit(all("2", "no", "3"))));
     expect(none).toContain("Pick a 1st choice");
     expect((await stored())?.ranking).toEqual(ranking(1, 2, 3));
-    const reopened = (await workshop().handle(
-      press("tm:me:11n:ranks"),
-    )) as unknown as {
-      data: {
-        components: { component: { options: { default?: boolean }[] } }[];
-      };
-    };
-    expect(
-      reopened.data.components.map((c) =>
-        c.component.options.findIndex((o) => o.default),
-      ),
-    ).toEqual([0, 0, 3]);
   });
 
   it("works from a direct message", async () => {
@@ -479,24 +408,13 @@ describe("Positions in Discord", () => {
       const { guild_id: _g, member: _m, ...rest } = body;
       return workshop().handleDm({ ...rest, user });
     };
-    const ask = text(await dm(press(`tm:dm:${guildId}:-:ranks`)));
-    expect(ask).toContain(`tm:dm:${guildId}:-:ranks-skater`);
-    expect(ask).toContain(`tm:dm:${guildId}:-:ranks-goalie`);
-    const modal = (await dm(
-      press(`tm:dm:${guildId}:-:ranks-skater`),
-    )) as unknown as {
-      type: number;
-      data: { custom_id: string };
-    };
-    expect(modal.type).toBe(9);
-    expect(modal.data.custom_id).toBe(`tm:dm:${guildId}:-:ranks-submit`);
-    expect(
-      text(await dm(submit(all("3", "1", "no"), modal.data.custom_id))),
-    ).toContain("Wing 1st");
-    expect((await stored())?.ranking).toEqual(ranking(3, 1, null));
-    expect(text(await dm(press(`tm:dm:${guildId}:-:ranks-goalie`)))).toContain(
-      "Positions saved",
+    const scope = `tm:dm:${guildId}:`;
+    expect(text(await dm(press(`${scope}-:ranks`)))).toContain(
+      `${scope}mg:1:ranks-pick`,
     );
+    expect(text(await dm(choose(1, "W", scope)))).toContain("You play wing");
+    expect((await stored())?.ranking).toEqual(ranking(null as never, 1, null));
+    await dm(press(`${scope}-:ranks-goalie`));
     expect((await stored())?.kind).toBe("goalie");
   });
 });

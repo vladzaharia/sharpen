@@ -1,5 +1,10 @@
+import {
+  playerPrefs,
+  savePlayerPrefs,
+  setSubWindow,
+} from "../../src/team/player-prefs";
 import { type Bench, stored } from "./bench";
-import { club, game, TEAM } from "./club";
+import { barnOwls, club, game, lineup, season, TEAM } from "./club";
 import type { Scene } from "./scene";
 
 const FRIDAY = "2026-12-18T10:05";
@@ -58,6 +63,14 @@ const open = async (
   await b.press("tm:me:-:open-view", who, [view]);
 };
 
+/** A list's choices, pressed one after another from Everything's view. */
+const choose =
+  (view: string, ...picks: [string, string[]][]) =>
+  async (b: Bench) => {
+    await open(b, view);
+    for (const [id, values] of picks) await b.press(id, "Bo", values);
+  };
+
 const scene = (
   page: "02" | "06",
   title: string,
@@ -85,6 +98,49 @@ export default [
     await b.press("I'm in for Thu", "Bo");
     await open(b, "stats");
   }),
+  scene("02", "Reminders", club(WEDNESDAY, game()), choose("reminders")),
+  scene(
+    "02",
+    "The three choices",
+    club(WEDNESDAY, game()),
+    choose("reminders"),
+  ),
+  scene(
+    "02",
+    "Changes only",
+    club(WEDNESDAY, game()),
+    choose("reminders", ["tm:me:-:reminders-submit", ["essentials"]]),
+  ),
+  scene("02", "Sub requests", club(WEDNESDAY, game()), async (b) => {
+    await b.inServer((_, sql) => {
+      savePlayerPrefs(sql, "Bo", {
+        subRequests: "any",
+        subPositions: ["C", "W"],
+      });
+      const now = Math.floor(Date.now() / 1000);
+      setSubWindow(sql, "Bo", now, {
+        until: Date.parse("2026-12-16T21:00:00-08:00") / 1000,
+        expectedVersion: playerPrefs(sql, "Bo", now).subVersion ?? 0,
+      });
+    });
+    await open(b, "sub-prefs");
+  }),
+  scene(
+    "02",
+    "Positions",
+    club(WEDNESDAY, game()),
+    choose(
+      "ranks",
+      ["tm:me:1:ranks-pick", ["W"]],
+      ["tm:me:2:ranks-pick", ["C"]],
+    ),
+  ),
+  scene(
+    "02",
+    "Duties",
+    club(WEDNESDAY, season, barnOwls, lineup()),
+    choose("duties", ["tm:me:ice-owls:duties-save", ["beer", "pucks"]]),
+  ),
   scene("06", "No stats yet", club(WEDNESDAY, game()), (b) =>
     open(b, "stats", "Robin"),
   ),
