@@ -386,6 +386,34 @@ describe("drawing a picture", () => {
   });
 });
 
+describe("old marks", () => {
+  it("are removed by age when the alarm runs, which it is set to do", async () => {
+    const day = 86_400_000;
+    const now = Date.now();
+    const keys = () =>
+      runInDurableObject(workshop(), (_, state) =>
+        [...state.storage.kv.list({ prefix: "picture-" })].map(([key]) => key),
+      );
+    await runInDurableObject(workshop(), async (_, state) => {
+      const { kv } = state.storage;
+      kv.put("picture-refused:1", now - 1);
+      kv.put("picture-refused:2", now + 1000);
+      kv.put("picture-drawing:old", { at: now - 4 * day, count: 3 });
+      kv.put("picture-drawing:new", { at: now - 2 * day, count: 3 });
+      await state.storage.setAlarm(now);
+    });
+    await runDurableObjectAlarm(workshop());
+    expect(await keys()).toEqual(["picture-drawing:new", "picture-refused:2"]);
+    const wake = await runInDurableObject(workshop(), (_, state) =>
+      state.storage.getAlarm(),
+    );
+    expect(wake).not.toBeNull();
+    expect(Number(wake)).toBeLessThanOrEqual(
+      Math.ceil((now + 1000) / day) * day,
+    );
+  });
+});
+
 describe("the card's picture", () => {
   it("goes with the first publish in one request", {
     timeout: 60_000,

@@ -156,6 +156,8 @@ type Reply = { type: number; data: Record<string, unknown> };
 const handled = async (input: Interaction) =>
   (await workshop().handle(input)) as unknown as Reply;
 
+/** A time picker's id without the moment its list was made. */
+const unstamped = (id?: string) => id?.replace(/:t[0-9a-z]+$/, "");
 const BUTTON = (rink: string) => `sp:going:${WEEK}:${rink}`;
 const DAY = (rink: string) => `sp:going-day:${WEEK}:${rink}`;
 const PICK = (rink: string, date = "") =>
@@ -359,7 +361,7 @@ describe("the private Going message", () => {
     );
     const [menu, ...others] = selects(open);
     expect(others).toEqual([]);
-    expect(menu?.custom_id).toBe(PICK("kraken"));
+    expect(unstamped(menu?.custom_id)).toBe(PICK("kraken"));
     expect(menu?.min_values).toBe(0);
     expect(menu?.max_values).toBe(10);
     expect(menu?.options?.map((o) => o.value)).toEqual(unstarted("kraken"));
@@ -409,7 +411,9 @@ describe("the private Going message", () => {
     expect(messageViolations(day.data as never)).toEqual([]);
     const [sessions, ...others] = selects(day);
     expect(others).toEqual([]);
-    expect(sessions?.custom_id).toBe(PICK("snoking-renton", "2026-12-17"));
+    expect(unstamped(sessions?.custom_id)).toBe(
+      PICK("snoking-renton", "2026-12-17"),
+    );
     expect(sessions?.options).toHaveLength(6);
     expect(buttons(day).map((b) => b.custom_id)).toContain(
       BUTTON("snoking-renton"),
@@ -739,7 +743,7 @@ describe("going end to end", () => {
     const few = await handled(press(BUTTON(rink), MAYA));
     const [menu, ...others] = selects(few);
     expect(others).toEqual([]);
-    expect(menu?.custom_id).toBe(PICK(rink));
+    expect(unstamped(menu?.custom_id)).toBe(PICK(rink));
     expect(menu?.options).toHaveLength(25);
   });
 

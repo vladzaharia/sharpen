@@ -223,17 +223,55 @@ function span(
     : `${words(first)} to ${words(last)}`;
 }
 
-export function calendarView(context: TeamContext, done?: string) {
+/** Trips on one page of Calendar. */
+const TRIPS = 3;
+
+/** The reader's trips, each to be taken back, and the presses that turn the page. */
+function tripList(context: TeamContext, mine: Seat, page: number) {
+  const all = tripsOf(context.core.storage.sql, mine.personId, mine.now);
+  const pages = Math.max(1, Math.ceil(all.length / TRIPS));
+  const at = Math.max(0, Math.min(page || 0, pages - 1));
+  const today = local(mine.now, clubZone(context)).toPlainDate();
+  const turn = (to: number) => idOf(context, "trips", String(to));
+  return {
+    list: all.slice(at * TRIPS, (at + 1) * TRIPS).map((trip) => ({
+      type: 9 as const,
+      components: [
+        {
+          type: 10 as const,
+          content: `**Away** ${span(Temporal.PlainDate.from(trip.first_day), Temporal.PlainDate.from(trip.last_day), today)}`,
+        },
+      ],
+      accessory: press("undo", idOf(context, "away-undo", trip.id), {
+        label: "Not away",
+      }),
+    })),
+    turns: [
+      ...(at > 0 ? [press("newer", turn(at - 1))] : []),
+      ...(at < pages - 1 ? [press("older", turn(at + 1))] : []),
+    ],
+  };
+}
+
+export function calendarView(context: TeamContext, done?: string, page = 0) {
   const mine = seat(context);
   const ways = four(context, "calendar");
   const ahead = mine ? listed(context, mine) : [];
-  if (!mine || !ahead.length)
+  if (!mine)
+    return view({
+      done,
+      body: [text("### No team here yet, so no next game")],
+      ways,
+    });
+  const trips = tripList(context, mine, page);
+  const timeAway = press("open", idOf(context, "away"), { label: "Time away" });
+  if (!ahead.length)
     return view({
       done,
       body: [
-        text(
-          mine ? "### No games yet" : "### No team here yet, so no next game",
-        ),
+        text("### No games yet"),
+        ...trips.list,
+        row([timeAway, ...trips.turns] as unknown as Parameters<typeof row>[0]),
       ],
       ways,
     });
@@ -263,7 +301,7 @@ export function calendarView(context: TeamContext, done?: string) {
         ? "main"
         : "plain",
     }),
-    press("open", idOf(context, "away"), { label: "Time away" }),
+    timeAway,
   ] as const;
   return view({
     done,
@@ -275,21 +313,8 @@ export function calendarView(context: TeamContext, done?: string) {
           text([`**${title}**`, ...dayLines(context, mine, inside)].join("\n")),
         ),
       nights(context, mine),
-      ...tripsOf(context.core.storage.sql, mine.personId, mine.now).map(
-        (trip) => ({
-          type: 9 as const,
-          components: [
-            {
-              type: 10 as const,
-              content: `**Away** ${span(Temporal.PlainDate.from(trip.first_day), Temporal.PlainDate.from(trip.last_day), today)}`,
-            },
-          ],
-          accessory: press("undo", idOf(context, "away-undo", trip.id), {
-            label: "Not away",
-          }),
-        }),
-      ),
-      row([...ranging]),
+      ...trips.list,
+      row([...ranging, ...trips.turns] as unknown as Parameters<typeof row>[0]),
     ],
     ways,
   });
@@ -546,4 +571,13 @@ export const CALENDAR_HANDLERS: Partial<Record<string, TeamHandler>> = {
   away: openAway,
   "away-days": saveAway,
   "away-undo": cancelAway,
+  trips: (context) =>
+    answerTo(
+      context,
+      calendarView(
+        context,
+        undefined,
+        Number(context.target.subject.replace(/^mg:/, "")),
+      ),
+    ),
 };

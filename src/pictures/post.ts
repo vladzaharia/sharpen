@@ -7,9 +7,8 @@ import {
 import type { Core } from "../core/module";
 import { DiscordError, type DiscordFile } from "../discord";
 import { PICTURE_FILE, type PictureSpec } from "./spec";
-import { hasPicture, type Painter, picture } from "./store";
+import { hasPicture, type Painter, picture, REFUSED } from "./store";
 
-const REFUSED = "picture-refused:";
 const REFUSED_MS = 86_400_000;
 /** Discord's codes for a file it will not take. */
 const FILE_CODES = [400001, 40005, 50045, 50046, 50110, 50123];
