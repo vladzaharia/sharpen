@@ -420,14 +420,14 @@ export function stub(
     // A line too long even when small loses the name's first words, not its last.
     let parts = rink.split(" ");
     while (
-      parts.length > 2 &&
+      parts.length > 1 &&
       halves(parts).some((half) => line(half, 62).w * (20 / cap()) > room)
     )
       parts = parts.slice(1);
     const [upper, lower] = halves(parts);
     const two = { ...centred, small: 20 };
     foot =
-      words(upper, c, 324, 23, room, fg, two) +
+      words(upper, c, lower ? 324 : 330, lower ? 23 : 27, room, fg, two) +
       words(lower, c, 358, 23, room, fg, two);
   }
   return (

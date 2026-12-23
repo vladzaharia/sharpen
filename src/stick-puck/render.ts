@@ -266,7 +266,7 @@ function drawn(
       : next
         ? {
             day:
-              next.date === week.today
+              next.date === week.today && !word
                 ? upper(whenOf(next, week.today))
                 : weekday(next.date),
             date: dayNumber(next.date),

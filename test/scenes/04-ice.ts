@@ -41,10 +41,7 @@ const THREE: Person[] = ["Kim", "Rae", "Tay"];
 /** The week on Thursday: with who goes Saturday at 12:30 PM, and how many spots it has left. */
 const week = (going: Person[], left = 5): IceTime[] => [
   ...FRESH.slice(0, 5),
-  ice(18, "12:00", {
-    left: 14,
-    group: "45-plus",
-  }),
+  ice(18, "12:00", { left: 14 }),
   ice(19, "07:15", { left: 0 }),
   ice(19, "12:30", { left, ...(going.length && { going }) }),
   ice(20, "09:00", { left: 0 }),
@@ -77,7 +74,7 @@ const DROP: IceTime[] = [
 const MANY = [14, 15, 16, 17, 18, 19, 20].flatMap((day) =>
   ["06:00", "09:30", "12:00", "15:15", "20:45"].map((hour) => ({
     at: `2026-12-${day}T${hour}`,
-    left: day === 20 ? 0 : 3 + ((day * Number(hour.slice(0, 2))) % 17),
+    left: 3 + ((day * Number(hour.slice(0, 2))) % 17),
   })),
 );
 
@@ -203,7 +200,11 @@ const scenes: Scene[] = [
   {
     page: "04",
     title: "A schedule nobody can read",
-    ...stored(club(SUNDAY, iceTimes([], { read: false })), async () => {}),
+    // An unread week waits out the late window before it says so.
+    ...stored(
+      club(SUNDAY, iceTimes([], { read: false })),
+      at("2026-12-13T18:20"),
+    ),
   },
   {
     page: "04",

@@ -157,12 +157,12 @@ export function spotsOf(time: IceTime, kind: SessionKind): string {
       ? ""
       : left
         ? plural(left, "skater spot")
-        : "skaters full",
+        : tied("skaters full"),
     goalies === undefined
       ? ""
       : goalies
         ? plural(goalies, "goalie spot")
-        : "goalies full",
+        : tied("goalies full"),
   ]
     .filter(Boolean)
     .join(", ");
