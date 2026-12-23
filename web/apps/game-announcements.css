@@ -14,150 +14,60 @@
     color: var(--muted);
   }
 
-  /* Reserve an actual row above the nav. Even the last RSVP or roll-call
-     control can scroll completely into view with the announcement open. */
-  .app:has(> .game-notice) > .app-page--flow {
-    margin-block-end: 0;
-  }
-  /* One more black strip, as the toast is: cut above, level with the bar below. */
+  /* One slim line of the page: it takes its own room and lies over nothing. */
   .game-notice {
     --ink: var(--snow);
     --muted: var(--snow);
     --focus: var(--snow);
-    grid-row: 3;
-    container: game-notice / inline-size;
-    position: sticky;
-    display: grid;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 10px;
     min-inline-size: 0;
-    max-block-size: clamp(132px, 34dvh, 17rem);
-    margin-block-end: var(--app-nav-clearance, env(safe-area-inset-bottom));
-    color: var(--ink);
-    z-index: 2;
-  }
-  .game-notice::before,
-  .game-notice__line {
-    --rise: calc(100cqi * var(--tan, 0));
-  }
-  .game-notice::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: var(--waiting);
-    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
-  }
-  .game-notice__line {
-    position: relative;
-    display: grid;
-    grid-template: minmax(0, 1fr) / auto minmax(0, 1fr) auto;
-    min-block-size: 0;
-    margin-block-start: var(--rise);
+    min-block-size: 44px;
+    margin-inline: calc(max(var(--gutter, 0px), env(safe-area-inset-left)) * -1)
+      calc(max(var(--gutter, 0px), env(safe-area-inset-right)) * -1);
     padding-inline: max(var(--pad), env(safe-area-inset-left))
       max(var(--pad-r), env(safe-area-inset-right));
-    transform: skewY(var(--cut, 0deg));
-    transform-origin: 0 0;
+    background: var(--waiting);
+    color: var(--ink);
   }
-  .game-notice__sign {
-    display: grid;
-    inline-size: 42px;
-    margin-inline-end: 14px;
-    padding-block-start: 14px;
-    align-content: start;
-    color: var(--on-accent);
+  .game-notice > svg {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
   }
-  /* The slat behind the sign. */
-  .game-notice__sign::before {
-    content: "";
+  .game-notice__body {
+    flex: 1 1 8em;
+    min-inline-size: 0;
+    padding-block: 6px;
+    overflow-wrap: anywhere;
+  }
+  .game-notice:not([data-open]) .game-notice__message p {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .game-notice:not([data-open]) .game-notice__message small {
     position: absolute;
-    inset: 0 auto 0 0;
-    inline-size: calc(max(var(--pad), env(safe-area-inset-left)) + 42px);
-    background: var(--accent);
-    clip-path: polygon(
-      0 0,
-      100% 0,
-      calc(100% - 16px * var(--lip, 0)) 100%,
-      0 100%
-    );
+    clip-path: inset(50%);
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
   }
-  .game-notice__sign > svg {
-    position: relative;
-    inline-size: 24px;
-    block-size: 24px;
-    margin-inline-start: 4px;
-    stroke-width: 2.6;
-  }
-  .game-notice__line > .button {
-    align-self: center;
+  .game-notice > .button {
+    flex: none;
     min-inline-size: 44px;
-    padding-inline: 14px 0;
+    min-block-size: 44px;
+    padding-inline: 6px;
     color: inherit;
-    font: 800 var(--t-lead) / 1.05 var(--heading);
-    font-stretch: 82%;
+    font-weight: 750;
     text-decoration: underline;
     text-underline-offset: 3px;
   }
-  .game-notice__body {
-    min-block-size: 0;
-    padding-block: 12px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    overflow-wrap: anywhere;
-    scrollbar-width: thin;
-  }
-  .game-notice h2 {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 8px;
-    align-items: baseline;
-    margin: 0 0 4px;
-    color: inherit;
-    font: 800 var(--t-lead) / 1.05 var(--heading);
-    font-stretch: 82%;
-    letter-spacing: -0.015em;
-  }
-  .game-notice h2 > small {
-    white-space: nowrap;
-    font: 700 var(--t-small) / 1.2 var(--body);
-    letter-spacing: 0;
-  }
-  @container game-notice (inline-size < 18rem) {
-    .game-notice__sign {
-      display: none;
-    }
-    .game-notice h2:has(small) > span {
-      position: absolute;
-      clip-path: inset(50%);
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-    }
-  }
-  @container game-notice (inline-size < 13rem) {
-    .game-notice__line > :is(.game-notice__body, .button) {
-      grid-column: 1 / -1;
-    }
-  }
-  /* Dialogs and menus own focus until closed. Keep their return targets
-     still and the announcement in its place underneath. */
-  html:has(
-      .scrim,
-      dialog[open],
-      [role="dialog"],
-      [role="menu"],
-      [role="listbox"]
-    )
-    .game-notice {
-    visibility: hidden;
-  }
-  html:has(.game-notice):not(:has(.scrim)) .toast-viewport {
-    inset-block-end: calc(
-      var(--app-nav-clearance, env(safe-area-inset-bottom)) +
-      var(--game-notice-height)
-    );
-  }
   @media (forced-colors: active) {
     .game-notice {
-      border-block-start: 1px solid CanvasText;
+      border-block: 1px solid CanvasText;
     }
   }
 }

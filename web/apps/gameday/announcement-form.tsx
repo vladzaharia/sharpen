@@ -59,12 +59,15 @@ export function Composer({
   change,
   onClose,
   onRemove,
+  onKeep,
 }: {
   game: Game;
   now: number;
   change: AnnouncementChange;
   onClose: () => void;
   onRemove?: () => void;
+  /** Back to the words, when the removal is called off. */
+  onKeep?: () => void;
 }) {
   const id = useId();
   const { announcements } = useRallyQueues();
@@ -136,7 +139,7 @@ export function Composer({
         ? { ...target, action: "announcement-add", text: text.trim() }
         : change.action === "announcement-edit"
           ? { ...change, text: text.trim(), expectedVersion: expected }
-          : change;
+          : { ...change, expectedVersion: expected };
     setBusy(true);
     setFailure(null);
     try {
@@ -164,7 +167,7 @@ export function Composer({
         busy={busy}
         disabled={Boolean(warning)}
         cancel={warning ? "Close" : "Keep it"}
-        onClose={onClose}
+        onClose={warning ? onClose : (onKeep ?? onClose)}
         onConfirm={() => void submit()}
         error={warning ? null : failure}
       >

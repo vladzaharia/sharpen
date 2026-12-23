@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { GameAnnouncement } from "../../src/team/announcements";
@@ -30,16 +31,20 @@ const older = {
 };
 
 describe("game announcements in Stride and Rally", () => {
-  it("says nothing before the page is there to say it on", () => {
+  it("is one line of the page's own flow, for this game's notes only", () => {
     const html = renderToStaticMarkup(
-      <AnnouncementNotice
-        {...clock}
-        gameId="current"
-        reader={reader as never}
-        announcements={[latest, { ...older, gameId: "other" }]}
-      />,
+      <QueryClientProvider client={new QueryClient()}>
+        <AnnouncementNotice
+          {...clock}
+          gameId="current"
+          reader={reader as never}
+          announcements={[latest, { ...older, gameId: "other" }]}
+        />
+      </QueryClientProvider>,
     );
-    expect(html).not.toMatch(/Sam|entrance|white|button/);
+    expect(html).toMatch(/^<section class="game-notice"/);
+    expect(html).toContain("entrance");
+    expect(html).not.toContain("white");
   });
   it("dismisses only the acknowledged version while keeping the list intact", () => {
     const notes = [latest, { ...older, updatedAt: latest.updatedAt }];
