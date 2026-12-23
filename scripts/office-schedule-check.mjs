@@ -48,17 +48,27 @@ export async function checkGameDates({
     await page.getByRole("combobox", { name, exact: true }).click();
     await page.getByRole("option", { name: option }).click();
   };
-  const upcoming = button("Upcoming");
-  const past = button("Past");
-  const rows = page.locator(".games-schedule .list-row");
+  const upcoming = page.getByRole("radio", { name: "Coming up" });
+  const past = page.getByRole("radio", { name: "Played" });
+  const rows = page.locator(".office-games__list tbody tr");
+  // The page's head says how many games the chosen view holds.
+  const counted = (words) =>
+    page.getByRole("main").getByText(words, { exact: true }).waitFor();
+  const teamChip = (item) =>
+    page
+      .getByRole("group", { name: "Show" })
+      .getByRole("button", { name: item.name });
   await page.route(pattern, fixture);
   try {
     await page.goto(list);
     await page.getByRole("main").locator(".pending").waitFor();
     resolve();
-    await page.getByText("No teams.").waitFor();
+    await page.getByText("No teams", { exact: true }).waitFor();
     assert.match(
-      await page.getByRole("main").locator(".empty a").getAttribute("href"),
+      await page
+        .getByRole("main")
+        .getByRole("link", { name: "Teams", exact: true })
+        .getAttribute("href"),
       /\/teams\?/,
     );
     await screenshot("games-no-teams");
@@ -76,17 +86,16 @@ export async function checkGameDates({
     await button("Try again").click();
     await page.locator('[data-tour="office-next-game"]').waitFor();
     assert.equal(await rows.count(), 2);
-    assert.match(await upcoming.textContent(), /2 games/);
-    assert.match(await past.textContent(), /1 game$/);
+    await counted("2 ahead");
     await screenshot("games-dates");
     await pick("Season", "All seasons");
     await page.waitForURL((url) => url.searchParams.get("season") === "");
     assert.equal(await rows.count(), 3);
-    await pick("Team", team.name);
+    await teamChip(team).click();
     await page.waitForURL((url) => url.searchParams.get("team") === team.id);
     assert.equal(await rows.count(), 2);
     await page
-      .getByRole("searchbox", { name: "Opponent or rink" })
+      .getByRole("searchbox", { name: "Find a game" })
       .fill("orcas");
     await page.waitForURL(/q=orcas/);
     assert.equal(await rows.count(), 1);
@@ -97,12 +106,12 @@ export async function checkGameDates({
     assert.equal(link.searchParams.get("q"), "orcas");
     await past.focus();
     await page.keyboard.press("Space");
-    await page.getByText("No games.").waitFor();
-    assert.equal(await past.getAttribute("aria-pressed"), "true");
-    assert.match(await past.textContent(), /0 games/);
+    await page.getByText("No games", { exact: true }).waitFor();
+    assert.equal(await past.isChecked(), true);
+    await counted("0 played");
     await page.goBack();
     await page.locator('[data-tour="office-next-game"]').waitFor();
-    assert.equal(await upcoming.getAttribute("aria-pressed"), "true");
+    assert.equal(await upcoming.isChecked(), true);
     assert.equal(await rows.count(), 1);
     await page.goForward();
     await button("Clear filters").click();
@@ -111,7 +120,7 @@ export async function checkGameDates({
     );
     assert.equal(await rows.count(), 1);
     await upcoming.click();
-    await page.locator(".games-schedule .list-row").nth(2).waitFor();
+    await rows.nth(2).waitFor();
 
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
@@ -119,7 +128,11 @@ export async function checkGameDates({
     await past.scrollIntoViewIfNeeded();
     await screenshot("games-large");
     await button("Add game").click();
-    const editor = page.getByRole("dialog", { name: "Add game" });
+    // A task is a region beside the list on a wide screen and a sheet below it.
+    const editor = page.getByRole(
+      page.viewportSize().width >= 1100 ? "region" : "dialog",
+      { name: "Add game" },
+    );
     await editor.waitFor();
     await screenshot("games-large-add");
     await page.keyboard.press("Escape");
@@ -192,24 +205,23 @@ export async function checkGameDates({
       await page.getByText("Owls 303", { exact: false }).waitFor();
       assert.equal(reads.at(-1).calendar, "1");
       assert.equal(await rows.count(), 7);
-      assert.match(await past.textContent(), /302 games/);
       await past.click();
+      await counted("302 played");
       const forward = button("Next page");
       await forward.waitFor();
       assert.equal(await rows.count(), 50);
       await forward.press("Enter");
       await page.waitForURL((url) => url.searchParams.get("page") === "2");
-      await page.locator(".games-schedule h2:focus").waitFor();
+      await page.locator(".office-games__list:focus").waitFor();
       const open = rows.first().getByRole("link");
       const detail = new URL(await open.getAttribute("href"), origin);
       assert.equal(detail.pathname, "/games/g-next");
       assert.equal(detail.searchParams.get("page"), "2");
       assert.equal(detail.searchParams.get("range"), "past");
       await open.click();
-      await page
-        .getByRole("main")
-        .getByRole("link", { name: "Games", exact: true })
-        .click();
+      await page.waitForURL((url) => url.pathname === "/games/g-next");
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      await page.waitForURL((url) => url.pathname === "/games");
       await button("Page 2 of 7").waitFor();
       assert.equal(
         await button("Page 2 of 7").getAttribute("aria-current"),
@@ -224,23 +236,23 @@ export async function checkGameDates({
       await forward.waitFor();
       await page.goBack();
       await button("Page 2 of 7").waitFor();
-      const search = page.getByRole("searchbox", { name: "Opponent or rink" });
+      const search = page.getByRole("searchbox", { name: "Find a game" });
       await search.fill("ORCAS");
       await page.getByText("Orcas", { exact: false }).first().waitFor();
       assert.equal(await rows.count(), 1);
       assert.equal(new URL(page.url()).searchParams.has("page"), false);
       assert.equal(await forward.count(), 0);
-      assert.match(await upcoming.textContent(), /1 game$/);
-      assert.match(await past.textContent(), /1 game$/);
+      await counted("1 played");
       await upcoming.click();
+      await counted("1 ahead");
       await page.waitForURL((url) => !url.searchParams.has("range"));
       await rows.first().waitFor();
       assert.match(await open.getAttribute("href"), /game-309/);
       await search.fill("studio");
-      await page.getByText("No games.").waitFor();
+      await page.getByText("No games", { exact: true }).waitFor();
       await pick("Season", "All seasons");
       await page.getByText("Owls 310", { exact: false }).waitFor();
-      await pick("Team", team2.name);
+      await teamChip(team2).click();
       await rows.first().waitFor();
       assert.equal(reads.at(-1).team, team2.id);
       assert.equal(reads.at(-1).season, "all");
