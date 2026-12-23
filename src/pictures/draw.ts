@@ -91,6 +91,43 @@ export const read = (bg: string, ...tries: (string | undefined)[]) =>
     (a, b) => contrast(bg, b) - contrast(bg, a),
   )[0] as string);
 
+/**
+ * The dark of a club that has only one colour, made in OKLCH so that it stays
+ * that colour: its hue, a lightness of 0.28 and its own chroma, at least 0.07
+ * where it is not a grey, as far as the screen's gamut goes. Cyan and light blue
+ * lean to blue, which is what their dark is called.
+ */
+export function dusk(hex: string, light = 0.28) {
+  const [, a, b] = oklab(hex);
+  const own = Math.hypot(a, b);
+  let hue = Math.atan2(b, a);
+  const degrees = ((hue * 180) / Math.PI + 360) % 360;
+  if (degrees > 180 && degrees < 262)
+    hue += (((262 - degrees) * 0.7) / 180) * Math.PI;
+  for (let c = own > 0.03 ? Math.max(own, 0.07) : own; ; c -= 0.004) {
+    const x = Math.max(c, 0) * Math.cos(hue);
+    const y = Math.max(c, 0) * Math.sin(hue);
+    const l = (light + 0.3963 * x + 0.2158 * y) ** 3;
+    const m = (light - 0.1056 * x - 0.0639 * y) ** 3;
+    const s = (light - 0.0895 * x - 1.2915 * y) ** 3;
+    const channels = [
+      4.0767 * l - 3.3077 * m + 0.231 * s,
+      -1.2684 * l + 2.6098 * m - 0.3413 * s,
+      -0.0042 * l - 0.7034 * m + 1.7076 * s,
+    ];
+    if (c > 0 && channels.some((v) => v < -0.001 || v > 1.001)) continue;
+    return `#${channels
+      .map((v) => {
+        const n = Math.min(Math.max(v, 0), 1);
+        const srgb = n <= 0.0031308 ? n * 12.92 : 1.055 * n ** (1 / 2.4) - 0.055;
+        return Math.round(srgb * 255)
+          .toString(16)
+          .padStart(2, "0");
+      })
+      .join("")}`;
+  }
+}
+
 /** Two fields and what is readable on each. `field` is the bright one, `deep` the dark one. */
 export function paint(club: Club) {
   const p = club.primary;
@@ -101,7 +138,7 @@ export function paint(club: Club) {
     [luminance(p) < 0.09 && p, luminance(q) < 0.05 && q].find(
       (c): c is string =>
         !!c && luminance(c) < 0.09 && distance(c, field) > 0.16,
-    ) ?? mix(field, "#02060b", 0.68);
+    ) ?? dusk(field);
   if (distance(deep, field) < 0.12) deep = mix(field, "#ffffff", 0.16);
   // Seen on Discord's dark: steps toward the club's colour, then toward a light
   // grey, which gets there from any colour.
