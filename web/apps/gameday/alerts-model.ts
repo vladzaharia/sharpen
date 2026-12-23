@@ -68,9 +68,11 @@ export function needsOf(game: Snapshot): Need[] {
         : [],
     });
   for (const change of game.leagueChanges ?? []) {
-    const [says, ...ours] = change.title
-      ? (change.note?.split(" · ") ?? [])
-      : [];
+    // The league's words may hold the mark themselves: cut at ours.
+    const note = change.title ? (change.note ?? "") : "";
+    const cut = note.lastIndexOf(" · Ours ");
+    const says = (cut < 0 ? note : note.slice(0, cut)) || undefined;
+    const ours = cut < 0 ? "" : note.slice(cut + 3);
     needs.push({
       key: `league:${change.id}`,
       sign: !change.title
@@ -83,7 +85,7 @@ export function needsOf(game: Snapshot): Need[] {
         ? (says ?? change.title)
         : leagueChangeTitle(change.what),
       note: change.title
-        ? ours.join(" · ") || null
+        ? ours || null
         : leagueChangeNote(change.league, change.ours),
       error: false,
       answers: change.choices.map((choice, at) => ({

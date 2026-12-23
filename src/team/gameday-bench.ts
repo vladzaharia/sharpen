@@ -204,7 +204,8 @@ function dutySeason(
   const games = sql
     .exec<GameRow & Record<string, SqlStorageValue>>(
       `SELECT * FROM games WHERE team_id = ? AND starts_at >= ? AND starts_at < ?
-         AND status NOT IN ('cancelled', 'postponed') AND archived_at IS NULL ORDER BY starts_at, id`,
+         AND status NOT IN ('cancelled', 'postponed')
+         AND (archived_at IS NULL OR status IN ('final', 'forfeit')) ORDER BY starts_at, id`,
       team,
       from,
       until,
