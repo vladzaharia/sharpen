@@ -28,8 +28,8 @@ import { checkMySignIn, mockAccount } from "./my-sign-in-check.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
 import { checkLeagueControls } from "./office-league-check.mjs";
 import {
+  assertTapTargets,
   closeOfficeMenu,
-  officeBar,
   officeDestinations,
   officeLink,
   openOffice,
@@ -4486,93 +4486,132 @@ try {
     await screenshot("league-source-unlinked");
     teamsManager = true;
     leagueState = leagueStates.healthy;
-    // The same groups and child links appear on desktop and phone.
+    // Every place of the office is listed in its group, at every width.
     {
+      const listed = async () => {
+        const places = await openOffice(page);
+        const groups = [];
+        for (const section of await places
+          .locator("section[data-group]")
+          .all()) {
+          const fold = section.locator("button[aria-expanded=false]");
+          if (await fold.count()) await fold.click();
+          const links = section.getByRole("link");
+          for (const link of await links.all()) {
+            assert.equal(await link.isVisible(), true);
+            assert.ok(await link.getAttribute("href"));
+          }
+          await assertTapTargets(links);
+          groups.push([
+            (
+              await section.locator(".shell-everything__title").textContent()
+            ).trim(),
+            await links.locator(".shell-everything__name").allTextContents(),
+          ]);
+        }
+        await screenshot(`navigation-places${teamsOn ? "" : "-teams-off"}`);
+        await closeOfficeMenu(places);
+        return groups;
+      };
       await page.goto(`${origin}/games?guild=${guildId}`);
       await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
-      const bar = officeBar(page);
-      const items = () => bar.locator("a,button").allTextContents();
-      assert.deepEqual(await items(), [
-        "Home",
-        "Server",
-        "Teams",
-        "Sharpening",
-        "Ice times",
-      ]);
+      // The phone's bar has its own places; wider, the side list is the whole of it.
+      const bar = page.locator(".shell-bar");
+      if (await bar.isVisible())
+        assert.deepEqual(
+          await bar
+            .locator(".shell-bar__place > span:not(.shell-bar__sign, .sr-only)")
+            .allTextContents(),
+          ["Next", "Players", "Everything"],
+        );
       assert.equal(await currentDestination(page), "Games");
-      for (const [name, links, heading, settings] of [
+      assert.deepEqual(await listed(), [
         [
-          "Server",
-          ["Settings", "People", "Sync history"],
-          "Discord",
-          ["Roles", "Channels", "Time zone"],
+          "Games",
+          ["This week", "Games", "League sync", "Sync history", "Rules"],
         ],
-        [
-          "Teams",
-          ["Team list", "Players", "Games", "League sync", "Rules"],
-          "Settings",
-          ["League and rinks", "Rulebooks", "Team defaults", "Messages"],
-        ],
+        ["Team", ["Players", "People", "Teams", "Roles"]],
         [
           "Sharpening",
-          ["Sessions", "Hollows", "Requests", "Labels", "Reports"],
-          "Settings",
-          ["Bookings", "Session posts", "Equipment", "Offers"],
+          [
+            "Sessions",
+            "Hollows",
+            "Requests",
+            "Labels",
+            "Reports",
+            "Bookings",
+            "Equipment",
+            "Offers",
+          ],
         ],
-        ["Ice times", ["Area and rinks", "Weekly posts"], null, []],
+        ["Ice Times", ["Area and rinks", "Weekly posts"]],
+        [
+          "Settings",
+          [
+            "Messages",
+            "Channels",
+            "Session posts",
+            "Team defaults",
+            "League and rinks",
+            "Rulebooks",
+            "Settings",
+            "Time zone",
+          ],
+        ],
+      ]);
+      // Each team is a place under Teams, once the office has the team list.
+      await page.goto(`${origin}/players?guild=${guildId}`);
+      await page
+        .getByRole("heading", { name: "Players", exact: true })
+        .waitFor();
+      assert.equal(await currentDestination(page), "Players");
+      assert.deepEqual((await listed())[1], [
+        "Team",
+        [
+          "Players",
+          "People",
+          "Teams",
+          ...playersFixture.teams.map(({ name }) => name),
+          "Roles",
+        ],
+      ]);
+      // The settings links also stand inside their own page, under its headings.
+      await page.goto(`${origin}/settings?guild=${guildId}`);
+      for (const [heading, links] of [
+        ["Server", ["Roles", "Channels", "Time zone"]],
+        [
+          "Teams",
+          ["League and rinks", "Rulebooks", "Team defaults", "Messages"],
+        ],
+        ["Sharpening", ["Bookings", "Session posts", "Equipment", "Offers"]],
+        ["Ice times", ["Area and rinks", "Weekly posts"]],
       ]) {
-        const menu = await openOfficeGroup(page, name);
-        const nav = menu.getByRole("navigation", { name, exact: true });
-        assert.deepEqual(await nav.getByRole("link").allTextContents(), [
-          ...links,
-          ...settings,
-        ]);
-        assert.equal(
-          await nav.locator("a[aria-current=page]").count(),
-          name === "Teams" ? 1 : 0,
+        const list = page.getByRole("list", { name: heading, exact: true });
+        await list.waitFor();
+        assert.deepEqual(
+          await list
+            .getByRole("link")
+            .evaluateAll((nodes) =>
+              nodes.map((node) => node.getAttribute("aria-label")),
+            ),
+          links,
         );
-        assert.equal(
-          await nav.locator(".nav-heading a, .nav-heading button").count(),
-          0,
-        );
-        if (heading) {
-          assert.deepEqual(
-            await nav
-              .getByRole("list", { name: heading, exact: true })
-              .getByRole("link")
-              .allTextContents(),
-            settings,
-          );
-          assert.equal(
-            await nav
-              .locator(".nav-heading")
-              .evaluate((node) => getComputedStyle(node).textTransform),
-            "uppercase",
-          );
-        } else assert.equal(await nav.locator(".nav-heading").count(), 0);
-        await screenshot(`navigation-${name.toLowerCase().replace(" ", "-")}`);
-        await closeOfficeMenu(menu);
       }
       teamsOn = false;
       await page.goto(`${origin}/dashboard?guild=${guildId}`);
       await page
         .getByRole("heading", { name: "Server overview", exact: true })
         .waitFor();
-      assert.deepEqual(await items(), [
-        "Home",
-        "Server",
-        "Sharpening",
-        "Ice times",
-      ]);
-      assert.equal(await currentDestination(page), "Home");
+      assert.equal(await currentDestination(page), "This week");
       const other = await officeDestinations(page);
       assert.ok(!other.includes("Games"));
-      assert.ok(!other.includes("Team list"));
+      assert.ok(!other.includes("Teams"));
+      assert.ok(
+        playersFixture.teams.every(({ name }) => !other.includes(name)),
+      );
       assert.ok(!other.includes("Offers"));
       assert.ok(other.includes("People"));
-      const off = await openOfficeGroup(page, "Sharpening");
-      await screenshot("navigation-teams-off");
-      await closeOfficeMenu(off);
+      await listed();
       teamsOn = true;
     }
     // Games, the game page, Add game, team Messages and the settings panels.
