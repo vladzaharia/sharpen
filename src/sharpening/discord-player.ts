@@ -211,7 +211,6 @@ export function playerRoute(
     if (!config || config.guildId !== i.guild_id)
       throw new InputError("Session not found.");
     canBook(h, config, actor, true);
-    const _profile = h.profiles.read(actor.id);
     if (pendingAction[1] === "revise-hollow") {
       h.storage.sql.exec(
         "DELETE FROM pending_bookings WHERE id=?",

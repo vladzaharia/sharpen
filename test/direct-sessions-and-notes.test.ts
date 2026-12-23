@@ -1,0 +1,141 @@
+import { runInDurableObject } from "cloudflare:test";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { HOLLOW_CATALOG } from "../src/hollows";
+import type { Interaction } from "../src/protocol";
+import type { Actor } from "../src/settings";
+import { teamModule } from "../src/team/module";
+import {
+  action,
+  channelId,
+  creation,
+  guildId,
+  interaction,
+  nextId,
+  registeredHandle,
+  registerPlayer,
+  userId,
+  workshop,
+} from "./helpers";
+import { outbound } from "./setup";
+import { useTeamModule } from "./team-stub";
+
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+
+const outsider = "100000000000000301";
+const channels = (hidden: boolean) =>
+  outbound.mockImplementation(async (input) => {
+    const url = String(input);
+    if (/\/members\/\d+$/.test(url))
+      return Response.json({
+        roles: [],
+        user: { id: outsider, username: "Outsider" },
+      });
+    if (url.endsWith("/roles"))
+      return Response.json([{ id: guildId, permissions: "1024" }]);
+    if (url.endsWith("/channels"))
+      return Response.json([
+        {
+          id: channelId,
+          permission_overwrites: hidden
+            ? [{ id: guildId, type: 0, allow: "0", deny: "1024" }]
+            : [],
+        },
+      ]);
+    return Response.json({ id: nextId() });
+  });
+const inServer = (custom_id: string, id: string): Interaction =>
+  interaction({
+    id: nextId(),
+    type: 3,
+    channel_id: "100000000000000999",
+    member: { user: { id, username: "Someone" }, roles: [], permissions: "0" },
+    message: { id: nextId(), flags: 32768 | 64 },
+    data: { custom_id },
+  });
+const inDm = (custom_id: string, id: string) => {
+  const {
+    guild_id: _g,
+    member: _m,
+    ...rest
+  } = interaction({ id: nextId(), type: 3, data: { custom_id } });
+  return { ...rest, user: { id, username: "Outsider" } };
+};
+const replies = () =>
+  runInDurableObject(workshop(), (_, state) =>
+    JSON.stringify(
+      state.storage.sql.exec("SELECT response FROM replies").toArray(),
+    ),
+  );
+
+it("the sessions in a direct message are those of the presser's own channels", async () => {
+  const event = creation();
+  await registeredHandle(event);
+  await registeredHandle(action(event.id, "book"));
+  const said = (answer: unknown) => JSON.stringify(answer);
+  // Nobody pressed yet.
+  channels(true);
+  const first = said(
+    await workshop().handleDm(
+      inDm(`sharpen:dm:${guildId}:-:sessions`, outsider),
+      "https://sharpen.example",
+    ),
+  );
+  // Closed to him in the server as well.
+  const own = said(
+    await workshop().handle(inServer("sharpen:upcoming", outsider)),
+  );
+  // Somebody who may read the channel presses in the server.
+  channels(false);
+  const allowed = said(
+    await workshop().handle(inServer("sharpen:upcoming", userId)),
+  );
+  // The channel is closed to the outsider all the time.
+  channels(true);
+  const after = said(
+    await workshop().handleDm(
+      inDm(`sharpen:dm:${guildId}:-:sessions`, outsider),
+      "https://sharpen.example",
+    ),
+  );
+  const name = "session to come";
+  expect(first).not.toContain(name);
+  expect(own).not.toContain(name);
+  expect(allowed).toContain(name);
+  expect(after).not.toContain(name);
+});
+
+it("a request's note has a limit, also in its first line", async () => {
+  const me: Actor = {
+    id: outsider,
+    name: "Outsider",
+    roles: [],
+    permissions: "0",
+  };
+  await registerPlayer(me.id);
+  channels(false);
+  const open = (await workshop().player(me, "sharpening")) as unknown as {
+    hollows: { id: string; available: boolean }[];
+  };
+  const hollow =
+    open.hollows.find((one) => !one.available)?.id ?? HOLLOW_CATALOG[0]?.id;
+  const ask = async (note: string) =>
+    JSON.stringify(
+      await workshop().playerAction(me, {
+        requestId: crypto.randomUUID(),
+        action: "request-hollow",
+        hollow,
+        note,
+      }),
+    );
+  const long = await ask(`For ${"x".repeat(300_000)}\nplease`);
+  const stored = await runInDurableObject(workshop(), (_, state) =>
+    state.storage.sql
+      .exec("SELECT LENGTH(note) AS size FROM requests")
+      .toArray(),
+  );
+  expect(stored).toEqual([]);
+});

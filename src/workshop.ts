@@ -3429,7 +3429,7 @@ export class Workshop extends DurableObject<Env> {
       !hollow ||
       !HOLLOW_CATALOG.some((h) => h.id === hollow) ||
       // His own words: the line naming the session does not count.
-      note.replace(/^For [^\n]*\n/, "").length > 300
+      note.replace(/^For [^\n]{0,24}\n/, "").length > 300
     )
       throw new InputError(REQUEST_HOLLOW_INVALID);
     if (this.stock().some((h) => h.id === hollow && bookable(h)))
@@ -6664,6 +6664,8 @@ export class Workshop extends DurableObject<Env> {
     const user = interaction.user;
     // The last button's league counts belong to that interaction, never to this one.
     this.syncStatus = null;
+    // Nothing an earlier interaction could see carries over to this one.
+    this.viewable = undefined;
     // A refusal never names a server: the person may not belong to the one the button carries.
     const reply = (title: string, body?: string) =>
       withWebOrigin(origin, "", () => privateReply(title, dmRows(), body));
@@ -6718,6 +6720,8 @@ export class Workshop extends DurableObject<Env> {
         reopen(this.ctx.storage.sql, actor.id, form, Date.now()) ??
         reply(says("form_gone", {}))
       );
+    if (String(interaction.data?.custom_id).endsWith(":sessions"))
+      this.viewable = await this.visibleChannelsIn(guildId, actor);
     let response: object;
     try {
       response = this.ctx.storage.transactionSync(() => {
