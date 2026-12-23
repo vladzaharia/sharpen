@@ -1,3 +1,4 @@
+import { filmLimits } from "./film-limits";
 // A pack is every small picture of one clip or recording, end to end. It is
 // optional: whatever is missing or malformed is left out.
 export type StillSize = "s" | "l";
@@ -65,8 +66,8 @@ export function stillAsks(value: string): StillAsk[] | undefined {
   if (ids.length > stillsPerRequest || new Set(ids).size !== ids.length) return;
   const asks: StillAsk[] = [];
   for (const id of ids) {
-    const match = /^([a-zA-Z0-9_-]{1,80})\.(0|[1-9]\d?)\.([sl])$/.exec(id);
-    if (!match) return;
+    const match = /^([a-zA-Z0-9_-]{1,80})\.(0|[1-9]\d{0,2})\.([sl])$/.exec(id);
+    if (!match || Number(match[2]) >= filmLimits.own) return;
     const source = match[1] as string;
     asks.push({
       id,

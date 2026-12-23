@@ -362,7 +362,6 @@ describe("What a page may ask for", () => {
     ["a repeated picture", "c.0.s,c.0.s"],
     ["five large pictures", list(5, (i) => `c${i}.0.l`)],
     ["five games", list(5, (i) => `game-${i}.0.s`)],
-    ["three digits", "c.100.s"],
     ["a leading zero", "c.01.s"],
     ["a negative place", "c.-1.s"],
     ["another size", "c.0.m"],
@@ -380,6 +379,13 @@ describe("What a page may ask for", () => {
         list(24, (i) => `${i < 4 ? "game-" : ""}c${i}.99.${i < 4 ? "l" : "s"}`),
       ),
     ).toHaveLength(24);
+  });
+
+  it("takes a place as far as a recording's highlights reach", () => {
+    for (const place of [0, 99, 100, 383])
+      expect(stillAsks(`game-a.${place}.s`)).toHaveLength(1);
+    for (const place of [384, 1000, "007"])
+      expect(stillAsks(`game-a.${place}.s`)).toBeUndefined();
   });
 
   it("answers a list it does not take with an error", async () => {
