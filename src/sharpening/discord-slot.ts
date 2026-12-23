@@ -21,6 +21,7 @@ import {
 } from "../hollows";
 import { phase, type Reservation, type SessionConfig } from "../model";
 import type { Message } from "../protocol";
+import { reservationArrival } from "../session-state";
 import {
   beforeWhat,
   besideHollow,
@@ -39,10 +40,15 @@ type Slot = Pick<
   Reservation,
   "slot" | "hollow_id" | "hollow_change" | "completed_at"
 >;
+type Held = Pick<Reservation, "slot" | "hollow_change">;
 const nowSeconds = () => Math.floor(Date.now() / 1000);
-/** His slot's time is the only one a message to him names. */
+/** When his skates are wanted: the one time a message to him names. */
+const arrives = (config: SessionConfig, slot: Held) =>
+  reservationArrival(config.startsAt, slot, config.slotMinutes);
 const skatesIn = (slot: Slot, when: string) =>
-  `Skates in ${when}${slot.hollow_change ? ", back after the last pair" : ""}`;
+  slot.hollow_change
+    ? `Bring your skates ${when}, sharpened last`
+    : `Skates in ${when}`;
 const mayCancel = (config: SessionConfig) =>
   !config.cancelled &&
   nowSeconds() < (config.cancellationCloseAt ?? config.startsAt);
@@ -55,7 +61,7 @@ export function slotCard(
   { from, url }: { from?: string | null; url?: string } = {},
 ): Message {
   const { zone } = place;
-  const his = slotAt(config, reservation.slot);
+  const at = arrives(config, reservation);
   const done = !!reservation.completed_at;
   const hollow = reservation.hollow_id ?? "radius-1_2";
   const change = !!reservation.hollow_change;
@@ -74,17 +80,17 @@ export function slotCard(
   const turned = change && !!from && from !== hollow;
   return ticket({
     face: turned
-      ? swapPicture(from, hollow, his, zone)
+      ? swapPicture(from, hollow, at, zone)
       : pairPicture(
           hollow,
-          his,
+          at,
           zone,
           done ? "Sharpened" : "Your slot",
           done ? "done" : undefined,
         ),
     say: done
       ? "Your skates are sharpened"
-      : skatesIn(reservation, `at ${clock(his, zone)}`),
+      : skatesIn(reservation, `at ${clock(at, zone)}`),
     facts: [
       turned
         ? `${textEmoji("hollow_change")} From ${hollowSize(from)} to ${hollowSize(hollow)}, ${HOLLOW_CHANGE_PASSES} passes per blade`
@@ -129,14 +135,14 @@ export function changeCheck(
 
 export function slotCancelled(
   config: SessionConfig,
-  slot: number,
+  booking: Held,
   zone: string,
 ): Message {
   const sessions = press("sessions", "sharpen:upcoming");
   return only(
     sentence({
       mark: "cancel",
-      say: `Your ${clock(slotAt(config, slot), zone)} slot is cancelled`,
+      say: `Your ${clock(arrives(config, booking), zone)} slot is cancelled`,
       note: "Somebody else can have it now",
       buttons:
         phase(config, nowSeconds()) === "closed"
@@ -245,7 +251,7 @@ export const reservedTail = (
         : [press("change", `sharpen:change:${config.id}`)];
   const buttons = [...change, ...(mayCancel(config) ? [giveup] : [])];
   return tail(
-    skatesIn(slot, dayAndTime(slotAt(config, slot.slot), nowSeconds(), zone)),
+    skatesIn(slot, dayAndTime(arrives(config, slot), nowSeconds(), zone)),
     hollowFact(
       slot.hollow_id ?? "radius-1_2",
       `, slot ${slot.slot + 1} of ${config.capacity}`,
@@ -266,12 +272,12 @@ export const overTail = (
   );
 export const cancelledTail = (
   config: SessionConfig,
-  slot: number,
+  booking: Held,
   zone: string,
 ): Parts =>
   sentence({
     mark: "cancel",
-    say: `Your ${clock(slotAt(config, slot), zone)} slot is cancelled`,
+    say: `Your ${clock(arrives(config, booking), zone)} slot is cancelled`,
     note: "Somebody else can have it now",
     buttons: [others(config, true)],
   }).components ?? [];

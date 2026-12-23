@@ -517,6 +517,21 @@ describe("player flows in Discord", () => {
       ),
     ).toContain("sharpen:change");
   });
+  it("wants a hollow change pair at the start of the session, in words and picture", () => {
+    const card = (hollow_change: number) =>
+      text(
+        slotCard(
+          config,
+          { slot: 1, hollow_id: "radius-1_2", hollow_change } as never,
+          PLACE,
+        ),
+      );
+    expect(card(1)).toMatch(/Bring your skates at 8:33.PM, sharpened last/);
+    expect(card(1)).toMatch(/"foot":"8:33.PM"/);
+    expect(card(1)).not.toContain("8:38");
+    expect(card(0)).toMatch(/Skates in at 8:38.PM/);
+    expect(card(0)).toMatch(/"foot":"8:38.PM"/);
+  });
   it("answers a duplicate delivery with the first response type", async () => {
     const withdraw = card("hollows:withdraw:radius-1_2");
     expect(await workshop().handle(withdraw)).toMatchObject({ type: 5 });

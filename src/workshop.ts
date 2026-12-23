@@ -408,7 +408,7 @@ import {
   UNDO_MS,
   withdrawSettledNotices,
 } from "./sharpening/settled-notices";
-import { sessionGame, slotAt } from "./sharpening/words";
+import { sessionGame } from "./sharpening/words";
 import { ringCycles, waitingOrder } from "./sharpening/work";
 import { signInJersey } from "./sign-in-jersey";
 import { forgetDepartedGoing, icePick as pickIce } from "./stick-puck/going";
@@ -5091,7 +5091,7 @@ export class Workshop extends DurableObject<Env> {
         this.settings().timeZone,
         this.serverBrand()?.name,
         {
-          at: slotAt(config, booking.slot),
+          at: reservationArrival(config.startsAt, booking, config.slotMinutes),
           hollow: booking.hollow_id ?? "radius-1_2",
           by: this.plainName(by),
         },
@@ -7821,7 +7821,7 @@ export class Workshop extends DurableObject<Env> {
     this.openSession(config);
     const booking = this.reservationOf(config, userId, slot);
     this.release(config, booking);
-    const at = slotAt(config, booking.slot);
+    const at = reservationArrival(config.startsAt, booking, config.slotMinutes);
     this.notify(
       `cancelled:${config.id}:${userId}:${Date.now()}`,
       userId,

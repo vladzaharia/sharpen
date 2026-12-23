@@ -81,7 +81,7 @@ export function cancelledInDm(
   components: Component[],
   sql: Sql,
   sessionId: string,
-  slot: number,
+  booking: { slot: number; hollow_change?: number },
 ): Component[] {
   const config = sessionConfig(sql, sessionId);
   const at = span(components, sessionId, "cancel");
@@ -89,7 +89,7 @@ export function cancelledInDm(
   const before = components.slice(0, at[0]);
   return [
     ...before,
-    ...under(before, cancelledTail(config, slot, offerZone(sql, sessionId))),
+    ...under(before, cancelledTail(config, booking, offerZone(sql, sessionId))),
     ...components.slice(at[1]),
   ];
 }

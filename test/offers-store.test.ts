@@ -1027,10 +1027,11 @@ describe("offer messages", () => {
   const json = (value: unknown) => JSON.stringify(value);
 
   it.each([
-    ["Other sessions", () => `sharpen:dm:${guildId}:-:sessions`],
-    ["Sharpening history", () => `sharpen:dm:${guildId}:0:history`],
-    ["Next", () => myGamesId({ dm: true, guildId })],
-  ])("%s under a direct message answers there", async (_, id) => {
+    ["Other sessions", () => `sharpen:dm:${guildId}:-:sessions`, [4, 7]],
+    ["Sharpening history", () => `sharpen:dm:${guildId}:0:history`, [4, 7]],
+    // Next carries a picture, so it is deferred and follows as a queued reply.
+    ["Next", () => myGamesId({ dm: true, guildId }), [6]],
+  ])("%s under a direct message answers there", async (_, id, types) => {
     const s = await setup();
     member();
     const press = dmPress(s, s.players[0] ?? "", "no-thanks") as unknown as {
@@ -1040,10 +1041,15 @@ describe("offer messages", () => {
     const answer = (await workshop().handleDm(press as never)) as unknown as {
       type: number;
     };
-    expect([4, 7]).toContain(answer.type);
-    expect(json(answer)).not.toContain("server channel");
-    expect(json(answer)).not.toContain("no longer available");
-    expect(json(answer)).not.toContain("Couldn’t");
+    expect(types).toContain(answer.type);
+    const queued = await inside(({ sql }) =>
+      sql.exec("SELECT response FROM replies").toArray(),
+    );
+    expect(queued).toHaveLength(answer.type === 6 ? 1 : 0);
+    const said = json([answer, queued]);
+    expect(said).not.toContain("server channel");
+    expect(said).not.toContain("no longer available");
+    expect(said).not.toContain("Couldn’t");
     expect((await ledger()).reservations).toEqual([]);
   });
 
@@ -1556,8 +1562,8 @@ describe("offer messages", () => {
       user: { id: player, username: "Skater" },
     } as never);
     expect(json(done)).toContain("slot 3 of");
-    expect(json(done)).toMatch(/6:10.PM/);
-    expect(json(done)).toContain("back after the last pair");
+    expect(json(done)).toMatch(/6:00.PM/);
+    expect(json(done)).toContain("sharpened last");
     expect((await offers())[0]?.outcome).toBe("reserved");
     expect(
       await inside((storage) =>
@@ -1627,9 +1633,9 @@ describe("offer messages", () => {
       expect(patches).toHaveLength(1);
       const [edit] = patches;
       expect(edit).toContain("slot 2 of");
-      expect(edit).toMatch(/12:03.AM/);
-      expect(edit).not.toMatch(/11:58.PM/);
-      if (change) expect(edit).toContain("back after the last pair");
+      expect(edit).toMatch(change ? /11:58.PM/ : /12:03.AM/);
+      expect(edit).not.toMatch(change ? /12:03.AM/ : /11:58.PM/);
+      if (change) expect(edit).toContain("sharpened last");
       else expect(edit).not.toContain("Hollow change");
       expect(edit).toContain(
         dm

@@ -36,7 +36,7 @@ import type { Membership } from "../player/registration";
 import type { Profiles } from "../profiles";
 import type { Interaction, Message } from "../protocol";
 import { sessionListed } from "../session-listing";
-import { sessionStatus } from "../session-state";
+import { reservationArrival, sessionStatus } from "../session-state";
 import type { Settings } from "../settings";
 import { type Actor, canSchedule, isOperator } from "../settings";
 import { teamBroken, teamOn } from "../team/discord-controls";
@@ -62,7 +62,6 @@ import {
   listDay,
   type SessionPlace,
   sessionGame,
-  slotAt,
 } from "./words";
 
 /** How long Discord accepts a reply to an interaction. */
@@ -160,17 +159,8 @@ function askChange(
   yes: string,
   back: string,
 ) {
-  // A pair whose hollow changes takes the last free slot; his own comes free.
-  const taken = new Set(
-    h
-      .bookings(config.id)
-      .filter((booking) => booking.user_id !== userId)
-      .map((booking) => booking.slot),
-  );
-  let slot = config.capacity - 1;
-  while (slot > 0 && taken.has(slot)) slot--;
   return changeCheck(from, to, yes, back, {
-    at: slotAt(config, slot),
+    at: config.startsAt,
     zone: h.settings().timeZone,
     never: !h.profiles.read(userId).history.some((one) => one.hollow_id === to),
   });
@@ -533,8 +523,9 @@ export function dmReserve(
     if (!config || config.guildId !== guildId)
       throw new InputError("This session is no longer available.");
     return runMutation(h.storage, "mutations", `tm-int:${i.id}`, () => {
-      const slot =
-        h.bookings(config.id).find((r) => r.user_id === actor.id)?.slot ?? 0;
+      const booking = h
+        .bookings(config.id)
+        .find((r) => r.user_id === actor.id) ?? { slot: 0 };
       cancel(h, config, actor.id);
       return {
         type: 7,
@@ -544,7 +535,7 @@ export function dmReserve(
             i.message?.components ?? [],
             sql,
             config.id,
-            slot,
+            booking,
           ),
         },
       };
@@ -958,10 +949,13 @@ export function cancel(
       "cancel_late",
       {
         since: since(h, config.cancellationCloseAt ?? config.startsAt),
-        slot: clock(slotAt(config, booking.slot), h.settings().timeZone),
+        slot: clock(
+          reservationArrival(config.startsAt, booking, config.slotMinutes),
+          h.settings().timeZone,
+        ),
       },
       ["session", `sharpen:view:${config.id}`],
     );
   h.release(config, booking);
-  return slotCancelled(config, booking.slot, h.settings().timeZone);
+  return slotCancelled(config, booking, h.settings().timeZone);
 }
