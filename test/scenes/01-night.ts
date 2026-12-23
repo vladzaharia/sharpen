@@ -4,7 +4,7 @@ import { saveDutiesOn, setDuty } from "../../src/team/duties";
 import { savePositions } from "../../src/team/positions";
 import { refreshRoom } from "../../src/team/rink/room";
 import { type Bench, clock, type Out, stored } from "./bench";
-import { CHANNELS, club, game, type Person, TEAM } from "./club";
+import { CHANNELS, club, crests, game, type Person, TEAM } from "./club";
 import type { Scene } from "./scene";
 
 type Add = (bench: Bench) => Promise<unknown>;
@@ -32,8 +32,16 @@ const SKATERS = [
 ] as const;
 
 /** Thursday's card up a week before, who is in, and what the scene adds before noon of the day. */
+/** A rink the server has a guide for, so that "Rink guide" stands where it is drawn. */
+const RINK = "Iceplex 2";
 const week = (...adds: Add[]) =>
-  ["2026-12-10T09:00", game(), alarm, at("2026-12-10T18:10"), ...adds] as const;
+  [
+    "2026-12-10T09:00",
+    game({ rink: RINK }),
+    alarm,
+    at("2026-12-10T18:10"),
+    ...adds,
+  ] as const;
 const noon =
   (...adds: Add[]): Add =>
   async (bench) => {
@@ -117,6 +125,7 @@ const room =
 /** A sub goalie who was asked and said yes. */
 const cole: Add = (bench) =>
   bench.inServer((_, sql) => {
+    savePositions(sql, "Cole", { kind: "goalie" }, "self", "Cole");
     sql.exec(
       "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('a1', 'northshore', 'goalie', 'all', 'filled', 'Kim', 0)",
     );
@@ -169,6 +178,7 @@ const practice = (...after: Add[]) =>
       at: "2026-12-29T20:15",
       kind: "practice",
       opponent: "",
+      rink: RINK,
     }),
     alarm,
     at("2026-12-22T18:10"),
@@ -178,7 +188,12 @@ const practice = (...after: Add[]) =>
   );
 
 export default [
-  scene("01", "A second ticket for the day, with the lines", lined(), both),
+  scene(
+    "01",
+    "A second ticket for the day, with the lines",
+    lined(crests),
+    both,
+  ),
   scene(
     "01",
     "The same without lines, two spots open",
@@ -206,6 +221,28 @@ export default [
   ),
   scene(
     "01",
+    "A team-mate knows a goalie",
+    lined(
+      later("2026-12-17T16:51", dropped),
+      press("tm:game:northshore:know", "Tay"),
+    ),
+    reply,
+  ),
+  scene(
+    "01",
+    "Marta is not on Discord",
+    lined(
+      later("2026-12-17T16:51", dropped),
+      press("tm:game:northshore:know", "Tay"),
+      async (bench) => {
+        await bench.submit({ name: "Marta", reach: "555 0134" }, "Tay");
+        await bench.alarm();
+      },
+    ),
+    reply,
+  ),
+  scene(
+    "01",
     "The room is on the card",
     lined(later("2026-12-17T20:00", behind, room("3"))),
   ),
@@ -224,6 +261,16 @@ export default [
   ),
   scene(
     "01",
+    "Running late, answered",
+    lined(
+      at("2026-12-17T20:40"),
+      press("tm:game:northshore:late", "Bo"),
+      async (bench) => bench.submit({ minutes: "20" }, "Bo"),
+    ),
+    reply,
+  ),
+  scene(
+    "01",
     "Late, without an answer first",
     lined(async (bench) => {
       bench.at("2026-12-17T20:40");
@@ -236,6 +283,19 @@ export default [
     "Too late for an answer",
     lined(later("2026-12-17T21:30"), press("tm:game:northshore:in", "Pat")),
     reply,
+  ),
+  scene(
+    "01",
+    "Tell the Captain I'm here",
+    lined(
+      later("2026-12-17T21:30"),
+      press("tm:game:northshore:in", "Pat"),
+      async (bench) => {
+        await bench.press("tm:game:northshore:here", "Pat");
+        await bench.alarm();
+      },
+    ),
+    async (bench) => bench.out.slice(-2),
   ),
   scene("02", "Tonight", practice(), both),
   scene(

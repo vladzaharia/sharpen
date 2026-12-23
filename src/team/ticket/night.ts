@@ -22,6 +22,7 @@ import { type CardGame, versus } from "../card";
 import { cardPostId } from "../card-post";
 import { gameDuties } from "../duties";
 import { slotKind, slotLine, slotOrder } from "../lineup-slots";
+import { playerKind } from "../positions";
 import { readRoster } from "../roster";
 import { whoIsIn } from "../whos-in";
 import { whoFacts } from "../whos-in-discord";
@@ -69,11 +70,11 @@ const personName = (core: Core, personId: string) =>
 
 const goalieIn = (core: Core, gameId: string) =>
   core.storage.sql
-    .exec<{ name: string }>(
-      "SELECT pe.name FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id JOIN availability v ON v.game_id = a.game_id AND v.person_id = p.person_id JOIN people pe ON pe.id = p.person_id WHERE a.game_id = ? AND a.kind = 'goalie' AND p.state = 'accepted' AND v.status = 'in'",
+    .exec<{ name: string; number: string | null }>(
+      "SELECT pe.name, pe.number FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id JOIN availability v ON v.game_id = a.game_id AND v.person_id = p.person_id JOIN people pe ON pe.id = p.person_id WHERE a.game_id = ? AND a.kind = 'goalie' AND p.state = 'accepted' AND v.status = 'in'",
       gameId,
     )
-    .toArray()[0]?.name;
+    .toArray()[0];
 
 /** Who said they are running late, and by how much. */
 function lateFact(core: Core, gameId: string): Fact | false {
@@ -130,7 +131,11 @@ function faceOf(
           "",
         ),
       }),
-      ...(goalie && { seat: "goalie" as const, who: goalie }),
+      ...(goalie && {
+        seat: "goalie" as const,
+        who: goalie.name,
+        ...(goalie.number && { number: goalie.number }),
+      }),
       ...(state === "hole" && { seat: "goalie" as const }),
     },
   };
@@ -155,7 +160,7 @@ export function nightTicket(
     facts.skaters.max === null ? 0 : facts.skaters.max - facts.skaters.in;
   const noGoalie = facts.needs.goalies > 0 && !facts.goalies.in;
   const short = facts.needs.players - facts.skaters.in - facts.goalies.in;
-  const goalie = state === "filled" ? goalieIn(core, game.id) : undefined;
+  const goalie = state === "filled" ? goalieIn(core, game.id)?.name : undefined;
 
   let say: string;
   if (practice)
@@ -206,15 +211,21 @@ export function nightTicket(
     press("guide", webUrl(gameRinkPath(game.id), guildId));
   const answering = [press("in", to("in")), press("out", to("out"))];
   const playing = [press("late", to("late")), press("drop", to("out"))];
+  // Nobody to mind the net asks for a goalie, a short bench for a skater. In and Out are behind More.
+  const hole = state === "hole" && [
+    noGoalie ? press("know", to("know")) : press("bring", to("bring")),
+    press("more", to("more")),
+  ];
   const buttons =
     state === "started"
       ? []
-      : state === "hole"
-        ? [...answering, press("more", to("more"))]
+      : hole
+        ? hole
         : practice || (state === "tonight_open" && !lines)
           ? answering
           : playing;
-  const row = guide ? [...buttons, guide] : buttons;
+  // The hole is one question: the rink guide waits behind More.
+  const row = guide && !hole ? [...buttons, guide] : buttons;
   // A rink with no guide still leaves a started ticket one way in.
   if (!row.length) row.push(press("more", to("more")));
 
@@ -230,9 +241,37 @@ export function nightTicket(
       ),
     ),
     say,
+    ...(state === "hole" && { note: holeNote(core, game, noGoalie) }),
     facts: listed as Fact[],
     buttons: (row.length ? [row] : []) as Rows,
   });
+}
+
+/** Who is out of the net, and who is looking once a Captain has started an ask. */
+function holeNote(core: Core, game: CardGame, noGoalie: boolean) {
+  const { sql } = core.storage;
+  const out = noGoalie
+    ? sql
+        .exec<{ id: string; name: string }>(
+          "SELECT p.id, p.name FROM availability a JOIN people p ON p.id = a.person_id WHERE a.game_id = ? AND a.status = 'out' ORDER BY p.name",
+          game.id,
+        )
+        .toArray()
+        .filter((one) => playerKind(sql, one.id, game.team_id) === "goalie")
+        .map((one) => name(one.name))
+    : [];
+  const asker = sql
+    .exec<{ name: string }>(
+      "SELECT p.name FROM sub_asks a JOIN people p ON p.id = a.started_by WHERE a.game_id = ? AND a.state = 'asking' ORDER BY a.started_at LIMIT 1",
+      game.id,
+    )
+    .toArray()[0]?.name;
+  return [
+    out.length && `${out.join(" and ")} ${out.length === 1 ? "is" : "are"} out`,
+    asker && `${name(asker.split(" ")[0] ?? asker)} is on it`,
+  ]
+    .filter(Boolean)
+    .join(". ");
 }
 
 /** A published lineup, one fact a line, then the defense and who is in goal. Whoever has since dropped is left out. */

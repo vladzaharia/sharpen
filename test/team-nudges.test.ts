@@ -899,6 +899,13 @@ describe("DM answer buttons", () => {
     await workshop().handleDm(press("late", g));
     expect(await status(g, pa.id)).toBeUndefined();
     await workshop().handleDm(press("in", g));
+    // Someone holds the captain role, so there is someone to tell.
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.put("settings", {
+        ...state.storage.kv.get<object>("settings"),
+        captainRoleId: role,
+      });
+    });
     const modal = text(await workshop().handleDm(press("late", g)));
     expect(modal).toContain(`tm:dm:${guildId}:${g}:late-submit`);
     for (const label of [
@@ -907,9 +914,9 @@ describe("DM answer buttons", () => {
       "15 minutes",
       "20 minutes",
       "30 minutes or more",
-      "On time",
     ])
       expect(modal).toContain(label);
+    expect(modal).not.toContain("On time");
     expect((await status(g, pa.id))?.timing).toBe("on_time");
     const submit = (minutes: string) => {
       const {
@@ -937,6 +944,15 @@ describe("DM answer buttons", () => {
     });
     const confirmed = text(await workshop().handleDm(submit("20")));
     expect(confirmed).toContain("20 minutes late");
+    const told = await runInDurableObject(workshop(), (_, state) =>
+      state.storage.sql
+        .exec("SELECT id FROM notices WHERE id LIKE 'late:%'")
+        .toArray(),
+    );
+    expect(told.length).toBeGreaterThan(0);
+    expect(text(await workshop().handleDm(press("late", g)))).toContain(
+      "On time",
+    );
     await workshop().handleDm(submit("0"));
     expect(await status(g, pa.id)).toMatchObject({
       timing: "on_time",

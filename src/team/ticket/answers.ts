@@ -62,17 +62,31 @@ export const clashView = (
 
 /** Out or Maybe from a player others wait for, or whose place in the lines is out. */
 export const giveUp = (
-  waiting: readonly string[],
-  spot: string | undefined,
+  say: string,
+  /** What they leave behind, each part only if true. */
+  left: { mates: readonly string[]; beer: boolean; next: string | undefined },
   to: { leave: string; stay: string },
-) =>
-  only(
+) => {
+  const mates = left.mates.map((one) => name(one.split(" ")[0] || one));
+  const theirs = [
+    mates.length
+      ? `${mates.length < 2 ? mates[0] : `${mates.slice(0, -1).join(", ")} and ${mates.at(-1)}`} ${mates.length === 1 ? "is" : "are"} on it with you`
+      : "",
+    left.beer ? (mates.length ? "and beer is on you" : "Beer is on you") : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const note = [theirs, left.next && `${name(left.next)} gets it at once`]
+    .filter(Boolean)
+    .join(". ");
+  return only(
     sentence({
-      say: `Give up your spot?${waiting.length ? ` ${waiting.length} ${waiting.length === 1 ? "is" : "are"} waiting` : ""}`,
-      note: waiting[0] ? `${name(waiting[0])} gets it at once` : spot,
+      say,
+      note: note || undefined,
       buttons: [press("leave", to.leave), press("stay", to.stay)],
     }),
   );
+};
 
 const SAID: Record<string, string> = {
   in: "You are in",

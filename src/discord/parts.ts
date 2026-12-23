@@ -98,6 +98,10 @@ export const ACTIONS = {
   maybe: ["Maybe", "plain"],
   out: ["Out", "plain"],
   more: ["More", "plain"],
+  know: ["I know a goalie", "main"],
+  ontime: ["I'm on time after all", "plain"],
+  here: ["Tell the Captain I'm here", "main"],
+  bring: ["I know a skater", "main"],
   open: ["Open the game", "plain"],
   site: ["Arena site", "plain"],
   dashboard: ["Open the dashboard", "plain"],
@@ -527,8 +531,18 @@ export type Field = ReturnType<typeof field> | ReturnType<typeof said>;
 export const F = {
   /** A line of words above the fields. */
   say: said,
-  choose: (id: string, label: string, options: readonly Option[]) =>
-    field(label, { type: 21, custom_id: id, options: options.map(option) }),
+  choose: (
+    id: string,
+    label: string,
+    options: readonly Option[],
+    /** A line above the choices. */
+    about?: string,
+  ) =>
+    field(
+      label,
+      { type: 21, custom_id: id, options: options.map(option) },
+      about,
+    ),
   tick: (id: string, label: string, options: readonly Option[]) =>
     field(label, {
       type: 22,

@@ -27,6 +27,9 @@ const PROPER = new Set([
   "Alternate",
   "Alternates",
   "Sharpen",
+  // The rink of the seed that has a guide.
+  "Marta",
+  "Iceplex",
   "Discord",
   "Stick",
   "Puck",

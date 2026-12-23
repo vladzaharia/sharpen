@@ -191,7 +191,7 @@ it("leaving a spot others wait for asks first, and the next player gets it at on
   await press(1, "in");
   await press(2, "in");
   const asked = JSON.stringify(await press(1, "out"));
-  expect(asked).toContain("Give up your spot? 1 is waiting");
+  expect(asked).toMatch(/Drop out[^"]*\?/);
   expect(asked).toContain("Player B gets it at once");
   await press(1, "drop:out");
   await later(SETTLE_MS);
@@ -476,7 +476,7 @@ it("a note typed with Out is stored when the spot is given up", async () => {
       } as never),
     ),
   );
-  expect(asked).toContain("Give up your spot?");
+  expect(asked).toMatch(/Drop out[^"]*\?/);
   expect(asked).not.toContain("Flu");
   await press(1, "drop:out");
   expect(
