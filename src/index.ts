@@ -13,6 +13,8 @@ import review from "../web/generated/motion-review.html?raw";
 import reviewHashes from "../web/generated/motion-review-csp.json";
 import napkinPage from "../web/generated/napkin-review.html?raw";
 import napkinHashes from "../web/generated/napkin-review-csp.json";
+import plusPage from "../web/generated/plus.html?raw";
+import plusHashes from "../web/generated/plus-csp.json";
 import privacy from "../web/generated/privacy.html?raw";
 import rinksidePage from "../web/generated/rinkside.html?raw";
 import rinksideHashes from "../web/generated/rinkside-csp.json";
@@ -489,7 +491,8 @@ async function route(
       const { docsHashes, docsHtml, docsResource } = await import("./docs");
       const resource = await docsResource(path, url.origin, env.ASSETS);
       if (resource) return resource;
-      const trimmed = path.replace(/\/+$/, "");
+      // A plus sign typed or pasted as %2B leads to the same page.
+      const trimmed = path.replace(/\/+$/, "").replace(/%2B/gi, "+");
       const hashes = docsHashes(trimmed);
       if (hashes) {
         if (trimmed !== path)
@@ -502,14 +505,23 @@ async function route(
           url.origin,
           installUrl(env.DISCORD_APPLICATION_ID),
         );
-        if (html !== null)
-          return hashedPage(html, hashes, url.origin, false, DOCS_EXTRA);
+        if (html !== null) {
+          const page = hashedPage(html, hashes, url.origin, false, DOCS_EXTRA);
+          if (/^\/docs\/hone\+(\/|$)/.test(path))
+            page.headers.set("X-Robots-Tag", "noindex");
+          return page;
+        }
       }
       if (/^\/docs\//.test(path) && browserNavigation(request))
         return supportPage(env, "missing", missingPage, url.origin, 404);
     }
   }
   if (request.method === "GET" && role === "apex") {
+    // For teams with an invitation: open to anyone with the link, listed nowhere.
+    if (url.pathname === "/hone+")
+      return hashedPage(plusPage, plusHashes, url.origin, true);
+    if (/^\/hone(?:\+|%2B)\/?$/i.test(url.pathname))
+      return Response.redirect(`${url.origin}/hone+${url.search}`, 301);
     if (/^\/rinks(?:\/|$)/.test(url.pathname))
       return rinkPage(request, env.ASSETS);
     if (url.pathname === "/motion/hone")

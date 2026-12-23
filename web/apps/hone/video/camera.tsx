@@ -25,11 +25,12 @@ import { goalieQuestions } from "../../../../src/team/coaching/goalie-questions"
 import { teachingSetup } from "../../../../src/team/coaching/reads";
 import { topics } from "../../../../src/team/coaching/topics";
 import type { GoalieOptions } from "../../../../src/team/coaching/video-api";
-import { get, workspaceKey } from "../../../client";
+import { appHref, get, workspaceKey } from "../../../client";
 import { useSignal } from "../../../offline/signal";
 import { PageBack } from "../../../shell/back";
 import { stamp } from "../../../team/format";
 import { Failure, Pending } from "../../../ui";
+import { ExternalLink } from "../../../workspace";
 import { CostLine, useAccount, useClub } from "../cost-sheet";
 import { CREDITS_TAB } from "../credits";
 import { clock, type HubData, type Screen, type Visit } from "../data";
@@ -665,6 +666,9 @@ export function Camera({
           </IconButton>
         </PageBack>
         <h1>Behind the net</h1>
+        <ExternalLink href={appHref("/docs/hone+/goalie")}>
+          Hone+ guide
+        </ExternalLink>
         <IconButton
           label="Refresh"
           variant="quiet"
