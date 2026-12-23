@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import { Block, type BlockProps } from "../../../packages/ui/src";
+import type { Playhead } from "./film";
 import type { HomeProps } from "./hub";
 import { type Clips, clipsBlock, type Shown } from "./hub/clips";
 import { prepBlock, scrimmageBlock, workBlock } from "./hub/rest";
@@ -10,12 +11,13 @@ export function plusBlock(
   id: HoneJob,
   props: HomeProps,
   film: Clips | undefined,
+  head: Playhead,
   shown: Shown,
   show: (next: Shown) => void,
 ): ReactElement<BlockProps> | undefined {
   const block =
     id === "clips"
-      ? film && clipsBlock(props, film, shown, show)
+      ? film && clipsBlock(props, film, head, shown, show)
       : id === "prep"
         ? prepBlock(props)
         : id === "scrimmages"

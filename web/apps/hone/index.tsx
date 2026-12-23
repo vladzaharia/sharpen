@@ -28,13 +28,13 @@ import { ApiError, endpoint, post, request } from "../../client";
 import { PageBack } from "../../shell/back";
 
 import { clock } from "../../team/format";
-import { Failure } from "../../ui";
+import { Failure, Pending } from "../../ui";
 
 import { usePhone } from "../device/context";
 import { scrollerOf } from "../scroller";
 import { type HubData, honeQuery, type Screen } from "./data";
 import { Hub } from "./hub";
-import { Reading, Standing, Unread } from "./hub/states";
+import { Standing, Unread } from "./hub/states";
 import { draftExample, learningVisit } from "./learning";
 import { filmLink, viewPosition } from "./links";
 import { useHoneHistory } from "./navigation";
@@ -54,8 +54,8 @@ const Learn = lazy(async () => ({
 const Away = lazy(async () => ({
   default: (await import("./away")).TrainAway,
 }));
-const AwayWait = lazy(async () => ({
-  default: (await import("./workouts/pending")).AwayWait,
+const AwayUnread = lazy(async () => ({
+  default: (await import("./workouts/unread")).AwayUnread,
 }));
 const Practice = lazy(async () => ({
   default: (await import("./practice")).Practice,
@@ -214,8 +214,8 @@ function Workspace({ guild, team, staff, name, color }: Props) {
         />
       );
     return (
-      <Suspense fallback={<Reading />}>
-        <AwayWait
+      <Suspense fallback={<Pending page />}>
+        <AwayUnread
           {...{ detail, retry }}
           back={back}
           error={new Error("Workouts did not load")}
@@ -223,15 +223,7 @@ function Workspace({ guild, team, staff, name, color }: Props) {
       </Suspense>
     );
   }
-  const waiting =
-    page === "away" ? (
-      <Suspense fallback={<Reading />}>
-        <AwayWait {...{ detail, retry }} back={back} />
-      </Suspense>
-    ) : (
-      <Reading />
-    );
-  if (!query.isFetchedAfterMount || !data || !read) return waiting;
+  if (!query.isFetchedAfterMount || !data || !read) return <Pending page />;
   const write = async (
     body: object,
     requestId = crypto.randomUUID() as string,
@@ -669,7 +661,7 @@ function Workspace({ guild, team, staff, name, color }: Props) {
       >
         <WatchTraining data={data} staff={staff} send={send} busy={busy}>
           <HonePages.Provider value={nested}>
-            <Suspense fallback={waiting}>{screen()}</Suspense>
+            <Suspense fallback={<Pending page />}>{screen()}</Suspense>
           </HonePages.Provider>
         </WatchTraining>
       </ReplayAccess>

@@ -28,7 +28,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Band, DateField, Page, Pending } from "../../../packages/ui/src";
+import { Band, DateField, Page } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { feel } from "../../../packages/ui/src/feel";
 import { Slab } from "../../../packages/ui/src/slab";
@@ -47,7 +47,15 @@ import { useArrival } from "../../shell/place";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import { zoneLabel } from "../../team/format";
-import { Button, Field, Form, IconButton, Options, toast } from "../../ui";
+import {
+  Button,
+  Field,
+  Form,
+  IconButton,
+  Options,
+  Pending,
+  toast,
+} from "../../ui";
 import { useCurrentPage } from "../../use-current-page";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";

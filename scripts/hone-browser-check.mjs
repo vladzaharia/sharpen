@@ -852,7 +852,10 @@ async function finalReview(t, traffic) {
   assert.equal(replayUrl.searchParams.get("game"), gameId);
   assert.equal(replayUrl.searchParams.get("section"), "replays");
   assert.equal(replayUrl.searchParams.get("role"), "skater");
-  assert.deepEqual(traffic.replays, []);
+  assert.deepEqual(
+    traffic.replays.filter((read) => read.kind === "movie"),
+    [],
+  );
   await replay.click();
   await heading(page, gameName);
   await checkAutoplay(page, 0);
@@ -1217,7 +1220,11 @@ async function scene(size, options, run) {
     // The mock lists one team; a scenario may add to it.
     options.setup?.(t.server);
     await enter(t, options);
-    assert.deepEqual(traffic.replays, [], "The hub must not prefetch replays");
+    assert.deepEqual(
+      traffic.replays.filter((read) => read.kind === "movie"),
+      [],
+      "The hub must not prefetch film",
+    );
     await run(t, traffic, options);
   } catch (error) {
     await capture(t, `failed-${run.name}`).catch(() => {});
@@ -2197,6 +2204,80 @@ async function skatingReview(t, traffic) {
   assert.deepEqual(t.errors, []);
 }
 
+/** The question which way we shoot leaves the times whole, and its answer
+ * moves nothing. @param {Harness} t */
+async function whichWay(t) {
+  const { page } = t;
+  await openJob(page, "scrimmages");
+  await page
+    .getByRole("button", { name: /^View all/ })
+    .first()
+    .click();
+  await button(page, "Watch replay").first().click();
+  await page
+    .getByRole("navigation", { name: "Ways to watch" })
+    .getByRole("button", { name: "Heat map", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: /^Choose jersey/ })
+    .first()
+    .click();
+  await page
+    .getByRole("radiogroup", { name: "Jersey color" })
+    .getByRole("radio", { name: "Purple", exact: true })
+    .check({ force: true });
+  await page
+    .getByRole("group", { name: "Jerseys", exact: true })
+    .getByRole("button", { name: /^#85/ })
+    .click();
+  const wide = t.size[0] === "desktop";
+  const ask = page.getByRole("group", { name: "First period, we shoot" });
+  const [first, second] = wide ? ["Left", "Right"] : ["Up", "Down"];
+  const said = (word) =>
+    button(page, `We shoot ${word.toLowerCase()} in the first period`);
+  const times = page.locator(".hone-rink__zones");
+  /** Where the times stand, once every word of them can be seen. */
+  const whole = async () => {
+    await times.scrollIntoViewIfNeeded();
+    const cut = await times.locator("span").evaluateAll((words) =>
+      words
+        .filter((word) => {
+          const r = word.getBoundingClientRect();
+          return ![r.left + 1, r.right - 1].every((x) =>
+            word.parentElement?.contains(
+              document.elementFromPoint(x, r.bottom - 1),
+            ),
+          );
+        })
+        .map((word) => word.textContent),
+    );
+    assert.deepEqual(cut, [], "Every zone's name is whole");
+    const box = await times.boundingBox();
+    assert.ok(box);
+    return [box.width, box.height, ...(wide ? [box.x, box.y] : [])];
+  };
+  for (const [width, height] of wide
+    ? [
+        [1440, 900],
+        [1280, 720],
+        [1100, 700],
+      ]
+    : [t.size.slice(1)]) {
+    await page.setViewportSize({ width, height });
+    const change = page.getByRole("button", { name: /^We shoot/ });
+    if (await change.count()) await change.click();
+    await ask.waitFor();
+    const stood = await whole();
+    await button(ask, first).click();
+    await said(first).waitFor();
+    assert.deepEqual(await whole(), stood, "The answer moves nothing");
+    await said(first).click();
+    await button(ask, second).click();
+    await said(second).waitFor();
+    assert.deepEqual(await whole(), stood, "Nor does another answer");
+  }
+}
+
 /** The shift controls, on a skater with two timed shifts.
  * @param {Harness} t */
 async function shiftControls(t) {
@@ -2415,6 +2496,7 @@ async function runChecks() {
         await run(t);
       });
     await check(size, { tier: "plus", archive: true }, shiftControls);
+    await check(size, { tier: "plus", archive: true, ends: true }, whichWay);
     await check(size, { tier: "plus", theme: "team-light" }, async (t) => {
       await openFilm(t);
       await checkTealOnBlack(t);

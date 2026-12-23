@@ -1,6 +1,7 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite";
 import { idleWorkers, offlineWorkers } from "./scripts/offline-worker.mjs";
+import { sheets } from "./scripts/sheets.ts";
 import { uiStyles, writeAppStyles } from "./scripts/ui-styles.ts";
 
 export default defineConfig(({ command }) => ({
@@ -17,6 +18,7 @@ export default defineConfig(({ command }) => ({
     idleWorkers(),
     cloudflare(),
     uiStyles(writeAppStyles),
+    sheets(),
     offlineWorkers(),
     {
       name: "reload-worker-modules",

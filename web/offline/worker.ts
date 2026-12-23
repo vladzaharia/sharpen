@@ -1,4 +1,6 @@
 // Built once per app by scripts/offline-worker.mjs, which puts the app's list in __OFFLINE__.
+
+import { runStep } from "../../packages/ui/src/poster-shape.ts";
 import {
   CONTENT_POLICY,
   DOCS_EXTRA,
@@ -6,6 +8,7 @@ import {
   PAGE_HEADERS,
 } from "../../src/core/content-policy.ts";
 import { internalPath } from "../../src/hosts.ts";
+import { namedFrame, placeName } from "../../src/shell/place-names.ts";
 import {
   CACHE_PREFIX,
   complete,
@@ -290,9 +293,21 @@ async function findPage(key: string) {
   return version.match(SHELL, ANY_VARIANT);
 }
 
-async function savedPage(key: string) {
+async function savedPage(key: string, address: string) {
   const found = await findPage(key);
-  return found && guarded(key, found);
+  return found && guarded(key, await named(found, address));
+}
+
+/** An app is one saved page, so the place it waits for is written into it here. */
+async function named(page: Response, address: string) {
+  const { app } = config;
+  if (app === "docs" || app === "rinks") return page;
+  const url = new URL(address);
+  const name = placeName(
+    app === "admin" ? "dashboard" : app,
+    internalPath(url) + url.search,
+  );
+  return new Response(namedFrame(await page.text(), name, runStep(name)));
 }
 
 /** Network first; the saved page after a short wait, with the late answer still kept. */
@@ -305,7 +320,9 @@ function page(event: Fetching, key: string) {
       .then(tidy),
   );
   return (async () => {
-    const saved = await savedPage(key).catch(() => undefined);
+    const saved = await savedPage(key, event.request.url).catch(
+      () => undefined,
+    );
     if (!saved) return network;
     let timer = 0;
     const slow = new Promise<Response>((resolve) => {
