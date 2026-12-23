@@ -6660,7 +6660,7 @@ export class Workshop extends DurableObject<Env> {
         );
         if (off) return reply(says("module_off", { what: MODULE_OFF[off] }));
         const owner = this.moduleFor(interaction);
-        if (owner?.id !== "team") return reply(TEAMS_UNAVAILABLE);
+        if (!owner) return reply(TEAMS_UNAVAILABLE);
         const answer =
           this.dmReserve(interaction, actor, guildId) ??
           withWebOrigin(origin, guildId, () =>

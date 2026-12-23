@@ -1,4 +1,8 @@
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MODULES } from "../src/core/module";
 import { type OLD_IDS, todaysInteraction } from "../src/discord/old-ids";
@@ -201,6 +205,23 @@ describe("a form that was refused in a direct message", () => {
     await handleDm(inDm(5, ask, "2030-01-08"));
     const gone = JSON.stringify(await handleDm(inDm(3, id)));
     expect(gone).toContain("That form is no longer kept");
+  });
+
+  it("goes to whichever module owns the control", async () => {
+    const id = `sp:dm:${guildId}:-:keep`;
+    const stick = MODULES.find((module) => module.id === "stick-puck");
+    if (!stick) throw new Error("No Stick & Puck module");
+    const back = useTeamModule({
+      ...stick,
+      owns: (i) => i.data?.custom_id === id,
+      route: () => ({ type: 7, data: { content: "Kept" } }),
+    });
+    await evictDurableObject(workshop());
+    try {
+      expect(JSON.stringify(await handleDm(inDm(3, id)))).toContain("Kept");
+    } finally {
+      back();
+    }
   });
 
   it("is reached by an old id too, pressed or submitted", () => {
