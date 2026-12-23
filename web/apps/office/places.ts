@@ -63,7 +63,7 @@ const faces: Record<string, Face> = {
   "sharpening/posts": { group: "settings", sign: "icon:send" },
   "teams/defaults": { group: "settings", sign: "icon:sliders-horizontal" },
   "teams/league": { group: "settings", sign: "icon:trophy" },
-  "teams/rulebooks": { group: "settings", sign: "icon:layers" },
+  "teams/rulebooks": { group: "settings", sign: "icon:clipboard-check" },
   "/settings": {
     group: "settings",
     sign: "icon:layout-grid",

@@ -329,6 +329,12 @@ export function OfficeFrame({
           {...here}
           path={shownPath}
           place={`${shownPath} ${shownSearch.id ?? ""}`}
+          own={
+            isCurrent("/dashboard", shownPath) ||
+            shownPath === "/rules" ||
+            (shownPath === "/settings/teams" &&
+              shownSearch.part === "rulebooks")
+          }
           listed={pages.length > 0}
         >
           {children}
@@ -366,6 +372,7 @@ function OfficePage({
   path,
   place,
   listed,
+  own,
   children,
 }: {
   name: string;
@@ -373,6 +380,8 @@ function OfficePage({
   path: string;
   place: string;
   listed: boolean;
+  /** The page is built from the shell's parts and brings its own band. */
+  own: boolean;
   children: ReactNode;
 }) {
   const scope = useWorkspace();
@@ -380,8 +389,7 @@ function OfficePage({
     listed &&
     ((path.startsWith("/games/") && moduleOn(scope, "team")) ||
       (path.startsWith("/events/") && moduleOn(scope, "sharpening")));
-  // This week draws its own place.
-  if (isCurrent("/dashboard", path)) return children;
+  if (own) return children;
   return (
     <OldPage
       title={name}

@@ -118,9 +118,7 @@
     border-radius: var(--radius-panel);
     padding-inline: var(--space);
   }
-  .settings-leagues .record-label > span,
-  .settings-books .record-label > span,
-  .settings-rulebook-choices .record-label > span {
+  .settings-leagues .record-label > span {
     color: var(--muted);
   }
   .settings-rinks .record-label {
