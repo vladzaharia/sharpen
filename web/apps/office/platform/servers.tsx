@@ -314,7 +314,11 @@ function ToFix({
         tone={summary?.failedPosts ? "error" : "warning"}
         sign={face(server)}
         name={nameOf(server)}
-        since={said.join(". ")}
+        since={
+          write.error && write.variables?.action.startsWith("retry/")
+            ? write.error.message
+            : said.join(". ")
+        }
         action={
           <span className="platform-actions">
             {paused ? (
@@ -615,26 +619,6 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
     : [];
   return (
     <div className="office-platform platform-pane">
-      {paused && (
-        <ul className="platform-faults">
-          <Fault
-            name={
-              server.suspendedAt === null
-                ? STATUS.paused.label
-                : `Paused since ${when(server.suspendedAt / 1000)}`
-            }
-            action={
-              <Button
-                variant="primary"
-                disabled={write.isPending}
-                onClick={() => choose("resume")}
-              >
-                Resume
-              </Button>
-            }
-          />
-        </ul>
-      )}
       <div className="platform-glance">
         {face(server, 48)}
         {summary && (
@@ -721,9 +705,17 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
         )}
         <CopyRow label="Server ID" value={server.id} />
       </section>
-      {!gone && (
+      {(!gone || paused) && (
         <div className="platform-ends">
-          {!paused && (
+          {paused ? (
+            <Button
+              variant="primary"
+              disabled={write.isPending}
+              onClick={() => choose("resume")}
+            >
+              Resume
+            </Button>
+          ) : (
             <Button
               disabled={write.isPending}
               onClick={() => choose("suspend")}
@@ -731,13 +723,22 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
               Pause
             </Button>
           )}
-          <Button
-            variant="danger"
-            disabled={write.isPending}
-            onClick={() => choose("remove")}
-          >
-            Remove Sharpen
-          </Button>
+          {!gone && (
+            <Button
+              variant="danger"
+              disabled={write.isPending}
+              onClick={() => choose("remove")}
+            >
+              Remove Sharpen
+            </Button>
+          )}
+          {paused && (
+            <p className="platform-paused">
+              {server.suspendedAt === null
+                ? STATUS.paused.label
+                : `Paused since ${when(server.suspendedAt / 1000)}`}
+            </p>
+          )}
         </div>
       )}
       {step && !stale && (

@@ -625,6 +625,12 @@ try {
         await page.getByRole("link", { name: /Zulu Rink/ }).focus();
         await deny(403, "Try again");
       }
+      // A retry that fails from the list says why in its own row.
+      failed = "Couldn’t retry the posts.";
+      await firstFix.getByRole("button", { name: "Retry posts" }).click();
+      await firstFix.getByText(failed, { exact: true }).waitFor();
+      failed = undefined;
+      writes.length = 0;
       await firstFix.getByRole("button", { name: "Details" }).click();
       await page
         .getByRole("heading", { name: "Harbor Hockey", level: 2 })
@@ -701,8 +707,14 @@ try {
           .waitFor();
         await posts.waitFor();
       }
+      // Pausing moves nothing: what says so stands after the buttons.
+      const factsAt = async () =>
+        (await page.locator("#server-facts").boundingBox()).y -
+        (await pane.locator(".platform-glance").boundingBox()).y;
       await openAction("Pause");
       await dialog.waitFor();
+      // Opening the dialog clears an earlier refusal; measure from there.
+      const beforePause = await factsAt();
       const confirm = (label) =>
         dialog.getByRole("button", { name: label, exact: true });
       assert.ok(await confirm("Pause").isDisabled());
@@ -735,6 +747,11 @@ try {
       await paneButton("Resume").waitFor();
       await pane.getByText(/^Paused/).waitFor();
       await paneButton("Pause").waitFor({ state: "hidden" });
+      assert.equal(
+        await factsAt(),
+        beforePause,
+        `${name}: pausing moves nothing`,
+      );
       await page.screenshot({ path: `${output}/server-paused-${name}.png` });
       assert.deepEqual(
         writes.map((write) => write.path),
@@ -816,6 +833,12 @@ try {
         .waitFor();
       assert.deepEqual(writes.at(-1).body, { enabled: true });
 
+      // Every action of the old server menu has its place: Credits is a page.
+      await pane.getByRole("button", { name: "Credits" }).click();
+      await page.waitForURL(`${firstUrl}/credits`);
+      await page.goto(firstUrl);
+      await allowHone.waitFor();
+
       assert.equal(filmReads, 0, "server detail keeps charge history private");
       const beforeCounting = writes.length;
       await openAction("Analysis review");
@@ -858,7 +881,7 @@ try {
       await noOverflow("count full amount");
       await page.screenshot({ path: `${output}/film-count-${name}.png` });
       await countCharge.click();
-      await page.getByText("Counted in full", { exact: true }).waitFor();
+      await page.locator(".toast").getByText("Counted in full").waitFor();
       assert.deepEqual(writes.slice(beforeCounting), [
         { path: filmPath, body: { ...filmCharge, confirmed: true } },
       ]);

@@ -116,6 +116,10 @@
     overflow-wrap: anywhere;
     color: var(--muted);
   }
+  .office-platform .platform-paused {
+    flex-basis: 100%;
+    margin: 0;
+  }
   .office-platform .platform-ends {
     padding-top: 12px;
     border-top: 1px solid var(--rule);
