@@ -6,6 +6,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { workEndsAt } from "../src/session-state";
 import { validateSettings } from "../src/settings";
+import { canBook, type PlayerHost } from "../src/sharpening/discord-player";
 import {
   action,
   admin,
@@ -24,6 +25,9 @@ import {
   workshop,
 } from "./helpers";
 import { checkInteraction, expectLogs, outbound } from "./setup";
+
+const hostOf = (instance: unknown) =>
+  (instance as { playerHost(): PlayerHost }).playerHost();
 
 describe("reservations and ring usage", () => {
   it("publishes a completed session at game time, preserving its roster after eviction and repeated alarms", async () => {
@@ -82,11 +86,7 @@ describe("reservations and ring usage", () => {
         }
       ).config(create.id);
       try {
-        (
-          instance as unknown as {
-            canBook(config: unknown, actor: unknown): void;
-          }
-        ).canBook(config, admin);
+        canBook(hostOf(instance), config, admin);
       } catch (error) {
         return error as Error & { discord?: string };
       }
@@ -126,10 +126,10 @@ describe("reservations and ring usage", () => {
     const refusal = await runInDurableObject(workshop(), (instance) => {
       const internals = instance as unknown as {
         config(id: string): import("../src/model").SessionConfig;
-        canBook(config: unknown, actor: unknown): void;
       };
       try {
-        internals.canBook(
+        canBook(
+          hostOf(instance),
           {
             ...internals.config(create.id),
             bookingRoleId: "",
