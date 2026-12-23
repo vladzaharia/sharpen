@@ -657,10 +657,7 @@ export function replyAsk(
       );
   }
   if (person.state === "accepted") return { state: "subbing" };
-  if (
-    cannotContact(sql, ask.started_by, personId) ||
-    (by !== null && cannotContact(sql, by, personId))
-  )
+  if (by === null && cannotContact(sql, ask.started_by, personId))
     return { state: "closed" };
   if (ask.state === "filled" || person.state === "taken")
     return { state: "taken" };
@@ -674,6 +671,12 @@ export function replyAsk(
     throw new InputError("This request is out of date.");
   if (ask.state === "asking") advanceAsk(sql, ask, now, quiet);
   if (askRow(sql, askId)?.state !== "asking") return { state: "closed" };
+  if (
+    by !== null &&
+    (cannotContact(sql, ask.started_by, personId) ||
+      cannotContact(sql, by, personId))
+  )
+    throw new InputError("This request is out of date.");
   if (reply === "decline") {
     sql.exec(
       "UPDATE sub_ask_people SET state = 'declined', answered_at = ?, answered_by = ? WHERE ask_id = ? AND person_id = ? AND state IN ('asked','expired')",

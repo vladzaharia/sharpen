@@ -2235,6 +2235,43 @@ describe("the sub list and who was asked", () => {
       expect(await deliver("100000000000000881")).toHaveLength(1);
       expect(await deliver("100000000000000881")).toEqual([]);
     });
+
+    it("refuses an answer that cannot be passed on in the usual words", async () => {
+      const { g1, id } = await ask();
+      const limit = (owner: string, target: string) =>
+        inServer((sql) => {
+          sql.exec("DELETE FROM person_blocks");
+          sql.exec(
+            "INSERT INTO person_blocks (id, owner, target, source, blocked_at) VALUES ('b9', ?, ?, 'player', 0)",
+            owner,
+            target,
+          );
+        });
+      await limit("100000000000000880", alternate.id);
+      const at = await rows(g1);
+      // What someone who was never asked gets.
+      const never = await act(alternate, {
+        action: "ask-reply",
+        askId: id,
+        personId: "s3",
+        reply: "accept",
+      });
+      expect(never).toMatchObject({ error: "This request is out of date." });
+      for (const reply of ["accept", "decline"])
+        expect(await say(alternate, id, reply)).toEqual(never);
+      expect(await rows(g1)).toEqual(at);
+      expect((await read(alternate, g1)).asks[0]?.state).toBe("asking");
+      // Once the spot is filled they read what everyone reads.
+      await own(id, "decline");
+      await own(id, "accept", "s2");
+      expect(saved(await say(alternate, id))).toMatchObject({
+        changed: false,
+        current: saved(await say(captain, id)).current,
+      });
+      const second = await ask();
+      await limit("100000000000000880", captain.id);
+      expect(await say(alternate, second.id)).toEqual(never);
+    });
   });
 
   it("shows an ask of everyone: yes, no, taken and timed out", async () => {
