@@ -803,9 +803,9 @@ async function gameDay(t) {
   await page.goto(url("/settings"));
   await page.getByRole("link", { name: "Trips and alarms" }).click();
   await page.waitForURL(
-    (to) => to.searchParams.get("preference") === "trips.times",
+    (to) => to.searchParams.get("side") === "settings/trips",
   );
-  await page.locator(".device-trip-settings").waitFor();
+  await page.getByRole("button", { name: /^Travel times/ }).waitFor();
   await page.goto(url("/games/g1"));
   // The trip is followed and opened from the game's details.
   await button(page, "Details").click();

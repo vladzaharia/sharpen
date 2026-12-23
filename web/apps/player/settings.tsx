@@ -1,10 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  Link,
-  useNavigate,
-  useRouterState,
-  useSearch,
-} from "@tanstack/react-router";
+import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Ban, Car, Coins, Flag, KeyRound } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useCallback, useState } from "react";
 import { Failure, ListRow, RowList } from "../../../packages/ui/src";
@@ -13,8 +8,6 @@ import { REPORT_ABUSE } from "../../../src/core/app-head";
 import { moduleOn } from "../../../src/core/module-registry";
 import { ApiError, appHref, embedded } from "../../client";
 import { accountHref, appWindow } from "../../hosts";
-import type { Search } from "../../router";
-import { playerPaths } from "../../routes";
 import { needsSignal } from "../../shell/account/phone";
 import { SideLink, type SideProps, useSide } from "../../shell/area";
 import { Task } from "../../shell/side";
@@ -29,7 +22,6 @@ import { meQuery, type PlayerMe, type Read } from "./api";
 import { HomePage } from "./next";
 import { Preferences } from "./preferences";
 import styles from "./settings.css?url";
-import { clubSearch } from "./shared";
 import { fromSettings, useSidePage } from "./sides";
 
 const MySignInMethods = lazy(() =>
@@ -55,12 +47,7 @@ function More({ me }: { me?: Read<PlayerMe> }) {
         <ListRow
           name={TITLES.trips}
           lead={<Car size={21} aria-hidden />}
-          open={
-            <Link
-              to={playerPaths.schedule}
-              search={clubSearch(guild, { preference: "trips.times" })}
-            />
-          }
+          open={<SideLink side="settings/trips" replace />}
         />
       )}
       {me?.personId && me.teams.length > 0 && (
