@@ -61,6 +61,8 @@ const GameControls = createContext<{
   back?: RallyBack;
   loading: boolean;
   title: string;
+  /** Nothing is known of the game yet, so the page has no name. */
+  waiting?: boolean;
 }>({ loading: false, title: "Game" });
 
 /** What every state of one game says about itself, whichever part of it is shown. */
@@ -70,8 +72,10 @@ export function GameShell({
   back,
   loading,
   information,
+  waiting,
   children,
 }: {
+  waiting?: boolean;
   game?: Game;
   rink?: boolean;
   back: RallyBack;
@@ -86,6 +90,7 @@ export function GameShell({
         back,
         loading,
         title: rink ? "Rink guide" : information ? "Game details" : "Game",
+        waiting,
       }}
     >
       {children}
@@ -100,10 +105,11 @@ export function GamePage({
   className: string;
   children: ReactNode;
 }) {
-  const { team, back, loading, title } = useContext(GameControls);
+  const { team, back, loading, title, waiting } = useContext(GameControls);
   return (
     <RallyPage
-      title={title}
+      title={waiting ? "" : title}
+      kind={waiting ? "own" : undefined}
       team={team}
       teamLoading={loading}
       back={back}

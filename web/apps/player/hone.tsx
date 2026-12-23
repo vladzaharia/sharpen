@@ -33,7 +33,12 @@ export function HonePage() {
   const title = level ? trainingName(level) : TRAINING;
   usePageDefaults({ guild, team: active?.id });
   return (
-    <PlayerPage title={title} team={active} kind="own">
+    // Which training this is comes with the person, so it has no name before them.
+    <PlayerPage
+      title={identity.isPending ? "" : title}
+      team={active}
+      kind="own"
+    >
       {!here ? null : identity.error ? (
         <Failure error={identity.error} retry={() => void identity.refetch()} />
       ) : identity.isPending ? (

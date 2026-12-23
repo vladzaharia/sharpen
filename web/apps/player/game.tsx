@@ -76,6 +76,7 @@ export function GamePage() {
   if (!read)
     return (
       <Place bare id="game" title="Game" paint="black">
+        <Unnamed waiting={!game.isError && !game.isPaused} />
         <Unread
           gameId={gameId}
           error={
@@ -224,6 +225,12 @@ function useMoved({ game }: Read<PlayerGame>, active: boolean) {
     } else if (place < before)
       toast(`${ordinal(place)} on the waitlist.`, "success", scope);
   }, [active, place, isIn, game.id, guild]);
+}
+
+/** The header's team is the game's, so its place stays empty until the game is read. */
+function Unnamed({ waiting }: { waiting: boolean }) {
+  useTell({ teamLoading: waiting });
+  return null;
 }
 
 function Gone() {

@@ -230,25 +230,6 @@
   .stride-skates__deck.is-home > .ui-climb {
     margin-bottom: 4px;
   }
-  .stride-skates__ghost {
-    display: block;
-    width: 180px;
-    height: 0.8em;
-    border-radius: 2px;
-    background: currentColor;
-    opacity: 0.28;
-  }
-  .stride-skates__ghost.is-line {
-    grid-column: 1 / -1;
-    width: 62%;
-    height: 20px;
-  }
-  .stride-skates__ghost.is-button {
-    width: 100%;
-    height: 60px;
-    border-radius: 8px;
-  }
-
   /* The life of a cut: one slat a skate. */
   .stride-skates__laps {
     position: relative;
