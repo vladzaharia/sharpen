@@ -18,6 +18,12 @@ export function firstWay(
   return chart?.mode ?? (map ? "line" : "film");
 }
 
+const switches = new Set([" ", "k", "f", "m", "a", "s"]);
+/** A key that is held repeats itself, which would turn a switch over and over.
+ * The keys that move the film are meant to repeat. */
+export const heldSwitch = ({ key, repeat }: { key: string; repeat?: boolean }) =>
+  !!repeat && switches.has(key.toLowerCase());
+
 /** A shift and a stretch with the puck are spans of the film, not moments. */
 export const isMoment = (entry: Jump) =>
   entry.shift === undefined && !entry.control;

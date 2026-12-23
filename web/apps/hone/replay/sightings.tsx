@@ -16,7 +16,7 @@ import {
 } from "../../../../src/team/coaching/replay-sightings";
 import type { ScrimmageSkater } from "../../../../src/team/coaching/scrimmage-types";
 import type { ReadReplay } from "./access";
-import { refused } from "./route-load";
+import { askAgain, refused } from "./route-load";
 import type { JerseyList } from "./surface";
 import { replayClock, type Window } from "./timeline";
 
@@ -56,11 +56,14 @@ export function useSightings(
       : undefined;
   const reject = useEffectEvent(unavailable);
   const [again, setAgain] = useState(0);
+  const [retry, setRetry] = useState<() => void>();
   // biome-ignore lint/correctness/useExhaustiveDependencies: `again` asks again
   useEffect(() => {
+    setRetry(undefined);
     if (!enabled || list) return;
     const controller = new AbortController();
     const { signal } = controller;
+    let tries = 0;
     async function request() {
       try {
         const response = await load(id, { sightings: 1 }, signal);
@@ -80,10 +83,8 @@ export function useSightings(
       } catch (error) {
         if (signal.aborted) return;
         if (refused(error)) return reject();
-        addEventListener("online", () => setAgain((n) => n + 1), {
-          once: true,
-          signal,
-        });
+        if (!askAgain(signal, tries++, () => void request()))
+          setRetry(() => () => setAgain((n) => n + 1));
       }
     }
     void request();
@@ -92,6 +93,7 @@ export function useSightings(
   return {
     catalog: enabled ? (list ?? none) : none,
     loading: enabled && !list,
+    retry: enabled && !list ? retry : undefined,
   };
 }
 

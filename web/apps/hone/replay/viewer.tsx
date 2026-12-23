@@ -28,7 +28,7 @@ import { currentStudy, type ReplayLessons } from "./film-practice";
 import { isHighlightId } from "./game-log";
 import { Player } from "./player";
 import { type Heading, NoFilm } from "./room";
-import { refused } from "./route-load";
+import { askAgain, refused } from "./route-load";
 import type { ReviewFrame } from "./stops";
 import { type Jump, ranges, validIndex, type Window } from "./timeline";
 
@@ -82,6 +82,8 @@ export function Viewer(props: ViewProps) {
   // "lost" is a failure for want of a signal: it opens again when that is back.
   const [error, fail] = useState<false | "failed" | "lost">(false);
   const [missing, legacy] = useState<string>();
+  // Asks for the highlights again, once they stopped asking by themselves.
+  const [unmarked, setUnmarked] = useState<() => void>();
   const history = !!session;
   const resumeHighlight = isHighlightId(props.bookmark?.read);
   const online = useSignal().on;
@@ -89,6 +91,7 @@ export function Viewer(props: ViewProps) {
     update(undefined);
     updateExamples(undefined);
     setHighlights(undefined);
+    setUnmarked(undefined);
     fail(false);
   }, []);
   useEffect(() => {
@@ -100,6 +103,7 @@ export function Viewer(props: ViewProps) {
     if (error) return;
     const controller = new AbortController();
     const { signal } = controller;
+    setUnmarked(undefined);
     async function open() {
       if (!load) throw Error();
       const initial = await load(id, {}, signal);
@@ -151,11 +155,17 @@ export function Viewer(props: ViewProps) {
           });
         // The deck takes its initial cue once. Wait for the current grant's
         // markers only when restoring a particular highlight.
+        let tries = 0;
         const late = () =>
           void annotate().catch((error) => {
             if (signal.aborted) return;
             if (refused(error)) return fail(failure());
-            addEventListener("online", late, { once: true, signal });
+            if (!askAgain(signal, tries++, late))
+              setUnmarked(() => () => {
+                setUnmarked(undefined);
+                tries = 0;
+                late();
+              });
           });
         if (resumeHighlight) await annotate();
         else late();
@@ -238,6 +248,7 @@ export function Viewer(props: ViewProps) {
       highlights={items}
       puckPaths={highlights?.id === id ? highlights.paths : undefined}
       unavailable={() => fail(failure())}
+      unmarked={unmarked}
     />
   );
 }

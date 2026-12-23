@@ -286,22 +286,32 @@ export function Spans({
   rows: {
     key: string | number;
     start: number;
-    end: number;
+    /** Not known for a stretch that was not timed. */
+    end?: number;
     detail?: string;
     current?: boolean;
     press(): void;
   }[];
 }) {
-  const longest = Math.max(1, ...rows.map((row) => row.end - row.start));
+  const lasts = (row: { start: number; end?: number }) =>
+    row.end === undefined ? undefined : row.end - row.start;
+  const longest = Math.max(1, ...rows.map((row) => lasts(row) ?? 0));
   return (
     <ul className="hone-rink__spans" aria-label={label}>
-      {rows.map(({ key, start, end, ...row }) => (
-        <li key={key}>
-          <Span start={start} share={(end - start) / longest} {...row}>
-            {replayClock(end - start)}
-          </Span>
-        </li>
-      ))}
+      {rows.map(({ key, start, end, ...row }) => {
+        const length = lasts({ start, end });
+        return (
+          <li key={key}>
+            <Span
+              start={start}
+              share={length === undefined ? undefined : length / longest}
+              {...row}
+            >
+              {length === undefined ? "No time" : replayClock(length)}
+            </Span>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -316,7 +326,7 @@ export function Span({
   children,
 }: {
   start: number;
-  share: number;
+  share?: number;
   detail?: string;
   current?: boolean;
   press(): void;
@@ -331,10 +341,12 @@ export function Span({
     >
       <time>{replayClock(start)}</time>
       <span>
-        <i
-          aria-hidden
-          style={{ "--w": Math.max(0.04, share) } as React.CSSProperties}
-        />
+        {share !== undefined && (
+          <i
+            aria-hidden
+            style={{ "--w": Math.max(0.04, share) } as React.CSSProperties}
+          />
+        )}
         {detail && <small>{detail}</small>}
       </span>
       <b>{children}</b>
@@ -730,6 +742,18 @@ function Jerseys({
 
 const jerseyName = (key: number) => printLabel(key).replace(/^#\d+ · /, "");
 
+/** Something that stopped asking for itself, and the way to ask again. */
+export function Missed({ what, retry }: { what: string; retry(): void }) {
+  return (
+    <div className="hone-room__missed" role="alert">
+      <p>{what} unavailable</p>
+      <button type="button" className="button" onClick={retry}>
+        Try again
+      </button>
+    </div>
+  );
+}
+
 export function IceMap({
   paths,
   findPuck,
@@ -740,6 +764,7 @@ export function IceMap({
   points,
   catalog,
   loading,
+  missed,
   mode,
   now,
   seek,
@@ -763,6 +788,8 @@ export function IceMap({
   points?: MotionPoint[];
   catalog: Map<number, number[]>;
   loading: boolean;
+  /** What the map stands on did not come: asks for it again. */
+  missed?: () => void;
   mode: string;
   now: number;
   seek: Seek;
@@ -856,7 +883,12 @@ export function IceMap({
       ) : (
         <>
           {who()}
-          {shirt !== undefined ? (
+          {missed ? (
+            <Missed
+              what={shirt !== undefined ? "Positions" : "Jerseys"}
+              retry={missed}
+            />
+          ) : shirt !== undefined ? (
             <InFlight>Loading positions</InFlight>
           ) : loading ? (
             <InFlight>Loading jerseys</InFlight>

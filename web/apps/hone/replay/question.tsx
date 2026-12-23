@@ -1,10 +1,11 @@
 import { ArrowRight, Check } from "lucide-react";
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, Climb, Poster } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { topics } from "../../../../src/team/coaching/topics";
 import { FilmMoments, momentStills, partAt, useStills } from "../film";
 import { Answer } from "./answer";
+import { answerWords } from "./answer-words";
 import type { Asked } from "./asked";
 import { stamps } from "./clock";
 import { JerseyFrames } from "./jersey-frames";
@@ -33,15 +34,26 @@ export function Question({
   embedded: boolean;
 }) {
   const { study, moment, highlight, detailPanel } = desk;
-  // The row that opened it is gone. With no back button to take the focus,
-  // the question does.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only as it opens.
+  // Whatever was pressed is gone: the row that opened it, an answer, the way to
+  // the next one. With nothing else holding the focus, the question takes it.
+  const opening = useRef(true);
+  const { said } = asked;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: as these change.
   useLayoutEffect(() => {
-    if (!embedded && document.activeElement === document.body)
+    // Inside another page it does not take the focus just by being there.
+    const first = opening.current;
+    opening.current = false;
+    if (!(first && embedded) && document.activeElement === document.body)
       detailPanel.current?.focus({ preventScroll: true });
-  }, []);
+  }, [said, moment?.id]);
   return (
     <section aria-label="Question" tabIndex={-1} ref={detailPanel}>
+      {/* It stands before the answer does, so the answer is read out. */}
+      <p className="sr-only" role="status">
+        {moment && said !== undefined
+          ? answerWords(moment, moment.goalie).film
+          : ""}
+      </p>
       {study ? (
         <Breakdown
           study={study}

@@ -65,16 +65,16 @@ export function EventsPanel({ desk }: { desk: EventsDesk }) {
   const { kind, view: chosen } = readFilter(eventFilter);
   const shirt = desk.showPlayer ? desk.shirt : undefined;
   const observations = desk.showPlayer ? desk.observations : undefined;
-  const timed = log.shifts.some((entry) => shiftWindow(entry, Infinity));
+  const shifts = log.shifts.some((entry) => entry.shift !== undefined);
   const seen = shirt !== undefined && !!observations?.length;
   const offered = useMemo(
     () => ({
       game: true,
       mine: viewEvents(log, "mine", scope).length > 0,
-      ice: timed,
+      ice: shifts,
       visible: seen,
     }),
-    [log, scope, timed, seen],
+    [log, scope, shifts, seen],
   );
   // One shift is a part of "My shifts", from wherever it was chosen.
   const asked = offered[chosen] ? chosen : "game";
@@ -235,14 +235,23 @@ function ByShift({
 }) {
   const { log, chooseShift } = desk;
   const parts = log.shifts.flatMap((entry) => {
-    const span = shiftWindow(entry, Infinity);
     const number = entry.shift;
-    return span && number !== undefined ? { ...span, entry, number } : [];
+    if (number === undefined) return [];
+    const span = shiftWindow(entry, Infinity);
+    // A shift that was not timed holds no events.
+    return {
+      start: entry.at,
+      end: entry.at,
+      ...span,
+      timed: !!span,
+      entry,
+      number,
+    };
   });
   const longest = Math.max(1, ...parts.map(({ start, end }) => end - start));
   // Shifts that overlap share what happened: the first of them shows it.
   const left = new Set(items);
-  return parts.map(({ entry, number, start, end }) => {
+  return parts.map(({ entry, number, start, end, timed }) => {
     const own = [...left].filter((item) => inWindow(item, { start, end }));
     for (const item of own) left.delete(item);
     const detail = shiftDetail(log, { ...entry, detail: undefined });
@@ -250,11 +259,11 @@ function ByShift({
       <li key={jumpId(entry)} className="hone-events__shift">
         <Span
           start={start}
-          share={(end - start) / longest}
+          share={timed ? (end - start) / longest : undefined}
           detail={[`Shift ${number + 1}`, detail].filter(Boolean).join(" · ")}
           press={() => chooseShift(number)}
         >
-          {replayClock(end - start)}
+          {timed ? replayClock(end - start) : "No time"}
         </Span>
       </li>,
       ...own.map(row),

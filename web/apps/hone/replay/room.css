@@ -202,6 +202,14 @@
     font-style: normal;
     font-weight: 750;
   }
+  .hone-room__missed:is(.hone-room *) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--edge);
+  }
   .hone-room__meta:is(.hone-room *) {
     --soft: color-mix(in srgb, var(--ink) 74%, var(--block));
     color: var(--soft);
