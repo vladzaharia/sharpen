@@ -7298,9 +7298,7 @@ export class Workshop extends DurableObject<Env> {
         memberships.length > 0 && memberships.every((t) => t.numeral);
       const holder =
         !league && wanted && wanted !== kept
-          ? this.teammateNumbers(actor, override ? undefined : teamId).get(
-              wanted,
-            )
+          ? this.teammateNumbers(actor, override ? "" : teamId).get(wanted)
           : undefined;
       this.profiles.register(
         actor.id,

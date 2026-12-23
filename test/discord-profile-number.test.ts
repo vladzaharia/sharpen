@@ -77,6 +77,22 @@ describe("a jersey number chosen in Discord", () => {
       expect(await pick(b, "1")).toContain("sharpen:reserve:late-ice");
     });
   });
+
+  it("asks nobody on the listed team when another team is typed", async () => {
+    await run(async (b) => {
+      await b.inServer((_, sql) => {
+        // The team's role is one Bo does not hold.
+        sql.exec("UPDATE team_roles SET role_id = '555000000000000001'");
+        sql.exec(
+          `UPDATE profiles SET roles = '["555000000000000001"]' WHERE person_id = 'Rae'`,
+        );
+        sql.exec("UPDATE people SET team_id = NULL WHERE id = 'Bo'");
+      });
+      expect(await register(b, "9", TEAM)).toContain("Number 9 is");
+      await register(b, "9", TEAM, "", "nighthawks");
+      expect(await numberOf(b)).toBe("9");
+    });
+  });
 });
 
 /** The league has this person on a team's roster, wearing this number. */
