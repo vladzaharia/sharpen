@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import { ChevronDown, ExternalLink, Hash } from "lucide-react";
+import { type CSSProperties, Fragment, type ReactNode } from "react";
 import { OPEN_IN_DISCORD, POST_EXAMPLE } from "../../../src/copy";
 import type { ExamplePart, PostExample } from "../../../src/post-example";
 import { get, workspaceKey } from "../../client";
@@ -29,30 +29,43 @@ function Emoji({ name }: { name: string }) {
   );
 }
 
-/** Bold and emoji; everything else is shown as the text it is. */
-function rich(line: string) {
-  return keyed(line.split(/(\*\*[^*]+\*\*|<a?:\w+:\d+>)/)).map(
-    ({ item, key }) => {
-      const emoji = item.match(/^<a?:(\w+):\d+>$/);
-      if (emoji) return <Emoji key={key} name={emoji[1] ?? ""} />;
-      if (item.startsWith("**") && item.endsWith("**"))
-        return <strong key={key}>{item.slice(2, -2)}</strong>;
-      return <Fragment key={key}>{item}</Fragment>;
-    },
-  );
+/** Bold and emoji, and a sign after a backslash as itself; everything else is the text it is. */
+function rich(line: string): ReactNode {
+  return keyed(
+    line.split(/(\\[^\w\s]|\*\*(?:\\.|[^*\\])+\*\*|<a?:\w+:\d+>)/),
+  ).map(({ item, key }) => {
+    const emoji = item.match(/^<a?:(\w+):\d+>$/);
+    if (emoji) return <Emoji key={key} name={emoji[1] ?? ""} />;
+    if (/^\*\*.+\*\*$/.test(item))
+      return <strong key={key}>{rich(item.slice(2, -2))}</strong>;
+    return (
+      <Fragment key={key}>
+        {/^\\[^\w\s]$/.test(item) ? item.slice(1) : item}
+      </Fragment>
+    );
+  });
 }
 
+/** Discord's lines: three headings, small text, and a text that is only a mention. */
 const Words = ({ text }: { text: string }) => (
-  <div>
-    {keyed(text.split("\n")).map(({ item, key }) => {
-      const mark = item.match(/^(#{1,3}|-#) (.*)$/);
-      const kind = !mark ? "line" : mark[1] === "-#" ? "small" : "head";
-      return (
-        <p key={key} className={`office-post-example__${kind}`}>
-          {rich(mark ? (mark[2] ?? "") : item)}
-        </p>
-      );
-    })}
+  <div className="office-post-example__words">
+    {/^@[^\n]+$/.test(text) ? (
+      <p>
+        <span className="office-post-example__mention">{rich(text)}</span>
+      </p>
+    ) : (
+      keyed(text.split("\n")).map(({ item, key }) => {
+        const mark = item.match(/^(#{1,3}|-#) (.*)$/);
+        const words = rich(mark?.[2] ?? item);
+        return mark ? (
+          <p key={key} data-mark={mark[1] === "-#" ? "small" : mark[1]?.length}>
+            {words}
+          </p>
+        ) : (
+          <p key={key}>{words}</p>
+        );
+      })
+    )}
   </div>
 );
 
@@ -69,10 +82,11 @@ function Part({ part }: { part: ExamplePart }): ReactNode {
           style={
             part.accent === undefined
               ? undefined
-              : {
-                  borderInlineStartColor: `#${part.accent.toString(16).padStart(6, "0")}`,
-                }
+              : ({
+                  "--bar": `#${part.accent.toString(16).padStart(6, "0")}`,
+                } as CSSProperties)
           }
+          data-bar={part.accent === undefined ? undefined : ""}
         >
           <Parts parts={part.parts} />
         </div>
@@ -88,7 +102,10 @@ function Part({ part }: { part: ExamplePart }): ReactNode {
       );
     case "gallery":
       return (
-        <div className="office-post-example__gallery">
+        <div
+          className="office-post-example__gallery"
+          data-count={Math.min(part.images.length, 4)}
+        >
           {keyed(part.images).map(({ item, key }) => (
             <Picture key={key} {...item} />
           ))}
@@ -103,6 +120,7 @@ function Part({ part }: { part: ExamplePart }): ReactNode {
             <span key={key} data-style={item.style}>
               {item.emoji && <Emoji name={item.emoji} />}
               {item.label}
+              {item.style === LINK && <ExternalLink aria-hidden="true" />}
             </span>
           ))}
         </div>
@@ -117,8 +135,48 @@ function Part({ part }: { part: ExamplePart }): ReactNode {
   }
 }
 
+/** Discord's number for a button that opens an address. */
+const LINK = 5;
+
 const Parts = ({ parts }: { parts: ExamplePart[] }) =>
   keyed(parts).map(({ item, key }) => <Part key={key} part={item} />);
+
+/** A post in its channel, as Discord shows it: a picture with one name, with nothing in it to press. */
+const Post = ({
+  post,
+  channel,
+  timeZone,
+}: {
+  post: NonNullable<PostExample["post"]>;
+  channel?: string;
+  timeZone: string;
+}) => (
+  <div
+    className="office-post-example__post"
+    role="img"
+    aria-label={POST_EXAMPLE.name}
+  >
+    {channel && (
+      <p className="office-post-example__channel">
+        <Hash aria-hidden="true" />
+        <span>{channel}</span>
+      </p>
+    )}
+    <div className="office-post-example__message">
+      <span className="office-post-example__face">
+        <img src="/app-icons/launcher/snow.svg" alt="" />
+      </span>
+      <p className="office-post-example__who">
+        <strong>Sharpen</strong>
+        <span>APP</span>
+        <time>{stamp(post.at, timeZone)}</time>
+      </p>
+      <div className="office-post-example__parts">
+        <Parts parts={post.parts} />
+      </div>
+    </div>
+  </div>
+);
 
 const Sent = ({
   sent,
@@ -207,10 +265,7 @@ export function Example({
       <Styles href={css} />
       <div className="office-post-example">
         {data?.post && (
-          <figure aria-label={POST_EXAMPLE.name}>
-            {name && <figcaption># {name}</figcaption>}
-            <Parts parts={data.post.parts} />
-          </figure>
+          <Post post={data.post} channel={name} timeZone={data.timeZone} />
         )}
         {!read.isPending && (
           <>
