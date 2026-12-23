@@ -16,7 +16,8 @@ type Face = Pick<Entry, "group" | "sign"> & { name?: string; words?: string };
 const faces: Record<string, Face> = {
   "/dashboard": {
     group: "games",
-    sign: "icon:list-checks",
+    sign: "icon:calendar-check",
+    name: "This week",
     words: "home overview to fix",
   },
   "/games": { group: "games", sign: "icon:calendar-days", words: "schedule" },
