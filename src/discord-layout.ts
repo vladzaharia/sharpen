@@ -447,6 +447,16 @@ export const withoutEmoji = <T extends object>(button: T): T => {
   return button;
 };
 
+// A button whose emoji its builder chose: its custom id or address also serves controls that do something else.
+const CHOSEN = new WeakMap<object, EmojiName>();
+export const chosenEmoji = <T extends object>(
+  button: T,
+  emoji: EmojiName,
+): T => {
+  CHOSEN.set(button, emoji);
+  return button;
+};
+
 // A message whose rows must stay in the order they were written (tabs first, a button under its select, a fixed answer order).
 const KEEP_ORDER = new WeakSet<object>();
 export const keepOrder = (rows: MessageRows): MessageRows => {
@@ -498,11 +508,13 @@ export function messageRows(rows: MessageRows): MessageRows {
         const icon =
           paging.test(label) || NO_EMOJI.has(component)
             ? undefined
-            : actionEmoji(id);
+            : (CHOSEN.get(component) ?? actionEmoji(id));
         const emoji = icon && componentEmoji(icon);
         button = emoji ? { ...plain, emoji } : plain;
       } else if (button.style === 5) {
-        const emoji = componentEmoji(linkEmoji(button.url ?? ""));
+        const emoji = componentEmoji(
+          CHOSEN.get(component) ?? linkEmoji(button.url ?? ""),
+        );
         const { emoji: _, ...plain } = button;
         button = emoji ? { ...plain, emoji } : plain;
       }

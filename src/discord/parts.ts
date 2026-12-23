@@ -15,6 +15,7 @@
 import {
   actionEmoji,
   built,
+  chosenEmoji,
   escapeMarkdown,
   linkEmoji,
   withoutEmoji,
@@ -229,13 +230,14 @@ export function press(
   if (to.startsWith("https://")) {
     const name = LINK[action] ?? linkEmoji(to);
     const emoji = name && componentEmoji(name);
-    return {
+    const link: Button = {
       type: 2,
       style: 5,
       label: words,
       url: to,
       ...(emoji && { emoji }),
     };
+    return LINK[action] ? chosenEmoji(link, LINK[action]) : link;
   }
   const icon = PLAIN.has(action)
     ? undefined
@@ -248,7 +250,9 @@ export function press(
     custom_id: to,
     ...(emoji && { emoji }),
   };
-  return PLAIN.has(action) ? withoutEmoji(button) : button;
+  if (PLAIN.has(action)) return withoutEmoji(button);
+  const chosen = PRESS[action];
+  return chosen ? chosenEmoji(button, chosen) : button;
 }
 /** Four buttons do not fit on a phone with their emoji. */
 export const row = (buttons: Buttons): Row => ({
