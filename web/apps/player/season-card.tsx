@@ -54,6 +54,12 @@ export function Art({
         number={figure ? person.numeral : ""}
         name={figure ? person.name.split(" ")[0] : ""}
         colors={colors}
+        // My own card names nobody else, so the sweater says whose it is.
+        label={
+          figure && !named
+            ? [person.name, person.numeral].filter(Boolean).join(", ")
+            : undefined
+        }
       />
     </div>
   );

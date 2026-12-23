@@ -177,7 +177,8 @@ async function checkSwitches(context, failures) {
     await trigger(app).click();
     await mine.press("Enter");
     await page.waitForURL(profile);
-    await page.locator(".profile-head").waitFor();
+    // The Edit button is drawn only once the profile's own person is read.
+    await page.getByRole("button", { name: "Edit", exact: true }).waitFor();
     await page.goBack();
     await trigger(app).waitFor();
     assert.equal(page.url(), task);

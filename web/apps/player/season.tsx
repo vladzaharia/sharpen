@@ -376,6 +376,8 @@ function None({
   const now = useNow(person.serverClock);
   const search = clubSearch(guild);
   const next = person.nextGame;
+  const name = person.name ?? person.registration.name;
+  const number = person.numeral || person.registration.number || "";
   const calendar = (words: string, primary = true) => (
     <Link
       to={playerPaths.schedule}
@@ -410,8 +412,9 @@ function None({
   return (
     <div className="stride-season__none" data-lone={lone || undefined}>
       <Sweater
-        number={person.numeral || person.registration.number || ""}
-        name={(person.name ?? person.registration.name)?.split(" ")[0]}
+        number={number}
+        name={name?.split(" ")[0]}
+        label={[name, number].filter(Boolean).join(", ")}
         colors={lone ? look.light : look.dark}
       />
       <Poster
