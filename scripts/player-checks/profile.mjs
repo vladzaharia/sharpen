@@ -1214,6 +1214,15 @@ async function profileScopes(browser, origin) {
     // The other team has no numbers: the fact, and the way back to both.
     await page.getByRole("heading", { name: "No games yet" }).waitFor();
     await group(page, "Next").getByText("Confirm again").waitFor();
+    // The way back stands above the bottom bar before anyone scrolls.
+    const back = await page
+      .getByRole("button", { name: "All teams" })
+      .boundingBox();
+    const bar = await page
+      .getByRole("navigation")
+      .filter({ hasText: "Everything" })
+      .boundingBox();
+    assert.ok(back.y + back.height <= bar.y, "All teams is under the bar");
     await page.getByRole("button", { name: "All teams" }).click();
     await figure(page, "18 points");
     const publicView = theirs(state.now, "skater");
