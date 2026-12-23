@@ -24,7 +24,6 @@ import {
   DayBlock,
   Group,
   ListRow,
-  Plate,
   Poster,
   RowList,
   Sweater,
@@ -47,13 +46,13 @@ import { dayLabel } from "../../team/format";
 import { Button, toast } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { calendarDay } from "../calendar/dates";
-import type { EventRow, ListedEvent } from "./event-model";
-import { REPLY_GROUPS } from "./event-relations";
+import { type EventRow, type ListedEvent, noReply } from "./event-model";
 import { useTeamEvents } from "./events";
 import styles from "./events-page.css?url";
 import { gameLink } from "./game-links";
 import type { ViewProps } from "./gameday";
 import { usePlayers } from "./players-read";
+import { REPLY_GROUPS, ReplyGroups } from "./reply-tiles";
 import { halves, seating } from "./suspension-words";
 
 type Colors = NonNullable<ViewProps["team"]["jerseyColors"]>["home"];
@@ -79,11 +78,14 @@ function Table({
   event,
   colors,
   ghost,
+  silent,
   onReplies,
 }: {
   event: ListedEvent;
   colors?: Colors;
   ghost?: boolean;
+  /** Who has not answered, once the team is known. */
+  silent?: number;
   onReplies?: () => void;
 }) {
   const answers = event.answers ?? [];
@@ -114,22 +116,28 @@ function Table({
         {!counts || (!counts.in && !counts.maybe && !counts.out) ? (
           <span>No replies yet</span>
         ) : (
-          REPLY_GROUPS.filter(
-            ({ answer }) => answer === "in" || counts[answer] > 0,
-          ).map(({ answer, name }) => {
-            const words = (
-              <>
-                {counts[answer]} <small>{name.toLowerCase()}</small>
-              </>
-            );
-            return onReplies ? (
-              <button key={answer} type="button" onClick={onReplies}>
-                {words}
-              </button>
-            ) : (
-              <span key={answer}>{words}</span>
-            );
-          })
+          [
+            ...REPLY_GROUPS.map(({ answer, name }) => ({
+              name,
+              count: counts[answer],
+            })),
+            { name: "No reply", count: silent ?? 0 },
+          ]
+            .filter(({ name, count }) => name === "In" || count > 0)
+            .map(({ name, count }) => {
+              const words = (
+                <>
+                  {count} <small>{name.toLowerCase()}</small>
+                </>
+              );
+              return onReplies ? (
+                <button key={name} type="button" onClick={onReplies}>
+                  {words}
+                </button>
+              ) : (
+                <span key={name}>{words}</span>
+              );
+            })
         )}
       </div>
       <span aria-hidden>{side(near, "near")}</span>
@@ -351,35 +359,19 @@ export function EventsPage({ team, guild, today }: ViewProps) {
     },
   ].filter((fact) => !!fact && typeof fact === "object");
   const others = rows.filter((row) => row !== shown);
-  const answers = listed.answers ?? [];
+  const roster = players.data?.groups.flatMap((group) => group.players);
   const below = (
     <>
-      <Group
-        name="Replies"
-        none={answers.length ? undefined : "No replies yet"}
-      >
-        {answers.length > 0 &&
-          REPLY_GROUPS.map(({ answer, name }) => {
-            const said = answers.filter((guest) => guest.answer === answer);
-            return (
-              said.length > 0 && (
-                <div key={answer} className="rally-events-page__replies">
-                  <h3>
-                    {name} <span>{said.length}</span>
-                  </h3>
-                  <ul>
-                    {said.map((guest) => (
-                      <li key={guest.personId}>
-                        <Plate number={guest.numeral} />
-                        <span>{guest.name}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )
-            );
-          })}
-      </Group>
+      {listed.answers?.length ? (
+        <ReplyGroups
+          guild={guild}
+          team={team.id}
+          answers={listed.answers}
+          players={roster}
+        />
+      ) : (
+        <Group name="Replies" none="No replies yet" />
+      )}
       {list("Coming up", others)}
       {list("Past", ended, true)}
     </>
@@ -452,6 +444,9 @@ export function EventsPage({ team, guild, today }: ViewProps) {
       <Table
         event={listed}
         colors={colors}
+        silent={
+          roster && listed.answers && noReply(roster, listed.answers).length
+        }
         onReplies={off || pending ? undefined : () => events.replies(event.id)}
       />
       <div className="rally-events-page__stand">

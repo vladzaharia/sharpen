@@ -5,7 +5,7 @@ import { get } from "../../client";
 import { retryRead, todayKey } from "./data";
 
 /** The team's players, from the same read as the page that lists them. */
-export function usePlayers(guild: string, team: string) {
+export function usePlayers(guild: string, team: string, enabled = true) {
   return useQuery({
     queryKey: [...todayKey(guild), "players", team],
     queryFn: ({ signal }) =>
@@ -14,6 +14,7 @@ export function usePlayers(guild: string, team: string) {
         values: { team },
         signal,
       }),
+    enabled,
     retry: retryRead,
   });
 }

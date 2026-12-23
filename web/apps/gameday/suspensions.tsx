@@ -1,6 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { AtSign, Phone, TriangleAlert, UserRound, Users } from "lucide-react";
+import {
+  BookOpen,
+  Mail,
+  MessageSquare,
+  Phone,
+  TriangleAlert,
+  UserRound,
+  Users,
+  Utensils,
+} from "lucide-react";
 import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import {
   Action,
@@ -25,7 +34,10 @@ import {
   gamesLeft,
   NO_GAMES_TO_MARK,
 } from "../../../src/copy";
+import { ruleKey } from "../../../src/mobile/model";
+import type { rulesView } from "../../../src/team/rules/api";
 import { Crest, clubCrest } from "../../brand";
+import { get } from "../../client";
 import { useRinkDay } from "../../session-clock";
 import { useFrame } from "../../shell/frame";
 import { Task, Touches } from "../../shell/side";
@@ -34,11 +46,15 @@ import { dateLabel, dayLabel } from "../../team/format";
 import { Button, ConfirmDialog, Failure, toast } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { scopedSearch } from "../../workspace";
+import { calendarDay } from "../calendar/dates";
+import { timeParts } from "../player/next/words";
 import {
   disciplineQuery,
   type Home,
   readFailure,
+  retryRead,
   type TeamDiscipline,
+  todayKey,
   useHome,
 } from "./data";
 import { ACTION, inAction, ourDeepPaint } from "./day/parts";
@@ -70,6 +86,33 @@ const MARKS = [
   { value: "not-served", label: GAME_NOT_SERVED },
 ] as const;
 const snow = paintProps("snow");
+/** What a suspended player asks about, by its place in any league's book. */
+const RULES = [
+  { key: "major", topic: "suspensions", sign: <BookOpen aria-hidden /> },
+  { key: "appeals", topic: "appeals", sign: <Mail aria-hidden /> },
+] as const;
+
+/** The team's own book on majors and appeals. A team without one has no rows. */
+function useBoxRules(guild: string, team: string) {
+  const { data } = useQuery({
+    queryKey: [...todayKey(guild), "rules", team],
+    queryFn: ({ signal }) =>
+      get<ReturnType<typeof rulesView>>("/api/gameday/rules", {
+        guild,
+        values: { team },
+        signal,
+      }),
+    retry: retryRead,
+  });
+  return RULES.flatMap(({ key, topic, sign }) => {
+    const entry = data?.entries.find(
+      (rule) => rule.key === key && rule.topic === topic,
+    );
+    return entry ? [{ entry, sign }] : [];
+  });
+}
+const firstSentence = (text: string) =>
+  (text.split(/(?<=[.!?])\s/)[0] ?? "").replace(/\.$/, "");
 
 /** What this device has asked for and the server has not answered yet. */
 function useWaiting(team: string) {
@@ -98,6 +141,7 @@ export function Suspensions({ team, guild }: ViewProps) {
   const today = useRinkDay(read.data?.timeZone, read.data?.serverClock);
   const home = useHome(guild, team.id);
   const numbers = useNumbers(guild, team.id);
+  const rules = useBoxRules(guild, team.id);
   const seat = usePageDetail("suspension");
   const [recording, setRecording] = useState<Suspension | null>(null);
   const [person, setPerson] = useState<Suspension | null>(null);
@@ -283,9 +327,23 @@ export function Suspensions({ team, guild }: ViewProps) {
   const sending = waiting.appeals.has(shown.id);
   const mayAppeal = !free && shown.canAppeal && !shown.appealSentOn;
   const name = firstName(shown.name);
+  const tonight = home.data?.today;
   const coming = free
     ? []
-    : sitsOut(home.data?.upcoming ?? [], shown.remaining);
+    : sitsOut(
+        [
+          ...(tonight &&
+          tonight.status === "scheduled" &&
+          !tonight.result &&
+          !shown.matches.some(
+            ({ gameId, state }) => gameId === tonight.id && state,
+          )
+            ? [{ ...tonight, opponent: String(tonight.opponent ?? "") }]
+            : []),
+          ...(home.data?.upcoming ?? []).filter(({ id }) => id !== tonight?.id),
+        ],
+        shown.remaining,
+      );
   const below = (
     <div className="rally-suspensions__below">
       {!free && (
@@ -346,12 +404,25 @@ export function Suspensions({ team, guild }: ViewProps) {
       )}
       {coming.length > 0 && (
         <Group name="Sits out next">
-          <RowList label="Sits out next" cells={{ lead: true, last: true }}>
+          <RowList
+            label="Sits out next"
+            cells={{ lead: true, fact: true, last: true }}
+          >
             {coming.map((game) => (
               <ListRow
                 key={game.id}
                 name={game.opponent || "TBD"}
-                meta={dayLabel(game.startsAt, read.data.timeZone)}
+                meta={[
+                  calendarDay(game.startsAt, read.data.timeZone) === today
+                    ? "Tonight"
+                    : dayLabel(game.startsAt, read.data.timeZone),
+                  game.rink,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+                fact={
+                  <Clock {...timeParts(game.startsAt, read.data.timeZone)} />
+                }
                 lead={
                   <Crest
                     team={clubCrest({
@@ -379,10 +450,41 @@ export function Suspensions({ team, guild }: ViewProps) {
           </RowList>
         </Group>
       )}
+      {rules.length > 0 && (
+        <Group name="Rules">
+          <RowList label="Rules" cells={{ lead: true, last: true }}>
+            {rules.map(({ entry, sign }) => {
+              const link = view("rules");
+              return (
+                <ListRow
+                  key={entry.key}
+                  name={entry.title}
+                  meta={firstSentence(entry.body)}
+                  lead={sign}
+                  open={
+                    <Link
+                      {...link}
+                      search={{ ...link.search, rule: ruleKey(entry) }}
+                    />
+                  }
+                />
+              );
+            })}
+          </RowList>
+        </Group>
+      )}
       <Group name="Team">
-        <RowList label="Team" cells={{ last: true }}>
-          <ListRow name="Players" open={<Link {...view("players")} />} />
-          <ListRow name="Team events" open={<Link {...view("events")} />} />
+        <RowList label="Team" cells={{ lead: true, last: true }}>
+          <ListRow
+            name="Players"
+            lead={<Users aria-hidden />}
+            open={<Link {...view("players")} />}
+          />
+          <ListRow
+            name="Team events"
+            lead={<Utensils aria-hidden />}
+            open={<Link {...view("events")} />}
+          />
         </RowList>
       </Group>
     </div>
@@ -607,7 +709,7 @@ function Reach({
       )}
       {discord && (
         <a className={ACTION} href={discord} target="_blank" rel="noreferrer">
-          {inAction(<AtSign aria-hidden />, "Discord")}
+          {inAction(<MessageSquare aria-hidden />, "Discord")}
         </a>
       )}
       <Action sign={<UserRound aria-hidden />} onClick={onPlayer}>

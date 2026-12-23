@@ -1,35 +1,27 @@
-import { Plus } from "lucide-react";
+import { Link, useSearch } from "@tanstack/react-router";
+import { ExternalLink, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { Group, Plate } from "../../../packages/ui/src";
+import { DayBlock, Group, ListRow, RowList } from "../../../packages/ui/src";
 import type { TeamEvent } from "../../../src/team/events";
+import type { GamedayPlayer } from "../../../src/team/gameday-home";
+import { useRinkDay } from "../../session-clock";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
-import { dayLabel } from "../../team/format";
+import { clock, dayLabel } from "../../team/format";
 import { Button, ConfirmDialog, Notice } from "../../ui";
-import { CalendarTime } from "../calendar/row";
+import { scopedSearch } from "../../workspace";
+import { calendarDay } from "../calendar/dates";
+import { teamPaint, timeParts } from "../player/next/words";
+import type { Fixture } from "./event-form";
 import type { EventRow, ListedEvent, Saved } from "./event-model";
-import { fixtureLabel } from "./event-sheet";
 import sheets from "./event-sheets.css?url";
-import { GameContext } from "./game-announcements";
 import type { Game } from "./ops";
+import { ReplyGroups } from "./reply-tiles";
 
-function EventContext({ event, zone }: { event: TeamEvent; zone: string }) {
-  return (
-    <span className="gd-event-context">
-      <strong>{event.title}</strong>
-      <small>
-        {dayLabel(event.startsAt, zone)} ·{" "}
-        <CalendarTime
-          className="gd-context-clock"
-          startsAt={event.startsAt}
-          endsAt={event.endsAt}
-          timeZone={zone}
-        />
-      </small>
-      {event.place && <small>{event.place}</small>}
-    </span>
-  );
-}
+const against = ({ kind, opponent }: Pick<Fixture, "kind" | "opponent">) =>
+  kind === "practice" ? "practice" : opponent || "the game";
+const onDay = (game: Fixture) =>
+  `${against(game)}, ${dayLabel(game.startsAt, game.timeZone)}`;
 
 type ListProps = { busy: boolean; failure: ReactNode; onClose: () => void };
 
@@ -51,6 +43,8 @@ export function AttachEvent({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [moving, setMoving] = useState<TeamEvent>();
+  const today = useRinkDay(game.timeZone, game.serverClock);
+  const here: Fixture = { ...game, opponent: String(game.opponent ?? "") };
   async function link(event: TeamEvent) {
     setPending(true);
     setError("");
@@ -68,31 +62,39 @@ export function AttachEvent({
   if (moving?.game)
     return (
       <ConfirmDialog
-        title={`Move it to ${game.opponent || "this game"}?`}
+        title={`Move it to ${against(here)}?`}
         confirm="Move event"
         cancel="Keep link"
+        paint="snow"
         busy={pending}
         onConfirm={() => void link(moving)}
         onClose={() => setMoving(undefined)}
       >
-        <EventContext event={moving} zone={game.timeZone} />
-        <p>From {fixtureLabel(moving.game)}</p>
-        <GameContext game={game} />
+        <p>
+          {moving.title} leaves {onDay(moving.game)}, and goes to {onDay(here)}.
+        </p>
       </ConfirmDialog>
     );
+  const day = calendarDay(game.startsAt, game.timeZone);
   return (
     <Task
       title="Add to game"
-      paint="snow"
+      paint={teamPaint(game.opponentColor)}
+      fact={`${day === today ? "Tonight" : dayLabel(game.startsAt, game.timeZone).slice(0, 3)} ${timeParts(game.startsAt, game.timeZone).time}`}
       className="rally-event-sheets"
       busy={pending}
       onClose={onClose}
     >
       <Styles href={sheets} />
       <div className="stack">
-        <GameContext game={game} />
-        <Button variant="primary" disabled={pending} onClick={onAdd}>
-          <Plus size={16} aria-hidden /> New event
+        <Button
+          variant="primary"
+          size="big"
+          wide
+          disabled={pending}
+          onClick={onAdd}
+        >
+          <Plus aria-hidden /> New event
         </Button>
         {error && <Notice tone="error">{error}</Notice>}
         {failure ??
@@ -100,31 +102,53 @@ export function AttachEvent({
             <p role="status">Loading events…</p>
           ) : (
             choices.length > 0 && (
-              <div>
-                <h3>Link an event</h3>
-                <ul className="gd-event-options">
+              <Group name="Link an event">
+                <RowList
+                  label="Link an event"
+                  cells={{ lead: true, action: true }}
+                >
                   {choices.map(({ event }) => (
-                    <li key={event.id}>
-                      <span>
-                        <EventContext event={event} zone={game.timeZone} />
-                        {event.game && (
-                          <small>Linked to {fixtureLabel(event.game)}</small>
-                        )}
-                      </span>
-                      <Button
-                        variant="quiet"
-                        disabled={pending}
-                        aria-label={`${event.game ? "Move" : "Link"} ${event.title} · ${dayLabel(event.startsAt, game.timeZone)} · ${event.place}`}
-                        onClick={() =>
-                          event.game ? setMoving(event) : void link(event)
-                        }
-                      >
-                        {event.game ? "Move" : "Link"}
-                      </Button>
-                    </li>
+                    <ListRow
+                      key={event.id}
+                      name={event.title}
+                      lead={
+                        <DayBlock
+                          weekday={dayLabel(
+                            event.startsAt,
+                            game.timeZone,
+                          ).slice(0, 3)}
+                          date={Number(
+                            calendarDay(event.startsAt, game.timeZone).slice(8),
+                          )}
+                        />
+                      }
+                      meta={
+                        <>
+                          {[clock(event.startsAt, game.timeZone), event.place]
+                            .filter(Boolean)
+                            .join(", ")}
+                          {event.game && (
+                            <span className="rally-event-sheets__with">
+                              With {onDay(event.game)}
+                            </span>
+                          )}
+                        </>
+                      }
+                      action={
+                        <Button
+                          disabled={pending}
+                          aria-label={`${event.game ? "Move" : "Link"} ${event.title} · ${dayLabel(event.startsAt, game.timeZone)} · ${event.place}`}
+                          onClick={() =>
+                            event.game ? setMoving(event) : void link(event)
+                          }
+                        >
+                          {event.game ? "Move" : "Link"}
+                        </Button>
+                      }
+                    />
                   ))}
-                </ul>
-              </div>
+                </RowList>
+              </Group>
             )
           ))}
       </div>
@@ -132,61 +156,58 @@ export function AttachEvent({
   );
 }
 
-/** The order in which replies are read everywhere. */
-export const REPLY_GROUPS = [
-  { answer: "in", name: "In" },
-  { answer: "maybe", name: "Maybe" },
-  { answer: "out", name: "Out" },
-] as const;
-
 export function EventReplies({
+  guild,
   event,
-  zone,
+  players,
   listing,
   busy,
   failure,
   onClose,
 }: ListProps & {
+  guild: string;
   event: TeamEvent;
-  zone: string;
+  players?: GamedayPlayer[];
   listing?: ListedEvent;
 }) {
+  const search = useSearch({ strict: false });
   const answers = listing?.answers;
+  const team = event.teamId;
   return (
     <Task
       title="Replies"
       paint="snow"
       className="rally-event-sheets"
+      fact={
+        <Link
+          className="rally-event-sheets__event"
+          to="/apps/gameday/team/$view"
+          params={{ view: "events" }}
+          search={{ ...scopedSearch(search, guild, { team }), event: event.id }}
+        >
+          <span>{(listing ?? event).title}</span>
+          <ExternalLink size={18} aria-hidden />
+        </Link>
+      }
       onClose={onClose}
     >
       <Styles href={sheets} />
       <div className="stack">
-        <EventContext event={listing ?? event} zone={zone} />
         {failure ??
-          (busy ? (
+          (busy && !answers ? (
             <p role="status">Loading replies…</p>
           ) : !answers ? (
             <Notice tone="warning">This event changed.</Notice>
-          ) : !answers.length ? (
-            <p>No replies yet.</p>
           ) : (
-            REPLY_GROUPS.map(({ answer, name }) => {
-              const said = answers.filter((guest) => guest.answer === answer);
-              return (
-                said.length > 0 && (
-                  <Group key={answer} name={name} fact={said.length}>
-                    <ul className="rally-event-sheets__replies">
-                      {said.map((guest) => (
-                        <li key={guest.personId}>
-                          <Plate number={guest.numeral} />
-                          <span>{guest.name}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </Group>
-                )
-              );
-            })
+            <>
+              {!answers.length && <p>No replies yet</p>}
+              <ReplyGroups
+                guild={guild}
+                team={team}
+                answers={answers}
+                players={players}
+              />
+            </>
           ))}
       </div>
     </Task>

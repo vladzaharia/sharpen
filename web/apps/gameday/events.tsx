@@ -65,6 +65,7 @@ import {
   privateGameUnavailable,
   type Viewer,
 } from "./ops";
+import { usePlayers } from "./players-read";
 import { useReviews } from "./queue-reviews";
 import { type QueueSession, useRallyQueues } from "./queues";
 
@@ -492,6 +493,8 @@ export function useTeamEvents({
         retry={() => void read.refetch()}
       />
     ) : null;
+  const players = usePlayers(guild, team, !!replies);
+  const roster = players.data?.groups.flatMap((group) => group.players);
   let layers: ReactNode = null;
   if (chosen?.kind === "add" || event) {
     const form = {
@@ -581,12 +584,13 @@ export function useTeamEvents({
     );
     layers = (
       <EventReplies
+        guild={guild}
         event={replies}
+        players={roster}
         listing={listing}
         busy={busy || read.isFetching}
         failure={failure}
         onClose={detail.close}
-        zone={timeZone}
       />
     );
   }
