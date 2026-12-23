@@ -2080,4 +2080,16 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         );
     },
   },
+  {
+    name: "team-0071-film-ends",
+    run(sql) {
+      sql.exec(`CREATE TABLE IF NOT EXISTS hone_film_sides (
+        team_id TEXT NOT NULL,
+        game TEXT NOT NULL,
+        person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+        side TEXT NOT NULL CHECK (side IN ('left','right')),
+        PRIMARY KEY (team_id, game, person_id)
+      )`);
+    },
+  },
 ];

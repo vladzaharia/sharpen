@@ -41,6 +41,7 @@ import { useHoneHistory } from "./navigation";
 import { HonePages } from "./pages";
 import { ReplayAccess } from "./replay/access";
 import { readReplayFile } from "./replay/media";
+import { FilmSides } from "./replay/sides";
 import type { FilmExample, ReviewProps } from "./review/model";
 import { WatchTraining } from "./watch";
 
@@ -514,31 +515,39 @@ function Workspace({ guild, team, staff, name, color }: Props) {
       (page === "replays" || (page === "scrimmages" && at !== undefined))
     ) {
       return (
-        <Replays
-          data={data}
-          staff={staff}
-          scrimmage={page === "scrimmages"}
-          initialGame={game}
-          // A scrimmage has no other games: its way on is the list.
-          select={(game) =>
-            select(
-              page === "scrimmages"
-                ? { page: "scrimmages" }
-                : { page: "replays", game },
-            )
-          }
-          at={at ?? 0}
-          number={detail}
-          playerView={playerView}
-          onBack={back}
-          bookmark={bookmark}
-          learn={(detail, fromReplay) =>
-            navigate({ page: "focus", detail, fromReplay })
-          }
-          practice={(page, detail, fromReplay) =>
-            navigate({ page, detail, fromReplay })
-          }
-        />
+        <FilmSides
+          value={{
+            sides: data.filmSides,
+            save: (game, side) =>
+              void write({ action: "film-side", game, side }),
+          }}
+        >
+          <Replays
+            data={data}
+            staff={staff}
+            scrimmage={page === "scrimmages"}
+            initialGame={game}
+            // A scrimmage has no other games: its way on is the list.
+            select={(game) =>
+              select(
+                page === "scrimmages"
+                  ? { page: "scrimmages" }
+                  : { page: "replays", game },
+              )
+            }
+            at={at ?? 0}
+            number={detail}
+            playerView={playerView}
+            onBack={back}
+            bookmark={bookmark}
+            learn={(detail, fromReplay) =>
+              navigate({ page: "focus", detail, fromReplay })
+            }
+            practice={(page, detail, fromReplay) =>
+              navigate({ page, detail, fromReplay })
+            }
+          />
+        </FilmSides>
       );
     }
     if (page === "scrimmages" && plus && data.scrimmages?.sessions.length)

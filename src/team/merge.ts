@@ -84,6 +84,12 @@ const ROWS: Spec[] = [
     key: ["job", "number", "color", "goalie"],
     unique: ["job"],
   },
+  {
+    table: "hone_film_sides",
+    column: "person_id",
+    key: ["team_id", "game"],
+    unique: ["team_id", "game"],
+  },
   { table: "availability", column: "person_id", key: ["game_id"] },
   { table: "availability_log", column: "person_id", key: ["id"] },
   { table: "nudges", column: "person_id", key: ["game_id", "at"] },
