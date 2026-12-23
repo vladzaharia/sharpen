@@ -5,6 +5,7 @@ import { Fault } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import {
   counted,
+  HONE_PLUS,
   hourName,
   MODULE_NAMES,
   SETTINGS_SERVER,
@@ -263,6 +264,32 @@ export function SettingsIndex({
       </section>
     );
   };
+  const plus = data.facts?.plusTeams ?? [];
+  const plusBlock = plus.length > 0 && (
+    <section className="office-settings__group" aria-label={HONE_PLUS}>
+      <div className="office-settings__head">
+        <h2>{HONE_PLUS}</h2>
+      </div>
+      <ul>
+        {plus.map((team) => (
+          <li key={team.id}>
+            <Link
+              className="office-settings__row"
+              to="/teams/$teamId"
+              params={{ teamId: team.id }}
+              search={{ ...scopedSearch(search, guild), part: "film" }}
+            >
+              <PlaceSign sign="icon:film" name="Film" />
+              <span className="office-settings__what">
+                <strong>Film</strong>
+                <span>{team.on ? team.name : `${team.name} off`}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
   return (
     <div className="office-settings">
       {notice}
@@ -279,7 +306,10 @@ export function SettingsIndex({
       )}
       <div className="office-settings__columns">
         {COLUMNS.map((ids) => (
-          <div key={ids[0]}>{ids.map(block)}</div>
+          <div key={ids[0]}>
+            {ids.map(block)}
+            {ids[0] === "sharpening" && plusBlock}
+          </div>
         ))}
       </div>
       {modules.dialog}

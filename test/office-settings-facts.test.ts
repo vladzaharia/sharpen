@@ -91,7 +91,9 @@ describe("the league on the settings index", () => {
       const sql = storage.sql;
       const blue = new Profiles(sql).saveTeam({ name: "Blue Team" });
       new Profiles(sql).saveTeam({ name: "Red Team" });
-      expect(settingsFacts(storage, DEFAULT_SETTINGS, true).league).toEqual({
+      expect(
+        settingsFacts(storage, DEFAULT_SETTINGS, true, true).league,
+      ).toEqual({
         off: false,
         name: null,
         linked: 0,
@@ -106,7 +108,7 @@ describe("the league on the settings index", () => {
         source,
       );
       expect(
-        settingsFacts(storage, DEFAULT_SETTINGS, true).league,
+        settingsFacts(storage, DEFAULT_SETTINGS, true, true).league,
       ).toMatchObject({
         linked: 1,
         name: expect.any(String),
@@ -139,7 +141,7 @@ describe("the last failed sync", () => {
           at,
         );
       const failed = (teams = true) =>
-        settingsFacts(storage, DEFAULT_SETTINGS, teams).failedSync;
+        settingsFacts(storage, DEFAULT_SETTINGS, teams, true).failedSync;
       expect(failed()).toBeNull();
       log("roster", "failed", 100);
       log("results", "failed", 200);
@@ -170,7 +172,8 @@ describe("the last failed sync", () => {
 describe("the rulebooks on", () => {
   it("counts them", async () => {
     await inServer((storage) => {
-      const on = () => settingsFacts(storage, DEFAULT_SETTINGS, true).rulebooks;
+      const on = () =>
+        settingsFacts(storage, DEFAULT_SETTINGS, true, true).rulebooks;
       expect(on()).toBe(0);
       storage.sql.exec(
         "INSERT INTO rulebooks_enabled (rulebook, set_by, set_at) VALUES (?, 'm', 1)",
@@ -262,6 +265,27 @@ describe("the posts that go out as Teams is switched on", () => {
         game,
       );
       expect(turnOnCounts(core, noon)).toMatchObject({ now: 0 });
+    });
+  });
+});
+
+describe("the teams with Hone+ on the settings index", () => {
+  it("lists them for an administrator only", async () => {
+    await inServer((storage) => {
+      const sql = storage.sql;
+      const blue = new Profiles(sql).saveTeam({ name: "Blue Team" });
+      new Profiles(sql).saveTeam({ name: "Red Team" });
+      const plus = (administrator: boolean, teams = true) =>
+        settingsFacts(storage, DEFAULT_SETTINGS, teams, administrator)
+          .plusTeams;
+      expect(plus(true)).toEqual([]);
+      sql.exec(
+        "INSERT INTO team_hone (team_id, plus_granted, plus_enabled) VALUES (?, 1, 0)",
+        blue,
+      );
+      expect(plus(true)).toEqual([{ id: blue, name: "Blue Team", on: false }]);
+      expect(plus(false)).toEqual([]);
+      expect(plus(true, false)).toEqual([]);
     });
   });
 });

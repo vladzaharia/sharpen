@@ -10251,6 +10251,7 @@ export class Workshop extends DurableObject<Env> {
         this.ctx.storage,
         settings,
         fields.enabledModules.includes("team"),
+        computeAccess(actor, settings, this.sharpeningOn()).administrator,
       ),
       equipment: {
         ...fields.equipment,

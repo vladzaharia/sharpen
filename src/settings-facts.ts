@@ -49,14 +49,29 @@ function failedSync(storage: DurableObjectStorage, teams: boolean) {
   return league.at > discord.at ? league : discord;
 }
 
+/** The teams given Hone+, and whether each has it on. */
+function plusTeams(sql: SqlStorage) {
+  return sql
+    .exec<{ id: string; name: string; on: number }>(
+      `SELECT t.id, t.name, h.plus_enabled AS "on" FROM team_hone h
+       JOIN teams t ON t.id = h.team_id
+       WHERE h.plus_granted = 1 AND t.archived_at IS NULL
+       ORDER BY t.name COLLATE NOCASE`,
+    )
+    .toArray()
+    .map((team) => ({ id: team.id, name: team.name, on: !!team.on }));
+}
+
 export function settingsFacts(
   storage: DurableObjectStorage,
   settings: Settings,
   teams: boolean,
+  administrator: boolean,
 ) {
   return {
     league: leagueFact(storage.sql, settings),
     failedSync: failedSync(storage, teams),
     rulebooks: rulebooksOn(storage.sql).length,
+    plusTeams: administrator && teams ? plusTeams(storage.sql) : [],
   };
 }
