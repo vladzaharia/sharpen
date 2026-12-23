@@ -87,6 +87,8 @@ export type GameStanding = {
   hasGoalie: boolean;
   /** The goalie who said In: the one in the lineup before another. */
   goalie: string | null;
+  /** The named goalie stands in the lineup and has not answered. */
+  goalieSilent?: true;
   /** Who a nudge would reach now: the same people the Nudge button messages. */
   nudge: { count: number; people: PersonRef[] };
   /** How many duties the team has on for this game, so Home reserves their panel before it is read. */
@@ -259,6 +261,9 @@ function standingFacts(
   const inGoal = roster?.slots.flatMap(({ slot, personId }) =>
     slotKind(slot) === "goal" && personId ? [personId] : [],
   );
+  const silent = inGoal?.some((id) => playing.has(id))
+    ? undefined
+    : inGoal?.find((id) => !answered.has(id));
   // A skater who stands in for the night is the goalie, not a skater.
   const nets = new Set([
     ...goalies,
@@ -279,9 +284,10 @@ function standingFacts(
     lineup: roster?.state ?? null,
     ...(!roster && !context.lineupEnabled ? { lineupEnabled: false } : {}),
     hasGoalie: inGoal ? inGoal.length > 0 : goalies.length > 0,
+    ...(silent ? { goalieSilent: true as const } : {}),
     goalieId:
       inGoal?.find((id) => playing.has(id)) ??
-      (inGoal?.length ? null : (goalies[0] ?? null)),
+      (inGoal?.length ? (silent ?? null) : (goalies[0] ?? null)),
   };
 }
 

@@ -240,11 +240,12 @@
     background: var(--ice-open);
     color: var(--ink);
   }
-  .ui-iced__spot:is([data-state="open"], [data-state="asked"]) .ui-iced__who {
+  .ui-iced__spot:is([data-state="open"], [data-state="asked"], [data-state="out"])
+    .ui-iced__who {
     background: var(--ink);
     color: var(--ice-open);
   }
-  .ui-iced__spot[data-state="asked"] .ui-iced__face {
+  .ui-iced__spot:is([data-state="asked"], [data-state="out"]) .ui-iced__face {
     filter: grayscale(1) contrast(0.28) brightness(1.5);
   }
 

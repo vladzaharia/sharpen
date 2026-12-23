@@ -22,6 +22,13 @@ const lateOf = (game: Game, id?: string | null) => {
   return saved?.runningLateAt ? (arrival(saved) ?? undefined) : undefined;
 };
 
+/** What the sweater says of the one in it: gone for the night, or late. */
+const stateOf = (game: Game, id?: string | null) => {
+  const saved = game.answers.find((one) => one.personId === id);
+  if (saved?.status === "out" || saved?.status === "scratch") return "out";
+  return lateOf(game, id) ? "late" : undefined;
+};
+
 /** One place of the lineup as a number, on a bench. */
 export function Seat({
   game,
@@ -59,9 +66,7 @@ export function Seat({
           letter={markLetter(person?.mark)}
           me={isMe(game, person)}
           position={position}
-          state={
-            !person ? "open" : lateOf(game, person.id) ? "late" : undefined
-          }
+          state={!person ? "open" : stateOf(game, person.id)}
         />
       </span>
     </button>
@@ -104,7 +109,7 @@ export function LineIce({
               number={person?.number}
               letter={markLetter(person?.mark)}
               me={isMe(game, person)}
-              state={lateOf(game, person?.id) ? "late" : undefined}
+              state={stateOf(game, person?.id)}
             />
           );
         })}
@@ -120,7 +125,7 @@ export function LineIce({
             name: person ? firstName(person.name) : null,
             number: person?.number,
             letter: letter === "C" || letter === "A" ? letter : undefined,
-            state: lateOf(game, person?.id) ? "late" : undefined,
+            state: stateOf(game, person?.id),
             me: isMe(game, person),
             place: spotName(spot),
             id: onSelect ? undefined : spot.slot,

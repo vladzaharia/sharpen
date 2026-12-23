@@ -35,13 +35,20 @@ export async function run(h, size) {
   // A goalie who dropped out can still stand in net: the strip is the way to another.
   {
     const t = await open(size, (s) => {
-      s.games = [
-        lineupGame({ alerts: [alert("a3", "goalie-out", { personId: "p6" })] }),
+      const game = lineupGame({
+        alerts: [alert("a3", "goalie-out", { personId: "p6" })],
+      });
+      game.answers = [
+        ...game.answers.filter(({ personId }) => personId !== "p6"),
+        { personId: "p6", status: "out" },
       ];
+      s.games = [game];
     });
     await t.page.goto(`${url("/g1")}&team=t1&tab=lineup`);
     const strip = t.page.getByRole("status").filter({ hasText: "Dana out" });
     await strip.getByRole("button", { name: "Find goalie" }).waitFor();
+    // The sweater in the net says so too: nobody reads her as playing.
+    await t.page.getByRole("button", { name: /^Goal, Dana, 1, out$/ }).waitFor();
     // The strip stands under the sweaters: no name or number is covered, also
     // where the ice is as wide as its column or as tall as the screen allows.
     const uncovered = () =>

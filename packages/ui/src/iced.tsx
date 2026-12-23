@@ -26,7 +26,7 @@ export type IcedPlace = {
   name: string | null;
   number?: string | null;
   letter?: "C" | "A";
-  state?: "late" | "asked";
+  state?: "late" | "asked" | "out";
   me?: boolean;
   /** The sweater of a sub from another team. */
   colors?: SweaterColors;
@@ -202,7 +202,7 @@ function Spot({
           data-long={shown.length > 8 || undefined}
         >
           {shown}
-          {state === "asked" ? "?" : ""}
+          {state === "asked" ? "?" : state === "out" ? " out" : ""}
         </span>
         {letter && <i>{letter}</i>}
       </span>

@@ -103,7 +103,7 @@ export function WeekBody({ job, turn }: { job: Week; turn: Turn }) {
                 {
                   sign: <PlaceSign sign="glyph:goalie-mask" name="" />,
                   text: standing.goalie
-                    ? `${firstName(standing.goalie)} is in`
+                    ? `${firstName(standing.goalie)}${standing.goalieSilent ? ", no reply" : " is in"}`
                     : "No goalie",
                 },
               ]
