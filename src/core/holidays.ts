@@ -4,6 +4,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { DEFAULT_TIMEZONE } from "../zones.ts";
 import type { Edition } from "./editions.ts";
 import type { Theme } from "./theme.ts";
+import { themeFiles } from "./theme-files.ts";
 
 type Window = {
   id: Edition;
@@ -53,11 +54,13 @@ export function windows(year: number): Window[] {
 
 const days = ({ first, last }: Window) => first.until(last).days;
 
-/** The windows a date is in, the shortest first: it goes over a longer one. */
+/** The windows a date is in, the shortest first: it goes over a longer one.
+ * One whose theme has no files yet is not there: no half-dressed day. */
 function running(date: Temporal.PlainDate) {
   return [...windows(date.year - 1), ...windows(date.year)]
     .filter(
-      ({ first, last }) =>
+      ({ id, first, last }) =>
+        themeFiles.has(id) &&
         Temporal.PlainDate.compare(date, first) >= 0 &&
         Temporal.PlainDate.compare(date, last) <= 0,
     )
@@ -93,14 +96,17 @@ export function soon(date: Temporal.PlainDate) {
  * its first day because Thanksgiving comes twice a year. */
 export const holidayKey = ({ id, first }: Window) =>
   `${id}.${first.toString().replaceAll("-", "")}`;
-type Said = "seen" | "off";
+/** `last`: the last day was said too. */
+type Said = "seen" | "off" | "last";
 function saidOf(window: Window, mark: string | null) {
   const prefix = `${holidayKey(window)}.`;
   const said = mark
     ?.split("~")
     .find((part) => part.startsWith(prefix))
     ?.slice(prefix.length);
-  return said === "seen" || said === "off" ? said : undefined;
+  return said === "seen" || said === "off" || said === "last"
+    ? said
+    : undefined;
 }
 
 /** The mark once something is said about the holiday that is on. What was said
@@ -150,7 +156,9 @@ export function worn({
     scheme,
     holiday,
     ...(edge && { day: edge }),
-    tell: !said && choice !== holiday.id,
+    // Once when it comes, and once more on its last day.
+    tell:
+      choice !== holiday.id && (!said || (edge === "last" && said !== "last")),
   };
 }
 
@@ -168,7 +176,9 @@ export function chosen({
   const holiday = holidayOn(date);
   if (!holiday) return { theme };
   return theme === holiday.id
-    ? { mark: marked(mark, date, "seen") }
+    ? {
+        mark: marked(mark, date, date.equals(holiday.last) ? "last" : "seen"),
+      }
     : { theme, mark: marked(mark, date, "off") };
 }
 

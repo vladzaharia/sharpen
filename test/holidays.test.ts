@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 import { editionAvailable, editionNames } from "../src/core/editions";
 import { chosen, holidayOn, marked, today, worn } from "../src/core/holidays";
 import { holidayCookie, readHolidayMark, readWorn } from "../src/core/theme";
+import { themeFiles } from "../src/core/theme-files";
 import { pageLook } from "../src/shell/look";
+
+// The calendar is tested with every theme there; which are, is a rule of its own
+// in `special-themes.test.ts`.
+for (const id of editionNames) themeFiles.add(id);
 
 const date = (value: string) => Temporal.PlainDate.from(value);
 const on = (value: string) => holidayOn(date(value))?.id;
@@ -120,8 +125,9 @@ describe("what is worn", () => {
     expect(wear("lime", "pride.20270601.seen", "2027-06-30")).toMatchObject({
       theme: "pride",
       day: "last",
-      tell: false,
+      tell: true,
     });
+    expect(wear("lime", "pride.20270601.last", "2027-06-30").tell).toBe(false);
     expect(wear("lime", "pride.20270601.seen", "2027-07-05").theme).toBe(
       "lime",
     );

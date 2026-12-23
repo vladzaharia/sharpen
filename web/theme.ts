@@ -15,6 +15,7 @@ import { APP_MARK_ACCENTS, interfaceMarkPath } from "../src/core/app-names";
 import {
   availableEditions,
   EDITIONS,
+  type Edition,
   nextUnlock,
   prideStripe,
 } from "../src/core/editions";
@@ -120,20 +121,25 @@ export function announceHoliday() {
   queueMicrotask(tellHoliday);
 }
 function tellHoliday() {
-  const { holiday, tell } = dressed();
+  const { holiday, tell, day: edge } = dressed();
   if (!holiday || !tell) return;
   const date = visitDay();
-  saveMark(marked(currentMark(), date, "seen"));
-  toast(
-    holiday.id === "pride" ? "Pride, all June" : EDITIONS[holiday.id].label,
-    "neutral",
-    {
-      undo: () => {
-        saveMark(marked(currentMark(), date, "off"));
-        window.dispatchEvent(new Event(CHANGED));
-      },
+  const ending = date.equals(holiday.last) && edge !== "first";
+  saveMark(marked(currentMark(), date, ending ? "last" : "seen"));
+  toast(holidayLine(holiday.id, ending), "neutral", {
+    undo: () => {
+      saveMark(marked(currentMark(), date, "off"));
+      window.dispatchEvent(new Event(CHANGED));
     },
-  );
+  });
+}
+
+/** Four words at most. */
+function holidayLine(id: Edition, ending: boolean) {
+  const { label } = EDITIONS[id];
+  if (!ending) return id === "pride" ? "Pride, all June" : label;
+  const line = `Last day of ${label}`;
+  return line.split(" ").length > 4 ? `${label} ends` : line;
 }
 
 const iconKey = (app: Product) => `sharpen.icon.${app}`;
@@ -353,6 +359,7 @@ export function useProductTheme(app: Product, activeTeam?: TeamPalette | null) {
     choice,
     icon,
     standing: { theme: currentTheme(), mark: currentMark() } as Standing,
+    holiday: holidayOn(visitDay()),
     setDifferentClub,
     async save(changes: Draft) {
       if (
