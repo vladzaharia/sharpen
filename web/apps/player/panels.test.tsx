@@ -39,6 +39,7 @@ vi.mock("../device/context", async (original) => ({
 }));
 vi.mock("../../shell/area", () => ({
   useSide: () => ({ replace: () => undefined }),
+  sidePart: () => () => null,
   SideLink: ({ side, children }: { side: string; children: string }) => (
     <a href="/" data-side={side}>
       {children}
