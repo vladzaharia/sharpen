@@ -177,7 +177,10 @@ function dropConfirm(
   const line = lineOf(sql, game.id, personId);
   const place = line ? `${line.pair ? "Pair" : "Line"} ${line.number}` : "";
   const tonight = isToday(game as never, Date.now() / 1000);
-  const say = `Drop out${place ? ` of ${place}` : ""}${tonight ? " tonight" : place ? "" : " of this game"}?`;
+  const say =
+    !place && waiting.length
+      ? `Give up your spot? ${waiting.length} ${waiting.length === 1 ? "is" : "are"} waiting`
+      : `Drop out${place ? ` of ${place}` : ""}${tonight ? " tonight" : place ? "" : " of this game"}?`;
   const id = (action: string, arg = "") =>
     context.dm
       ? `tm:dm:${guildOf(context)}:${context.target.subject}:${action}`
