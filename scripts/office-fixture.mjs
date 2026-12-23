@@ -1,5 +1,6 @@
 // The data of a manager's Front Office, for the browser checks, and the answers to its reads.
 import fs from "node:fs/promises";
+import { Temporal } from "@js-temporal/polyfill";
 import { teamImage } from "./browser-media.mjs";
 import { game } from "./gameday-fixture.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
