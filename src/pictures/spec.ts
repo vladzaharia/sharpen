@@ -21,7 +21,7 @@ export type PictureClub = {
 };
 /** What a picture shows: plain JSON, never bytes and never an address. */
 export type PictureSpec = {
-  face: "announced" | "moved" | "clash";
+  face: "announced" | "moved" | "clash" | "yours";
   alt: string;
   data: {
     us: PictureClub;
@@ -34,6 +34,11 @@ export type PictureSpec = {
     rink: string;
     /** The second game's time, where two clash. */
     other?: string;
+    /** On his own ticket: his name, number, place and sweater. */
+    who?: string;
+    number?: string;
+    word?: string;
+    kit?: "dark" | "light";
   };
 };
 

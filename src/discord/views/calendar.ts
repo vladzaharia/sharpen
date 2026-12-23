@@ -157,7 +157,7 @@ function dayLines(context: TeamContext, mine: Seat, games: CardGame[]) {
       return fact(
         mark(mine, first),
         day(first),
-        `${what(first)}${first.opponent ? "." : ","} ${standing(context, mine, first)}`,
+        `${what(first)}. ${standing(context, mine, first)}`,
       );
     const each = same.map((game) => {
       const club =

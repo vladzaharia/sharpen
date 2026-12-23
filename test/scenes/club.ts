@@ -13,6 +13,7 @@ import { planGamePosts } from "../../src/team/posts";
 import { admin, guildId, registerPlayer } from "../helpers";
 import { fakeRinks } from "../stick-puck-fixtures";
 import { type Bench, clock } from "./bench";
+import { CRESTS } from "./crests";
 
 // The design's own cast (cast.js): the same names, numbers and days, so a built scene can be laid beside a drawn one.
 const roles = {
@@ -300,4 +301,117 @@ export const season: Add = async (bench) => {
     opponent: "Puddle Ducks",
     rink: "Rink 1",
   })(bench);
+};
+
+/** The drawings' crests: ours and the Barn Owls' as their logos, and each opponent's on a team kept only for its sign. */
+export const crests: Add = (bench) =>
+  bench.inServer((_, sql) => {
+    for (const [id, png] of Object.entries(CRESTS)) {
+      const name = id
+        .split("-")
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(" ");
+      sql.exec(
+        "INSERT OR IGNORE INTO logo_images (hash, bytes, content_type, created_at) VALUES (?, ?, 'image/png', 0)",
+        id,
+        Uint8Array.from(atob(png), (c) => c.charCodeAt(0)),
+      );
+      sql.exec(
+        "INSERT OR IGNORE INTO teams (id, name, label_color, archived_at) VALUES (?, ?, '#7fd6f7', 1)",
+        id,
+        name,
+      );
+      sql.exec(
+        "UPDATE teams SET logo_source = 'upload', upload_image = ? WHERE id = ?",
+        id,
+        id,
+      );
+      sql.exec(
+        "UPDATE games SET opponent_team_id = ? WHERE opponent = ?",
+        id,
+        name,
+      );
+    }
+  });
+
+/** Where the drawings' skaters play: Kim, Rae and Tay up front, Nik on defense, Dee in goal. */
+export const positions: Add = (bench) =>
+  bench.inServer((_, sql) => {
+    for (const [person, played] of [
+      ["Bo", "W"],
+      ["Kim", "W"],
+      ["Rae", "W"],
+      ["Tay", "C"],
+      ["Nik", "D"],
+    ])
+      for (const position of ["C", "W", "D"])
+        sql.exec(
+          "INSERT INTO position_ranks (person_id, position, rank, source, updated_by, updated_at) VALUES (?, ?, ?, 'self', 'test', 0)",
+          person,
+          position,
+          position === played ? 1 : null,
+        );
+    sql.exec(
+      "INSERT INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at) VALUES ('Dee', '', 'goalie', 'self', 'test', 0)",
+    );
+  });
+
+/** The published lineup of a game: Bo on Line 2 between Rae and Tay, and the beer is his. */
+export const lineup =
+  (gameId = "northshore"): Add =>
+  (bench) =>
+    bench.inServer((_, sql) => {
+      const slots = [
+        ["L2W1", "Rae", "W"],
+        ["L2C", "Bo", "C"],
+        ["L2W2", "Tay", "W"],
+      ].map(([slot, personId, position]) => ({
+        slot,
+        personId,
+        position,
+        line: 2,
+      }));
+      sql.exec(
+        "INSERT INTO rosters (game_id, state, published_slots, published_at, publishes, updated_at) VALUES (?, 'published', ?, unixepoch(?), 1, 0)",
+        gameId,
+        JSON.stringify(slots),
+        "2026-12-14T20:00:00Z",
+      );
+      sql.exec(
+        "INSERT OR IGNORE INTO team_duty_own (team_id) SELECT team_id FROM games WHERE id = ?",
+        gameId,
+      );
+      sql.exec(
+        "INSERT OR IGNORE INTO team_duties (team_id, duty) SELECT team_id, 'beer' FROM games WHERE id = ?",
+        gameId,
+      );
+      sql.exec(
+        "INSERT INTO game_duties (game_id, duty, person_id, set_by, set_at) VALUES (?, 'beer', 'Bo', 'Kim', unixepoch(?))",
+        gameId,
+        "2026-12-12T20:00:00Z",
+      );
+    });
+
+/** Sunday the 20th with the Puddle Ducks: their Captain asked and Bo said yes. */
+export const subSpot: Add = async (bench) => {
+  await bench.inServer((_, sql) => {
+    sql.exec(
+      "INSERT OR IGNORE INTO teams (id, name, label_color) VALUES ('puddle-ducks', 'Puddle Ducks', '#ffd23f')",
+    );
+  });
+  await game({
+    id: "ducks-sub",
+    at: "2026-12-20T18:00",
+    opponent: "Wolves",
+    rink: "Rink 1",
+    team: "puddle-ducks",
+  })(bench);
+  await bench.inServer((_, sql) => {
+    sql.exec(
+      "INSERT INTO sub_asks (id, game_id, kind, position, mode, state, started_by, started_at) VALUES ('ask', 'ducks-sub', 'skater', 'W', 'all', 'filled', 'test', 0)",
+    );
+    sql.exec(
+      "INSERT INTO sub_ask_people (ask_id, person_id, seq, state) VALUES ('ask', 'Bo', 0, 'accepted')",
+    );
+  });
 };

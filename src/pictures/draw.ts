@@ -52,7 +52,7 @@ export const contrast = (a: string, b: string) => {
   const y = luminance(b);
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 };
-const mix = (a: string, b: string, t: number) => {
+export const mix = (a: string, b: string, t: number) => {
   const to = rgb(b);
   return `#${rgb(a)
     .map((v, i) =>

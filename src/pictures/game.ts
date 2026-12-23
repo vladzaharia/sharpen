@@ -124,6 +124,29 @@ export function gamePicture(
   };
 }
 
+/** His own ticket: the game as `gamePicture` has it, with his name, number and place. */
+export function yoursPicture(
+  core: Core,
+  game: CardGame,
+  his: { who: string; number?: string; word: string; room?: string },
+): PictureSpec | undefined {
+  const spec = gamePicture(core, game);
+  return (
+    spec && {
+      face: "yours",
+      alt: `${his.word}, ${spec.alt}`,
+      data: {
+        ...spec.data,
+        rink: (his.room || spec.data.rink.split(", ").at(-1)) ?? "",
+        who: his.who,
+        ...(his.number && { number: his.number }),
+        word: his.word,
+        kit: game.jersey === "light" ? "light" : "dark",
+      },
+    }
+  );
+}
+
 /** The drawing stands above the card's container. */
 export function withPicture(
   message: Message,

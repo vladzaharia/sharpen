@@ -12,7 +12,12 @@ import { modalValue } from "../../discord-ui";
 import { type EmojiName, textEmoji } from "../../emojis";
 import { InputError } from "../../errors";
 import { teamClub } from "../../pictures/club";
-import { clashPicture, gamePicture, movedPicture } from "../../pictures/game";
+import {
+  clashPicture,
+  gamePicture,
+  movedPicture,
+  yoursPicture,
+} from "../../pictures/game";
 import {
   type Answer,
   isLate,
@@ -210,6 +215,35 @@ function ask(
   });
 }
 
+/** His own ticket's picture: his sweater and his place. */
+export function ownPicture(
+  context: TeamContext,
+  mine: Seat,
+  game: CardGame,
+  line: ReturnType<typeof lineOf>,
+) {
+  const sql = context.core.storage.sql;
+  const person = sql
+    .exec<{ name: string; number: string | null }>(
+      "SELECT name, number FROM people WHERE id = ?",
+      mine.personId,
+    )
+    .one();
+  const goalie = publishedSpot(sql, game.id, mine.personId)?.slot.startsWith(
+    "G",
+  );
+  return yoursPicture(context.core, game, {
+    who: person.name,
+    number: person.number ?? undefined,
+    word: line
+      ? `${line.pair ? "Pair" : "Line"} ${line.number}`
+      : goalie
+        ? "In goal"
+        : "You are in",
+    room: teamRooms(sql, [game.id], mine.now).get(game.id)?.label ?? undefined,
+  });
+}
+
 /** A game already answered: his own ticket. The answer is changed from Calendar. */
 function settled(
   context: TeamContext,
@@ -233,7 +267,10 @@ function settled(
   return view({
     done,
     mark,
-    picture: gamePicture(context.core, game),
+    picture:
+      status === "in"
+        ? ownPicture(context, mine, game, at)
+        : gamePicture(context.core, game),
     body: [
       text(`### ${head}: ${nightName(game)}`),
       ...lines([

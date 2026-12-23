@@ -1,6 +1,16 @@
 import type { Bench } from "./bench";
 import { stored } from "./bench";
-import { answers, barnOwls, club, game, season } from "./club";
+import {
+  answers,
+  barnOwls,
+  club,
+  crests,
+  game,
+  lineup,
+  positions,
+  season,
+  subSpot,
+} from "./club";
 import type { Scene } from "./scene";
 
 // The club's own posts go out first, so the reply is the newest message.
@@ -66,7 +76,18 @@ const scenes: Scene[] = [
   {
     page: "02",
     title: "Nothing left: your own ticket",
-    ...stored(club(wed, game(), answers({ Bo: "in" })), next),
+    ...stored(
+      club(
+        wed,
+        // A rink with a guide, so the ticket offers it.
+        game({ rink: "Iceplex, Rink 2" }),
+        answers({ Bo: "in" }),
+        positions,
+        lineup(),
+        crests,
+      ),
+      next,
+    ),
   },
   {
     page: "02",
@@ -157,8 +178,18 @@ const scenes: Scene[] = [
     ...stored(
       club(
         wed,
+        barnOwls,
         season,
+        game({
+          id: "barn",
+          at: "2026-12-23T21:15",
+          opponent: "Wolves",
+          rink: "Rink 2",
+          team: "barn-owls",
+        }),
+        subSpot,
         answers({ Bo: "in" }),
+        lineup(),
         answers({ Bo: "maybe" }, "practice"),
       ),
       calendar,

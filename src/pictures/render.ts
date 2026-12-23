@@ -8,6 +8,7 @@ import type { Club, Logo } from "./draw";
 import { announced } from "./faces/announced";
 import { clash } from "./faces/clash";
 import { moved } from "./faces/moved";
+import { yours } from "./faces/yours";
 import type { PictureClub, PictureSpec } from "./spec";
 
 export const PICTURE_WIDTH = 1020;
@@ -119,7 +120,12 @@ export async function drawPicture(
           { club: game.them ?? game.us, time: when.other ?? when.time },
           spec.alt,
         )
-      : (spec.face === "moved" ? moved : announced)(game, spec.alt);
+      : spec.face === "yours"
+        ? yours(
+            { ...game, word: when.word ?? "", kit: when.kit ?? "dark" },
+            spec.alt,
+          )
+        : (spec.face === "moved" ? moved : announced)(game, spec.alt);
   return raster(svg, PICTURE_WIDTH, (image) => image.asPng());
 }
 
