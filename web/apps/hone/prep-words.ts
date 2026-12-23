@@ -8,6 +8,8 @@ import {
   topics,
 } from "../../../src/team/coaching/topics";
 import type { HoneData } from "../../../src/team/coaching/view";
+import { slotKind, slotLine, slotTitle } from "../../../src/team/lineup-slots";
+import { hubNames } from "../../../src/team/smartmatch/reasons";
 import { motion } from "../../../src/training/motion";
 import type { Moment } from "./replay/moments";
 import type { Subject, Surface } from "./review/model";
@@ -121,6 +123,83 @@ export function sweaters(data: HoneData, ids: readonly string[]) {
     const player = data.practice.roster.find((p) => p.id === id);
     return player ? [player] : [];
   });
+}
+
+type Player = HoneData["practice"]["roster"][number];
+/** Where a skater stands for a faceoff: the center at the dot, a wing on each
+ * side, the pair behind them, and whoever is left at the back. */
+export const spots = ["C", "LW", "RW", "LD", "RD", "back"] as const;
+export type Spot = (typeof spots)[number];
+export type Out = {
+  /** What the lineup calls these skaters, else their names. */
+  name: string;
+  /** Said in full, for whoever does not see the sweaters. */
+  full: string;
+  at: { player: Player; short: string; spot: Spot }[];
+};
+
+const first = (name: string) => name.trim().split(/\s+/)[0] ?? "";
+const spotOf = (slot: string): Spot | undefined =>
+  slotKind(slot) === "pair"
+    ? slot.endsWith("L")
+      ? "LD"
+      : "RD"
+    : slot.endsWith("C")
+      ? "C"
+      : slot.endsWith("W1")
+        ? "LW"
+        : slot.endsWith("W2")
+          ? "RW"
+          : undefined;
+
+/** Skaters who were out together, each in the place of a faceoff. The lineup
+ * says who plays where; without it they fill the places in turn. */
+export function out(data: HoneData, ids: readonly string[]): Out {
+  const { roster } = data.practice;
+  const players = sweaters(data, ids);
+  const labels =
+    data.draft &&
+    hubNames(data.draft, data.team, data.next?.id, data.draftRoster);
+  const slots = new Map(
+    players.flatMap((p) => {
+      const found = [...(labels ?? [])].find(
+        ([, name]) => name === p.name || name === `#${p.number} ${p.name}`,
+      );
+      return found ? [[p.id, found[0]] as const] : [];
+    }),
+  );
+  const [slot] = slots.values();
+  const together =
+    slot &&
+    slots.size === players.length &&
+    [...slots.values()].every(
+      (s) => slotKind(s) === slotKind(slot) && slotLine(s) === slotLine(slot),
+    ) &&
+    [...(labels ?? [])].filter(
+      ([s]) => slotKind(s) === slotKind(slot) && slotLine(s) === slotLine(slot),
+    ).length === players.length;
+  const free = new Set<Spot>(
+    players.length === 2 ? ["LD", "RD", ...spots] : spots,
+  );
+  const known = new Map(
+    players.flatMap((p) => {
+      const spot = spotOf(slots.get(p.id) ?? "");
+      return spot && free.delete(spot) ? [[p.id, spot] as const] : [];
+    }),
+  );
+  const at = players.map((player) => {
+    const spot = known.get(player.id) ?? [...free][0] ?? "back";
+    free.delete(spot);
+    const short = first(player.name);
+    const alone =
+      roster.filter((other) => first(other.name) === short).length === 1;
+    return { player, short: alone ? short : player.name, spot };
+  });
+  return {
+    name: together ? slotTitle(slot) : at.map((p) => p.short).join(" · "),
+    full: players.map((p) => p.name).join(", "),
+    at,
+  };
 }
 
 /** What the final score says, ours first. */

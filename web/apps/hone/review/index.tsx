@@ -246,6 +246,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     data,
     staff,
     color: props.color,
+    logo: props.logo,
     reports,
     observations: {
       choice: view.choice,

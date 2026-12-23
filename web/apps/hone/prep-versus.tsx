@@ -1,16 +1,16 @@
-import { ArrowLeftRight, ChevronDown, Crosshair, Film } from "lucide-react";
-import { useState } from "react";
+import { ArrowLeftRight, ChevronDown, Crosshair } from "lucide-react";
+import { type CSSProperties, useState } from "react";
 import {
   Block,
   Button,
-  Climb,
   Crest,
-  Empty,
   ListRow,
+  Poster,
   RowList,
   Strip,
   Sweater,
 } from "../../../packages/ui/src";
+import { ICE } from "../../../packages/ui/src/ice";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
 import { count, directGames, forGame } from "../../../src/team/coaching/reads";
@@ -20,13 +20,14 @@ import { dayLabel, plural } from "../../team/format";
 import { PlusMark } from "./mark";
 import { Board, Seen } from "./prep-board";
 import { paintOf } from "./prep-paint";
-import { HabitSign, Nothing } from "./prep-rink";
+import { Nothing } from "./prep-rink";
 import { Games, Reports } from "./prep-scout";
 import {
   chosen,
   firstOpponent,
+  type Out,
+  out,
   type Read,
-  sweaters,
   weigh,
 } from "./prep-words";
 import {
@@ -78,12 +79,13 @@ export function Match({
   const { data, open, select, color } = surface;
   const { id, game } = page;
   const [unit, setUnit] = useState("0");
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState<"clubs" | "lines">();
   const match = matchup(data, id);
   const dates = match ? directGames(match) : [];
   const gone = !match || (game && !dates.some((d) => d.id === game));
   const own = paintOf(color);
-  useTop(gone ? "steel" : own);
+  const theirs = [data.next, data.last].find((g) => g?.opponent === id)?.color;
+  useTop(gone ? "steel" : own, false, gone ? undefined : paintOf(theirs));
   if (!match)
     return (
       <Nothing name="Head to head" lines={["Matchup", "unavailable"]}>
@@ -104,9 +106,10 @@ export function Match({
     );
   const team = forGame(match.findings, game);
   const units = match.units.flatMap((u) => {
-    const name = unitName(data, u.players);
     const findings = forGame(u.findings, game);
-    return name && findings.length ? [{ ...u, name, findings }] : [];
+    return unitName(data, u.players) && findings.length
+      ? [{ ...u, ...out(data, u.players), findings }]
+      : [];
   });
   const line = units[Number(unit)] ?? units[0];
   const rows = line ? weigh(line.findings, team) : [];
@@ -128,103 +131,110 @@ export function Match({
   ];
   const shown = chosen(items, page.counter ?? page.key);
   const others = metIn(surface);
-  const theirs = [data.next, data.last].find((g) => g?.opponent === id)?.color;
   return (
     <>
-      <div className="hone-prep__board">
+      <div className="hone-prep__board hone-prep__versus">
         <Block
           id="clash"
           paint={own}
           shut={{ sign: <PlusMark label="Hone+" />, name: "Head to head" }}
         >
-          <div className="hone-prep__clash">
-            <div className="hone-prep__us">
-              <Line surface={surface} players={line?.players ?? []} />
-              <strong>{line?.name ?? data.name}</strong>
-            </div>
-            <div {...paintProps(paintOf(theirs))} className="hone-prep__them">
-              <Crest
-                team={{ name: match.name, colour: theirs }}
-                size={96}
-                decorative
-              />
-              <strong>{match.name}</strong>
+          <Clash
+            surface={surface}
+            line={line}
+            them={{ name: match.name, colour: theirs }}
+          />
+          <div className="hone-prep__odds">
+            <Poster
+              as="h2"
+              lines={
+                units.length > 1
+                  ? ["Who goes out", "against them?"]
+                  : line
+                    ? ["How we do", "against them"]
+                    : ["No line has", "met them yet"]
+              }
+            />
+            {units.length > 3 ? (
+              <Button onClick={() => setMenu("lines")}>
+                {line?.name} <ChevronDown aria-hidden />
+              </Button>
+            ) : (
+              units.length > 1 && (
+                <Slab
+                  label="Line"
+                  value={String(line ? units.indexOf(line) : 0)}
+                  options={units.map((u, at) => ({
+                    value: String(at),
+                    label: u.name,
+                    say: u.full,
+                  }))}
+                  onChange={setUnit}
+                />
+              )
+            )}
+            {data.next?.home && data.next.opponent === id && (
+              <p className="hone-prep__last">
+                <ArrowLeftRight aria-hidden /> Home team changes last. That’s
+                you.
+              </p>
+            )}
+            {line && rows.length > 0 && (
+              <div className="hone-prep__weigh">
+                <p>
+                  <span>This line</span>
+                  <span>Whole team</span>
+                </p>
+                <ul>
+                  {rows.map((row) => (
+                    <li key={row.key}>
+                      <button
+                        type="button"
+                        aria-label={`${row.name}: ${line.full} ${count(row.ours)}, whole team ${count(row.team)}. Watch`}
+                        onClick={() =>
+                          open({
+                            name: "film",
+                            subject: {
+                              kind: "matchup",
+                              id,
+                              unit: line.players,
+                            },
+                            key: row.key,
+                            game,
+                          })
+                        }
+                      >
+                        <b data-lead={row.lead === "ours" || undefined}>
+                          {count(row.ours)}
+                        </b>
+                        <span>{row.name}</span>
+                        <b data-lead={row.lead === "team" || undefined}>
+                          {count(row.team)}
+                        </b>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div className="hone-prep__pick">
+              {dates.length > 1 && (
+                <Games
+                  games={dates}
+                  game={game}
+                  all="All meetings"
+                  change={(to) => select({ ...page, game: to })}
+                />
+              )}
+              {others.length > 1 && (
+                <Button onClick={() => setMenu("clubs")}>
+                  Opponents <ChevronDown aria-hidden />
+                </Button>
+              )}
             </div>
           </div>
-          {data.next?.home && data.next.opponent === id && (
-            <p className="hone-prep__last">
-              <ArrowLeftRight aria-hidden /> Home team changes last. That’s you.
-            </p>
-          )}
         </Block>
       </div>
-      <section {...paintProps("snow")} className="hone-prep__list">
-        <div className="hone-prep__pick">
-          <Games
-            games={dates}
-            game={game}
-            all="All meetings"
-            change={(to) => select({ ...page, game: to })}
-          />
-          {others.length > 1 && (
-            <Button onClick={() => setMenu(true)}>
-              Opponents <ChevronDown aria-hidden />
-            </Button>
-          )}
-        </div>
-        {units.length > 1 && (
-          <Slab
-            label="Unit"
-            value={String(Math.max(0, line ? units.indexOf(line) : 0))}
-            options={units.map((u, at) => ({
-              value: String(at),
-              label: u.name,
-            }))}
-            onChange={setUnit}
-          />
-        )}
-        {line && (
-          <>
-            <Climb as="h2" wide>
-              <span>{line.name}</span>
-              <small>Whole team</small>
-            </Climb>
-            <ul className="hone-prep__weigh">
-              {rows.map((row) => (
-                <li key={row.key}>
-                  <button
-                    type="button"
-                    aria-label={`${row.name}: ${line.name} ${count(row.ours)}, whole team ${count(row.team)}. Watch`}
-                    onClick={() =>
-                      open({
-                        name: "film",
-                        subject: { kind: "matchup", id, unit: line.players },
-                        key: row.key,
-                        game,
-                      })
-                    }
-                  >
-                    <b data-lead={row.lead === "ours" || undefined}>
-                      {count(row.ours)}
-                    </b>
-                    <span>
-                      <HabitSign of={row.key} />
-                      {row.name}
-                    </span>
-                    <b data-lead={row.lead === "team" || undefined}>
-                      {count(row.team)}
-                    </b>
-                    <Film aria-hidden />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-        {!team.length && !units.length && (
-          <Empty>No team observations for this matchup.</Empty>
-        )}
-      </section>
       {items.length > 0 && (
         <Board
           empty={["No clear", "observations"]}
@@ -249,8 +259,30 @@ export function Match({
           onPress={() => open({ name: "opponent", id, game })}
         />
       )}
-      {menu && (
-        <Task title="Opponents" onClose={() => setMenu(false)}>
+      {menu === "lines" && (
+        <Task title="Lines" onClose={() => setMenu(undefined)}>
+          <RowList label="Lines">
+            {units.map((u, at) => (
+              <ListRow
+                key={u.players.join()}
+                name={u.name}
+                open={
+                  <button
+                    type="button"
+                    aria-current={u === line || undefined}
+                    onClick={() => {
+                      setMenu(undefined);
+                      setUnit(String(at));
+                    }}
+                  />
+                }
+              />
+            ))}
+          </RowList>
+        </Task>
+      )}
+      {menu === "clubs" && (
+        <Task title="Opponents" onClose={() => setMenu(undefined)}>
           <RowList label="Head to head">
             {others.map((m) => (
               <ListRow
@@ -262,7 +294,7 @@ export function Match({
                     type="button"
                     aria-current={m.id === id || undefined}
                     onClick={() => {
-                      setMenu(false);
+                      setMenu(undefined);
                       open({ name: "match", id: m.id });
                     }}
                   />
@@ -276,23 +308,53 @@ export function Match({
   );
 }
 
-/** The line in its own sweaters, back to us, as they go over the boards. */
-function Line({ surface, players }: { surface: Surface; players: string[] }) {
+/** Both clubs over the seam, from edge to edge. Our line stands where it does
+ * for the faceoff; of theirs only the club is known. */
+function Clash({
+  surface,
+  line,
+  them,
+}: {
+  surface: Surface;
+  line?: Out;
+  them: { name: string; colour?: string };
+}) {
+  const { data, color, logo } = surface;
+  const colors = color ? { primary: color, secondary: "#ffffff" } : undefined;
   return (
-    <div className="hone-prep__sweaters">
-      {sweaters(surface.data, players).map((p) => (
-        <Sweater
-          key={p.id}
-          number={p.number}
-          name={p.name}
-          colors={
-            surface.color
-              ? { primary: surface.color, secondary: "#ffffff" }
-              : undefined
-          }
-          label={`${p.name}, ${p.number}`}
-        />
-      ))}
+    <div
+      className="hone-prep__clash"
+      style={{ "--seam": ICE.red } as CSSProperties}
+    >
+      <div className="hone-prep__halves">
+        <i className="hone-prep__dot" />
+        {line ? (
+          <ul className="hone-prep__us" data-out={Math.min(line.at.length, 6)}>
+            {line.at.slice(0, 6).map(({ player, short, spot }) => (
+              <li key={player.id} data-spot={spot}>
+                <Sweater number={player.number} colors={colors} />
+                <span>{short}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="hone-prep__club-side">
+            <Crest
+              team={{ name: data.name, colour: color, logoUrl: logo }}
+              size={200}
+              decorative
+            />
+            <strong>{data.name}</strong>
+          </div>
+        )}
+        <div {...paintProps(paintOf(them.colour))} className="hone-prep__them">
+          <i className="hone-prep__dot" />
+          <div className="hone-prep__club-side">
+            <Crest team={them} size={200} decorative />
+            <strong>{them.name}</strong>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
