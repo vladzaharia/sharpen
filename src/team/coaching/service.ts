@@ -19,6 +19,7 @@ import {
 } from "./practice";
 import type { PracticeChange } from "./practice-api";
 import { chooseFactors, preferences } from "./preferences";
+import { replayLocation } from "./replays";
 import { supersedeScrimmageLinks } from "./scrimmage-conflicts";
 import { disputeScrimmage, linkScrimmage } from "./scrimmages";
 import { updateKits } from "./study-library";
@@ -181,6 +182,13 @@ export function coachingPanel(
           );
           refreshHone(sql, a.now, a.teamId);
         } else if (body.action === "film-side") {
+          // Only a scrimmage film this viewer can open, which takes Hone+.
+          if (
+            typeof body.game !== "string" ||
+            !body.game.startsWith("scrimmage-") ||
+            !replayLocation(sql, a, body.game, () => undefined)
+          )
+            throw new InputError("Choose an end.");
           saveFilmSide(sql, a, body);
         } else if (body.action === "scrimmage-link") {
           linkScrimmage(sql, a, body);
