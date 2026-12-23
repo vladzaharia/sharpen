@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { editGame } from "../src/team/games";
 import { SETTLE_MS } from "../src/team/ticket/times";
 import type { Bench, Out } from "./scenes/bench";
 import { stored } from "./scenes/bench";
@@ -36,6 +37,32 @@ describe.skipIf(brokenMode)("the bench's pictures", () => {
       const settled = bench.out.at(-1) as Out;
       expect(settled).not.toBe(pressed);
       expect(picture(settled)).toBeDefined();
+    }).build();
+  });
+
+  it("stand after the game moves", async () => {
+    await stored(posted, async (bench) => {
+      await bench.press("In", "Bo");
+      await settle(bench);
+      await bench.inServer(({ storage }, sql) =>
+        storage.transactionSync(() => {
+          editGame(
+            sql,
+            {
+              actorId: "captain",
+              access: { manager: true },
+              rank: () => "captain",
+            },
+            Math.floor(Date.now() / 1000),
+            "northshore",
+            { rink: "Rink 1" },
+          );
+        }),
+      );
+      const before = bench.out.length;
+      await settle(bench);
+      expect(bench.out.length).toBeGreaterThan(before);
+      expect(picture(bench.out.at(-1) as Out)).toBeDefined();
     }).build();
   });
 

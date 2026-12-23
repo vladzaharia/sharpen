@@ -14,7 +14,7 @@ import {
 } from "../copy";
 import { runMutation } from "../core/ledger";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
-import { only, press, row, sentence } from "../discord/parts";
+import { answers, only, press, refusal, row, sentence } from "../discord/parts";
 import { refused, says } from "../discord/refusals";
 import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
@@ -100,7 +100,7 @@ import {
   waitlisted,
 } from "./ticket/answers";
 import { editedUntil } from "./ticket/state";
-import { clock, dayDate, weekday } from "./ticket/times";
+import { clock, dayClock, dayDate, weekday } from "./ticket/times";
 import { gameDay } from "./ticket/week";
 import { seatOf, waitingFor, waitlistPlace } from "./waitlist";
 
@@ -388,6 +388,31 @@ export function captainSeat(context: TeamContext, teamId: string) {
 type Checked =
   { game: CardGame; seat: Standing } | { error: ReturnType<typeof refuse> };
 /** The game and the player, or the card that explains why they cannot answer. */
+/** A press on a game that is played offers the answers to the next one, where there is one. */
+function played(context: TeamContext, game: CardGame, now: number) {
+  const next = context.core.storage.sql
+    .exec<CardGame>(
+      `${GAME_SQL} WHERE games.team_id = ? AND games.status = 'scheduled' AND games.archived_at IS NULL AND games.starts_at > ? ORDER BY games.starts_at, games.id LIMIT 1`,
+      game.team_id,
+      now,
+    )
+    .toArray()[0];
+  if (!next) return refuse(says("played", {}), refusalRows(context.dm));
+  // A row of four loses its emoji, and these three are drawn with none.
+  const plain = row(
+    answers(
+      (answer) => `tm:game:${next.id}:${answer}`,
+      weekday(next.starts_at, next.time_zone),
+    ),
+  ).components.slice(0, 3);
+  return privateMessage(
+    refusal({
+      say: says("played", { next: dayClock(next.starts_at, next.time_zone) }),
+      buttons: plain as never,
+    }),
+  );
+}
+
 function check(context: TeamContext, gameId: string, now: number): Checked {
   const sql = context.core.storage.sql;
   const game = find(sql, gameId);
@@ -396,7 +421,7 @@ function check(context: TeamContext, gameId: string, now: number): Checked {
   if (!seat?.who.rank(game.team_id))
     return { error: refuse(says("not_on", { team: game.team_name })) };
   if (game.status === "final" || game.status === "forfeit")
-    return { error: refuse(says("played", {}), refusalRows(context.dm)) };
+    return { error: played(context, game, now) };
   if (game.status === "cancelled" || game.status === "postponed")
     return {
       error: refuse(
@@ -405,23 +430,12 @@ function check(context: TeamContext, gameId: string, now: number): Checked {
           postponed: game.status === "postponed",
         }),
         [
-          ...(seat.who.rank(game.team_id) === "captain" ||
-          seat.who.rank(game.team_id) === "alternate"
-            ? [
-                {
-                  type: 1 as const,
-                  components: [
-                    {
-                      type: 2 as const,
-                      style: 2 as const,
-                      label: "Manage game",
-                      custom_id: `tm:game:${game.id}:manage`,
-                    },
-                  ],
-                },
-              ]
-            : []),
-          ...refusalRows(context.dm),
+          row([
+            press(
+              "next",
+              myGamesId({ dm: context.dm, guildId: guildOf(context) }),
+            ),
+          ]),
         ],
       ),
     };

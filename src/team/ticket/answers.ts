@@ -1,5 +1,5 @@
 /** What one player sees after a press on the ticket, when the ticket itself cannot say it. */
-import { ordinal, TIMING_CHOICES } from "../../copy";
+import { NOTE_TIMING_CHOICES, ordinal } from "../../copy";
 import {
   alert,
   F,
@@ -186,7 +186,7 @@ export const noteForm = (
       ],
       mine?.status ?? "in",
     ),
-    choose("timing", "Timing", TIMING_CHOICES, mine?.timing ?? "on_time"),
+    choose("timing", "Timing", NOTE_TIMING_CHOICES, mine?.timing ?? "on_time"),
     {
       ...F.write("note", "Note", { max: 60, value: mine?.note ?? "" }),
       description: "Everyone who can read the team's channel sees it",

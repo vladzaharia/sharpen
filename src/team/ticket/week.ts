@@ -64,7 +64,7 @@ export function weekTicket({
   face?: PictureSpec;
   /** The first ticket of a club says that reminders come. */
   first?: boolean;
-  /** The roles the first message rings; an edit never does. */
+  /** The roles the first message rings; an edit names none. */
   roles?: readonly string[];
   /** Every spot is taken, whatever else the ticket has to say. */
   full?: boolean;
@@ -106,7 +106,7 @@ export function weekTicket({
           ],
         ]
       : answers(to),
-    more: roles.length
+    above: roles.length
       ? [text(roles.map((id) => `<@&${id}>`).join(" "))]
       : undefined,
   });

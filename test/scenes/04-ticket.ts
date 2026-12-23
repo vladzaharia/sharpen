@@ -1,10 +1,11 @@
 /** The ticket through the week, from the seeded club: its posts, and what a player reads after a press. */
+
 import { saveDutiesOn, setDuty } from "../../src/team/duties";
+import { cancelGame, editGame, type GameEdit } from "../../src/team/games";
 import { savePositions } from "../../src/team/positions";
-import { planGamePosts } from "../../src/team/posts";
 import { SETTLE_MS } from "../../src/team/ticket/times";
 import { outbound } from "../setup";
-import { type Bench, clock, type Out, stored } from "./bench";
+import { type Bench, type Out, stored } from "./bench";
 import { answers, CHANNELS, club, game, type Person, TEAM } from "./club";
 import type { Scene } from "./scene";
 
@@ -171,24 +172,32 @@ const later =
     await bench.alarm();
   };
 
+/** A captain changes the game, as the schedule does. */
+const edit =
+  (change: GameEdit): Add =>
+  (bench) =>
+    bench.inServer(({ storage }, sql) =>
+      storage.transactionSync(() => {
+        editGame(
+          sql,
+          {
+            actorId: "captain",
+            access: { manager: true },
+            rank: () => "captain",
+          },
+          Math.floor(Date.now() / 1000),
+          "northshore",
+          change,
+        );
+      }),
+    );
+
 /** The game moves on Monday evening; the ticket is redrawn by the alarm. */
-const moved = (to: string) =>
+const moved = (date: string, time: string) =>
   up(
     press("In", "Bo"),
     at("2026-12-14T19:15"),
-    (bench) =>
-      bench.inServer(({ storage }, sql) => {
-        const [date, time] = to.split("T");
-        sql.exec(
-          "UPDATE games SET previous_starts_at = starts_at, moved_at = ?, starts_at = ?, ends_at = ?, local_date = ?, local_time = ? WHERE id = 'northshore'",
-          Math.floor(Date.now() / 1000),
-          clock(to),
-          clock(to) + 75 * 60,
-          date,
-          time,
-        );
-        planGamePosts({ storage } as never, Math.floor(Date.now() / 1000));
-      }),
+    edit({ date, time }),
     later(SETTLE_MS),
   );
 
@@ -306,8 +315,8 @@ export default [
           ) as Out,
     ),
   ),
-  scene("01", "Moved", show(moved("2026-12-17T22:15"))),
-  scene("01", "The new date", show(moved("2026-12-20T21:30"))),
+  scene("01", "Moved", show(moved("2026-12-17", "22:15"))),
+  scene("01", "The new date", show(moved("2026-12-20", "21:30"))),
   scene(
     "01",
     "Another rink",
@@ -315,18 +324,49 @@ export default [
       up(
         press("In", "Bo"),
         at("2026-12-14T19:15"),
+        edit({ rink: "Rink 1" }),
+        press("In", "Rae"),
+      ),
+    ),
+  ),
+  scene(
+    "06",
+    "In, on last week's game",
+    show(
+      up(
+        game({ id: "next", at: "2026-12-23T21:00" }),
         (bench) =>
           bench.inServer((_, sql) => {
             sql.exec(
-              "UPDATE games SET rink = 'Rink 1' WHERE id = 'northshore'",
-            );
-            sql.exec(
-              "INSERT INTO game_changes (game_id, at, source, field, before, after) VALUES ('northshore', ?, 'manual', 'rink', 'Rink 2', 'Rink 1')",
-              Math.floor(Date.now() / 1000),
+              "UPDATE games SET status = 'final' WHERE id = 'northshore'",
             );
           }),
-        press("In", "Rae"),
+        press("In", "Bo"),
       ),
+      reply,
+    ),
+  ),
+  scene(
+    "06",
+    "In, on a cancelled game",
+    show(
+      up(
+        (bench) =>
+          bench.inServer((_, sql) => {
+            cancelGame(
+              sql,
+              {
+                actorId: "captain",
+                access: { manager: true },
+                rank: () => "captain",
+              },
+              Math.floor(Date.now() / 1000),
+              "northshore",
+            );
+          }),
+        press("In", "Bo"),
+      ),
+      reply,
     ),
   ),
   scene("02", "The card in the channel", show(practice(), pucks)),

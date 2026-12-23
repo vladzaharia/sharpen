@@ -338,6 +338,8 @@ export function gameTicket(
   core: Core,
   game: CardGame,
   now: number,
+  /** The message is new, so it names the roles it rings. */
+  ring = false,
 ): Message | null {
   const { sql } = core.storage;
   const facts = ticketFacts(sql, game, now);
@@ -366,7 +368,7 @@ export function gameTicket(
         cardPostId(game.id),
       )
       .toArray().length,
-    roles: teamRoleIds(core, game),
+    roles: ring ? teamRoleIds(core, game) : [],
   });
 }
 
@@ -384,7 +386,7 @@ export const gameCard: PostKind = {
     const now = Date.now() / 1000;
     // Two weeks after the game its message stays as it is, and its buttons still answer.
     return game && now < editedUntil({ endsAt: game.ends_at })
-      ? gameTicket(core, game, now)
+      ? gameTicket(core, game, now, !post.message_id)
       : null;
   },
   phase(core, post) {

@@ -129,9 +129,10 @@ export function press(
       ...(emoji && { emoji }),
     };
   }
-  // "Open the game" says neither word of the manage emoji, and a button reading Next carries none.
-  const icon =
-    action === "open" || action === "next" ? undefined : actionEmoji(to);
+  // "Open the game" says neither word of the manage emoji; Next and the question before a drop carry none.
+  const icon = ["open", "next", "leave", "stay"].includes(action)
+    ? undefined
+    : actionEmoji(to);
   const emoji = icon && componentEmoji(icon);
   return {
     type: 2,
@@ -248,7 +249,8 @@ export const ticket = (
     face?: Face;
     facts?: readonly Maybe<Fact>[];
     buttons?: Rows;
-    more?: readonly Part[];
+    /** Parts that stand between the facts and the buttons. */
+    above?: readonly Part[];
   },
 ) =>
   message(
@@ -256,8 +258,8 @@ export const ticket = (
       given.face && pic(given.face),
       head(given),
       factText(given.facts),
+      ...(given.above ?? []),
       ...rows(given.buttons),
-      ...(given.more ?? []),
     ],
     given.face,
   );

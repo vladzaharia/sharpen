@@ -116,7 +116,10 @@ export const REASONS = {
     next: "back",
   },
   played: {
-    say: () => "That game is played. Nothing was saved",
+    say: (f: { next?: string }) =>
+      f.next
+        ? `That game is played. Your next one is ${f.next}`
+        : "That game is played. Nothing was saved",
     next: "back",
   },
   cancelled: {
