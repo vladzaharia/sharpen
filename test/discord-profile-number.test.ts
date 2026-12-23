@@ -10,7 +10,7 @@ const run = (act: (bench: Bench) => Promise<void>) =>
 const last = (bench: Bench) => JSON.stringify(bench.out.at(-1)?.message);
 
 /** The registration form as Discord would send it, with this number. */
-async function register(bench: Bench, number: string) {
+async function register(bench: Bench, number: string, team?: string) {
   bench.out.push({
     id: "form",
     channel: CHANNELS["ice-owls"],
@@ -23,9 +23,13 @@ async function register(bench: Bench, number: string) {
       components: [
         ["name", "Bo"],
         ["number", number],
+        ...(team ? [["team", team]] : []),
       ].map(([custom_id, value]) => ({
         type: 18,
-        component: { type: 4, custom_id, value },
+        component:
+          custom_id === "team"
+            ? { type: 3, custom_id, options: [{ value, default: true }] }
+            : { type: 4, custom_id, value },
       })),
     },
   });
@@ -130,5 +134,23 @@ describe("a teammate's league number", () => {
       expect(answer).toContain("Number 30 is Rae's");
       expect(answer).not.toContain('"value":"30"');
       expect(await numberOf(b)).toBe("8");
+    }));
+});
+
+describe("whose number it is", () => {
+  it("is not said to somebody who is not on that team", () =>
+    run(async (b) => {
+      await rostered(b, "Rae", "30");
+      await b.inServer((_, sql) => {
+        sql.exec("DELETE FROM team_roles");
+        sql.exec("UPDATE people SET team_id = ? WHERE id = 'Bo'", TEAM);
+      });
+      for (const answer of [
+        await register(b, "30", TEAM),
+        await pick(b, "30"),
+      ]) {
+        expect(answer).toContain("Number 30 is taken");
+        expect(answer).not.toContain("Rae");
+      }
     }));
 });

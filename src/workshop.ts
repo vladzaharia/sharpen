@@ -11666,7 +11666,8 @@ export class Workshop extends DurableObject<Env> {
   ) {
     return takenNumberMessage(
       wanted,
-      holder,
+      // A name is for teammates: who holds it is said to nobody off the team.
+      this.registrationTeams(actor).length ? holder : "",
       kept,
       freeNumbers(this.teammateNumbers(actor)),
       i.guild_id ?? "",
