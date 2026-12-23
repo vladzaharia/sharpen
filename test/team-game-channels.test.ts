@@ -519,13 +519,13 @@ describe("a post in flight when its channel changes", () => {
     });
 
     it("a post whose send failed outright, then moved, is not looked for", async () => {
-      expectLogs("post_unavailable");
+      expectLogs("picture_refused", "post_unavailable");
       await seed({ games: gamesSlot });
       await plan();
       const { calls } = discord([]);
-      outbound.mockImplementationOnce(
-        async () => new Response("{}", { status: 400 }),
-      );
+      // The card with its picture, and then the words alone.
+      const refused = async () => new Response("{}", { status: 400 });
+      outbound.mockImplementationOnce(refused).mockImplementationOnce(refused);
       await inServer((_, sql) =>
         sql.exec("UPDATE posts SET publish_at = 0, next_attempt = 0"),
       );
