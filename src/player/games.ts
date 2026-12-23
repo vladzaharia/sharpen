@@ -827,7 +827,7 @@ export function seasonsFor(ctx: PlayerCtx, teamIds: string[]) {
   return seasons;
 }
 
-/** The season a newcomer joins: the newest linked one, begun or not, unless it is over. */
+/** The season a newcomer joins: the newest linked one that is not over, begun or not. */
 export function joiningSeason(ctx: PlayerCtx, teamIds: string[]) {
   if (teamIds.length === 0) return;
   const newest = ctx.sql
@@ -842,12 +842,13 @@ export function joiningSeason(ctx: PlayerCtx, teamIds: string[]) {
       `SELECT ls.provider, ls.name, ls.season_ref, ls.source_name, ls.first_game_at, ls.last_game_at
        FROM team_league_links l JOIN league_seasons ls ON ls.provider = l.provider AND ls.league_ref = l.league_ref AND ls.season_ref = l.season_ref
        WHERE l.team_id IN (${teamIds.map(() => "?").join(",")}) AND ls.removed_at IS NULL AND ls.state != 'archived'
+         AND (ls.last_game_at IS NULL OR ls.last_game_at >= ?)
        ORDER BY COALESCE(ls.first_game_at, ls.started_at, ls.discovered_at) DESC, ls.season_ref DESC LIMIT 1`,
       ...teamIds,
+      ctx.now,
     )
     .toArray()[0];
-  if (!newest || (newest.last_game_at ?? ctx.now) < ctx.now) return;
-  return seasonName(newest) || undefined;
+  return newest && (seasonName(newest) || undefined);
 }
 
 export function playerTeams(
