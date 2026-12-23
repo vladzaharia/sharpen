@@ -586,7 +586,7 @@ export function TeamChannel({
           </ul>
         </>
       ) : (
-        <Failure error={new Error("Couldn’t load channels")} retry={retry} />
+        <Failure error={new Error("Unable to load channels.")} retry={retry} />
       )}
       {confirming && !stale && (
         <ConfirmDialog
