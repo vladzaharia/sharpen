@@ -508,7 +508,7 @@ function Balance({
             {runsLow(tank) && (
               <span className="hone-credits__low" {...paintProps("black")}>
                 <TriangleAlert aria-hidden="true" />
-                Low
+                {tank.total > 0 ? "Low" : "Empty"}
               </span>
             )}
             <span className="sr-only"> </span>left
