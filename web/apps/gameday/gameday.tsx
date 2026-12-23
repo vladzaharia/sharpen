@@ -198,7 +198,6 @@ function TeamView({ view }: { view: string }) {
   const list = useToday(guild);
   const calendar = view === "calendar";
   /** They paint their own field up to the header. */
-  const field = ["players", "rules", "season"].includes(view);
   const detail = view === "find-sub" || view === "discipline";
   // Reconfirm the captain's grant on a fresh entry. A failed request must
   // never leave a private team's name, menu or actions on screen.
@@ -208,6 +207,11 @@ function TeamView({ view }: { view: string }) {
     !list.isPaused;
   const today = list.error || waiting ? undefined : list.data;
   const { team, teams } = useTeam(today?.teams, guild, today?.timeZone);
+  // Without a team there is no field to stand on, and the words keep their margin.
+  const field =
+    ["players", "rules", "season"].includes(view) &&
+    !list.error &&
+    (!today || !!team);
   usePageDefaults({ guild, team: team?.id });
   const rulesBack = useRulebookBack(view === "rules" && !!team, team?.id);
   const blocked = useBlockedCount(guild);

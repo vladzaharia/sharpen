@@ -8,6 +8,15 @@
   .rally-season .calendar-results__hero > .calendar-results__kept {
     margin-block-start: 12px;
   }
+  /* The strip goes from edge to edge. */
+  .rally-season .calendar-results__failed .failure {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rally-season .calendar-results__failed .failure__line {
+    padding-inline: var(--pad) var(--pad-r);
+    background: var(--ground);
+    color: var(--snow);
+  }
   @media (min-width: 768px) and (max-width: 1099px) {
     .rally-season .calendar-results__hero {
       padding-block-start: calc(var(--head) + var(--safe-top) + 4px);

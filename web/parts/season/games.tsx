@@ -30,6 +30,7 @@ export function SeasonGames({
   team,
   colors,
   className,
+  ghosts = <PlayerLoading hero={false} />,
   children,
 }: {
   segment: "results" | "leaders" | "upcoming";
@@ -46,6 +47,8 @@ export function SeasonGames({
   /** The dark sweater of the team shown. */
   colors?: { primary: string; secondary: string };
   className?: string;
+  /** What stands where the results will. */
+  ghosts?: ReactNode;
   children?: ReactNode;
 }) {
   const results = segment === "results";
@@ -91,11 +94,7 @@ export function SeasonGames({
               <ResultList games={shown.games} teams={!team} />
             </div>
           ) : (
-            waiting && (
-              <div className="calendar-results__list">
-                <PlayerLoading hero={false} />
-              </div>
-            )
+            waiting && <div className="calendar-results__list">{ghosts}</div>
           ))}
         {leaders && (
           <Leaders
@@ -114,13 +113,16 @@ export function SeasonGames({
 export function NextPane({
   read,
   action,
+  hold = false,
   children,
 }: {
   read: SeasonRead;
   action: ReactNode;
+  /** Its place stands empty until the games are read. */
+  hold?: boolean;
   children?: ReactNode;
 }) {
-  if (!read.data && !read.error) return null;
+  if (!read.data && !read.error && !hold) return null;
   return (
     <Touches of="results" title="Next" paint="black">
       {read.data ? (
