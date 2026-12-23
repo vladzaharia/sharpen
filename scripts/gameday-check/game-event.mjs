@@ -9,7 +9,11 @@ const local = (date, time) =>
     disambiguation: "reject",
   }).epochMilliseconds / 1000;
 const button = (page, name) => page.getByRole("button", { name, exact: true });
-const sheet = (page, name) => page.getByRole("dialog", { name, exact: true });
+// A task stands beside the page at the desktop width and on a sheet below it.
+const sheet = (page, name) =>
+  page
+    .getByRole("dialog", { name, exact: true })
+    .or(page.getByRole("region", { name, exact: true }));
 const closure = { state: "hidden" };
 
 /** The game and Calendar hold the same gathering. The Workshop tests cover
@@ -161,8 +165,12 @@ export async function run(h, size) {
     });
   });
 
-  // The game's own events stand on its page.
+  // The game's own events stand on its page: beside it, or behind Details below the desktop width.
+  const reveal = async () => {
+    if (size[0] !== "desktop") await button(page, "Details").click();
+  };
   await page.goto(`${h.url("/g1")}&tab=game`);
+  await reveal();
   const section = page.locator(".ui-group").filter({
     has: page.locator(".ui-group__head", { hasText: "Team events" }),
   });
@@ -217,6 +225,7 @@ export async function run(h, size) {
 
   const details = async () => {
     await page.goto(`${h.url("/g1")}&tab=game`);
+    await reveal();
     await button(section, "Add event").waitFor();
   };
   await details();
@@ -293,7 +302,7 @@ export async function run(h, size) {
   await dinner.waitFor(closure);
   assert.equal(writes.at(-1).gameId, "g2");
   await link();
-  const moving = sheet(page, "Move event to this game?");
+  const moving = sheet(page, "Move it to Hawks?");
   await moving.getByText(/From Hawks/).waitFor();
   await h.shot(t, "game-event-relink");
   await button(moving, "Move event").click();
@@ -351,10 +360,11 @@ export async function run(h, size) {
   await page.keyboard.press("Escape");
   await replies.waitFor(closure);
   await calendar.getByRole("link", { name: /After Wolves/ }).click();
+  await reveal();
   await dinner.waitFor();
   await editRow("Team dinner");
   await button(edit, "Cancel event").click();
-  const confirm = sheet(page, "Cancel this event?");
+  const confirm = sheet(page, "Cancel Team dinner?");
   await button(confirm, "Cancel event").click();
   await confirm.waitFor(closure);
   await dinner.getByText("Cancelled").waitFor();
