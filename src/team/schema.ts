@@ -2105,4 +2105,17 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         sql.exec("ALTER TABLE sub_ask_people ADD COLUMN answered_by TEXT");
     },
   },
+  {
+    // When a sub said yes to a spot that was filled; asked again if it opens.
+    name: "team-0076-sub-tapped-at",
+    run(sql) {
+      if (
+        !sql
+          .exec<{ name: string }>("PRAGMA table_info(sub_ask_people)")
+          .toArray()
+          .some((c) => c.name === "tapped_at")
+      )
+        sql.exec("ALTER TABLE sub_ask_people ADD COLUMN tapped_at INTEGER");
+    },
+  },
 ];

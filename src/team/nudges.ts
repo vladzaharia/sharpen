@@ -135,6 +135,42 @@ function members(sql: Sql, teamId: string): Recipient[] {
     .map((row) => ({ discordId: row.discord_id, personId: row.person_id }));
 }
 
+/** A sub who took a spot in the game, and the ask that brought them; `noted` when a Captain or Alternate passed on their yes. */
+const guestOf = (sql: Sql, gameId: string, personId: string) =>
+  sql
+    .exec<{ discordId: string; askId: string; noted: number }>(
+      `SELECT r.discord_id AS discordId, a.id AS askId, p.answered_by IS NOT NULL AS noted
+       FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id JOIN profiles r ON r.person_id = p.person_id
+       WHERE a.game_id = ? AND p.person_id = ? AND p.state = 'accepted' ORDER BY a.started_at DESC LIMIT 1`,
+      gameId,
+      personId,
+    )
+    .toArray()[0];
+
+/** Everyone a change to the game can reach: the team's people, and the subs who took a spot, each with the ask that brought them. */
+function players(
+  sql: Sql,
+  game: Pick<Game, "id" | "team_id">,
+): (Recipient & { askId?: string })[] {
+  const team = members(sql, game.team_id);
+  const known = new Set(team.map((who) => who.personId));
+  const subs = sql
+    .exec<{ person_id: string }>(
+      "SELECT DISTINCT p.person_id FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id WHERE a.game_id = ? AND p.state = 'accepted'",
+      game.id,
+    )
+    .toArray()
+    .flatMap(({ person_id: personId }) => {
+      const sub = known.has(personId)
+        ? undefined
+        : guestOf(sql, game.id, personId);
+      return sub
+        ? [{ discordId: sub.discordId, personId, askId: sub.askId }]
+        : [];
+    });
+  return [...team, ...subs];
+}
+
 const blocked = (sql: Sql, discordId: string) =>
   sql
     .exec(
@@ -570,7 +606,7 @@ const CANCELLED = /^game:([^:]+):cancelled:\d+:(.+)$/;
 const NUDGE = /^game:([^:]+):nudge:(\d+):(.+)$/;
 const GAME_DAY_ID = /^game:([^:]+):gameday:(?:(\d+):)?(.+)$/;
 const GAME_DAY_EDIT = /^game:([^:]+):gdedit:(.+)$/;
-const ANSWERED_ID = /^game:([^:]+):answered:/;
+const ANSWERED_ID = /^game:([^:]+):answered:(?:[^:]+:)?(.+)$/;
 const DUTY_ID = /^game:([^:]+):duty:([a-z]+):(\d+):(.+)$/;
 const MOVED_UP = /^game:([^:]+):movedup:(\d+):(.+)$/;
 
@@ -582,6 +618,8 @@ export type MovedMany = {
   startsAt: number;
   /** The start it had before. */
   was: number;
+  /** The game went to another date. */
+  dated: boolean;
 }[];
 
 /** The Moved DM is sent or given up: its list of games goes with it. */
@@ -593,7 +631,6 @@ function movedMany(
   core: Core,
   noticeId: string,
   discordId: string,
-  reask: boolean,
   nowMs: number,
   entries: MovedMany,
 ): "send" | "drop" {
@@ -603,7 +640,7 @@ function movedMany(
   for (const entry of entries) {
     const game = findGame(sql, entry.gameId);
     const who = game
-      ? members(sql, game.team_id).find((m) => m.discordId === discordId)
+      ? players(sql, game).find((m) => m.discordId === discordId)
       : undefined;
     if (!game || !who || game.archived_at) continue;
     if (
@@ -612,7 +649,8 @@ function movedMany(
     )
       continue;
     const mine = answerOf(sql, game.id, who.personId);
-    if (reask ? mine && !mine.reconfirm : mine?.status === "out") continue;
+    if (entry.dated ? mine && !mine.reconfirm : mine?.status === "out")
+      continue;
     lines.push({ game, was: entry.was, to: entry.startsAt });
   }
   if (!guildId || !lines.length) {
@@ -645,20 +683,13 @@ function changeReady(
     ? core.storage.kv.get<MovedMany>(movedManyKey(noticeId))
     : undefined;
   if (moved && many)
-    return movedMany(
-      core,
-      noticeId,
-      moved[4] ?? "",
-      moved[3] === "r",
-      nowMs,
-      many,
-    );
+    return movedMany(core, noticeId, moved[4] ?? "", nowMs, many);
   const gameId = (moved ?? cancelled)?.[1] ?? "";
   const discordId = moved ? (moved[4] ?? "") : (cancelled?.[2] ?? "");
   const game = findGame(sql, gameId);
   const guildId = guildOf(core);
   if (!game || !guildId || game.archived_at) return "drop";
-  const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
+  const who = players(sql, game).find((m) => m.discordId === discordId);
   if (!who) return "drop";
   if (cancelled) {
     if (!["cancelled", "postponed"].includes(game.status)) return "drop";
@@ -669,7 +700,7 @@ function changeReady(
     );
     return "send";
   }
-  const reask = moved?.[3] === "r";
+  const dated = moved?.[3] === "r";
   if (
     !live(game, Math.floor(nowMs / 1000)) ||
     Number(moved?.[2]) !== game.starts_at
@@ -677,11 +708,28 @@ function changeReady(
     return "drop";
   const mine = answerOf(sql, game.id, who.personId);
   // A player who has already said again is not asked; a same-day move tells only those still In or Maybe.
-  if (reask ? mine && !mine.reconfirm : mine?.status === "out") return "drop";
+  if (dated ? mine && !mine.reconfirm : mine?.status === "out") return "drop";
+  // Whether to ask is what the answer still waits for, not which move this DM was queued for.
+  const reask = mine ? !!mine.reconfirm : dated;
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
     JSON.stringify(
-      movedMessage(game, guildId, reask, cardUrl(core, guildId, game.id), mine),
+      movedMessage(
+        game,
+        guildId,
+        reask,
+        cardUrl(core, guildId, game.id),
+        mine,
+        who.askId,
+        reask && mine && mine.set_by !== who.personId
+          ? sql
+              .exec<{ name: string }>(
+                "SELECT name FROM people WHERE id = ?",
+                mine.set_by,
+              )
+              .toArray()[0]?.name
+          : undefined,
+      ),
     ),
     noticeId,
   );
@@ -708,12 +756,7 @@ export function noticeReady(
   const lineup = LINEUP_ID.exec(noticeId);
   if (lineup) return lineupReady(core, lineup, nowMs);
   const answered = ANSWERED_ID.exec(noticeId);
-  // Answered for you follows the same season gate as every other notice of a team.
-  if (answered)
-    return quietTimes(core) &&
-      gameSeasonStarted(core.storage.sql, answered[1] ?? "")
-      ? "send"
-      : "drop";
+  if (answered) return answeredForReady(core, answered, nowMs);
   const edit = GAME_DAY_EDIT.exec(noticeId);
   if (edit) return gameDayEditReady(core, edit, nowMs);
   const nudge = NUDGE.exec(noticeId);
@@ -884,8 +927,18 @@ function lineupReady(core: Core, match: RegExpExecArray, nowMs: number) {
   return "send";
 }
 
-/** Drops stored Nudge picks of games that are gone or started. */
+/** Drops stored Nudge picks of games that are gone or started, and the words of Answered for you DMs that are gone. */
 export function prunePicks(core: Core, now: number): void {
+  for (const [key] of core.storage.kv.list({ prefix: ANSWERED_FOR }))
+    if (
+      !core.storage.sql
+        .exec(
+          "SELECT 1 FROM notices WHERE instr(id, ?) > 0",
+          `:answered:${key.slice(ANSWERED_FOR.length)}`,
+        )
+        .toArray().length
+    )
+      core.storage.kv.delete(key);
   for (const [key] of core.storage.kv.list({ prefix: "tm-pick:" })) {
     const game = findGame(core.storage.sql, key.split(":")[1] ?? "");
     if (!game || !live(game, now)) core.storage.kv.delete(key);
@@ -906,18 +959,18 @@ export const cancelledNoticeId = (
 
 /**
  * The people a game's change tells: In and Maybe as last given, with an account and an
- * unblocked DM. An answer waiting to be asked again after a date change still counts, so
+ * unblocked DM; a sub of the game on any level, as the request itself reached them. An answer waiting to be asked again after a date change still counts, so
  * a second move or a cancellation reaches those who have not answered again.
  */
 function told(sql: Sql, game: Game): Recipient[] {
   const answers = new Map(
     heldAnswersFor(sql, game.id).map((row) => [row.person_id, row.status]),
   );
-  return members(sql, game.team_id).filter(
+  return players(sql, game).filter(
     (who) =>
       ["in", "maybe"].includes(answers.get(who.personId) ?? "") &&
       !blocked(sql, who.discordId) &&
-      levelSends(reminderLevel(sql, who.personId), "change"),
+      (!!who.askId || levelSends(reminderLevel(sql, who.personId), "change")),
   );
 }
 
@@ -1062,7 +1115,73 @@ const ANSWERED_DELAY_MS = 90_000;
 /** Answered for you DMs one person may get for one game in a day: a change and its correction, then one more. */
 const ANSWERED_PER_DAY = 3;
 
-/** The Answered for you DM (design 8.7): to a player with an account on level All or Game day only, never to a blocked one. */
+/** A sub who has answered for themselves since, or lost the spot, is not told what was said for them. */
+function answeredForHolds(sql: Sql, gameId: string, discordId: string) {
+  const game = findGame(sql, gameId);
+  const personId = sql
+    .exec<{ person_id: string | null }>(
+      "SELECT person_id FROM profiles WHERE discord_id = ?",
+      discordId,
+    )
+    .toArray()[0]?.person_id;
+  if (!game || !personId) return false;
+  const mine = answerOf(sql, gameId, personId);
+  // After a change of date the moved DM asks them again, and says who noted them.
+  if (mine?.reconfirm && mine.status !== "out") return false;
+  if (teamMemberIds(sql, game.team_id).includes(personId)) return true;
+  return !!guestOf(sql, gameId, personId) && !!mine && mine.set_by !== personId;
+}
+
+const ANSWERED_FOR = "answered-for:";
+/** `kv` key of what an Answered for you DM says. It leaves the game out, as a merge gives the notice another one. */
+const answeredForKey = (noticeId: string) =>
+  `${ANSWERED_FOR}${noticeId.slice(noticeId.indexOf(":answered:") + ":answered:".length)}`;
+
+/** The DM is sent or given up: what it says goes with it. */
+export function answeredForDone(core: Core, noticeId: string) {
+  if (ANSWERED_ID.test(noticeId))
+    core.storage.kv.delete(answeredForKey(noticeId));
+}
+
+/** Before an Answered for you DM goes: dropped when the game is over or off or the answer is no longer the noted one; otherwise written from the game as it stands. */
+function answeredForReady(
+  core: Core,
+  match: RegExpExecArray,
+  nowMs: number,
+): "send" | "drop" {
+  const [noticeId, gameId = "", discordId = ""] = match;
+  const sql = core.storage.sql;
+  const open = gameForNotice(core, gameId, Math.floor(nowMs / 1000));
+  if (!open || !quietTimes(core) || !answeredForHolds(sql, gameId, discordId)) {
+    answeredForDone(core, noticeId);
+    return "drop";
+  }
+  const said = core.storage.kv.get<{ status: Answer; by: AnsweredBy }>(
+    answeredForKey(noticeId),
+  );
+  if (!said) return "send";
+  const { game, guildId } = open;
+  const who = players(sql, game).find((m) => m.discordId === discordId);
+  sql.exec(
+    "UPDATE notices SET message = ? WHERE id = ?",
+    JSON.stringify(
+      answeredForMessage(
+        game,
+        guildId,
+        said.status,
+        said.by,
+        who?.askId ? guestOf(sql, gameId, who.personId) : undefined,
+      ),
+    ),
+    noticeId,
+  );
+  return "send";
+}
+
+/**
+ * The Answered for you DM (design 8.7): to a player with an account on level All or Game day only, never to a blocked one.
+ * A sub of the game gets it on any level, as the request itself reached them.
+ */
 export function queueAnsweredFor(
   core: Core,
   gameId: string,
@@ -1076,18 +1195,26 @@ export function queueAnsweredFor(
   const game = findGame(sql, gameId);
   if (!guildId || !game) return false;
   if (!quietTimes(core) || !gameSeasonStarted(sql, game.id)) return false;
-  const who = members(sql, game.team_id).find((m) => m.personId === personId);
+  const member = members(sql, game.team_id).find(
+    (m) => m.personId === personId,
+  );
+  const guest = member ? undefined : guestOf(sql, game.id, personId);
+  const who = member ?? guest;
   if (!who || blocked(sql, who.discordId)) return false;
-  if (!levelSends(reminderLevel(sql, personId), "gameday")) return false;
+  if (member && !levelSends(reminderLevel(sql, personId), "gameday"))
+    return false;
   // One waiting message per game and person, holding the latest answer. Only a new one counts.
   // Each gets its own id: a send in flight cannot take the next one with it, nor can Discord read it as a repeat.
-  const waiting = sql.exec(
-    // Not LIKE: a Durable Object refuses a pattern as long as a game's id makes it.
-    "DELETE FROM notices WHERE user_id = ?1 AND substr(id, 1, length(?2)) = ?2",
-    who.discordId,
-    `game:${gameId}:answered:`,
-  ).rowsWritten;
-  if (!waiting) {
+  const waiting = sql
+    .exec<{ id: string }>(
+      // Not LIKE: a Durable Object refuses a pattern as long as a game's id makes it.
+      "DELETE FROM notices WHERE user_id = ?1 AND substr(id, 1, length(?2)) = ?2 RETURNING id",
+      who.discordId,
+      `game:${gameId}:answered:`,
+    )
+    .toArray();
+  for (const old of waiting) answeredForDone(core, old.id);
+  if (!waiting.length) {
     const key = `answered-sends:${gameId}:${who.discordId}`;
     const recent = (core.storage.kv.get<number[]>(key) ?? []).filter(
       (at) => at > now - 86_400,
@@ -1102,9 +1229,10 @@ export function queueAnsweredFor(
     ring: "dm.answeredFor",
     startsAt: game.starts_at,
     module: "team",
-    message: answeredForMessage(game, guildId, status, by),
+    message: answeredForMessage(game, guildId, status, by, guest),
     at: Date.now() + ANSWERED_DELAY_MS,
   });
+  core.storage.kv.put(answeredForKey(id), { status, by });
   return true;
 }
 

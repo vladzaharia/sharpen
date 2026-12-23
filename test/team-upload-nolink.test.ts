@@ -628,10 +628,10 @@ describe("matching rows to games", () => {
 });
 
 describe("a game people have answered", () => {
-  const answered = async () => {
+  const answered = async (first = "7:00 PM") => {
     await upload(
       "schedule",
-      `${SCHEDULE}${GAME("2030-01-09", "7:00 PM", "Wolves")}${GAME("2030-01-16", "7:00 PM", "Wolverines of the Northern Valley")}`,
+      `${SCHEDULE}${GAME("2030-01-09", first, "Wolves")}${GAME("2030-01-16", "7:00 PM", "Wolverines of the Northern Valley")}`,
     );
     await runInDurableObject(workshop(), (_, state) => {
       const sql = state.storage.sql;
@@ -735,6 +735,65 @@ describe("a game people have answered", () => {
       "My games",
     ])
       expect(sent.message).toContain(text);
+  });
+
+  const ready = () =>
+    runInDurableObject(workshop(), (_, state) => {
+      const core = { storage: state.storage } as Core;
+      return state.storage.sql
+        .exec<{ id: string }>("SELECT id FROM notices ORDER BY id")
+        .toArray()
+        .map(({ id }) => ({
+          ready: noticeReady(core, id, NOW),
+          message: state.storage.sql
+            .exec<{ message: string }>(
+              "SELECT message FROM notices WHERE id = ?",
+              id,
+            )
+            .toArray()[0]?.message,
+        }));
+    });
+
+  it("names both games when one moves to another date and one within its day", async () => {
+    await answered("11:30 PM");
+    await confirm(
+      `${SCHEDULE}${GAME("2030-01-10", "12:30 AM", "Wolves")}${GAME("2030-01-16", "8:00 PM", "Wolverines of the Northern Valley")}`,
+    );
+    const [sent, ...rest] = await ready();
+    expect(rest).toEqual([]);
+    expect(sent?.message).toContain("vs Wolves moved from");
+    expect(sent?.message).toContain(
+      "vs Wolverines of the Northern Valley moved from",
+    );
+  });
+
+  it("sends a sub one message for each moved game, with that game's own buttons", async () => {
+    await answered();
+    await runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      sql.exec("DELETE FROM team_players WHERE person_id = 'p1'");
+      sql
+        .exec<{ id: string }>("SELECT id FROM games ORDER BY starts_at")
+        .toArray()
+        .forEach(({ id }, n) => {
+          sql.exec(
+            "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at, ended_at) VALUES (?, ?, 'skater', 'all', 'filled', 'x', 1, 2)",
+            `ask-${n}`,
+            id,
+          );
+          sql.exec(
+            "INSERT INTO sub_ask_people (ask_id, person_id, seq, state, asked_at, answered_at) VALUES (?, 'p1', 1, 'accepted', 1, 2)",
+            `ask-${n}`,
+          );
+        });
+    });
+    await confirm(moved);
+    const sent = await ready();
+    expect(sent.map((one) => one.ready)).toEqual(["send", "send"]);
+    const asks = sent.map(
+      (one) => /ask-\d:sub-decline/.exec(one.message ?? "")?.[0],
+    );
+    expect(asks.sort()).toEqual(["ask-0:sub-decline", "ask-1:sub-decline"]);
   });
 
   it("sends the combined message once after a restart, and keeps nothing afterwards", async () => {

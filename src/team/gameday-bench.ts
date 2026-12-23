@@ -4,6 +4,7 @@ import {
   MANUAL_PLAYERS_MAX,
   REQUEST_OUT_OF_DATE,
 } from "../copy";
+import type { Core } from "../core/module";
 import { InputError } from "../errors";
 import {
   changeAnnouncement,
@@ -50,6 +51,7 @@ import {
 import { syncNow } from "./league/jobs";
 import { teamMembership } from "./league/matching";
 import { addManualPlayer, removeManualPlayer } from "./manual-player";
+import { queueAnsweredFor } from "./nudges";
 import { setPhone } from "./phone";
 import {
   rankedPositions,
@@ -91,7 +93,7 @@ import {
   waitingFor,
   waitlistPlace,
 } from "./waitlist";
-import { whoIsIn } from "./whos-in";
+import { playerName, whoIsIn } from "./whos-in";
 
 /**
  * Game Day's readers and actions for the bench: duties, subs, the waitlist, a player's phone and
@@ -850,12 +852,13 @@ const updatedAt = (sql: Sql, team: string) =>
 
 /** The sub list and the asks for a spot. `quiet` is the server's quiet hours (null while Teams is off). */
 export function subAction(
-  sql: Sql,
+  core: Core,
   caller: BenchCaller,
   now: number,
   input: Record<string, unknown>,
   quiet: Quiet | undefined,
 ): BenchResult {
+  const sql = core.storage.sql;
   const action = input.action;
   if (!SUB_ACTIONS.includes(action as (typeof SUB_ACTIONS)[number]))
     throw new GamedayRefusal("Unknown action.", "unknown-action");
@@ -942,6 +945,23 @@ export function subAction(
         (one) => one.personId === personId,
       )?.state;
       answered = stood !== stands;
+      if (answered && stands === "yes")
+        queueAnsweredFor(
+          core,
+          ask.game_id,
+          personId,
+          "in",
+          {
+            name: playerName(sql, who.personId),
+            rank:
+              access === "manager"
+                ? "manager"
+                : who.rank(team) === "captain"
+                  ? "captain"
+                  : "alternate",
+          },
+          now,
+        );
     }
     const current =
       askStatus(sql, ask.game_id).find((a) => a.askId === askId) ?? null;

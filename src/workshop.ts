@@ -3879,7 +3879,7 @@ export class Workshop extends DurableObject<Env> {
   async gamedaySubAction(actor: Actor, input: Record<string, unknown>) {
     return this.benchWrite(actor, "subs", input, (caller, now) =>
       bench.subAction(
-        this.ctx.storage.sql,
+        this.leagueCore(),
         caller,
         now,
         input,
@@ -6389,11 +6389,14 @@ export class Workshop extends DurableObject<Env> {
             )
           : notice.id.slice(-25);
         // During channel creation a sender can be blocked, a player can leave
-        // the team or the rink can post an official locker room.
+        // the team, a game can move or the rink can post an official locker room.
         if (
           notice.team &&
           (notice.id.startsWith("sub:") ||
             notice.id.startsWith("ca:") ||
+            notice.id.includes(":answered:") ||
+            notice.id.includes(":moved:") ||
+            notice.id.includes(":cancelled:") ||
             notice.id.includes(":nudge:") ||
             notice.id.includes(":gameday:"))
         ) {
