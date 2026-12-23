@@ -215,6 +215,42 @@
       gap: 32px;
     }
   }
+  /* A phone on its side keeps the moments beside the ice they move. */
+  @media screen and (orientation: landscape) and (max-height: 30rem) {
+    .hone-drill-page__top > .ui-band__field {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+      column-gap: var(--space-m);
+      align-content: start;
+    }
+    .hone-drill-page__top > .ui-band__field > * {
+      grid-column: 1;
+      min-inline-size: 0;
+    }
+    .hone-drill-page__top > .ui-band__field > .ui-band__line {
+      grid-column: 1 / -1;
+    }
+    .hone-drill-page__rink {
+      margin: 0;
+      clip-path: none;
+    }
+    .hone-drill-page__rink svg {
+      max-block-size: calc(100dvh - 12rem);
+    }
+    .hone-drill-page__top > .ui-band__field > .hone-drill-page__act {
+      display: block;
+      grid-column: 2;
+      grid-row: 2 / span 3;
+    }
+    .hone-drill-page__point {
+      margin: 0 0 6px;
+      font-size: var(--t-lead);
+    }
+    .hone-drill-page__top .hone-drill-page__beats button {
+      padding-block: 6px;
+      font-size: var(--t-body);
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     .hone-drill-page__beats > li {
       transition: none;
