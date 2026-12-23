@@ -359,4 +359,56 @@ describe("the sharpener's queue", () => {
     await press(`sharpen:done:${session}:${players[0]}:radius-5_8`);
     expect(await ring("radius-5_8")).toBe(8);
   });
+
+  it("never says that a Walk-in booked what is on the skates", async () => {
+    const { session } = await club();
+    const guest = nextId();
+    await registerPlayer(guest, "radius-1_2");
+    await workshop().submitProfile(operator, {
+      requestId: crypto.randomUUID(),
+      action: "walkin-add",
+      sessionId: session,
+      profileId: guest,
+      hollow: "radius-1_2",
+    });
+    const form = await registeredHandle(
+      interaction({
+        type: 3,
+        member: {
+          user: { id: operator.id, username: "Sharpener" },
+          roles: operator.roles,
+          permissions: "0",
+        },
+        data: { custom_id: `sharpen:complete:${session}`, values: [guest] },
+      }),
+    );
+    expect(JSON.stringify(form)).not.toContain("As booked");
+    const asked = interaction({
+      type: 5,
+      member: {
+        user: { id: operator.id, username: "Sharpener" },
+        roles: operator.roles,
+        permissions: "0",
+      },
+      data: {
+        custom_id: `sharpen:finish:${session}:${guest}`,
+        components: (
+          [
+            ["pairs", "1"],
+            ["actual_hollow", "radius-5_8"],
+            ["cycles", "10"],
+          ] as const
+        ).map(([custom_id, value]) => ({
+          type: 18,
+          component: { type: 3, custom_id, values: [value] },
+        })),
+      },
+    });
+    await registeredHandle(asked);
+    const [reply] = await stored<{ response: string }>(
+      `SELECT response FROM replies WHERE id = '${asked.id}'`,
+    );
+    expect(reply?.response).toContain("On the skates: 1/2″");
+    expect(reply?.response).not.toContain("booked");
+  });
 });

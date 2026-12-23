@@ -7815,6 +7815,7 @@ export class Workshop extends DurableObject<Env> {
             actual,
             passes,
             i.id,
+            !("slot" in booking),
           ),
         );
       }

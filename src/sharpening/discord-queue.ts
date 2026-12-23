@@ -170,7 +170,7 @@ export function bench(
           {
             label: "Another hollow or other passes",
             value: "other",
-            note: `${called(next)}, booked ${x}`,
+            note: `${called(next)}, ${"slot" in next ? "booked " : ""}${x}`,
           },
           { label: "Cancel a reservation", value: "drop" },
           { label: "Rings", value: "rings" },
@@ -306,7 +306,10 @@ export function confirmForm(
         .map((h) => ({
           label: hollowSize(h.id),
           value: h.id,
-          ...(h.id === booked && { note: "As booked", on: true }),
+          ...(h.id === booked && {
+            ...("slot" in pair && { note: "As booked" }),
+            on: true,
+          }),
         })),
     ),
     F.write("cycles", "Passes per blade", {
@@ -340,11 +343,14 @@ export const changedHollow = (
   to: string,
   passes: number,
   token: string,
+  walkIn = false,
 ) =>
   only(
     sentence({
       say: from
-        ? `${name(player)} booked ${hollowSize(from)}. You picked ${hollowSize(to)}`
+        ? walkIn
+          ? `On the skates: ${hollowSize(from)}. You picked ${hollowSize(to)} for ${name(player)}`
+          : `${name(player)} booked ${hollowSize(from)}. You picked ${hollowSize(to)}`
         : `You picked ${hollowSize(to)} for ${name(player)}`,
       note: `That is a hollow change, ${passes} passes per blade`,
       buttons: [
