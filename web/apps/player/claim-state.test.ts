@@ -54,9 +54,9 @@ describe("the end of a sub request", () => {
   const now = Date.parse("2026-12-11T01:45:00Z") / 1000;
   const until = now + 2 * 3600;
 
-  it("names the turn while the invitation lasts longer", () => {
+  it("ends with my turn while the invitation lasts longer", () => {
     expect(subDeadline({ until, closesAt: until + 60 }, now, zone)).toMatch(
-      /^Your turn until 7:45\sPM$/u,
+      /^Answer by 7:45\sPM$/u,
     );
   });
 

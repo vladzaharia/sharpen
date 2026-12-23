@@ -20,7 +20,7 @@ import { Touches } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
 import { playerKey } from "../api";
 import { clock, dateShort, dayNumber, subSeat, weekday } from "../shared";
-import { SubAnswer } from "../sub-answer";
+import { AskLede, SubAnswer } from "../sub-answer";
 import { useTripOf } from "../trip";
 import { Beside } from "./beside";
 import { FindIce } from "./clear";
@@ -29,6 +29,7 @@ import { IceNear } from "./ice-near";
 import { ComingUp } from "./night";
 import {
   Away,
+  askedWho,
   crestOf,
   DirectionsAction,
   Face,
@@ -90,18 +91,12 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
       <div ref={poster} data-tour="player-game-time">
         <Poster
           lede={
-            <>
-              <span>{game.teamName}</span>
-              {!ended && !ask.turnEnded && (
-                <small
-                  data-tour={
-                    ask.until < ask.closesAt ? "player-turn" : "player-deadline"
-                  }
-                >
-                  {subDeadline(ask, now, zone)}
-                </small>
-              )}
-            </>
+            <AskLede
+              ask={ask}
+              now={now}
+              team={game.teamName}
+              timed={!ended && !ask.turnEnded}
+            />
           }
           lines={gone ? SUB_ENDED[gone] : SUB_ASKED}
         />
@@ -114,7 +109,8 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
         <Facts
           items={[
             { icon: Shield, text: subSeat(ask) },
-            ...placeFacts({ game }),
+            ...placeFacts({ game }, { arrive: trip?.arrive }),
+            ...askedWho(ask),
             ...awayTimes(job),
             ...(ask.turnEnded && !ended
               ? [

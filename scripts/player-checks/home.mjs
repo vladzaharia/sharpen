@@ -339,6 +339,13 @@ async function otherJobs(browser, origin) {
   );
   // One block is open at a time; the others are one line each.
   await main.getByRole("button", { name: /Can you sub/ }).click();
+  for (const said of [
+    "Vic asks",
+    /^Answer by /,
+    "Light jersey",
+    "11 skaters, 1 goalie",
+  ])
+    await main.getByText(said).first().waitFor();
   let done = actionDone(page, (action) => action.action === "sub-reply");
   await main.getByRole("button", { name: "I’m in", exact: true }).click();
   await done;

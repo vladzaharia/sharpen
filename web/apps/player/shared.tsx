@@ -16,8 +16,11 @@ import {
   type Clock,
   Cookie,
   Disc3,
+  DoorOpen,
   Droplet,
   type LucideIcon,
+  MapPin,
+  User,
   WashingMachine,
 } from "lucide-react";
 import {
@@ -31,6 +34,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Facts } from "../../../packages/ui/src";
 import {
   DUTY_NAMES,
   HOLLOW_CHANGE_PASSES,
@@ -98,6 +102,9 @@ import {
   useAct,
 } from "./api";
 import { GameDetailsLink, gamePlaceLink, useGameBack } from "./game-link";
+import { askedWho, placeFacts } from "./next/parts";
+import { subDeadline } from "./next/sub-words";
+import { useTripOf } from "./trip";
 
 /** `symbol` makes TypeScript refuse a spread: a spread function adds nothing to a link. */
 export type ClubSearch = ((current: Search) => Search) & symbol;
@@ -1142,6 +1149,7 @@ export function SubReply({
     [client, guild],
   );
   const passed = now >= ask.until;
+  const trip = useTripOf()(row);
   const deadlineMotion = useChangeMotion<HTMLSpanElement>(ask.until, "count");
   useEffect(() => {
     if (passed) void refresh();
@@ -1191,10 +1199,14 @@ export function SubReply({
         : null;
   const turn = ask.until < ask.closesAt;
   const until = calendarTime({ startsAt: ask.until, timeZone: row.timeZone });
-  const showDay =
-    !turn ||
-    !!until.visitor ||
-    dayKey(ask.until, row.timeZone) !== dayKey(now, row.timeZone);
+  const bring = [
+    ...(ask.asker ? [{ icon: User, text: `${ask.asker} asks` }] : []),
+    // The row over this says the day, the time and the rink already.
+    ...placeFacts({ game: row }, { arrive: trip?.arrive }).filter(
+      ({ icon }) => icon !== MapPin && icon !== DoorOpen,
+    ),
+    ...askedWho(ask),
+  ];
   const game =
     showGame &&
     calendarTime({ startsAt: row.startsAt, timeZone: row.timeZone });
@@ -1209,9 +1221,7 @@ export function SubReply({
             showGame ? undefined : turn ? "player-turn" : "player-deadline"
           }
         >
-          {turn ? "Your turn until" : "Answer by"}{" "}
-          {showDay && `${weekday(ask.until, row.timeZone)} `}
-          {until.local}
+          {subDeadline(ask, now, row.timeZone)}
           {until.visitor && (
             <span className="calendar-visitor">{until.visitor}</span>
           )}
@@ -1243,6 +1253,7 @@ export function SubReply({
           {subSeat(ask)}
         </div>
       )}
+      <Facts items={bring} />
       {ask.turnEnded && (
         <p className="player-note">Turn ended · Spot still open</p>
       )}

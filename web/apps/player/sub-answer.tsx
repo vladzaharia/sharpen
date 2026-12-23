@@ -39,6 +39,32 @@ export function Until({
   );
 }
 
+/** The line over the question: who asks, and until when an answer counts. */
+export function AskLede({
+  ask,
+  now,
+  team,
+  timed = !ask.turnEnded,
+}: {
+  ask: Pick<PlayerAsk, "asker" | "turnEnded" | "until" | "closesAt" | "game">;
+  now: number;
+  /** Stands for a sender without a name. */
+  team?: string;
+  /** False where the time is said further down instead. */
+  timed?: boolean;
+}) {
+  return (
+    <>
+      <span>{ask.asker ? `${ask.asker} asks` : team}</span>
+      {timed && (
+        <small>
+          <Until ask={ask} now={now} />
+        </small>
+      )}
+    </>
+  );
+}
+
 const replyKey = (guild: string, askId?: string) => [
   ...playerKey(guild),
   "sub-reply",

@@ -125,6 +125,10 @@ export type PlayerInvitation = SubSeat & {
   closesAt: number;
   /** An earlier turn may still win the seat while the ask is open. */
   turnEnded: boolean;
+  /** The first name of whoever asks. */
+  asker?: string;
+  /** How many are in, as the game page says it. */
+  counts?: Hero["counts"];
 };
 
 export type PlayerGuest =

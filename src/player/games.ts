@@ -55,7 +55,7 @@ import {
 import { fixtureHome, teamMarks } from "../team/team-marks";
 import { ASK_STOP_BEFORE } from "../team/timing";
 import { benchCount, waitingFor, waitlistPlace } from "../team/waitlist";
-import { people, whoIsIn } from "../team/whos-in";
+import { NAMED_PEOPLE, people, whoIsIn } from "../team/whos-in";
 import { opponentLines } from "./opponent";
 import { openOffers } from "./sharpening";
 import { HERO_FROM_HOUR } from "./timing";
@@ -348,7 +348,8 @@ export function gameRow(
     ...(guest ? { guest } : {}),
     reconfirm,
     rink: row.rink,
-    ...(!guest &&
+    // A guest is told the jersey while they are asked, so they know what to bring.
+    ...((!guest || guest.state === "asked") &&
       (row.jersey === "dark" || row.jersey === "light") && {
         jersey: row.jersey,
       }),
@@ -418,6 +419,14 @@ const invited = `FROM sub_asks a JOIN sub_ask_people p ON p.ask_id = a.id
          (b.owner=r.discord_id AND b.target=f.discord_id)))) AND
     (p.state IN ('asked','accepted') OR (p.state = 'expired' AND a.state = 'asking'))`;
 
+/** What someone asked to sub calls whoever asks; nothing when they have no name. */
+function firstName(sql: Sql, personId: string) {
+  const name = sql
+    .exec<{ name: string }>(`${NAMED_PEOPLE} WHERE people.id = ?`, personId)
+    .toArray()[0]?.name;
+  return name && name !== "Player" ? name.split(" ")[0] : undefined;
+}
+
 /** Read only this player's seats for the games in this response. An accepted seat
  * wins over any earlier ask for the same game. No candidates' details leave SQL. */
 function guestSeats(ctx: PlayerCtx, rows: GameRecord[]) {
@@ -433,8 +442,9 @@ function guestSeats(ctx: PlayerCtx, rows: GameRecord[]) {
     state: string;
     until: number | null;
     open: number;
+    started_by: string;
   }>(
-    `SELECT a.game_id, a.id AS ask_id, a.kind, a.position, a.state AS status, p.state, p.until,
+    `SELECT a.game_id, a.id AS ask_id, a.kind, a.position, a.state AS status, p.state, p.until, a.started_by,
     EXISTS (SELECT 1 FROM sub_ask_people q WHERE q.ask_id = a.id AND
       (q.state = 'waiting' OR (q.state = 'asked' AND (q.until IS NULL OR q.until > ?)))) AS open
     ${invited} AND a.game_id IN (SELECT value FROM json_each(?))
@@ -469,6 +479,8 @@ function guestSeats(ctx: PlayerCtx, rows: GameRecord[]) {
       askId: ask.ask_id,
       turnEnded,
       closesAt,
+      asker: firstName(ctx.sql, ask.started_by),
+      counts: benchCount(ctx.sql, game.id),
       until: turnEnded ? closesAt : Math.min(ask.until ?? closesAt, closesAt),
     });
   }

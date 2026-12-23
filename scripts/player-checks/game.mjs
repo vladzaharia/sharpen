@@ -283,7 +283,12 @@ export function payload(name, now) {
       return base(g, "week", { sharpening: null, duties: [] });
     }
     case "sub": {
-      const g = dayGame({ mine: null, teamId: "t2", teamName: "Owls" });
+      const g = dayGame({
+        mine: null,
+        teamId: "t2",
+        teamName: "Owls",
+        jersey: "light",
+      });
       return base(g, "week", {
         hero: hero("week", g, {
           counts: {
@@ -298,6 +303,7 @@ export function payload(name, now) {
           viewerIsSub: true,
           header: { skaters: { in: 15, max: 15 }, goalies: 1 },
         }),
+        jersey: "light",
         duties: [],
         sharpening: null,
         ask: {
@@ -308,6 +314,12 @@ export function payload(name, now) {
           until: g.startsAt - 1800,
           closesAt: g.startsAt - 1800,
           turnEnded: false,
+          asker: "Vic",
+          counts: {
+            skaters: { in: 15, max: 15 },
+            goalies: { in: 1, max: 2 },
+            waitlist: { skaters: 0, goalies: 0 },
+          },
         },
       });
     }
@@ -1339,6 +1351,14 @@ async function assertOthers(browser, origin) {
   // Sub ask.
   const sub = await visit("sub");
   await sub.main.getByText("Can you sub?").waitFor();
+  // Who asks, until when, what to wear and who is in.
+  for (const said of [
+    "Vic asks",
+    /^Answer by /,
+    "Light jersey",
+    "15 skaters, 1 goalie",
+  ])
+    await sub.main.getByText(said).first().waitFor();
   const subbed = actionDone(sub.page, (a) => a.action === "sub-reply");
   await sub.main.getByRole("button", { name: "I’m in" }).click();
   await subbed;
