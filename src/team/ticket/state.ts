@@ -19,7 +19,6 @@ export type TicketState =
   | "tonight_open"
   | "hole"
   | "filled"
-  | "without_goalie"
   | "room"
   | "started"
   // The end
@@ -56,8 +55,6 @@ export type TicketFacts = {
   room: string;
   /** A goalie who was asked for this game is in. */
   filled: boolean;
-  /** The Captain chose to play without a goalie. */
-  withoutGoalie: boolean;
   /** The league's sheet is in. */
   sheet: boolean;
 };
@@ -99,8 +96,7 @@ export function ticketState(facts: TicketFacts, now: number): TicketState {
   const tonight = now >= night(facts);
   if (tonight && !facts.practice) {
     const short = facts.skaters.in + facts.goalies.in < facts.needs.players;
-    const empty =
-      facts.needs.goalies > 0 && !facts.goalies.in && !facts.withoutGoalie;
+    const empty = facts.needs.goalies > 0 && !facts.goalies.in;
     if (empty || short) return "hole";
   }
   const move = moved(facts, now);
@@ -109,7 +105,6 @@ export function ticketState(facts: TicketFacts, now: number): TicketState {
     if (facts.room) return "room";
     if (!facts.practice) {
       if (facts.filled) return "filled";
-      if (facts.withoutGoalie && !facts.goalies.in) return "without_goalie";
     }
     return isFull(facts) ? "tonight" : "tonight_open";
   }
@@ -189,7 +184,6 @@ export function ticketFacts(
         "SELECT COUNT(*) AS n FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id JOIN availability v ON v.game_id = a.game_id AND v.person_id = p.person_id WHERE a.game_id = ? AND a.kind = 'goalie' AND p.state = 'accepted' AND v.status = 'in'",
       ).n > 0,
     // Nothing stores this choice yet.
-    withoutGoalie: false,
     sheet:
       one<{ n: number }>(
         "SELECT COUNT(*) AS n FROM game_player_stats s JOIN games g ON g.provider = s.provider AND g.league_ref = s.league_ref AND g.game_ref = s.game_ref WHERE g.id = ?",

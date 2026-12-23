@@ -38,7 +38,7 @@ const COVERED = `FROM time_away a
 const ENTERED = `INSERT INTO availability_log (game_id, person_id, status, timing, source, set_by, at)
   SELECT NEW.id, a.person_id, 'out', 'on_time', 'away', a.person_id, a.at ${COVERED};
   INSERT INTO availability (game_id, person_id, status, note, source, set_by, set_at, first_set_at, away_id)
-  SELECT NEW.id, a.person_id, 'out', a.note, 'away', a.person_id, a.at, a.at, a.id ${COVERED};`;
+  SELECT NEW.id, a.person_id, 'out', '', 'away', a.person_id, a.at, a.at, a.id ${COVERED};`;
 
 /** Safe to run twice. */
 export function timeAwaySchema(sql: Sql) {
@@ -46,7 +46,7 @@ export function timeAwaySchema(sql: Sql) {
     CREATE TABLE IF NOT EXISTS time_away (
       id TEXT PRIMARY KEY, person_id TEXT NOT NULL REFERENCES people(id),
       first_day TEXT NOT NULL, last_day TEXT NOT NULL, starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL,
-      note TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL
+      at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS time_away_person ON time_away(person_id);
   `);

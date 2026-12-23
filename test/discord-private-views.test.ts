@@ -744,7 +744,7 @@ describe("time away", () => {
         "INSERT INTO player_prefs (person_id, sub_requests, sub_positions) VALUES ('kim', 'any', '[\"C\"]')",
       );
       sql.exec(
-        "INSERT INTO time_away (id, person_id, first_day, last_day, starts_at, ends_at, note, at) VALUES ('a1', 'kim', '', '', 0, 9999999999, '', 0)",
+        "INSERT INTO time_away (id, person_id, first_day, last_day, starts_at, ends_at, at) VALUES ('a1', 'kim', '', '', 0, 9999999999, 0)",
       );
       expect(
         subCandidates(sql, id, { kind: "skater" }, nowSeconds()).find(

@@ -32,7 +32,6 @@ const facts = (given: Partial<TicketFacts> = {}): TicketFacts => ({
   linesOut: null,
   room: "",
   filled: false,
-  withoutGoalie: false,
   sheet: false,
   ...given,
 });
@@ -82,10 +81,10 @@ describe("the state of a ticket", () => {
     ],
     ["somebody who was asked is in goal", { filled: true }, noon, "filled"],
     [
-      "the Captain plays without one",
-      { ...noGoalie, withoutGoalie: true },
+      "nothing plays a game without the goalie it needs",
+      { ...noGoalie, withoutGoalie: true } as Partial<TicketFacts>,
       noon,
-      "without_goalie",
+      "hole",
     ],
     ["the room is known", { filled: true, room: "3" }, noon, "room"],
     ["a hole goes before the room", { ...noGoalie, room: "3" }, noon, "hole"],
