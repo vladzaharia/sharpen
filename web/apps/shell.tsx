@@ -116,23 +116,6 @@ declare module "@tanstack/react-router" {
 
 export { AppNav } from "../../packages/ui/src";
 
-export function HeaderTeamLabel({ team }: { team: HeaderTeam }) {
-  return (
-    <span className="header-team" title={team.name}>
-      <Crest team={clubCrest(team)} size={22} decorative />
-      <span>{team.name}</span>
-    </span>
-  );
-}
-
-export function StaffServer({ servers }: { servers: readonly Server[] }) {
-  const { guild, server } = useWorkspace();
-  const current = server ?? servers.find((item) => item.id === guild);
-  return current ? (
-    <HeaderTeamLabel team={{ name: current.name, logo: current.icon }} />
-  ) : null;
-}
-
 const appName = (app: Interface) =>
   app === "launcher" ? "Sharpen" : APP_NAMES[app];
 
@@ -584,7 +567,7 @@ export function AccountSettings({ app }: { app: "player" | "gameday" }) {
           />
         )}
         {!embedded && (
-          <AccountActions rows>
+          <AccountActions>
             <AppSignOut row />
           </AccountActions>
         )}

@@ -18,6 +18,7 @@ import {
   type SectionId,
   viewableFields,
 } from "../../src/core/sections";
+import { RulebooksPage } from "../apps/office/rulebooks";
 import { workspaceKey } from "../client";
 import { QueryContent, SettingsReadContent } from "../dashboard";
 import { useTourPlan } from "../tour/context";
@@ -31,10 +32,8 @@ import {
   SettingsIndex,
   SettingsRail,
   settingsMenu,
-  Title,
 } from "./navigation";
 import { type GroupView, SettingsForm } from "./panel";
-import { RulebookControls } from "./rulebooks";
 
 /** Keep old posting channel and time links useful for a sharpener without
  * manager access. Their only editable setting belongs to Session posts. */
@@ -202,6 +201,15 @@ function SettingsPage({ read, id }: { read: PageData; id?: string }) {
         This settings page is unavailable
       </Empty>
     );
+  if (active.section === "teams" && active.part === "rulebooks")
+    return (
+      <RulebooksPage
+        key={`${who.guild}/${data.scope}/${access.administrator}`}
+        notice={notice}
+        administrator={access.administrator}
+        paused={!!data.paused}
+      />
+    );
   return (
     <div className="settings-layout">
       {manager && (
@@ -233,32 +241,10 @@ function SectionContent({ data, active }: { data: PageData; active: Entry }) {
   const { section, part, label } = active;
   const ice = section === "ice-times";
   const league = section === "teams" && part === "league";
-  const books = section === "teams" && part === "rulebooks";
   const sources = useQuery({
     ...leagueSourcesQuery(guild),
-    enabled: league || books,
+    enabled: league,
   });
-  if (books)
-    return (
-      <>
-        <Title title={label} />
-        <QueryContent query={sources}>
-          {(items) =>
-            items.rulebooks ? (
-              <RulebookControls
-                key={String(data.paused)}
-                data={items.rulebooks}
-                csrf={items.csrf}
-                administrator={data.access.administrator}
-                paused={data.paused}
-              />
-            ) : (
-              <Empty>No rulebooks available</Empty>
-            )
-          }
-        </QueryContent>
-      </>
-    );
   const visible = viewableFields(data.access, data)
     .filter((item) => item.section === section || data.scope === "posts")
     .map(({ field }) => field);

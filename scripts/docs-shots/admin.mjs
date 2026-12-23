@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { grindPaths } from "../../web/routes.ts";
+import { accountTrigger } from "../account-controls.mjs";
 import { openOfficeGroup } from "../office-navigation.mjs";
 import { chooseTour, mockTours } from "../tours/harness.mjs";
 import { installAdmin, shift, team } from "./admin-mock.mjs";
@@ -78,10 +79,7 @@ export async function capturePages(kinds, screens) {
         }
         await setup?.(page, kind);
         await page.goto(url.href, { waitUntil: "domcontentloaded" });
-        if (role !== "operator")
-          await page
-            .getByRole("button", { name: "My account Jersey 22" })
-            .waitFor();
+        if (role !== "operator") await accountTrigger(page).waitFor();
         await ready?.(page, kind);
         await act?.(page, kind);
         await page.evaluate(async () => {
@@ -188,7 +186,7 @@ const screens = [
     path: "/dashboard",
     only: "phone",
     role: "manager",
-    ready: (p) => text(p, "Server overview").waitFor(),
+    ready: (p) => text(p, "Recent syncs").waitFor(),
     act: (p) => openOfficeGroup(p, "Server"),
   },
   {
@@ -221,7 +219,8 @@ const screens = [
     role: "manager",
     ready: (p) => button(p, "Gus").waitFor(),
     act: async (p) => {
-      await openMenu(p, "More actions", "Add player");
+      await button(p, "Add player").click();
+      await p.getByLabel("Number", { exact: true }).waitFor();
     },
     photo: { fit: true },
   },

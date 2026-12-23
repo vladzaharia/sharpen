@@ -64,8 +64,6 @@ import { usePageQuery } from "./use-page-search";
 import { useWrite } from "./use-write";
 import { scopedSearch, useWorkspace } from "./workspace";
 
-export { Overview } from "./overview";
-
 export function Reports() {
   const scope = useWorkspace();
   const search = useSearch({ strict: false });

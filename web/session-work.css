@@ -762,7 +762,7 @@
 }
 
 @layer features {
-  .office > .app-content:has(> .session-directory) {
+  .office .old-page.app-content:has(> .session-directory) {
     container: session-directory / inline-size;
   }
   .session-directory,

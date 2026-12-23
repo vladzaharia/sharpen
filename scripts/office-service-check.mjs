@@ -72,6 +72,9 @@ export async function checkOfficeService(browser, origin, fixture, output) {
       if (body.action === "cancel-session") series.cancelled = true;
       return json({ saved: true });
     }
+    // The list of places asks for the teams; this check has none to name.
+    if (pathname === "/api/team/overview")
+      return route.fulfill({ status: 403, json: { error: "Denied." } });
     failures.push(pathname);
     return route.abort();
   });
@@ -420,7 +423,11 @@ async function checkLabels(page, origin, by, button) {
   await page.goto(`${origin}/labels?guild=${north}`);
   await page.getByText("1–100 of 101").waitFor();
   assert.equal(await button("Print batch").count(), 0);
-  await by("link", "Next").tap();
+  // The bar's own place is called Next too: this is the list's.
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Next", exact: true })
+    .tap();
   await by("link", `Unassigned, ${inventory[100].code}`).waitFor();
   await page.getByText("101 of 101").waitFor();
   await by("link", "Previous").tap();

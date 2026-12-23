@@ -6,6 +6,7 @@ const SHELL_APPS: ReadonlySet<AppId> = new Set<AppId>([
   "player",
   "gameday",
   "sharpening",
+  "dashboard",
 ]);
 export const inShell = (app: AppId) => SHELL_APPS.has(app);
 

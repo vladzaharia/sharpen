@@ -24,7 +24,11 @@ export const OFFICE_PAGES = {
   "/teams/$teamId": ["team/team.tsx"],
   "/games": ["team/games.tsx"],
   "/games/$gameId": ["team/game.tsx"],
-  "/players": ["team/players.tsx"],
+  "/players": [
+    "apps/office/players.tsx",
+    "apps/office/player-filters.tsx",
+    "team/player-sheet.tsx",
+  ],
   "/league": ["team/league.tsx"],
 } as const;
 

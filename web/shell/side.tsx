@@ -1,10 +1,12 @@
 import { Ellipsis, X } from "lucide-react";
 import {
   type ReactNode,
+  type Ref,
   Suspense,
   useCallback,
   useEffect,
   useId,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
@@ -329,6 +331,9 @@ export function Touches({
   );
 }
 
+/** Leaves the task for what the caller does next, after asking about typed words. */
+export type Leaving = (next: () => void) => void;
+
 export type TaskProps = {
   title: string;
   onClose: () => void;
@@ -339,6 +344,8 @@ export type TaskProps = {
   busy?: boolean;
   /** Whether closing would lose something. Without it, the typed fields are compared. */
   unsaved?: boolean;
+  /** Filled with the way out for something that would take this task's place. */
+  leaving?: Ref<Leaving>;
   className?: string;
   /** What draws the sheet: a task with an address of its own passes `PageSheet`. */
   sheet?: typeof Sheet;
@@ -366,6 +373,7 @@ function TaskFrame({
   footer,
   busy = false,
   unsaved,
+  leaving,
   className,
   sheet: Layer = Sheet,
   tools,
@@ -378,31 +386,39 @@ function TaskFrame({
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
   const inPane = at.placed === "pane" && wide;
   const typed = useTyped(at.held.own);
-  const [asking, setAsking] = useState(false);
-  /** Escape, Back, a press outside and Close. Unsaved words are asked about first. */
-  const leave = () => {
-    if (!(unsaved ?? typed())) return onClose();
+  const [asking, setAsking] = useState<{ next: () => void }>();
+  const through = (next: () => void) => {
+    if (!(unsaved ?? typed())) return next();
     // The dialog gives the focus back to what has it now.
     at.held.focused()?.focus({ preventScroll: true });
-    setAsking(true);
+    setAsking({ next });
     return false;
   };
+  /** Escape, Back, a press outside and Close. Unsaved words are asked about first. */
+  const leave = () => through(onClose);
   // While busy it stays, and Back keeps its place.
   useBackCloses(inPane, () => (busy ? false : leave()));
 
-  const latest = useRef({ busy, leave });
+  const latest = useRef({ busy, leave, through });
   useLayoutEffect(() => {
-    latest.current = { busy, leave };
+    latest.current = { busy, leave, through };
   });
+  useImperativeHandle(
+    leaving,
+    () => (next) => {
+      if (!latest.current.busy) latest.current.through(next);
+    },
+    [],
+  );
   const discard = asking && (
     <ConfirmDialog
       title="Discard changes?"
       tone="danger"
       confirm="Discard"
-      onClose={() => setAsking(false)}
+      onClose={() => setAsking(undefined)}
       onConfirm={() => {
-        setAsking(false);
-        onClose();
+        setAsking(undefined);
+        asking.next();
       }}
     />
   );

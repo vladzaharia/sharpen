@@ -49,6 +49,8 @@ export type ShellProps = {
   entries: Entry[];
   /** What only a search finds. */
   answers?: Entry[];
+  /** The entry that is marked, where the address alone does not tell; null marks none. */
+  marked?: string | null;
   bar: Places;
   /** What waits in Next, on every page. */
   jobs: Job[];
@@ -99,6 +101,7 @@ export function Shell({
   level,
   entries,
   answers = NO_ANSWERS,
+  marked,
   bar,
   jobs,
   viewer,
@@ -132,11 +135,17 @@ export function Shell({
   const [said, setSaid] = useState("");
 
   const here = useMemo(
-    () => placeOf(pathname, entries, search),
-    [pathname, entries, search],
+    () =>
+      marked === undefined
+        ? placeOf(pathname, entries, search)
+        : entries.find((entry) => entry.id === marked),
+    [marked, pathname, entries, search],
   );
-  const at = barPlace(pathname, search, bar, here);
-  const shows = (to: string) => address(pathname, search) === address(to);
+  // A host serves one of its places at `/`, which is then that place's own page.
+  const page =
+    pathname === "/" && here ? address(here.to) : address(pathname, search);
+  const at = barPlace(page, undefined, bar, here);
+  const shows = (to: string) => page === address(to);
   const isFront =
     (at === "next" && shows(bar.next)) ||
     (at === "main" && !!bar.main && shows(bar.main.to)) ||

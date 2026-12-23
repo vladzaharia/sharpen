@@ -131,4 +131,25 @@ describe("public emoji gallery", () => {
       );
     expect(outbound).not.toHaveBeenCalled();
   });
+
+  it("keeps the Front Office link in the frame inside Discord", async () => {
+    const links = async (query: string) => {
+      const page = await SELF.fetch(`https://sharpen.here/emojis${query}`);
+      return [...(await page.text()).matchAll(/<a\s[^>]*?href="([^"]*)"/g)].map(
+        (match) => String(match[1]),
+      );
+    };
+    const framed = await links("?frame_id=1");
+    expect(framed).toContain("/dashboard");
+    expect(framed.filter((href) => href.startsWith("/"))).toEqual(
+      framed.filter((href) => href === "/dashboard" || href.startsWith("/#")),
+    );
+    const open = await links("");
+    expect(open).not.toContain("/dashboard");
+    expect(open.filter((href) => href.startsWith("https://"))).toHaveLength(
+      framed.filter(
+        (href) => href === "/dashboard" || href.startsWith("https://"),
+      ).length,
+    );
+  });
 });

@@ -56,7 +56,7 @@ export function address(url: string, search?: string): string {
 /** Which of the phone's places holds this page. */
 export function barPlace(
   pathname: string,
-  search: string,
+  search: string | undefined,
   { next, main, training, working }: Bar,
   here: Entry | undefined,
 ): "next" | "main" | "training" | undefined {

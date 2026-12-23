@@ -257,6 +257,8 @@ function paintRules() {
 const night = "[data-night]";
 const nightRule = () =>
   rule(night, {
+    // What is made of the page's tones is made again from these.
+    ...page,
     ...Object.fromEntries(
       Object.entries({ ...colors, ...volumes.loud.neutrals }).map(
         ([name, value]) => [`--${name}`, value],
