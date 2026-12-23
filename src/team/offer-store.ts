@@ -36,7 +36,7 @@ import { gameSeasonStarted } from "./posts";
 import { levelSends } from "./reminders";
 import { publishedSpot, slotKind } from "./roster";
 import { gameSettings } from "./settings";
-import { localInstant, quietAdjust } from "./timing";
+import { localInstant } from "./timing";
 
 type Sql = Pick<SqlStorage, "exec">;
 type Storage = DurableObjectStorage;
@@ -583,16 +583,6 @@ export const offerOpen = (sql: Sql, sessionId: string, userId: string) =>
     )
     .toArray().length > 0;
 
-/** The instant quiet hours end, or `now` outside them. */
-const quietEnd = (ctx: Context, now: number) =>
-  quietAdjust(
-    now,
-    undefined,
-    ctx.settings.timeZone,
-    ctx.settings.team.quietStart,
-    ctx.settings.team.quietEnd,
-  );
-
 /** The offer DM (8.10); T38c gives it its game container. */
 export function offerMessage(
   ctx: { guildId: string | undefined },
@@ -799,7 +789,8 @@ function queueDm(
     id: offerNoticeId(config.id, userId),
     userId,
     ring: "dm.offer",
-    startsAt: null,
+    // The last moment to book, not the first slot: a night's wait must not use the offer up.
+    startsAt: cutoffOf(config),
     module: "team",
     replace: true,
     at: at * 1000,
@@ -969,17 +960,16 @@ function converts(
     freeSlots(sql, config) + ctx.settings.sharpening.offerExtra
   )
     return false;
-  const due = quietEnd(ctx, now);
   const cutoff = cutoffOf(config);
-  if (due > cutoff - LAST_DM_SECONDS) return false;
+  if (now > cutoff - LAST_DM_SECONDS) return false;
   sql.exec(
     "UPDATE sharpen_offers SET via = 'dm', shown_at = ?, expires_at = ? WHERE session_id = ? AND user_id = ?",
-    due,
-    Math.min(due + DM_SECONDS, cutoff),
+    now,
+    Math.min(now + DM_SECONDS, cutoff),
     row.session_id,
     row.user_id,
   );
-  queueDm(storage, ctx, config, row.user_id, due, row.game_id);
+  queueDm(storage, ctx, config, row.user_id, now, row.game_id);
   return true;
 }
 
@@ -1101,11 +1091,6 @@ export function offerTick(
     (t) => t * 1000 > swept && t <= now,
   );
   if (!pending && !moment) return;
-  if (quietEnd(ctx, now) > now) {
-    // Held for quiet end, when the sweep gives capacity to whoever ranks highest then.
-    storage.kv.put(OFFER_SWEEP_KEY, nowMs);
-    return;
-  }
   storage.transactionSync(() => {
     sweep(storage, ctx, now);
     storage.kv.delete(OFFER_SWEEP_KEY);
@@ -1147,22 +1132,21 @@ export function offerWakes(
     )
     .one().at;
   if (next !== null) times.push(Math.max(nowMs, next * 1000));
-  const end = quietEnd(ctx, now);
   const swept = storage.kv.get<number>(SWEPT_KEY);
   if (
     storage.kv.get<number>(OFFER_SWEEP_KEY) !== undefined ||
     (swept !== undefined && releasedSince(storage.sql, swept))
   )
-    times.push(end > now ? end * 1000 : nowMs);
+    times.push(nowMs);
   for (const t of sweepMoments(storage.sql, ctx, now))
-    if (t > now) times.push(Math.max(t, quietEnd(ctx, t)) * 1000);
+    if (t > now) times.push(t * 1000);
   return times;
 }
 
 /**
  * Before an offer notice is sent: false drops it. An offer no longer
- * outstanding is not sent; one due in quiet hours waits for their end; one that
- * would go out later than an hour before the cutoff expires unsent.
+ * outstanding is not sent; one that would go out later than an hour before the
+ * cutoff expires unsent. Night is for the ring table.
  */
 export function offerNoticeReady(
   storage: Storage,
@@ -1187,7 +1171,6 @@ export function offerNoticeReady(
   const config = sessionConfig(sql, sessionId);
   if (row.outcome !== null || row.via !== "dm" || !config) return "drop";
   if (!gameSeasonStarted(sql, row.game_id)) return "drop";
-  const ctx = context(storage);
   const now = Math.floor(nowMs / 1000);
   // The level may have changed since the offer was queued: it ends, and the sweep passes the spot on.
   const level = sql
@@ -1201,19 +1184,10 @@ export function offerNoticeReady(
     storage.kv.put(OFFER_SWEEP_KEY, nowMs);
     return "drop";
   }
-  const due = quietEnd(ctx, now);
-  if (due > cutoffOf(config) - LAST_DM_SECONDS) {
+  if (now > cutoffOf(config) - LAST_DM_SECONDS) {
     endOffers(sql, [row], "expired", now);
     storage.kv.put(OFFER_SWEEP_KEY, nowMs);
     return "drop";
-  }
-  if (due > now) {
-    sql.exec(
-      "UPDATE notices SET next_attempt = ? WHERE id = ?",
-      due * 1000,
-      noticeId,
-    );
-    return "wait";
   }
   return "send";
 }

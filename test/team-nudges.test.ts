@@ -1617,7 +1617,7 @@ describe("moves and cancellations", () => {
     expect(await reconfirm(g)).toEqual([0]);
   });
 
-  it("holds a moved DM queued in quiet hours until they end, unless the game starts first", async () => {
+  it("releases a moved DM queued in quiet hours at once, for the ring table to time", async () => {
     await seed();
     // 23:40 in Los Angeles; quiet hours end at 08:00 the next morning.
     const night = utc("2030-01-04T07:40:00Z");
@@ -1654,7 +1654,7 @@ describe("moves and cancellations", () => {
           .toArray()
           .map((r) => r.next_attempt),
       );
-    expect(await due(later)).toEqual([morning * 1000]);
+    expect(await due(later)).toEqual([night * 1000]);
     expect(await due(soon)).toEqual([night * 1000]);
   });
 

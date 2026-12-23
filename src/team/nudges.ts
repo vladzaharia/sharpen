@@ -408,38 +408,15 @@ export function gameDayDueAt(
 const HOLD = 4_102_444_800_000;
 
 /**
- * Sets the send time of the Moved, Cancelled, Moved up and duty DMs a change queued (design 8.4). Inside quiet
- * hours they wait for the end of them, unless the game starts before that: a change to a game
- * that begins before quiet hours end goes at once, or waiting would make it useless.
+ * Releases the Moved, Cancelled, Moved up and duty DMs a change queued (design 8.4). The ring table says
+ * which of them wait for quiet hours to end.
  */
 function releaseChanges(core: Core, now: number) {
-  const time = quietTimes(core);
-  const sql = core.storage.sql;
-  for (const { id } of sql
-    .exec<{ id: string }>(
-      "SELECT id FROM notices WHERE module = 'team' AND next_attempt = ?",
-      HOLD,
-    )
-    .toArray()) {
-    const match =
-      MOVED.exec(id) ??
-      CANCELLED.exec(id) ??
-      MOVED_UP.exec(id) ??
-      DUTY_ID.exec(id);
-    const game = match ? findGame(sql, match[1] ?? "") : undefined;
-    let at = now;
-    if (time && game) {
-      const quiet = quietAdjust(
-        now,
-        undefined,
-        time.timeZone,
-        time.team.quietStart,
-        time.team.quietEnd,
-      );
-      if (quiet < game.starts_at) at = quiet;
-    }
-    sql.exec("UPDATE notices SET next_attempt = ? WHERE id = ?", at * 1000, id);
-  }
+  core.storage.sql.exec(
+    "UPDATE notices SET next_attempt = ? WHERE module = 'team' AND next_attempt = ?",
+    now * 1000,
+    HOLD,
+  );
 }
 
 /** Queues the nudges and game-day DMs that are due. Safe to run again. Returns how many were queued. */

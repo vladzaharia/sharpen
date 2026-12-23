@@ -40,7 +40,7 @@ export const RINGS = {
   "dm.duty": { who: "player", sound: "silent", night: "ring" },
   "dm.line": { who: "player", sound: "silent", night: "ring" },
   "dm.answeredFor": { who: "player", sound: "silent", night: "ring" },
-  "dm.offer": { who: "player", sound: "silent", night: "ring" },
+  "dm.offer": { who: "player", sound: "silent", night: "wait" },
   "dm.sharpened": { who: "player", sound: "silent", night: "ring" },
   "dm.hollow": { who: "player", sound: "silent", night: "ring" },
   "dm.hone": { who: "player", sound: "silent", night: "ring" },
