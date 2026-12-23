@@ -1,0 +1,52 @@
+/* Front Office: the roster drawn beside the team defaults. */
+@layer screens {
+  .defaults > h2 {
+    margin: 0 0 10px;
+    font-family: var(--heading);
+    font-size: 1.125rem;
+    font-weight: 800;
+    font-stretch: 88%;
+    line-height: 1.2;
+  }
+  .defaults__line > p {
+    margin: 0 0 6px;
+  }
+  .defaults__line + .defaults__line {
+    margin-block-start: 16px;
+  }
+  .defaults ol {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+    gap: 8px;
+    max-inline-size: 420px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .defaults li > * {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+  }
+  .office-form:has(> .defaults) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+  @container shell-main (inline-size >= 66rem) {
+    .ui-frame__page:has(.defaults) {
+      max-inline-size: none;
+    }
+    .office-form:has(> .defaults) {
+      grid-template-columns: minmax(0, 760px) minmax(0, 25rem);
+      column-gap: 28px;
+    }
+    .office-form:has(> .defaults) > * {
+      grid-column: 1;
+    }
+    .office-form:has(> .defaults) > .defaults {
+      grid-column: 2;
+      grid-row: 1 / span 4;
+    }
+  }
+}

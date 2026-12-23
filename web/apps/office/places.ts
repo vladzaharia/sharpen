@@ -62,7 +62,7 @@ const faces: Record<string, Face> = {
   "channels/": { group: "settings", sign: "icon:hash", words: "discord" },
   "sharpening/posts": { group: "settings", sign: "icon:send" },
   "teams/defaults": { group: "settings", sign: "icon:sliders-horizontal" },
-  "teams/league": { group: "settings", sign: "icon:trophy" },
+  "teams/league": { group: "settings", sign: "icon:link" },
   "teams/rulebooks": { group: "settings", sign: "icon:clipboard-check" },
   "/settings": {
     group: "settings",

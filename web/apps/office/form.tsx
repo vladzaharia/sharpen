@@ -45,6 +45,7 @@ export function SettingsForm({
   groups,
   withPool,
   before,
+  beside,
 }: {
   data: PageData;
   section: SectionDescriptor;
@@ -52,6 +53,8 @@ export function SettingsForm({
   groups: readonly GroupView[];
   withPool: boolean;
   before?: ReactNode;
+  /** What stands with the form and follows what is typed in it. */
+  beside?: (drafted: (field: string) => unknown) => ReactNode;
 }) {
   const { guild } = useWorkspace();
   const visit = useLocation();
@@ -239,7 +242,16 @@ export function SettingsForm({
     window.addEventListener("keydown", save);
     return () => window.removeEventListener("keydown", save);
   }, [editable, formId]);
-  if (!rows.length) return <Lost diffs={lost} />;
+  const stands = beside?.(
+    (field) => all.find((row) => row.field.id === field)?.props.draft,
+  );
+  if (!rows.length)
+    return (
+      <>
+        <Lost diffs={lost} />
+        {stands}
+      </>
+    );
   const discard = () => {
     const undo = edits;
     const source = pool.changed ? pool.value : undefined;
@@ -353,6 +365,7 @@ export function SettingsForm({
           </div>
         )}
       </Form>
+      {stands}
       {(dirty || busy) && (
         <SaveBar
           diffs={diffs}

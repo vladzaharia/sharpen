@@ -11,6 +11,8 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { MODULES, switchesModules } from "../../src/core/module-registry";
 import type { SetupView, StepView } from "../../src/core/onboarding";
 import { MyAppsLink } from "../apps/directory";
+import { LeagueSourceRead } from "../apps/office/settings-sections/league";
+import { leagueSourcesQuery } from "../apps/office/settings-sections/league-data";
 import { workspaceKey } from "../client";
 import { ModuleToggle } from "../settings/controls";
 import { EquipmentPoolGroup, useEquipmentPool } from "../settings/extras";
@@ -23,10 +25,6 @@ import {
   rendererOf,
   valueOfDraft,
 } from "../settings/fields";
-import {
-  LeagueSourceRead,
-  leagueSourcesQuery,
-} from "../settings/league-source";
 import { Button, ConfirmDialog, Empty, Failure, Notice, Pending } from "../ui";
 import { useCurrentPage } from "../use-current-page";
 import { useMutationPost } from "../use-write";

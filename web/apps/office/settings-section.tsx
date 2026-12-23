@@ -12,15 +12,14 @@ import {
 } from "../../../src/core/sections";
 import { QueryContent } from "../../dashboard";
 import { ownOf, type PageData } from "../../settings/data";
-import { LeagueOffNotice, ServicePanel } from "../../settings/extras";
-import {
-  LeagueSourceList,
-  leagueSourcesQuery,
-} from "../../settings/league-source";
+import { ServicePanel } from "../../settings/extras";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { SettingsForm } from "./form";
 import type { GroupView } from "./form-rows";
 import type { Entry } from "./settings-index";
+import { LeagueComes, LeagueList } from "./settings-sections/league";
+import { leagueSourcesQuery } from "./settings-sections/league-data";
+import { RosterPicture } from "./settings-sections/team-defaults";
 
 /** The fields of one section in their groups, with what stands around its form. */
 export function SectionContent({
@@ -138,21 +137,33 @@ export function SectionContent({
           !ownOf(data)[section]?.area &&
           iceLink("rinks")
         }
+        beside={
+          section === "teams" && part !== "messages"
+            ? (drafted) =>
+                league ? (
+                  <div className="league__beside">
+                    <QueryContent query={sources}>
+                      {(items) => (
+                        <LeagueList
+                          key={String(data.paused)}
+                          data={items}
+                          paused={data.paused}
+                        />
+                      )}
+                    </QueryContent>
+                    {drafted("fetchScope") !== undefined && (
+                      <LeagueComes level={String(drafted("fetchScope"))} />
+                    )}
+                  </div>
+                ) : (
+                  <RosterPicture
+                    skaters={Number(drafted("maxSkaters"))}
+                    goalies={Number(drafted("maxGoalies"))}
+                  />
+                )
+            : undefined
+        }
       />
-      {league && (
-        <div className="settings-main">
-          <LeagueOffNotice />
-          <QueryContent query={sources}>
-            {(items) => (
-              <LeagueSourceList
-                key={String(data.paused)}
-                data={items}
-                paused={data.paused}
-              />
-            )}
-          </QueryContent>
-        </div>
-      )}
       {part === "messages" &&
         data.scope === "manager" &&
         !data.messageDefaults && (

@@ -1,0 +1,175 @@
+/* Front Office: the league page, its team sheet and its rink schedule. */
+@layer screens {
+  .league {
+    min-inline-size: 0;
+  }
+  .league > h2 {
+    margin: 0 0 10px;
+    font-family: var(--heading);
+    font-size: 1.125rem;
+    font-weight: 800;
+    font-stretch: 88%;
+    line-height: 1.2;
+  }
+  .league__rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .league__rows > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    min-block-size: 62px;
+    padding-block: 9px;
+    border-block-end: 1px solid var(--rule);
+  }
+  .league__rows > li:first-child {
+    border-block-start: 1px solid var(--rule);
+  }
+  .league__sign {
+    display: grid;
+    place-items: center;
+    inline-size: 28px;
+    color: var(--muted);
+  }
+  .league__who {
+    display: grid;
+    flex: 1 1 8rem;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .league__who b {
+    font-weight: 650;
+  }
+  .league__who small {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .league__who small.league__bad {
+    color: var(--danger);
+    font-weight: 600;
+  }
+  .league__found {
+    padding-inline-start: 14px;
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .league__off {
+    padding: 10px 12px;
+    background: var(--surface);
+    box-shadow: inset 3px 0 0 var(--warning);
+  }
+  .league__off > svg {
+    color: var(--warning);
+  }
+  .league__tells,
+  .league__linked {
+    display: flex;
+    gap: 10px;
+    margin: 0 0 10px;
+    font-weight: 600;
+  }
+  .league__tells > svg,
+  .league__linked > svg {
+    flex: none;
+  }
+  .league__linked {
+    align-items: center;
+    margin: 8px 0 0;
+    overflow-wrap: anywhere;
+  }
+  .league__note {
+    margin: 8px 0 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .league__with {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: 8px;
+  }
+  .league__with > :first-child {
+    flex: 1 1 200px;
+  }
+  /* Beside the input rather than the field, which grows by what it says under it. */
+  .league__with > button {
+    margin-block-start: calc(1lh + 6px);
+  }
+  .league__rink {
+    margin-block-start: 28px;
+  }
+  .league__choices .ui-choice {
+    min-block-size: 62px;
+  }
+  .league__comes li {
+    flex-wrap: nowrap;
+    min-block-size: 44px;
+  }
+  .league__comes li[data-comes] > svg {
+    color: var(--accent);
+  }
+  .league__beside {
+    display: grid;
+    gap: 28px;
+  }
+  /* Wide, what the level brings stands in a column of its own, beside the form and the list. */
+  @container shell-main (inline-size >= 66rem) {
+    .ui-frame__page:has(.league__beside) {
+      max-inline-size: none;
+    }
+    .office-form:has(> .league__beside) {
+      display: grid;
+      grid-template-columns: minmax(0, 760px) minmax(0, 25rem);
+      align-content: start;
+      column-gap: 28px;
+    }
+    .office-form:has(> .league__beside) > * {
+      grid-column: 1;
+    }
+    .league__beside {
+      display: contents;
+    }
+    .league__beside > .league__group {
+      grid-column: 1;
+    }
+    .league__beside > .league__comes {
+      grid-column: 2;
+      grid-row: 1 / span 4;
+    }
+    /* A task lies over that column. */
+    .shell-shell[data-wing="over"] .league__comes {
+      visibility: hidden;
+    }
+  }
+}
+@layer screens {
+  .office-form__row.office-form__row[data-row="fetchScope"] {
+    display: block;
+    border: 0;
+    padding-block: 0;
+  }
+  .office-form__row[data-row="fetchScope"] .office-form__row-name {
+    display: block;
+    margin-block-end: 8px;
+  }
+  .office-form__row[data-row="fetchScope"] :is(fieldset, .ui-slab) {
+    inline-size: 100%;
+  }
+  /* The three levels are too long to share a phone's width: one under another. */
+  @container office-form (inline-size <= 560px) {
+    .office-form__row[data-row="fetchScope"] .ui-slab {
+      grid-auto-flow: row;
+    }
+    .office-form__row[data-row="fetchScope"] .ui-slab__thumb {
+      inset: 0 0 auto;
+      inline-size: auto;
+      block-size: calc(100% / var(--n));
+      translate: 0 calc(var(--i) * 100%);
+    }
+    .office-form__row[data-row="fetchScope"] .ui-slab__thumb > i {
+      inset: 3px;
+    }
+  }
+}

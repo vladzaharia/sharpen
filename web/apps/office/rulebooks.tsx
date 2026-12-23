@@ -15,7 +15,6 @@ import {
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import type { RulebookSettings } from "../../../src/team/rules/books/settings";
 import { QueryContent } from "../../dashboard";
-import { leagueSourcesQuery } from "../../settings/league-source";
 import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
@@ -30,6 +29,7 @@ import {
   settles,
 } from "./rulebook-choice";
 import css from "./rulebooks.css?url";
+import { leagueSourcesQuery } from "./settings-sections/league-data";
 
 type Access = { administrator: boolean; paused: boolean };
 
