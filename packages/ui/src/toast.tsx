@@ -376,8 +376,15 @@ function ToastRegion() {
   }, [current, undo]);
 
   // A press anywhere else sends away what was only said. Ahead of the press's own
-  // handlers, so that what they say next is a new receipt. A failure waits to be closed.
-  const said = current && current.type !== "error" ? current.id : undefined;
+  // handlers, so that what they say next is a new receipt. A failure waits to be closed,
+  // and what offers something to press stands its whole time.
+  const said =
+    current &&
+    current.type !== "error" &&
+    !current.data?.undo &&
+    !current.data?.action
+      ? current.id
+      : undefined;
   useEffect(() => {
     if (!said) return;
     const onPress = (event: MouseEvent) => {
