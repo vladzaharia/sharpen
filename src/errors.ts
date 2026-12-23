@@ -14,10 +14,9 @@ export class InputError extends Error {
 }
 /** A local time the clocks jump over: the message for the web, the facts for Discord's words. */
 export class SkippedHour extends InputError {
-  constructor(
-    message: string,
-    readonly facts: { time: string; day: string },
-  ) {
+  readonly facts: { time: string; day: string };
+  constructor(message: string, facts: { time: string; day: string }) {
     super(message, "time");
+    this.facts = facts;
   }
 }
