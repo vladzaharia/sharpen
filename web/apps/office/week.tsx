@@ -310,6 +310,7 @@ export function OfficeWeek() {
     changes: league.data?.held,
     review: review.data?.players.map((row) => row.name),
     requests: due.requests,
+    asked: work.data?.requests,
     lowRings: due.lowRings ?? 0,
     noTeams: teams?.count === 0,
     noSessions:
