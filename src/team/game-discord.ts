@@ -207,8 +207,7 @@ export function atStake(sql: Sql, game: CardGame, personId: string) {
 }
 
 /** What "Give up your spot?" asked about last, so that only its own buttons act on it. */
-export const spotsKey = (context: TeamContext) =>
-  `give-up:${context.actor.id}`;
+export const spotsKey = (context: TeamContext) => `give-up:${context.actor.id}`;
 export type AskedSpots = { token: string; ids: string[]; done?: string };
 
 const listed = new Intl.ListFormat("en-US");
@@ -257,10 +256,7 @@ export function askSpots(
       ]
         .filter(Boolean)
         .join("\n"),
-      buttons: [
-        press("leave", to("give-up")),
-        press("stay", to("keep-spots")),
-      ],
+      buttons: [press("leave", to("give-up")), press("stay", to("keep-spots"))],
     }),
   );
   if (done) asked.components?.unshift(text(done));

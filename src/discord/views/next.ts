@@ -50,6 +50,7 @@ import { lineFact } from "../../team/ticket/answers";
 import { whoIsIn } from "../../team/whos-in";
 import { whoFacts } from "../../team/whos-in-discord";
 import {
+  cut,
   type Button,
   type Buttons,
   fact,
@@ -321,7 +322,9 @@ function started(context: TeamContext, mine: Seat, game: CardGame) {
   return view({
     picture: gamePicture(context.core, game),
     body: [
-      text(`### Started at ${clock(game)} ${escapeMarkdown(versus(game))}`),
+      text(
+        `### ${escapeMarkdown(cut(`Started at ${clock(game)} ${versus(game)}`, 60))}`,
+      ),
       ...lines([
         ...placed(context, mine, game).facts,
         whenAndWear(game)[1],
@@ -777,8 +780,7 @@ const giveUpSpots: TeamHandler = (context) => {
     );
     const out = named.filter(
       (game) =>
-        saved.includes(game.id) ||
-        mine.answers.get(game.id)?.status === "out",
+        saved.includes(game.id) || mine.answers.get(game.id)?.status === "out",
     );
     const said =
       [out.length && `Out on ${nightNames(out)}`, refused]

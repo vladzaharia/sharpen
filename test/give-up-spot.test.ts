@@ -272,3 +272,42 @@ describe("Undo of In for all", () => {
     expect(await answers()).toEqual({ g2: "in" });
   });
 });
+
+describe("a published scratch", () => {
+  it("reads that the lineup is full from what was published", async () => {
+    const id = await game(48);
+    await lineup(id, "SC1");
+    expect(await click(`tm:game:${id}:in`)).toContain("Lineup is full");
+  });
+});
+
+describe("a game under way", () => {
+  it("cuts a long heading to 60 characters", async () => {
+    const id = await game(-0.5);
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE games SET opponent = ? WHERE id = ?",
+        `Northshore${"e".repeat(60)}`,
+        id,
+      ),
+    );
+    await answer(id, "in");
+    const heading = /### (Started at [^"\\]*)/.exec(await press("next"))?.[1];
+    expect([...(heading ?? "")].length).toBeGreaterThan(20);
+    expect([...(heading ?? "")].length).toBeLessThanOrEqual(60);
+  });
+});
+
+describe("time away", () => {
+  it("keeps no note", async () => {
+    const table = await inServer(
+      (sql) =>
+        sql
+          .exec<{ sql: string }>(
+            "SELECT sql FROM sqlite_master WHERE name = 'time_away'",
+          )
+          .one().sql,
+    );
+    expect(table).not.toContain("note");
+  });
+});

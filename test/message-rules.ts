@@ -201,7 +201,7 @@ function partViolations(parts: Node[], title: string): string[] {
     .replace(CUSTOM_EMOJI, "")
     .replace(/<t:\d+:\w>/g, "in 2 days")
     .replace(/<[@#]&?\d+>/g, "@somebody")
-    .replace(/^#+\s*|\*\*|\\(?=\W)/g, "")
+    .replace(/^#+\s*|\*\*|\\(?=[\W_])/g, "")
     .trim();
   if ([...read].length > 60)
     found.push(`first line longer than 60 characters: ${read}`);
