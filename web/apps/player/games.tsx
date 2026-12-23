@@ -65,16 +65,20 @@ export function GamesPage() {
   // A segment, team or season has its own list: nothing carries over while it loads.
   const games = useQuery(gamesQuery(guild, params));
   const data = games.data;
-  // The team list outlives a load, so the control bar keeps its shape.
-  const known = useRef(data);
-  if (data || known.current?.guildId !== guild) known.current = data;
-  const teams = (data ?? known.current)?.teams ?? [];
   // Beside the results stand the games to come, so both are read.
   const results = segment === "results";
   const coming = useQuery({
     ...gamesQuery(guild, { segment: "upcoming", ...(team && { team }) }),
     enabled: results,
   });
+  // The games to come decide how wide the results stand: both are drawn together.
+  const ahead = results && coming.isLoading;
+  // The team list outlives a load, so the control bar keeps its shape.
+  const known = useRef<typeof data>(undefined);
+  if (known.current && known.current.guildId !== guild)
+    known.current = undefined;
+  if (data && !ahead) known.current = data;
+  const teams = (data ?? known.current)?.teams ?? [];
   const leaders = segment === "leaders";
   const seasons = segment === "upcoming" ? [] : (known.current?.seasons ?? []);
   const pickedSeason =
@@ -108,7 +112,11 @@ export function GamesPage() {
       ? (teams.find((entry) => entry.id === data?.leaders?.teamId) ?? teams[0])
       : undefined);
   const shown = results
-    ? keptResults(data, known.current, games.isPending)
+    ? keptResults(
+        ahead ? undefined : data,
+        known.current,
+        ahead || games.isPending,
+      )
     : null;
   const club =
     picked === ALL
@@ -126,8 +134,15 @@ export function GamesPage() {
     ...(leaders ? [] : [{ id: ALL, name: "All seasons" }]),
     ...seasons,
   ];
-  const field = results ? teamField(color) : leaders ? "snow" : "black";
-  useTop(field);
+  // The results take their team's color: before they are in, the page has none.
+  const field = results
+    ? shown || games.isError
+      ? teamField(color)
+      : undefined
+    : leaders
+      ? "snow"
+      : "black";
+  useTop(field ?? null);
   if (
     data &&
     !games.isError &&
@@ -140,7 +155,7 @@ export function GamesPage() {
         <NoGames teams={teams} />
       </PlayerPage>
     );
-  const waiting = games.isPending || missingTeam || missingSeason;
+  const waiting = games.isPending || ahead || missingTeam || missingSeason;
   // With no game played and none ahead the page has said it: no second panel repeats it.
   const beside =
     results &&
@@ -179,7 +194,7 @@ export function GamesPage() {
           data-record={results || undefined}
           data-leaders={leaders || undefined}
           data-alone={(!leaders && !beside) || undefined}
-          {...paintProps(field)}
+          {...(field && paintProps(field))}
         >
           <div className="calendar-results__hero-slab">
             <Slab
