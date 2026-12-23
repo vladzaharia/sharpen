@@ -525,7 +525,8 @@ export type MovedState = Pick<AnswerRow, "status" | "reconfirm"> | null;
  * The Moved DM (design 8.7). A date change asks again: Still In keeps what the
  * player said and Out drops them. A change on the same day keeps the answers,
  * so Out and the card are what is left. After an answer the DM shows it and
- * keeps the other choice; it is never turned into another message.
+ * keeps the other choice; it is never turned into another message. A sub answers
+ * by the request that brought them (`askId`).
  */
 export function movedMessage(
   game: DmGame & { previous_starts_at: number | null },
@@ -533,6 +534,7 @@ export function movedMessage(
   reask: boolean,
   cardUrl: string | undefined,
   mine: MovedState = null,
+  askId?: string,
 ): Message {
   const kind = reask ? "mr" : "mv";
   const answered = reask && mine !== null && !mine.reconfirm;
@@ -550,8 +552,19 @@ export function movedMessage(
       label,
       custom_id: dmId(guildId, withKind(kind, game.id), action),
     }) as const;
-  const choices =
-    reask && !answered
+  const own = (action: "sub-accept" | "sub-decline", label: string) =>
+    ({
+      type: 2,
+      style: 2,
+      label,
+      custom_id: dmId(guildId, askId ?? "", action),
+    }) as const;
+  const choices = askId
+    ? [
+        ...(reask ? [own("sub-accept", "Still in")] : []),
+        own("sub-decline", "Can't"),
+      ]
+    : reask && !answered
       ? [button("still-in", "Still in"), button("out", "Out")]
       : mine?.status === "out"
         ? [button("in", "In")]

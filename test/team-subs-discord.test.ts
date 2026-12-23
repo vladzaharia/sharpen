@@ -479,6 +479,35 @@ describe("the sub-ask DM", () => {
     expect(await seats()).toHaveLength(1);
   });
 
+  it("a sub says Still in after the game's date changed, once, and may still say Can't", async () => {
+    const ask = await started();
+    await dm("sub-accept", ask, SUBS[0].discord);
+    await inServer((sql) => sql.exec("UPDATE availability SET reconfirm = 1"));
+    const mine = () =>
+      inServer((sql) =>
+        sql
+          .exec<{ status: string; reconfirm: number; version: number }>(
+            "SELECT status, reconfirm, version FROM availability WHERE person_id = 's1'",
+          )
+          .one(),
+      );
+    const before = await mine();
+    const [first] = await Promise.all([
+      dm("sub-accept", ask, SUBS[0].discord),
+      dm("sub-accept", ask, SUBS[0].discord),
+    ]);
+    expect(text(first)).toContain("You're in");
+    expect(await mine()).toEqual({
+      status: "in",
+      reconfirm: 0,
+      version: before.version + 1,
+    });
+    expect(text(await dm("sub-decline", ask, SUBS[0].discord))).toContain(
+      "You're out",
+    );
+    expect(await mine()).toMatchObject({ status: "out", reconfirm: 0 });
+  });
+
   it("the same delivery twice is answered once", async () => {
     const askId = await started();
     const id = nextId();

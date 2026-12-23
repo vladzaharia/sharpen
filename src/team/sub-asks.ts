@@ -675,7 +675,26 @@ export function replyAsk(
         ask.game_id,
       );
   }
-  if (person.state === "accepted") return { state: "subbing" };
+  if (person.state === "accepted") {
+    // Still in, after the game went to another date.
+    if (
+      by === null &&
+      sql
+        .exec(
+          "SELECT 1 FROM availability WHERE game_id = ? AND person_id = ? AND status = 'in' AND reconfirm = 1",
+          ask.game_id,
+          personId,
+        )
+        .toArray().length
+    )
+      answer(
+        sql,
+        { personId, rank: () => "player", onTeam: () => false },
+        now,
+        { gameId: ask.game_id, status: "in", source: "dm" },
+      );
+    return { state: "subbing" };
+  }
   if (by === null && cannotContact(sql, ask.started_by, personId))
     return { state: "closed" };
   if (ask.state === "filled" || person.state === "taken") {
