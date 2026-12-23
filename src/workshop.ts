@@ -89,7 +89,9 @@ import { type AppGrants, appGrants } from "./core/apps";
 import {
   activeBackoff,
   callKind,
+  dropSentNotice,
   enqueueNotice,
+  noticeSaid,
   type KindResult,
   moduleWake,
   postNonce,
@@ -6369,7 +6371,9 @@ export class Workshop extends DurableObject<Env> {
         const nonce = notice.team
           ? await postNonce(
               notice.id,
-              offer ? offerGeneration(this.ctx.storage, notice.id) : 0,
+              offer
+                ? offerGeneration(this.ctx.storage, notice.id)
+                : noticeSaid(this.ctx.storage, notice.id),
             )
           : notice.id.slice(-25);
         // During channel creation a sender can be blocked, a player can leave
@@ -6401,6 +6405,7 @@ export class Workshop extends DurableObject<Env> {
           if (!pending) continue;
           notice.message = pending.message;
         }
+        const queued = notice.message;
         const carried = notice.team
           ? gameDayWithOffer(this.ctx.storage, notice.id, notice.message)
           : undefined;
@@ -6416,7 +6421,7 @@ export class Workshop extends DurableObject<Env> {
           nonce,
           enforce_nonce: true,
         });
-        drop();
+        dropSentNotice(this.ctx.storage, notice.id, queued);
         done();
         if (sent?.id && channelId)
           notice.module.noticeSent?.(

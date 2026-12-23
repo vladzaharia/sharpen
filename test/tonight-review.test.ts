@@ -1,0 +1,72 @@
+/** Tonight's ticket and what is said around it: the cases a review found. */
+import { describe, expect, it, vi } from "vitest";
+import { queueTestDm } from "../src/team/dm-messages";
+import { guildId } from "./helpers";
+import { type Bench, stored } from "./scenes/bench";
+import { answers, club, game, PEOPLE } from "./scenes/club";
+import { brokenMode } from "./team-stub";
+
+/** No hole, and the lines out: the ticket has Running late. */
+const lines = (bench: Bench) =>
+  bench.inServer((_, sql) => {
+    sql.exec(
+      "INSERT INTO team_game_settings (team_id, min_dressed, goalies) VALUES ('ice-owls', 0, 0)",
+    );
+    sql.exec(
+      "INSERT INTO rosters (game_id, state, published_at, published_slots, published_revision, updated_at) VALUES ('northshore', 'published', ?, '[]', 0, 0)",
+      Math.floor(Date.now() / 1000),
+    );
+  });
+
+/** Thursday's game, on the evening of the game, its second ticket up. */
+const tonight = club(
+  "2026-12-17T09:00",
+  game(),
+  answers({ Bo: "in" }),
+  lines,
+  async (bench) => {
+    await bench.alarm();
+    bench.at("2026-12-17T18:10");
+    await bench.alarm();
+  },
+);
+
+const nonces = (bench: Bench, reader: string, words: string) =>
+  bench.out
+    .filter((out) => out.reader === reader && !out.private)
+    .filter((out) => JSON.stringify(out.message).includes(words))
+    .map((out) => (out.message as { nonce?: string } | undefined)?.nonce)
+    .filter(Boolean);
+const later = async (bench: Bench, seconds = 90) => {
+  vi.setSystemTime(Date.now() + seconds * 1000);
+  await bench.alarm();
+};
+
+describe.skipIf(brokenMode)("a message said twice", () => {
+  it("reaches the Captain both times: late, then on time after all", async () => {
+    await stored(tonight, async (bench) => {
+      await bench.press("tm:game:northshore:late", "Bo");
+      await bench.submit({ minutes: "20" }, "Bo");
+      await later(bench);
+      await bench.press("tm:game:northshore:ontime", "Bo");
+      await later(bench);
+      const sent = nonces(bench, "Kim", "Bo is ");
+      expect(sent).toHaveLength(2);
+      expect(new Set(sent).size).toBe(2);
+    }).build();
+  });
+
+  it("is a new message for a second test DM", async () => {
+    await stored(tonight, async (bench) => {
+      for (let n = 0; n < 2; n++) {
+        await bench.inServer(({ storage }) =>
+          queueTestDm(storage, PEOPLE.Bo.id, guildId),
+        );
+        await later(bench);
+      }
+      const sent = nonces(bench, "Bo", "DMs from your teams");
+      expect(sent).toHaveLength(2);
+      expect(new Set(sent).size).toBe(2);
+    }).build();
+  });
+});
