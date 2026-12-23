@@ -176,7 +176,6 @@ export function FindSubPanel({
       ? {
           subject: `${gameId}:${mode}`,
           steps: [
-            "gd-goalie-gap",
             "gd-goalie-options",
             mode === "order" ? "gd-goalie-order" : "gd-goalie-mode",
           ],

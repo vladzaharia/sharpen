@@ -353,8 +353,6 @@ export const Stands = createContext(true);
 
 export type TaskProps = {
   title: string;
-  /** What a tour points at when it means the task itself. */
-  tour?: string;
   onClose: () => void;
   paint?: Paint;
   fact?: ReactNode;
@@ -388,7 +386,6 @@ export function Task(props: TaskProps) {
 /** Something to do and finish: a sheet below 1100 px, above it the side pane, over `Touches`. */
 function TaskFrame({
   title,
-  tour,
   onClose,
   paint = "accent",
   fact,
@@ -570,7 +567,7 @@ function TaskFrame({
               data-edge=""
               {...paintProps(paint)}
             >
-              <h2 id={id} tabIndex={-1} ref={heading} data-tour={tour}>
+              <h2 id={id} tabIndex={-1} ref={heading}>
                 {title}
               </h2>
               {fact && <span className="layer-fact">{fact}</span>}

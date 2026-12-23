@@ -104,13 +104,6 @@ export const RALLY_TOURS: readonly TourDescriptor[] = [
     steps: [
       {
         route: game,
-        anchor: "gd-goalie-gap",
-        kind: "point",
-        title: "Open net",
-        body: "The lineup needs a goalie.",
-      },
-      {
-        route: game,
         anchor: "gd-goalie-options",
         kind: "point",
         title: "Eligible goalies",

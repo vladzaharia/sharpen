@@ -177,7 +177,6 @@ export function AskTask(props: Props) {
   );
   return (
     <Task
-      tour={props.tour ? "gd-goalie-gap" : undefined}
       title={props.title}
       paint="trouble"
       fact={fact}
