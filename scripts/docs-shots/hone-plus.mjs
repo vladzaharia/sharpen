@@ -1,5 +1,6 @@
 // The pictures of the unlisted Hone+ guide. The film is always the drawn one.
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { fixtureMedia } from "../browser-media.mjs";
 import { open, url } from "../gameday-harness.mjs";
 import { mockHone } from "../hone-browser-fixture.mjs";
@@ -23,6 +24,27 @@ import {
   wanted,
 } from "./common.mjs";
 
+const crest = fileURLToPath(
+  new URL("../../test/fixtures/media/crest-ice-owls.png", import.meta.url),
+);
+
+/** The guides' own names in every answer, in place of the checks'. */
+const guideNames = (page) =>
+  page.addInitScript(() => {
+    const read = window.fetch;
+    window.fetch = async (input, init) => {
+      const answer = await read(input, init);
+      const { status, headers } = answer;
+      if (!headers.get("content-type")?.includes("application/json"))
+        return answer;
+      const text = (await answer.text())
+        .replaceAll("Blue Team", "Ice Owls")
+        .replaceAll("Kraken Community Iceplex", "Paper Lake Arena")
+        .replaceAll(/\b(?:Wolves|Ice Hogs)\b/g, "Northshore");
+      return new Response(status === 204 ? null : text, { status, headers });
+    };
+  });
+
 const heading = (page, name) =>
   page.getByRole("heading", { name, exact: true }).first().waitFor();
 
@@ -37,6 +59,7 @@ async function scene(browser, kind, name, options, visit) {
   };
   const t = await open([kind, width, height], undefined, { engine: sharp });
   try {
+    await guideNames(t.page);
     await mockHone(t, origin, { tier: "plus", drawn: true, ...options });
     await t.page.goto(options.staff ? url() : playerUrl(origin));
     const photo = await visit(t.page);
@@ -64,27 +87,41 @@ const watch = (page, name) =>
 async function answered(page) {
   await openGame(page);
   await watch(page, "Events");
-  await button(page, "Outlet support").first().click();
+  await button(page, "Outlet support").last().click();
   await page
     .getByRole("radiogroup", { name: "Your answer" })
     .getByRole("radio", { name: "No", exact: true })
     .click({ force: true });
   await page.getByText("You said No", { exact: true }).waitFor();
+  await page
+    .getByRole("radiogroup", { name: "The play" })
+    .getByRole("radio", { name: "What to do", exact: true })
+    .click({ force: true });
+  await button(page, "Next step").waitFor();
+  // The switch between film and drawing stands clear of the bottom bar.
+  await page.evaluate(() => window.scrollTo(0, 70));
 }
 
 export async function run(browser) {
   // A player with a reviewed game.
   await scene(browser, "phone", "coaching", {}, async (page) => {
     await visitHone(page, "Overview");
-    await page.locator(".hone-lead h2").waitFor();
+    await button(page, "Open drill").waitFor();
   });
-  // The game open, with the list of what happened beside the film.
-  await scene(browser, "desktop", "replay", {}, async (page) => {
-    await openGame(page);
+  // A game with this player's shifts beside the film, stopped on the second.
+  await scene(browser, "desktop", "replay", { archive: true }, async (page) => {
+    await visitHone(page, "Overview");
+    await page
+      .getByRole("list", { name: /scrimmages$/ })
+      .getByRole("button")
+      .first()
+      .click();
+    await button(page, "Watch shift 2").click();
     await watch(page, "Events");
-    await button(page, "Outlet support").first().waitFor();
+    await page.getByRole("radio", { name: "My shifts" }).check({ force: true });
+    await button(page, /^Watch shift · /).waitFor();
   });
-  // One moment answered with No, so its drill is offered.
+  // One moment answered with No, turned to the better play on the rink.
   await scene(browser, "phone", "answer", {}, answered);
   // Six reviewed games.
   await scene(browser, "phone", "review", { progress: true }, async (page) => {
@@ -138,7 +175,10 @@ export async function run(browser) {
     async (page) => {
       await visitHone(page, "Overview");
       await button(page, "Scouting").click();
-      await button(page, "Scouting report").click();
+      await page
+        .getByRole("button", { name: /Northshore/ })
+        .first()
+        .click();
       await heading(page, "How to counter");
     },
   );
@@ -154,6 +194,7 @@ async function credits(browser) {
   try {
     const page = await context.newPage();
     await fixtureMedia(page);
+    await guideNames(page);
     await mockPlayer(page, origin, {
       meFields: {
         teams: meFields(0).teams.map((row) =>
@@ -161,6 +202,10 @@ async function credits(browser) {
         ),
       },
     });
+    // Settings shows the server's icon beside the name.
+    await page.route("**/guild-icons/**", (route) =>
+      route.fulfill({ path: crest }),
+    );
     await page.goto(
       `${playerUrl(origin, "/settings")}&team=t1&tab=extra-usage`,
     );
