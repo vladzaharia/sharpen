@@ -34,6 +34,22 @@ describe("verified app domains", () => {
     },
   );
 
+  it("carries a side only when there is one of that name, on a page of Stride", () => {
+    const of = (path: string) =>
+      devicePage(new URL(publicUrl(path, CANONICAL_ORIGIN)))?.next;
+    for (const side of ["settings%2Fduties", "credits", "rink%2Fr1%2Fdoors"])
+      expect(of(`/apps/player/schedule?side=${side}`)).toBe(
+        `/apps/player/schedule?side=${side}`,
+      );
+    for (const side of ["evil", "settings%22%5D", "credits%2F..%2Fx", ""])
+      expect(of(`/apps/player/schedule?side=${side}`)).toBe(
+        "/apps/player/schedule",
+      );
+    expect(of("/apps/gameday/team/players?side=credits")).toBe(
+      "/apps/gameday/team/players",
+    );
+  });
+
   it("does not share a label, handoff, or ambiguous team selection", () => {
     for (const path of [
       "/s/123456789012",
