@@ -16,13 +16,16 @@
   --th-rim: 6px;
   --th-edge:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 13' shape-rendering='crispEdges'%3E%3Cpath fill='%23f3f7f8' d='M0 0h1v1h-1zM2 0h1v1h-1zM4 0h1v1h-1zM6 0h1v1h-1zM8 0h1v1h-1zM10 0h1v1h-1zM12 0h1v1h-1zM14 0h1v1h-1zM16 0h1v1h-1zM18 0h1v1h-1zM20 0h1v1h-1zM22 0h1v1h-1zM24 0h1v1h-1zM26 0h1v1h-1zM28 0h1v1h-1zM30 0h1v1h-1zM32 0h1v1h-1zM34 0h1v1h-1zM36 0h1v1h-1zM38 0h1v1h-1zM40 0h1v1h-1zM42 0h1v1h-1zM44 0h1v1h-1zM46 0h1v1h-1zM0 1h48v1h-48zM0 2h5v1h-5zM6 2h14v1h-14zM22 2h5v1h-5zM28 2h3v1h-3zM32 2h5v1h-5zM40 2h8v1h-8zM0 3h4v1h-4zM7 3h13v1h-13zM22 3h5v1h-5zM29 3h1v1h-1zM32 3h5v1h-5zM41 3h7v1h-7zM0 4h3v1h-3zM8 4h11v1h-11zM21 4h4v1h-4zM29 4h1v1h-1zM34 4h3v1h-3zM41 4h7v1h-7zM0 5h4v1h-4zM7 5h12v1h-12zM21 5h5v1h-5zM29 5h1v1h-1zM33 5h4v1h-4zM41 5h7v1h-7zM0 6h3v1h-3zM8 6h10v1h-10zM20 6h9v1h-9zM30 6h7v1h-7zM43 6h5v1h-5zM0 7h2v1h-2zM9 7h9v1h-9zM20 7h6v1h-6zM29 7h1v1h-1zM33 7h4v1h-4zM45 7h3v1h-3zM0 8h3v1h-3zM8 8h9v1h-9zM19 8h6v1h-6zM29 8h1v1h-1zM34 8h3v1h-3zM46 8h2v1h-2zM0 9h1v1h-1zM10 9h3v1h-3zM18 9h1v1h-1zM21 9h6v1h-6zM29 9h1v1h-1zM32 9h6v1h-6zM39 9h5v1h-5zM45 9h3v1h-3zM0 10h5v1h-5zM6 10h7v1h-7zM18 10h1v1h-1zM21 10h6v1h-6zM28 10h3v1h-3zM32 10h5v1h-5zM46 10h2v1h-2zM0 11h48v1h-48z'/%3E%3Cpath fill='%23ef3e4f' d='M19 9h2v1h-2zM19 10h2v1h-2zM0 12h2v1h-2zM4 12h2v1h-2zM8 12h2v1h-2zM12 12h2v1h-2zM16 12h2v1h-2zM20 12h2v1h-2zM24 12h2v1h-2zM28 12h2v1h-2zM32 12h2v1h-2zM36 12h2v1h-2zM40 12h2v1h-2zM44 12h2v1h-2z'/%3E%3Cpath fill='%2307463a' d='M20 2h2v1h-2zM27 2h1v1h-1zM31 2h1v1h-1zM20 3h2v1h-2zM27 3h2v1h-2zM30 3h2v1h-2zM19 4h2v1h-2zM25 4h4v1h-4zM30 4h4v1h-4zM19 5h2v1h-2zM26 5h3v1h-3zM30 5h3v1h-3zM18 6h2v1h-2zM29 6h1v1h-1zM18 7h2v1h-2zM26 7h3v1h-3zM30 7h3v1h-3zM17 8h2v1h-2zM25 8h4v1h-4zM30 8h4v1h-4zM13 9h5v1h-5zM27 9h2v1h-2zM30 9h2v1h-2zM38 9h1v1h-1zM44 9h1v1h-1zM5 10h1v1h-1zM13 10h5v1h-5zM27 10h1v1h-1zM31 10h1v1h-1zM37 10h9v1h-9z'/%3E%3Cpath fill='%2317a673' d='M5 2h1v1h-1zM37 2h3v1h-3zM4 3h3v1h-3zM37 3h4v1h-4zM3 4h5v1h-5zM37 4h4v1h-4zM4 5h3v1h-3zM37 5h4v1h-4zM3 6h5v1h-5zM37 6h6v1h-6zM2 7h7v1h-7zM37 7h8v1h-8zM3 8h5v1h-5zM37 8h9v1h-9zM1 9h9v1h-9zM2 12h2v1h-2zM6 12h2v1h-2zM10 12h2v1h-2zM14 12h2v1h-2zM18 12h2v1h-2zM22 12h2v1h-2zM26 12h2v1h-2zM30 12h2v1h-2zM34 12h2v1h-2zM38 12h2v1h-2zM42 12h2v1h-2zM46 12h2v1h-2z'/%3E%3C/svg%3E")
-    0 0 / auto 100% repeat-x;
+    0 0 / auto 100% repeat-x,
+    linear-gradient(transparent 7.7%, #f3f7f8 0 92.3%, transparent 0);
   --th-edge-h: 26px;
   /* One yarn from the first letter to the last, and a rim of the ground round
-   * every letter. */
+   * every letter. The plain layer under a repeated picture keeps Safari from
+   * showing the ground between two of them. */
   --y-word:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath fill='%23d3e5df' d='M0 0h10v10H0z'/%3E%3Cpath fill='%23f3f7f8' d='M.4 0 4.8 3.4V10L.4 6.600zM9.600 0 5.2 3.4V10L9.600 6.600z'/%3E%3C/svg%3E")
-    0 0 / max(5px, 0.0625em) max(5px, 0.0625em);
+    0 0 / max(5px, 0.0625em) max(5px, 0.0625em),
+    linear-gradient(#d3e5df 0 0);
   --th-poster: var(--y-word);
   --th-letters: transparent;
   --hd-rim: max(3px, 0.04em);
@@ -66,7 +69,8 @@
   --th-rim: 4px;
   --th-poster:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath fill='%230b4a3b' d='M0 0h10v10H0z'/%3E%3Cpath fill='%2307372c' d='M.4 0 4.8 3.4V10L.4 6.600zM9.600 0 5.2 3.4V10L9.600 6.600z'/%3E%3C/svg%3E")
-    0 0 / max(5px, 0.0625em) max(5px, 0.0625em);
+    0 0 / max(5px, 0.0625em) max(5px, 0.0625em),
+    linear-gradient(#0b4a3b 0 0);
   --th-poster-rim: drop-shadow(var(--hd-rim) 0 #ffe07a)
     drop-shadow(calc(var(--hd-rim) * -1) 0 #ffe07a)
     drop-shadow(0 var(--hd-rim) #ffe07a)
