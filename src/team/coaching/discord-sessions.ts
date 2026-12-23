@@ -204,7 +204,11 @@ function history(
         (page + 1) * 25 < entries.length &&
           press("older", c.id(action, page + 1)),
       ),
-      !shared && some(press("logmore", c.id("library"))),
+      !shared && some(
+        press("logmore", c.id("library"), {
+          label: entries.length ? undefined : "Log a drill",
+        }),
+      ),
     ],
     done,
     back: c.id("plan"),
@@ -241,7 +245,7 @@ function entry(c: Training, action: string) {
     if (op === "copy")
       return panel(c, {
         title: "My plan",
-        done: "Session copied",
+        done: "Plan copied",
         lines: setupLines(item),
         back: c.id("plan"),
         planned: true,
@@ -250,7 +254,7 @@ function entry(c: Training, action: string) {
       c,
       shared,
       0,
-      op === "unshare" ? "Sharing stopped" : "Session forgotten",
+      op === "unshare" ? "Sharing stopped" : "Removed from log",
     );
   }
   const lines = [
@@ -264,11 +268,11 @@ function entry(c: Training, action: string) {
     action === "copy"
       ? c.practice.plan
         ? "Replace your plan?"
-        : "Copy session?"
+        : "Copy plan?"
       : action === "unshare"
         ? "Stop sharing?"
         : action === "forget"
-          ? "Forget session?"
+          ? "Remove from log?"
           : shared
             ? "Shared session"
             : "Completed session";

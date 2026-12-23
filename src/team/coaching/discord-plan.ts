@@ -174,7 +174,7 @@ function form(c: Training, build: boolean) {
   const title = build
     ? plan?.drills.length
       ? "Rebuild session"
-      : "Build session"
+      : "Build a plan"
     : "Adjust plan";
   const modal = new ModalBuilder()
     .setTitle(title)
@@ -396,7 +396,7 @@ function planPage(c: Training, editing?: number, done?: string) {
     ...(drills.length
       ? [
           { label: "Change minutes or players", value: "adjust" },
-          { label: "Another session", value: "presets" },
+          { label: "Ready-made plans", value: "presets" },
         ]
       : []),
     { label: "Shared plans", value: "shared" },
@@ -468,7 +468,7 @@ function planPage(c: Training, editing?: number, done?: string) {
 /** The ready-made sessions, or one built afresh. */
 function otherSessions(c: Training) {
   return panel(c, {
-    title: "Another session",
+    title: "Ready-made plans",
     body: [...sessionMenu(c), some(press("buildplan", c.id("build")))],
     back: c.id("plan"),
     planned: true,
