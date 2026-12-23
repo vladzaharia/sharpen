@@ -60,10 +60,29 @@
   .rally-announcement-form__line[data-failed]:is(.shell-side--task *) {
     padding-inline-start: 10px;
   }
+  /* On a phone on its side with large type the head gives way to the typed line. */
+  .sheet:has(.rally-announcement-form__form) > .layer-heading {
+    padding-block: clamp(4px, (var(--layer-height, 100dvh) - 10rem) / 20, 14px);
+  }
+  .sheet:has(.rally-announcement-form__form) > .layer-heading > h2 {
+    font-size: min(1.375rem, var(--layer-height, 100dvh) / 8);
+  }
   /* Two lines of the draft at any type size. */
   .rally-announcement-form__form textarea {
     block-size: max(96px, 2lh + 24px);
     resize: none;
+  }
+  @container layer-screen (height >= 200px) and (height < 464px) {
+    :root[data-native="iOS"]
+      .sheet:has(.rally-announcement-form__form)
+      textarea {
+      min-block-size: min(2lh + 12px, var(--draft-room) - 14px);
+      /* The leading closes before the second line of a draft is cut. */
+      line-height: min(
+        var(--leading) * 1em,
+        max(1.1em, (var(--draft-room) - 26px) / 2)
+      );
+    }
   }
   .rally-announcement-form__foot {
     display: grid;
@@ -75,7 +94,10 @@
     inline-size: 100%;
     /* Never taller than what a keyboard leaves. */
     min-block-size: min(56px, var(--layer-height, 100dvh) - 12px);
-    font-size: min(var(--t-lead, 1.125rem), var(--layer-height, 100dvh) / 3);
+    font-size: min(
+      var(--t-lead, 1.125rem),
+      max(18px, var(--layer-height, 100dvh) / 8)
+    );
     font-weight: 750;
   }
   .rally-announcement-form__line > .button:last-child {
