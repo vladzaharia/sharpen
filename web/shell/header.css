@@ -128,7 +128,7 @@
   }
   /* At the rink a session's name takes two lines before it is cut; the button
      keeps its height. */
-  .shell-shell[data-app="sharpening"] .shell-header__team > span:only-child {
+  .shell-header__team > span:only-child:is([data-app="sharpening"] *) {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
