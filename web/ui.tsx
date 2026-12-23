@@ -48,8 +48,9 @@ export function Failure({
 }: ComponentProps<typeof UiFailure>) {
   const status = error instanceof ApiError ? error.status : undefined;
   const missing = status === 404;
-  // What is gone, or not this person's to open, leads on. A refused action keeps its retry.
-  const onward = missing || (status === 403 && !retry);
+  // Only a page read that found nothing leads on. A read hands in its retry; a
+  // form that retries its save turns this off with `action={false}`.
+  const onward = missing && !!retry;
   return (
     <UiFailure
       {...props}
