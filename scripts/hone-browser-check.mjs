@@ -1,6 +1,7 @@
 // @ts-check
 
 import assert from "node:assert/strict";
+import { webkit } from "playwright";
 import { themeVariables } from "../src/core/theme.ts";
 // The two real apps share coaching screens but never share player and staff API grants.
 import { openAccount } from "./account-controls.mjs";
@@ -13,7 +14,12 @@ import {
   sizes,
   url,
 } from "./gameday-harness.mjs";
-import { mockHone, teamColor, teamKits } from "./hone-browser-fixture.mjs";
+import {
+  gameName,
+  mockHone,
+  teamColor,
+  teamKits,
+} from "./hone-browser-fixture.mjs";
 import { checkDesk } from "./hone-desk-check.mjs";
 import { checkGoalie } from "./hone-goalie-check.mjs";
 import { checkIce } from "./hone-ice-check.mjs";
@@ -22,9 +28,19 @@ import { visitHone } from "./hone-menu.mjs";
 import {
   checkAutoplay,
   checkGameReplay,
+  checkLostSignal,
+  checkOpenWithoutSignal,
+  checkPictureDrag,
   checkScrimmageReplay,
+  checkTealOnBlack,
+  chooseAngle,
+  frame,
+  near,
   privateScreen,
   frame as replayFrame,
+  seconds as replaySeconds,
+  seconds,
+  seek,
 } from "./hone-replay-check.mjs";
 import { dates, gameId } from "./hone-replay-fixture.mjs";
 import { checkScouting } from "./hone-scout-check.mjs";
@@ -121,6 +137,10 @@ async function enter(t, options) {
   await page.goto(staff ? url() : playerUrl(origin));
   if (homeFilm) {
     const available = page.getByRole("switch", { name: "Available to sub" });
+    const replay = page.getByRole("link", {
+      name: "Watch replay",
+      exact: true,
+    });
     try {
       // The rest of Next stands without the film, which joins when it arrives.
       await page
@@ -148,16 +168,16 @@ async function enter(t, options) {
     assert.equal(await page.locator(".stride-next__drill").count(), 0);
     const review = page.getByRole("link", { name: "My review", exact: true });
     await assertTouchLink(review);
-    const replay = page.getByRole("link", {
-      name: "Watch replay",
-      exact: true,
-    });
-    await assertTouchLink(replay);
     const reviewUrl = new URL(
       await review.evaluate((a) => /** @type {HTMLAnchorElement} */ (a).href),
     );
     assert.equal(reviewUrl.searchParams.get("game"), `scrimmage-${dates[0]}`);
     await capture(t, "stride-home-film");
+    const replayUrl = new URL(
+      await replay.evaluate((a) => /** @type {HTMLAnchorElement} */ (a).href),
+    );
+    assert.equal(replayUrl.searchParams.get("game"), dates[0]);
+    assert.equal(replayUrl.searchParams.get("replay"), "0");
     await film.click();
     await heading(page, "Shifts");
     assert.equal(
@@ -237,8 +257,8 @@ async function enter(t, options) {
       "Coaching",
       "Open ice",
       ...(staff
-        ? ["OnIce practice", "Goalie practice"]
-        : ["OnIce Training", "TrainAway Training"]),
+        ? ["OnIce practice", "Goalie practice", "Team credits"]
+        : ["OnIce Training", "TrainAway Training", "Credits"]),
     ]);
     assert.equal(await list.getByRole("switch").count(), 0);
     await links.first().click();
@@ -736,7 +756,7 @@ async function finalReview(t, traffic) {
   assert.equal(replayUrl.searchParams.get("role"), "skater");
   assert.deepEqual(traffic.replays, []);
   await replay.click();
-  await heading(page, "Game replays");
+  await heading(page, gameName);
   await checkAutoplay(page, 0);
   await replayFrame(page, "blue");
   assert.equal(traffic.replays[0]?.id, gameId);
@@ -753,46 +773,48 @@ async function finalReview(t, traffic) {
   ]);
   await capture(t, "review");
   await button(page, "Watch replay").click();
-  await heading(page, "Game replays");
+  await heading(page, gameName);
   await checkAutoplay(page, 0);
   await replayFrame(page, "blue");
+  const ways = page.getByRole("navigation", { name: "Ways to watch" });
   assert.equal(
-    await button(page, "Player view").getAttribute("aria-pressed"),
+    await ways
+      .getByRole("button", { name: "Skate line", exact: true })
+      .getAttribute("aria-pressed"),
     "true",
   );
   const onIce = page.getByRole("region", { name: "Player view", exact: true });
-  await onIce.getByText("50 positions", { exact: true }).waitFor();
-  assert.equal(
-    await onIce
-      .getByRole("combobox", { name: "Number and color" })
-      .inputValue(),
-    "919",
-  );
-  const line = onIce.getByRole("radio", { name: "Skate line", exact: true });
-  await line.click();
-  await onIce
-    .locator(".rp-scale")
-    .getByRole("button", { name: /^Puck control(?: · |$)/ })
-    .click();
-  const clock = page.getByRole("slider", { name: "Game clock" });
-  assert.equal(await clock.inputValue(), "116.4");
-  await onIce.getByRole("button", { name: "Coaching", exact: true }).click();
+  await onIce.waitFor();
+  // The map is the region; its choices stand in the side pane, or under it.
+  const through = page.getByRole("radiogroup", { name: "Step through" });
+  const seen = through.getByRole("radio", { name: "Seen 50", exact: true });
+  await seen.waitFor();
+  const jersey = page.getByRole("button", {
+    name: "Choose jersey, now #19 · Blue",
+    exact: true,
+  });
+  await jersey.waitFor();
+  const line = ways.getByRole("button", { name: "Skate line", exact: true });
+  await through.getByRole("radio", { name: /^On puck/ }).click();
+  await button(page, "Next touch").click();
+  const clock = page.getByRole("slider", { name: /^The whole game/ });
+  assert.equal(await clock.getAttribute("aria-valuenow"), "116.4");
+  await through.getByRole("radio", { name: /^Coaching/ }).click();
+  await button(page, "Next coaching").click();
   await replayFrame(page, "green");
-  assert.equal(await clock.inputValue(), "117");
-  await button(page, "Catch in stride").click();
+  assert.equal(await clock.getAttribute("aria-valuenow"), "117");
+  // The play is asked first; its drill stands under the answer.
+  await button(page, "Show the answer").click();
+  await page.getByRole("button", { name: /^Catch in stride/ }).click();
   await heading(page, "Catch in stride");
   await button(page, "Back").click();
   await replayFrame(page, "green");
   await line.waitFor();
-  assert.ok(await line.isChecked());
-  assert.equal(await clock.inputValue(), "117");
-  assert.equal(
-    await onIce
-      .getByRole("combobox", { name: "Number and color" })
-      .inputValue(),
-    "919",
-  );
-  await onIce.locator(".rp-sheet").scrollIntoViewIfNeeded();
+  assert.equal(await clock.getAttribute("aria-valuenow"), "117");
+  await line.click();
+  assert.equal(await line.getAttribute("aria-pressed"), "true");
+  await jersey.waitFor();
+  await page.locator(".hone-rink__step").scrollIntoViewIfNeeded();
   await capture(t, "stride-control");
   await button(page, "Back").click();
   await heading(page, "My review");
@@ -1052,7 +1074,9 @@ async function gated(t, traffic, { staff, tier }) {
       assert.equal(await button(page, "Game replays").count(), 0);
       assert.equal(await button(page, "Watch replay").count(), 0);
       assert.equal(
-        await page.getByRole("slider", { name: "Game clock" }).count(),
+        await page
+          .getByRole("slider", { name: /^(Game clock|The whole game)/ })
+          .count(),
         0,
       );
     }
@@ -1096,6 +1120,97 @@ async function scene(size, options, run) {
   } finally {
     await t.context.close();
   }
+}
+
+/** @param {Harness} t */
+async function openFilm(t) {
+  const address = new URL(t.page.url());
+  address.searchParams.set("section", "replays");
+  address.searchParams.set("game", gameId);
+  await t.page.goto(address.href);
+  await t.page.getByRole("slider").first().waitFor();
+}
+
+/** The replay's own controls: keys, the Follow row and the bar that
+ * stays when the film is scrolled away.
+ * @param {Harness} t */
+async function replayControls(t) {
+  const { page } = t;
+  await openFilm(t);
+  const gear = page.locator(".hone-keys button[aria-label^=Settings]");
+  const knobs = page.getByRole("region", { name: "Settings", exact: true });
+  await gear.click();
+  await knobs.getByRole("radio", { name: "2×" }).check();
+  assert.equal(await gear.getAttribute("aria-label"), "Settings, 2× speed");
+  await knobs.getByRole("radio", { name: "1×", exact: true }).check();
+  for (const from of [
+    knobs.getByRole("radio", { name: "1×", exact: true }),
+    knobs.getByRole("switch", { name: "Mark skaters" }),
+  ]) {
+    if (!(await knobs.count())) await gear.click();
+    await from.press("Escape");
+    await knobs.waitFor({ state: "detached" });
+    assert.ok(await gear.evaluate((e) => e === document.activeElement));
+  }
+
+  await gear.click();
+  await knobs.getByRole("button", { name: "Pick a jersey" }).click();
+  await knobs.getByLabel("Follow a jersey").selectOption({ index: 1 });
+  const stop = knobs.getByRole("button", { name: "Stop", exact: true });
+  await stop.waitFor();
+  const size = page.viewportSize();
+  assert.ok(size);
+  for (const [width, text] of [
+    [size.width, "100%"],
+    [320, "100%"],
+    [size.width, "200%"],
+  ]) {
+    await page.setViewportSize({ width: Number(width), height: size.height });
+    await page.evaluate((v) => {
+      document.documentElement.style.fontSize = v;
+    }, String(text));
+    const broken = await stop.evaluate((button) => {
+      const row = button.parentElement;
+      const lines = (element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.y)))
+          .size;
+      };
+      return {
+        name: lines(row.querySelector("b")),
+        stop: button.getBoundingClientRect().height,
+        font: Number.parseFloat(getComputedStyle(button).fontSize),
+        over: row.scrollWidth - row.clientWidth,
+      };
+    });
+    const where = `${width} ${text} ${JSON.stringify(broken)}`;
+    assert.equal(broken.name, 1, where);
+    assert.ok(broken.stop < Math.max(50, broken.font * 2.5), where);
+    assert.ok(broken.over <= 10, where);
+  }
+  await page.setViewportSize(size);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "";
+  });
+  await stop.click();
+  await gear.click();
+
+  if (t.size[0] !== "phone") return;
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  const bar = page.locator(".hone-keys__mini");
+  await bar.waitFor();
+  const pause = bar.getByRole("button", { name: "Pause" });
+  if (await pause.count()) await pause.click();
+  const clock = bar.locator(".hone-keys__mini-clock");
+  const before = await clock.textContent();
+  await bar.getByRole("button", { name: /^Play/ }).click();
+  await page.waitForFunction(
+    (was) =>
+      document.querySelector(".hone-keys__mini-clock")?.textContent !== was,
+    before,
+  );
+  await pause.click();
 }
 
 /** @param {Harness} t @param {Traffic} traffic */
@@ -1901,13 +2016,127 @@ async function skatingReview(t, traffic) {
   assert.deepEqual(t.errors, []);
 }
 
+/** The shift controls, on a skater with two timed shifts.
+ * @param {Harness} t */
+async function shiftControls(t) {
+  const { page } = t;
+  const address = new URL(page.url());
+  address.searchParams.set("section", "scrimmages");
+  address.searchParams.set("game", "2025-01-05");
+  address.searchParams.set("detail", "0");
+  await page.goto(address.href);
+  const named = (name) => page.getByRole("button", { name, exact: true });
+  const at = (n) =>
+    page.getByText(`Shift ${n} of 2`, { exact: true }).waitFor();
+  const clock = (from, to) =>
+    page.waitForFunction(
+      ([from, to]) => {
+        const time = document.querySelector(".hone-keys__clock time");
+        const now = Number(time?.getAttribute("datetime")?.slice(2, -1));
+        return now >= from && now <= to;
+      },
+      [from, to],
+    );
+  await named("Watch shift 2").click();
+  await named("Skate line").click();
+  await at(2);
+  await clock(210, 298);
+  await page.getByText("2 estimated starts or ends", { exact: true }).waitFor();
+  assert.ok(await named("Next shift").isDisabled());
+  await named("Previous shift").click();
+  await at(1);
+  await clock(0, 119);
+  assert.ok(await named("Previous shift").isDisabled());
+  await named("Next shift").click();
+  await at(2);
+  await clock(210, 298);
+  await named("Full game").click();
+  await page.getByText("2 shifts", { exact: true }).waitFor();
+
+  // All of them after each other: the first runs on into the second.
+  await named("Play all").click();
+  await at(1);
+  await named("Stop after shift").waitFor();
+  await named("Pause").first().waitFor();
+  while ((await replaySeconds(page)) < 112)
+    await named("Forward 5 seconds").click();
+  await at(2);
+  await clock(210, 298);
+  await named("Stop after shift").click();
+  await named("Play all").waitFor();
+
+  await named("Events").click();
+  // Whose moments are listed: the whole game's, or this skater's shifts.
+  const whose = page.getByRole("radiogroup", { name: "Whose" });
+  const game = whose.getByRole("radio", { name: "Game", exact: true });
+  const shifts = whose.getByRole("radio", { name: "#0’s shifts" });
+  await game.check({ force: true });
+  await named("Watch shift · 0:00–1:59").waitFor({ state: "hidden" });
+  await shifts.check({ force: true });
+  await page.getByText("2 shifts", { exact: true }).waitFor();
+  await named("Next shift").click();
+  await at(1);
+  await named("Watch shift · 0:00–1:59").click();
+  await clock(0, 119);
+  await named("Pause").first().waitFor();
+  assert.deepEqual(t.errors, []);
+}
+
 /** @param {typeof sizes[number]} size */
 async function checkScrimmages(size) {
   for (const staff of [false, true])
     await check(size, { archive: true, staff, tier: "plus" }, scrimmages);
 }
 
+/** The room in Safari's engine, which asks for a film by ranges and plays it
+ * through its own loader. */
+async function checkSafari() {
+  const safari = await webkit.launch();
+  const t = await open(sizes[2], undefined, {
+    timezoneId: zone,
+    engine: safari,
+  });
+  const { page } = t;
+  try {
+    const traffic = await mockHone(t, origin, { tier: "plus" });
+    await page.goto(
+      `${playerUrl(origin, "/hone")}&team=t1&section=replays&game=${gameId}`,
+    );
+    await page.waitForFunction(() => {
+      const clock = document.querySelector(".hone-keys__clock time");
+      return Number(clock?.getAttribute("datetime")?.slice(2, -1)) > 0;
+    });
+    await frame(page, "blue");
+    await chooseAngle(page, "Pano");
+    await frame(page, "red");
+    await chooseAngle(page, "Auto");
+    // The line lands where it is pressed, and the film plays on from there.
+    await seek(page, 86);
+    await page.waitForFunction(() => {
+      const clock = document.querySelector(".hone-keys__clock time");
+      const at = Number(clock?.getAttribute("datetime")?.slice(2, -1));
+      return at > 80 && at < 92;
+    });
+    const ways = page.getByRole("navigation", { name: "Ways to watch" });
+    await button(ways, "Events").click();
+    await button(page, "Completed pass").click();
+    await frame(page, "blue");
+    near(await seconds(page), 14);
+    assert.ok(traffic.replays.some((r) => r.kind === "movie"));
+    assert.deepEqual(t.errors, []);
+  } catch (error) {
+    await capture(t, "failed-safari").catch(() => {});
+    throw error;
+  } finally {
+    await safari.close();
+  }
+}
+
 async function runChecks() {
+  if (process.argv.length === 2 || process.argv.includes("--safari")) {
+    await parts.run("Hone film in Safari", checkSafari);
+    if (process.argv.includes("--safari")) return;
+  }
   if (process.argv.includes("--training")) return checkTraining();
   if (process.argv.includes("--draft"))
     return parts.run("Hone draft team", checkDraftTeam);
@@ -1986,6 +2215,23 @@ async function runChecks() {
           checkLearning(capture),
         );
     if (process.argv.includes("--learning")) return;
+  }
+  for (const size of [sizes[0], sizes[2]]) {
+    await check(size, { tier: "plus", drawn: true }, replayControls);
+    for (const [run, extra] of [
+      [checkPictureDrag, {}],
+      [checkLostSignal, {}],
+      [checkOpenWithoutSignal, { openIce: true }],
+    ])
+      await check(size, { tier: "plus", ...extra }, async (t) => {
+        await openFilm(t);
+        await run(t);
+      });
+    await check(size, { tier: "plus", archive: true }, shiftControls);
+    await check(size, { tier: "plus", theme: "team-light" }, async (t) => {
+      await openFilm(t);
+      await checkTealOnBlack(t);
+    });
   }
   for (const size of sizes) {
     await checkScrimmages(size);

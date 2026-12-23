@@ -352,10 +352,18 @@ export function Preferences({
   useLayoutEffect(() => {
     // Only a part of the list: the address is anybody's words.
     const id = SCROLLED.find((name) => name === asked);
-    if (id)
-      box.current
-        ?.querySelector(`[data-part="${id}"]`)
+    const node = box.current;
+    if (!id || !node) return;
+    // A side draws its content before it puts it on the page: nothing scrolls until it has a size.
+    const drawn = new ResizeObserver(([entry]) => {
+      if (!entry?.contentRect.height) return;
+      drawn.disconnect();
+      node
+        .querySelector(`[data-part="${id}"]`)
         ?.scrollIntoView({ block: "start" });
+    });
+    drawn.observe(node);
+    return () => drawn.disconnect();
   }, [asked]);
   return (
     <div ref={box}>
@@ -382,6 +390,7 @@ export function Preferences({
           key={id}
           className="stride-settings__part"
           data-part={id}
+          data-landing={(id === asked && SCROLLED.includes(id)) || undefined}
           aria-label={name}
           tabIndex={-1}
         >

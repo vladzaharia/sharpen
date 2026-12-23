@@ -160,6 +160,13 @@ export function rallyPlaces(
         hone("goalies"),
         "goalie drills crease",
       );
+      add(
+        "training",
+        "icon:coins",
+        "Team credits",
+        link(view("settings"), { tab: "extra-usage" }),
+        "credits rates activity",
+      );
     }
   }
 

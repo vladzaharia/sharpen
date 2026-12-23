@@ -481,7 +481,7 @@ router.subscribe("onBeforeLoad", ({ fromLocation, toLocation }) => {
 });
 
 router.subscribe("onBeforeRouteMount", ({ toLocation }) => {
-  followVolume(toLocation.pathname);
+  followVolume(toLocation.pathname + toLocation.searchStr);
 });
 if (!embedded && hostMode(location.hostname) === "single")
   router.subscribe("onResolved", ({ toLocation }) => {

@@ -82,6 +82,9 @@ function firstTarget(
 ): HTMLElement | true {
   const layer = body?.parentElement;
   if (!body || !layer) return true;
+  // Opened on a named part: focus goes there, so no field pulls the scroll back.
+  const landing = body.querySelector<HTMLElement>("[data-landing]");
+  if (landing) return landing;
   const heading = layer.querySelector<HTMLElement>(".layer-heading");
   const title =
     heading?.querySelector<HTMLElement>("h2:not(.sr-only), h3") ?? heading;
@@ -554,11 +557,12 @@ export function ConfirmDialog({
 }: {
   title: string;
   children?: ReactNode;
-  confirm: string;
+  /** Left out where there is nothing to do but to close. */
+  confirm?: string;
   cancel?: string | null;
   tone?: "primary" | "danger";
   paint?: Paint;
-  onConfirm: () => void;
+  onConfirm?: () => void;
   onClose: () => void;
   busy?: boolean;
   /** The action cannot run yet; it keeps its label. */
@@ -582,14 +586,16 @@ export function ConfirmDialog({
               {cancel}
             </Button>
           )}
-          <Button
-            ref={cancel === null ? safe : undefined}
-            variant={cancel === null ? undefined : tone}
-            onClick={onConfirm}
-            disabled={busy || disabled}
-          >
-            {confirm}
-          </Button>
+          {confirm && (
+            <Button
+              ref={cancel === null ? safe : undefined}
+              variant={cancel === null ? undefined : tone}
+              onClick={onConfirm}
+              disabled={busy || disabled}
+            >
+              {confirm}
+            </Button>
+          )}
         </>
       }
     >

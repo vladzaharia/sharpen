@@ -22,6 +22,14 @@ export type ReplayLocation = {
   required?: { start: number; end: number };
 };
 
+/** Highlights belong to a whole reviewed recording, never to a cut of it. */
+export const showsHighlights = (loc: ReplayLocation) =>
+  !!(loc.history || loc.fullGame) &&
+  !loc.master &&
+  !loc.replayOnly &&
+  !loc.window &&
+  !loc.required;
+
 type Viewer = Pick<
   CoachingActor,
   "admin" | "review" | "teamId" | "guildId" | "staff" | "personId" | "now"

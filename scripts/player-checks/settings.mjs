@@ -440,9 +440,12 @@ export default async function ({ browser, origin, output }) {
     });
     await heading(page, "No profile yet").waitFor();
     const link = page.getByRole("link", { name: "Open my profile" });
+    // My profile opens beside the page a person is on.
     assert.equal(
-      new URL(await link.getAttribute("href"), origin).href,
-      playerUrl(origin, "/profile"),
+      new URL(await link.getAttribute("href"), page.url()).searchParams.get(
+        "side",
+      ),
+      "profile",
     );
     await context.close();
   }

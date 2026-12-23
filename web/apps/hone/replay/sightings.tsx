@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
-import { IconButton, Options } from "../../../../packages/ui/src";
+import { IconButton } from "../../../../packages/ui/src";
 import type { ReplayIndex } from "../../../../src/team/coaching/replay-format";
 import {
   printColor,
@@ -16,8 +16,9 @@ import {
 } from "../../../../src/team/coaching/replay-sightings";
 import type { ScrimmageSkater } from "../../../../src/team/coaching/scrimmage-types";
 import type { ReadReplay } from "./access";
+import { askAgain, refused } from "./route-load";
 import type { JerseyList } from "./surface";
-import { replayClock } from "./timeline";
+import { replayClock, type Window } from "./timeline";
 
 type Catalog = Map<number, number[]>;
 
@@ -54,10 +55,15 @@ export function useSightings(
       ? data.list
       : undefined;
   const reject = useEffectEvent(unavailable);
+  const [again, setAgain] = useState(0);
+  const [retry, setRetry] = useState<() => void>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `again` asks again
   useEffect(() => {
+    setRetry(undefined);
     if (!enabled || list) return;
     const controller = new AbortController();
     const { signal } = controller;
+    let tries = 0;
     async function request() {
       try {
         const response = await load(id, { sightings: 1 }, signal);
@@ -74,16 +80,20 @@ export function useSightings(
             index,
             list: validSightings(rows, index) ? byNumber(rows) : none,
           });
-      } catch {
-        if (!signal.aborted) reject();
+      } catch (error) {
+        if (signal.aborted) return;
+        if (refused(error)) return reject();
+        if (!askAgain(signal, tries++, () => void request()))
+          setRetry(() => () => setAgain((n) => n + 1));
       }
     }
     void request();
     return () => controller.abort();
-  }, [enabled, id, load, index, list]);
+  }, [enabled, id, load, index, list, again]);
   return {
     catalog: enabled ? (list ?? none) : none,
     loading: enabled && !list,
+    retry: enabled && !list ? retry : undefined,
   };
 }
 
@@ -166,66 +176,74 @@ export function nearby(times: number[], now: number) {
   };
 }
 
+/** One jersey in the film: every time it was seen, and the way through them. */
 export function Sightings({
   number,
   times,
   now,
+  range,
+  playing,
   jump,
 }: {
   number: number;
   times: number[];
   now: number;
+  /** The shift that is looked at. The others are a step away. */
+  range?: Window;
+  /** The film runs, and its count is not read out. */
+  playing?: boolean;
   jump: (seconds: number) => void;
 }) {
   const label = sightingLabel(number);
   const { previous, current, next } = nearby(times, now);
-  const options = useMemo(
-    () =>
-      times.map((t) => ({
-        id: String(t),
-        name: replayClock(t),
-      })),
-    [times],
-  );
+  const listed = range
+    ? times.filter((t) => t >= range.start && t <= range.end)
+    : times;
   return (
-    <section
-      className="rp-line rp-sightings"
-      aria-label={`Sightings of ${label}`}
-    >
-      <strong>
-        <span>{label}</span>
-        <span className="replay-meta">
-          {times.length === 1 ? "1 sighting" : `${times.length} sightings`}
-        </span>
-      </strong>
-      <div className="rp-line">
+    <section className="hone-rink__seen" aria-label={`Sightings of ${label}`}>
+      <div className="hone-rink__bar">
         <IconButton
           label="Previous sighting"
           variant="quiet"
           disabled={previous === undefined}
           onClick={() => previous !== undefined && jump(previous)}
         >
-          <ChevronLeft size={19} aria-hidden />
+          <ChevronLeft size={22} aria-hidden />
         </IconButton>
-        <Options
-          aria-label={`Jump to ${label}`}
-          value={current === undefined ? "" : String(current)}
-          empty="Jump to"
-          options={options}
-          onChange={(e) => {
-            const time = times.find((t) => String(t) === e.currentTarget.value);
-            if (time !== undefined) jump(time);
-          }}
-        />
+        <p role="status" aria-live={playing ? "off" : "polite"}>
+          <b>{label}</b>{" "}
+          <span>
+            {current !== undefined
+              ? `Sighting ${times.indexOf(current) + 1} of ${times.length}`
+              : times.length === 1
+                ? "1 sighting"
+                : `${times.length} sightings`}
+          </span>
+        </p>
         <IconButton
           label="Next sighting"
           variant="quiet"
           disabled={next === undefined}
           onClick={() => next !== undefined && jump(next)}
         >
-          <ChevronRight size={19} aria-hidden />
+          <ChevronRight size={22} aria-hidden />
         </IconButton>
       </div>
+      {!!listed.length && (
+        <ol className="hone-rink__times" aria-label={`Jump to ${label}`}>
+          {listed.map((t) => (
+            <li key={t}>
+              <button
+                type="button"
+                aria-pressed={t === current}
+                onClick={() => jump(t)}
+              >
+                {replayClock(t)}
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
     </section>
   );
 }
