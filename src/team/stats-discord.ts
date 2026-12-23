@@ -11,6 +11,7 @@ import {
   MY_STATS,
   PLAYER_STATS,
 } from "../copy";
+import { says } from "../discord/refusals";
 import { escapeMarkdown, playerGameLink, richMessage } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
@@ -360,7 +361,7 @@ export function gameStatsHandler(context: TeamContext) {
   const game = sql
     .exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, target.subject)
     .toArray()[0];
-  if (!game) return refuse("Game not found");
+  if (!game) return refuse(says("game_gone", {}));
   const rank = gameWho(sql, rankRoles(core), context.access, actor).rank(
     game.team_id,
   );

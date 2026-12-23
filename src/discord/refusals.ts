@@ -53,6 +53,11 @@ export const REASONS = {
     say: () => "That week is over. Nothing was saved",
     next: "back",
   },
+  underway: {
+    say: (f: { time: string }) =>
+      `The game started at ${f.time}. Nothing was saved`,
+    next: "back",
+  },
   // Full
   session_full: {
     say: (f: { slots: number }) =>
@@ -82,6 +87,19 @@ export const REASONS = {
     say: (f: { team: string }) => `For ${name(f.team)} only. You have no slot`,
     next: "back",
   },
+  role_only: {
+    say: (f: { role: string }) => `For <@&${f.role}> only. You have no slot`,
+    next: "back",
+  },
+  not_on: {
+    say: (f: { team: string }) =>
+      `You are not on the ${name(f.team)} yet. Nothing was saved`,
+    next: "back",
+  },
+  not_in: {
+    say: () => "You are not in for that game. Nothing was saved",
+    next: "back",
+  },
   // Somebody was faster
   faster: {
     say: (f: { by: string; what: string; time: string }) =>
@@ -92,6 +110,11 @@ export const REASONS = {
     say: (f: { by: string; time: string }) =>
       `${name(f.by)} put this away at ${f.time}. It is done`,
     next: ["open"],
+  },
+  /** Somebody was faster, where who and when are not known. */
+  beaten: {
+    say: () => "Somebody was faster. Nothing was saved",
+    next: "back",
   },
   // Changed meanwhile
   cancelled: {
@@ -130,6 +153,18 @@ export const REASONS = {
     say: (f: { why: string }) => first(f.why),
     note: () => "Nothing was saved. The rest of the form is kept.",
     next: ["reopen"],
+  },
+  outdated_button: {
+    say: () => "That button is out of date. Nothing was saved",
+    next: "back",
+  },
+  game_gone: {
+    say: () => "That game is gone. Nothing was saved",
+    next: "back",
+  },
+  module_off: {
+    say: (f: { what: string }) => `${f.what}. Nothing was saved`,
+    next: "back",
   },
   form_gone: {
     say: () => "That form is no longer kept. Nothing was saved",
@@ -208,8 +243,11 @@ export function refused(
   note?: string,
 ): Private {
   // "Nothing was saved" belongs to the sentence before it, so only words too long for one line are parted.
-  const [, lead = words, rest] =
+  let [, lead = words, rest] =
     [...words].length > 60 ? (/^(.+?[.?!]) (.+)$/s.exec(words) ?? []) : [];
+  // A first sentence that is still too long for one line stands under what happened.
+  if ([...lead].length > 60)
+    [lead, rest] = ["Nothing was saved", [lead, rest].join(" ").trim()];
   return only(
     sentence({
       mark: "denied",

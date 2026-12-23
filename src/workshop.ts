@@ -5390,7 +5390,7 @@ export class Workshop extends DurableObject<Env> {
     if (!off) return undefined;
     if (i.type === 4) return { type: 8, data: { choices: [] } };
     const admin = canSwitchModules(computeAccess(actor, this.settings()));
-    const reply = privateReply(MODULE_OFF[off], [
+    const reply = privateReply(says("module_off", { what: MODULE_OFF[off] }), [
       {
         type: 1,
         components: [
@@ -6632,7 +6632,7 @@ export class Workshop extends DurableObject<Env> {
           modulesOf(this.ctx.storage),
           interactionAction(interaction),
         );
-        if (off) return reply(MODULE_OFF[off]);
+        if (off) return reply(says("module_off", { what: MODULE_OFF[off] }));
         const owner = this.moduleFor(interaction);
         if (owner?.id !== "team") return reply(TEAMS_UNAVAILABLE);
         const reserving = this.dmReserve(interaction, actor, guildId);
@@ -7407,7 +7407,7 @@ export class Workshop extends DurableObject<Env> {
         throw new InputError(
           "This control is no longer available.",
           undefined,
-          "This button expired",
+          says("outdated_button", {}),
         );
       }
       const updated = this.stock();
@@ -7593,7 +7593,7 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError(
         "This control is no longer available.",
         undefined,
-        "This button expired",
+        says("outdated_button", {}),
       );
     const config = this.config(match[2] ?? "");
     const action = match[1];
@@ -7956,7 +7956,7 @@ export class Workshop extends DurableObject<Env> {
     throw new InputError(
       "This control is no longer available.",
       undefined,
-      "This button expired",
+      says("outdated_button", {}),
     );
   }
 
@@ -8300,7 +8300,7 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError(
         `Booking is restricted to <@&${config.bookingRoleId}>.`,
         undefined,
-        `Only <@&${config.bookingRoleId}> can reserve`,
+        says("role_only", { role: config.bookingRoleId }),
       );
     const now = Math.floor(Date.now() / 1000);
     if (phase(config, now) === "closed")

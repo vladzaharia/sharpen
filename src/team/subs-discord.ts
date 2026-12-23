@@ -19,6 +19,7 @@ import {
 } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
+import { says } from "../discord/refusals";
 import { escapeMarkdown, richMessage } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
@@ -97,7 +98,7 @@ function allowed(context: TeamContext, gameId: string): Allowed {
   const { core, access, actor } = context;
   const sql = core.storage.sql;
   const game = findGame(sql, gameId);
-  if (!game) return { error: refuse("Game not found") };
+  if (!game) return { error: refuse(says("game_gone", {})) };
   const who = gameWho(sql, rankRoles(core), access, actor);
   if (!mayWrite(who, game.team_id)) return { error: refuse(WRITE_REFUSAL) };
   const seat = standing(context, actor);

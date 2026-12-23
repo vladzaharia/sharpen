@@ -38,7 +38,7 @@ import {
 } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
-import { refused } from "../discord/refusals";
+import { refused, refuse as refuseNamed, says } from "../discord/refusals";
 import {
   escapeMarkdown,
   keepOrder,
@@ -232,7 +232,7 @@ function allowedWriter(
   gameId: string,
 ): { game: CardGame; who: Who } | { error: object } {
   const game = find(context.core.storage.sql, gameId);
-  if (!game) return { error: refuse("Game not found") };
+  if (!game) return { error: refuse(says("game_gone", {})) };
   const who = whoOf(context);
   if (!mayWrite(who, game.team_id)) return { error: refuse(WRITE_REFUSAL) };
   return { game, who };
@@ -879,7 +879,10 @@ const lineupWrite =
         return update(answersTab(context, game, now));
       let notice: string | undefined;
       try {
-        if (!isOpen(game, now)) throw new InputError("The game has started");
+        if (!isOpen(game, now))
+          throw new InputError(
+            says("underway", { time: `<t:${game.starts_at}:t>` }),
+          );
         const result = write(context, game, seat, now);
         if (result?.message) return result.message;
         notice = result?.notice;
@@ -1897,7 +1900,7 @@ const confirmRestore: TeamHandler = (context) => {
     const restored = find(core.storage.sql, game.id);
     return restored
       ? update(tabHandlerMessage(context, restored))
-      : refuse("Game not found");
+      : refuse(says("game_gone", {}));
   });
 };
 /** The first panel of Manage game: Answers for a Captain or Alternate, the Game tab for a manager without a seat. */
@@ -2139,6 +2142,18 @@ const timeLabel = (zone: string, at: number) =>
   `Time, ${zoneName(zone, at * 1000)}`.slice(0, 45);
 const TIME_HINT = "HH:mm, 24-hour";
 const DATE_HINT = "YYYY-MM-DD";
+/**
+ * The one refusal for a time the form cannot read; nothing when it is written as asked. A day keeps the web's words:
+ * the form takes it as YYYY-MM-DD, which no example can show without a zero.
+ */
+const unreadTime = (time: string, reopen: string) =>
+  /^\d{1,2}:\d{2}( [A-Z]{2,5})?$/.test(time)
+    ? undefined
+    : refuseNamed(
+        "unread",
+        { typed: time, kind: "time", like: "19:30" },
+        { reopen },
+      );
 const KINDS = [
   ["scrimmage", "Scrimmage"],
   ["practice", "Practice"],
@@ -2378,7 +2393,7 @@ const openAddForm: TeamHandler = (context) => {
 /** What a new game shows the person who added it, and the way into its controls. */
 function addedPanel(context: TeamContext, gameId: string) {
   const game = find(context.core.storage.sql, gameId);
-  if (!game) return refuse("Game not found");
+  if (!game) return refuse(says("game_gone", {}));
   const kind = KINDS.find(([value]) => value === game.kind)?.[1] ?? "Game";
   return update(
     richMessage(
@@ -2440,6 +2455,8 @@ const addFromDraft = (
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
       remember(core, key, draft);
+      const unread = unreadTime(draft.time, `tm:game:${teamId}:add-next`);
+      if (unread) return update(unread.data);
       return update(
         refused(
           error.message,
@@ -2816,6 +2833,8 @@ const submitEdit: TeamHandler = (context) => {
         editGame(sql, whoOf(context), nowSeconds(), game.id, patch);
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
+      const unread = unreadTime(clock.time, `tm:game:${game.id}:edit`);
+      if (unread) return unread;
       return privateReply(error.message, [
         {
           type: 1,

@@ -19,7 +19,6 @@ import {
   DISC_APPEAL_SENT,
   DISC_CHECK,
   DISC_DATE,
-  DISC_DECIDED,
   DISC_DISMISS,
   DISC_DISMISSED,
   DISC_EXPIRED,
@@ -56,6 +55,7 @@ import {
 import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
+import { says } from "../discord/refusals";
 import { escapeMarkdown, richMessage } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
@@ -773,7 +773,7 @@ export const disciplineAlert: TeamHandler = (context) => {
   seedRules(core.storage);
   if (action === "add-susp" || action === "dismiss") {
     if (warning?.warning !== "open")
-      return privateReply(DISC_DECIDED, refusalRows(context.dm));
+      return privateReply(says("beaten", {}), refusalRows(context.dm));
     return action === "dismiss"
       ? modal(
           `tm:alert:${target.subject}:dismiss-submit`,
@@ -793,7 +793,7 @@ export const disciplineAlert: TeamHandler = (context) => {
         if (!MARKS.some(([value]) => value === reason))
           throw new InputError(`${CHOOSE_REASON}.`);
         if (warning?.warning !== "open")
-          return privateReply(DISC_DECIDED, refusalRows(context.dm));
+          return privateReply(says("beaten", {}), refusalRows(context.dm));
         decideWarning(
           core,
           { sql, who: seat.who, personId: seat.personId, now, zone },
@@ -804,7 +804,7 @@ export const disciplineAlert: TeamHandler = (context) => {
       }
       if (action === "add-susp-submit") {
         if (warning?.warning !== "open")
-          return privateReply(DISC_DECIDED, refusalRows(context.dm));
+          return privateReply(says("beaten", {}), refusalRows(context.dm));
         const open = modalValue(i, "length")?.values?.[0] === "open";
         decideWarning(
           core,

@@ -45,6 +45,32 @@ const scenes: Scene[] = [
       { channel: "https://discord.com/channels/100000000000000001" },
     ),
   ),
+  scene("A third goalie", refuse("role_full", { day: "Thu, Dec 17" }, game)),
+  scene(
+    "A manager presses an old settings button",
+    refuse("settings", {}, game),
+  ),
+  scene(
+    "Putting an alert away",
+    refuse(
+      "put_away",
+      { by: "Nik", time: "7:02 PM" },
+      { open: "tm:game:northshore:manage" },
+    ),
+  ),
+  scene("Two Captains, one request", refuse("beaten", {}, game)),
+  scene(
+    "Somebody deletes a game first",
+    refuse("cancelled", { day: "Wed 23" }, { next: "tm:my-games" }),
+  ),
+  scene(
+    "More names than Discord takes",
+    refuse(
+      "names_limit",
+      { most: 25, over: 6 },
+      { askmore: "tm:game:northshore:manage" },
+    ),
+  ),
   scene("Nothing was saved", refuse("broke", {}, game)),
 ];
 export default scenes;
