@@ -958,7 +958,7 @@ export async function officeReads(page) {
       teams: teams.map(({ id, name }) => ({ id, name })),
       likelySuspensions: 0,
     }),
-    "/api/team/overview-games": () => ({ teams: [], games: [], last: [] }),
+    "/api/team/overview-games": () => ({ teams: [], games: [] }),
     "/api/team/league": () => leagueStates.healthy,
     "/api/team/season": () => ({ ...seasonStates.open, guildId }),
     "/api/team/players": () => ({

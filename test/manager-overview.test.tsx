@@ -148,22 +148,15 @@ describe("Front Office home by grant", () => {
       "team-league",
       "team-players",
     ]);
-    for (const visible of [
-      "To fix",
-      "This week",
-      "Registered profiles",
-      "2 league changes",
-      "Teams",
-      "Settings",
-      "Recent syncs",
-    ])
+    for (const visible of ["To fix", "This week", "2 league changes"])
       expect(html, visible).toContain(visible);
+    // The home ends after the week: numbers, settings and syncs have their own pages.
     for (const absent of [
       "hollow request",
       "low ring",
-      "People served",
-      "4 rinks",
-      "Sharpenings",
+      "Registered profiles",
+      "Settings",
+      "Recent syncs",
     ])
       expect(html, absent).not.toContain(absent);
   });
@@ -177,18 +170,18 @@ describe("Front Office home by grant", () => {
       </QueryClientProvider>,
     );
     expect(view.reads).toEqual(["office-home", "sync-history", "settings"]);
-    expect(html).toContain("4 rinks");
     expect(html).toContain("Clean sheet");
     for (const absent of [
       "This week",
       "Registered profiles",
+      "4 rinks",
       "league changes",
       "hollow request",
     ])
       expect(html, absent).not.toContain(absent);
   });
 
-  it("opens the module chooser from a new server and keeps roles and channels", () => {
+  it("opens the module chooser from a new server", () => {
     view.scope.administrator = true;
     view.scope.enabledModules = [];
     const html = renderToStaticMarkup(
@@ -197,12 +190,10 @@ describe("Front Office home by grant", () => {
       </QueryClientProvider>,
     );
     expect(html).toContain("Choose modules");
-    expect(html).toContain("Roles");
-    expect(html).toContain("Channels");
     expect(html).not.toMatch(/Clean sheet|This week/);
   });
 
-  it("shows only work and tools for a Sharpener, with no server history read", () => {
+  it("shows only work for a Sharpener, with no server history read", () => {
     view.scope.manager = false;
     view.scope.operator = true;
     const html = renderToStaticMarkup(
@@ -211,15 +202,9 @@ describe("Front Office home by grant", () => {
       </QueryClientProvider>,
     );
     expect(view.reads).toEqual(["office-home", "dashboard"]);
-    for (const visible of [
-      "Sharpenings",
-      "People served",
-      "2 hollow requests",
-      "1 low ring",
-      "Reports",
-    ])
+    for (const visible of ["2 hollow requests", "1 low ring"])
       expect(html, visible).toContain(visible);
-    for (const absent of ["Settings", "Recent syncs", "All games", "4 rinks"])
+    for (const absent of ["People served", "Settings", "All games", "4 rinks"])
       expect(html, absent).not.toContain(absent);
   });
 

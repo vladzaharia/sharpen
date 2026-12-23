@@ -1,12 +1,16 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChartColumn, Download } from "lucide-react";
+import { Group } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Slab } from "../../../packages/ui/src/slab";
+import { officeAccess } from "../../../src/core/office";
 import { hollowLabel } from "../../../src/hollows";
-import type { Dashboard } from "../../client";
+import { type Dashboard, officeHomeQuery } from "../../client";
 import { download } from "../../dashboard";
 import { isFire, rim } from "../../hollows/blade";
 import { Ring } from "../../hollows/ring";
+import { ListRow, RowList } from "../../list";
 import { Styles } from "../../shell/styles";
 import { Button, toast } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -154,8 +158,42 @@ function Report({ data, failed }: { data: Dashboard; failed: boolean }) {
             )}
           </>
         )}
+        <Totals />
       </div>
     </StockPlace>
+  );
+}
+
+/** Who the server holds, beside what was sharpened. */
+function Totals() {
+  const scope = useWorkspace();
+  const access = officeAccess(scope);
+  const search = useSearch({ strict: false });
+  const link = scopedSearch(search, scope.guild);
+  const home = useQuery(officeHomeQuery(scope));
+  const registered = access.people ? home.data?.registered : undefined;
+  const teams =
+    access.server && access.teams ? home.data?.server?.teams?.count : undefined;
+  if (registered == null && !teams) return null;
+  return (
+    <Group name="Totals">
+      <RowList label="Totals" cells={{ fact: true, last: true }}>
+        {registered != null && (
+          <ListRow
+            name="Registered profiles"
+            fact={registered}
+            open={<Link to="/profiles" search={{ ...link, registered: "1" }} />}
+          />
+        )}
+        {!!teams && (
+          <ListRow
+            name="Teams"
+            fact={teams}
+            open={<Link to="/teams" search={link} />}
+          />
+        )}
+      </RowList>
+    </Group>
   );
 }
 

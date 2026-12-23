@@ -24,13 +24,11 @@ import {
   workspaceKey,
 } from "../../client";
 import { QueryFailure } from "../../dashboard";
-import { ListRow, RowList } from "../../list";
 import { syncOverview } from "../../office-home";
 import { accessRefused } from "../../query-client";
 import { useSessionClock } from "../../session-clock";
 import { Place } from "../../shell/place";
 import { Styles } from "../../shell/styles";
-import { stamp } from "../../team/format";
 import { Empty, Failure } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarDay } from "../calendar/dates";
@@ -41,7 +39,6 @@ import { type Lane, Lanes, weekDays } from "./lanes";
 import { fetchLeague } from "./league-changes";
 import { ModulesSection } from "./module-switch";
 import { playersQuery } from "./players-query";
-import { Quiet } from "./quiet";
 import { lacksGoalie } from "./short";
 import css from "./week.css?url";
 
@@ -93,60 +90,6 @@ function Ghost() {
         {bones([72, 64, 80], "office-week__ghost office-week__ghost--lanes")}
       </div>
     </div>
-  );
-}
-
-/** The games of the last seven days: the score, or that none is in. */
-function LastWeek({
-  games,
-  teams,
-  zone,
-  link,
-}: {
-  games: Week["last"];
-  teams: WeekTeam[];
-  zone: string;
-  link: ReturnType<typeof scopedSearch>;
-}) {
-  return (
-    <RowList label="Last week" cells={{ lead: true, fact: true, last: true }}>
-      {games.map((game) => {
-        const team = teams.find((item) => item.id === game.teamId);
-        const { goalsFor: us, goalsAgainst: them } = game;
-        const scored = us !== null && them !== null;
-        const word = !scored
-          ? "Played"
-          : us > them
-            ? "Beat"
-            : us < them
-              ? "Lost to"
-              : "Tied";
-        const extra = game.decidedIn === "REG" ? null : game.decidedIn;
-        return (
-          <ListRow
-            key={game.id}
-            lead={team && <Crest team={clubCrest(team)} size={28} decorative />}
-            name={`${word} ${game.opponent}`}
-            meta={[team?.name, stamp(game.startsAt, zone)]
-              .filter(Boolean)
-              .join(" · ")}
-            fact={
-              scored
-                ? [`${us}–${them}`, extra].filter(Boolean).join(" ")
-                : "No score"
-            }
-            tone={scored ? undefined : "warning"}
-            open={
-              <Link
-                to="/games/$gameId"
-                params={{ gameId: game.id }}
-                search={link}
-              />
-            }
-          />
-        );
-      })}
-    </RowList>
   );
 }
 
@@ -278,21 +221,6 @@ export function OfficeWeek() {
       {SERVER_PAUSED}
     </p>
   );
-  const quiet = (
-    <Quiet
-      data={home.data}
-      syncs={syncs}
-      history={
-        history.isError ? (
-          <QueryFailure
-            error={history.error}
-            retry={() => void history.refetch()}
-          />
-        ) : undefined
-      }
-      reading={history.isPending}
-    />
-  );
   if (server?.modulesOn === 0)
     return (
       <Frame title="Modules">
@@ -314,7 +242,6 @@ export function OfficeWeek() {
             No modules
           </Empty>
         )}
-        {quiet}
       </Frame>
     );
 
@@ -452,6 +379,12 @@ export function OfficeWeek() {
           done={again}
         />
       )}
+      {access.server && history.isError && (
+        <QueryFailure
+          error={history.error}
+          retry={() => void history.refetch()}
+        />
+      )}
       {group.shown && (
         <Group
           name="This week"
@@ -499,17 +432,6 @@ export function OfficeWeek() {
           )}
         </Group>
       )}
-      {access.teams && !!games.data?.last?.length && teams?.count !== 0 && (
-        <Group name="Last week">
-          <LastWeek
-            games={games.data.last}
-            teams={games.data.teams}
-            zone={zone}
-            link={link}
-          />
-        </Group>
-      )}
-      {quiet}
     </Frame>
   );
 }

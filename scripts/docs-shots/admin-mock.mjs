@@ -1226,19 +1226,6 @@ const overview = {
         : { skaters: 11, goalies: ["Hal 46"] },
       postFailed: false,
     })),
-  last: [
-    ["g-last", -1, "Lakers", 1, 3, "REG"],
-    ["g-old", -4, "Northshore", 4, 3, "OT"],
-    ["g-started", -6, "Fog Hawks", null, null, null],
-  ].map(([id, offset, opponent, goalsFor, goalsAgainst, decidedIn]) => ({
-    id,
-    teamId: team.id,
-    startsAt: gameDay(offset, "21:30").starts,
-    opponent,
-    goalsFor,
-    goalsAgainst,
-    decidedIn,
-  })),
 };
 
 /** Keep the page's grants, app list and API reads together. An unexpected read fails the capture. */
