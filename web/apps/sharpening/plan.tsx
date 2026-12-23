@@ -122,7 +122,8 @@ export function Plan() {
   const { pathname } = useLocation();
   const { guild, scheduler } = useWorkspace();
   const search = useSearch({ strict: false });
-  const query = useQuery(dashboardQuery(guild));
+  // Nothing private is read for somebody who may not schedule.
+  const query = useQuery({ ...dashboardQuery(guild), enabled: scheduler });
   const [saved, setSaved] = useState({ count: 0, turn: 0 });
   const importing = pathname === grindPaths.import;
   const title = importing ? "Import schedule" : "Schedule";
@@ -140,7 +141,7 @@ export function Plan() {
         onStay={(count) => setSaved((old) => ({ count, turn: old.turn + 1 }))}
       />
     );
-  const settled = data || refused;
+  const settled = !scheduler || data || refused;
   return (
     <StockPlace
       id={title}
@@ -151,11 +152,11 @@ export function Plan() {
       {settled ? (
         <div className="grind-rings-page__none">
           <h2>
-            {allowed
+            {!scheduler || allowed
               ? "Scheduling access required"
               : "Sharpening access required"}
           </h2>
-          {allowed ? (
+          {!scheduler || allowed ? (
             <Link
               className={buttonClass({ variant: "secondary" })}
               to={grindPaths.sessions}

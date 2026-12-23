@@ -198,29 +198,34 @@ try {
   );
   await scanFromBar();
   await page.waitForFunction(() => !!window.grantCamera);
-  await click("Cancel");
+  await click("Stop");
   await heading(current);
   await page.evaluate(() => window.grantCamera());
   await page.waitForFunction(() => window.released);
-  assert.equal(await page.locator("video").count(), 0);
+  // The shut block is drawn leaving, so its picture goes a moment later.
+  await page.locator("video").waitFor({ state: "detached" });
   assert.equal(new URL(page.url()).searchParams.has("scan"), false);
   // Back closes what the bar opened.
   await scanFromBar();
-  await by("button", "Cancel").waitFor();
+  await by("button", "Stop").waitFor();
   await page.goBack();
-  await by("button", "Cancel").waitFor({ state: "hidden" });
+  await by("button", "Stop").waitFor({ state: "hidden" });
   await heading(current);
   await page.evaluate(() => {
     window.blockCamera = true;
   });
   await scanFromBar();
-  const blocked = by("dialog", "Camera blocked");
-  await blocked.waitFor();
+  const blocked = by("region", "Scan label");
+  await blocked.getByText("Camera blocked", { exact: true }).waitFor();
   await by("button", "Try again", blocked).waitFor();
-  await click("Find player", blocked);
+  await click("Find", blocked);
   const manual = by("dialog", "Find player");
-  await by("searchbox", "Search for a player", manual).waitFor();
+  await by("searchbox", "Name, number or team", manual).waitFor();
   await page.keyboard.press("Escape");
+  await manual.waitFor({ state: "hidden" });
+  // Escape leaves a blocked camera too.
+  await page.keyboard.press("Escape");
+  await by("button", "Stop").waitFor({ state: "hidden" });
   await heading(current);
   await page.keyboard.press("/");
   await manual.waitFor();
@@ -334,7 +339,7 @@ try {
   await page.goto(`${origin}/apps/sharpening?guild=${guild}&event=${next.id}`);
   await heading(next);
   await page.keyboard.press("/");
-  const search = by("searchbox", "Search for a player", manual);
+  const search = by("searchbox", "Name, number or team", manual);
   await search.waitFor();
   await page.clock.fastForward(90_000);
   await search.waitFor();
@@ -448,7 +453,7 @@ try {
     await page.goto(
       publicUrl(`/apps/sharpening/${path}?guild=${guild}`, preview.origin),
     );
-    await page.getByText("Scheduling access required.").waitFor();
+    await by("heading", "Scheduling access required").waitFor();
     assert.equal(await by("button", "Schedule").count(), 0);
   }
   page.off("request", observe);
@@ -500,7 +505,7 @@ try {
   );
   await page.keyboard.press("/");
   await search.fill("Kim");
-  await manual.getByText("No matching players.").waitFor();
+  await manual.getByText("No players found").waitFor();
   resume = Promise.withResolvers();
   const pending = page.waitForRequest("**/api/profile?*");
   await page.clock.setSystemTime(active * 1000);
