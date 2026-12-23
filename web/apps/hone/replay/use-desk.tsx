@@ -112,7 +112,15 @@ export function useDesk({
     startMap && (bookmark?.chart?.marks ?? true),
   );
   const [puck, showPuck] = useState(false);
-  const [line, trail] = useState(startMap && !!bookmark?.chart?.trail);
+  const [line, setLine] = useState(startMap && !!bookmark?.chart?.trail);
+  // Turned off by hand, the line stays off when Skate line is opened again.
+  const [untrailed, setUntrailed] = useState(
+    bookmark?.chart?.mode === "line" && !bookmark.chart.trail,
+  );
+  function trail(on: boolean) {
+    setLine(on);
+    setUntrailed(!on);
+  }
   const [mode, setMode] = useState<string | undefined>(bookmark?.chart?.mode);
   const [map, showMap] = useState(startMap);
   const [eventFilter, setEventFilter] = useState(
@@ -952,14 +960,15 @@ export function useDesk({
     const on = state.playing;
     deck.current?.pause();
     return () => {
-      if (on) deck.current?.play();
+      // Leaving the app ends a drag too, and film never starts unseen.
+      if (on && !document.hidden) deck.current?.play();
     };
   }
   function markSkaters(on: boolean) {
     target.current = undefined;
     choose(undefined);
     mapSeek.current = undefined;
-    if (!on) trail(false);
+    if (!on) setLine(false);
     track(on);
   }
   /** To any place of the recording, out of a clip or a shift too. */
@@ -1108,6 +1117,7 @@ export function useDesk({
     showPuck,
     line,
     trail,
+    untrailed,
     mode,
     setMode,
     map,
