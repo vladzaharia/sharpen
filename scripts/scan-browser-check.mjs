@@ -186,6 +186,17 @@ try {
   await click("Everything", places);
   await by("link", "Rings", everything).waitFor();
   await by("link", "Labels", everything).waitFor();
+  // The foot of the menu.
+  for (const [name, path] of [
+    ["Session posts", "/settings/sharpening?part=posts"],
+    ["Account", "/account"],
+    ["Help", "/docs/player/sharpeners"],
+  ]) {
+    const href = await by("link", name, everything).getAttribute("href");
+    const to = new URL(href, page.url());
+    to.searchParams.delete("guild");
+    assert.equal(to.pathname + to.search, path, name);
+  }
   await page.goBack();
   await everything.waitFor({ state: "hidden" });
   await heading(current);
