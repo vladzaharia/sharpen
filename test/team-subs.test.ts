@@ -30,6 +30,7 @@ import {
   askStatus,
   nextAskWake,
   replyAsk,
+  replyAskFor,
   startAsk,
   stopAsk,
 } from "../src/team/sub-asks";
@@ -82,6 +83,9 @@ const fails = (run: () => unknown) => {
   }
   return "";
 };
+
+/** The Captain once the sub counts as one of the team, as after being added to it. */
+const marking: Answerer = { ...as("cap"), onTeam: () => true };
 
 type Ctx = {
   storage: DurableObjectStorage;
@@ -1248,6 +1252,71 @@ describe("sub asks", () => {
       expect(waitingFor(sql, gameId).map((w) => [w.personId, w.place])).toEqual(
         [["p2", 1]],
       );
+    });
+  });
+
+  it.each([
+    ["is seated again while the spot is open", null, "subbing", "in"],
+    ["hears the spot is taken once a member holds it", "p2", "taken", "out"],
+  ])(
+    "an accepted sub a Captain marked Out %s",
+    async (_, member, state, status) => {
+      const { inside } = await server();
+      await inside(({ sql, teamId, gameId, startsAt }) => {
+        const now = startsAt - 86400;
+        saveGameSettings(sql, teamId, { max_skaters: 2 });
+        answer(sql, as("p1"), now, { gameId, status: "in" });
+        const ask = startAsk(
+          sql,
+          as("cap"),
+          gameId,
+          { kind: "skater", mode: "all", personIds: ["s1"] },
+          now + 1,
+          QUIET,
+        );
+        replyAskFor(sql, as("cap"), ask.id, "s1", "accept", now + 2, QUIET);
+        answer(sql, marking, now + 3, {
+          gameId,
+          personId: "s1",
+          status: "out",
+        });
+        if (member)
+          answer(sql, as(member), now + 4, { gameId, status: "in" });
+        expect(
+          replyAsk(sql, ask.id, "s1", "accept", now + 5, QUIET),
+        ).toEqual({ state });
+        expect(
+          sql
+            .exec(
+              "SELECT status FROM availability WHERE game_id = ? AND person_id = 's1'",
+              gameId,
+            )
+            .one(),
+        ).toEqual({ status });
+      });
+    },
+  );
+
+  it("an accepted sub who was marked Out and says no lets the next one be asked", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "order", personIds: ["s1", "s2"] },
+        now,
+        QUIET,
+      );
+      replyAskFor(sql, as("cap"), ask.id, "s1", "accept", now + 1, QUIET);
+      answer(sql, marking, now + 2, {
+        gameId,
+        personId: "s1",
+        status: "out",
+      });
+      replyAsk(sql, ask.id, "s1", "decline", now + 3, QUIET);
+      expect(people(sql, ask.id).s2?.state).toBe("asked");
     });
   });
 
