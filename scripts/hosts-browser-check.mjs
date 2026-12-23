@@ -293,8 +293,11 @@ try {
         .join(""),
       destination,
     );
+    // An app writes its own view into the address once it is up, so the link
+    // is met as it arrives, with the wait in place before the press.
+    const arrived = visit.waitForURL(destination, { waitUntil: "commit" });
     await visit.locator('a[href^="/auth/discord"]').first().click();
-    await visit.waitForURL(destination);
+    await arrived;
     await visit.close();
   }
 
