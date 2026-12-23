@@ -651,15 +651,20 @@ try {
   const saving = Promise.withResolvers();
   await page.route("**/api/profile-action**", async (route) => {
     await saving.promise;
-    return route.fulfill({ json: { saved: true } });
+    return route.fulfill({
+      json: { saved: true, completedAt: active * 1000 },
+    });
   });
-  await page.goto(grind);
-  await click("More");
-  await by("menuitem", "Enter code").click();
-  const typed = by("dialog", "Enter code");
-  await typed.getByRole("textbox").fill(code);
-  await click("Look up", typed);
   const noel = by("dialog", "Noel Lewis");
+  const lookUpNoel = async () => {
+    await page.goto(grind);
+    await click("More");
+    await by("menuitem", "Enter code").click();
+    const typed = by("dialog", "Enter code");
+    await typed.getByRole("textbox").fill(code);
+    await click("Look up", typed);
+  };
+  await lookUpNoel();
   const [edit] = await Promise.all([
     page.waitForRequest("**/api/profile-action**"),
     click("Sharpened", noel),
@@ -674,6 +679,68 @@ try {
   await page.getByText("Noel Lewis · Sharpened.").waitFor();
   if (await noel.isVisible()) await page.goBack();
   await noel.waitFor({ state: "hidden" });
+  // A pair recorded from the scanner has its Undo too.
+  const [undone] = await Promise.all([
+    page.waitForRequest("**/api/profile-action**"),
+    by("button", "Undo").click(),
+  ]);
+  assert.equal(undone.postDataJSON().action, "profile-undo");
+  assert.equal(undone.postDataJSON().profileId, directory[2].user_id);
+  assert.equal(undone.postDataJSON().completedAt, active * 1000);
+
+  // Correcting to sharpened on another hollow asks before it writes.
+  const noelPair = directory[2];
+  // Another pair waits, so the bench keeps its tools.
+  Object.assign(directory[0], { completed_at: null, outcome: null });
+  const booked = { ...noelPair };
+  Object.assign(noelPair, {
+    completed_at: active * 1000,
+    outcome: "not-sharpened",
+    actual_hollow_id: null,
+    actual_cycles_per_blade: 0,
+    actual_pairs: 0,
+  });
+  const corrections = [];
+  await page.route("**/api/profile-action**", (route) => {
+    corrections.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { saved: true, completedAt: active * 1000 },
+    });
+  });
+  await lookUpNoel();
+  await click("Correct", by("dialog", "Noel Lewis’s receipt"));
+  const fixing = by("dialog", "Correct Noel Lewis");
+  await fixing.getByRole("button", { name: /^5\/8/ }).first().click();
+  await click("Sharpened", fixing);
+  const asks = by("dialog", "Hollow changed");
+  await asks.waitFor();
+  assert.equal(corrections.length, 0);
+  await Promise.all([
+    page.waitForResponse("**/api/profile-action**"),
+    asks.getByRole("button", { name: /^Confirm \d+ passes$/ }).click(),
+  ]);
+  assert.equal(corrections[0].correct, true);
+  assert.equal(corrections[0].hollowChangeConfirmed, true);
+  await asks.waitFor({ state: "hidden" });
+
+  // A reservation that moves while its pair is open leads back, not to a
+  // retry that could never clear.
+  Object.assign(noelPair, booked, { completed_at: null, outcome: null });
+  await lookUpNoel();
+  await noel.getByRole("button", { name: "Sharpened", exact: true }).waitFor();
+  noelPair.slot += 1;
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+  );
+  await noel.getByText("This reservation changed", { exact: true }).waitFor();
+  assert.equal(
+    await noel.getByRole("button", { name: /^(Retry|Try again)$/ }).count(),
+    0,
+  );
+  await click("Back", noel);
+  await noel.waitFor({ state: "hidden" });
+  noelPair.slot = booked.slot;
+  await page.goto(grind);
   await click("Everything", places);
   await by("link", /^Sessions( \d+ ahead)?$/, everything).click();
   await by("heading", "Sessions").waitFor();

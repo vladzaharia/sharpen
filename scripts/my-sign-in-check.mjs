@@ -383,15 +383,19 @@ export async function checkMySignIn(page, state, { surface, open }) {
     await go.click();
     await page.waitForFunction(() =>
       [...document.querySelectorAll("[role=dialog] button")].some(
-        (button) => button.textContent === "Remove" && button.disabled,
+        (button) =>
+          button.textContent === "Remove" &&
+          button.getAttribute("aria-disabled") === "true" &&
+          button === document.activeElement,
       ),
     );
     await go.click({ force: true });
+    await go.press("Enter");
     await shot("remove-busy");
     assert.equal(
       state.writes.length,
       removing + 1,
-      "a second click sent a write",
+      "a second press sent a write",
     );
     const done = state.hold.resolve;
     state.hold = null;
