@@ -537,7 +537,9 @@ async function controls(page, traffic, id) {
     await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await frame(page, "green");
-  await button(page, "On film").click();
+  // Wide, the list is a task over the side pane, over the key that opened it,
+  // and it stays. A sheet has closed and the key opens it again.
+  if (!(await seen.isVisible())) await button(page, "On film").click();
   await button(seen, "Previous sighting").click();
   await page.waitForFunction(
     () =>
@@ -545,8 +547,8 @@ async function controls(page, traffic, id) {
         .querySelector(".hone-keys__clock time")
         ?.getAttribute("datetime") === "PT2.100S",
   );
-  if (await page.getByRole("dialog").isVisible())
-    await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await seen.waitFor({ state: "hidden" });
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await way(page, "Film");
   await settings(page);
