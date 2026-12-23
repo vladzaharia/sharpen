@@ -55,6 +55,7 @@ import {
   dayNumber,
   few,
   type IceTime,
+  kindName,
   plural,
   type Skating,
   shut,
@@ -330,6 +331,14 @@ function picker(
         ],
       }),
     );
+  // Every place is taken and none of these times is the reader's.
+  if (!times.length)
+    return only(
+      sentence({
+        say: `${kindName(kind)} is full this week`,
+        buttons: row(site(week), ...guide(week, timesOf(week))),
+      }),
+    );
   const shown = chosen ? times.filter(({ date }) => date === chosen) : times;
   const skating = skatingOf(side.core, week);
   const sheets = namesSheet(week, shown);
@@ -547,7 +556,14 @@ export function routeGoing(core: Core, i: Interaction, user: string): object {
       return answer(
         week
           ? pressOne(side, week, [], action, one?.[5] ?? "")
-          : closed(side, gate.refusal, gate.rinkId, kind, custom),
+          : closed(
+              side,
+              gate.refusal,
+              gate.rinkId,
+              kind,
+              // A button sends no times: a list's save is tried again from the list.
+              !one && save ? goingButtonId(monday, rinkId, kind) : custom,
+            ),
       );
     }
     const { week, options } = gate;

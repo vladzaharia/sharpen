@@ -243,6 +243,86 @@ describe("weekly posts", () => {
     },
   );
 
+  // Sunday 6:00 PM and the Monday midnight after it, on both sides of the switches.
+  it.each([
+    ["2027-03-15", "2027-03-15T01:00:00Z", "2027-03-15T07:00:00Z"],
+    ["2027-11-08", "2027-11-08T02:00:00Z", "2027-11-08T08:00:00Z"],
+  ])(
+    "says today, not tomorrow, once Monday %s starts",
+    async (monday, sunday, midnight) => {
+      const noon = at(midnight) / 1000 + 12 * 3600;
+      feed.weeks.set(
+        monday,
+        snapshotOf(
+          monday,
+          [
+            {
+              rinkId: "kraken",
+              kind: "stick-puck",
+              ref: "1",
+              startsAt: noon,
+              endsAt: noon + 3600,
+            },
+          ],
+          monday,
+        ),
+      );
+      now(sunday);
+      await pass();
+      const posted = sent("POST").find((c) => named(c) === "kraken");
+      expect(text(posted)).toContain("tomorrow");
+      const next = await runInDurableObject(workshop(), (_instance, state) => {
+        const core = { storage: state.storage };
+        const post = state.storage.sql
+          .exec<Post>("SELECT * FROM posts WHERE id = ?", `sp:${monday}:kraken`)
+          .one();
+        return Math.min(
+          ...spWeek.edges(core, post).filter((time) => time > Date.now()),
+        );
+      });
+      expect(next).toBe(at(midnight));
+      calls.length = 0;
+      vi.setSystemTime(at(midnight) + 1000);
+      await pass();
+      const edited = sent("PATCH").find((c) => named(c) === "kraken");
+      expect(text(edited)).toContain("today");
+      expect(text(edited)).not.toContain("tomorrow");
+    },
+  );
+
+  it("keeps this week's post beside the next one until no time of it is left to start, across a restart", async () => {
+    await configure({ postDay: 4 });
+    feed.weeks.set(PAST, snapshotOf(PAST, [], "p1"));
+    now("2026-12-16T20:00:00Z");
+    await pass();
+    const old = await messagesOf(WEEK);
+    expect(old).toHaveLength(RINKS.length);
+    // Thursday 6:00 PM.
+    now("2026-12-18T02:00:00Z");
+    calls.length = 0;
+    const lastStart = (id: string) =>
+      Math.max(...arenaWeek(id, 0).sessions.map((s) => s.startsAt)) * 1000;
+    const waiting = RINKS.filter((id) => lastStart(id) > Date.now());
+    expect(waiting.length).toBeGreaterThan(0);
+    await pass();
+    expect(sent("POST")).toHaveLength(RINKS.length);
+    expect(sent("DELETE")).toHaveLength(RINKS.length - waiting.length);
+    await evictDurableObject(workshop());
+    fakeDrawing();
+    calls.length = 0;
+    await pass();
+    expect(sent("POST")).toHaveLength(0);
+    expect(sent("DELETE")).toHaveLength(0);
+    vi.setSystemTime(Math.max(...waiting.map(lastStart)) + 1000);
+    await pass();
+    expect(sent("POST")).toHaveLength(0);
+    expect(sent("DELETE")).toHaveLength(waiting.length);
+    expect(old).toEqual(expect.arrayContaining(deletedIds()));
+    expect(
+      (await spPosts()).filter((p) => p.active).map((p) => p.id.split(":")[1]),
+    ).toEqual(RINKS.map(() => "2026-12-21"));
+  });
+
   it("shows a week half listed through its last listed day, and all of it once the rest is listed", async () => {
     const statuses = (listedTo: string) =>
       seattleStatuses().map((status) =>

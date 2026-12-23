@@ -559,6 +559,45 @@ describe("the private Going message", () => {
     expect(words(inPlace)).toContain("can't be read right now");
   });
 
+  it("keeps the picks when a refused list is tried again", async () => {
+    const options = await inCore((core) => {
+      const week = arenaWeekOf(core, "seattle", WEEK, "kraken", Date.now());
+      return week ? arenaOptions(week, Date.now()) : [];
+    });
+    const picked = options[0]?.key as string;
+    await handled(press(PICK("kraken"), MAYA, [picked]));
+    feed.stale = ["kraken"];
+    feed.version++;
+    await pass();
+    const refused = await handled(press(PICK("kraken"), MAYA, [picked]));
+    const [retry] = buttons(refused) as { custom_id: string }[];
+    feed.stale = [];
+    feed.version++;
+    await pass();
+    await handled(press(retry?.custom_id as string, MAYA));
+    const going = await inCore((core) =>
+      goingFor(core.storage.sql, "seattle", WEEK, "kraken"),
+    );
+    expect([...going.values()]).toEqual([[MAYA]]);
+  });
+
+  it("says a full week is full to someone with no time to come off", async () => {
+    const [first] = await inCore((core) => {
+      const week = arenaWeekOf(core, "seattle", WEEK, "kraken", Date.now());
+      return week ? arenaOptions(week, Date.now()) : [];
+    });
+    await handled(press(PICK("kraken"), MAYA, [first?.key as string]));
+    feed.sessions = feed.sessions.map((x) =>
+      x.rinkId === "kraken" ? { ...x, spots: { left: 0, capacity: 20 } } : x,
+    );
+    feed.version++;
+    await pass();
+    const reply = await handled(press(BUTTON("kraken"), THEO));
+    expect(messageViolations(reply.data as never)).toEqual([]);
+    expect(words(reply)).toContain("Stick and Puck is full this week");
+    expect(words(reply)).not.toContain("Which times");
+  });
+
   it("answers a stale arena, a missing week and an ended week with a card that has the arena's site", async () => {
     feed.sessions = feed.sessions.filter((s) => s.rinkId !== "kraken");
     feed.version++;

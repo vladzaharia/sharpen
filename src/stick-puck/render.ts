@@ -430,14 +430,19 @@ function buttonsOf(week: ArenaWeek, live: IceTime[]): Buttons {
   const { today } = week;
   const open = live.filter((time) => !shut(time));
   const next = pressed(live);
-  const wants = open.find(noGoalie);
+  // With no skater's place left anywhere, the net is what is offered.
+  const wants = open.find(noGoalie) ?? (next ? undefined : open[0]);
   const goal =
     wants &&
     press("goal", timeId("goal", week, wants), {
       label: `I'm in goal ${whenOf(wants, today)}`,
     });
   const site = press("site", siteOf(week));
-  if (!next) return goal ? [goal, site] : [site];
+  // Also with a name on a time: its owner comes off there.
+  const another =
+    (open.length > 1 || live.some((time) => club(time).length)) &&
+    press("another", goingButtonId(week.monday, week.rink.id, week.kind));
+  if (!next) return [goal, another, site].filter(Boolean) as unknown as Buttons;
   const when = whenOf(next, today);
   const alone = live.filter(({ date }) => date === next.date).length === 1;
   const going = press("going", timeId("go", week, next), {
@@ -445,9 +450,7 @@ function buttonsOf(week: ArenaWeek, live: IceTime[]): Buttons {
   });
   const more: Button[] = [
     ...(goal ? [goal] : []),
-    ...(open.length > 1
-      ? [press("another", goingButtonId(week.monday, week.rink.id, week.kind))]
-      : []),
+    ...(another ? [another] : []),
     ...(goal ? [] : [site]),
   ];
   return [going, ...more] as unknown as Buttons;

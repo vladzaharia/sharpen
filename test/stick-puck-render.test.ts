@@ -481,4 +481,43 @@ describe("drop-in lines", () => {
     expect(said(week, people)).toContain("**In goal:** Rae");
     expect(said(week, people)).not.toContain("Goalie?");
   });
+
+  it("offers Another time on a full week that names the club, to come off", () => {
+    const all5 = arenaWeek("lynnwood", 0);
+    const week = {
+      ...all5,
+      sessions: all5.sessions
+        .slice(0, 3)
+        .map((s) => ({ ...s, spots: { left: 0, capacity: 20 } })),
+    };
+    const another = goingButtonId(WEEK_MONDAY, "lynnwood");
+    expect(ids(all(week))).not.toContain(another);
+    const [first] = timesOf(week);
+    if (!first) throw new Error("fixture");
+    week.going.set(first.key, goerIds(1));
+    expect(ids(all(week))).toContain(another);
+    expectRich(all(week));
+    // One time still open is the same.
+    week.sessions[2] = {
+      ...(week.sessions[2] as Session),
+      spots: { left: 3, capacity: 20 },
+    };
+    expect(ids(all(week))).toContain(another);
+  });
+
+  it("offers the net where only goalie places are open", () => {
+    const all5 = dropInWeek("snoking-renton", 0);
+    const week = {
+      ...all5,
+      sessions: all5.sessions.slice(0, 1).map((s) => ({
+        ...s,
+        spots: { left: 0, capacity: 20 },
+        goalies: { left: 1, capacity: 2 },
+      })),
+    };
+    const [first] = timesOf(week);
+    if (!first) throw new Error("fixture");
+    expect(ids(all(week))).toEqual([timeId("goal", week, first)]);
+    expectRich(all(week));
+  });
 });

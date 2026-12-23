@@ -16,7 +16,7 @@ import {
   spSettings,
 } from "./settings";
 import { addDays, localDate, weekBounds } from "./time";
-import { fnv, skatingOf } from "./times";
+import { fnv, skatingOf, timesOf } from "./times";
 import {
   DI_KIND,
   kindOf,
@@ -421,17 +421,20 @@ const followed = (
       channel,
     )
     .toArray().length > 0;
-/** A week's post goes once the next week's stands, and a week after its end in any case. */
+/** A week's post goes once the next week's stands and no time of it is still to start, and a week after its end in any case. */
 const replaced = (
   core: Core,
   post: Post,
   kind: SessionKind,
   id: { monday: string; rinkId: string },
-  zone: string,
+  pack: Pack<PackId>,
   now: number,
 ) =>
-  now >= weekEndMs(id.monday, zone) + WEEK_MS ||
-  followed(core, post.channel_id, kind, id);
+  now >= weekEndMs(id.monday, pack.timeZone) + WEEK_MS ||
+  (followed(core, post.channel_id, kind, id) &&
+    !unstarted(arenaWeekOf(core, pack.id, id.monday, id.rinkId, now, kind)));
+const unstarted = (week: ArenaWeek | null) =>
+  week !== null && timesOf(week).some((time) => !time.started);
 
 const arenaKind = (kind: SessionKind): PostKind => ({
   ring: "ice.week",
@@ -447,7 +450,7 @@ const arenaKind = (kind: SessionKind): PostKind => ({
     )
       return null;
     const pack = PACKS[s.area];
-    if (replaced(core, post, kind, id, pack.timeZone, now)) return null;
+    if (replaced(core, post, kind, id, pack, now)) return null;
     if (id.part > 1) return null;
     const week = arenaWeekOf(core, pack.id, id.monday, id.rinkId, now, kind);
     return week && arenaMessage(week, skatingOf(core, week));
@@ -464,16 +467,15 @@ const arenaKind = (kind: SessionKind): PostKind => ({
       return "none";
     const pack = PACKS[s.area];
     const now = Date.now();
-    if (replaced(core, post, kind, id, pack.timeZone, now)) return "replaced";
+    if (replaced(core, post, kind, id, pack, now)) return "replaced";
     if (now >= weekEndMs(id.monday, pack.timeZone)) return "ended";
     const arena = arenaRow(core, pack.id, id.monday, id.rinkId, kind);
     const week = arenaWeekOf(core, pack.id, id.monday, id.rinkId, now, kind);
     if (!arena || !week || id.part > 1) return "none";
-    const day = [week.today, id.monday].sort().at(-1);
     const started = week.sessions.filter(
       (x) => x.startsAt * 1000 <= now,
     ).length;
-    return `ticket:${arenaHash(week)}:${arena.going_rev}:${day}:${started}`;
+    return `ticket:${arenaHash(week)}:${arena.going_rev}:${week.today}:${started}`;
   },
   edges(core: Core, post: Post): number[] {
     const id = parseArenaPostId(post.id);
@@ -490,12 +492,12 @@ const arenaKind = (kind: SessionKind): PostKind => ({
       kind,
     );
     const starts = (arena?.sessions ?? []).map((x) => x.startsAt * 1000);
-    // Each local midnight, the last of them the week's end.
+    // Each local midnight from the earliest posting day, six before Monday, to the week's end: the words for a day change there.
     return starts.concat(
       Array.from(
-        { length: 7 },
+        { length: 14 },
         (_, i) =>
-          Temporal.PlainDate.from(addDays(id.monday, i + 1)).toZonedDateTime(
+          Temporal.PlainDate.from(addDays(id.monday, i - 6)).toZonedDateTime(
             zone,
           ).epochMilliseconds,
       ),
