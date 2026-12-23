@@ -211,7 +211,7 @@ async function checks(name) {
   // What every theme with files of its own holds, on one of its days.
   for (const [title, id, time] of [
     ["Pride", "pride", middle],
-    ["New Year's", "new-year", newYear],
+    ["New Year’s", "new-year", newYear],
   ]) {
     await parts.run(
       `${name}, ${title}: the number is filled, also mid-roll`,
