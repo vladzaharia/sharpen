@@ -765,8 +765,13 @@
     .grind-rings-page__place .grind-rings-page__acts {
       padding-inline-end: 120px;
     }
+    /* Out of sight, but the head keeps its height, so nothing under it jumps. */
     .grind-rings-page__place .grind-rings-page__acts[data-beside] {
-      display: none;
+      flex-wrap: nowrap;
+      inline-size: 0;
+      overflow: hidden;
+      padding-inline-end: 0;
+      visibility: hidden;
     }
     /* A task stands over the end of the page: what the page says moves out from under it. */
     .grind-rings-page__stock[data-beside] {
