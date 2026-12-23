@@ -9,7 +9,11 @@ const local = (date, time) =>
     disambiguation: "reject",
   }).epochMilliseconds / 1000;
 const button = (page, name) => page.getByRole("button", { name, exact: true });
-const sheet = (page, name) => page.getByRole("dialog", { name, exact: true });
+// A task stands beside the page at the desktop width and on a sheet below it.
+const sheet = (page, name) =>
+  page
+    .getByRole("dialog", { name, exact: true })
+    .or(page.getByRole("region", { name, exact: true }));
 const closure = { state: "hidden" };
 
 /** The game and Calendar hold the same gathering. The Workshop tests cover
@@ -161,9 +165,15 @@ export async function run(h, size) {
     });
   });
 
-  // The game's own events stand on its page.
+  // The game's own events stand on its page: beside it, or behind Details below the desktop width.
+  const reveal = async () => {
+    if (size[0] !== "desktop") await button(page, "Details").click();
+  };
   await page.goto(`${h.url("/g1")}&tab=game`);
-  const section = page.locator(".gd-linked-events");
+  await reveal();
+  const section = page.locator(".ui-group").filter({
+    has: page.locator(".ui-group__head", { hasText: "Team events" }),
+  });
   const addTo = sheet(page, "Add to game");
   const open = async () => {
     await button(section, "Add event").click();
@@ -180,16 +190,16 @@ export async function run(h, size) {
   await h.shot(t, "game-event-existing");
   await button(addTo, "New event").click();
   const add = sheet(page, "Add event");
-  const title = add.getByLabel("Title · Blue Team members");
+  const title = add.getByLabel("Title");
   await title.fill("Post-game drinks");
   await add.getByLabel("Place").fill("Rink café");
   assert.equal(
     await add.getByLabel("Date", { exact: true }).inputValue(),
     date,
   );
-  assert.equal(await add.getByLabel("Start · PT").inputValue(), "23:45");
+  assert.equal(await add.getByLabel("Start, PT").inputValue(), "23:45");
   assert.equal(await add.getByLabel("End date").inputValue(), tomorrow);
-  assert.equal(await add.getByLabel("End · PT").inputValue(), "00:45");
+  assert.equal(await add.getByLabel("End, PT").inputValue(), "00:45");
   assert.equal(
     await add.getByLabel("Game", { exact: true }).inputValue(),
     game.id,
@@ -215,6 +225,7 @@ export async function run(h, size) {
 
   const details = async () => {
     await page.goto(`${h.url("/g1")}&tab=game`);
+    await reveal();
     await button(section, "Add event").waitFor();
   };
   await details();
@@ -233,9 +244,11 @@ export async function run(h, size) {
   assert.ok(!("gameId" in writes.at(-1)));
   await section.getByText("North café").waitFor();
 
-  const link = async () => {
+  const link = async (verb = "Link") => {
     await open();
-    await addTo.getByRole("button", { name: /^Link Team dinner/ }).click();
+    await addTo
+      .getByRole("button", { name: new RegExp(`^${verb} Team dinner`) })
+      .click();
   };
   await link();
   await addTo.waitFor(closure);
@@ -251,9 +264,30 @@ export async function run(h, size) {
     "team",
   ]);
   assert.equal(writes.at(-1).eventId, "dinner");
-  await dinner.getByRole("button", { name: /1 player in/ }).click();
-  const replies = sheet(page, "Event replies");
-  await replies.getByText("1 in · 1 maybe · 1 out").waitFor();
+  // The row says who is in, when and where; pressing it opens the replies.
+  await dinner.getByText("1 player in").waitFor();
+  assert.match(
+    await dinner.locator(".calendar-time").textContent(),
+    /6:30–8\sPM PT/,
+  );
+  assert.match(
+    await dinner.locator(".calendar-visitor").textContent(),
+    /9:30–11\sPM EST/,
+  );
+  await dinner.getByText("Clubhouse").waitFor();
+  await button(dinner, "Team dinner").click();
+  const replies = sheet(page, "Replies");
+  // Each answer is a group under its own head, with how many gave it.
+  const answered = async () => {
+    const out = replies.locator(".ui-group__head", { hasText: "Out" });
+    await out.waitFor();
+    const heads = await replies.locator(".ui-group__head").allTextContents();
+    assert.deepEqual(
+      heads.slice(0, 3).map((head) => head.replaceAll(/\s/g, "")),
+      ["In1", "Maybe1", "Out1"],
+    );
+  };
+  await answered();
   assert.equal(await replies.getByText("Sam Ortiz").count(), 2);
   assert.equal(await replies.getByText("00", { exact: true }).count(), 1);
   assert.equal(await replies.getByText("0", { exact: true }).count(), 1);
@@ -264,10 +298,12 @@ export async function run(h, size) {
   await page.goBack();
   await replies.waitFor(closure);
   await page.goForward();
-  await replies.getByText("1 in · 1 maybe · 1 out").waitFor();
+  await answered();
   assert.equal(page.url(), linkedReplies);
   await page.keyboard.press("Escape");
   await replies.waitFor(closure);
+  // Below the desktop width the replies took the Details sheet's place.
+  await reveal();
 
   await editRow("Team dinner");
   await t.context.setOffline(true);
@@ -290,9 +326,9 @@ export async function run(h, size) {
   await edit.waitFor(closure);
   await dinner.waitFor(closure);
   assert.equal(writes.at(-1).gameId, "g2");
-  await link();
-  const moving = sheet(page, "Move event to this game?");
-  await moving.getByText(/From Hawks/).waitFor();
+  await link("Move");
+  const moving = sheet(page, "Move it to Wolves?");
+  await moving.getByText(/leaves Hawks, .*goes to Wolves, /).waitFor();
   await h.shot(t, "game-event-relink");
   await button(moving, "Move event").click();
   await moving.waitFor(closure);
@@ -325,7 +361,7 @@ export async function run(h, size) {
   assert.equal(writes.at(-1).confirmGameStartsAt, game.startsAt);
   assert.ok(!("date" in writes.at(-1)));
   await editRow("Team dinner");
-  await edit.getByLabel("Start · PT").fill("19:00");
+  await edit.getByLabel("Start, PT").fill("19:00");
   await button(edit, "Save changes").click();
   await edit.waitFor(closure);
   assert.equal(writes.at(-1).confirmGameStartsAt, game.startsAt);
@@ -344,15 +380,16 @@ export async function run(h, size) {
   await calendar.getByRole("link", { name: /After Wolves/ }).waitFor();
   assert.equal(await page.getByText("Private table").count(), 0);
   await calendar.getByRole("button", { name: /1 player in/ }).click();
-  await replies.getByText("1 in · 1 maybe · 1 out").waitFor();
+  await answered();
   assert.equal(await replies.getByText("Sam Ortiz").count(), 2);
   await page.keyboard.press("Escape");
   await replies.waitFor(closure);
   await calendar.getByRole("link", { name: /After Wolves/ }).click();
+  await reveal();
   await dinner.waitFor();
   await editRow("Team dinner");
   await button(edit, "Cancel event").click();
-  const confirm = sheet(page, "Cancel this event?");
+  const confirm = sheet(page, "Cancel Team dinner?");
   await button(confirm, "Cancel event").click();
   await confirm.waitFor(closure);
   await dinner.getByText("Cancelled").waitFor();
@@ -366,7 +403,9 @@ export async function run(h, size) {
     });
   await page.route(`${h.origin}${path}**`, revoked);
   await page.route(`${h.origin}/api/gameday/game?**`, revoked);
-  await section.getByRole("button", { name: /0 players in/ }).click();
+  const drinks = section.locator("li", { hasText: "Post-game drinks" });
+  await drinks.getByText("0 players in").waitFor();
+  await button(drinks, "Post-game drinks").click();
   await section.waitFor(closure);
   await replies.waitFor(closure);
   assert.equal(await button(page, "Add announcement").count(), 0);

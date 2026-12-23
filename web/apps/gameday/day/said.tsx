@@ -96,7 +96,13 @@ export function Said({ events }: { events: TeamEvents }) {
           );
         })}
         {events.rows.map((row) => (
-          <EventRow key={row.event.id} events={events} row={row} at={at} />
+          <EventRow
+            key={row.event.id}
+            events={events}
+            row={row}
+            now={now}
+            zone={zone}
+          />
         ))}
         <ListRow
           lead={<Megaphone aria-hidden />}

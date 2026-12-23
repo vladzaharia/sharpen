@@ -139,42 +139,32 @@ export async function run(h, size) {
     });
     await serve(t, state);
     await t.page.goto(url("/team/discipline"));
-    await t.page
-      .getByRole("heading", { name: /Blue Team/, level: 2 })
-      .waitFor();
-    const rows = t.page.locator(".gd-susp");
-    assert.equal(await rows.count(), 3);
-    await rows
-      .filter({ hasText: "Jo Park" })
-      .getByText("2 games left")
-      .waitFor();
-    await rows
-      .filter({ hasText: "Jo Park" })
-      .getByText("Nov 20 · 3 games · 1 served")
-      .waitFor();
-    await rows
-      .filter({ hasText: "Jo Park" })
-      .getByText("Appeal by Dec 12")
-      .waitFor();
-    await rows
-      .filter({ hasText: "Alex Wu" })
-      .getByText("Until the league rules")
-      .waitFor();
-    await rows
-      .filter({ hasText: "Alex Wu" })
-      .getByText("Appeal sent Nov 25")
-      .waitFor();
-    // Only the controls the reader may use are there.
+    // One seat in the box for each of them; the one pressed is the one told about.
+    const seats = t.page
+      .getByRole("group", { name: "Suspended players" })
+      .getByRole("button");
+    await seats.first().waitFor();
+    assert.equal(await seats.count(), 3);
+    const seat = (name) => seats.and(t.page.getByRole("button", { name }));
+    const words = t.page.locator(".rally-suspensions__words");
+    const appeal = t.page.getByRole("button", { name: "Record appeal" });
+    const marks = t.page.locator(".rally-suspensions__games li");
+    await seat(/^Jo Park/).click();
+    await words.getByText("2 games left").waitFor();
+    await words.getByText(/Since .* Nov 20/).waitFor();
+    await words.getByText(/Appeal by .* Dec 12/).waitFor();
+    await t.page.getByText("1 of 3 served").first().waitFor();
+    assert.equal(await appeal.count(), 1);
+    await seat(/^Alex Wu/).click();
+    await words.getByText("Until the league rules").waitFor();
+    await words.getByText("Appeal sent Nov 25").waitFor();
+    assert.equal(await appeal.count(), 0);
+    // Only the controls the reader may use answer.
+    await seat(/^Riley Fox/).click();
+    await words.getByText(/Riley sits out/).waitFor();
+    assert.equal(await appeal.count(), 0);
     assert.equal(
-      await t.page.getByRole("button", { name: "Mark games" }).count(),
-      1,
-    );
-    assert.equal(
-      await t.page.getByRole("button", { name: "Record appeal" }).count(),
-      1,
-    );
-    assert.equal(
-      await rows.filter({ hasText: "Riley Fox" }).getByRole("button").count(),
+      await marks.getByRole("radio", { disabled: false }).count(),
       0,
     );
     assert.equal(
@@ -185,13 +175,14 @@ export async function run(h, size) {
     await noOverflow(t, "discipline");
     await shot(t, "discipline-list");
 
-    await t.page.getByRole("button", { name: "Mark games" }).click();
-    const sheet = t.page.getByRole("dialog", { name: "Jo Park" });
-    await sheet.waitFor();
-    assert.equal(await sheet.locator(".gd-susp-game").count(), 3);
-    const hawks = sheet.locator(".gd-susp-game").filter({ hasText: "Hawks" });
+    await seat(/^Jo Park/).click();
+    assert.equal(await marks.count(), 3);
+    const hawks = marks.filter({ hasText: "Hawks" });
     const sent = await t.written(() =>
-      hawks.getByRole("button", { name: "Served", exact: true }).click(),
+      hawks
+        .locator(".ui-slab__option")
+        .filter({ hasText: /^Served$/ })
+        .click(),
     );
     assert.deepEqual(
       {
@@ -211,11 +202,9 @@ export async function run(h, size) {
     );
     assert.ok(sent.opId, "a mark carries its op id");
     await hawks
-      .getByRole("button", { name: "Served", exact: true })
-      .and(t.page.locator('[aria-pressed="true"]'))
+      .getByRole("radio", { name: "Served", exact: true, checked: true })
       .waitFor();
     await shot(t, "discipline-games");
-    await t.page.keyboard.press("Escape");
     await t.context.close();
   }
 
@@ -241,17 +230,20 @@ export async function run(h, size) {
     });
     await serve(t, state);
     await t.page.goto(url("/team/discipline"));
-    await t.page.getByRole("button", { name: "Mark games" }).click();
-    const sheet = t.page.getByRole("dialog", { name: "Jo Park" });
-    const hawks = sheet.locator(".gd-susp-game").filter({ hasText: "Hawks" });
-    await hawks.getByRole("button", { name: "Served", exact: true }).click();
+    await t.page.getByRole("button", { name: /^Jo Park/ }).click();
+    const hawks = t.page
+      .locator(".rally-suspensions__games li")
+      .filter({ hasText: "Hawks" });
+    await hawks
+      .locator(".ui-slab__option")
+      .filter({ hasText: /^Served$/ })
+      .click();
     await t.page
       .getByRole("alert")
-      .getByText("This changed. Showing the latest.")
+      .getByText("The ruling changed. Review it again.")
       .waitFor();
     await hawks
-      .getByRole("button", { name: "Not served" })
-      .and(t.page.locator('[aria-pressed="true"]'))
+      .getByRole("radio", { name: "Not served", checked: true })
       .waitFor();
     await shot(t, "discipline-conflict");
     await t.context.close();
@@ -282,7 +274,7 @@ export async function run(h, size) {
     await dialog.waitFor();
     await shot(t, "discipline-appeal-confirm");
     const sent = await t.written(() =>
-      dialog.getByRole("button", { name: "Record", exact: true }).click(),
+      dialog.getByRole("button", { name: "Record appeal" }).click(),
     );
     assert.deepEqual(
       {
@@ -386,7 +378,7 @@ export async function run(h, size) {
     const t = await open(size);
     await serve(t, { open: [] });
     await t.page.goto(url("/team/discipline"));
-    await t.page.getByText("No open suspensions.", { exact: true }).waitFor();
+    await t.page.getByText("No open suspensions", { exact: true }).waitFor();
     await shot(t, "discipline-none");
     await t.context.close();
   }
@@ -400,10 +392,7 @@ export async function run(h, size) {
     await t.page.goto(url("/team/discipline"));
     await t.page.getByText("No teams.").waitFor();
     assert.equal(t.reads, 0, "a player never asks for suspensions");
-    assert.equal(
-      await t.page.getByRole("button", { name: "Mark games" }).count(),
-      0,
-    );
+    assert.equal(await t.page.locator(".rally-suspensions__games").count(), 0);
     await t.context.close();
 
     const refused = await open(size);
@@ -411,7 +400,7 @@ export async function run(h, size) {
     await refused.page.goto(url("/team/discipline"));
     await refused.page.getByText("Captains and Alternates only").waitFor();
     assert.equal(
-      await refused.page.getByRole("button", { name: "Mark games" }).count(),
+      await refused.page.locator(".rally-suspensions__games").count(),
       0,
     );
     await refused.context.close();

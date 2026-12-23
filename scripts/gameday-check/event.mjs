@@ -19,6 +19,8 @@ const PATH = "/api/gameday/bench/events";
 export async function run(h, size) {
   const { open, shot, noOverflow, url, origin, game } = h;
   const now = at("2026-12-12T18:00:00-08:00");
+  // A field names the event's zone only to someone outside it: the viewer is pinned outside PT.
+  const away = { timezoneId: "UTC" };
   /** Serve the events route from a list the check can change. */
   const serve = async (t, state) => {
     t.posts = [];
@@ -109,12 +111,21 @@ export async function run(h, size) {
     await t.page.getByRole("menuitem", { name: "Add event" }).click();
   };
   const titles = (t) => list(t).locator(".list-row__name").allTextContents();
+  // A task stands beside the page at the desktop width and on a sheet below it.
+  const task = (t, name) =>
+    t.page
+      .getByRole("dialog", { name })
+      .or(t.page.getByRole("region", { name }));
 
   // A player is not offered the form.
   {
-    const t = await open(size, (s) => {
-      s.teams = [];
-    });
+    const t = await open(
+      size,
+      (s) => {
+        s.teams = [];
+      },
+      away,
+    );
     await serve(t, { events: [] });
     await t.page.goto(url());
     await t.page.waitForLoadState("networkidle");
@@ -138,13 +149,17 @@ export async function run(h, size) {
       ),
     ],
   };
-  const t = await open(size, (s) => {
-    s.now = now;
-    s.games = [
-      game("g2", { startsAt: now + 2 * 86400 }),
-      game("g3", { startsAt: now + 5 * 86400 }),
-    ];
-  });
+  const t = await open(
+    size,
+    (s) => {
+      s.now = now;
+      s.games = [
+        game("g2", { startsAt: now + 2 * 86400 }),
+        game("g3", { startsAt: now + 5 * 86400 }),
+      ];
+    },
+    away,
+  );
   await t.page.clock.install({ time: now * 1000 });
   await serve(t, state);
   await t.page.goto(url());
@@ -169,7 +184,7 @@ export async function run(h, size) {
   };
   const head = await placed();
   await addEvent(t);
-  const dialog = t.page.getByRole("dialog", { name: "Add event" });
+  const dialog = task(t, "Add event");
   await dialog.getByLabel("Title").waitFor();
   await dialog.getByText("The team sees the title and place.").waitFor();
   await noOverflow(t, "event form");
@@ -177,25 +192,25 @@ export async function run(h, size) {
   await dialog.getByLabel("Title").fill("Skills clinic");
   await dialog.getByLabel("Date", { exact: true }).fill("2027-03-14");
   await dialog.getByLabel("Start").fill("02:30");
-  await dialog.getByLabel("End · PT").fill("03:30");
+  await dialog.getByLabel("End, PT").fill("03:30");
   const submit = dialog.getByRole("button", { name: "Add event" });
   await submit.click();
   await dialog.getByText("That time doesn’t exist on Mar 14.").waitFor();
   await shot(t, "event-form-errors");
   await dialog.getByLabel("Date", { exact: true }).fill("2027-11-07");
   await dialog.getByLabel("Start").fill("01:30");
-  await dialog.getByLabel("End · PT").fill("03:30");
+  await dialog.getByLabel("End, PT").fill("03:30");
   await submit.click();
   await dialog
     .getByText("That time happens twice on Nov 7. Choose another.")
     .waitFor();
   await dialog.getByLabel("Date", { exact: true }).fill("2027-03-20");
   await dialog.getByLabel("Start").fill("19:00");
-  await dialog.getByLabel("End · PT").fill("18:00");
+  await dialog.getByLabel("End, PT").fill("18:00");
   await submit.click();
   await dialog.getByText("The end must be after the start.").waitFor();
   assert.equal(t.posts.length, 0, "a refused time was sent");
-  await dialog.getByLabel("End · PT").fill("20:00");
+  await dialog.getByLabel("End, PT").fill("20:00");
   await dialog.getByLabel("Place").fill("Rink 2");
   const added = await sent(t, () => submit.click());
   assert.deepEqual(
@@ -228,7 +243,7 @@ export async function run(h, size) {
   await t.page
     .getByRole("button", { name: "Edit event Skills clinic" })
     .click();
-  const edit = t.page.getByRole("dialog", { name: "Edit event" });
+  const edit = task(t, "Edit event");
   await edit.getByLabel("Title").waitFor();
   assert.equal(await edit.getByLabel("Start").inputValue(), "19:00");
   await shot(t, "event-edit");
@@ -247,9 +262,7 @@ export async function run(h, size) {
   await t.page.getByRole("button", { name: "Edit event Skills night" }).click();
   await edit.getByLabel("Title").fill("Mine");
   await edit.getByRole("button", { name: "Save changes" }).click();
-  await edit
-    .getByText("Sam changed this event. Your changes are still here.")
-    .waitFor();
+  await edit.getByText("Sam changed this. Save to keep yours.").waitFor();
   assert.equal(await edit.getByLabel("Title").inputValue(), "Mine");
   const again = await sent(t, () =>
     edit.getByRole("button", { name: "Save changes" }).click(),
@@ -261,7 +274,7 @@ export async function run(h, size) {
   // Cancel says nobody is messaged.
   await t.page.getByRole("button", { name: "Edit event Mine" }).click();
   await edit.getByRole("button", { name: "Cancel event" }).click();
-  const confirm = t.page.getByRole("dialog", { name: "Cancel this event?" });
+  const confirm = t.page.getByRole("dialog", { name: "Cancel Mine?" });
   await confirm.waitFor();
   await confirm.getByText("No one is messaged.", { exact: false }).waitFor();
   await shot(t, "event-cancel");
@@ -274,11 +287,11 @@ export async function run(h, size) {
   // Offline: the change is kept, shown as waiting, and sent when the network is back.
   await t.context.setOffline(true);
   await addEvent(t);
-  const late = t.page.getByRole("dialog", { name: "Add event" });
+  const late = task(t, "Add event");
   await late.getByLabel("Title").fill("Pizza after");
   await late.getByLabel("Date", { exact: true }).fill("2027-03-21");
   await late.getByLabel("Start").fill("20:00");
-  await late.getByLabel("End · PT").fill("21:00");
+  await late.getByLabel("End, PT").fill("21:00");
   await late.getByRole("button", { name: "Add event" }).click();
   await late.waitFor({ state: "hidden" });
   const waiting = row(t, "Pizza after");
@@ -306,9 +319,7 @@ export async function run(h, size) {
   await row(t, "Queued edit").getByText("To send").waitFor();
   state.conflict = true;
   await t.context.setOffline(false);
-  await edit
-    .getByText("Sam changed this event. Your changes are still here.")
-    .waitFor();
+  await edit.getByText("Sam changed this. Save to keep yours.").waitFor();
   assert.equal(await edit.getByLabel("Title").inputValue(), "Queued edit");
   const resumed = await sent(t, () =>
     edit.getByRole("button", { name: "Save changes" }).click(),
@@ -335,11 +346,11 @@ export async function run(h, size) {
   // An add sent twice (the first answer lost) is one event.
   state.drop = true;
   await addEvent(t);
-  const twice = t.page.getByRole("dialog", { name: "Add event" });
+  const twice = task(t, "Add event");
   await twice.getByLabel("Title").fill("Twice");
   await twice.getByLabel("Date", { exact: true }).fill("2027-04-02");
   await twice.getByLabel("Start").fill("18:00");
-  await twice.getByLabel("End · PT").fill("19:00");
+  await twice.getByLabel("End, PT").fill("19:00");
   await twice.getByRole("button", { name: "Add event" }).click();
   await twice.waitFor({ state: "hidden" });
   await row(t, "Twice")

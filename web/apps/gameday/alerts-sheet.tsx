@@ -65,6 +65,7 @@ export function AlertRow({
       ref={root}
       className="rally-alerts-sheet__row"
       data-dealt={dealt ? "" : undefined}
+      data-sign={dealt ? undefined : sign}
       style={{ minBlockSize: held }}
     >
       <Styles href={styles} />

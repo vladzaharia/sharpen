@@ -1166,11 +1166,22 @@ export const guide = async (t, name) => {
           getComputedStyle(node.ownerSVGElement).overflow !== "visible"
         ) &&
         !node.closest(".sr-only, [hidden], .sheet-viewport, .modal-viewport") &&
+        // A slab's thumb cuts off its fill, which runs past it on purpose. The thumb itself is measured.
+        !(
+          node.matches(".ui-slab__thumb > i") &&
+          getComputedStyle(node.parentElement).clipPath !== "none"
+        ) &&
         // A result's halves stand aside for the winner; their board clips them.
         !node.closest(".ui-score-entry__board") &&
         // The sign-in cloth bleeds off both sides, and the page does not scroll.
         !(
           node.closest(".auth-cloth") &&
+          document.documentElement.scrollWidth <= width
+        ) &&
+        // A face-off's halves are nudged along the seam, and its picture clips
+        // them. The crest inside is measured.
+        !(
+          node.matches(".ui-face-off__crest") &&
           document.documentElement.scrollWidth <= width
         ) &&
         // The jersey of a player card hangs off its side by design, the row of

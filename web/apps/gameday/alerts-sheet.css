@@ -37,6 +37,10 @@
     inline-size: 22px;
     block-size: 22px;
   }
+  /* Red is for what failed; a difference or a warning stays in the text colour. */
+  .rally-alerts-sheet__row[data-sign="failed"] > .rally-alerts-sheet__sign {
+    color: var(--danger);
+  }
   .rally-alerts-sheet__words {
     flex: 1 1 0;
     min-inline-size: 0;

@@ -138,7 +138,10 @@ export function WaitlistPanel({
     read.whoIsIn.groups
       .flatMap((g) => g.rows)
       .find((r) => r.personId === anyway.personId);
-  const detail = (row: Row) => stamp(row.personId);
+  const detail = (row: Row) =>
+    [row.position === "S" ? null : row.position, stamp(row.personId)]
+      .filter(Boolean)
+      .join(" · ");
 
   const waiting = SEATS.map((seat) => ({
     ...seat,

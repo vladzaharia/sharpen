@@ -201,7 +201,13 @@ export function AnnouncementNotice({
 }) {
   const [frame, setFrame] = useState<HTMLElement | null>(null);
   const attach = useCallback((mark: HTMLElement | null) => {
-    if (mark) setFrame(mark.closest<HTMLElement>(".app, .shell-shell__main"));
+    // Behind "Details" the mark is not on the page yet; the notice still is.
+    const within = ".app, .shell-shell__main";
+    if (mark)
+      setFrame(
+        mark.closest<HTMLElement>(within) ??
+          document.querySelector<HTMLElement>(within),
+      );
   }, []);
   const notes = forTeam(announcements, gameId);
   return (
