@@ -1,4 +1,10 @@
 @layer screens {
+  .grind-labels-page {
+    display: contents;
+  }
+  .grind-labels-page .ui-band__action {
+    margin-inline-start: auto;
+  }
   .grind-labels-page__stock {
     container-type: inline-size;
   }
@@ -20,6 +26,12 @@
   .grind-labels-page__owner :is(strong, span, code) {
     display: block;
     overflow-wrap: anywhere;
+  }
+  .grind-labels-page__owner[data-asked] code {
+    font-size: 0.9375rem;
+  }
+  .grind-labels-page__stock > .grind-rings-page__ghosts {
+    margin-block-start: 32px;
   }
   .grind-labels-page__owner p > strong {
     font: 700 var(--t-body) / 1.25 var(--body, inherit);
@@ -110,7 +122,7 @@
     gap: 3px;
     padding: 8px;
     border-radius: 3px;
-    background: #fff;
+    background: var(--paint);
   }
   .grind-labels-page__paper[data-many] {
     --cell: 6px;
@@ -118,24 +130,24 @@
   .grind-labels-page__paper > i {
     aspect-ratio: 1;
     border-radius: 2px;
-    background: #c3cacd;
+    background: var(--paint-off);
   }
   .grind-labels-page__paper[data-many] > i {
     border-radius: 1px;
   }
   .grind-labels-page__paper > i[data-is="assigned"] {
-    background: #14181a;
+    background: var(--paint-ink);
   }
   .grind-labels-page__paper > i:is([data-is="unassigned"], [data-is="blank"]) {
     background: none;
-    box-shadow: inset 0 0 0 1.5px #a9b3b9;
+    box-shadow: inset 0 0 0 1.5px var(--line-strong);
   }
   .grind-labels-page__paper > i[data-is="revoked"] {
     background: linear-gradient(
       to top right,
-      #0000 44%,
-      #a9b3b9 44% 56%,
-      #0000 56%
+      transparent 44%,
+      var(--line-strong) 44% 56%,
+      transparent 56%
     );
   }
   .grind-labels-page__papers
@@ -175,7 +187,8 @@
   }
 
   .grind-labels-page__list td {
-    block-size: 64px;
+    block-size: 63px;
+    padding-block: 6px;
     font-size: 1.0625rem;
   }
   .grind-labels-page__list :is(th, td):first-child {
@@ -193,6 +206,7 @@
     position: relative;
   }
   .grind-labels-page__who a {
+    min-block-size: 0;
     color: inherit;
     font-weight: 700;
     text-decoration: none;
@@ -240,9 +254,6 @@
     background: var(--raised);
     box-shadow: inset 4px 0 0 var(--accent);
   }
-  .grind-labels-page__on td:first-child {
-    padding-inline-start: 14px;
-  }
   .grind-labels-page__pager {
     display: flex;
     flex-wrap: wrap;
@@ -262,18 +273,21 @@
     --run: calc((100cqi + var(--layer-start) + var(--layer-end)) * var(--tan));
     position: relative;
     block-size: calc(var(--run) + var(--in) * 2.06 + 18px);
-    margin: var(--under) calc(var(--layer-end) * -1) 10px
+    /* Up to the slope of the head, in the sheet and in the pane. */
+    margin: calc(-15px - var(--run)) calc(var(--layer-end) * -1) 0
       calc(var(--layer-start) * -1);
     overflow: clip;
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--run)), 0 100%);
-    background: #14363b;
-    background-image:
-      linear-gradient(#24505699 1px, #0000 1px),
-      linear-gradient(90deg, #24505699 1px, #0000 1px);
-    background-position:
-      0 calc(var(--in) * 0.2),
-      var(--layer-start) 0;
-    background-size: calc(var(--in) / 2) calc(var(--in) / 2);
+  }
+  .grind-labels-page__cloth,
+  .grind-labels-page__mat ol > svg {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: var(--layer-start);
+    inline-size: calc(var(--in) * 4);
+    block-size: auto;
+    overflow: visible;
+    pointer-events: none;
   }
   .grind-labels-page__mat > div > img {
     position: absolute;
@@ -304,11 +318,7 @@
     flex: none;
     inline-size: var(--in);
     padding: 7px 0 0 6px;
-    background:
-      linear-gradient(90deg, #d7e6e8 1.5px, #0000 1.5px) 0 0 / 100% 100%,
-      linear-gradient(90deg, #d7e6e8 1px, #0000 1px) 0 0 / calc(var(--in) / 4)
-      34% repeat-x;
-    color: #d7e6e8;
+    color: var(--paint-ink);
     font: 650 0.75rem / 1 var(--body, inherit);
   }
   .grind-labels-page__mat > div[data-waiting] {
@@ -316,7 +326,11 @@
     grid-template-columns: minmax(0, 1fr);
     align-items: center;
   }
+  .grind-labels-page__foot {
+    inline-size: 100%;
+  }
   .grind-labels-page__mat .grind-rings-page__unread {
+    background: var(--ground);
     margin-inline: 0;
     padding-inline: var(--layer-start) var(--layer-end);
     font-size: 0.9375rem;
@@ -326,14 +340,15 @@
     inline-size: calc(var(--in) * 1.25);
     block-size: calc(var(--in) * 1.25);
     border-radius: 6px;
-    background: #ffffff1f;
+    background: var(--paint-ink);
+    opacity: 0.12;
   }
   .grind-labels-page__code {
     display: flex;
     align-items: center;
     gap: 2px;
     min-block-size: 44px;
-    margin: 0 0 14px;
+    margin: -6px 0;
   }
   .grind-labels-page__code code {
     font:
@@ -355,7 +370,8 @@
     display: grid;
     gap: 18px;
   }
-  .grind-labels-page__name > strong {
+  .grind-labels-page__name > strong,
+  .grind-labels-page__design strong {
     display: block;
     margin-block-end: 8px;
     font: 700 var(--t-body) / 1.2 var(--body, inherit);
@@ -372,6 +388,13 @@
     margin: 0;
     padding: 0;
     border: 0;
+  }
+  .grind-labels-page__two {
+    grid-template-columns: minmax(max-content, 1.13fr) minmax(max-content, 1fr);
+  }
+  .grind-labels-page__two > button {
+    padding-inline: 10px;
+    white-space: nowrap;
   }
   .grind-labels-page__design > :first-child {
     grid-column: 1 / -1;
@@ -438,6 +461,7 @@
     container-type: inline-size;
   }
   .grind-labels-page__new > .grind-labels-page__paper {
+    outline: 1px solid var(--rule);
     display: grid;
     grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
   }
@@ -448,6 +472,9 @@
     gap: 2px 12px;
     margin: 0;
     font-weight: 650;
+  }
+  .grind-labels-page__line[data-off] {
+    visibility: hidden;
   }
   .grind-labels-page__line > strong {
     font-weight: 750;
@@ -472,7 +499,9 @@
     aspect-ratio: 8.5 / 11;
     padding: 4.7%;
     border-radius: 3px;
-    background: #fff;
+    /* The paper’s edge on the white pane of the light side. */
+    outline: 1px solid var(--rule);
+    background: var(--paint);
   }
   .grind-labels-page__letters img {
     inline-size: 16.23%;
@@ -485,10 +514,7 @@
       transition: translate 160ms var(--ease, ease);
     }
     .grind-labels-page__mat > div > img {
-      transition:
-        inline-size 260ms var(--ease, ease),
-        block-size 260ms var(--ease, ease),
-        inset-block-end 260ms var(--ease, ease);
+      animation: grind-label-laid 200ms var(--ease, ease);
     }
     .grind-labels-page__new i {
       animation: grind-label-cell 160ms var(--ease, ease) backwards;
@@ -524,6 +550,11 @@
     }
   }
   @media (min-width: 768px) {
+    .grind-labels-page__stock .grind-rings-page__unread {
+      inline-size: fit-content;
+      gap: 12px;
+      margin-block: 26px 6px;
+    }
     .grind-labels-page__paper:not([data-many]) {
       --cell: 14px;
     }
@@ -535,20 +566,30 @@
       order: 0;
       flex: none;
       margin-inline: 0;
+    }
+    .grind-labels-page__tools > .ui-chips {
       padding-inline: 0;
     }
-    .grind-labels-page__print {
-      margin-inline-start: auto;
+    .grind-labels-page__list :is(th, td):first-child {
+      padding-inline-start: 12px;
+    }
+    .grind-labels-page__list :is(th, td):last-child {
+      padding-inline-end: 12px;
+    }
+    @container (max-width: 720px) {
+      .grind-labels-page__print {
+        margin-inline-start: auto;
+      }
     }
     .grind-labels-page__tools > :first-child {
-      flex: 1 1 16rem;
-      max-inline-size: 26rem;
+      flex: 1 1 14rem;
     }
     @container (max-width: 720px) {
       .grind-labels-page__tools > :first-child {
         flex-basis: 100%;
-        max-inline-size: none;
       }
+    }
+    @container (max-width: 560px) {
       .grind-labels-page__list :is(th, td):nth-child(4) {
         display: none;
       }
@@ -559,5 +600,11 @@
 @keyframes grind-label-cell {
   from {
     scale: 0;
+  }
+}
+@keyframes grind-label-laid {
+  from {
+    opacity: 0;
+    scale: 0.96;
   }
 }

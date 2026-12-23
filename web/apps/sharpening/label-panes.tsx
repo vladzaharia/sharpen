@@ -98,6 +98,7 @@ export function Paper({
   return (
     <span
       className="grind-labels-page__paper"
+      data-paint="snow"
       data-many={count > 60 || undefined}
       data-made={made || undefined}
       style={{ "--cols": across } as CSSProperties}
@@ -131,14 +132,14 @@ export function NewBatch({
   const [value, setValue] = useState("50");
   const form = useId();
   const good = whole(value, 1, LIMIT);
-  const count = good ? Number(value) : 0;
+  const count = Math.min(LIMIT, Math.max(1, Number(value) || 1));
   return (
     <Pane
       title="New batch"
       busy={busy}
       onClose={onClose}
       footer={
-        <>
+        <div className="grind-labels-page__foot">
           {error && <Refusal>{error.message}</Refusal>}
           <Button
             className="grind-rings-page__save"
@@ -150,7 +151,7 @@ export function NewBatch({
           >
             {error ? "Try again" : "Create batch"}
           </Button>
-        </>
+        </div>
       }
     >
       <form
@@ -176,7 +177,7 @@ export function NewBatch({
           across={20}
           cells={Array.from({ length: count }, () => "blank")}
         />
-        <p className="grind-labels-page__line">
+        <p className="grind-labels-page__line" data-off={!good || undefined}>
           <span>{counted(count, "label")}</span>
           <span>{counted(pages(count), "page")} to print</span>
         </p>
@@ -279,6 +280,7 @@ export function PrintBatch({
                 <div
                   // biome-ignore lint/suspicious/noArrayIndexKey: a page is its place
                   key={page}
+                  data-paint="snow"
                   role="img"
                   aria-label={`Page ${page + 1} of ${count}`}
                 >
@@ -369,7 +371,7 @@ export function LabelPane({
     return label.isFetching ? (
       <Pane title="Label" onClose={props.onClose}>
         <Mat waiting>
-          <i className="grind-labels-page__ghost" />
+          <i className="grind-labels-page__ghost" data-paint="steel" />
         </Mat>
         <Waiting />
       </Pane>
@@ -435,6 +437,45 @@ function Unopened({
   );
 }
 
+/** Half inches both ways. The picture runs on past its own four inches. */
+const halves = Array.from({ length: 12 }, (_, index) => index / 2 - 0.5);
+
+function Cloth() {
+  return (
+    <svg
+      className="grind-labels-page__cloth"
+      viewBox="0 0 4 1"
+      aria-hidden="true"
+    >
+      <path d="M-2-1H7V6H-2Z" fill="#14363b" />
+      <path
+        d={halves.map((at) => `M${at}-1V6M-2 ${at + 0.7}H7`).join("")}
+        fill="none"
+        stroke="#245056"
+        strokeOpacity={0.6}
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+}
+
+const quarters = Array.from({ length: 20 }, (_, index) => index / 4);
+
+/** The marks of the rule: a long one each inch, a short one each quarter. */
+function Inches() {
+  return (
+    <svg viewBox="0 0 4 0.24" aria-hidden="true">
+      <path
+        d={quarters.map((at) => `M${at} 0V${at % 1 ? 0.08 : 0.24}`).join("")}
+        fill="none"
+        stroke="#d7e6e8"
+        strokeWidth={1.25}
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+}
+
 /** The cutting mat with an inch rule: what lies on it is drawn to one scale. */
 function Mat({
   waiting,
@@ -446,8 +487,10 @@ function Mat({
   return (
     <div className="grind-labels-page__mat">
       <div data-waiting={waiting || undefined}>
+        <Cloth />
         {children}
-        <ol aria-hidden="true">
+        <ol aria-hidden="true" data-paint="steel">
+          <Inches />
           <li />
           <li>1″</li>
           <li>2″</li>
@@ -465,15 +508,14 @@ const nameOf = (profile: Profile) =>
 function Person({ profile }: { profile: Profile }) {
   const { number } = profile.person;
   return number ? (
-    <Plate
-      number={number}
-      size={40}
-      label={wornWords(number)}
-    />
+    <Plate number={number} size={40} label={wornWords(number)} />
   ) : (
     <i aria-hidden="true" />
   );
 }
+
+/** People shown before anything is typed. */
+const SHOWN = 5;
 
 function Picker({
   guild,
@@ -487,10 +529,9 @@ function Picker({
   const q = useDeferredValue(input.trim());
   const search = useQuery({
     ...directoryQuery(guild, q),
-    enabled: Boolean(q),
     placeholderData: keepPreviousData,
   });
-  const list = q ? (search.data?.profiles ?? []) : [];
+  const list = search.data?.profiles ?? [];
   function keys(event: KeyboardEvent) {
     if (event.nativeEvent.isComposing) return;
     if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
@@ -498,6 +539,7 @@ function Picker({
       const only = list.length === 1 ? list[0] : undefined;
       if (
         only &&
+        q &&
         q === input.trim() &&
         !search.isPlaceholderData &&
         (search.data?.total ?? 1) === 1
@@ -525,7 +567,7 @@ function Picker({
         value={input}
         onChange={(event) => setInput(event.currentTarget.value)}
       />
-      {q && search.isError ? (
+      {search.isError ? (
         <Trouble
           action={
             <Button variant="quiet" onClick={() => void search.refetch()}>
@@ -535,11 +577,11 @@ function Picker({
         >
           Couldn’t load players.
         </Trouble>
-      ) : q && search.isPending ? (
+      ) : search.isPending ? (
         <Waiting />
       ) : list.length ? (
         <ul className="grind-labels-page__rows">
-          {list.map((profile) => (
+          {(q ? list : list.slice(0, SHOWN)).map((profile) => (
             <li key={profile.discord_id}>
               <button type="button" onClick={() => onPick(profile)}>
                 <Person profile={profile} />
@@ -815,9 +857,9 @@ function LabelEditor({
         busy={busy}
         onClose={onClose}
         footer={
-          <>
+          <div className="grind-labels-page__foot">
             {refusal && <Refusal>{refusal}</Refusal>}
-            <div className="grind-rings-page__two">
+            <div className="grind-rings-page__two grind-labels-page__two">
               {dirty || outdated ? (
                 <>
                   <Button size="big" disabled={busy || !dirty} onClick={undo}>
@@ -871,7 +913,7 @@ function LabelEditor({
                 </>
               )}
             </div>
-          </>
+          </div>
         }
       >
         <Mat waiting={Boolean(undrawn || !source)}>
@@ -887,6 +929,7 @@ function LabelEditor({
             </Trouble>
           ) : source ? (
             <img
+              key={`${width}-${height}`}
               src={source}
               alt="Skate label preview"
               style={
@@ -894,7 +937,7 @@ function LabelEditor({
               }
             />
           ) : (
-            <i className="grind-labels-page__ghost" />
+            <i className="grind-labels-page__ghost" data-paint="steel" />
           )}
         </Mat>
         <p className="grind-labels-page__code">
@@ -948,27 +991,33 @@ function LabelEditor({
             data-tour="grind-design"
             disabled={busy}
           >
-            <Slab
-              label="Design"
-              value={active}
-              disabled={busy}
-              onChange={setVariant}
-              options={DESIGNS.map(([value, words]) => ({
-                value,
-                label: words,
-                disabled: !can[value] || (dirty && value !== "compact"),
-              }))}
-            />
-            <Slab
-              label="Height"
-              value={String(size)}
-              disabled={busy}
-              onChange={(value) => setSize(Number(value) as LabelHeight)}
-              options={HEIGHTS.map(([value, words]) => ({
-                value,
-                label: words,
-              }))}
-            />
+            <div data-wide="">
+              <strong aria-hidden="true">Design</strong>
+              <Slab
+                label="Design"
+                value={active}
+                disabled={busy}
+                onChange={setVariant}
+                options={DESIGNS.map(([value, words]) => ({
+                  value,
+                  label: words,
+                  disabled: !can[value] || (dirty && value !== "compact"),
+                }))}
+              />
+            </div>
+            <div>
+              <strong aria-hidden="true">Height</strong>
+              <Slab
+                label="Height"
+                value={String(size)}
+                disabled={busy}
+                onChange={(value) => setSize(Number(value) as LabelHeight)}
+                options={HEIGHTS.map(([value, words]) => ({
+                  value,
+                  label: words,
+                }))}
+              />
+            </div>
             <Count
               label="Copies"
               value={copies}
@@ -999,7 +1048,7 @@ function LabelEditor({
             <CircleMinus size={20} aria-hidden /> Printed labels with this code
             will stop working.
           </p>
-          <div className="grind-labels-page__owner">
+          <div className="grind-labels-page__owner" data-asked>
             {profile && <Person profile={profile} />}
             <p>
               <strong>{profile ? nameOf(profile) : "Unassigned"}</strong>

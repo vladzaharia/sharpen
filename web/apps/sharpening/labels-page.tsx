@@ -32,6 +32,7 @@ import { publicUrl } from "../../../src/hosts";
 import type { Profile } from "../../../src/profiles";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import {
+  ApiError,
   get,
   type LabelInventory,
   profileQuery,
@@ -343,6 +344,13 @@ function Inventory({ guild }: { guild: string }) {
       said="Couldn’t load labels."
       retry={() => void inventory.refetch()}
     />
+  ) : missing &&
+    !(target.error instanceof ApiError && target.error.status < 500) &&
+    target.error ? (
+    <Unread
+      said="Couldn’t load this player."
+      retry={() => void target.refetch()}
+    />
   ) : missing ? (
     <div className="grind-rings-page__none">
       <h2>Player not found</h2>
@@ -440,11 +448,13 @@ function Inventory({ guild }: { guild: string }) {
           <Chips
             single
             label="Status"
-            value={[state ?? ""]}
-            onChange={([value = ""]) => filter({ state: value || undefined })}
+            value={[state ?? "all"]}
+            onChange={([value]) =>
+              filter({ state: value === "all" ? undefined : value })
+            }
             options={(
               [
-                ["", "All"],
+                ["all", "All"],
                 ["assigned", "Assigned"],
                 ["unassigned", "Unassigned"],
                 ["revoked", "Revoked"],
@@ -452,7 +462,7 @@ function Inventory({ guild }: { guild: string }) {
             ).map(([value, label]) => ({
               value,
               label: counts
-                ? `${label} ${value ? counts[value] : counts.assigned + counts.unassigned + counts.revoked}`
+                ? `${label} ${value !== "all" ? counts[value] : counts.assigned + counts.unassigned + counts.revoked}`
                 : label,
             }))}
           />
@@ -534,77 +544,79 @@ function Inventory({ guild }: { guild: string }) {
     </div>
   );
   return (
-    <StockPlace
-      id={TITLE}
-      title={TITLE}
-      sign={SIGN}
-      fact={missing || !data ? undefined : total}
-      action={
-        !empty && !refused ? (
-          <div className="grind-rings-page__acts" data-beside={beside}>
-            {newBatch}
-          </div>
-        ) : undefined
-      }
-    >
-      <Styles href={ringsCss} />
-      <Styles href={css} />
-      <div
-        className="grind-rings-page__stock grind-labels-page__stock"
-        data-beside={beside}
+    <div className="grind-labels-page">
+      <StockPlace
+        id={TITLE}
+        title={TITLE}
+        sign={SIGN}
+        fact={missing || !data ? undefined : total}
+        action={
+          !empty && !refused ? (
+            <div className="grind-rings-page__acts" data-beside={beside}>
+              {newBatch}
+            </div>
+          ) : undefined
+        }
       >
-        {body}
-      </div>
-      {opened === "new" && (
-        <NewBatch
-          ready={Boolean(data)}
-          busy={write.isPending}
-          error={write.error}
-          onClose={() => show()}
-          onCreate={(count) => void createBatch(count)}
-        />
-      )}
-      {opened === "all" && (
-        <AllBatches
-          batches={batches}
-          zone={zone}
-          chosen={batch}
-          onClose={() => show()}
-          onPick={(value) => filter({ batch: value }, true)}
-        />
-      )}
-      {opened === "print" && batch && (
-        <PrintBatch
-          guild={guild}
-          batch={batch}
-          name={dates.get(batch)}
-          busy={sheet.printing}
-          onClose={() => show()}
-          onPrint={() => void print()}
-        />
-      )}
-      {code && (!id || player) && (
-        <LabelPane
-          key={code}
-          guild={guild}
-          code={code}
-          initialPlayer={player}
-          zone={zone}
-          onClose={() => {
-            if (router.history.location.state.key !== location.state.key)
-              return;
-            if (location.state.labelFromList) router.history.back();
-            else
-              void navigate({
-                to: path,
-                search: labelSearch({ code: undefined }),
-                replace: true,
-              });
-          }}
-        />
-      )}
-      {sheet.sheet}
-    </StockPlace>
+        <Styles href={ringsCss} />
+        <Styles href={css} />
+        <div
+          className="grind-rings-page__stock grind-labels-page__stock"
+          data-beside={beside}
+        >
+          {body}
+        </div>
+        {opened === "new" && (
+          <NewBatch
+            ready={Boolean(data)}
+            busy={write.isPending}
+            error={write.error}
+            onClose={() => show()}
+            onCreate={(count) => void createBatch(count)}
+          />
+        )}
+        {opened === "all" && (
+          <AllBatches
+            batches={batches}
+            zone={zone}
+            chosen={batch}
+            onClose={() => show()}
+            onPick={(value) => filter({ batch: value }, true)}
+          />
+        )}
+        {opened === "print" && batch && (
+          <PrintBatch
+            guild={guild}
+            batch={batch}
+            name={dates.get(batch)}
+            busy={sheet.printing}
+            onClose={() => show()}
+            onPrint={() => void print()}
+          />
+        )}
+        {code && (!id || player) && (
+          <LabelPane
+            key={code}
+            guild={guild}
+            code={code}
+            initialPlayer={player}
+            zone={zone}
+            onClose={() => {
+              if (router.history.location.state.key !== location.state.key)
+                return;
+              if (location.state.labelFromList) router.history.back();
+              else
+                void navigate({
+                  to: path,
+                  search: labelSearch({ code: undefined }),
+                  replace: true,
+                });
+            }}
+          />
+        )}
+        {sheet.sheet}
+      </StockPlace>
+    </div>
   );
 }
 
