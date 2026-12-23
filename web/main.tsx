@@ -1,8 +1,8 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, useRouterState } from "@tanstack/react-router";
-import { lazy, Suspense } from "react";
+import { lazy, type ReactNode, Suspense, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { adoptWait } from "../packages/ui/src/wait";
+import { adoptWait, settleWait } from "../packages/ui/src/wait";
 import { nativeClient } from "../src/core/native-client";
 import { entryApp } from "../src/core/sweater";
 import { internalPath } from "../src/hosts";
@@ -129,6 +129,12 @@ const PlatformApp = lazy(async () => ({
 const platform =
   location.pathname === "/platform" ||
   location.pathname.startsWith("/platform/");
+/** Around the whole app, so that it has run after every banner of the first drawing. */
+function FirstDrawing({ children }: { children: ReactNode }) {
+  useLayoutEffect(settleWait, []);
+  return children;
+}
+
 /** The router draws nothing until it has its first matches, which would blank the frame the page
  * arrived with. */
 function Standing() {
@@ -166,28 +172,30 @@ if (root) {
   askAhead(queryClient, new URL(location.href));
   adoptWait(root);
   createRoot(root).render(
-    <ComponentProvider onLayer={onLayer} onFeel={feel}>
-      <QueryClientProvider client={queryClient}>
-        <ErrorBoundary>
-          <Suspense
-            fallback={
-              platform ? <AppPending app="dashboard" /> : <HomePending />
-            }
-          >
-            {rinkPage ? (
-              <RinkPage />
-            ) : platform ? (
-              <PlatformApp />
-            ) : (
-              <>
-                <Standing />
-                <RouterProvider router={router} />
-              </>
-            )}
-          </Suspense>
-        </ErrorBoundary>
-      </QueryClientProvider>
-    </ComponentProvider>,
+    <FirstDrawing>
+      <ComponentProvider onLayer={onLayer} onFeel={feel}>
+        <QueryClientProvider client={queryClient}>
+          <ErrorBoundary>
+            <Suspense
+              fallback={
+                platform ? <AppPending app="dashboard" /> : <HomePending />
+              }
+            >
+              {rinkPage ? (
+                <RinkPage />
+              ) : platform ? (
+                <PlatformApp />
+              ) : (
+                <>
+                  <Standing />
+                  <RouterProvider router={router} />
+                </>
+              )}
+            </Suspense>
+          </ErrorBoundary>
+        </QueryClientProvider>
+      </ComponentProvider>
+    </FirstDrawing>,
   );
   registerWorker(() => queryClient.isFetching());
 }

@@ -22,6 +22,12 @@ export function adoptWait(root: Element) {
   if (first) wait = { since: Number(first.startTime ?? now()) };
 }
 
+/** Ends a wait taken over from the document that no banner went on with. Call it once the first
+ * drawing is in. */
+export function settleWait() {
+  if (wait && wait.said === undefined) wait = undefined;
+}
+
 /** A banner goes on where the last one was. The one that nobody follows leaves, and the page comes
  * out from under it. */
 export function joinWait(banner: HTMLElement) {
