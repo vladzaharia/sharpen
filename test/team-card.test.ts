@@ -2,6 +2,7 @@ import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Core, Post } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
+import { localDate, zonedEpoch } from "../src/stick-puck/time";
 import { type GameRow, gamePosts, onChanged } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { savePositions } from "../src/team/positions";
@@ -23,6 +24,9 @@ beforeAll(() => {
 afterAll(() => restore());
 
 const DAY = 86400;
+/** 9:00 AM in Los Angeles on the day of this instant, when a card opens. */
+const morning = (at: number) =>
+  zonedEpoch(localDate(at, "America/Los_Angeles"), "09:00:00", "America/Los_Angeles") as number;
 const member = {
   user: { id: userId, username: "Skater" },
   roles: ["100000000000000031"],
@@ -115,12 +119,12 @@ const openDays = () =>
   inServer((_, sql) => gameSettings(sql, "t1").open_days * DAY);
 
 /** What the Game page and the Messages panel list as the card's time. */
-const listedAt = (id: string) =>
+const listedAt = (id: string, quietEnd = "08:00") =>
   inServer((_, sql) => {
     const row = sql.exec<GameRow>("SELECT * FROM games WHERE id = ?", id).one();
     const post = gamePosts(sql, row, {
       timeZone: "America/Los_Angeles",
-      team: { quietStart: "22:00", quietEnd: "08:00" },
+      team: { quietStart: "22:00", quietEnd },
     }).find((p) => p.key === "whos-in");
     return post?.at;
   });
@@ -129,13 +133,19 @@ describe("game card planner", () => {
   it("the planner, the Game page and the Messages panel give the same open time, quiet hours included", async () => {
     await seed();
     const lead = await openDays();
-    // The card opens at 23:00 in Los Angeles: inside quiet hours.
-    const opens = utc("2030-01-05T07:00:00Z");
+    // 9:00 AM falls inside quiet hours that end at 10:00.
+    await inServer(({ storage }) =>
+      storage.kv.put("settings", {
+        ...storage.kv.get<object>("settings"),
+        team: { quietStart: "22:00", quietEnd: "10:00" },
+      }),
+    );
+    const opens = utc("2030-01-05T20:00:00Z");
     const id = await game(opens + lead);
-    const listed = await listedAt(id);
+    const listed = await listedAt(id, "10:00");
     await plan(opens - DAY);
     const planned = (await posts())[0]?.publish_at ?? 0;
-    expect(planned).toBe(utc("2030-01-05T16:00:00Z") * 1000);
+    expect(planned).toBe(utc("2030-01-05T18:00:00Z") * 1000);
     expect(listed).toBe(planned / 1000);
   });
 
@@ -170,7 +180,7 @@ describe("game card planner", () => {
     );
     const id = await game(opens + lead);
     // Without the rule the card would wait for the postponed game's end an hour later.
-    expect(await listedAt(id)).toBe(opens);
+    expect(await listedAt(id)).toBe(morning(opens));
   });
 
   it("run twice posts once", async () => {
@@ -193,9 +203,9 @@ describe("game card planner", () => {
     expect((await posts()).map((row) => row.id)).toEqual([cardPostId(near)]);
     // The far card is planned when its open time comes within two days.
     expect(await inServer((core) => nextPlanning(core, nowSeconds()))).toEqual([
-      (nowSeconds() + 8 * DAY) * 1000,
+      (morning(nowSeconds() + 10 * DAY) - 2 * DAY) * 1000,
     ]);
-    expect(await plan(nowSeconds() + 8 * DAY)).toBe(1);
+    expect(await plan(morning(nowSeconds() + 10 * DAY) - 2 * DAY)).toBe(1);
     expect((await posts()).map((row) => row.id)).toContain(cardPostId(far));
   });
 
@@ -316,34 +326,34 @@ describe("a moved game", () => {
       onChanged(sql, id, before, nowSeconds());
     });
 
-  it("plans the unposted card again at the new open time, quiet hours included", async () => {
+  it("plans the unposted card again at the new open time", async () => {
     await seed();
     const lead = await openDays();
     const first = utc("2030-01-05T20:00:00Z");
     const id = await game(first + lead);
     await plan(first - DAY);
-    expect((await posts())[0]?.publish_at).toBe(first * 1000);
-    // The new open time is 23:00 in Los Angeles, inside quiet hours.
+    expect((await posts())[0]?.publish_at).toBe(morning(first) * 1000);
+    // A day earlier by the new start.
     const opens = utc("2030-01-05T07:00:00Z");
     await move(id, opens + lead);
     expect(await posts()).toEqual([]);
     await plan(opens - DAY);
-    expect((await posts())[0]?.publish_at).toBe(
-      utc("2030-01-05T16:00:00Z") * 1000,
-    );
+    expect((await posts())[0]?.publish_at).toBe(morning(opens) * 1000);
   });
 
   it("plans a card moved across a daylight saving night at the new local open time", async () => {
     await seed();
     const lead = await openDays();
-    // Spring forward in Los Angeles is 2030-03-10 02:00; the card opens at noon local before and after.
+    // Spring forward in Los Angeles is 2030-03-10 02:00; the card opens at 9:00 AM local before and after.
     const before = utc("2030-03-09T20:00:00Z");
     const after = utc("2030-03-10T19:00:00Z");
     const id = await game(before + lead);
     await plan(before - DAY);
     await move(id, after + lead);
     await plan(after - DAY);
-    expect((await posts())[0]?.publish_at).toBe(after * 1000);
+    expect((await posts())[0]?.publish_at).toBe(
+      utc("2030-03-10T16:00:00Z") * 1000,
+    );
   });
 
   it("stops the unposted card of a cancelled game and shows Cancelled on a posted one", async () => {

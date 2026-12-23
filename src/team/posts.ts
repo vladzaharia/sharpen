@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { enqueueNotice } from "../core/delivery";
 import type { Core, Post, PostKind } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
@@ -137,10 +138,24 @@ type QuietTimes = {
   team: { quietStart: string; quietEnd: string };
 };
 
-/** When the card opens: open_days before the game, but not before the team's previous game ended (8.4). */
-function openAt(sql: Pick<SqlStorage, "exec">, game: GameTimes): number {
+/** The card goes up in the morning, never at the hour the game is played. */
+const OPEN_HOUR = 9;
+
+/** When the card opens: 9:00 AM open_days before the game, but not before the team's previous game ended (8.4). */
+function openAt(
+  sql: Pick<SqlStorage, "exec">,
+  game: GameTimes,
+  timeZone: string,
+): number {
   const days = gameSettings(sql, game.team_id).open_days;
-  return Math.max(game.starts_at - days * DAY, previousEnd(sql, game) ?? 0);
+  const morning = Temporal.Instant.fromEpochMilliseconds(game.starts_at * 1000)
+    .toZonedDateTimeISO(timeZone)
+    .subtract({ days })
+    .with({ hour: OPEN_HOUR, minute: 0, second: 0 });
+  return Math.max(
+    morning.epochMilliseconds / 1000,
+    previousEnd(sql, game) ?? 0,
+  );
 }
 
 /**
@@ -156,7 +171,7 @@ export function cardOpensAt(
   notBefore = 0,
 ): number {
   return quietAdjust(
-    Math.max(openAt(sql, game), notBefore),
+    Math.max(openAt(sql, game, time.timeZone), notBefore),
     game.starts_at - LATEST_BEFORE,
     time.timeZone,
     time.team.quietStart,
@@ -231,7 +246,7 @@ export function planGamePosts(core: Core, now: number): number {
   let created = 0;
   for (const game of candidates(core, now)) {
     if (!game.channel_id) continue;
-    const opens = openAt(core.storage.sql, game);
+    const opens = openAt(core.storage.sql, game, time.timeZone);
     if (opens - now > HORIZON) continue;
     if (game.planned) {
       core.storage.sql.exec(
@@ -259,14 +274,15 @@ export function planGamePosts(core: Core, now: number): number {
 
 /** Epoch ms of the next planning: when the earliest unplanned card comes within the horizon; none when teams are not on. */
 export function nextPlanning(core: Core, now: number): number[] {
-  if (!moduleOn(modulesOf(core.storage), "team")) return [];
+  const time = quietTimes(core);
+  if (!time) return [];
   let next = Infinity;
   for (const game of candidates(core, now)) {
     if (game.planned || !game.channel_id) continue;
     // A card already within the horizon is due now, never in the past.
     next = Math.min(
       next,
-      Math.max(now, openAt(core.storage.sql, game) - HORIZON),
+      Math.max(now, openAt(core.storage.sql, game, time.timeZone) - HORIZON),
     );
   }
   return Number.isFinite(next) ? [next * 1000] : [];
@@ -286,12 +302,13 @@ export function turnOnCounts(core: Core, now: number): TurnOnCounts {
   const all = candidates(core, now);
   const teams = new Set(all.map((game) => game.team_id));
   const posting = all.filter((game) => game.channel_id);
+  const zone = quietTimes(core)?.timeZone ?? DEFAULT_TIMEZONE;
   return {
     games: all.length,
     teams: teams.size,
     posts: posting.length,
     channels: new Set(posting.map((game) => game.channel_id)).size,
-    now: posting.filter((game) => openAt(core.storage.sql, game) <= now).length,
+    now: posting.filter((game) => openAt(core.storage.sql, game, zone) <= now).length,
   };
 }
 
