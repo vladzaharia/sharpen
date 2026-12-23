@@ -24,7 +24,7 @@ async function register(bench: Bench, number: string, team?: string) {
         ["name", "Bo"],
         ["number", number],
         ...(team ? [["team", team]] : []),
-      ].map(([custom_id, value]) => ({
+      ].map(([custom_id = "", value = ""]) => ({
         type: 18,
         component:
           custom_id === "team"

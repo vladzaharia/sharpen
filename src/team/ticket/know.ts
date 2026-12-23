@@ -37,8 +37,7 @@ export const captainName = (cas: Ca[]) => {
   return captain && first(captain);
 };
 /** "Kim and Nik", by first name. */
-export const captainNames = (cas: Ca[]) =>
-  listed(inOrder(cas).map(written));
+export const captainNames = (cas: Ca[]) => listed(inOrder(cas).map(written));
 
 export function knowForm(id: string, kind: Knows, cas: Ca[]) {
   const [captain] = inOrder(cas);

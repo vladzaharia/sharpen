@@ -5523,7 +5523,10 @@ export class Workshop extends DurableObject<Env> {
     if (i.type === 4) return { type: 8, data: { choices: [] } };
     const admin = canSwitchModules(computeAccess(actor, this.settings()));
     const club = off === "sharpening" ? this.serverBrand()?.name : undefined;
-    const pairs = club ? this.profiles.read(actor.id).history.length : 0;
+    const pairs =
+      club && personOf(this.ctx.storage.sql, actor.id)
+        ? this.profiles.read(actor.id).history.length
+        : 0;
     if (club)
       return privateMessage(
         refused(
@@ -7296,7 +7299,9 @@ export class Workshop extends DurableObject<Env> {
         memberships.length > 0 && memberships.every((t) => t.numeral);
       const holder =
         !league && wanted && wanted !== kept
-          ? this.teammateNumbers(actor, teamId).get(wanted)
+          ? this.teammateNumbers(actor, override ? undefined : teamId).get(
+              wanted,
+            )
           : undefined;
       this.profiles.register(
         actor.id,
@@ -7690,12 +7695,14 @@ export class Workshop extends DurableObject<Env> {
             // The list and Cancel answer only where the session is posted.
             buttons:
               config.channelId === i.channel_id
-                ? [
-                    press("slots", `sharpen:manage:${config.id}`, {
-                      label: "Open the list",
-                    }),
-                    press("callsession", `sharpen:close:${config.id}`),
-                  ]
+                ? isOperator(actor, this.settings(), this.sharpeningOn())
+                  ? [
+                      press("slots", `sharpen:manage:${config.id}`, {
+                        label: "Open the list",
+                      }),
+                      press("callsession", `sharpen:close:${config.id}`),
+                    ]
+                  : [press("callsession", `sharpen:close:${config.id}`)]
                 : [
                     press(
                       "channel",

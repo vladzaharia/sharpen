@@ -644,8 +644,9 @@ describe("answers", () => {
     const late = await workshop().handle(click(`tm:game:${id}:in`));
     const told = await workshop().handle(click(`tm:game:${id}:here`));
     for (const reply of [late, told]) {
-      const words = (reply as { data: { components: { content?: string }[] } })
-        .data.components[0]?.content;
+      const words = (
+        reply as unknown as { data: { components: { content?: string }[] } }
+      ).data.components[0]?.content;
       expect(words).toContain("K");
       expect(words).not.toContain("**K**<@1>");
       expect(words).not.toContain("@here");
