@@ -1354,7 +1354,10 @@ async function clipIce(t, traffic) {
     assert.deepEqual(traffic.replays, [], "A phone reads no replay");
     return;
   }
-  await page.locator(".hone-home__ice[data-map] [data-player]").first().waitFor();
+  await page
+    .locator(".hone-home__ice[data-map] [data-player]")
+    .first()
+    .waitFor();
   await page.getByRole("img", { name: /^On the ice at / }).waitFor();
   const maps = traffic.replays.filter((read) => read.kind === "map");
   // The first clip runs from 88 to 98 seconds.

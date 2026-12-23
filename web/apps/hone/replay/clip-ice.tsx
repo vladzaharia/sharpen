@@ -144,7 +144,9 @@ function Sheet({
   return (
     <svg
       // An empty sheet is no play yet, so it has no name.
-      {...(map ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
+      role={map ? "img" : undefined}
+      aria-label={map ? label : undefined}
+      aria-hidden={map ? undefined : true}
       viewBox={`0 ${-view.edge} ${view.width} ${view.height}`}
       preserveAspectRatio="xMidYMid slice"
     >
