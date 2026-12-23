@@ -5,6 +5,7 @@ import { fixtureMedia } from "./browser-media.mjs";
 import { emptyRally } from "./empty-team-fixture.mjs";
 import { origin } from "./gameday-harness.mjs";
 import { fixture as honeData } from "./hone-browser-fixture.mjs";
+import { planRead } from "./hone-plan-read.mjs";
 import {
   guildId,
   homePayload,
@@ -31,6 +32,37 @@ const hub = (hone, staff) =>
     staff,
   );
 
+/** A session held on its first drill, as the tab keeps it for a page loaded again. The place is
+ * said as the page asks for it: the app completes its address first. */
+function running(page, now) {
+  return page.addInitScript(
+    ({ at }) => {
+      const read = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (key) {
+        if (key !== "sharpen:hone:session") return read.call(this, key);
+        return JSON.stringify({
+          skate: {
+            drills: [0, 1, 2],
+            people: 2,
+            goalie: false,
+            participants: ["p1", "p2"],
+          },
+          run: { step: 0, rest: false, total: 480_000, left: 480_000 },
+          offset: 0,
+          started: at,
+          at,
+          place: JSON.stringify([location.pathname, location.search, "p1"]),
+        });
+      };
+    },
+    { at: now * 1000 },
+  );
+}
+
+/** The team's read, with the training pages' state when a page asks for one. */
+const honeRead = (read, plan, now = PINNED_NOW) =>
+  plan ? planRead(read, plan, now) : read;
+
 /** A signed-in player, on a desktop and on a phone. `edit` changes what single reads answer. */
 function stride(name, path, options) {
   return [
@@ -40,7 +72,7 @@ function stride(name, path, options) {
 }
 
 function at(viewport, name, path, options = {}) {
-  const { scenario = "day", mock, edit = {}, side, wear } = options;
+  const { scenario = "day", mock, edit = {}, side, wear, plan, run } = options;
   const [route, query] = path.split("?");
   return {
     name: `stride ${name}`,
@@ -65,9 +97,13 @@ function at(viewport, name, path, options = {}) {
       state.sharpening ??= sharpeningPayload(state.now);
       await page.route(`${origin}/api/player/hone**`, (route) =>
         route.fulfill({
-          json: { ...hub(edit.hone ?? "training", false), guildId },
+          json: {
+            ...honeRead(hub(edit.hone ?? "training", false), plan),
+            guildId,
+          },
         }),
       );
+      if (run) await running(page, PINNED_NOW);
       for (const [read, change] of Object.entries(edit))
         if (read !== "hone")
           await page.route(
@@ -98,6 +134,14 @@ const blocks = {
     blocked: [{ id: "block-1", name: "Sam", at: 1 }],
   }),
 };
+
+const training = [
+  ["plan, empty", "plan", "empty"],
+  ["plan", "plan", "full"],
+  ["shared practice, empty", "shared", "empty"],
+  ["shared practice", "shared", "full"],
+  ["running session", "plan", "full", true],
+];
 
 const stridePages = [
   stride("next, a game tonight", ""),
@@ -161,6 +205,15 @@ const stridePages = [
     wear: "holidays",
     mock: { meFields: {} },
   }),
+  // The training plan, what is shared and a session on the ice.
+  ...training.map(([name, section, plan, run]) =>
+    stride(name, `/hone?section=${section}`, {
+      plan,
+      run,
+      mock: rostered("plus"),
+      edit: { hone: "plus" },
+    }),
+  ),
   // What opens beside Next.
   ...[
     "settings",
@@ -181,7 +234,7 @@ const stridePages = [
 ].flat();
 
 /** A Captain's Rally, from its harness. */
-function rally(name, path, setup, hone = "plus") {
+function rally(name, path, { setup, hone = "plus", plan, run } = {}) {
   return {
     name: `rally ${name}`,
     width: DESKTOP.width,
@@ -211,8 +264,11 @@ function rally(name, path, setup, hone = "plus") {
         route.fulfill({ json: blocks["/api/people/blocks"]() }),
       );
       await page.route(`${origin}/api/gameday/hone**`, (route) =>
-        route.fulfill({ json: { ...hub(hone, true), guildId } }),
+        route.fulfill({
+          json: { ...honeRead(hub(hone, true), plan, server.now), guildId },
+        }),
       );
+      if (run) await running(page, server.now);
       return page;
     },
   };
@@ -234,6 +290,9 @@ const rallyPages = [
     "settings",
     "subs",
   ].map((view) => rally(view, `/team/${view}`)),
+  ...training.map(([name, section, plan, run]) =>
+    rally(name, `/team/hone?section=${section}`, { plan, run }),
+  ),
 ];
 
 /** A page with a browser context of its own. `routes` says what its reads answer. */

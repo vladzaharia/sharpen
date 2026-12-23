@@ -17,10 +17,10 @@ export { PINNED_NOW };
 
 const zone = "America/Los_Angeles";
 const team = { id: "t1", name: "Blue Team", hone: "plus", coaching: true };
-const viewer = { discordId: "200000000000000001", personId: "p1" };
+export const viewer = { discordId: "200000000000000001", personId: "p1" };
 const base = { csrf: "csrf", guildId };
 
-const honeRead = {
+export const honeRead = {
   ...base,
   team: team.id,
   name: team.name,
