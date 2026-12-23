@@ -290,7 +290,7 @@ import {
   freshEquipment,
   type RingHistory,
 } from "./equipment";
-import { UNREAD } from "./errors";
+import { SkippedHour, UNREAD } from "./errors";
 import {
   bookable,
   commonHollowIds,
@@ -11511,7 +11511,15 @@ export class Workshop extends DurableObject<Env> {
       interaction.type === 5 && wrong
         ? hold(this.ctx.storage.sql, actor.id, interaction, Date.now())
         : undefined;
-    if (!reopen) return refused(error.discord ?? error.message, rows);
+    const skipped = error instanceof SkippedHour ? error.facts : undefined;
+    if (!reopen)
+      return refused(
+        skipped
+          ? says("skipped_hour", skipped)
+          : (error.discord ?? error.message),
+        rows,
+      );
+    if (skipped) return refuse("skipped_hour", skipped, { reopen });
     const typed = wrong?.value;
     if (typed && error.discord === UNREAD)
       return refuse(

@@ -74,6 +74,17 @@ describe("a form that was refused", () => {
     expect(JSON.stringify(form)).toContain('"value":"3","default":true');
   });
 
+  it("says that the clocks jump over the time that was typed", async () => {
+    const refused = await handle(
+      send({ ...FORM, date: "2030-03-10", time: "02:30" }),
+    );
+    expect(JSON.stringify(refused)).toContain(
+      "2:30 AM does not exist on Mar 10. Nothing was saved",
+    );
+    const form = await handle(press(again(refused)));
+    expect(JSON.stringify(form)).toContain('"value":"02:30"');
+  });
+
   it("belongs to its writer alone", async () => {
     const id = again(await handle(send(FORM)));
     const answer = await handle(press(id, other));

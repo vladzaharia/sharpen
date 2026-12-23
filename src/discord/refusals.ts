@@ -26,15 +26,6 @@ type Reason = {
 
 export const REASONS = {
   // Too late
-  played: {
-    say: () => "That game is played. Nothing was saved",
-    next: "back",
-  },
-  answers_closed: {
-    say: (f: { time: string; answer: string }) =>
-      `Answers closed at ${f.time}. You are still ${f.answer}`,
-    next: "back",
-  },
   started: {
     say: (f: { time: string }) =>
       `The game started at ${f.time}. Your answer was not saved`,
@@ -46,10 +37,6 @@ export const REASONS = {
   },
   cancel_late: {
     say: () => "Too late to cancel. Your slot stands",
-    next: "back",
-  },
-  week_over: {
-    say: () => "That week is over. Nothing was saved",
     next: "back",
   },
   underway: {
@@ -65,10 +52,6 @@ export const REASONS = {
         : `All ${f.slots} slots are taken. You have none`,
     next: "back",
   },
-  role_full: {
-    say: (f: { day: string }) => `${f.day} is full. You were not added`,
-    next: "back",
-  },
   // Not allowed
   settings: {
     say: () => "Settings are on the dashboard. Nothing changed",
@@ -80,14 +63,6 @@ export const REASONS = {
   },
   server_press: {
     say: () => "That only works in the server. Nothing was saved",
-    next: "back",
-  },
-  sharpeners_only: {
-    say: () => "Only sharpeners can confirm a pair. Nothing was saved",
-    next: "back",
-  },
-  members_only: {
-    say: (f: { team: string }) => `For ${name(f.team)} only. You have no slot`,
     next: "back",
   },
   role_only: {
@@ -104,11 +79,6 @@ export const REASONS = {
     next: "back",
   },
   // Somebody was faster
-  faster: {
-    say: (f: { by: string; what: string; time: string }) =>
-      `${name(f.by)} was faster. ${f.what} at ${f.time}`,
-    next: ["open"],
-  },
   put_away: {
     say: (f: { by: string; time: string }) =>
       `${name(f.by)} put this away at ${f.time}. It is done`,
@@ -121,24 +91,6 @@ export const REASONS = {
   },
   /** Over, and not by another person: one's own earlier press, or the system. */
   settled: { say: () => "That is already settled", next: "back" },
-  // Changed meanwhile
-  cancelled: {
-    say: (f: { day: string }) =>
-      `${f.day} is cancelled. Nobody needs your answer`,
-    next: ["next"],
-  },
-  left_server: {
-    say: (f: { name: string }) => `${name(f.name)} left the server`,
-    next: ["else"],
-  },
-  two_captains: {
-    say: () => "Two Captains, one list. Yours is not sent yet",
-    next: ["keep", "use"],
-  },
-  outdated: {
-    say: () => "This list is out of date. Nothing was saved",
-    next: "back",
-  },
   // A date or a time that can't be read
   unread: {
     say: (f: { typed: string; kind: "day" | "time"; like: string }) =>
@@ -175,18 +127,7 @@ export const REASONS = {
     say: () => "That form is no longer kept. Nothing was saved",
     next: "back",
   },
-  // A limit
-  names_limit: {
-    say: (f: { most: number; over: number }) =>
-      `${f.most} names fit in one ask. ${f.over} were not asked`,
-    next: ["askmore"],
-  },
   // No signal to Discord
-  no_messages: {
-    say: (f: { name: string }) =>
-      `${name(f.name)} takes no messages from Sharpen`,
-    next: ["else"],
-  },
   channel_closed: {
     say: () => "That channel is closed to Sharpen. Nothing was posted",
     next: ["channel"],
@@ -201,11 +142,6 @@ export const REASONS = {
     say: () => "Something broke on our end",
     note: () => "Check before you press again.",
     next: "back",
-  },
-  unreadable: {
-    say: (f: { what: string }) =>
-      `${f.what} can't be read right now. Nothing is lost`,
-    next: ["again"],
   },
 } as const satisfies Record<string, Reason>;
 export type ReasonId = keyof typeof REASONS;
