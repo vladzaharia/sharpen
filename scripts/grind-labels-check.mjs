@@ -149,16 +149,17 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     await page.goBack();
     await batch.waitFor({ state: "hidden" });
     await create.click();
-    const count = by("spinbutton", "Labels", batch);
-    const submit = by("button", "Create labels", batch);
+    const count = by("textbox", "Labels", batch);
+    const submit = by("button", "Create batch", batch);
     await count.fill("201");
-    await submit.click();
+    assert.equal(await submit.isDisabled(), true);
+    await count.press("Enter");
     assert.equal(writes.length, 0);
     await count.fill("3");
     await submit.click();
     await batch.getByText("Try creating the batch again.").waitFor();
     assert.equal(await count.inputValue(), "3");
-    await submit.click();
+    await by("button", "Try again", batch).click();
     await page.waitForURL((u) => u.searchParams.get("batch") === "winter");
     assert.equal(writes.length, 2);
     assert.equal(writes[1].requestId, writes[0].requestId);
@@ -172,10 +173,9 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
       await page.getByRole("link", { name: new RegExp(codes[2]) }).count(),
       0,
     );
-    const find = by("searchbox", "Code or player");
+    const find = by("searchbox", "Search labels");
     await find.fill("Sam");
-    await by("combobox", "Status").click();
-    await by("option", "Assigned").click();
+    await page.getByRole("button", { name: /^Assigned/ }).click();
     await page.waitForURL(
       (u) =>
         u.searchParams.get("q") === "Sam" &&
@@ -184,6 +184,8 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     await player.waitFor();
     assert.equal(await spare.count(), 0);
     await by("button", "Print batch").click();
+    const sheet = by("dialog", "Print batch");
+    await by("button", "Print", sheet).click();
     await page.waitForFunction(() => window.printed.length === 1);
     assert.deepEqual(queries.at(-1), { guild, batch: "winter" });
     assert.deepEqual(
@@ -195,38 +197,43 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
       .first()
       .waitFor({ state: "detached" });
 
-    const dialog = by("dialog", `Label ${codes[0]}`);
+    // The pane is named after its player, so it is found by the code it holds.
+    const editor = (code) =>
+      page.getByRole("dialog").filter({
+        has: page.locator(".grind-labels-page__code code", { hasText: code }),
+      });
+    const dialog = editor(codes[0]);
     const image = by("img", "Skate label preview", dialog);
     const print = by("button", "Print label", dialog);
     const download = by("button", "Download SVG", dialog);
-    const stale = by("dialog", "Label changed");
+    const stale = dialog.getByText("Somebody else changed this label.");
     const name = by("textbox", "Label name", dialog);
     await player.focus();
     await page.keyboard.press("Enter");
     await image.waitFor();
-    assert.ok(await dialog.locator('option[value="team"]').isDisabled());
-    const design = by("combobox", "Design", dialog);
+    assert.ok(await by("radio", "Team logo", dialog).isDisabled());
     holdImage = Promise.withResolvers();
-    await design.selectOption("player");
+    await by("radio", "Player", dialog).click();
     await image.waitFor({ state: "hidden" });
     assert.ok(await print.isDisabled());
     assert.ok(await download.isDisabled());
     imageFailure = "Preview unavailable.";
     holdImage.resolve();
     holdImage = undefined;
-    await dialog.getByText(imageFailure).waitFor();
+    await dialog.getByText("Couldn’t draw the sticker.").waitFor();
+    assert.ok(await print.isDisabled());
     imageFailure = undefined;
     await by("button", "Try again", dialog).click();
     await image.waitFor();
-    await by("combobox", "Height", dialog).selectOption("1.5");
-    await by("spinbutton", "Copies", dialog).fill("2");
+    await by("radio", "1½″", dialog).click();
+    await by("textbox", "Copies", dialog).fill("2");
     await image.waitFor();
     imageFailure = "Unable to print.";
     await print.click();
-    await dialog.getByText(imageFailure).waitFor();
+    await dialog.getByText("Couldn’t print the label.").waitFor();
     assert.equal(await page.evaluate(() => window.printed.length), 1);
     imageFailure = undefined;
-    await print.click();
+    await by("button", "Try again", dialog).click();
     await page.waitForFunction(() => window.printed.length === 2);
     assert.deepEqual(
       await page.evaluate(() => window.printed[1]),
@@ -235,23 +242,25 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     rows[0].label = "Other skates";
     await download.click();
     await stale.waitFor();
-    assert.equal(await image.count(), 0);
-    assert.equal(await stale.getByText(person.person.name).count(), 0);
-    await by("button", "Refresh label", stale).click();
+    assert.equal(await print.count(), 0);
+    assert.equal(await download.count(), 0);
+    await by("button", "Refresh", dialog).click();
+    await stale.waitFor({ state: "hidden" });
     await image.waitFor();
     assert.equal(await name.inputValue(), "Other skates");
 
     const reviewed = revision(rows[0]);
     await name.fill("Away skates");
-    assert.equal(await image.count(), 0);
     assert.equal(await print.count(), 0);
+    assert.equal(await download.count(), 0);
     rows[0].label = "Home skates";
     await by("button", "Save label", dialog).click();
     await stale.waitFor();
     assert.equal(writes.at(-1).expectedLabelRevision, reviewed);
     assert.equal(writes.at(-1).expectedProfileId, person.discord_id);
     assert.equal(rows[0].label, "Home skates");
-    await by("button", "Refresh label", stale).click();
+    await by("button", "Refresh", dialog).click();
+    await stale.waitFor({ state: "hidden" });
     await image.waitFor();
     await by("button", "Label actions", dialog).click();
     await by("menuitem", "Revoke code").click();
@@ -265,15 +274,17 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     await by("button", "Revoke code", revoke).click();
     await stale.waitFor();
     assert.equal(rows[0].revoked_at, null);
-    await by("button", "Close", stale).click();
+    await revoke.waitFor({ state: "hidden" });
+    await by("button", "Close", dialog).click();
     await player.waitFor();
     assert.equal(await find.inputValue(), "Sam");
     assert.equal(new URL(page.url()).searchParams.get("batch"), "winter");
 
     holdDetails = Promise.withResolvers();
     await player.click();
-    await dialog.waitFor();
-    assert.equal(await dialog.getByText(person.person.name).count(), 0);
+    const opening = by("dialog", "Label");
+    await opening.waitFor();
+    assert.equal(await opening.getByText(person.person.name).count(), 0);
     assert.equal(await image.count(), 0);
     holdDetails.resolve();
     holdDetails = undefined;
@@ -298,20 +309,21 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
       .waitFor({ state: "detached" });
     await page.goBack();
     await player.waitFor();
-    await by("button", "Clear filters").click();
+    await page.getByRole("button", { name: /^All( \d+)?$/ }).click();
+    await find.fill("");
     await spare.click();
-    const unassigned = by("dialog", `Label ${codes[1]}`);
+    const unassigned = editor(codes[1]);
     await by("img", "Skate label preview", unassigned).waitFor();
-    assert.ok(await unassigned.locator('option[value="player"]').isDisabled());
+    assert.ok(await by("radio", "Player", unassigned).isDisabled());
     await by("searchbox", "Player", unassigned).fill("00");
     await unassigned.getByRole("button", { name: /Sam Chen/ }).click();
     await by("button", "Save label", unassigned).click();
-    await by("img", "Skate label preview", unassigned).waitFor();
+    await by("button", "Print label", unassigned).waitFor();
     assert.equal(writes.at(-1).expectedProfileId, null);
     assert.equal(writes.at(-1).profileId, person.discord_id);
     await by("button", "Clear", unassigned).click();
     await by("button", "Save label", unassigned).click();
-    await by("img", "Skate label preview", unassigned).waitFor();
+    await by("button", "Print label", unassigned).waitFor();
     assert.equal(writes.at(-1).expectedProfileId, person.discord_id);
     assert.equal(writes.at(-1).profileId, null);
     assert.equal(writes.at(-1).code, codes[1]);
@@ -321,11 +333,12 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     await image.waitFor();
     imageFailure = "Access denied.";
     await download.click();
-    await dialog.getByText(imageFailure).waitFor();
+    const lost = by("dialog", "Label");
+    await lost.getByText("You can’t change labels here any more.").waitFor();
     assert.equal(await image.count(), 0);
-    assert.equal(await dialog.getByText(person.person.name).count(), 0);
+    assert.equal(await page.getByRole("dialog").getByText(person.person.name).count(), 0);
     assert.equal(await print.count(), 0);
-    await by("button", "Close", dialog).click();
+    await by("button", "Close", lost).click();
     await player.waitFor();
 
     imageFailure = undefined;
@@ -333,14 +346,21 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     // Neither the link nor closing the unsaved editor writes an assignment.
     const before = writes.length;
     await page.goto(url("labels", { id: person.discord_id, code: codes[1] }));
-    await unassigned.getByText(person.person.name).waitFor();
+    await unassigned
+      .locator(".grind-labels-page__owner")
+      .getByText(person.person.name)
+      .waitFor();
     await by("button", "Save label", unassigned).waitFor();
     assert.equal(await by("button", "Print label", unassigned).count(), 0);
     await by("button", "Close", unassigned).click();
-    await spare.waitFor();
+    await unassigned.waitFor({ state: "hidden" });
+    // Closing leaves that person's own labels, with the way to everyone's.
+    await by("link", "Show everyone").waitFor();
     assert.equal(writes.length, before);
-    assert.equal(new URL(page.url()).searchParams.has("id"), false);
     assert.equal(new URL(page.url()).searchParams.has("code"), false);
+    await by("link", "Show everyone").click();
+    await spare.waitFor();
+    assert.equal(new URL(page.url()).searchParams.has("id"), false);
 
     // A pending filter belongs to the list and outlasts whatever opens over it.
     await page.clock.install({ time: new Date("2030-01-02T00:00:00Z") });
