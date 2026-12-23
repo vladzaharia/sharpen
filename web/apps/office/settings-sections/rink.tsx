@@ -109,7 +109,7 @@ function RinkRows({
   );
   return (
     <>
-      <ul className="league__rows">
+      <ul className="office-league__rows">
         {named.flatMap((company) => {
           const link = data.links.find((item) => item.company === company);
           const options = link ? undefined : kept(company);
@@ -122,7 +122,7 @@ function RinkRows({
                 : null;
           return [
             <li key={company}>
-              <span className="league__who">
+              <span className="office-league__who">
                 <b>{label(company)}</b>
                 {note && <small role="status">{note}</small>}
               </span>
@@ -148,8 +148,11 @@ function RinkRows({
             </li>,
             ...(Array.isArray(options)
               ? options.map((item) => (
-                  <li className="league__found" key={`${company}-${item.id}`}>
-                    <span className="league__who">
+                  <li
+                    className="office-league__found"
+                    key={`${company}-${item.id}`}
+                  >
+                    <span className="office-league__who">
                       <b>{item.name}</b>
                       {item.season && <small>{item.season}</small>}
                     </span>
@@ -205,7 +208,7 @@ export function RinkSchedules({
   if (data && !data.companies.some((company) => data.names[company]))
     return null;
   return (
-    <section className="league league__rink">
+    <section className="office-league office-league__rink">
       <Styles href={css} />
       <h2>{RINK_FIELD}</h2>
       {query.isPending ? (

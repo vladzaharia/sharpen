@@ -141,7 +141,7 @@ export function SectionContent({
           section === "teams" && part !== "messages"
             ? (drafted) =>
                 league ? (
-                  <div className="league__beside">
+                  <>
                     <QueryContent query={sources}>
                       {(items) => (
                         <LeagueList
@@ -154,7 +154,7 @@ export function SectionContent({
                     {drafted("fetchScope") !== undefined && (
                       <LeagueComes level={String(drafted("fetchScope"))} />
                     )}
-                  </div>
+                  </>
                 ) : (
                   <RosterPicture
                     skaters={Number(drafted("maxSkaters"))}

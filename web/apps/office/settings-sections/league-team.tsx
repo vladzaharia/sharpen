@@ -138,7 +138,7 @@ export function TeamLeague({
     >
       <Form
         id={form}
-        className="stack league__form"
+        className="stack office-league__form"
         onSubmit={(event) => {
           event.preventDefault();
           if (busy) return;
@@ -191,7 +191,7 @@ export function TeamLeague({
             disabled={busy}
           />
           {!onCalendar && (
-            <p className="league__note">
+            <p className="office-league__note">
               {source === "none"
                 ? LEAGUE_RECEIVES.none
                 : LEAGUE_RECEIVES.synced}
@@ -201,7 +201,7 @@ export function TeamLeague({
         {onCalendar && mayLink && (
           <>
             <div>
-              <div className="league__with">
+              <div className="office-league__with">
                 <Field
                   label={CAL_LINK}
                   error={
@@ -233,7 +233,9 @@ export function TeamLeague({
                     </Button>
                   ))}
               </div>
-              {!unread && <p className="league__note">{CAL_LINK_SEEN}</p>}
+              {!unread && (
+                <p className="office-league__note">{CAL_LINK_SEEN}</p>
+              )}
             </div>
             {held && (
               <div>
@@ -281,7 +283,7 @@ export function TeamLeague({
               )}
             </Field>
             {team.linked && (
-              <p className="league__linked">
+              <p className="office-league__linked">
                 <Link2 aria-hidden size={17} />
                 {team.linked}
               </p>

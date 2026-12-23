@@ -75,10 +75,10 @@ export function RulebooksPage({
 
 type Refresh = () => Promise<RulebookSettings | undefined>;
 
-/** The club's own choice reads as a team without an id. */
+/** The server's own choice reads as a team without an id. */
 const clubOf = (data: RulebookSettings): BookTeam => ({
   id: "",
-  name: "Club default",
+  name: "Server default",
   selected: data.serverDefault.selected,
   rulebook: data.serverDefault.choice,
   version: data.serverDefault.version,
@@ -104,7 +104,7 @@ function Matrix({
   const columns = [club, ...data.teams];
   const enabled = data.books.filter((book) => book.enabled);
   const open = columns.find((team) => team.id === editing);
-  const short = (team: BookTeam) => (team.id ? team.name : "Club");
+  const short = (team: BookTeam) => (team.id ? team.name : "Server");
   return (
     <>
       <div className="office-rulebooks__wide">
@@ -215,13 +215,13 @@ function Matrix({
                     {!team.id
                       ? "Default"
                       : team.inherited
-                        ? "As the club"
+                        ? "As the server"
                         : "Its own"}
                   </small>
                   {(team.id || administrator) && (
                     <Button
                       id={`team-rulebook-${team.id || "club"}`}
-                      aria-label={`Change the books of ${team.id ? team.name : "the club"}`}
+                      aria-label={`Change the books of ${team.id ? team.name : "the server"}`}
                       aria-pressed={editing === team.id || undefined}
                       disabled={
                         paused ||
@@ -303,7 +303,7 @@ function Chooser({
   const changed = !sameBooks(from.selected, chosen);
   const stale = /changed\. Reload/.test(write.error?.message ?? "");
   const busy = write.isPending || reading;
-  const whose = from.id ? from.name : "the club";
+  const whose = from.id ? from.name : "the server";
   const choose = (next: BookId[], asClub = false) => {
     write.reset();
     setInherit(asClub);
@@ -394,7 +394,7 @@ function Chooser({
             onCheckedChange={(on) => choose(chosen, on)}
             label={
               <span>
-                <b>As the club</b>
+                <b>As the server</b>
                 <small>
                   {shared.length ? shared.map(nameOf).join(", ") : "None"}
                 </small>
@@ -443,7 +443,7 @@ function Chooser({
         >
           <p>
             {!from.id
-              ? "Teams on the club default have their open suspensions counted again. A first rulebook applies to earlier games."
+              ? "Teams on the server default have their open suspensions counted again. A first rulebook applies to earlier games."
               : from.version === 0
                 ? "The first rulebook applies to earlier games. Open suspensions are counted again."
                 : "Open suspensions are counted again, by the book in use on the day of each game."}

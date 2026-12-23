@@ -22,11 +22,11 @@ export function RosterPicture({
   );
   if (!drawn.length) return null;
   return (
-    <section className="defaults">
+    <section className="office-team-defaults">
       <Styles href={css} />
       <h2>Roster maximum</h2>
       {drawn.map(([name, count]) => (
-        <div className="defaults__line" key={name}>
+        <div className="office-team-defaults__line" key={name}>
           <p>
             {name} <b>{count}</b>
           </p>

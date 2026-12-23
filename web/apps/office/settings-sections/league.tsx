@@ -90,7 +90,7 @@ function DefaultLeague({
     >
       <Form
         id={form}
-        className="stack league__form"
+        className="stack office-league__form"
         onSubmit={(event) => {
           event.preventDefault();
           if (write.isPending || !changed || stale) return;
@@ -112,7 +112,7 @@ function DefaultLeague({
         <RadioGroup
           label={LEAGUE_FIELD}
           hideLabel
-          className="league__choices"
+          className="office-league__choices"
           value={editing.choice}
           disabled={write.isPending}
           onValueChange={(choice) => {
@@ -129,7 +129,7 @@ function DefaultLeague({
               value,
               label: `${name}. ${receives}`,
               content: (
-                <span className="league__who">
+                <span className="office-league__who">
                   <b>{name}</b>
                   <small>{receives}</small>
                 </span>
@@ -138,7 +138,7 @@ function DefaultLeague({
           })}
         />
         {stopping.length > 0 && (
-          <p className="league__tells" role="status">
+          <p className="office-league__tells" role="status">
             <CircleMinus aria-hidden size={20} />
             <span>
               {names.format(stopping)} {stopping.length > 1 ? "stop" : "stops"}{" "}
@@ -168,21 +168,21 @@ export function LeagueList({
   const team = data.teams.find((item) => item.id === open);
   const current = data.serverDefault ?? { choice: "none", version: 0 };
   return (
-    <section className="league league__group">
+    <section className="office-league office-league__group">
       <Styles href={css} />
       <h2>Leagues</h2>
       {off && (
-        <p className="league__tells league__off" role="status">
+        <p className="office-league__tells office-league__off" role="status">
           <CircleMinus aria-hidden size={20} />
           <span>League updates are off for every server</span>
         </p>
       )}
-      <ul className="league__rows">
+      <ul className="office-league__rows">
         <li>
-          <span className="league__sign">
+          <span className="office-league__sign">
             <Building2 aria-hidden size={20} />
           </span>
-          <span className="league__who">
+          <span className="office-league__who">
             <b>Server default</b>
             <small>{sourceName(data, current.choice)}</small>
           </span>
@@ -204,7 +204,7 @@ export function LeagueList({
           const calendar = item.source === data.linkSource?.id;
           return (
             <li key={item.id}>
-              <span className="league__sign">
+              <span className="office-league__sign">
                 <Crest
                   decorative
                   size={28}
@@ -215,14 +215,14 @@ export function LeagueList({
                   }
                 />
               </span>
-              <span className="league__who">
+              <span className="office-league__who">
                 <b>{item.name}</b>
                 <small>
                   {sourceName(data, item.source)}
                   {item.inherited && ", server default"}
                 </small>
                 {calendar && failure ? (
-                  <small className="league__bad">
+                  <small className="office-league__bad">
                     {CAL_LINK_FAILED[failure].split(". ")[0]}
                   </small>
                 ) : (
@@ -289,16 +289,16 @@ const FETCHED = [
 /** What the chosen level brings from the league. */
 export function LeagueComes({ level }: { level: string }) {
   return (
-    <section className="league league__comes">
+    <section className="office-league office-league__comes">
       <Styles href={css} />
       <h2>Comes from the league</h2>
-      <ul className="league__rows">
+      <ul className="office-league__rows">
         {FETCHED.map(([name, levels]) => {
           const comes = (levels as readonly string[]).includes(level);
           const Sign = comes ? Check : Minus;
           return (
             <li key={name} data-comes={comes || undefined}>
-              <span className="league__who">
+              <span className="office-league__who">
                 <b>{name}</b>
               </span>
               <Sign aria-hidden size={18} />

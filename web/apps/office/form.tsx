@@ -242,9 +242,10 @@ export function SettingsForm({
     window.addEventListener("keydown", save);
     return () => window.removeEventListener("keydown", save);
   }, [editable, formId]);
-  const stands = beside?.(
+  const drawn = beside?.(
     (field) => all.find((row) => row.field.id === field)?.props.draft,
   );
+  const stands = drawn && <div className="office-form__beside">{drawn}</div>;
   if (!rows.length)
     return (
       <>

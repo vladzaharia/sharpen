@@ -89,6 +89,8 @@
   }
   .office-form__row[data-shape="number"] .office-form__row-control > .field {
     flex: 0 0 196px;
+    /* Said again as a minimum: WebKit sizes the column without it, and a button leaves the screen. */
+    min-inline-size: 196px;
   }
   .office-form__row-control > .field:has(input[type="time"]) {
     max-inline-size: 160px;
@@ -330,6 +332,67 @@
     }
     .office-form__save {
       animation: none;
+    }
+  }
+
+  /* What stands with a form: a picture drawn from its values, or a list that belongs to it. */
+  .office-form__beside {
+    display: grid;
+    gap: 28px;
+  }
+  /* On a narrow page a picture comes first. It holds no control, so the order of focus is unchanged. */
+  .office-form__beside:has(> .office-team-defaults) {
+    order: -1;
+  }
+  /* Wide, one of them stands in a column of its own. */
+  @container shell-main (inline-size >= 66rem) {
+    .office-form:has(> .office-form__beside) {
+      display: grid;
+      grid-template-columns: minmax(0, 760px) minmax(0, 25rem);
+      align-content: start;
+      column-gap: 28px;
+    }
+    .office-form:has(> .office-form__beside) > * {
+      grid-column: 1;
+    }
+    .office-form__beside {
+      display: contents;
+    }
+    .office-form__beside > * {
+      grid-column: 1;
+    }
+    .office-form__beside > :is(.office-league__comes, .office-team-defaults) {
+      grid-column: 2;
+      grid-row: 1 / span 4;
+    }
+  }
+  .office-form__row.office-form__row[data-row="fetchScope"] {
+    display: block;
+    border: 0;
+    padding-block: 0;
+  }
+  .office-form__row[data-row="fetchScope"] .office-form__row-name {
+    display: block;
+    margin-block-end: 8px;
+  }
+  .office-form__row[data-row="fetchScope"] :is(fieldset, .ui-slab) {
+    inline-size: 100%;
+  }
+  /* The three levels are too long to share a phone's width: one under another. */
+  @container office-form (inline-size <= 560px) {
+    .office-form__row[data-row="fetchScope"] .ui-slab {
+      grid-auto-flow: row;
+      /* The thumb is a third of the track, so each level is, whether or not it wraps. */
+      grid-auto-rows: 1fr;
+    }
+    .office-form__row[data-row="fetchScope"] .ui-slab__thumb {
+      inset: 0 0 auto;
+      inline-size: auto;
+      block-size: calc(100% / var(--n));
+      translate: 0 calc(var(--i) * 100%);
+    }
+    .office-form__row[data-row="fetchScope"] .ui-slab__thumb > i {
+      inset: 3px;
     }
   }
 }
