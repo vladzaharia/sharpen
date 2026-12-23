@@ -463,7 +463,9 @@ export function Plan({
       if (Math.abs(clientWidth - w) < 1 && Math.abs(clientHeight - h) < 1)
         return;
       [w, h] = [clientWidth, clientHeight];
-      setSmall(clientWidth < 560);
+      setSmall(
+        clientWidth < 560 || window.closest(".rinks-guide--side") !== null,
+      );
       setLayout(choose(window, drawing, kind, tall));
       // Another layout is another picture, which stands as a whole by itself.
       camera.current?.resize();

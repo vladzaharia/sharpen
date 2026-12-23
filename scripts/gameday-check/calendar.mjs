@@ -228,7 +228,7 @@ export async function run(h, size) {
   await strip(game).getByText("Northshore", { exact: true }).waitFor();
   await openPlan(page, "game-g3");
   await row(page, "game-g3")
-    .locator('a.rink-place-link[href*="/g3?"][href*="tab=rink"]')
+    .locator('a.rink-place-link[href*="side=rink"]')
     .waitFor();
   await closePlan(page, "game-g3");
   await strip(gathering).getByText("7 in").waitFor();

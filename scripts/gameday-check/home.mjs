@@ -201,7 +201,7 @@ export async function run(h, size) {
         .getByRole("list", { name: "Played" })
         .getByRole("link", { name: /Sno-King Renton Large/ })
         .getAttribute("href"),
-      /\/past\?.*tab=rink/,
+      /side=rink(\/|%2F)renton/,
     );
     if (size[0] !== "desktop") {
       await venue.click();
@@ -209,8 +209,7 @@ export async function run(h, size) {
       assert.deepEqual(Object.fromEntries(new URL(t.page.url()).searchParams), {
         guild: guildId,
         team: "t1",
-        tab: "rink",
-        entry: "venue",
+        side: "rink/iceplex/2",
       });
       await t.page.goBack();
       // The next game's rink stands twice; Back returns to a link to that rink.

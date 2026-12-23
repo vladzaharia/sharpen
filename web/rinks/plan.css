@@ -279,6 +279,16 @@
     font: 850 max(calc(34 * var(--u)), min(1.0625rem, 19px)) / 1 var(--heading);
     font-stretch: 80%;
   }
+  .rinks-plan__map[data-portrait] .rinks-plan__pin[data-kind="rink"] {
+    padding: 0 2px;
+    overflow-wrap: normal;
+  }
+  .rinks-plan__map[data-portrait]
+    .rinks-plan__pin[data-kind="rink"]
+    b:not([data-digit]) {
+    font-size: max(calc(30 * var(--u)), min(0.875rem, 16px));
+    font-stretch: 62%;
+  }
   .rinks-plan__pin[data-kind="rink"] b[data-digit] {
     font-size: calc(52 * var(--u));
   }

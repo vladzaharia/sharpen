@@ -381,16 +381,12 @@ async function agenda(browser, origin, output, width) {
   const guides = button(dialog, "Seattle rink guides");
   await assertTouchLink(guides);
   await guides.click();
-  const directory = page.locator(".rinks-guide");
   // At a wide width the list stands in the pane beside the map.
   await page.getByRole("list", { name: "Rinks" }).waitFor();
-  assert.equal(query(page).get("venue"), "seattle");
+  assert.equal(new URL(page.url()).pathname, "/apps/player/rink-guides");
   await page.goBack();
-  await directory.waitFor({ state: "hidden" });
-  assert.equal(await search.inputValue(), "Kraken");
-  await search.clear();
-  await region.selectOption("");
-  assert.ok(await dialog.getByLabel(/^Iceplex/).isChecked());
+  await button(page, "Filter, All events").waitFor();
+  dialog = await filters(page);
   await dialog.getByLabel(/^Glacier/).waitFor();
   await search.fill("kRa");
   await dialog.getByLabel(/^Kraken/).check();
@@ -531,7 +527,7 @@ async function replies(browser, origin, output) {
   await assertTouchLink(rinkGuide);
   await rinkGuide.click();
   await page.locator(".rinks-guide .rinks-plan__view").waitFor();
-  assert.equal(query(page).get("venue"), "iceplex");
+  assert.match(query(page).get("side"), /^rink\/iceplex/);
   await page.goBack();
   await page.locator(".rinks-guide").waitFor({ state: "hidden" });
   assert.ok(await button(body, "Skater").isDisabled());
@@ -719,8 +715,7 @@ async function publicIce(browser, origin, output) {
   const renton = () => rinkLink(opened(page), "Sno-King Renton", "Small Ice");
   await pinned(renton(), "r2");
   assert.equal(new URL(page.url()).pathname, "/apps/player/schedule");
-  assert.equal(query(page).get("venue"), "renton");
-  assert.equal(query(page).get("pad"), "2");
+  assert.equal(query(page).get("side"), "rink/renton/2");
   await page.waitForFunction(() => {
     const pin = document.querySelector(".rinks-guide [data-pin=r2][data-lit]");
     if (!pin) return false;
@@ -734,7 +729,7 @@ async function publicIce(browser, origin, output) {
   await button(guide, "Getting here").click();
   const drive = guide.getByRole("radio", { name: "Drive", checked: true });
   await drive.waitFor();
-  assert.equal(query(page).get("venuePage"), "arrival");
+  assert.equal(query(page).get("side"), "rink/renton/2/arrival");
   await guide.getByRole("radio", { name: "Transit" }).check();
   await button(guide, "Directions").click();
   const directions = page.getByRole("dialog", { name: "Directions" });
@@ -746,14 +741,7 @@ async function publicIce(browser, origin, output) {
   );
   await page.keyboard.press("Escape");
   await directions.waitFor({ state: "hidden" });
-  // Closing Directions took its own step back. Each way of coming has one too,
-  // and under them the plan still stands on what the reader picked.
-  await page.goBack();
-  await drive.waitFor();
-  assert.equal(query(page).get("venuePage"), "arrival");
-  await page.goBack();
-  await picked.waitFor();
-  assert.equal(query(page).has("venuePage"), false);
+  // The way there is another look at the guide, so one step back closes it.
   await closeGuide();
   await button(opened(page), "I’m going").waitFor();
 
@@ -1014,8 +1002,8 @@ async function back(browser, origin) {
   const selection = Object.fromEntries(query(page));
   await venue.click();
   await page.locator(standing("r2")).waitFor();
-  assert.equal(query(page).get("entry"), "venue");
-  await back.click();
+  assert.match(query(page).get("side"), /^rink\//);
+  await page.goBack();
   await venue.waitFor();
   assert.deepEqual(Object.fromEntries(query(page)), selection);
   await days(page).locator(".rink-place-link:focus").waitFor();

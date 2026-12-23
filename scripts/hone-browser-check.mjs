@@ -824,9 +824,10 @@ async function scrimmageRink(page) {
   assert.equal(await place.getByRole("button", edit).count(), 0);
   const report = new URL(page.url());
   await place.getByRole("button", { name: "Rink guide" }).click();
-  const guide = page.locator(".rinks-alone--over");
+  const guide = page.locator(".shell-side--task").last();
   await guide
-    .getByRole("heading", { level: 1, name: "Kraken Community Iceplex" })
+    .getByRole("heading", { name: "Kraken Community Iceplex" })
+    .first()
     .waitFor();
   const lit = guide.locator("button[data-pin][data-lit]");
   await lit.waitFor();
@@ -834,19 +835,12 @@ async function scrimmageRink(page) {
     await lit.getAttribute("aria-label"),
     "Rink 3, Virginia Mason Franciscan Health",
   );
-  // The page it lies over is out of reach, as it was behind a dialog.
-  assert.ok(await place.evaluate((node) => node.closest("[inert]") !== null));
   const opened = new URL(page.url());
   assert.equal(opened.pathname, report.pathname);
-  assert.equal(opened.searchParams.get("venue"), "iceplex");
-  assert.equal(opened.searchParams.get("pad"), "3");
-  await guide.getByRole("button", { name: "Back", exact: true }).click();
+  assert.equal(opened.searchParams.get("side"), "rink/iceplex/3");
+  await guide.getByRole("button", { name: "Close", exact: true }).click();
   await guide.waitFor({ state: "hidden" });
   assert.equal(page.url(), report.href);
-  assert.equal(
-    await place.evaluate((node) => node.closest("[inert]") !== null),
-    false,
-  );
 }
 
 /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */

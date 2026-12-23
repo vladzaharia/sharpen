@@ -9,6 +9,9 @@ export type Eye = { x: number; y: number };
 const slope = (box: HTMLElement) =>
   Number.parseFloat(getComputedStyle(box).getPropertyValue("--tan")) || 0;
 
+const inset = (box: HTMLElement) =>
+  Number.parseFloat(getComputedStyle(box).getPropertyValue("--clear")) || 0;
+
 /** An aerial picture covers its window: it is 1093 by 800, laid behind the drawing. */
 export function shotOf({ width, height }: Drawing): Size {
   const k = Math.max(width / 1093, height / 800);
@@ -30,11 +33,13 @@ export function scaleOf(box: HTMLElement, drawing: Drawing, kind: SceneKind) {
     // Every flag stands clear of the cut, and the water runs on to it.
     return Math.min(
       (w / width) * (w < 640 ? 1.03 : 1.09),
-      w < 420 ? (h - 20) / 930 : box.clientHeight / 985,
+      w < 420 ? (h - 20) / 930 : box.clientHeight / 1005,
     );
   // A floor never starts at the very edge of its field.
   const high = kind === "floor" ? h - (w < 560 ? 8 : 36) : h;
-  const k = Math.min(w / width, high / height);
+  // Beside the pane the right end is cut as well.
+  const clear = kind === "floor" ? inset(box) : 0;
+  const k = Math.min((w - clear) / width, high / height);
   if (kind !== "aerial") return k;
   const shot = shotOf(drawing);
   const cover = Math.max(
