@@ -36,7 +36,7 @@ const BriefBody = lazy(() =>
 );
 
 /** Every kind of job and the block that draws it. A kind without one does not compile. */
-export function RallyNext({ jobs }: { jobs: RallyJob[] }) {
+export function RallyNext({ jobs }: { jobs: RallyJob[] | undefined }) {
   const day = useDay();
   let above: Look["paint"] | undefined;
   /** Two fields of one paint never meet. */
@@ -56,7 +56,7 @@ export function RallyNext({ jobs }: { jobs: RallyJob[] }) {
   const ahead = Date.now() - serverNowMs(day.home.serverClock);
   return (
     <Next<RallyJob>
-      jobs={jobs.map((job) =>
+      jobs={jobs?.map((job) =>
         job.until === undefined ? job : { ...job, until: job.until + ahead },
       )}
       rest={<Clear />}

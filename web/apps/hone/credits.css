@@ -598,100 +598,126 @@
     }
   }
   @media (min-width: 48em) {
-    .hone-credits__left {
-      --cap: 0.26;
-    }
-    .hone-credits__tank {
-      block-size: 116px;
-    }
-    .hone-credits__key {
-      font-size: var(--t-lead);
-    }
-    .hone-credits__takes {
-      grid-auto-columns: minmax(0, 1fr);
-      grid-auto-flow: column;
-      gap: 0 20px;
-    }
-    .hone-credits__take {
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-content: start;
-      gap: 10px 12px;
-      margin: 0;
-    }
-    .hone-credits__frame {
-      grid-column: 1 / -1;
-    }
-    .hone-credits__takes:has(> :nth-child(3)) .hone-credits__take {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .hone-credits__takes:has(> :nth-child(3)) .hone-credits__ticket {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 9px;
-      min-block-size: 48px;
+    .hone-credits:where(:not([data-beside])) {
+      .hone-credits__left {
+        --cap: 0.26;
+      }
+      .hone-credits__tank {
+        block-size: 116px;
+      }
+      .hone-credits__key {
+        font-size: var(--t-lead);
+      }
+      .hone-credits__takes {
+        grid-auto-columns: minmax(0, 1fr);
+        grid-auto-flow: column;
+        gap: 0 20px;
+      }
+      .hone-credits__take {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-content: start;
+        gap: 10px 12px;
+        margin: 0;
+      }
+      .hone-credits__frame {
+        grid-column: 1 / -1;
+      }
+      .hone-credits__takes:has(> :nth-child(3)) .hone-credits__take {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .hone-credits__takes:has(> :nth-child(3)) .hone-credits__ticket {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        min-block-size: 48px;
+      }
     }
   }
   @media (min-width: 68.75em) {
-    .hone-credits__band {
-      --band-top: 24px;
+    .hone-credits:where(:not([data-beside])) {
+      .hone-credits__band {
+        --band-top: 24px;
+      }
+      .hone-credits__name {
+        font-size: 1.375rem;
+      }
+      .hone-credits__left:not(.shell-shell:has(.shell-side--task) *) {
+        --share: 0.42;
+        display: grid;
+        grid-template: auto minmax(0, 1fr) auto / max-content minmax(0, 1fr);
+        gap: 0 52px;
+        padding-block-end: calc(var(--rise) + 6px);
+      }
+      .hone-credits__name:not(.shell-shell:has(.shell-side--task) *) {
+        grid-column: 1;
+        margin: calc(var(--rise) * 0.7) 0 0 calc(var(--pad) * -1);
+        padding-inline-end: 0;
+      }
+      .hone-credits__big:not(.shell-shell:has(.shell-side--task) *) {
+        grid-area: 2 / 1;
+      }
+      .hone-credits__tank:not(.shell-shell:has(.shell-side--task) *) {
+        grid-area: 1 / 2 / 3 / 3;
+        align-self: stretch;
+        block-size: auto;
+        min-block-size: 200px;
+        margin: calc(var(--rise) + 26px) 26px 0 28px;
+      }
+      .hone-credits__key:not(.shell-shell:has(.shell-side--task) *) {
+        grid-area: 3 / 2;
+        min-block-size: 54px;
+        margin: 14px calc(26px + var(--lean, 36px)) 0
+          calc(28px - var(--lean, 36px));
+      }
+      .hone-credits__key:not(.shell-shell:has(.shell-side--task) *) b {
+        font-size: 2.25rem;
+      }
+      & .ui-frame__page:not(.shell-shell:has(.shell-side--task) *) {
+        display: grid;
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+        align-items: start;
+        gap: 0 64px;
+      }
+      .hone-credits__recent {
+        display: none;
+      }
+      .hone-credits__pane:is(.shell-shell:has(.shell-side--task) *) {
+        margin-block-start: 28px;
+      }
+      /* The paint runs on under the open costs, the words stop before them. */
+      .hone-credits__left:is(.shell-shell[data-wing="over"] *) {
+        padding-inline-end: calc(var(--wing) + var(--lean) + 30px);
+      }
+      .hone-credits__name:is(.shell-shell[data-wing="over"] *) {
+        margin-inline-end: 0;
+      }
+      & .ui-frame__page:is(.shell-shell[data-wing="over"] *) {
+        padding-inline-end: calc(var(--wing) + var(--lean) + 24px);
+      }
     }
-    .hone-credits__name {
-      font-size: 1.375rem;
-    }
-    .hone-credits__left:not(.shell-shell:has(.shell-side--task) *) {
-      --share: 0.42;
-      display: grid;
-      grid-template: auto minmax(0, 1fr) auto / max-content minmax(0, 1fr);
-      gap: 0 52px;
-      padding-block-end: calc(var(--rise) + 6px);
-    }
-    .hone-credits__name:not(.shell-shell:has(.shell-side--task) *) {
-      grid-column: 1;
-      margin: calc(var(--rise) * 0.7) 0 0 calc(var(--pad) * -1);
-      padding-inline-end: 0;
-    }
-    .hone-credits__big:not(.shell-shell:has(.shell-side--task) *) {
-      grid-area: 2 / 1;
-    }
-    .hone-credits__tank:not(.shell-shell:has(.shell-side--task) *) {
-      grid-area: 1 / 2 / 3 / 3;
-      align-self: stretch;
-      block-size: auto;
-      min-block-size: 200px;
-      margin: calc(var(--rise) + 26px) 26px 0 28px;
-    }
-    .hone-credits__key:not(.shell-shell:has(.shell-side--task) *) {
-      grid-area: 3 / 2;
-      min-block-size: 54px;
-      margin: 14px calc(26px + var(--lean, 36px)) 0
-        calc(28px - var(--lean, 36px));
-    }
-    .hone-credits__key:not(.shell-shell:has(.shell-side--task) *) b {
-      font-size: 2.25rem;
-    }
-    .hone-credits:not(.shell-shell:has(.shell-side--task) *) .ui-frame__page {
-      display: grid;
-      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-      align-items: start;
-      gap: 0 64px;
-    }
-    .hone-credits__recent {
-      display: none;
-    }
-    .hone-credits__pane:is(.shell-shell:has(.shell-side--task) *) {
-      margin-block-start: 28px;
-    }
-    /* The paint runs on under the open costs, the words stop before them. */
-    .hone-credits__left:is(.shell-shell[data-wing="over"] *) {
-      padding-inline-end: calc(var(--wing) + var(--lean) + 30px);
-    }
-    .hone-credits__name:is(.shell-shell[data-wing="over"] *) {
-      margin-inline-end: 0;
-    }
-    .hone-credits:is(.shell-shell[data-wing="over"] *) .ui-frame__page {
-      padding-inline-end: calc(var(--wing) + var(--lean) + 24px);
-    }
+  }
+  /* In a side it is the phone's screen at every width, out to both edges. */
+  .hone-credits[data-beside] {
+    --pad: var(--layer-start);
+    --pad-r: var(--layer-end);
+    --lean: 12px;
+    margin-inline: calc(var(--layer-start) * -1) calc(var(--layer-end) * -1);
+  }
+  /* The sheet keeps one height from the first frame: its title never moves. */
+  .hone-credits[data-beside]:where(.shell-side--sheet *) {
+    min-block-size: 100dvh;
+  }
+  .hone-credits[data-beside] .hone-credits__band {
+    --band-top: 0px;
+  }
+  /* With no room above, the paint still holds the name's lean. */
+  .hone-credits[data-beside] .hone-credits__left {
+    display: flow-root;
+  }
+  /* The side's edges are not the screen's: a failure stands with the words. */
+  .hone-credits[data-beside] .failure {
+    --bleed: 0px;
   }
   @media (max-width: 68.7rem) {
     .hone-credits__pane {

@@ -10,7 +10,8 @@
   }
   /* On one line: what is above gets the height of the second one. */
   @media (min-width: 68.75em) {
-    @container (min-width: 580px) {
+    /* In rem, so that enlarged text keeps the actions on a line of their own. */
+    @container (min-width: 36.25rem) {
       .ui-foot:has(> .ui-actions-row:not(:only-child)) {
         grid-template-columns: minmax(min(100%, 19rem), 1.2fr) minmax(0, 1fr);
         align-items: center;

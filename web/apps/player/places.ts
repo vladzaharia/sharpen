@@ -175,12 +175,14 @@ export function stridePlaces(
     );
   }
 
-  const settings = (tab?: string) => link(playerPaths.settings, { tab });
+  // Settings open beside the page the person is on.
+  const settings = (part?: string) =>
+    part ? `?side=settings/${part}` : "?side=settings";
   add(
     "team",
     now.number ? `plate:${now.number}` : "icon:user-round",
     MY_PROFILE,
-    link(playerPaths.profile),
+    "?side=profile",
     "number positions phone record jersey sweater",
     now.position,
   );
@@ -198,7 +200,7 @@ export function stridePlaces(
       "team",
       "icon:ban",
       BLOCKED_PEOPLE,
-      link(playerPaths.blocked),
+      "?side=blocked",
       "report block unblock",
       now.blocked ? String(now.blocked) : undefined,
     );
@@ -229,7 +231,7 @@ export function stridePlaces(
       "ice",
       "icon:map",
       "Rink guides",
-      link(playerPaths.schedule, { venue: "seattle" }),
+      link(playerPaths.rinks),
       "rinks parking locker rooms directions",
     );
 
@@ -280,7 +282,7 @@ export function stridePlaces(
       "training",
       "icon:coins",
       "Credits",
-      link(playerPaths.settings, { tab: "extra-usage", team: trainingTeam }),
+      `?side=credits/${trainingTeam}`,
       "credits rates activity",
     );
 
@@ -298,7 +300,7 @@ export function stridePlaces(
       "settings",
       "icon:user-round",
       "Player",
-      settings("player"),
+      settings("positions"),
       "positions phone number coaching",
     );
   if (now.messages) {
@@ -306,7 +308,7 @@ export function stridePlaces(
       "settings",
       "icon:bell",
       "Discord reminders",
-      settings("discord-reminders"),
+      settings("reminders"),
       "messages alerts notifications",
     );
     add(
@@ -322,14 +324,14 @@ export function stridePlaces(
       "settings",
       "icon:coins",
       CREDITS_NAME,
-      settings("extra-usage"),
+      "?side=credits",
       "credits rates activity",
     );
   add(
     "settings",
     "icon:key-round",
     "Account",
-    settings("account"),
+    "?side=account",
     "sign out delete",
   );
   return entries;

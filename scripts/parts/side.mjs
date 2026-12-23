@@ -107,7 +107,14 @@ export const repairs = {
     await open(page, 820);
     const details = page.getByRole("button", { name: "Details" });
     const reply = page.getByRole("textbox", { name: "Reply" });
+    // Where an opening starts depends on the height: the title, when the first field is below.
+    const focused = () =>
+      page.evaluate(() =>
+        document.activeElement.outerHTML.replace(/ id="[^"]*"/, ""),
+      );
     await details.click();
+    await settled(page);
+    const start = await focused();
     await reply.fill("Words");
     await page.getByRole("button", { name: "Ask home" }).focus();
     await page.keyboard.press("Escape");
@@ -115,8 +122,9 @@ export const repairs = {
     await details.click();
     await settled(page);
     assert.equal(await reply.inputValue(), "Words");
-    assert(
-      await reply.evaluate((node) => node === document.activeElement),
+    assert.equal(
+      await focused(),
+      start,
       "not where it starts: the focus went back to the old place",
     );
   },

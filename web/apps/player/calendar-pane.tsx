@@ -7,8 +7,9 @@ import {
   Plate,
   RowList,
 } from "../../../packages/ui/src";
-import { rinkGuideFor } from "../../../src/core/rink-guides";
 import type { WhosIn } from "../../../src/team/whos-in";
+import { sideOfRink } from "../../rinks/browse";
+import { SideLink } from "../../shell/area";
 import { useLayer } from "../../shell/layers";
 import { Touches } from "../../shell/side";
 import { TrainingLink } from "../calendar/training";
@@ -48,6 +49,7 @@ export function CalendarGamePane({
   const over = isOver(row, now);
   const room = row.room ? row.room.label : hero?.lockerRoom;
   const practice = isPractice(row);
+  const guide = sideOfRink(row.rink);
   return (
     <Touches
       of={`game-${row.id}`}
@@ -88,10 +90,11 @@ export function CalendarGamePane({
                 lead={<MapPin aria-hidden />}
                 name={row.rink}
                 open={
-                  rinkGuideFor(row.rink) ? (
-                    <GameDetailsLink origin="schedule" gameId={row.id} venue>
-                      {null}
-                    </GameDetailsLink>
+                  guide ? (
+                    <SideLink
+                      side={guide}
+                      aria-label={`Rink guide, ${row.rink}`}
+                    />
                   ) : undefined
                 }
               />

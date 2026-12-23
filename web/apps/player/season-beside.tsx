@@ -18,6 +18,7 @@ import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { clubCrest } from "../../brand";
 import { playerPaths } from "../../routes";
+import { SideLink } from "../../shell/area";
 import { RingImage } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { MySignInMethods } from "../home/sign-in";
@@ -278,13 +279,7 @@ function More({ person }: { person: PlayerMe }) {
         <ListRow
           tour={person.prefs ? "player-settings-link" : undefined}
           lead={<Settings aria-hidden />}
-          open={
-            <Link
-              to={playerPaths.settings}
-              search={search}
-              data-tour="player-settings-link"
-            />
-          }
+          open={<SideLink side="settings" data-tour="player-settings-link" />}
           name="Settings"
         />
       </RowList>

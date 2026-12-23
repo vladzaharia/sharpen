@@ -59,7 +59,12 @@ const as = (rank: Who["rank"]): Who => ({
 let sequence = 0;
 
 async function inServer<T>(
-  run: (ctx: { sql: SqlStorage; blue: string; red: string }) => T,
+  run: (ctx: {
+    core: { storage: DurableObjectStorage };
+    sql: SqlStorage;
+    blue: string;
+    red: string;
+  }) => T,
 ): Promise<T> {
   const stub = namespace().getByName(`team-games-${sequence++}`);
   return runInDurableObject(stub, async (_, state) => {
@@ -68,7 +73,12 @@ async function inServer<T>(
     const profiles = new Profiles(state.storage.sql);
     const blue = profiles.saveTeam({ name: "Blue Team" });
     const red = profiles.saveTeam({ name: "Red Team" });
-    return run({ sql: state.storage.sql, blue, red });
+    return run({
+      core: { storage: state.storage },
+      sql: state.storage.sql,
+      blue,
+      red,
+    });
   });
 }
 const fails = (run: () => unknown) => {
@@ -965,7 +975,7 @@ describe("games page data", () => {
     team: { quietStart: "22:00", quietEnd: "07:00" },
   };
   it("lists the readable teams, flags a game without a channel or a failed post, and keeps cancelled ones", () =>
-    inServer(({ sql, blue, red }) => {
+    inServer(({ core, sql, blue, red }) => {
       const first = addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
       const second = addGame(sql, manager, ZONE, NOW, {
         teamId: red,
@@ -979,7 +989,7 @@ describe("games page data", () => {
         `game:${first.id}:whos-in`,
       );
       sql.exec("UPDATE teams SET channel_id = 'c1' WHERE id = ?", red);
-      const view = gamesView(sql, manager, NOW, {});
+      const view = gamesView(core, manager, NOW, {});
       expect(view.manager).toBe(true);
       expect(view.teams.map((team) => team.name)).toEqual([
         "Blue Team",
@@ -991,14 +1001,14 @@ describe("games page data", () => {
         status: "cancelled",
         problem: null,
       });
-      const captain = gamesView(sql, as(rankOn(red, "captain")), NOW, {});
+      const captain = gamesView(core, as(rankOn(red, "captain")), NOW, {});
       expect(captain.teams.map((team) => team.id)).toEqual([red]);
       expect(captain.games.map((item) => item.id)).toEqual([second.id]);
       expect(captain.manager).toBe(false);
     }));
 
   it("counts and pages the whole calendar by role, date, season and literal opponent or rink", () =>
-    inServer(({ sql, blue, red }) => {
+    inServer(({ core, sql, blue, red }) => {
       sql.exec(`INSERT INTO league_seasons (provider, league_ref, season_ref, name, started_at, discovered_at)
         VALUES ('league', 'north', '7', 'North', 1, 1), ('league','south','7','South',NULL,2)`);
       sql.exec(
@@ -1020,7 +1030,7 @@ describe("games page data", () => {
         NOW,
       );
       const calendar = { page: 1, q: "" };
-      const upcoming = gamesView(sql, manager, NOW, { calendar });
+      const upcoming = gamesView(core, manager, NOW, { calendar });
       expect(upcoming.page).toEqual({
         number: 1,
         pages: 7,
@@ -1034,79 +1044,81 @@ describe("games page data", () => {
       expect(upcoming.games[5]?.id).toBe("g325");
       expect(upcoming.season).toBe("league:north:7");
       const all = { calendar, season: "all" };
-      const next = gamesView(sql, manager, NOW, {
+      const next = gamesView(core, manager, NOW, {
         ...all,
         calendar: { ...calendar, page: 2 },
       });
       expect(next.page).toMatchObject({ number: 2, upcoming: 341, past: 319 });
       expect(next.games[0]?.id).toBe("g370");
-      const last = gamesView(sql, manager, NOW, {
+      const last = gamesView(core, manager, NOW, {
         ...all,
         calendar: { ...calendar, page: 900 },
       });
       expect(last.page?.number).toBe(7);
       expect(last.games.at(-1)?.id).toBe("g660");
-      const past = gamesView(sql, manager, NOW, { ...all, when: "past" });
+      const past = gamesView(core, manager, NOW, { ...all, when: "past" });
       expect(past.games[0]?.id).toBe("g319");
-      const south = gamesView(sql, manager, NOW, {
+      const south = gamesView(core, manager, NOW, {
         calendar,
         season: "league:south:7",
       });
       expect(south.games.map((row) => row.id)).toEqual(["g325", "g656"]);
       expect(south.page?.past).toBe(1);
-      const after = gamesView(sql, manager, NOW + 1, { ...all, when: "past" });
+      const after = gamesView(core, manager, NOW + 1, { ...all, when: "past" });
       expect(after.page).toMatchObject({ past: 320, upcoming: 340 });
       expect(after.games[0]?.id).toBe("g320");
       const match = { calendar: { page: 1, q: " étoiles " } };
       expect(
-        gamesView(sql, manager, NOW, match).games.map((row) => row.id),
+        gamesView(core, manager, NOW, match).games.map((row) => row.id),
       ).toEqual(["g660"]);
       expect(
-        gamesView(sql, manager, NOW, { ...match, when: "past" }).games.map(
+        gamesView(core, manager, NOW, { ...match, when: "past" }).games.map(
           (row) => row.id,
         ),
       ).toEqual(["g0"]);
       const rink = { calendar: { page: 1, q: "%_" } };
-      expect(gamesView(sql, manager, NOW, rink).page).toMatchObject({
+      expect(gamesView(core, manager, NOW, rink).page).toMatchObject({
         upcoming: 1,
         past: 1,
       });
       expect(
-        gamesView(sql, manager, NOW, { ...all, team: red }).games.map(
+        gamesView(core, manager, NOW, { ...all, team: red }).games.map(
           (row) => row.id,
         ),
       ).toEqual(["g650"]);
       const captain = as(rankOn(blue, "captain"));
-      expect(gamesView(sql, captain, NOW, all).page).toMatchObject({
+      expect(gamesView(core, captain, NOW, all).page).toMatchObject({
         upcoming: 340,
         past: 318,
       });
-      expect(gamesView(sql, captain, NOW, rink).page).toMatchObject({
+      expect(gamesView(core, captain, NOW, rink).page).toMatchObject({
         upcoming: 0,
         past: 0,
       });
       expect(
-        fails(() => gamesView(sql, captain, NOW, { ...all, team: red })),
+        fails(() => gamesView(core, captain, NOW, { ...all, team: red })),
       ).toMatch(/Captain/);
       expect(
         fails(() =>
           gamesView(
-            sql,
+            core,
             as(() => null),
             NOW,
             all,
           ),
         ),
       ).toMatch(/Captain/);
-      const small = gamesView(sql, as(rankOn(red, "alternate")), NOW, all);
+      const small = gamesView(core, as(rankOn(red, "alternate")), NOW, all);
       expect(small.page).toBeUndefined();
       expect(small.games.map((row) => row.id)).toEqual(["g5", "g650"]);
       // The unpaged API still uses raw season references and its original 300-row window.
-      const original = gamesView(sql, manager, NOW, {});
+      const original = gamesView(core, manager, NOW, {});
       expect(original.page).toBeUndefined();
       expect(original.games).toHaveLength(300);
       expect(
-        gamesView(sql, manager, NOW, { season: "" }).games.map((row) => row.id),
+        gamesView(core, manager, NOW, { season: "" }).games.map(
+          (row) => row.id,
+        ),
       ).toEqual(["g325"]);
       expect(
         listGames(sql, manager, NOW, { when: "upcoming", season: "7" }),
@@ -1114,19 +1126,28 @@ describe("games page data", () => {
     }));
 
   it("marks a live game whose team has no channel", () =>
-    inServer(({ sql, blue }) => {
+    inServer(({ core, sql, blue }) => {
       const { id } = addGame(sql, manager, ZONE, NOW, {
         teamId: blue,
         ...game,
       });
-      expect(gamesView(sql, manager, NOW, {}).games[0]?.problem).toBe(
+      expect(gamesView(core, manager, NOW, {}).games[0]?.problem).toBe(
         "channel",
       );
-      sql.exec("UPDATE teams SET channel_id = 'c1' WHERE id = ?", blue);
-      expect(
-        gamesView(sql, manager, NOW, {}).games.find((item) => item.id === id)
-          ?.problem,
-      ).toBeNull();
+      const problem = () =>
+        gamesView(core, manager, NOW, {}).games.find((item) => item.id === id)
+          ?.problem;
+      core.storage.kv.put("slot-verified", ["c1", "c2"]);
+      sql.exec(
+        "UPDATE teams SET channel_id = 'c1', channel_confirmed_at = 1 WHERE id = ?",
+        blue,
+      );
+      expect(problem()).toBeNull();
+      // Without its own channel a team's games are posted in the server's.
+      sql.exec("UPDATE teams SET channel_id = NULL WHERE id = ?", blue);
+      expect(problem()).toBe("channel");
+      core.storage.kv.put("settings", { team: { gamesChannelId: "c2" } });
+      expect(problem()).toBeNull();
     }));
 
   it("plans the posts of a game, in order, and none for a cancelled one", () =>
@@ -1156,6 +1177,8 @@ describe("games page data", () => {
         ...game,
       });
       plan(sql, `game:${id}:whos-in`, "m1");
+      // Posts are stored in milliseconds, games and planned posts in seconds.
+      sql.exec("UPDATE posts SET publish_at = ?", NOW * 1000);
       const post = readGame(sql, manager, id, time).posts.find(
         (item) => item.key === "whos-in",
       );
@@ -1163,6 +1186,7 @@ describe("games page data", () => {
         state: "posted",
         channelId: "c",
         messageId: "m1",
+        at: NOW,
       });
       expect(readGame(sql, manager, id, time).deletable).toBe(false);
     }));

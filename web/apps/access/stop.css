@@ -1,0 +1,649 @@
+/* Somebody who cannot go on: what is wrong stands on a sweater, and black holds
+   the ways out. The sweater follows the theme, the black is the same in all.
+   Phone first; from 1100px the sweater stands left of one long cut. */
+@layer screens {
+  .access-stop {
+    --cloth: var(--primary);
+    --yoke: var(--ground);
+    --pipe: var(--snow);
+    --rib: var(--primary);
+    --num: var(--ground);
+    --rim: var(--snow);
+    --ink: var(--primary-ink);
+    --head-ink: var(--snow);
+    --act: var(--primary);
+    --act-ink: var(--primary-ink);
+    --mesh: 0.075;
+    --side: max(
+      var(--stop-pad, 16px),
+      env(safe-area-inset-left, 0px),
+      env(safe-area-inset-right, 0px)
+    );
+    --yoke-h: 134px;
+    --collar-w: clamp(0px, 100vw - 17.6rem, 124px);
+    --collar-y: 25px;
+    --art: 176px;
+    --patch: 104px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-block-size: 100dvh;
+    overflow-x: clip;
+    background: var(--ground);
+    color: var(--snow);
+  }
+  .access-stop:where([data-scheme="dark"]:not([data-theme="pride"]) *) {
+    --cloth: var(--steel);
+    --yoke: var(--waiting);
+    --pipe: var(--primary);
+    --num: var(--snow);
+    --rim: var(--ground);
+    --ink: var(--snow);
+    --mesh: 0.16;
+  }
+  .access-stop:where([data-scheme="light"] *) {
+    --cloth: var(--theme-ground);
+    --yoke: var(--primary);
+    --pipe: var(--theme-snow);
+    --rib: var(--theme-snow);
+    --num: var(--theme-snow);
+    --ink: var(--theme-snow);
+    --head-ink: var(--primary-ink);
+  }
+  .access-stop :focus-visible {
+    outline: 3px solid var(--snow);
+    outline-offset: 2px;
+  }
+
+  /* The bar, on the shoulders. */
+  .access-stop__head {
+    position: absolute;
+    z-index: 6;
+    inset: var(--safe-top, 0px) 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-block-size: max(56px, 2.7rem);
+    padding: 0 calc(var(--side) - 6px) 0 var(--side);
+    color: var(--head-ink);
+  }
+  .access-stop__name {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font: 850 1.25rem / 1 var(--heading);
+    font-stretch: 84%;
+    letter-spacing: -0.02em;
+  }
+  .access-stop__name svg {
+    inline-size: 26px;
+    block-size: 26px;
+  }
+  .access-stop__shackle {
+    fill: var(--act);
+  }
+  .access-stop__head .access-stop__shackle:where([data-scheme="light"] *) {
+    fill: currentColor;
+  }
+  .access-stop__head .theme-trigger {
+    gap: 6px;
+    inline-size: auto;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    padding: 8px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 750 1rem / 1 var(--heading);
+    font-stretch: 88%;
+  }
+  .access-stop__head .theme-trigger svg {
+    inline-size: 20px;
+    block-size: 20px;
+    stroke-width: 2.3;
+  }
+
+  /* The stage: one sheet of cloth, sloped, with everything on it. */
+  .access-stop__main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-inline-size: 0;
+    outline: none;
+  }
+  .access-stop__stage {
+    position: relative;
+    display: grid;
+    flex: 1 0 282px;
+    min-block-size: min-content;
+    min-inline-size: 0;
+  }
+  .access-stop__plane {
+    display: grid;
+    grid-template: minmax(min-content, 1fr) / minmax(0, 1fr);
+    min-inline-size: 0;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .access-stop__cloth {
+    position: absolute;
+    inset: -170px 0 0 -70px;
+    overflow: clip;
+    background: var(--cloth);
+    clip-path: polygon(70px 0, 100% 0, 100% 100%, 0 100%);
+  }
+  .access-stop__cloth svg {
+    position: absolute;
+    overflow: visible;
+  }
+  .access-stop__cloth .access-stop__mesh {
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    fill: var(--ground);
+    opacity: var(--mesh);
+  }
+  .access-stop__cloth
+    .access-stop__mesh:where([data-scheme="dark"]:not([data-theme="pride"]) *) {
+    fill: var(--snow);
+  }
+  .access-stop__cloth .access-stop__folds {
+    inset: 170px 0 0 70px;
+    inline-size: calc(100% - 70px);
+    block-size: calc(100% - 170px);
+    fill: var(--ground);
+    opacity: 0.08;
+  }
+  .access-stop__cloth .access-stop__shoulders {
+    inset: 170px auto auto 70px;
+    inline-size: calc(100% - 70px);
+    block-size: var(--yoke-h);
+  }
+  .access-stop__yoke {
+    fill: var(--yoke);
+  }
+  .access-stop__pipe {
+    fill: none;
+    stroke: var(--pipe);
+    stroke-width: 6;
+  }
+  .access-stop__cloth .access-stop__collar {
+    inset: calc(170px + var(--collar-y)) auto auto
+      calc(70px + (100% - 70px - var(--collar-w)) / 2);
+    inline-size: var(--collar-w);
+    block-size: calc(var(--collar-w) * 46 / 150);
+  }
+  .access-stop__hole {
+    fill: var(--ground);
+  }
+  .access-stop__tag {
+    fill: var(--pipe);
+    opacity: 0.85;
+  }
+  .access-stop__rib {
+    fill: var(--rib);
+  }
+  .access-stop__ribs {
+    fill: none;
+    stroke: var(--ground);
+    stroke-width: 1.6;
+    opacity: 0.35;
+  }
+
+  /* What is sewn on, and what is said under it. The plane is already cut. */
+  .access-stop__poster {
+    --cut: calc(0 * var(--slope));
+    position: relative;
+    z-index: 2;
+    grid-area: 1 / 1;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    grid-auto-rows: auto;
+    align-content: end;
+    min-inline-size: 0;
+    padding: calc(var(--safe-top, 0px) + max(60px, 3rem)) var(--side) 20px;
+    color: var(--ink);
+  }
+  .access-stop__lede {
+    margin: 0 0 2px;
+    font: 800 1.75rem / 1.1 var(--heading);
+    font-stretch: 80%;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+  }
+  .access-stop__emblem {
+    position: relative;
+    min-block-size: 74px;
+    container: emblem / size;
+  }
+  .access-stop__back {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    padding-block: max(24px, (100cqb - var(--art)) / 2)
+      max(18px, (100cqb - var(--art)) / 2);
+    overflow: visible;
+  }
+  /* The words come first: on a short page the back is only cloth. */
+  @container emblem (block-size <= 138px) {
+    .access-stop__back {
+      display: none;
+    }
+  }
+  .access-stop__holes {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.6;
+    stroke-dasharray: 5 4;
+    opacity: 0.62;
+  }
+  .access-stop__rim {
+    fill: var(--rim);
+    stroke: var(--rim);
+    stroke-width: 13;
+    stroke-linejoin: round;
+  }
+  .access-stop__num {
+    fill: var(--num);
+  }
+  .access-stop__thread {
+    fill: none;
+    stroke: var(--rim);
+    stroke-width: 1.3;
+  }
+  .access-stop__sign {
+    stroke: var(--cloth);
+    stroke-width: 2.1;
+  }
+  .access-stop__back[data-mark] {
+    & .access-stop__holes {
+      stroke-width: 0.18;
+      stroke-dasharray: 0.55 0.44;
+      opacity: 0.85;
+    }
+    & .access-stop__rim {
+      stroke-width: 1.5;
+    }
+    & .access-stop__thread {
+      stroke-width: 0.15;
+    }
+  }
+  /* What broke has come off its stitches. */
+  .access-stop__back[data-how="loose"] {
+    & .access-stop__holes {
+      opacity: 1;
+    }
+    & .access-stop__face {
+      transform-box: fill-box;
+      transform-origin: 50% 50%;
+      translate: 3px 8px;
+      rotate: calc(-1 * var(--slope));
+    }
+  }
+
+  /* Two patches and the seam between them. */
+  .access-stop__poster[data-seam] {
+    grid-template-rows: minmax(min-content, 1fr);
+    padding-block-start: 134px;
+  }
+  .access-stop__seam {
+    display: grid;
+    grid-template-columns: var(--patch) minmax(0, 1fr) var(--patch);
+    align-items: center;
+    align-self: center;
+    max-inline-size: 640px;
+    margin-block-end: 14px;
+  }
+  .access-stop__seam[data-torn] > .access-stop__patch:last-child {
+    translate: 0 20%;
+  }
+  .access-stop__patch {
+    display: grid;
+    place-items: center;
+    block-size: var(--patch);
+    background: var(--patch-cloth, var(--ground));
+    color: var(--snow);
+    clip-path: polygon(
+      14px 0,
+      100% 0,
+      100% calc(100% - 14px),
+      calc(100% - 14px) 100%,
+      0 100%,
+      0 14px
+    );
+  }
+  .access-stop__patch svg {
+    inline-size: 52%;
+    block-size: 52%;
+  }
+  .access-stop__seam > svg {
+    inline-size: 100%;
+    block-size: 20px;
+    overflow: visible;
+  }
+  .access-stop__pricks {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 3;
+    stroke-dasharray: 3 11;
+  }
+  .access-stop__stitch {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 7;
+    stroke-dasharray: 16 8;
+    clip-path: inset(-20px calc(100% - var(--sewn) * 100%) -20px 0);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .access-stop__stitch {
+      transition: clip-path 420ms linear;
+    }
+  }
+
+  /* The ways out. */
+  .access-stop__panel {
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: 10px;
+    padding: 14px var(--side) 8px;
+  }
+  .access-stop__why {
+    justify-self: center;
+    max-inline-size: 100%;
+    margin: 0;
+    color: var(--frost);
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    text-align: center;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .access-stop__why span {
+    white-space: nowrap;
+  }
+  .access-stop__panel .button {
+    gap: 9px;
+    inline-size: 100%;
+    min-block-size: 52px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--raised);
+    color: var(--snow);
+    font: 700 1rem / 1.2 var(--body);
+    letter-spacing: normal;
+  }
+  .access-stop__panel .button > svg {
+    flex: none;
+    inline-size: 22px;
+    block-size: 22px;
+  }
+  .access-stop__panel .button--primary {
+    min-block-size: 60px;
+    background: var(--act);
+    color: var(--act-ink);
+    font: 800 1.25rem / 1.1 var(--heading);
+    font-stretch: 88%;
+  }
+  .access-stop__panel .button:disabled {
+    background: var(--raised);
+    color: var(--muted);
+    opacity: 1;
+  }
+  .access-stop__beside {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 8px;
+  }
+  .access-stop__beside:empty {
+    display: none;
+  }
+  .access-stop__servers {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .access-stop__servers li + li {
+    border-block-start: 1px solid var(--rule);
+  }
+  .access-stop__servers button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    inline-size: 100%;
+    min-block-size: 56px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 700 1rem / 1.2 var(--body);
+    text-align: start;
+    cursor: pointer;
+  }
+  .access-stop__servers span {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .access-stop__servers button > svg:last-child {
+    flex: none;
+    inline-size: 22px;
+    block-size: 22px;
+  }
+  .access-stop__account {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .access-stop__account > * {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 4px;
+    min-block-size: 56px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--snow);
+    font: 700 0.8125rem / 1.2 var(--body);
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .access-stop__account > :disabled {
+    color: var(--muted);
+    cursor: default;
+  }
+  .access-stop__account svg {
+    inline-size: 22px;
+    block-size: 22px;
+  }
+  @media (hover: hover) {
+    .access-stop__panel .button--secondary:hover:not(:disabled),
+    .access-stop__account > :hover:not(:disabled) {
+      background: var(--steel);
+    }
+    .access-stop__servers button:hover span,
+    .access-stop__foot a:hover {
+      color: var(--act);
+    }
+  }
+
+  /* The foot. */
+  .access-stop__foot {
+    padding: 6px var(--side) var(--safe-bottom, 0px);
+  }
+  .access-stop__foot nav {
+    display: flex;
+    flex-wrap: wrap;
+    margin-inline: -8px;
+  }
+  .access-stop__foot a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    padding-inline: 8px;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .access-stop__foot a:last-child {
+    margin-inline-start: auto;
+  }
+
+  @media (width >= 768px) {
+    .access-stop {
+      --stop-pad: 24px;
+      --yoke-h: 170px;
+      --collar-w: 190px;
+      --collar-y: 46px;
+      --art: 250px;
+      --patch: 132px;
+    }
+    .access-stop__head {
+      min-block-size: 64px;
+    }
+    .access-stop__name {
+      font-size: 1.375rem;
+    }
+    .access-stop__name svg {
+      inline-size: 28px;
+      block-size: 28px;
+    }
+    .access-stop__stage {
+      flex-basis: 480px;
+    }
+    .access-stop__poster {
+      padding-block: 84px 34px;
+    }
+    .access-stop__poster[data-seam] {
+      padding-block-start: 176px;
+    }
+    .access-stop__seam {
+      margin-block-end: 34px;
+    }
+    .access-stop__panel {
+      gap: 14px;
+      inline-size: min(100%, 460px + 2 * var(--side));
+      margin-inline: auto;
+      padding-block: 24px 30px;
+    }
+    .access-stop__foot {
+      padding-block-end: 8px;
+    }
+  }
+
+  /* One long cut, the ways out on the right of it; a phone on its side too. */
+  @media (width >= 1100px), (width >= 768px) and (height <= 560px) {
+    .access-stop {
+      --way: 560px;
+      --lean: calc(100dvh * var(--tan));
+      --yoke-h: 190px;
+      --collar-w: 245px;
+      --collar-y: 56px;
+      --art: min(270px, 30vh);
+      display: grid;
+      grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) var(--way);
+      block-size: 100dvh;
+      min-block-size: 680px;
+    }
+    .access-stop__back[data-how="loose"] .access-stop__face {
+      translate: 2px 4px;
+    }
+    .access-stop__head {
+      padding-inline-end: 58px;
+    }
+    .access-stop__head .theme-trigger {
+      color: var(--snow);
+    }
+    .access-stop__main {
+      display: grid;
+      grid-area: 1 / 1 / 3 / 3;
+      grid-template: subgrid / subgrid;
+    }
+    .access-stop__stage {
+      grid-area: 1 / 1 / 3 / 2;
+      overflow: clip;
+    }
+    /* Black laid over the cloth, so no thread of colour shows along the cut. */
+    .access-stop__stage::after {
+      content: "";
+      position: absolute;
+      z-index: 3;
+      inset: 0 -1px 0 auto;
+      inline-size: calc(var(--lean) + 1px);
+      background: var(--ground);
+      clip-path: polygon(calc(100% - 1px) 0, 100% 0, 100% 100%, 0 100%);
+    }
+    .access-stop__cloth {
+      inset-block-end: -200px;
+    }
+    .access-stop__poster {
+      padding: 100px calc(var(--lean) + 12px) 84px 48px;
+    }
+    .access-stop__poster[data-seam] {
+      align-content: center;
+      padding-block-start: 210px;
+    }
+    .access-stop__seam {
+      max-inline-size: none;
+      margin-block-end: 24px;
+    }
+    .access-stop__panel {
+      grid-area: 1 / 2;
+      align-content: start;
+      inline-size: auto;
+      min-block-size: 0;
+      margin: 0;
+      padding: var(--line-up, 72px) 64px 24px 24px;
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    .access-stop__servers button {
+      min-block-size: 60px;
+    }
+    .access-stop__foot {
+      position: relative;
+      grid-area: 2 / 2;
+      padding: 0 64px 16px 24px;
+    }
+    .access-stop__foot a:last-child {
+      margin-inline-start: 0;
+    }
+  }
+  @media (width >= 768px) and (height <= 560px) {
+    .access-stop {
+      --way: 46vw;
+      --yoke-h: 96px;
+      --collar-w: 124px;
+      --collar-y: 25px;
+      --patch: 72px;
+      block-size: auto;
+      min-block-size: 100dvh;
+    }
+    .access-stop__head,
+    .access-stop__panel,
+    .access-stop__foot {
+      padding-inline-end: var(--side);
+    }
+    .access-stop__panel {
+      align-content: safe center;
+      padding-block: 60px 12px;
+    }
+    .access-stop__stage {
+      align-self: start;
+      block-size: 100dvh;
+    }
+    .access-stop__poster,
+    .access-stop__poster[data-seam] {
+      padding-block: 64px 36px;
+    }
+    .access-stop__emblem {
+      min-block-size: 40px;
+    }
+  }
+}

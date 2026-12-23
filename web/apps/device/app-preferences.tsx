@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import {
   Bell,
   CalendarClock,
@@ -13,8 +14,8 @@ import { lazy, type ReactNode, Suspense } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
 import { moduleOn } from "../../../src/core/module-registry";
 import { embedded } from "../../client";
+import { playerPaths } from "../../routes";
 import { Failure, Pending } from "../../ui";
-import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { AccountSettings } from "../shell";
 import { widgetChoices } from "./bridge";
@@ -22,6 +23,7 @@ import { type Phone, usePhone } from "./context";
 import styles from "./device.css?url";
 import { menu, type PreferencePage, PreferenceSheet } from "./phone";
 import { canEstimate, firstTrip, upcoming } from "./plans";
+import { Beside, usePreference } from "./preference";
 import { nextTime } from "./timeline";
 
 const MySignInMethods = lazy(() =>
@@ -54,14 +56,17 @@ export function AppPreferences(
   );
 }
 
-export function PlanPreferences({
-  phone,
-  player,
-}: {
-  phone: Phone;
-  player: boolean;
-}) {
-  const detail = usePageDetail("preference", ["trip"]);
+/** Stride's open beside a page, Rally's stand on one. */
+export function PlanPreferences(props: { phone: Phone; player: boolean }) {
+  return (
+    <Beside value={props.player}>
+      <Parts {...props} />
+    </Beside>
+  );
+}
+
+function Parts({ phone, player }: { phone: Phone; player: boolean }) {
+  const detail = usePreference();
   const workspace = useWorkspace();
   const kit = player && moduleOn(workspace, "team");
   const { supports, native, settings, status, snapshot } = phone;
@@ -82,14 +87,23 @@ export function PlanPreferences({
       lead={<Icon size={21} aria-hidden />}
       meta={summary}
       open={
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          onClick={() => {
-            if (key !== "kit" && key !== "times") phone.refresh();
-            detail.open(key);
-          }}
-        />
+        key === "ice" ? (
+          // A place of its own, not a part of the settings.
+          <Link
+            to={playerPaths.schedule}
+            search={{ guild: workspace.guild, preference: key }}
+            onClick={phone.refresh}
+          />
+        ) : (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => {
+              if (key !== "kit" && key !== "times") phone.refresh();
+              detail.open(key);
+            }}
+          />
+        )
       }
     />
   );
@@ -153,7 +167,9 @@ export function PlanPreferences({
   const requested = detail.value?.split(".")[0];
   const page =
     !phone.unavailable &&
-    [...trips, ...local].find(([key]) => key === requested)?.[0];
+    [...trips, ...local].find(
+      ([key]) => key === requested && key !== "ice",
+    )?.[0];
   return (
     <>
       {!phone.unavailable && (

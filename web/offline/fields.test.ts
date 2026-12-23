@@ -120,7 +120,9 @@ const ALLOWED = {
     ...under("sharpening", OFFER),
     ...under(
       "availableIce",
-      "kind kindName rinkId rinkName surface group startsAt endsAt".split(" "),
+      "key kind kindName rinkId rinkName surface group startsAt endsAt".split(
+        " ",
+      ),
     ),
   ],
   schedule: [

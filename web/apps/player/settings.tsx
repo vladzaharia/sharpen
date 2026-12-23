@@ -1,21 +1,22 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  Link,
-  useNavigate,
-  useRouter,
-  useRouterState,
-  useSearch,
-} from "@tanstack/react-router";
+import { useRouterState } from "@tanstack/react-router";
 import { ArrowLeft, Ban, Car, Coins, Flag, KeyRound } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useCallback, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 import { Failure, ListRow, RowList } from "../../../packages/ui/src";
 import { BLOCKED_PEOPLE } from "../../../src/copy";
 import { REPORT_ABUSE } from "../../../src/core/app-head";
 import { moduleOn } from "../../../src/core/module-registry";
 import { ApiError, appHref, embedded } from "../../client";
 import { accountHref, appWindow } from "../../hosts";
-import { playerPaths } from "../../routes";
 import { needsSignal } from "../../shell/account/phone";
+import { SideLink, type SideProps, useSide } from "../../shell/area";
 import { Task } from "../../shell/side";
 import { Button, Pending } from "../../ui";
 import { useWorkspace } from "../../workspace";
@@ -23,9 +24,9 @@ import { PlanPreferences } from "../device/app-preferences";
 import { usePhone } from "../device/context";
 import device from "../device/device.css?url";
 import {
-  CREDITS_TAB,
   Credits,
-  type CreditTeam,
+  useCreditsKnown,
+  useCreditsShown,
   useCreditTeams,
 } from "../hone/credits";
 import { runKey, storedRun } from "../run";
@@ -34,7 +35,8 @@ import { meQuery, type PlayerMe, type Read } from "./api";
 import { HomePage } from "./next";
 import { Preferences } from "./preferences";
 import styles from "./settings.css?url";
-import { clubSearch } from "./shared";
+import { useReturnFocus } from "./side-return";
+import { fromSettings, useSidePage } from "./sides";
 
 const MySignInMethods = lazy(() =>
   import("../home/sign-in").then((module) => ({
@@ -43,6 +45,7 @@ const MySignInMethods = lazy(() =>
 );
 
 const TITLES = {
+  credits: "Credits",
   trips: "Trips and alarms",
   account: "Sign-in and account",
 } as const;
@@ -56,25 +59,13 @@ function More({ me }: { me?: Read<PlayerMe> }) {
     { surface: "player", personId: me?.personId ?? undefined, guild },
     me?.personId ? me.teams : [],
   );
-  const to = (tab: Inner) => (
-    <Link
-      to={playerPaths.settings}
-      search={clubSearch(guild, { tab })}
-      replace
-    />
-  );
   return (
     <RowList label="More" cells={{ lead: true, last: true }}>
       {phone && me && (
         <ListRow
           name={TITLES.trips}
           lead={<Car size={21} aria-hidden />}
-          open={
-            <Link
-              to={playerPaths.schedule}
-              search={clubSearch(guild, { preference: "trips.times" })}
-            />
-          }
+          open={<SideLink side="settings/trips" replace />}
         />
       )}
       {credits && (
@@ -82,24 +73,14 @@ function More({ me }: { me?: Read<PlayerMe> }) {
           name="Credits"
           lead={<Coins size={21} aria-hidden />}
           meta={credits.left !== undefined && `${credits.left} left`}
-          open={
-            <Link
-              to={playerPaths.settings}
-              search={clubSearch(guild, {
-                tab: CREDITS_TAB,
-                team: credits.team.id,
-              })}
-            />
-          }
+          open={<SideLink side={`credits/${credits.team.id}`} replace />}
         />
       )}
       {me && (
         <ListRow
           name={BLOCKED_PEOPLE}
           lead={<Ban size={21} aria-hidden />}
-          open={
-            <Link to={playerPaths.blocked} search={clubSearch(guild, {})} />
-          }
+          open={<SideLink side="blocked" replace />}
         />
       )}
       <ListRow
@@ -114,7 +95,7 @@ function More({ me }: { me?: Read<PlayerMe> }) {
           open={
             // An installed app links a sign-in only from this address.
             appWindow() ? (
-              to("account")
+              <SideLink side="account" replace />
             ) : (
               // biome-ignore lint/a11y/useAnchorContent: the row gives the link its name.
               <a
@@ -129,60 +110,61 @@ function More({ me }: { me?: Read<PlayerMe> }) {
   );
 }
 
-const NO_TEAMS: CreditTeam[] = [];
-
-/** Their own credits stand on a page of their own, at an address of Settings. */
-export function SettingsPage() {
+/** Their own credits, at the team in the address or the one they looked at last. */
+function TeamCredits({ me, rest }: { me: Read<PlayerMe>; rest: string }) {
   const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
-  const navigate = useNavigate();
-  const { data } = useQuery({ ...meQuery(guild), enabled: false });
-  const here = search.tab === CREDITS_TAB && data?.personId ? data : undefined;
-  const known = (id: unknown) => here?.teams.find((club) => club.id === id)?.id;
+  const side = useSide();
+  const known = (id: unknown) => me.teams.find((club) => club.id === id)?.id;
   const team =
-    known(search.team) ??
-    (here &&
-      storedRun(
-        runKey("player", `duties-${here.personId}`, guild),
-        known,
-        here.timeZone,
-        here.serverClock,
-      )) ??
-    here?.teams[0]?.id;
+    known(rest) ??
+    storedRun(
+      runKey("player", `duties-${me.personId}`, guild),
+      known,
+      me.timeZone,
+      me.serverClock,
+    ) ??
+    me.teams[0]?.id;
   const scope = {
     surface: "player" as const,
-    personId: here?.personId ?? undefined,
+    personId: me.personId ?? undefined,
     guild,
   };
-  const teams = here?.teams ?? NO_TEAMS;
-  const open = useCreditTeams(
+  const shown = useCreditsShown(
     scope,
-    teams.filter(({ id }) => id === team),
+    me.teams.find((club) => club.id === team),
   );
-  if (!team || !open.length) return <PlayerSettings />;
+  // With nothing to see here, the settings are where they stand.
+  useEffect(() => {
+    if (shown === false) side.replace("settings");
+  }, [shown, side.replace]);
+  if (!team || shown === false) return null;
   return (
     <Credits
       {...scope}
+      beside
       team={team}
-      teams={teams}
-      select={(next) =>
-        void navigate({
-          to: ".",
-          search: { ...search, team: next },
-          resetScroll: false,
-        })
-      }
+      teams={me.teams}
+      select={(id) => side.replace(`credits/${id}`)}
     />
   );
 }
 
-/** Settings stand over Next, as every task does. */
-function PlayerSettings() {
+/** The old address: the same settings, beside the first page. While a sign-in is being linked
+ * the person stands here, and the frame draws the account over the first page. */
+export function SettingsPage() {
+  const linking = useRouterState({ select: (s) => s.location.state.linking });
+  return linking ? <HomePage /> : <Elsewhere />;
+}
+
+function Elsewhere() {
+  return useSidePage(fromSettings);
+}
+
+/** Settings open beside the page the person is on. */
+export function SettingsSide({ name, rest, onClose }: SideProps) {
   const scope = useWorkspace();
   const { guild } = scope;
-  const navigate = useNavigate();
-  const router = useRouter();
-  const search = useSearch({ strict: false });
+  const side = useSide();
   const phone = usePhone();
   const teamOn = moduleOn(scope, "team");
   const [unsaved, setUnsaved] = useState(false);
@@ -194,14 +176,20 @@ function PlayerSettings() {
     refetchOnMount: "always",
   });
   const me = read.data;
-  // Linking a sign-in in an installed app takes the view out of the address.
-  const linking = useRouterState({ select: (s) => s.location.state.linking });
+  // The Credits row stands among the others: all are drawn once its balances answered.
+  const known = useCreditsKnown(
+    { surface: "player", personId: me?.personId ?? undefined, guild },
+    me && (me.personId ? me.teams : []),
+  );
+  useReturnFocus();
   const inner: Inner | undefined =
-    search.preference || search.tab === "trips"
-      ? "trips"
-      : search.tab === "account" || linking
+    name === "credits"
+      ? "credits"
+      : name === "account"
         ? "account"
-        : undefined;
+        : rest.split("/")[0] === "trips"
+          ? "trips"
+          : undefined;
   let body: ReactNode;
   if (inner === "trips" && phone)
     body = (
@@ -222,19 +210,40 @@ function PlayerSettings() {
         )}
       </div>
     );
-  const shown = body ? inner : undefined;
+  else if (inner === "credits" && me)
+    body =
+      me.personId && me.teams.length ? (
+        <TeamCredits me={me} rest={rest} />
+      ) : (
+        <>
+          <h2>{me.personId ? "No team yet" : "No profile yet"}</h2>
+          <SideLink
+            side="profile"
+            className="button button--primary stride-settings__wide"
+          >
+            Open my profile
+          </SideLink>
+        </>
+      );
+  // Trips without a phone show the settings themselves.
+  const shown = inner === "trips" && !phone ? undefined : inner;
   if (!body)
     body = !teamOn ? (
       <More />
-    ) : read.isPending ? (
-      <Pending />
+    ) : (read.isPending && !read.isPaused) || (me && !known) ? (
+      // Credits are tall: their sheet stands at full height before they arrive.
+      <div
+        className={inner === "credits" ? "stride-settings__hold" : undefined}
+      >
+        <Pending />
+      </div>
     ) : !me ? (
       <Failure
         error={
           read.error instanceof ApiError &&
           ![401, 403].includes(read.error.status)
             ? new ApiError("Settings not loaded.", read.error.status)
-            : read.error
+            : (read.error ?? new Error("Settings unavailable offline."))
         }
         retry={() => void read.refetch()}
       />
@@ -248,62 +257,39 @@ function PlayerSettings() {
     ) : (
       <>
         <h2>No profile yet</h2>
-        <Link
-          to={playerPaths.profile}
-          search={clubSearch(guild)}
+        <SideLink
+          side="profile"
           className="button button--primary stride-settings__wide"
         >
           Open my profile
-        </Link>
+        </SideLink>
         <div className="stride-settings__part">
           <More />
         </div>
       </>
     );
   return (
-    <>
-      <HomePage />
-      <Task
-        title={shown ? TITLES[shown] : "Settings"}
-        paint="steel"
-        className="stride-settings__sheet"
-        unsaved={unsaved && !shown}
-        // Back, Escape and Close lead where the person came from.
-        onClose={() =>
-          router.history.canGoBack()
-            ? router.history.back()
-            : void navigate({
-                to: playerPaths.home,
-                search: clubSearch(guild),
-                replace: true,
-              })
-        }
-      >
-        <link rel="stylesheet" href={styles} precedence="player" />
-        <div className="stride-settings" data-volume="calm">
-          {shown && (
-            <Button
-              className="stride-settings__back"
-              onClick={() =>
-                void navigate({
-                  to: ".",
-                  search: {
-                    ...search,
-                    tab: undefined,
-                    preference: undefined,
-                    trip: undefined,
-                  },
-                  replace: true,
-                })
-              }
-            >
-              <ArrowLeft aria-hidden />
-              Settings
-            </Button>
-          )}
-          {body}
-        </div>
-      </Task>
-    </>
+    <Task
+      title={shown ? TITLES[shown] : "Settings"}
+      paint="steel"
+      className="stride-settings__sheet"
+      unsaved={unsaved && !shown}
+      onClose={onClose}
+    >
+      <link rel="stylesheet" href={styles} precedence="player" />
+      <div className="stride-settings" data-volume="calm">
+        {shown && teamOn && (
+          <Button
+            className="stride-settings__back"
+            onClick={() => side.replace("settings")}
+          >
+            <ArrowLeft aria-hidden />
+            Settings
+          </Button>
+        )}
+        {shown !== "credits" && body}
+      </div>
+      {shown === "credits" && body}
+    </Task>
   );
 }

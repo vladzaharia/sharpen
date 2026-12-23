@@ -295,7 +295,7 @@
       font-weight: var(--weight-strong);
     }
   }
-  @container game (inline-size < 59rem) {
+  @container game (inline-size < 57rem) {
     .game-areas {
       display: block;
     }

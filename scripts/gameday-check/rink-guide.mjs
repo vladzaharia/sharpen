@@ -44,8 +44,11 @@ export async function run(h, size) {
     assert.ok((await preview.boundingBox()).width >= 120);
     await page.getByRole("link", { name: "Rink guide" }).click();
     await h.planMark(page, "r2");
-    assert.equal(new URL(page.url()).searchParams.get("tab"), "rink");
-    await page.getByRole("button", { name: "Share room" }).click();
+    const at = () => new URL(page.url());
+    assert.equal(at().searchParams.get("side"), "rink/snoqualmie/2");
+    assert.ok(at().pathname.endsWith(`/${game.id}`));
+    const guide = page.locator(".rinks-guide--side");
+    await guide.getByRole("button", { name: "Share room" }).click();
     // A sheet on a phone and a tablet, a pane beside the plan on a desktop.
     await page.getByLabel("Room number or name").fill("4");
     await page
@@ -88,7 +91,7 @@ export async function run(h, size) {
     };
     t.server.revision++;
     await t.advance(11_000);
-    await page.getByText("Posted by the rink").waitFor();
+    await guide.getByText("Posted by the rink").waitFor();
     await chosen("l11").waitFor();
     assert.deepEqual(await bounds(), before);
     assert.ok(
@@ -114,17 +117,8 @@ export async function run(h, size) {
       await page.getByRole("button", { name: "Update room" }).count(),
       0,
     );
-    // Without a second pane the rink's pages open over the plan, with an
-    // address of their own; a desktop has them beside it.
-    const access = page.getByText("Access", { exact: true }).first();
-    if (size[0] !== "desktop") {
-      await page.getByRole("button", { name: "The rink", exact: true }).click();
-      await access.waitFor();
-      assert.equal(new URL(page.url()).searchParams.get("section"), "services");
-      await page.goBack();
-      await access.waitFor({ state: "hidden" });
-    } else await access.waitFor();
-    await chosen("l11").waitFor();
+    // What there is to know of the rink stands under its plan.
+    await page.locator(".rinks-guide__about").getByText("Check-in").waitFor();
     await page.goBack();
     await page
       .locator(".rg-game-actions")

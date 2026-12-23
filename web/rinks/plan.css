@@ -40,6 +40,18 @@
     height: 100%;
     overflow: visible;
   }
+  /* The land runs on beyond the flags: half a map to either side. */
+  .rinks-plan__country {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: -50%;
+    width: 200%;
+    max-width: none;
+    height: 100%;
+  }
+  .rinks-plan__view[data-kind="region"][data-loose] {
+    overflow-x: hidden;
+  }
   .rinks-plan__shot,
   .rinks-plan__streets {
     position: absolute;
@@ -267,6 +279,16 @@
     font: 850 max(calc(34 * var(--u)), min(1.0625rem, 19px)) / 1 var(--heading);
     font-stretch: 80%;
   }
+  .rinks-plan__map[data-portrait] .rinks-plan__pin[data-kind="rink"] {
+    padding: 0 2px;
+    overflow-wrap: normal;
+  }
+  .rinks-plan__map[data-portrait]
+    .rinks-plan__pin[data-kind="rink"]
+    b:not([data-digit]) {
+    font-size: max(calc(30 * var(--u)), min(0.875rem, 16px));
+    font-stretch: 62%;
+  }
   .rinks-plan__pin[data-kind="rink"] b[data-digit] {
     font-size: calc(52 * var(--u));
   }
@@ -361,6 +383,18 @@
     }
   }
 
+  /* A small plan says the way, the rinks, the rooms and the doors. The rest comes with its
+     button, or closer up. */
+  .rinks-plan[data-calm]
+    :is(.rinks-plan__pin, .rinks-plan__lead):is(
+      [data-kind="token"],
+      [data-kind="service"],
+      [data-kind="hall"],
+      [data-kind="callout"]
+    ):not([data-picked], [data-lit], [data-near], [data-on]) {
+    visibility: hidden;
+  }
+
   .rinks-plan__walker[hidden] {
     display: none;
   }
@@ -410,8 +444,8 @@
 
   /* The land is dark in every theme, and so is what stands on it. */
   .rinks-plan:is([data-scheme="light"] *) {
-    --accent: var(--paint-ink);
-    --on-accent: var(--paint);
+    --accent: var(--theme-paint, var(--paint-ink));
+    --on-accent: var(--theme-paint-ink, var(--paint));
   }
   .rinks-plan {
     --snow: var(--paint-ink);
@@ -467,10 +501,8 @@
     transform: skewY(var(--cut));
     transform-origin: 0 100%;
   }
-  @media (max-width: 47.99em) {
-    .rinks-plan:has([data-portrait]) .rinks-plan__zoom {
-      grid-auto-flow: row;
-    }
+  .rinks-plan[data-small]:has([data-portrait]) .rinks-plan__zoom {
+    grid-auto-flow: row;
   }
   .rinks-plan__zoom button {
     display: grid;

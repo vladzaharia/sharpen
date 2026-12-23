@@ -383,7 +383,7 @@ try {
   await attachment.click();
   await page.getByRole("option", { name: /Saturday skate/ }).click();
   await attachment.getByText(/Saturday skate/).waitFor();
-  await by("link", "Next", places).click();
+  await by("link", /^Next/, places).click();
   await heading(current);
   for (const [label, path, title] of [
     ["Rings", "hollows", "Hollows"],

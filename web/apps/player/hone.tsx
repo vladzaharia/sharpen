@@ -3,6 +3,7 @@ import { Link, useLocation, useSearch } from "@tanstack/react-router";
 import { TRAINING } from "../../../src/copy";
 import { levelOf, trainingName } from "../../../src/shell/level";
 import { playerPaths } from "../../routes";
+import { SideLink } from "../../shell/area";
 import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { Hone } from "../hone";
@@ -31,12 +32,19 @@ export function HonePage() {
     : (preferredTeam(me) ?? teams[0]);
   const level = levelOf(active);
   const title = level ? trainingName(level) : TRAINING;
+  // Without a signal the read waits rather than fails.
+  const stuck = identity.isPending && identity.isPaused;
   usePageDefaults({ guild, team: active?.id });
   return (
-    <PlayerPage title={title} team={active} kind="own">
-      {!here ? null : identity.error ? (
+    // Which training this is comes with the person, so it has no name before them.
+    <PlayerPage
+      title={identity.isPending && !stuck ? "" : title}
+      team={active}
+      kind="own"
+    >
+      {!here ? null : identity.error || stuck ? (
         <Unread
-          error={identity.error}
+          error={identity.error ?? new Error("Training unavailable offline.")}
           name={title}
           retry={() => void identity.refetch()}
         />
@@ -64,13 +72,12 @@ export function HonePage() {
               </Link>
             ))
           ) : (
-            <Link
+            <SideLink
+              side="profile"
               className="button button--big button--primary"
-              to={playerPaths.profile}
-              search={scopedSearch(search, guild, { team: undefined })}
             >
               My profile
-            </Link>
+            </SideLink>
           )}
         </Standing>
       )}

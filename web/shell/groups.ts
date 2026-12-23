@@ -50,6 +50,22 @@ export function foundGroups(
     });
 }
 
+/** The place in the menu of what is open beside: the one whose side names the most of it. A row
+ * for `settings` stands for every part that has no row of its own. */
+export function besideIn(groups: Group[], side: string | undefined) {
+  if (!side) return;
+  let best: { entry: Entry; length: number } | undefined;
+  for (const entry of groups.flatMap(({ entries }) => entries)) {
+    const own = entry.to.startsWith("?")
+      ? new URLSearchParams(entry.to).get("side")
+      : null;
+    if (own && `${side}/`.startsWith(`${own}/`))
+      if (own.length > (best?.length ?? 0))
+        best = { entry, length: own.length };
+  }
+  return best?.entry;
+}
+
 /** The groups somebody left open, and the group of the place they were in. */
 export type Folds = { at: GroupId | undefined; open: GroupId[] };
 

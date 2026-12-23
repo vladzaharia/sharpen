@@ -16,6 +16,7 @@ import {
   type Sort,
   selectRows,
   stretch,
+  tickable,
 } from "./data-table-state.js";
 import { Empty } from "./states.js";
 
@@ -41,6 +42,8 @@ export type DataRow = {
   cells: readonly ReactNode[];
   current?: boolean;
   className?: string;
+  /** Cannot be ticked. */
+  fixed?: boolean;
 };
 
 function Tick({
@@ -48,12 +51,14 @@ function Tick({
   checked,
   mixed = false,
   tabbed,
+  disabled,
   onClick,
 }: {
   label: string;
   checked: boolean;
   mixed?: boolean;
   tabbed: boolean;
+  disabled?: boolean;
   onClick(event: MouseEvent<HTMLInputElement>): void;
 }) {
   const box = useRef<HTMLInputElement>(null);
@@ -68,6 +73,7 @@ function Tick({
         aria-label={label}
         checked={checked}
         tabIndex={tabbed ? undefined : -1}
+        disabled={disabled}
         onChange={() => {}}
         onClick={onClick}
       />
@@ -90,6 +96,7 @@ export function DataTable({
   none = "None yet.",
   size = 100,
   stackEarly = false,
+  found = "",
 }: {
   label: string;
   columns: readonly DataColumn[];
@@ -106,25 +113,35 @@ export function DataTable({
   size?: number;
   /** Stack below tablet width, for tables with many columns and none left out. */
   stackEarly?: boolean;
+  /** What the rows were searched by. Another search starts at the first page. */
+  found?: string;
 }) {
   const [first, setFirst] = useState(0);
   const [at, setAt] = useState<RowId>();
   const anchor = useRef<RowId>(undefined);
   const body = useRef<HTMLTableSectionElement>(null);
+  const order = JSON.stringify([sort?.column, sort?.direction, found]);
+  const [ordered, setOrdered] = useState(order);
+  if (ordered !== order) {
+    setOrdered(order);
+    setFirst(0);
+  }
   if (!rows.length) return <Empty>{none}</Empty>;
 
   const { from, to } = pageRange(rows.length, size, first);
   const page = rows.slice(from, to);
   const ids = page.map((row) => row.id);
   const ticked = new Set(selected);
-  const onPage = ids.filter((id) => ticked.has(id)).length;
+  const free = tickable(page);
+  const onPage = free.filter((id) => ticked.has(id)).length;
   const stop = at !== undefined && ids.includes(at) ? at : ids[0];
   const walks = !!(onOpen || onSelect);
 
   function tick(id: RowId, on: boolean, extend: boolean) {
+    if (!free.includes(id)) return;
     const some =
       extend && anchor.current !== undefined
-        ? stretch(ids, anchor.current, id)
+        ? stretch(ids, anchor.current, id).filter((one) => free.includes(one))
         : [id];
     if (!extend) anchor.current = id;
     onSelect?.(selectRows(selected, some, on));
@@ -138,7 +155,13 @@ export function DataTable({
       event.preventDefault();
       const other = ids[next] as RowId;
       if (event.shiftKey && onSelect)
-        onSelect(selectRows(selected, [id, other], true));
+        onSelect(
+          selectRows(
+            selected,
+            [id, other].filter((one) => free.includes(one)),
+            true,
+          ),
+        );
       setAt(other);
       (body.current?.rows[next] as HTMLElement | undefined)?.focus();
     } else if (event.key === "Enter" && onOpen) {
@@ -189,11 +212,12 @@ export function DataTable({
               <th className="ui-data-table__ticks">
                 <Tick
                   label="Select all"
-                  checked={onPage === ids.length}
-                  mixed={onPage > 0 && onPage < ids.length}
+                  checked={onPage > 0 && onPage === free.length}
+                  mixed={onPage > 0 && onPage < free.length}
                   tabbed
+                  disabled={!free.length}
                   onClick={() =>
-                    onSelect(selectRows(selected, ids, onPage !== ids.length))
+                    onSelect(selectRows(selected, free, onPage !== free.length))
                   }
                 />
               </th>
@@ -247,6 +271,7 @@ export function DataTable({
                     label={`Select ${row.name ?? row.id}`}
                     checked={ticked.has(row.id)}
                     tabbed={false}
+                    disabled={row.fixed}
                     onClick={(event) =>
                       tick(row.id, !ticked.has(row.id), event.shiftKey)
                     }
