@@ -1,10 +1,18 @@
 import { decisionExample } from "../../../src/team/coaching/practice-reads";
-import { benchCall, goalieCounters } from "../../../src/team/coaching/reads";
+import {
+  benchCall,
+  goalieCounters,
+  groupFindings,
+  scoutReads,
+  sharedCounters,
+  teamReads,
+} from "../../../src/team/coaching/reads";
 import {
   type ClipMarker,
   type Finding,
   isRisk,
   type Metric,
+  type ScoutProfile,
   topics,
 } from "../../../src/team/coaching/topics";
 import type { HoneData, HoneGame } from "../../../src/team/coaching/view";
@@ -353,5 +361,44 @@ export function jobs(
           .filter((p) => (word === "Goalie" ? line?.name === "Goalie" : p.on))
           .map((p) => ({ name: p.who, number: p.number }));
     return { place: word, say, who };
+  });
+}
+
+export type Verdict = {
+  finding: Finding;
+  /** Whether the habit is the other club's. */
+  scout: boolean;
+  before?: { hits: number; seen: number; at: number };
+  /** Whether it moved our way, when there is a game before. */
+  better?: boolean;
+};
+
+/** Each cue of a played game beside the last game before it that shows it. */
+export function verdicts(
+  data: HoneData,
+  opponent: ScoutProfile | undefined,
+  game: HoneGame,
+  items: readonly Read[],
+): Verdict[] {
+  const group = groupFindings(data.evidence);
+  const ours = [...teamReads(group), ...teamReads(group, "goalie")];
+  const theirs = scoutReads(sharedCounters(opponent));
+  return items.map(({ finding, subject }) => {
+    const scout = subject.kind === "scout";
+    const before = (scout ? theirs : ours)
+      .find((f) => f.key === finding.key)
+      ?.games.filter((g) => g.seen && g.at < game.startsAt && g.id !== game.id)
+      .toSorted((a, b) => b.at - a.at)[0];
+    if (!before) return { finding, scout };
+    // Fewer is better for their habits, and for our own slips.
+    const down = scout || isRisk(finding.key);
+    const rate = (f: { hits: number; seen: number }) =>
+      down ? 1 - f.hits / f.seen : f.hits / f.seen;
+    return {
+      finding,
+      scout,
+      before,
+      better: rate(finding) > rate(before) || rate(finding) === 1,
+    };
   });
 }

@@ -29,7 +29,8 @@ import { Bench } from "./prep-bench";
 import { Board } from "./prep-board";
 import { paintOf } from "./prep-paint";
 import { Nothing } from "./prep-rink";
-import { jobs, type Read, result } from "./prep-words";
+import { Counted, Cues } from "./prep-verdict";
+import { chosen, jobs, type Read, result, verdicts } from "./prep-words";
 import { Control } from "./review/control";
 import { GameCues } from "./review/focus";
 import { matchup, type Surface, scout } from "./review/model";
@@ -131,6 +132,9 @@ function Sheet({
   const met = direct
     ? directGames(direct).filter((g) => !after || g.id === game.id)
     : [];
+  const played = after ? verdicts(data, side, game, items) : [];
+  const shown = chosen(items, selected);
+  const counted = played.find((v) => v.finding.key === shown?.finding.key);
   return (
     <Board
       surface={surface}
@@ -150,6 +154,13 @@ function Sheet({
       items={items}
       selected={selected}
       choose={choose}
+      head={counted && <Counted of={counted} />}
+      counted={Boolean(counted)}
+      under={
+        played.length > 0 && (
+          <Cues verdicts={played} opponent={side?.name} choose={choose} />
+        )
+      }
       jobs={after ? undefined : jobs(data, game.unit, items)}
       label={after ? "In this game" : "Their other habits"}
       pictures

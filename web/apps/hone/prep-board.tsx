@@ -76,6 +76,10 @@ type Props = {
   seen?: ReactNode;
   /** Who does what, one line for each place. */
   jobs?: Job[];
+  /** The page opens with the open habit's count, so the habit says none. */
+  counted?: boolean;
+  /** What stands under the habit's links. */
+  under?: ReactNode;
   children?: ReactNode;
 };
 
@@ -132,6 +136,8 @@ export function Board(props: Props) {
               games={props.games}
               start={props.start ?? "film"}
               jobs={props.jobs}
+              counted={props.counted}
+              below={props.under}
               main={props.main}
               actions={props.actions}
               seen={
@@ -176,6 +182,8 @@ function Habit({
   actions,
   seen,
   jobs,
+  counted,
+  below: tail,
 }: {
   surface: Surface;
   read: Read;
@@ -191,6 +199,8 @@ function Habit({
   actions?: ReactNode;
   seen?: ReactNode;
   jobs?: Job[];
+  counted?: boolean;
+  below?: ReactNode;
 }) {
   const shown = useMemo(() => shownOf(read), [read]);
   const [side, setSide] = useState<Side>(
@@ -209,7 +219,7 @@ function Habit({
   );
   const filmed = (side === "film" || side === "do") && shown;
   // The rows say how often; without them the line does.
-  const line = (filmed || !rows) && (
+  const line = !counted && (filmed || !rows) && (
     <p className="hone-prep__sample">
       {filmed && <strong>{topics[finding.key].name}</strong>}{" "}
       <b>{count(finding)}</b>
@@ -246,6 +256,7 @@ function Habit({
         )}
         {actions}
       </Links>
+      {tail}
       {jobs && (
         <Jobs
           jobs={

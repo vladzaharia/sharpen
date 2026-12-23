@@ -833,6 +833,47 @@
     text-wrap: pretty;
   }
 
+  .hone-prep__counted {
+    display: grid;
+    gap: 2px;
+    margin-block-end: 16px;
+  }
+  /* The name is heard everywhere and seen only where no title says it. */
+  .hone-prep__board:has(.hone-prep__does) .hone-prep__counted h2 {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+    block-size: 1px;
+    inline-size: 1px;
+    white-space: nowrap;
+  }
+  .hone-prep__counted h2 {
+    margin: 0;
+    font: 800 1.25rem / 1.1 var(--heading);
+    font-stretch: 78%;
+  }
+  .hone-prep__counted p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 4px 12px;
+    margin: 0;
+  }
+  .hone-prep__counted b {
+    font: 900 3.5rem / 1 var(--heading);
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-prep__counted p > span,
+  .hone-prep__verdicts s {
+    color: var(--dim);
+    font-weight: 700;
+  }
+  .hone-prep__verdicts {
+    margin-block-start: 14px;
+  }
+
   /* Read from the far end of the bench: the whole screen is the call. */
   .hone-prep__bench {
     position: fixed;
