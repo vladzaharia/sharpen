@@ -174,7 +174,15 @@
     margin-block: 6px 0;
   }
   .hone-home__side .hone-home__row .hone-drills {
-    --frame: clamp(112px, (100dvh - 404px) / 2, 280px);
+    --frame: clamp(112px, (100dvh - 428px) / 2, 280px);
+  }
+  /* One above the other, the lean keeps them apart and a press ends where its
+     drill does. */
+  .hone-home__side .hone-home__row .hone-drills__row {
+    row-gap: calc(100cqi * var(--tan));
+  }
+  .hone-home__side .hone-home__row .hone-drills__row :is(button, a)::after {
+    inset: 0;
   }
   @media (max-height: 999px) {
     .hone-home__side .hone-home__row li:nth-child(n + 3) {
@@ -183,7 +191,7 @@
   }
   @media (min-height: 1000px) {
     .hone-home__side .hone-home__row .hone-drills {
-      --frame: clamp(112px, (100dvh - 470px) / 3, 280px);
+      --frame: clamp(112px, (100dvh - 518px) / 3, 280px);
     }
   }
   .hone-home__side .hone-still {
