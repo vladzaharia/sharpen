@@ -37,7 +37,7 @@ import type { ScreenProps } from "./frame";
 import { useGameActions } from "./game-actions";
 import { gameLink } from "./game-links";
 import type { DayGame } from "./jobs";
-import { conflictWords } from "./lineup-model";
+import { answerPhrase, conflictWords } from "./lineup-model";
 import { isMarkConflict, MARK_WORDS } from "./ops";
 import { ConflictReview } from "./review";
 import styles from "./roll.css?url";
@@ -295,23 +295,26 @@ export function Queue({ props }: { props: ScreenProps }) {
       );
     }
     const words = conflictWords(only, game);
-    const mvp = only.kind === "mvp";
+    // Whose it is and both values are read off the two answers, as for a mark.
+    let line = `${words.theirs}. ${words.mine}.`;
+    let { keep, replace } = words;
+    if (only.kind === "mvp") {
+      line = `${words.theirs}.`;
+      keep = `Keep ${name(only.current?.personId) || "nobody"}`;
+      replace = `Use ${name(only.mine) || "nobody"}`;
+    } else if (only.kind === "answer") {
+      line = `${words.theirs} for ${name(only.personId)}.`;
+      keep = `Keep ${answerPhrase(only.current?.status)}`;
+      replace = `Use ${answerPhrase(only.mine)}`;
+    }
     return (
       <Meanwhile
         answers={[
-          {
-            label: mvp
-              ? `Keep ${name(only.current?.personId) || "nobody"}`
-              : words.keep,
-            onClick: () => void resolve(only, false),
-          },
-          {
-            label: mvp ? `Use ${name(only.mine) || "nobody"}` : words.replace,
-            onClick: () => void resolve(only, true),
-          },
+          { label: keep, onClick: () => void resolve(only, false) },
+          { label: replace, onClick: () => void resolve(only, true) },
         ]}
       >
-        {words.theirs}.
+        {line}
       </Meanwhile>
     );
   }
