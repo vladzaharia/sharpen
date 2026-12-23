@@ -1,4 +1,8 @@
-import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+} from "cloudflare:test";
 import {
   afterAll,
   beforeAll,
@@ -17,6 +21,7 @@ import type { WeekSnapshot } from "../src/stick-puck/types";
 import { admin, nextId, sentJson, verifyStored, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { arenaWeek, fakeRinks } from "./stick-puck-fixtures";
+import { fakeDrawing } from "./support/drawing";
 import { swapModule } from "./team-stub";
 
 const WEEK = "2026-12-14";
@@ -50,6 +55,7 @@ afterAll(() => restore());
 type Call = { method: string; url: string; body: string };
 const calls: Call[] = [];
 beforeEach(async () => {
+  fakeDrawing();
   calls.length = 0;
   listed.failNext = false;
   outbound.mockImplementation(async (url, init) => {
@@ -83,9 +89,9 @@ beforeEach(async () => {
   await verifyStored();
 });
 
-// Eight pictures are drawn a pass: enough passes for both kinds of two weeks.
+// The rows are written, the posts go out, and what they replace goes.
 const pass = async () => {
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 3; i++) {
     await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.setAlarm(Date.now()),
     );
@@ -129,6 +135,46 @@ describe("one week taking over from the last", () => {
     await pass();
     expect(await messages(NEXT)).toHaveLength(RINKS.length);
     expect(deleted().sort()).toEqual([...old].sort());
+  });
+
+  it("keeps last week's posts through a restart until next week's are stored", async () => {
+    await pass();
+    const old = await messages(WEEK);
+    expectLogs("discord_delivery_retry");
+    // Discord takes the new posts, but its answers are lost and the object restarts: nothing was stored.
+    const usual = outbound.getMockImplementation() as typeof fetch;
+    const accepted = new Map<string, string>();
+    let lost = true;
+    outbound.mockImplementation(async (url, init) => {
+      const answer = await usual(url, init);
+      if (init?.method !== "POST") return answer;
+      const { nonce } = sentJson(init.body as BodyInit) as { nonce: string };
+      const id = accepted.get(nonce) ?? nextId();
+      accepted.set(nonce, id);
+      if (lost) throw new TypeError("Network connection lost");
+      return Response.json({ id });
+    });
+    vi.setSystemTime(Date.parse("2026-12-21T02:00:00Z"));
+    await pass();
+    await evictDurableObject(workshop());
+    await pass();
+    expect(accepted.size).toBe(RINKS.length);
+    expect(await messages(NEXT)).toEqual([]);
+    expect(await messages(WEEK)).toEqual(old);
+    expect(deleted()).toEqual([]);
+    lost = false;
+    calls.length = 0;
+    vi.setSystemTime(Date.parse("2026-12-21T02:30:00Z"));
+    await pass();
+    // What Discord had taken before the restart is the same message after it.
+    expect((await messages(NEXT)).sort()).toEqual(
+      [...accepted.values()].sort(),
+    );
+    expect(accepted.size).toBe(RINKS.length);
+    expect(deleted().sort()).toEqual([...old].sort());
+    expect(calls.findLastIndex((c) => c.method === "POST")).toBeLessThan(
+      calls.findIndex((c) => c.method === "DELETE"),
+    );
   });
 
   it("says a week is over while next week's is late", async () => {
