@@ -11518,7 +11518,7 @@ export class Workshop extends DurableObject<Env> {
         ) {
           // The message says it already.
           this.ctx.storage.sql.exec(
-            "UPDATE posts SET published_revision = ?, published_phase = ?, attempts = 0, next_attempt = CASE WHEN revision = ? THEN 0 ELSE next_attempt END WHERE id = ? AND channel_id = ?",
+            "UPDATE posts SET published_revision = ?, published_phase = ?, attempts = 0, next_attempt = CASE WHEN revision = ? THEN 0 ELSE next_attempt END, last_error = NULL WHERE id = ? AND channel_id = ?",
             post.revision,
             currentPhase,
             post.revision,
@@ -11527,6 +11527,12 @@ export class Workshop extends DurableObject<Env> {
           );
           return;
         }
+        // Discord may take an edit and its answer be lost: until it answers, what the message says is unknown.
+        if (post.message_id)
+          this.ctx.storage.sql.exec(
+            "UPDATE posts SET sent_hash = NULL WHERE id = ?",
+            post.id,
+          );
         let result: Awaited<ReturnType<typeof send>>;
         try {
           result = await send(drawn?.file);

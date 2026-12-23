@@ -845,6 +845,91 @@ describe("the card's picture", () => {
   });
 });
 
+describe("an edit whose answer was lost", () => {
+  const rink = (to: string) =>
+    inServer((_, sql) => {
+      sql.exec("UPDATE games SET rink = ?", to);
+      sql.exec("UPDATE posts SET revision = revision + 1");
+    });
+  /** Discord takes the next edit, and its answer never arrives. */
+  const loseNextEdit = (lose: () => Promise<Response>) => {
+    const usual = outbound.getMockImplementation() as typeof fetch;
+    let done = false;
+    outbound.mockImplementation(async (url, init) => {
+      if (done || init?.method !== "PATCH") return usual(url, init);
+      done = true;
+      return lose();
+    });
+    return () => done;
+  };
+  /** The message stands, the game moves, and Discord's answer to that edit is lost. */
+  const lostEdit = async (lose: () => Promise<Response>) => {
+    await seed();
+    answered();
+    await pass();
+    await rink("Rink 3");
+    return loseNextEdit(lose);
+  };
+  const sendsTheStateBack = async () => {
+    await rink("Rink 2");
+    await inServer((_, sql) => {
+      sql.exec("UPDATE posts SET next_attempt = 0");
+    });
+    await pass();
+    expect(calls()).toHaveLength(3);
+    expect(calls()[2]?.[1].method).toBe("PATCH");
+    expect(JSON.stringify(payload(calls()[2] as Call))).toContain("Rink 2");
+    expect(await posts()).toMatchObject([{ active: 1, last_error: null }]);
+  };
+
+  it.each([
+    [
+      "the request times out",
+      () => Promise.reject(new DOMException("Timed out", "TimeoutError")),
+    ],
+    [
+      "Discord answers with a server error",
+      async () => Response.json({}, { status: 500 }),
+    ],
+  ])("is sent again after the state goes back, when %s", {
+    timeout: 60_000,
+  }, async (_, lose) => {
+    expectLogs("discord_delivery_retry");
+    await lostEdit(lose);
+    await pass();
+    await sendsTheStateBack();
+  });
+
+  it("is sent again after the state goes back, when a restart cuts it off", {
+    timeout: 60_000,
+  }, async () => {
+    const reached = await lostEdit(
+      () => scheduler.wait(3000).then(() => Response.json({})),
+    );
+    const lost = pass().catch(() => {});
+    await vi.waitFor(() => expect(reached()).toBe(true));
+    await abortAllDurableObjects();
+    await lost;
+    await sendsTheStateBack();
+  });
+
+  it("leaves no delivery error once the message is known to say it already", {
+    timeout: 60_000,
+  }, async () => {
+    await seed();
+    answered();
+    await pass();
+    await inServer((_, sql) => {
+      sql.exec(
+        "UPDATE posts SET revision = revision + 1, last_error = 'Discord did not respond.'",
+      );
+    });
+    await pass();
+    expect(calls()).toHaveLength(1);
+    expect(await posts()).toMatchObject([{ active: 1, last_error: null }]);
+  });
+});
+
 describe("a private view's picture", () => {
   const body = [text("In for Thursday")];
   const ways = [press("back", "sharpen:upcoming")] as const;
