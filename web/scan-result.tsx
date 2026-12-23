@@ -1,6 +1,6 @@
 import { Search, SlidersHorizontal } from "lucide-react";
 import type { ReactNode } from "react";
-import { Button, Sheet } from "./ui";
+import { Button } from "./ui";
 
 /**
  * The one footer under every scan result: the resolving action is primary,
@@ -34,35 +34,7 @@ export function ScanFooter({
   );
 }
 
-export function ScanResult({
-  title,
-  children,
-  primary,
-  onFind,
-  onOptions,
-  onClose,
-}: {
-  title: string;
-  children?: ReactNode;
-  primary: ReactNode;
-  onFind: () => void;
-  onOptions: () => void;
-  onClose: () => void;
-}) {
-  return (
-    <Sheet
-      title={title}
-      onClose={onClose}
-      footer={
-        <ScanFooter primary={primary} onFind={onFind} onOptions={onOptions} />
-      }
-    >
-      {children}
-    </Sheet>
-  );
-}
-
-/** One wording for a label that cannot be opened, in the scanner and on a direct link. */
+/** One wording for a label that cannot be opened, on a direct link. */
 export function labelFailure(status: number | undefined, message: string) {
   return {
     title:

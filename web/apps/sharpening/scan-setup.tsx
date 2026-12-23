@@ -9,7 +9,9 @@ import {
 } from "@tanstack/react-router";
 import {
   CalendarPlus,
+  Camera,
   History,
+  QrCode,
   RefreshCw,
   ScanLine,
   UserPlus,
@@ -33,8 +35,7 @@ import {
 import { canRetainWork, useEventRoster } from "../../event-reservations";
 import { grindPaths, routePaths } from "../../routes";
 import { nextRinkDay, useSessionClock } from "../../session-clock";
-import { WorkChoice, type WorkTarget } from "../../sharpening";
-import { Form, formData, Notice, PageHeading, when } from "../../ui";
+import type { WorkTarget } from "../../sharpening";
 import {
   ExternalLink,
   scopedSearch,
@@ -47,8 +48,10 @@ import { Glove, waitingOf } from "./bench/pair";
 import { SessionTask, Way } from "./bench/sessions";
 import { Bare, BenchState, Fault } from "./bench/state";
 import { BenchView, keptFor } from "./bench-view";
-import { GrindPage, useBench } from "./frame";
-import { ScannerExperience } from "./scanner";
+import { useBench } from "./frame";
+import { CamPicture, FAULTS, Said } from "./scan";
+import { SCAN_JOB, ScanHost } from "./scan-host";
+import { LinkBody } from "./scan-link";
 import { GrindPlans, walkSteps } from "./work-tours";
 
 declare module "@tanstack/react-router" {
@@ -90,6 +93,28 @@ export function Scanner() {
   const known =
     !embedded && canRetainWork(events.error) ? events.data : undefined;
   if (!known) {
+    if (embedded && (code || search.scan))
+      return (
+        <BenchState
+          name="Scan label"
+          sign={<ScanLine aria-hidden />}
+          paint="black"
+        >
+          <div className="grind-scan">
+            <CamPicture look="wrong" sign={Camera} />
+            <Said lines={FAULTS.discord.lines}>
+              <ExternalLink
+                className={MAIN}
+                href={appHref(
+                  `${pathname}?guild=${encodeURIComponent(guild)}${search.event ? `&event=${encodeURIComponent(search.event)}` : ""}`,
+                )}
+              >
+                Open scanner in browser
+              </ExternalLink>
+            </Said>
+          </div>
+        </BenchState>
+      );
     if (embedded)
       return (
         <BenchState name={WALK_IN}>
@@ -384,7 +409,6 @@ function WorkSurface({
   ]);
   const target: WorkTarget | undefined =
     !directCode && search.event ? { kind: "event", id: search.event } : initial;
-  const [choice, setChoice] = useState<WorkTarget | undefined>();
   const event =
     target?.kind === "event"
       ? upcoming.find((item) => item.id === target.id)
@@ -392,6 +416,9 @@ function WorkSurface({
   // Asked also when it has left the list, for why it did.
   const asked = target?.kind === "event" ? target.id : "";
   const roster = useEventRoster(guild, asked, !!asked);
+  // The pairs under a label that has no session yet.
+  const near = directCode && !target ? (today ?? "") : "";
+  const nearby = useEventRoster(guild, near, !!near);
   const workError = roster.error || error;
   // Whose pairs they were, once the session itself is gone.
   const people = useRef<EventRoster>(undefined);
@@ -437,7 +464,17 @@ function WorkSurface({
       search: scopedSearch(search, guild, { event: id || undefined }),
     });
   }
+  /** For a label opened by its address, which stays in hand. */
+  function workOn(next: WorkTarget) {
+    rememberRun(storeKey, next, data.timeZone, serverClock);
+    setTarget(next);
+  }
   function choose(id: string) {
+    if (directCode) {
+      workOn(id ? { kind: "event", id } : { kind: "adhoc" });
+      if (sessions) closeSessions();
+      return;
+    }
     if (walkIn) return chooseWalkIn(id);
     if (id === event?.id && sessions) return closeSessions();
     if (id !== event?.id) {
@@ -456,12 +493,11 @@ function WorkSurface({
       walkIn={walkIn}
       zone={data.timeZone}
       onChoose={choose}
-      onNone={() => (event ? chooseWalkIn("") : closeSessions())}
+      onNone={() =>
+        directCode ? choose("") : event ? chooseWalkIn("") : closeSessions()
+      }
       onClose={closeSessions}
     />
-  );
-  const warning = unavailable && (
-    <Notice tone="warning">This session is no longer available.</Notice>
   );
   if (error && !event) return <FailedBench error={error} retry={refresh} />;
   if (!target || unavailable) {
@@ -495,36 +531,57 @@ function WorkSurface({
           {chooser}
         </>
       );
-    const valid =
-      choice?.kind === "adhoc" ||
-      (choice?.kind === "event" && available.some((e) => e.id === choice.id));
+    const body = (
+      <LinkBody
+        sessions={available}
+        zone={data.timeZone}
+        gone={!!unavailable}
+        onOpen={workOn}
+      />
+    );
+    const sign = <QrCode aria-hidden />;
+    const near = !unavailable && nearby.data?.workOpen && nearby.data;
+    if (!near)
+      return (
+        <>
+          <div className="grind-scan__bench">
+            <BenchState name="Skate label" sign={sign}>
+              {body}
+            </BenchState>
+          </div>
+          {chooser}
+        </>
+      );
+    const scan = (entry: string) =>
+      void navigate({
+        to: "/apps/sharpening",
+        search: scopedSearch(search, guild, { event: near.id, scan: entry }),
+      });
     return (
-      <GrindPage>
-        <PageHeading title="Skate label" />
-        {warning}
-        <Form
-          className="stack"
-          aria-label="Open label"
-          onSubmit={(submit) => {
-            formData(submit);
-            if (!valid || !choice) return;
-            rememberRun(storeKey, choice, data.timeZone, serverClock);
-            setTarget(choice);
+      <>
+        <BenchView
+          event={near}
+          walkIn={false}
+          sessions={[]}
+          zone={data.timeZone}
+          now={now}
+          error={null}
+          retry={refresh}
+          actions={{
+            onScan: () => scan("1"),
+            onImage: () => scan("1"),
+            onCode: () => scan("1"),
+            onFind: () => scan("find"),
+            onSwitch: () => chooseSessions(),
+            pick: () => scan("find"),
+            reviewing: false,
           }}
-        >
-          <WorkChoice
-            target={choice}
-            events={available.map((e) => ({
-              id: e.id,
-              name: `${e.description} · ${when(e.startsAt, data.timeZone)}`,
-            }))}
-            onChange={setChoice}
-          />
-          <Button variant="primary" type="submit" disabled={!valid}>
-            <ScanLine size={18} aria-hidden /> Open label
-          </Button>
-        </Form>
-      </GrindPage>
+          resting
+          lead={{ id: "label", paint: "snow", sign, name: "Skate label", body }}
+          onChoose={choose}
+        />
+        {chooser}
+      </>
     );
   }
   if (event && (!roster.data || !canRetainWork(roster.error)))
@@ -548,9 +605,8 @@ function WorkSurface({
     if (event) void roster.refetch();
   };
   return (
-    <ScannerExperience
+    <ScanHost
       key={event?.id ?? "walkin"}
-      bare={!directCode}
       guild={guild}
       servers={servers}
       target={target}
@@ -559,45 +615,44 @@ function WorkSurface({
       error={workError}
       retry={again}
       onStart={() => rememberRun(storeKey, target, data.timeZone, serverClock)}
-      onChange={() => {
-        rememberRun(storeKey);
-        if (directCode) {
-          setChoice(target);
-          setTarget(undefined);
-        } else {
-          chooseSessions(true);
-        }
-      }}
       onExit={() => rememberRun(storeKey)}
     >
-      {(start, pick, view) => {
-        const actions = {
-          onScan: () => start("camera"),
-          onFind: () => start("people"),
-          onImage: () => start("image"),
-          onCode: () => start("code"),
-          onSwitch: () => chooseSessions(),
-          reviewing: view === "review",
-          scanning: view !== "work",
-        };
-        return (
-          <>
-            <BenchView
-              event={event && roster.data}
-              walkIn={walkIn}
-              sessions={available.filter(({ id }) => id !== event?.id)}
-              zone={data.timeZone}
-              now={now}
-              error={workError}
-              retry={again}
-              actions={{ ...actions, pick }}
-              resting={actions.scanning}
-              onChoose={choose}
-            />
-            {chooser}
-          </>
-        );
-      }}
-    </ScannerExperience>
+      {(start, pick, scan) => (
+        <>
+          <BenchView
+            event={event && roster.data}
+            walkIn={walkIn}
+            sessions={available.filter(({ id }) => id !== event?.id)}
+            zone={data.timeZone}
+            now={now}
+            error={workError}
+            retry={again}
+            actions={{
+              onScan: () => start("camera"),
+              onFind: () => start("people"),
+              onImage: () => start("image"),
+              onCode: () => start("code"),
+              onSwitch: () => chooseSessions(),
+              reviewing: scan.reviewing,
+              pick,
+            }}
+            resting={scan.on}
+            lead={
+              scan.body
+                ? {
+                    id: SCAN_JOB,
+                    paint: "black",
+                    sign: <ScanLine aria-hidden />,
+                    name: "Scan label",
+                    body: scan.body,
+                  }
+                : undefined
+            }
+            onChoose={choose}
+          />
+          {chooser}
+        </>
+      )}
+    </ScanHost>
   );
 }

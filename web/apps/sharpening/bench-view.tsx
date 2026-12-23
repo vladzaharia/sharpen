@@ -5,11 +5,18 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { CalendarClock, CheckCheck, UserPlus } from "lucide-react";
-import { useEffect, useReducer, useState } from "react";
+import {
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useReducer,
+  useState,
+} from "react";
 import { Block } from "../../../packages/ui/src";
 import { WALK_IN } from "../../../src/copy";
 import { gameDay } from "../../../src/core/game-clock";
 import { WORK_GRACE_SECONDS, workEndsAt } from "../../../src/session-state";
+import type { Job } from "../../../src/shell/jobs";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import type { EventRoster } from "../../client";
 import { grindPaths } from "../../routes";
@@ -25,6 +32,7 @@ import { Fault, Retry } from "./bench/state";
 import { WalkInBody } from "./bench/walk-in";
 import {
   type Attempt,
+  type BenchJob,
   benchJobs,
   type Draft,
   finishedWork,
@@ -56,6 +64,16 @@ export function keptFor(key: string) {
   return kept;
 }
 
+type LeadJob = Job & { kind: "lead" };
+/** What is in hand before the pairs: the scanner, or a label opened by its address. */
+export type Lead = {
+  id: string;
+  paint: "black" | "snow";
+  sign: ReactElement;
+  name: string;
+  body: ReactNode;
+};
+
 /** The bench: the pair in hand, who waits behind it, and what is finished. */
 export function BenchView({
   event,
@@ -67,6 +85,7 @@ export function BenchView({
   retry,
   actions,
   resting,
+  lead,
   onChoose,
 }: {
   event?: EventRoster;
@@ -80,6 +99,7 @@ export function BenchView({
   actions: BenchActions;
   /** The camera or a player lies over it. */
   resting: boolean;
+  lead?: Lead;
   onChoose: (session: string) => void;
 }) {
   const { guild, serverClock } = useWorkspace();
@@ -139,36 +159,17 @@ export function BenchView({
     open(pairJob(wanted));
   }, [wanted, listed]);
   const zoneHere = event?.timeZone ?? zone;
-  const jobs = event
+  const jobs: (BenchJob | LeadJob)[] = event
     ? benchJobs(event, sessions, adding)
     : walkInJobs(sessions);
+  if (lead)
+    jobs.unshift({ id: lead.id, kind: "lead", place: "bench", rank: -1 });
   const [first] = event?.order ?? [];
 
   // The open pair leaves the page while the scanner lies over it, unless the scanner shows a
   // player of its own. Its tour waits for it.
   const under = !!event && !!search.reservation && !walkIn;
   useTourRest(under && resting && !actions.reviewing);
-  const find = actions.onFind;
-  useEffect(() => {
-    if (resting) return;
-    const press = (key: KeyboardEvent) => {
-      const at = key.target as HTMLElement;
-      if (
-        key.key !== "/" ||
-        key.defaultPrevented ||
-        key.ctrlKey ||
-        key.metaKey ||
-        key.altKey ||
-        at.closest?.("input,textarea,select,[contenteditable],[role=dialog]")
-      )
-        return;
-      key.preventDefault();
-      find();
-    };
-    document.addEventListener("keydown", press);
-    return () => document.removeEventListener("keydown", press);
-  }, [find, resting]);
-
   return (
     <BenchProvider
       value={{
@@ -207,10 +208,20 @@ export function BenchView({
         first={first}
         quiet={resting || !!error || !canWork}
       />
-      <div className="grind-bench">
+      <div className={lead ? "grind-bench grind-scan__bench" : "grind-bench"}>
         <Next
           jobs={jobs}
           render={{
+            lead: (job) => (
+              <Block
+                id={job.id}
+                paint={lead?.paint ?? "black"}
+                heading="h2"
+                shut={{ sign: lead?.sign ?? <></>, name: lead?.name ?? "" }}
+              >
+                {lead?.body}
+              </Block>
+            ),
             pair: (job) => {
               const pair = event && waitingOf(event, job.player);
               return event && pair ? (
