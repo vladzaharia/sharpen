@@ -2317,8 +2317,10 @@ try {
       // The Player app's own reads are not under test here: the redirect is.
       if (u.pathname.startsWith("/api/player"))
         return route.fulfill({ status: 404, json: { error: "Not found." } });
+      console.log('UNEXPECTED', device, page.url(), u.href);
       throw new Error(`Unexpected route ${u.pathname}`);
     });
+    page.on('framenavigated', (f) => f === page.mainFrame() && console.log('NAV', f.url()));
     // Every profile shows the sign-in methods panel; it is absent (a demo session) except in its own check.
     const account = await mockAccount(page, origin, { demo: true });
     async function screenshot(name) {
