@@ -82,6 +82,9 @@ function firstTarget(
 ): HTMLElement | true {
   const layer = body?.parentElement;
   if (!body || !layer) return true;
+  // Opened on a named part: focus goes there, so no field pulls the scroll back.
+  const landing = body.querySelector<HTMLElement>("[data-landing]");
+  if (landing) return landing;
   const heading = layer.querySelector<HTMLElement>(".layer-heading");
   const title =
     heading?.querySelector<HTMLElement>("h2:not(.sr-only), h3") ?? heading;
