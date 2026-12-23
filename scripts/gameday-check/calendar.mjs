@@ -435,7 +435,7 @@ export async function run(h, size) {
   // Clearing the filters keeps the list.
   await filter.click();
   await button(sheet, "Clear").click();
-  await sheet.getByRole("button", { name: /^(Show \d+|Nothing to show)$/ }).click();
+  await sheet.getByRole("button", { name: /^Show \d+$/ }).click();
   await page.waitForURL((u) => !u.searchParams.has("rinks"));
   assert.equal(params(page).mode, "all");
   await page
@@ -454,7 +454,9 @@ export async function run(h, size) {
     await page.getByRole("button", { name: /^Filter, / }).click();
     const sheet = page.getByRole("dialog");
     await sheet.getByRole("radio", { name: "No reply" }).click();
-    await sheet.getByRole("button", { name: /^(Show \d+|Nothing to show)$/ }).click();
+    await sheet
+      .getByRole("button", { name: /^(Show \d+|Nothing to show)$/ })
+      .click();
     await page.waitForURL((u) => u.searchParams.get("mode") === "asks");
     await page.goto(
       `${url("/team/calendar")}&team=t1&day=${day}&view=month&mode=asks`,
@@ -485,7 +487,9 @@ export async function run(h, size) {
       await page.getByRole("button", { name: /^Filter, / }).click();
       const sheet = page.getByRole("dialog");
       await sheet.getByRole("radio", { name: "My plans" }).click();
-      await sheet.getByRole("button", { name: /^(Show \d+|Nothing to show)$/ }).click();
+      await sheet
+        .getByRole("button", { name: /^(Show \d+|Nothing to show)$/ })
+        .click();
     }
     await page
       .getByRole("region", { name: "Days" })
