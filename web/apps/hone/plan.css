@@ -310,6 +310,10 @@
     stroke-width: 4;
     stroke-linejoin: round;
   }
+  /* With nobody chosen yet, no sweater needs the room under a hanger. */
+  .hone-plan__hooks:not(:has(.hone-plan__cloth)) .hone-plan__hanger {
+    margin-block-end: 0;
+  }
   .hone-plan__hook[data-empty] > b {
     color: var(--muted);
   }
