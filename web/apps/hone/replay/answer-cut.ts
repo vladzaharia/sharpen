@@ -82,5 +82,46 @@ export function cross(
   view.finished.then(done, done);
 }
 
+/** The answer is gone, so its move neither goes on nor turns back. */
+export function leaveCrossing() {
+  if (!moving) return;
+  moving = undefined;
+  document.documentElement.classList.remove(NAME);
+}
+
+/** While the pictures cross, the page itself takes no presses. `took` says
+ * that this one was acted on anyway, so its click is not to act again. */
+export function takePresses(
+  page: Document,
+  took: (event: PointerEvent) => boolean,
+) {
+  let taken = false;
+  const down = (event: PointerEvent) => {
+    taken = took(event);
+  };
+  const click = (event: MouseEvent) => {
+    if (!taken || !event.isTrusted) return;
+    taken = false;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  // A press that ends without a click, or a key, is a new matter.
+  const forget = () => {
+    taken = false;
+  };
+  const heard = [
+    ["pointerdown", down],
+    ["click", click],
+    ["pointercancel", forget],
+    ["keydown", forget],
+  ] as const;
+  for (const [type, run] of heard)
+    page.addEventListener(type, run as EventListener, true);
+  return () => {
+    for (const [type, run] of heard)
+      page.removeEventListener(type, run as EventListener, true);
+  };
+}
+
 /** The move that is on its way, if there is one. */
 export const crossing = () => moving;

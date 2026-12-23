@@ -34,7 +34,7 @@ import type { Playhead } from "../film";
 import { FilmStyles } from "../film/styles";
 import href from "./answer.css?url";
 import { PlayClock } from "./answer-clock";
-import { cross, crossing } from "./answer-cut";
+import { cross, crossing, leaveCrossing, takePresses } from "./answer-cut";
 import { REST, stepAt, stepTimes, takeOver } from "./answer-ice";
 import type { AnswerSide, Clubs } from "./answer-paint";
 import { AnswerRink, cheer } from "./answer-rink";
@@ -296,42 +296,31 @@ function Both({
     }
   }, [side, clock, film, times, steady]);
 
-  // While the pictures cross, the page itself takes no presses. The switch
-  // still does: it is where it was.
+  // While the pictures cross, the switch is where it was and still answers.
   const press = useRef(go);
   press.current = go;
-  useEffect(() => {
-    let took = false;
-    const down = (event: globalThis.PointerEvent) => {
-      took = false;
-      if (!crossing()) return;
-      for (const radio of root.current?.querySelectorAll("input") ?? []) {
-        const box = (radio.closest("label") ?? radio).getBoundingClientRect();
-        if (
-          event.clientX < box.left ||
-          event.clientX >= box.right ||
-          event.clientY < box.top ||
-          event.clientY >= box.bottom
-        )
-          continue;
-        took = true;
-        press.current(radio.value as AnswerSide);
-        feel("tick", radio);
-      }
-    };
-    const click = (event: MouseEvent) => {
-      if (!took || !event.isTrusted) return;
-      took = false;
-      event.preventDefault();
-      event.stopPropagation();
-    };
-    document.addEventListener("pointerdown", down, true);
-    document.addEventListener("click", click, true);
-    return () => {
-      document.removeEventListener("pointerdown", down, true);
-      document.removeEventListener("click", click, true);
-    };
-  }, []);
+  useEffect(
+    () =>
+      takePresses(document, (event) => {
+        if (!crossing()) return false;
+        for (const radio of root.current?.querySelectorAll("input") ?? []) {
+          const box = (radio.closest("label") ?? radio).getBoundingClientRect();
+          if (
+            event.clientX < box.left ||
+            event.clientX >= box.right ||
+            event.clientY < box.top ||
+            event.clientY >= box.bottom
+          )
+            continue;
+          press.current(radio.value as AnswerSide);
+          feel("tick", radio);
+          return true;
+        }
+        return false;
+      }),
+    [],
+  );
+  useEffect(() => leaveCrossing, []);
 
   const shows = side === "do";
   const own = drawn.numbers[scene.focus];
