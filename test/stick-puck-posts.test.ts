@@ -607,6 +607,57 @@ describe("weekly posts", () => {
     ).toBe(true);
   });
 
+  it.each(["the channel changes", "its message is deleted"])(
+    "brings back this week's post, with times left to start, when %s after the next post day",
+    async (why) => {
+      await configure({ postDay: 4 });
+      const spotted = (left: number) =>
+        feed.weeks.set(
+          WEEK,
+          snapshotOf(
+            WEEK,
+            fixtureSessions().map((s) => ({
+              ...s,
+              spots: { left, capacity: 34 },
+            })),
+            `spots-${left}`,
+          ),
+        );
+      spotted(20);
+      now("2026-12-16T20:00:00Z");
+      await pass();
+      // Thursday 6:00 PM: next week's post goes out.
+      now("2026-12-18T02:00:00Z");
+      await pass();
+      const waiting = RINKS.filter((id) =>
+        arenaWeek(id, 0).sessions.some((s) => s.startsAt * 1000 > Date.now()),
+      );
+      expect(waiting.length).toBeGreaterThan(0);
+      calls.length = 0;
+      if (why === "the channel changes") {
+        await configure({ channelId: OTHER_CHANNEL });
+      } else {
+        expectLogs("post_unavailable");
+        const usual = outbound.getMockImplementation() as typeof fetch;
+        outbound.mockImplementation(async (url, init) => {
+          const answer = await usual(url, init);
+          return init?.method === "PATCH"
+            ? Response.json({ code: 10008 }, { status: 404 })
+            : answer;
+        });
+        spotted(0);
+        now("2026-12-18T02:05:00Z");
+      }
+      await pass();
+      const standing = (await spPosts())
+        .filter((p) => p.active && p.message_id)
+        .filter((p) => p.id.startsWith(`sp:${WEEK}:`));
+      expect(standing.map((p) => p.id).sort()).toEqual(
+        waiting.map((id) => `sp:${WEEK}:${id}`).sort(),
+      );
+      expect(sent("POST").length).toBeGreaterThanOrEqual(waiting.length);
+    },
+  );
   it("posts the current week in the new channel at once when the channel changes", async () => {
     now("2026-12-14T02:00:00Z");
     await pass();

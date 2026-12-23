@@ -314,7 +314,8 @@ function syncArena(
       .toArray().length
   )
     return;
-  if (!arenaWeekOf(core, pack.id, monday, rinkId, now, kind)) return;
+  const view = arenaWeekOf(core, pack.id, monday, rinkId, now, kind);
+  if (!view) return;
   sql.exec(
     "INSERT INTO sp_arenas (pack_id, week_start, rink_id, kind) VALUES (?, ?, ?, ?) ON CONFLICT(pack_id, week_start, rink_id, kind) DO NOTHING",
     pack.id,
@@ -322,8 +323,6 @@ function syncArena(
     rinkId,
     kind,
   );
-  // Its successor already stands: it is not brought back.
-  if (followed(core, channel, kind, { monday, rinkId })) return;
   const id = arenaPostId(kind, monday, rinkId);
   const old = sql
     .exec<{
@@ -337,10 +336,12 @@ function syncArena(
       id,
     )
     .toArray()[0];
-  // Its successor is due: a post made now would be deleted minutes later.
+  // A week that was posted and has a time left to start is moved or posted again like any other. Otherwise the next week's post replaces it: one that stands, or one that is due and would take down a post made now.
   if (
-    !(old?.active && old.channel_id === channel) &&
-    publishAt(addDays(monday, 7), s.postDay, s.postHour, zone) <= now
+    (followed(core, channel, kind, { monday, rinkId }) ||
+      (!(old?.active && old.channel_id === channel) &&
+        publishAt(addDays(monday, 7), s.postDay, s.postHour, zone) <= now)) &&
+    !(old && unstarted(view))
   )
     return;
   // A message deleted in Discord is posted again once; the second time it stays away.
