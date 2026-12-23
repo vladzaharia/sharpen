@@ -499,7 +499,7 @@ export async function run(h, size) {
   await page.locator(".gd-information").waitFor();
   server.teams = server.teams.filter(({ id }) => id !== "t1");
   await page.goBack();
-  await page.getByText("Team not found.").waitFor();
+  await page.getByRole("heading", { name: "Team not found" }).waitFor();
   assert.equal(await page.getByText("Northshore").count(), 0);
   assert.equal(await button(page, "Add").count(), 0);
   assert.deepEqual(t.errors, []);

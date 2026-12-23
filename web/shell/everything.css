@@ -217,11 +217,14 @@
     color: var(--line-strong);
     transition: color 140ms;
   }
-  .shell-everything__signs > svg {
+  .shell-everything__signs > span {
+    display: flex;
+  }
+  .shell-everything__signs svg {
     inline-size: 18px;
     block-size: 18px;
   }
-  .shell-everything__signs > img {
+  .shell-everything__signs img {
     inline-size: 20px;
     block-size: 20px;
     object-fit: contain;

@@ -1,0 +1,90 @@
+@layer shell {
+  .shell-missing {
+    /* Beside the net there is room for what went wide. */
+    --wide: 76px;
+    --side: calc(var(--pad) + 8px);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-block-size: calc(
+      var(--screen, 100dvh) -
+      var(--nav) -
+      var(--safe-bottom)
+    );
+    padding: calc(var(--head) + var(--safe-top) + 100cqi * var(--tan))
+      var(--pad-r) 14px var(--pad);
+    background: var(--block);
+    color: var(--ink);
+  }
+  .shell-missing .ui-net {
+    margin-block-start: auto;
+    padding-inline: var(--side) calc(var(--side) + var(--wide));
+  }
+  .shell-missing .ui-net__ice {
+    inset-inline: 0;
+  }
+  .shell-missing__puck {
+    position: absolute;
+    inset-block-end: 9px;
+    inset-inline-end: var(--side);
+    inline-size: 52px;
+    padding: 0;
+    fill: var(--ice-ink);
+    transition: translate var(--time-enter) var(--spring-settle);
+  }
+  .shell-missing__puck ellipse {
+    stroke: var(--ice-sheet);
+    stroke-width: 1.5;
+  }
+  .shell-missing--calm {
+    --wide: 60px;
+    align-items: flex-start;
+    min-block-size: 0;
+    padding: 0;
+    background: none;
+    color: inherit;
+  }
+  .shell-missing--calm .ui-net {
+    --pad: 0px;
+    --pad-r: 0px;
+    flex: none;
+    inline-size: min(100%, 22rem);
+    block-size: 11rem;
+  }
+  @media (min-width: 48em) {
+    .shell-missing > .button {
+      align-self: flex-start;
+      min-inline-size: 16rem;
+    }
+    /* A goal is not as wide as a hall. The ice runs on to both edges. */
+    .shell-missing:not(.shell-missing--calm) .ui-net {
+      --wide: max(120px, 100cqi - 58rem);
+    }
+    .shell-missing:not(.shell-missing--calm) .shell-missing__puck {
+      inset-inline-end: calc(var(--side) + var(--wide) - 104px);
+      inline-size: 72px;
+    }
+    .shell-missing--calm > .button {
+      min-inline-size: 0;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .shell-missing:not(.shell-missing--calm) {
+      padding-block-start: calc(24px + 100cqi * var(--tan));
+      padding-block-end: 24px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shell-missing__puck {
+      transition: none;
+    }
+  }
+}
+@starting-style {
+  @layer shell {
+    .shell-missing__puck {
+      translate: -180px 0;
+    }
+  }
+}

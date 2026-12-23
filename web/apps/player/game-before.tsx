@@ -329,7 +329,7 @@ function themPart(
           <HoneMark plus size={20} /> Game prep
         </span>
       ) : (
-        star && `Watch ${star.name}`
+        star && `Their top scorer, ${star.name}`
       ),
     },
     opened: { sign: crestOf(game), name: opponentOf(game) },

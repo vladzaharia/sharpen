@@ -36,8 +36,6 @@ import { useOpenView, VIEWS } from "./season-frame";
 import { clubSearch, GameClock, PlayerLoading, plural } from "./shared";
 import { SkipGames } from "./skip-games";
 
-// Upcoming has a tab only while it is shown: the menu leads to it.
-const UPCOMING = { value: "upcoming" as const, label: "Upcoming" };
 const ALL = ALL_TEAMS.id;
 
 export function GamesPage() {
@@ -166,9 +164,7 @@ export function GamesPage() {
         (coming.data.games.length > 0 || !!shown?.games.length)));
   return (
     <PlayerPage
-      title={
-        VIEWS.find(({ value }) => value === segment)?.label ?? UPCOMING.label
-      }
+      title={VIEWS.find(({ value }) => value === segment)?.label ?? ""}
       kind="bare"
       paint={field}
       team={selected}
@@ -202,7 +198,7 @@ export function GamesPage() {
             <Slab
               views
               label="Games"
-              options={segment === "upcoming" ? [UPCOMING, ...VIEWS] : VIEWS}
+              options={VIEWS}
               value={segment}
               onChange={(next) =>
                 next === "me" || next === "team"
@@ -245,6 +241,11 @@ export function GamesPage() {
                     </MenuItem>
                   ))}
                 </Menu>
+              )}
+              {segment === "upcoming" && !!data?.games.length && (
+                <p className="calendar-results__season">
+                  {plural(data.games.length, "game")}
+                </p>
               )}
               {segment === "upcoming" && skip.length > 0 && (
                 <Button onClick={() => setSkipping(true)}>Skip games</Button>

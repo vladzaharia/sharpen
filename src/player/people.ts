@@ -30,6 +30,7 @@ import {
   gamesOf,
   type PlayerCtx,
   playerTeams,
+  seasonsFor,
 } from "./games";
 import {
   agreedNumber,
@@ -202,6 +203,17 @@ function registrationOf(
   const savedTeam = row?.team_override ? null : (row?.team_id ?? null);
   const teamId =
     memberships.length > 1 ? null : (memberships[0]?.id ?? savedTeam);
+  const clubTeams = memberships.length
+    ? []
+    : ctx.sql
+        .exec<{ id: string; name: string }>(
+          "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE",
+        )
+        .toArray();
+  const season = seasonsFor(
+    ctx,
+    (memberships.length ? memberships : clubTeams).map(({ id }) => id),
+  )[0]?.name;
   return {
     registered: Boolean(row?.registered_at),
     skates:
@@ -220,13 +232,8 @@ function registrationOf(
       teamId,
       customTeam: memberships.length ? "" : (row?.team_override ?? ""),
       hollow: row?.preferred_hollow ?? null,
-      teams: memberships.length
-        ? []
-        : ctx.sql
-            .exec<{ id: string; name: string }>(
-              "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE",
-            )
-            .toArray(),
+      season,
+      teams: clubTeams,
       hollows: HOLLOW_CATALOG.map((h) => ({
         id: h.id,
         label: hollowSize(h.id),

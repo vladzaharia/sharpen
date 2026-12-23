@@ -1,10 +1,12 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { useContext, useLayoutEffect } from "react";
+import { type ComponentProps, useContext, useLayoutEffect } from "react";
+import { buttonClass } from "../../../packages/ui/src/buttons";
 import { CA_ONLY } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { Crest, clubCrest } from "../../brand";
 import { ApiError } from "../../client";
 import { mayPass } from "../../refusals";
+import { Missing } from "../../shell/missing";
 import { Styles } from "../../shell/styles";
 import { Empty, Failure } from "../../ui";
 import { usePageDefaults } from "../../use-page-search";
@@ -23,23 +25,46 @@ import {
 import styles from "./day.css?url";
 import { useOnline } from "./gameday";
 import { HomeGame } from "./home-game";
+import type { Today } from "./ops";
 import { RallyQueues } from "./queues";
 import { useTeam } from "./team";
 import { RallyTells } from "./tells";
 
 /** The way back from a game or a view that cannot open. */
-export function ToHome({ team }: { team?: string }) {
+export function ToHome({ team, big }: { team?: string; big?: boolean }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   return (
     <Link
-      className="button button--secondary"
+      className={
+        big
+          ? buttonClass({ variant: "primary", size: "big" })
+          : "button button--secondary"
+      }
       to="/apps/gameday"
       search={scopedSearch(search, guild, { team })}
     >
       Back to Next
     </Link>
   );
+}
+
+/** A game, a team or a view that is not there, under the team it was looked for in. */
+export function Lost({
+  what,
+  team,
+  home,
+  loading = false,
+}: {
+  what?: ComponentProps<typeof Missing>["what"];
+  team?: Today["teams"][number];
+  /** The team that Next opens with. */
+  home?: string;
+  loading?: boolean;
+}) {
+  const { guild: guildId } = useWorkspace();
+  useTell({ team: team && { ...team, guildId }, teamLoading: loading });
+  return <Missing what={what} action={<ToHome big team={home} />} />;
 }
 
 /** Why Game Day will not open for this person, in one line. */

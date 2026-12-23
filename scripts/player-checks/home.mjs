@@ -15,6 +15,7 @@ import {
   PINNED_NOW,
   person,
   playerUrl,
+  registration,
   setTextScale,
   settle,
   sharpeningPayload,
@@ -214,6 +215,7 @@ export default async function ({ browser, origin, output }) {
   await lateReads(browser, origin);
   await heldAnswer(browser, origin);
   await teamless(browser, origin);
+  await newcomer(browser, origin);
   await movedUnseen(browser, origin);
   await waitlistNews(browser, origin);
   await nobody(browser, origin);
@@ -336,6 +338,27 @@ async function teamless(browser, origin) {
     },
   });
   await page.getByText("Last game", { exact: true }).waitFor();
+  // Nothing to ask for, so it says who does the adding.
+  await page.getByText("Ice Owls managers add players").waitFor();
+  await context.close();
+}
+
+/** Picking a number and registering say for which team and season. */
+async function newcomer(browser, origin) {
+  const { page, context } = await open(browser, origin, 390, {
+    mock: {
+      meFields: {
+        registered: false,
+        teams: [],
+        registration: { ...registration, season: "Winter 2027" },
+      },
+    },
+    edit: (home) => {
+      Object.assign(home, { hero: null, stream: [], sharpening: [] });
+    },
+  });
+  await page.getByRole("button", { name: "Register" }).waitFor();
+  await page.getByText("Ice Owls · Winter 2027").waitFor();
   await context.close();
 }
 

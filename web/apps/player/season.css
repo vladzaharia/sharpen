@@ -565,7 +565,8 @@
   }
   .stride-season__none > .ui-sweater {
     align-self: center;
-    inline-size: min(74cqi, 38dvh);
+    /* Small enough that both buttons stand above the bottom bar on a phone. */
+    inline-size: min(74cqi, 28dvh);
     margin: 0 auto 4px;
   }
   .stride-season__none[data-new] > .ui-sweater {
@@ -1032,7 +1033,7 @@
       --unit: calc(46px / var(--max));
     }
     .stride-season__none > .ui-sweater {
-      inline-size: 29dvh;
+      inline-size: 20dvh;
     }
     .stride-season__none[data-lone] > .ui-sweater {
       inline-size: 21dvh;

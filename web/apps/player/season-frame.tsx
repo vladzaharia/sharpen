@@ -14,8 +14,9 @@ import { gamesSearch } from "./game-search";
 import styles from "./season.css?url";
 import { useSeasonPlace } from "./season-read";
 
-export type SeasonView = "me" | "results" | "leaders" | "team";
+export type SeasonView = "upcoming" | "me" | "results" | "leaders" | "team";
 export const VIEWS: { value: SeasonView; label: string }[] = [
+  { value: "upcoming", label: "Upcoming" },
   { value: "me", label: "Me" },
   { value: "results", label: "Results" },
   { value: "leaders", label: "Leaders" },

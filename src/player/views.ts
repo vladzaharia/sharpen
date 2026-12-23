@@ -510,6 +510,8 @@ export type PlayerRegistration = {
   /** As stored; "" until set. */
   number: string;
   memberships: Membership[];
+  /** The newest season of my teams, else of the club's: what registering is for. */
+  season?: string;
   /** The fallback team when there is no membership. */
   teamId: string | null;
   /** The team I typed when it is not one of the server's. */
