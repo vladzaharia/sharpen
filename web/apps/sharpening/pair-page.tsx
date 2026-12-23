@@ -79,6 +79,7 @@ export function PairPage({
   draft,
   tries,
   keep,
+  held,
   onClose,
   onDone,
   onRemove,
@@ -97,6 +98,8 @@ export function PairPage({
   draft: PairSet;
   tries?: Map<string, Attempt>;
   keep: (draft: PairSet) => void;
+  /** What is set stays on the bench when this closes. */
+  held: boolean;
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -135,6 +138,7 @@ export function PairPage({
       className={`grind-pair${behind && asked ? " grind-pair--behind" : ""}${trouble ? " grind-pair--said" : ""}`}
       fact={<WorkTours />}
       busy={busy}
+      unsaved={held ? false : undefined}
       onClose={onClose}
       footer={
         <>

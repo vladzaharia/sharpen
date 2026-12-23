@@ -8,6 +8,7 @@ import {
   useId,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { Button, Plate } from "../../../packages/ui/src";
 import { WALK_IN } from "../../../src/copy";
@@ -27,7 +28,9 @@ import { Failure, Field, Form, formData, Pending, toast } from "../../ui";
 import { useWrite } from "../../use-write";
 import { Alert } from "./alert";
 import { inches } from "./bench/art";
-import { finishedWork } from "./jobs";
+import { waitingOf } from "./bench/pair";
+import { keptFor } from "./bench-view";
+import { draftFor, finishedWork } from "./jobs";
 import { PairWork } from "./pair";
 import { useWorkProfile } from "./player-query";
 import { changedMeanwhile, parseCode } from "./scan-code";
@@ -429,10 +432,22 @@ export function ScanReview({
   const event = target.kind === "event" ? roster : undefined;
   const csrf = useWorkProfile(guild, player, event).profile.data?.csrf ?? "";
   const write = useWrite(guild, csrf, true, "always");
+  // What is set on the pair is the bench's too, both ways.
+  const kept = keptFor(`${guild}:${event?.id ?? ""}`);
+  useSyncExternalStore(kept.watch, kept.edition);
+  const booked = (event && waitingOf(event, player)?.hollow_id) || "";
   return (
     <PairWork
       player={player}
       event={event}
+      {...(event && {
+        draft: draftFor(kept.drafts.get(player), booked).draft,
+        tries: kept.attempts,
+        keep: (draft) => {
+          kept.drafts.set(player, { ...draft, booked });
+          kept.redraw();
+        },
+      })}
       stop={
         error
           ? { said: "Not loaded", fix: { label: "Retry", run: retry } }
@@ -446,7 +461,11 @@ export function ScanReview({
       }}
       onClose={onClose}
       onNext={onNext}
-      onDone={(_, said, name, completedAt) =>
+      onDone={(outcome, said, name, completedAt) => {
+        if (outcome !== "corrected") {
+          kept.drafts.delete(player);
+          kept.redraw();
+        }
         onSaved(
           said === "sharpened",
           name,
@@ -462,8 +481,8 @@ export function ScanReview({
                   })
                   .catch((error: Error) => toast(error.message, "error"))
             : undefined,
-        )
-      }
+        );
+      }}
     />
   );
 }
