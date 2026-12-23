@@ -701,6 +701,24 @@ const SHARPENER_OPERATING = [
   "lowRingPercent",
   "priorityRoleId",
 ] as const;
+/** Refuses a message save over a column someone else changed since the form
+ * was opened. Only the columns being saved are compared. */
+function keepColleagues(
+  sql: SqlStorage,
+  teamId: string,
+  patch: Record<string, unknown>,
+  opened: unknown,
+) {
+  if (!opened || typeof opened !== "object" || Array.isArray(opened)) return;
+  const current = gameSettings(sql, teamId);
+  for (const key of Object.keys(patch))
+    if (
+      Object.hasOwn(opened, key) &&
+      (opened as Record<string, unknown>)[key] !==
+        current[key as keyof typeof current]
+    )
+      throw new InputError(SETTINGS_STALE, "messages");
+}
 /** The settings a rank below manager reads: the viewable fields and the operating ones, and no other key. */
 export function sharpenerSettings(
   settings: Settings,
@@ -4259,6 +4277,8 @@ export class Workshop extends DurableObject<Env> {
         retryGamePost(sql, who, now, gameId, String(payload.key ?? ""));
       else if (action === "settings-team") {
         allow(who, teamId);
+        if (payload.useDefaults !== true)
+          keepColleagues(sql, teamId, patch, payload.base);
         if (payload.useDefaults === true) clearGameSettings(sql, teamId);
         else saveGameSettings(sql, teamId, patch);
         // A raised or cleared maximum moves waiters in with the save.
@@ -9641,18 +9661,12 @@ export class Workshop extends DurableObject<Env> {
       if (result.messages) {
         // A Messages form edits several independent defaults. Check only
         // its changed columns, after authorization and before any write.
-        const opened = base?.messages;
-        if (opened && typeof opened === "object" && !Array.isArray(opened)) {
-          const current = gameSettings(this.ctx.storage.sql, "*");
-          for (const key of Object.keys(result.messages)) {
-            if (
-              Object.hasOwn(opened, key) &&
-              (opened as Record<string, unknown>)[key] !==
-                current[key as keyof typeof current]
-            )
-              throw new InputError(SETTINGS_STALE, "messages");
-          }
-        }
+        keepColleagues(
+          this.ctx.storage.sql,
+          "*",
+          result.messages,
+          base?.messages,
+        );
         messages.push(result.messages);
       }
       for (const [id, own] of Object.entries(result.own ?? {}))

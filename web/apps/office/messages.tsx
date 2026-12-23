@@ -143,24 +143,25 @@ function Choices({
   note: (key: Key) => ReactNode;
   save: Save;
 }) {
-  const [draft, setDraft] = useState<Values>();
+  // Only what was picked, so that another try never puts back what a colleague changed.
+  const [draft, setDraft] = useState<Partial<Values>>();
   const [refusal, setRefusal] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const shown = draft ?? toValues(settings);
+  const shown: Values = { ...toValues(settings), ...draft };
   const all = {
     lineupEnabled: flags?.lineupEnabled ?? true,
     matchPositions: flags?.matchPositions ?? true,
   };
   const { posts, lineup } = choices(settings, all);
 
-  const put = async (next: Values) => {
-    const patch = patchOf(settings, next);
+  const put = async (picked: Partial<Values>) => {
+    const patch = patchOf(settings, { ...toValues(settings), ...picked });
     if (!Object.keys(patch).length) {
       setDraft(undefined);
       setRefusal(undefined);
       return;
     }
-    setDraft(next);
+    setDraft(picked);
     setRefusal(undefined);
     setBusy(true);
     const undo = reversal(settings, patch);
@@ -181,7 +182,7 @@ function Choices({
     }
   };
   const pick = (key: Key) => (value: string) =>
-    void put({ ...shown, [key]: value });
+    void put({ ...draft, [key]: value });
   const row = ({ key, label, options }: (typeof posts)[number]) => (
     <div className="office-messages__row" key={key}>
       <Segmented
@@ -196,7 +197,7 @@ function Choices({
   );
   const needed = Number(shown.min_dressed);
   const step = (by: number) => () =>
-    void put({ ...shown, min_dressed: String(needed + by) });
+    void put({ ...draft, min_dressed: String(needed + by) });
 
   return (
     <>
@@ -295,8 +296,19 @@ export function TeamMessages({
     client.invalidateQueries({
       queryKey: [...workspaceKey(guild), "team", teamId],
     });
-  const save: Save = async (patch) => {
-    await write.mutateAsync({ action: "settings-team", teamId, patch });
+  const save: Save = async (patch, base) => {
+    try {
+      await write.mutateAsync({
+        action: "settings-team",
+        teamId,
+        patch,
+        base,
+      });
+    } catch (error) {
+      // A refusal for a colleague's change shows what they set.
+      await refetch();
+      throw error;
+    }
     await refetch();
   };
   const reset = () =>
