@@ -24,9 +24,12 @@ import {
 } from "../../../src/team/coaching/practice-reads";
 import { keyOf } from "../../../src/team/coaching/report-key";
 import { isMetric } from "../../../src/team/coaching/topics";
-import { endpoint, post, request } from "../../client";
+import { ApiError, endpoint, post, request } from "../../client";
 import { PageBack } from "../../shell/back";
-import { Pending } from "../../ui";
+
+import { clock } from "../../team/format";
+import { Failure } from "../../ui";
+
 import { usePhone } from "../device/context";
 import { scrollerOf } from "../scroller";
 import { type HubData, honeQuery, type Screen } from "./data";
@@ -49,6 +52,9 @@ const Learn = lazy(async () => ({
 }));
 const Away = lazy(async () => ({
   default: (await import("./away")).TrainAway,
+}));
+const AwayWait = lazy(async () => ({
+  default: (await import("./workouts/pending")).AwayWait,
 }));
 const Practice = lazy(async () => ({
   default: (await import("./practice")).Practice,
@@ -188,25 +194,43 @@ function Workspace({ guild, team, staff, name, color }: Props) {
     )
       scrollerOf(pane.current)?.scrollTo(0, 0);
   }, [surface, pane]);
-  if (query.error)
+  const retry = () => void query.refetch();
+  const read = data?.guildId === guild && data.team === team;
+  // Workouts keep what was read when a newer read does not come, unless refused.
+  const refused = query.error instanceof ApiError && query.error.status < 500;
+  const kept = page === "away" && read && !refused;
+  if (query.error && !kept) {
+    if (page !== "away" || refused)
+      return (
+        <Unread
+          error={query.error}
+          name={
+            query.data
+              ? trainingName(query.data.plus ? "plus" : "basic")
+              : (name ?? TRAINING)
+          }
+          retry={retry}
+        />
+      );
     return (
-      <Unread
-        error={query.error}
-        name={
-          query.data
-            ? trainingName(query.data.plus ? "plus" : "basic")
-            : (name ?? TRAINING)
-        }
-        retry={() => void query.refetch()}
-      />
+      <Suspense fallback={<Reading />}>
+        <AwayWait
+          {...{ detail, retry }}
+          back={back}
+          error={new Error("Workouts did not load")}
+        />
+      </Suspense>
     );
-  if (
-    !query.isFetchedAfterMount ||
-    !data ||
-    data.guildId !== guild ||
-    data.team !== team
-  )
-    return <Reading />;
+  }
+  const waiting =
+    page === "away" ? (
+      <Suspense fallback={<Reading />}>
+        <AwayWait {...{ detail, retry }} back={back} />
+      </Suspense>
+    ) : (
+      <Reading />
+    );
+  if (!query.isFetchedAfterMount || !data || !read) return waiting;
   const write = async (
     body: object,
     requestId = crypto.randomUUID() as string,
@@ -435,6 +459,18 @@ function Workspace({ guild, team, staff, name, color }: Props) {
           receivedAt={query.dataUpdatedAt}
           role={visit.role ?? data.practice.position}
           resume={filters?.away}
+          stale={
+            query.error ? (
+              <Failure
+                error={
+                  new Error(
+                    `Not updated since ${clock(query.dataUpdatedAt / 1000)}`,
+                  )
+                }
+                retry={retry}
+              />
+            ) : undefined
+          }
           ice={(id, away) => {
             navigate({ page: "path", detail: id }, { away });
           }}
@@ -622,7 +658,7 @@ function Workspace({ guild, team, staff, name, color }: Props) {
       >
         <WatchTraining data={data} staff={staff} send={send} busy={busy}>
           <HonePages.Provider value={nested}>
-            <Suspense fallback={<Pending />}>{screen()}</Suspense>
+            <Suspense fallback={waiting}>{screen()}</Suspense>
           </HonePages.Provider>
         </WatchTraining>
       </ReplayAccess>

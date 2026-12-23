@@ -1,0 +1,385 @@
+import {
+  BookOpen,
+  ChevronRight,
+  ListChecks,
+  Plus,
+  Repeat,
+  Shuffle,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide-react";
+import { useState } from "react";
+import {
+  Action,
+  Actions,
+  Button,
+  ConfirmDialog,
+  Empty,
+  Foot,
+  Group,
+  ListRow,
+  Poster,
+  RowList,
+  Ruler,
+  SearchField,
+} from "../../../../packages/ui/src";
+import {
+  matchesWorkout,
+  planKey,
+  planLimit,
+  routine,
+} from "../../../../src/training/away/session";
+import { setCount } from "../../../../src/training/away/workout";
+import { compareTraining } from "../../../../src/training/platform";
+import { plural } from "../../../team/format";
+import { FiltersTask, used } from "./filters";
+import { LogRow } from "./log-parts";
+import {
+  dateOf,
+  type Filters,
+  LONGEST,
+  lastDone,
+  linesOf,
+  logged,
+  ofKey,
+  ofRoutine,
+  presets,
+  ROW,
+  type Room,
+  strong,
+  type Work,
+} from "./model";
+import {
+  Beside,
+  LineRow,
+  Lineup,
+  Nobody,
+  Place,
+  Start,
+  WorkoutRow,
+} from "./parts";
+
+export type Browse = Room & {
+  filters: Filters;
+  filter: (next: Filters) => void;
+};
+
+export function browseWorkouts(f: Filters) {
+  const { query, max = LONGEST, sort = "Easiest", only: _, ...rest } = f;
+  return presets
+    .filter((w) => {
+      const plan = routine(w.id);
+      return (
+        plan && w.minutes <= max && matchesWorkout(plan, { ...rest, query })
+      );
+    })
+    .sort((a, b) =>
+      compareTraining(
+        { title: a.name, minutes: a.minutes, rating: a.rating },
+        { title: b.name, minutes: b.minutes, rating: b.rating },
+        sort,
+        query ?? "",
+      ),
+    );
+}
+
+/** What today is for: the routine done last, or a good one to begin with. */
+function pick({ state, role }: Room): { work: Work; title: string } {
+  const own = (state.routines ?? []).map(ofRoutine);
+  const last = state.log
+    .map((l) => own.find((w) => l.sheet?.name === w.name))
+    .find(Boolean);
+  const mine = last ?? own[0];
+  if (mine) return { work: mine, title: "My routine" };
+  const id = role === "goalie" ? "crease-control" : "steady-start";
+  return {
+    work: ofKey(id) as Work,
+    title: role === "goalie" ? "Goalie workout" : "A good first one",
+  };
+}
+
+/** What is already someone's own: the plan, the routines and the last workouts. */
+export function Yours(room: Room) {
+  const { state, busy, open, browse } = room;
+  const plan = state.plan ?? [];
+  const planned = plan.length ? ofKey(planKey(plan) ?? "") : undefined;
+  const routines = (state.routines ?? []).map(ofRoutine);
+  const log = logged(state.log);
+  return (
+    <Beside of="Workouts" title="Yours">
+      <Group name="Workout plan" fact={`${plan.length} of ${planLimit}`}>
+        {planned ? (
+          <>
+            <RowList label="Workout plan" cells={ROW}>
+              {planned.sheet.lines.slice(0, 4).map((l) => (
+                <LineRow key={l.id} line={l} open={open} />
+              ))}
+            </RowList>
+            <Button wide onClick={() => open("plan")}>
+              <ListChecks aria-hidden />
+              Open plan
+            </Button>
+          </>
+        ) : (
+          <div className="hone-workouts__none">
+            <p>No exercises yet</p>
+            <Button onClick={() => browse("library")}>Add exercises</Button>
+          </div>
+        )}
+      </Group>
+      <Group
+        name="My routines"
+        action={
+          <Button
+            disabled={busy}
+            onClick={() => room.editRoutine({ name: "", lines: [] })}
+          >
+            <Plus aria-hidden />
+            New
+          </Button>
+        }
+      >
+        {routines.length ? (
+          <RowList label="My routines" cells={ROW}>
+            {routines.map((w) => (
+              <WorkoutRow key={w.id} work={w} open={open} />
+            ))}
+          </RowList>
+        ) : (
+          <div className="hone-workouts__none">
+            <p>No saved routines</p>
+          </div>
+        )}
+      </Group>
+      {log.length > 0 && (
+        <Group
+          name="Logged"
+          action={<Button onClick={() => browse("log")}>All</Button>}
+        >
+          <RowList label="Logged" cells={ROW}>
+            {log.slice(0, 2).map((l) => (
+              <LogRow key={l.item.id} {...l} state={state} open={open} />
+            ))}
+          </RowList>
+        </Group>
+      )}
+      <RowList label="Help">
+        <ListRow
+          open={<button type="button" onClick={() => open("guide")} />}
+          lead={<BookOpen aria-hidden />}
+          name="Workout guide"
+          fact={<ChevronRight aria-hidden />}
+        />
+      </RowList>
+    </Beside>
+  );
+}
+
+export function Workouts(room: Browse) {
+  const { state, busy, open, back, browse, send, change, filters, filter } =
+    room;
+  const [asked, ask] = useState<"filters" | "discard">();
+  const { work, title } = pick(room);
+  const done = lastDone(state, work);
+  const list = browseWorkouts(filters);
+  const first = !state.log.length && !state.plan?.length;
+  const plan = state.plan ?? [];
+  const _planned = plan.length ? ofKey(planKey(plan) ?? "") : undefined;
+  const _routines = (state.routines ?? []).map(ofRoutine);
+  const _log = logged(state.log);
+  const count = used(filters, room.role);
+  return (
+    <Place
+      title={title}
+      tab="sessions"
+      {...{ back, busy, browse }}
+      fact={
+        done
+          ? `Last done ${dateOf(done.at)}`
+          : plural(setCount(work.sheet), "set")
+      }
+      field={
+        <>
+          <Lineup sheet={work.sheet} open={open} />
+          <Poster lines={linesOf(work.name)} cap={0.115} />
+          <p className="hone-workouts__said">
+            <b>{work.minutes} min</b>
+            <span>{strong(work)}</span>
+          </p>
+          <Foot>
+            <Start
+              {...{ state, busy, open }}
+              begin={() =>
+                work.own
+                  ? send({
+                      op: "workout",
+                      move: "use-routine",
+                      id: work.own.id,
+                    })
+                  : change("start", work.id)
+              }
+            />
+            <Actions>
+              <Action sign={<Shuffle />} onClick={() => open("generate")}>
+                Build one
+              </Action>
+              <Action sign={<Repeat />} onClick={() => open("routines")}>
+                Routines
+              </Action>
+              <Action sign={<ListChecks />} onClick={() => open("plan")}>
+                Workout plan
+              </Action>
+              {state.active ? (
+                <Action
+                  sign={<Trash2 />}
+                  disabled={busy}
+                  onClick={() => ask("discard")}
+                >
+                  Discard
+                </Action>
+              ) : (
+                <Action
+                  sign={<Plus />}
+                  disabled={busy}
+                  onClick={async () => {
+                    if (await send({ op: "workout", move: "empty" }))
+                      open("active");
+                  }}
+                >
+                  Start empty
+                </Action>
+              )}
+            </Actions>
+          </Foot>
+        </>
+      }
+    >
+      <Group
+        name={first ? "Pick your own" : "All workouts"}
+        fact={String(list.length)}
+      >
+        <Ruler
+          label="Up to"
+          min={8}
+          max={LONGEST}
+          value={filters.max ?? LONGEST}
+          unit="min"
+          onSeek={(max) => filter({ ...filters, max })}
+        />
+        <Seek
+          label="Search workouts"
+          {...{ filters, filter, count }}
+          more={() => ask("filters")}
+        />
+        {list.length ? (
+          <RowList label="Workouts" cells={ROW}>
+            {list.map((w) => (
+              <WorkoutRow key={w.id} work={w} open={open} />
+            ))}
+          </RowList>
+        ) : (
+          <Empty
+            action={
+              <Button onClick={() => filter({ role: room.role, max: LONGEST })}>
+                Clear filters
+              </Button>
+            }
+          >
+            No workouts match
+          </Empty>
+        )}
+      </Group>
+      <Yours {...room} />
+      {asked === "filters" && (
+        <FiltersTask
+          {...{ filters, filter, role: room.role }}
+          kind="workouts"
+          count={(f) => browseWorkouts(f).length}
+          close={() => ask(undefined)}
+        />
+      )}
+      {asked === "discard" && state.active && (
+        <ConfirmDialog
+          title="Discard workout?"
+          confirm="Discard"
+          cancel="Keep it"
+          tone="danger"
+          busy={busy}
+          onClose={() => ask(undefined)}
+          onConfirm={async () => {
+            if (state.active && (await change("stop", state.active.key)))
+              ask(undefined);
+          }}
+        >
+          The sets you did are not saved.
+        </ConfirmDialog>
+      )}
+    </Place>
+  );
+}
+
+export function Seek({
+  label,
+  filters,
+  filter,
+  count,
+  more,
+}: Pick<Browse, "filters" | "filter"> & {
+  label: string;
+  count: number;
+  more: () => void;
+}) {
+  return (
+    <div className="hone-workouts__seek">
+      <SearchField
+        label={label}
+        hideLabel
+        placeholder={label}
+        value={filters.query ?? ""}
+        onChange={(e) =>
+          filter({ ...filters, query: e.currentTarget.value || undefined })
+        }
+      />
+      <Button onClick={more}>
+        <SlidersHorizontal aria-hidden />
+        Filters
+        {count > 0 && <b>{count}</b>}
+      </Button>
+    </div>
+  );
+}
+
+/** A link to a workout that is no longer there. */
+export function Gone({ back, busy, browse, open }: Room) {
+  return (
+    <Place
+      title="Workout"
+      {...{ back, busy, browse }}
+      field={
+        <Nobody
+          ids={["side-lunge", "single-leg-balance", "bridge"]}
+          lines={["Not here", "any more"]}
+        >
+          <Button
+            variant="primary"
+            size="big"
+            wide
+            onClick={() => browse("sessions")}
+          >
+            Browse workouts
+          </Button>
+        </Nobody>
+      }
+    >
+      <Beside of="Workout" title="Close to it">
+        <Group name="Close to it">
+          <RowList label="Close to it" cells={ROW}>
+            {presets.slice(0, 3).map((w) => (
+              <WorkoutRow key={w.id} work={w} open={open} />
+            ))}
+          </RowList>
+        </Group>
+      </Beside>
+    </Place>
+  );
+}
