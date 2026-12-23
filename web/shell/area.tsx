@@ -81,6 +81,11 @@ export function useSide() {
       }),
     [router],
   );
+  // Stable, so an effect that drops a side asks once and not on every render of the drop.
+  const replace = useCallback(
+    (side: string | undefined) => show(side, true),
+    [show],
+  );
   return {
     value,
     name,
@@ -89,7 +94,7 @@ export function useSide() {
       if (side !== value) show(side, false);
     },
     /** Another part of what is open, or nothing: the entry is changed where it stands. */
-    replace: (side: string | undefined) => show(side, true),
+    replace,
     close:
       named || !held
         ? closeSide
