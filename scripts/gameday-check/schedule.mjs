@@ -33,7 +33,7 @@ export async function run(h, size) {
     await bell(t).click();
     const card = t.page
       .getByRole("dialog", { name: "Notices" })
-      .locator(".rally-alerts-sheet__row", { hasText: "Game rink differs" });
+      .locator(".rally-alerts-sheet__row", { hasText: "Rink schedule says" });
     await card.waitFor();
     await card.getByText("Rink schedule says North").waitFor();
     await noOverflow(t, "schedule question");
@@ -57,7 +57,7 @@ export async function run(h, size) {
     await bell(t).click();
     const card = t.page
       .getByRole("dialog", { name: "Notices" })
-      .locator(".rally-alerts-sheet__row", { hasText: "Game time differs" });
+      .locator(".rally-alerts-sheet__row", { hasText: "Rink schedule says" });
     await card.getByText(/That time has passed/).waitFor();
     assert.equal(
       await card.getByRole("button", { name: "Use rink schedule" }).count(),

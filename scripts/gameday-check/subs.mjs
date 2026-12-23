@@ -244,18 +244,13 @@ export async function run(h, size) {
       await t.page.getByRole("link", { name: "Back", exact: true }).count(),
       0,
     );
-    const heading = t.page
-      .locator(".gd-title")
-      .filter({ has: t.page.locator("h1") });
-    const add = heading.getByRole("button", { name: "Add sub" });
+    // The page's one action stands at its foot, across the list's width.
+    const add = t.page
+      .locator(".rally-subs__do")
+      .getByRole("button", { name: "Add sub" });
     await add.waitFor();
-    const center = ({ y, height }) => y + height / 2;
-    assert.ok(
-      Math.abs(
-        center(await add.boundingBox()) -
-          center(await heading.locator("h1").boundingBox()),
-      ) <= 1,
-    );
+    const { x, width } = await add.boundingBox();
+    assert.ok(x >= 0 && x + width <= t.page.viewportSize().width);
     assert.equal(
       (await empty.boundingBox()).x,
       (await heading.boundingBox()).x,

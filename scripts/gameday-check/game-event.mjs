@@ -163,7 +163,9 @@ export async function run(h, size) {
 
   // The game's own events stand on its page.
   await page.goto(`${h.url("/g1")}&tab=game`);
-  const section = page.locator(".gd-linked-events");
+  const section = page.locator(".ui-group").filter({
+    has: page.locator(".ui-group__head", { hasText: "Team events" }),
+  });
   const addTo = sheet(page, "Add to game");
   const open = async () => {
     await button(section, "Add event").click();
@@ -180,16 +182,16 @@ export async function run(h, size) {
   await h.shot(t, "game-event-existing");
   await button(addTo, "New event").click();
   const add = sheet(page, "Add event");
-  const title = add.getByLabel("Title · Blue Team members");
+  const title = add.getByLabel("Title");
   await title.fill("Post-game drinks");
   await add.getByLabel("Place").fill("Rink café");
   assert.equal(
     await add.getByLabel("Date", { exact: true }).inputValue(),
     date,
   );
-  assert.equal(await add.getByLabel("Start · PT").inputValue(), "23:45");
+  assert.equal(await add.getByLabel("Start, PT").inputValue(), "23:45");
   assert.equal(await add.getByLabel("End date").inputValue(), tomorrow);
-  assert.equal(await add.getByLabel("End · PT").inputValue(), "00:45");
+  assert.equal(await add.getByLabel("End, PT").inputValue(), "00:45");
   assert.equal(
     await add.getByLabel("Game", { exact: true }).inputValue(),
     game.id,
@@ -325,7 +327,7 @@ export async function run(h, size) {
   assert.equal(writes.at(-1).confirmGameStartsAt, game.startsAt);
   assert.ok(!("date" in writes.at(-1)));
   await editRow("Team dinner");
-  await edit.getByLabel("Start · PT").fill("19:00");
+  await edit.getByLabel("Start, PT").fill("19:00");
   await button(edit, "Save changes").click();
   await edit.waitFor(closure);
   assert.equal(writes.at(-1).confirmGameStartsAt, game.startsAt);
