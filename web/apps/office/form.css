@@ -325,8 +325,9 @@
       flex: 1 0 100%;
       flex-wrap: wrap;
     }
+    /* Even shares, so that a longer label on one moves neither. */
     .office-form__save-do > * {
-      flex: 1 1 auto;
+      flex: 1 1 0;
     }
   }
   @media (prefers-reduced-motion: reduce) {
