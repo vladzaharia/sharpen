@@ -90,6 +90,7 @@ function savedIce(core: Core, now: number) {
             id: time.key,
             at: time.session.startsAt,
             name: kindName(kind),
+            rink: week?.rink.name,
           }));
       }),
     )
