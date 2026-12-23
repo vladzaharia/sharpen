@@ -426,11 +426,14 @@ export function playerRoute(
     return h.respond(i, cancel(h, config, actor.id));
   return undefined;
 }
-const ownCard = (h: PlayerHost, config: SessionConfig, own: Reservation) =>
-  slotCard(config, own, placeOf(h, config), {
-    from: h.profiles.read(own.user_id).current_hollow,
+const ownCard = (h: PlayerHost, config: SessionConfig, own: Reservation) => {
+  const profile = h.profiles.read(own.user_id);
+  return slotCard(config, own, placeOf(h, config), {
+    from: profile.current_hollow,
+    earlier: profile.history.length > 0,
     url: h.postUrl(config),
   });
+};
 /** A Reserve Slot answer inside an offer message keeps the rest of that message and swaps only the offer for the reservation. */
 function inOffer(
   h: PlayerHost,
@@ -912,7 +915,11 @@ export function reserve(
     config,
     { slot, hollow_id: hollow, hollow_change: Number(change) },
     placeOf(h, config),
-    { from: baseline, url: h.postUrl(config) },
+    {
+      from: baseline,
+      earlier: h.profiles.read(actor.id).history.length > 0,
+      url: h.postUrl(config),
+    },
   );
 }
 export function hollowConfirmation(

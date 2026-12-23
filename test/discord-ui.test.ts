@@ -536,6 +536,13 @@ describe("player flows in Discord", () => {
     expect(card(0)).toMatch(/Skates in at 8:38.PM/);
     expect(card(0)).toMatch(/"foot":"8:38.PM"/);
   });
+  it("says like last time only after an earlier pair", () => {
+    const booked = { slot: 1, hollow_id: "radius-1_2" } as never;
+    expect(text(slotCard(config, booked, PLACE))).not.toContain("last time");
+    expect(
+      text(slotCard(config, booked, PLACE, { earlier: true })),
+    ).toContain("like last time");
+  });
   it("answers a duplicate delivery with the first response type", async () => {
     const withdraw = card("hollows:withdraw:radius-1_2");
     expect(await workshop().handle(withdraw)).toMatchObject({ type: 5 });

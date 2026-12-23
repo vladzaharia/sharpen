@@ -64,7 +64,11 @@ export function slotCard(
   config: SessionConfig,
   reservation: Slot,
   place: SessionPlace,
-  { from, url }: { from?: string | null; url?: string } = {},
+  {
+    from,
+    url,
+    earlier,
+  }: { from?: string | null; url?: string; earlier?: boolean } = {},
 ): Message {
   const { zone } = place;
   const at = arrives(config, reservation);
@@ -104,7 +108,7 @@ export function slotCard(
             hollow,
             change
               ? `, ${HOLLOW_CHANGE_PASSES} passes per blade`
-              : done
+              : done || !earlier
                 ? ""
                 : ", like last time",
           ),
