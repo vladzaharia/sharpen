@@ -232,6 +232,7 @@ try {
         ) ?? {
           ...fixture,
           scope: "manager",
+          access: { manager: true, admin: true, scheduler: true },
           enabledModules: MODULES.filter((item) => kept.on[item.id]).map(
             (item) => item.id,
           ),
@@ -249,6 +250,19 @@ try {
       }
       return route.fulfill({ json: { saved: true } });
     });
+    await page.route(`${origin}/api/teams?**`, (route) =>
+      route.fulfill({
+        json: {
+          teams: [
+            { id: "t1", name: "Rink Rats", role_ids: [] },
+            { id: "t2", name: "Blue Liners", role_ids: [] },
+          ],
+          roles: [],
+          links: [],
+          csrf: "fixture-csrf",
+        },
+      }),
+    );
     await page.route(`${origin}/api/team/league-source**`, (route) =>
       route.fulfill({
         json: {
@@ -451,25 +465,27 @@ try {
     const next = (name) =>
       page.locator("main").getByRole("button", { name, exact: true });
     /** The first decision is visible when advancing from a scrolled form, returning or resuming. */
-    const step = async (name, shotName) => {
+    const step = async (name, shotName, { loaded = false } = {}) => {
       await heading(name);
       const focus = page.getByRole("heading", { name, level: 1, exact: true });
-      await focus.evaluate(
-        (node) =>
-          new Promise((resolve, reject) => {
-            const look = (left) => {
-              if (document.activeElement === node) resolve();
-              else if (left) requestAnimationFrame(() => look(left - 1));
-              else {
-                const at = document.activeElement;
-                reject(
-                  new Error(`focus on ${at?.tagName} ${at?.textContent}`),
-                );
-              }
-            };
-            look(60);
-          }),
-      );
+      // A page that is loaded is read from its start and takes no focus.
+      if (!loaded)
+        await focus.evaluate(
+          (node) =>
+            new Promise((resolve, reject) => {
+              const look = (left) => {
+                if (document.activeElement === node) resolve();
+                else if (left) requestAnimationFrame(() => look(left - 1));
+                else {
+                  const at = document.activeElement;
+                  reject(
+                    new Error(`focus on ${at?.tagName} ${at?.textContent}`),
+                  );
+                }
+              };
+              look(60);
+            }),
+        );
       const header = await page.getByRole("banner").boundingBox();
       const top = header.y + header.height;
       // The bar stands only where the side does not, under the page.
@@ -484,9 +500,12 @@ try {
         bounds && bounds.y >= top && bounds.y + bounds.height <= bottom,
         `${size} ${name}: first decision ${JSON.stringify(bounds)} must be within ${top}–${bottom}`,
       );
-      assert.equal(
-        await page.locator("[aria-current=step]").textContent(),
-                  name,
+      // The step says its name, and under it what it holds.
+      assert.ok(
+        (await page.locator("[aria-current=step]").textContent()).startsWith(
+          name,
+        ),
+        `${size} ${name}: current step`,
       );
       const buttons = await page
         .locator(".office-setup__deck button")
@@ -545,71 +564,13 @@ try {
       assert.equal(kept.writes.length, saved);
       await next("Continue").click();
       await step("Teams", "3-teams");
-      await page
-        .getByRole("button", { name: "Change default league" })
-        .waitFor();
-      if (!lone) {
-        const capture = (name) =>
-          page.screenshot({ path: `${output}/3-teams-${name}-${size}.png` });
-        await capture("start");
-        for (const [i, label] of [
-          "Change default league",
-          "League for Rink Rats",
-          "League for Blue Liners",
-        ].entries()) {
-          const control = page.getByRole("button", { name: label });
-          await control.focus();
-          await capture(`focus-${i + 1}`);
-          const bounds = await control.evaluate((node) => {
-            const rect = node.getBoundingClientRect();
-            const top = document
-              .querySelector("header")
-              .getBoundingClientRect().bottom;
-            const bottom = document
-              .querySelector(".office-setup__deck")
-              .getBoundingClientRect().top;
-            const clear = [rect.top + 2, rect.bottom - 2].every((y) =>
-              node.contains(
-                document.elementFromPoint(rect.x + rect.width / 2, y),
-              ),
-            );
-            return { clear, y: rect.top, edge: rect.bottom, top, bottom };
-          });
-          assert.ok(
-            bounds.clear &&
-              bounds.y >= bounds.top &&
-              bounds.edge <= bounds.bottom,
-            `${size}: ${label} is occluded: ${JSON.stringify(bounds)}`,
-          );
-        }
-        await page.evaluate(() =>
-          window.scrollTo({
-            top: document.documentElement.scrollHeight,
-            behavior: "instant",
-          }),
-        );
-        await capture("end");
-      }
-      await page
-        .getByRole("button", { name: "League for Rink Rats" })
-        .waitFor();
-      await page
-        .getByRole("button", { name: "League for Blue Liners" })
-        .click();
-      await page
-        .getByRole("dialog")
-        .getByRole("combobox", { name: "League" })
-        .waitFor();
-      await page
-        .getByRole("dialog")
-        .getByRole("button", {
-          name: "Look up Blue Liners at Fixture Ice Arena",
-        })
-        .waitFor();
-      await page.getByRole("dialog").getByText("Blue Liners A").waitFor();
+      // Teams are read here and changed on their own page.
+      const teamRows = page.getByRole("list", { name: "Teams" });
+      await teamRows.getByText("Rink Rats", { exact: true }).waitFor();
+      await teamRows.getByText("Kraken Hockey League · Rink Rats A").waitFor();
+      await teamRows.getByText("No league", { exact: true }).waitFor();
+      await teamRows.getByRole("link", { name: "Add team" }).waitFor();
       await shot("3-teams-league");
-      await page.keyboard.press("Escape");
-      await page.getByRole("dialog").waitFor({ state: "hidden" });
       await next("Continue").click();
       await step("Sharpening", "4-sharpening");
       if (landscape) {
@@ -639,16 +600,23 @@ try {
         await rotate(false);
       }
       // The equipment step is always there; it lists the other servers only when there are some.
-      await page.getByRole("combobox", { name: "Source" }).click();
-      await page.getByRole("option").first().waitFor();
+      await page.getByRole("button", { name: "Source", exact: true }).click();
+      await page.getByRole("radio", { name: "Own equipment" }).waitFor();
       assert.equal(
-        await page.getByRole("option").count(),
+        await page.getByRole("radio").count(),
         lone ? 1 : 2,
         "pool sources",
       );
-      if (lone) await page.keyboard.press("Escape");
-      else {
-        await page.getByRole("option", { name: "Rink B" }).click();
+      // Under the page the answer is a sheet, which Done closes.
+      const done = page.getByRole("dialog").getByRole("button", {
+        name: "Done",
+      });
+      if (!lone) await page.getByRole("radio", { name: "Rink B" }).check();
+      if (await done.count()) {
+        await done.click();
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
+      }
+      if (!lone) {
         await next("Continue").click();
         await heading("Ice Times");
         assert.ok(
@@ -659,7 +627,7 @@ try {
         );
         // A reload partway through resumes where the data says.
         await page.reload();
-        await step("Ice Times", "5-ice-times-reloaded");
+        await step("Ice Times", "5-ice-times-reloaded", { loaded: true });
         await next("Back").click();
         await step("Sharpening", "4-sharpening-reloaded");
         await page.getByText("Rink B").first().waitFor();
@@ -677,7 +645,9 @@ try {
       if (landscape) {
         await rotate(true);
         await next("Set up").click();
-        const refusal = page.locator('.office-setup__body [role="alert"]:focus');
+        const refusal = page.locator(
+          '.office-setup__body [role="alert"]:focus',
+        );
         await refusal.waitFor();
         assert.equal(
           await refusal.evaluate((node) => {
@@ -712,7 +682,7 @@ try {
           lone ? undefined : FILLED.panelChannelId,
         );
       }
-      const checks = page.locator(".office-setup__checks");
+      const checks = page.locator(".office-setup__faults");
       for (const label of [
         "Managers",
         "Alternates",
@@ -752,11 +722,11 @@ try {
         kept.discordRepaired = false;
       }
       await next("Finish").click();
-      const finish = page.getByRole("link", { name: "Open Home" });
+      const finish = page.getByRole("link", { name: "Open Front Office" });
       await finish.waitFor();
       await heading("Setup saved");
       await page.waitForFunction(
-        () => document.activeElement?.textContent === "Open Home",
+        () => document.activeElement?.textContent === "Open Front Office",
       );
       await shot("8-done");
       await layout("done");
