@@ -283,6 +283,11 @@
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
   }
+  @media (max-height: 500px) {
+    .hone-rink__zones b {
+      font-size: min(4.25rem, 16.5vw);
+    }
+  }
   .hone-rink__zones[data-one] button[aria-pressed="false"] > b {
     opacity: 0.45;
   }
@@ -505,6 +510,7 @@
       z-index: 6;
       inset: 0 0 auto;
       height: var(--pic);
+      container-type: size;
       background: var(--film-ice);
       clip-path: polygon(
         0 var(--r),
@@ -522,6 +528,52 @@
       grid-template-columns: var(--w);
       gap: 12px;
     }
+    /* What the slanted edges leave free holds the ice, the ends and the times. */
+    .hone-rink__stage
+      > .hone-rink__map--heat:has(> :is(.hone-rink__ends, .hone-rink__ask)) {
+      --free: calc(var(--pic) - 1.9 * var(--r) - 75px - var(--control-height));
+      --w: min(
+        100cqw -
+        80px,
+        max(var(--free) * 1.8, (var(--free) - 47px) * 2.35)
+      );
+    }
+    .hone-rink__stage .hone-rink__map--heat .hone-rink__ends,
+    .hone-rink__stage .hone-rink__map--heat .hone-rink__ask {
+      justify-self: center;
+      width: max-content;
+      max-width: none;
+      margin: 8px 0 0;
+      white-space: nowrap;
+    }
+    /* A low and wide stage: the ends stand beside the ice. */
+    @container (min-width: 500px) and (min-aspect-ratio: 7 / 5) {
+      .hone-rink__stage
+        > .hone-rink__map--heat:has(> :is(.hone-rink__ends, .hone-rink__ask)) {
+        --free: calc(var(--pic) - 1.9 * var(--r) - 55px);
+        --w: min(
+          100cqw -
+          9.5rem -
+          80px,
+          max(var(--free) * 1.8, (var(--free) - 47px) * 2.35)
+        );
+        grid-template-columns: var(--w) 9.5rem;
+        column-gap: 16px;
+      }
+      .hone-rink__stage .hone-rink__map--heat .hone-rink__ends,
+      .hone-rink__stage .hone-rink__map--heat .hone-rink__ask {
+        flex-wrap: wrap;
+        align-self: center;
+        width: 100%;
+        max-width: 100%;
+        margin: 0;
+        white-space: normal;
+      }
+      .hone-rink__stage .hone-rink__ask > span {
+        flex: 1 0 100%;
+        margin: 0;
+      }
+    }
     .hone-rink__stage .hone-rink__map--heat .hone-rink__ice {
       width: 100%;
       height: auto;
@@ -536,6 +588,7 @@
       padding: 8px 0 2px;
       gap: 7px;
       font-size: min(1.125rem, 20px);
+      white-space: nowrap;
     }
     .hone-rink__stage .hone-rink__zones button + button::before {
       left: -1.5px;
@@ -544,7 +597,7 @@
       height: 100%;
     }
     .hone-rink__stage .hone-rink__zones b {
-      font-size: min(3.5rem, 58px);
+      font-size: min(3.5rem, 58px, var(--w) * 0.16);
     }
     .hone-rink__stage[data-mode="line"] {
       inset: 0 0 auto auto;

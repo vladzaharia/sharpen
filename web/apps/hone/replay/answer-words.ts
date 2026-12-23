@@ -3,7 +3,7 @@ import {
   counterScene,
   sceneNumbers,
 } from "../../../../src/team/coaching/scenes";
-import { teaching, topics } from "../../../../src/team/coaching/topics";
+import { isRisk, teaching, topics } from "../../../../src/team/coaching/topics";
 import { motion, type Scene } from "../../../../src/training/motion";
 import { fromNet } from "../../../../src/training/scene";
 import { validScene } from "../lesson/geometry";
@@ -49,7 +49,8 @@ export function answerWords(
   const inNet = valid.focus === "G";
   const scene = (inNet && fromNet(valid)) || valid;
   return {
-    film: words.wrong,
+    // A puck that was held did not bounce off: it goes by the name of its play.
+    film: matched && !theirs && !isRisk(key) ? topic.name : words.wrong,
     asks: questions[key][1],
     good: false,
     play: {
