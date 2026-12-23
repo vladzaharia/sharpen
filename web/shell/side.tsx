@@ -539,7 +539,8 @@ function TaskFrame({
     };
   }, [inPane, pane]);
 
-  // Opened in the pane, the title has the focus; a sheet gives its own.
+  // Opened in the pane, the title has the focus, or the way out of a refused read;
+  // a sheet gives its own.
   const [takes] = useState(wide && !unasked);
   useLayoutEffect(() => {
     const title = heading.current;
@@ -553,7 +554,9 @@ function TaskFrame({
         (
           title
             .closest(".shell-side")
-            ?.querySelector<HTMLElement>("[data-landing]") ?? title
+            ?.querySelector<HTMLElement>(
+              "[data-landing], [data-recovery] a[href], [data-recovery] button:enabled",
+            ) ?? title
         ).focus({ preventScroll: true });
     });
     shown.observe(title);

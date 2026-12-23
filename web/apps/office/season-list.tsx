@@ -125,7 +125,10 @@ export function SeasonList({
     .filter((value): value is number => value !== null)
     .concat(now)
     .map((value) => monthOf(value, data.timeZone));
-  const line = span(Math.min(...months) - 1, Math.max(...months) + 1);
+  // Today's flag may stand left of its line, so the line keeps room for it.
+  const [from, to] = [Math.min(...months) - 1, Math.max(...months) + 1];
+  const room = Math.ceil((to - from) * 0.15);
+  const line = span(Math.min(from, monthOf(now, data.timeZone) - room), to);
 
   if (!all.length)
     return (

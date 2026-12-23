@@ -335,6 +335,14 @@ try {
                 json: { error: "Teams are off." },
               }),
       );
+      // The menu counts who is sitting out.
+      await page.route(`${origin}/api/team/suspensions**`, (r) =>
+        r.fulfill(
+          who.manager && enabledModules.includes("team")
+            ? { json: { suspended: [] } }
+            : { status: 403, json: { error: "Manager access required." } },
+        ),
+      );
       // The week's games and held changes. Registered later, so they win over the glob above.
       await page.route(`${origin}/api/team/overview-games**`, (r) =>
         r.fulfill({ json: { teams: [], games: [], last: [] } }),
@@ -544,7 +552,12 @@ try {
             assert.deepEqual(
               [...new Set(reads)]
                 .filter((path) => path.startsWith("/api/team/"))
-                .filter((path) => path !== "/api/team/overview")
+                // The menu reads its counts when it is on the screen, so it depends on the width.
+                .filter(
+                  (path) =>
+                    path !== "/api/team/overview" &&
+                    path !== "/api/team/suspensions",
+                )
                 .sort(),
               [
                 "/api/team/league",
@@ -851,7 +864,12 @@ try {
           assert.deepEqual(
             [...new Set(reads)]
               .filter((path) => path.startsWith("/api/team/"))
-              .filter((path) => path !== "/api/team/overview")
+              // The menu reads its counts when it is on the screen, so it depends on the width.
+              .filter(
+                (path) =>
+                  path !== "/api/team/overview" &&
+                  path !== "/api/team/suspensions",
+              )
               .sort(),
             [
               "/api/team/league",
@@ -1053,7 +1071,22 @@ try {
         "manager",
         ALL,
         async ({ page, shot }) => {
-          await page.route(`${origin}/api/team/game**`, (r) =>
+          // The list stands beside the game on a wide screen and reads for itself.
+          await page.route(`${origin}/api/team/games**`, (r) =>
+            r.fulfill({
+              json: {
+                manager: true,
+                now: nowSeconds,
+                timeZone: "America/Los_Angeles",
+                guildId: guild,
+                csrf: fixture.csrf,
+                teams: [{ id: "t1", name: "Ice Owls" }],
+                games: [],
+                seasons: [],
+              },
+            }),
+          );
+          await page.route(`${origin}/api/team/game?*`, (r) =>
             r.fulfill({
               json: {
                 id: "g1",
@@ -1105,45 +1138,45 @@ try {
             }),
           );
           await page.goto(`${origin}/games/g1?guild=${guild}`);
-          await page.locator(".game-hero").waitFor();
+          // The game stands beside the list on a wide screen and over it otherwise.
+          const pane = page
+            .getByRole("region", { name: "Northshore", exact: true })
+            .or(page.getByRole("dialog", { name: "Northshore", exact: true }));
+          await pane.waitFor();
+          for (const side of ["Ice Owls", "Northshore"])
+            assert.equal(
+              await pane.getByRole("img", { name: side, exact: true }).count(),
+              1,
+              `${size} ${state}: ${side} crest`,
+            );
           assert.equal(
-            await page.locator(".game-hero .crest").count(),
-            2,
-            `${size} ${state}: crests`,
-          );
-          assert.equal(
-            await page
-              .locator(score ? '.game-hero [aria-label="5 to 3"]' : ".nr-seg")
-              .count(),
+            await (score
+              ? pane.getByText("Ice Owls 5, Northshore 3", { exact: true })
+              : pane.getByRole("img", { name: /^\d{1,2}:\d\d [AP]M$/ })
+            ).count(),
             1,
             `${size} ${state}: time or score`,
           );
-          await page.getByText("Locker room 3").waitFor();
-          await page.getByText("Dark jersey").waitFor();
-          const hero = page.locator(".game-hero");
-          await hero.getByText("Home ·", { exact: true }).waitFor();
-          const guide = hero.getByRole("link", {
-            name: "Rink guide, Sno-King Kirkland",
-          });
+          await pane.getByText("Locker room 3").waitFor();
+          await pane.getByText("Dark jersey").waitFor();
+          await pane.getByText("Home", { exact: true }).waitFor();
+          assert.equal(await pane.getByText(/\b(Home|Away)\b/).count(), 1);
+          const guide = pane.getByRole("link", { name: "Sno-King Kirkland" });
           await guide.waitFor();
           const href = new URL(await guide.getAttribute("href"), origin);
           assert.equal(href.pathname, "/rinks/kirkland");
           assert.equal(href.search, "");
           assert.equal(href.hash, "");
-          assert.doesNotMatch(
-            await page.locator(".game-toolbar").textContent(),
-            /\b(Home|Away)\b/,
-          );
           await shot("page");
           if (enter) {
             // The shared result form: both score fields, how it ended, Save in the footer, nothing wider than the screen.
             await page.getByRole("button", { name: "Enter result" }).click();
-            const dialog = page.getByRole("dialog", { name: "Enter result" });
-            await dialog.waitFor();
-            assert.equal(await dialog.locator("input[type=number]").count(), 2);
-            await dialog.getByRole("button", { name: "Save" }).waitFor();
-            await dialog.getByRole("button", { name: "Save" }).click();
-            await dialog.getByText("Required.").first().waitFor();
+            // The form stands where the game stood.
+            const form = pane.getByRole("group", { name: /no score yet$/ });
+            await form.waitFor();
+            assert.equal(await pane.getByRole("textbox").count(), 2);
+            await pane.getByRole("button", { name: "Save" }).click();
+            await pane.getByText("Add the score first.").waitFor();
             await shot("result-form");
           }
         },
