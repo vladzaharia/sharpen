@@ -1274,7 +1274,7 @@ describe("Focus examples", () => {
     });
     for (const id of [
       choice.id("OnIce session"),
-      session.id("Use session"),
+      session.id("Use this plan"),
       choice.id("Workout"),
     ])
       expect((await click(id)).text).toContain("unavailable");
@@ -1282,13 +1282,13 @@ describe("Focus examples", () => {
 
   it("previews a replacement and keeps the existing plan until the session is confirmed once", async () => {
     const initial = await click(`${personal}-session:0`);
-    await click(initial.id("Use session"));
+    await click(initial.id("Use this plan"));
     const plan = () => db((sql) => honeView(sql, actor()).practice);
     const before = await plan();
     expect(before.plan).toMatchObject({ people: 1, drills: [16, 21, 23] });
     const choice = await choose(await open(), topics.touch.name);
     const session = await click(choice.id("OnIce session"));
-    const preview = await click(session.id("Use session"));
+    const preview = await click(session.id("Use this plan"));
     expect(preview.text).toContain("Replace your plan?");
     const lesson = topicLesson("touch");
     const expected = lesson && lessonSession(lesson);
@@ -1300,7 +1300,7 @@ describe("Focus examples", () => {
     const back = await click(preview.id("Back"));
     expect(back.text).toBe(session.text);
     expect(await plan()).toEqual(before);
-    const confirm = await click(back.id("Use session"));
+    const confirm = await click(back.id("Use this plan"));
     const request = press(confirm.id("Replace plan"));
     const saved = await handle(request);
     expect(saved.has("Start")).toBe(true);
@@ -1321,13 +1321,13 @@ describe("Focus examples", () => {
 
   it("refuses a withdrawn lesson at every replacement step without dropping the existing plan", async () => {
     const initial = await click(`${personal}-session:0`);
-    await click(initial.id("Use session"));
+    await click(initial.id("Use this plan"));
     const plan = () => db((sql) => honeView(sql, actor()).practice);
     const before = await plan();
     const review = await click(`${personal}-review`);
     const choice = await click(review.id("My focus"));
     const session = await click(choice.id("OnIce session"));
-    const preview = await click(session.id("Use session"));
+    const preview = await click(session.id("Use this plan"));
     await db((sql) => {
       sql.exec("UPDATE hone_numbers SET disputed=1 WHERE person_id='t-a'");
     });
@@ -1335,7 +1335,7 @@ describe("Focus examples", () => {
     expect((await click(review.id("My focus"))).text).toContain("unavailable");
     for (const button of [
       choice.id("OnIce session"),
-      session.id("Use session"),
+      session.id("Use this plan"),
       preview.id("Back"),
       preview.id("Replace plan"),
     ])

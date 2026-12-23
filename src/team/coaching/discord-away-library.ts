@@ -115,7 +115,13 @@ function workoutChoices(role: Role, filters: TrainingFilter) {
 
 const PAGE = 25;
 /** One list: a role's workouts, its exercises, the saved ones or what a search found. */
-export function browse(c: Training, mode: Search, action: string, page = 0) {
+export function browse(
+  c: Training,
+  mode: Search,
+  action: string,
+  page = 0,
+  done?: string,
+) {
   const active = c.practice.strength?.active;
   const role = mode === "workouts" ? (c.practice.position ?? "skater") : mode;
   const home = action === "away" || action === "away-home";
@@ -159,6 +165,7 @@ export function browse(c: Training, mode: Search, action: string, page = 0) {
   const turn = (to: number) =>
     c.id(saved ? "away-saved" : "away-moves", `${role}.${to}`);
   return panel(c, {
+    done,
     title: home
       ? `${total} for ${role}s`
       : saved
@@ -252,7 +259,7 @@ function skill(c: Training) {
   check(plan);
   return panel(c, {
     title: s.title,
-    lines: [positionName(s.role), s.cue],
+    lines: [s.cue],
     body: [
       pick(
         c.id("away-also"),
@@ -261,7 +268,7 @@ function skill(c: Training) {
       ),
       some(
         press("theworkout", c.id("away-show", `${plan.key}_skill-${s.id}`), {
-          label: plan.title,
+          label: `${plan.title}, ${counted(plan.minutes ?? 0, "minute")}`,
         }),
         press("onice", c.id("skill", s.onIce)),
       ),

@@ -10,6 +10,7 @@ import {
 import { internalPath } from "../src/hosts";
 import { PACKS } from "../src/stick-puck/packs/index";
 import { BOOKS } from "../src/team/rules/books/books";
+import { workouts } from "../src/training/away/presets";
 import { partsOf } from "./message-aggregate";
 
 type Node = Record<string, unknown> & { type?: number };
@@ -106,6 +107,14 @@ const DATA = [
   /\b(?:Kim|Rae|Tay|Drop-ins?)\b/g,
   // Drop-in session names, as the rinks publish them.
   /Novice|Beginner|Lunch hockey|Weekend|SKAHL beginner|MH's chill|Rocco's|Women's|Moms|Youth|Skills & gameplay/g,
+  // Workouts keep their names inside a sentence, and weekdays their capital.
+  new RegExp(
+    [...workouts.map((w) => w.title), "After work", "Bodyweight squat"].join(
+      "|",
+    ),
+    "g",
+  ),
+  /\b(?:Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day(?:'s)?/g,
 ];
 /** The product's own exceptions to the maps, by the words on the button. */
 const byWords = (table: typeof LINK) =>

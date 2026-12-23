@@ -231,6 +231,12 @@ function changePlan(c: Training) {
   });
 }
 
+const clubDate = (at: number, parts: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    ...parts,
+  }).format(at * 1000);
+
 /** A workout left open for hours says nothing about how long it took. */
 const minutesOf = (seconds: number) =>
   seconds > 4 * 3600
@@ -282,10 +288,7 @@ function logged(c: Training, total?: number, id?: string) {
   const item = state?.log.find((w) => w.id === id) ?? state?.log[0];
   const sheet = item && loggedSheet(item);
   if (!item || !sheet) return history(c);
-  const day = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
-    weekday: "long",
-  }).format(item.at * 1000);
+  const day = clubDate(item.at, { weekday: "long" });
   return panel(c, {
     done: `${day} is logged`,
     title: doneTitle(
@@ -505,7 +508,7 @@ function history(c: Training) {
     title: "Workout log",
     lines: [log.length ? counted(log.length, "workout") : "No workouts logged"],
     body: picks,
-    back: c.id("away", "skater"),
+    back: c.id("away", c.practice.position ?? "skater"),
   });
 }
 export function awayAction(c: Training, action: string) {
@@ -634,9 +637,11 @@ export function awayAction(c: Training, action: string) {
         "Open your current workout.",
       );
       return panel(c, {
-        title: "End without logging?",
+        title: `End ${escapeMarkdown(sheet.name)} without logging?`,
         lines: [
-          `${escapeMarkdown(sheet.name)} · ${run.done} of ${counted(setCount(sheet), "set")} complete`,
+          run.done
+            ? `${counted(run.done, "set")} ${run.done === 1 ? "is" : "are"} lost`
+            : "",
         ],
         body: [
           some(press("endit", c.id("away-stop", c.arg), { look: "danger" })),
@@ -662,7 +667,14 @@ export function awayAction(c: Training, action: string) {
               : "set";
       const planned = live && setCount(live);
       c.change({ op: "strength", key, move }, c.stamp(key));
-      if (move === "stop") return browse(c, plan?.role ?? "skater", "away");
+      if (move === "stop")
+        return browse(
+          c,
+          plan?.role ?? "skater",
+          "away",
+          0,
+          "Workout ended, nothing logged",
+        );
       if (move === "set" && !c.practice.strength?.active)
         return logged(c, planned);
       return active(c);
@@ -691,25 +703,22 @@ export function awayAction(c: Training, action: string) {
       if (action === "away-delete") {
         check(c.arg === id);
         return panel(c, {
-          title: "Remove workout from log?",
-          lines: [`${escapeMarkdown(plan.name)} · <t:${item.at}:f>`],
+          title: `Remove ${clubDate(item.at, { weekday: "long" })}'s ${escapeMarkdown(plan.name)} from the log?`,
           body: [some(press("removeit", c.id("away-forget", id)))],
           back: c.id("away-log"),
         });
       }
       const duration = elapsedSeconds(item, item.at);
       const unit = c.practice.strength?.unit ?? "lb";
+      const took = duration === undefined ? "" : minutesOf(duration);
       return panel(c, {
-        title: escapeMarkdown(plan.name),
+        title: `${escapeMarkdown(plan.name)}, ${clubDate(item.at, { weekday: "long", month: "long", day: "numeric" })}`,
         lines: [
-          `<t:${item.at}:f> · ${counted(setCount(plan), "set")}`,
-          duration === undefined
-            ? ""
-            : counted(Math.max(1, Math.round(duration / 60)), "minute"),
+          `${counted(setCount(plan), "set")}${took && `, ${took}`}`,
           escapeText(plan.note ?? ""),
           ...plan.lines.map((line) => {
             const x = movementFor(line.id);
-            return `**${x.title}** · ${line.sets.map((s) => doseText(x, s, unit)).join(" · ")}`;
+            return `${x.title}: ${line.sets.map((s) => doseText(x, s, unit)).join(", ")}`;
           }),
           `[Workout details](${address(c.open("Workout details", { away: "log" }))})`,
         ],

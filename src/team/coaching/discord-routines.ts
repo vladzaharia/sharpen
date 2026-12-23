@@ -169,8 +169,13 @@ function generator(c: Training, action: string) {
 function list(c: Training) {
   const items = c.practice.strength?.routines ?? [];
   return panel(c, {
-    title: "My routines",
-    lines: items.length ? [] : ["No saved routines"],
+    title: items.length ? counted(items.length, "routine") : "My routines",
+    lines: items.length
+      ? items.map(
+          (item) =>
+            `${escapeMarkdown(item.name)}: ${counted(item.lines.length, "exercise")}, ${counted(setCount(item), "set")}`,
+        )
+      : ["No saved routines"],
     body: [
       items.length > 0 &&
         pick(
@@ -179,7 +184,7 @@ function list(c: Training) {
           items.map((item) => ({
             value: keyOf(item.id),
             label: item.name,
-            note: `${counted(item.lines.length, "exercise")} · ${counted(setCount(item), "set")}`,
+            note: `${counted(item.lines.length, "exercise")}, ${counted(setCount(item), "set")}`,
           })),
         ),
       some(press("workoutlog", c.id("away-log"))),
@@ -220,26 +225,25 @@ export function routines(c: Training, action: string) {
       if (action === "away-drop") {
         check(c.arg === id);
         return panel(c, {
-          title: "Delete routine?",
-          lines: [escapeMarkdown(item.name)],
+          title: `Delete ${escapeMarkdown(item.name)}?`,
           body: [some(press("deleteroutine", c.id("away-erase", id)))],
           back: c.id("away-routines"),
         });
       }
       return panel(c, {
-        title: escapeMarkdown(item.name),
+        title: `${escapeMarkdown(item.name)}, ${counted(item.lines.length, "exercise")}`,
         lines: [
           escapeText(item.note ?? ""),
-          ...overview(item, state?.unit ?? "kg"),
+          ...overview(item, state?.unit ?? "lb"),
         ],
         body: [
           some(
             state?.active
               ? press("goon", c.id("away-resume"))
               : press("start", c.id("away-use", id)),
+            press("changeplan", c.id("away-keep", id)),
           ),
           pick(c.id("away-also"), "More on this routine", [
-            { label: "Edit routine", value: `away-keep:${id}` },
             { label: "Delete routine", value: `away-drop:${id}` },
           ]),
         ],

@@ -10,7 +10,6 @@ import {
 } from "../../training/away/session";
 import {
   type Action,
-  type Attempt,
   doseText,
   grams,
   kinds,
@@ -18,11 +17,9 @@ import {
   measure,
   movementFor,
   secondsLeft,
-  setCount,
   type Workout,
   weightText,
 } from "../../training/away/workout";
-import { positionName } from "../../training/platform";
 import { check, type Training } from "./discord-controls";
 import { panel, some } from "./discord-library";
 import { setsOf } from "./discord-routines";
@@ -236,10 +233,10 @@ export function editWorkout(c: Training, action: string) {
       return;
     case "away-remove-x":
       return panel(c, {
-        title: "Remove exercise?",
-        lines: [`${x.title} · ${counted(line.sets.length, "set")}`],
+        title: `Take out ${x.title.toLowerCase()}?`,
+        lines: [counted(line.sets.length, "set")],
         body: [some(press("removeexercise", c.id("away-clear", c.arg)))],
-        back: c.id("away-resume"),
+        back: c.id("away-xmore", c.arg),
       });
     case "away-clear":
       apply({ move: "remove", exercise: id });
