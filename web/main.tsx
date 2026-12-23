@@ -1,8 +1,10 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { RouterProvider } from "@tanstack/react-router";
+import { RouterProvider, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { nativeClient } from "../src/core/native-client";
+import { entryApp } from "../src/core/sweater";
+import { internalPath } from "../src/hosts";
 import { feel } from "./apps/device/feel";
 import { AppPending } from "./apps/shell";
 import { askAhead } from "./ask-ahead";
@@ -125,6 +127,19 @@ const PlatformApp = lazy(async () => ({
 const platform =
   location.pathname === "/platform" ||
   location.pathname.startsWith("/platform/");
+/** The router draws nothing until it has its first matches, which would blank the frame the page
+ * arrived with. */
+function Standing() {
+  const none = useRouterState({
+    router,
+    select: (state) => state.matches.length === 0,
+  });
+  const url = new URL(location.href);
+  const app = entryApp(internalPath(url) + url.search);
+  if (!none) return null;
+  return app ? <AppPending app={app} /> : <Pending page />;
+}
+
 const root = document.getElementById("root");
 if (root) {
   // One stroke for this document, independent of navigation and score updates.
@@ -161,12 +176,15 @@ if (root) {
             ) : platform ? (
               <PlatformApp />
             ) : (
-              <RouterProvider router={router} />
+              <>
+                <Standing />
+                <RouterProvider router={router} />
+              </>
             )}
           </Suspense>
         </ErrorBoundary>
       </QueryClientProvider>
     </ComponentProvider>,
   );
-  registerWorker();
+  registerWorker(() => queryClient.isFetching());
 }

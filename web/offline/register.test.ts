@@ -5,12 +5,19 @@ const HOUR = 60 * 60_000;
 let posted: string[];
 let updates: number;
 let visibility: DocumentVisibilityState;
-let shown: () => void;
+let listeners: (() => void)[];
+let arrived: () => void;
+let online: () => void;
+let unload: () => void;
+const shown = () => {
+  for (const on of listeners) on();
+};
 
 /** A page of Stride, loaded, on the line given; its worker is already active. */
 async function open(
   connection?: { saveData?: boolean; type?: string },
   settle = 2000,
+  fetching: () => number = () => 0,
 ) {
   const registration = {
     active: {
@@ -35,10 +42,24 @@ async function open(
       return visibility;
     },
     addEventListener: (_: string, on: () => void) => {
-      shown = on;
+      listeners.push(on);
     },
   });
-  registerWorker();
+  vi.stubGlobal("addEventListener", (type: string, on: () => void) => {
+    if (type === "online") online = on;
+    if (type === "pagehide") unload = on;
+  });
+  vi.stubGlobal(
+    "PerformanceObserver",
+    class {
+      constructor(on: () => void) {
+        arrived = on;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  registerWorker(fetching);
   await vi.advanceTimersByTimeAsync(settle);
 }
 
@@ -46,6 +67,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: -2000 });
   posted = [];
   updates = 0;
+  listeners = [];
   visibility = "visible";
 });
 afterEach(() => {
@@ -76,6 +98,46 @@ describe("the worker", () => {
     await open(undefined, 1999);
     expect(posted).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
+    expect(posted).toEqual(["media"]);
+  });
+
+  it("starts the wait again when something arrives", async () => {
+    await open(undefined, 1500);
+    arrived();
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(posted).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(posted).toEqual(["media"]);
+  });
+
+  it("waits for an open question, but not past the longest wait", async () => {
+    await open(undefined, 14_999, () => 1);
+    expect(posted).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(posted).toEqual(["media"]);
+  });
+
+  it("does not wait on a page being left", async () => {
+    await open(undefined, 100);
+    visibility = "hidden";
+    shown();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(posted).toEqual(["media"]);
+  });
+
+  it("is not registered by a page that is unloading", async () => {
+    await open(undefined, 0);
+    unload();
+    visibility = "hidden";
+    shown();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(posted).toEqual([]);
+  });
+
+  it("is registered when the signal comes back, and only once", async () => {
+    await open(undefined, 100);
+    online();
+    await vi.advanceTimersByTimeAsync(5000);
     expect(posted).toEqual(["media"]);
   });
 });

@@ -542,7 +542,14 @@ export function retireProfileReads(client: QueryClient, guild: string) {
   apps?.reset();
   apps?.invalidate();
   // Denial loads alternatives separately and a grant change keeps the viewer.
-  void client.invalidateQueries({ queryKey: ["servers"], refetchType: "none" });
+  // A list asked before the refusal is dropped, so nobody joins it for the answer after.
+  const stale = () =>
+    void client.invalidateQueries({
+      queryKey: ["servers"],
+      refetchType: "none",
+    });
+  stale();
+  void client.cancelQueries({ queryKey: ["servers", true] }).then(stale);
 }
 
 export const profileQuery = (guild: string, id?: string) =>
