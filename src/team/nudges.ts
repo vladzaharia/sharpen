@@ -705,7 +705,7 @@ function changeReady(
     );
     return "send";
   }
-  const reask = moved?.[3] === "r";
+  const dated = moved?.[3] === "r";
   if (
     !live(game, Math.floor(nowMs / 1000)) ||
     Number(moved?.[2]) !== game.starts_at
@@ -713,7 +713,9 @@ function changeReady(
     return "drop";
   const mine = answerOf(sql, game.id, who.personId);
   // A player who has already said again is not asked; a same-day move tells only those still In or Maybe.
-  if (reask ? mine && !mine.reconfirm : mine?.status === "out") return "drop";
+  if (dated ? mine && !mine.reconfirm : mine?.status === "out") return "drop";
+  // Whether to ask is what the answer still waits for, not which move this DM was queued for.
+  const reask = mine ? !!mine.reconfirm : dated;
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
     JSON.stringify(

@@ -1737,6 +1737,36 @@ describe("moves and cancellations", () => {
     expect(await ready(cancelled)).toBe("send");
   });
 
+  const held = (id: string) =>
+    inServer((core) => noticeReady(core, id, AFTER * 1000));
+  const movedId = (
+    g: string,
+    at: number,
+    kind: "r" | "s",
+    who: { discord: string },
+  ) => `game:${g}:moved:${at}:${kind}:${who.discord}`;
+
+  it.each([
+    ["a player", pc, "mr:"],
+    ["a sub", guest, ":sub-accept"],
+  ])(
+    "still asks %s about the new date when the time is corrected before the DM goes",
+    async (_, who, ask) => {
+      await seed();
+      const g = await game(GAME);
+      await answerAll(g);
+      await subIn(g);
+      await moveTo(g, GAME + 86400, "2030-01-04");
+      await moveTo(g, GAME + 90000, "2030-01-04");
+      expect(await held(movedId(g, GAME + 86400, "r", who))).toBe("drop");
+      const id = movedId(g, GAME + 90000, "s", who);
+      expect(await held(id)).toBe("send");
+      const message = await messageOf(id);
+      expect(message).toContain("Still in");
+      expect(message).toContain(ask);
+    },
+  );
+
   it("drops a moved DM when the game moved again or the player answered, and a cancelled one after a restore", async () => {
     await seed();
     const g = await game(GAME);
