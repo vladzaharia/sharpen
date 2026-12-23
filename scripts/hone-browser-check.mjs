@@ -24,7 +24,13 @@ import { checkDesk } from "./hone-desk-check.mjs";
 import { checkGoalie } from "./hone-goalie-check.mjs";
 import { checkIce } from "./hone-ice-check.mjs";
 import { checkLearning, checkTeaching } from "./hone-learning-check.mjs";
-import { drillLibrary, drillRow, hubHeading, visitHone } from "./hone-menu.mjs";
+import {
+  drillLibrary,
+  drillRow,
+  hubHeading,
+  visitHone,
+  workoutsPlace,
+} from "./hone-menu.mjs";
 import {
   checkAutoplay,
   checkGameReplay,
@@ -325,7 +331,7 @@ async function enter(t, options) {
       '.hone-home [data-job="drill"] .ui-stack__field',
     );
     return field && getComputedStyle(field).backgroundColor === color;
-  }, rgb(colors["--theme-accent"]));
+  }, rgb(colors["--theme-paint"]));
   if (!options.archive || options.learning)
     await drill
       .getByRole("button", {
@@ -2309,14 +2315,21 @@ async function checkTraining() {
           await capture(t, `${staff ? "rally" : "stride"}-${theme}`);
           const library = staff ? "OnIce practice" : "TrainAway Training";
           await visitHone(t.page, library);
-          await heading(t.page, library);
-          await button(t.page, "Filters").click();
-          assert.equal(await button(t.page, "All").count(), 0);
+          if (staff) await heading(t.page, library);
+          else await workoutsPlace(t.page);
+          // The tab that says which part of the library shows.
+          const tabs = staff
+            ? `[role="radiogroup"][aria-label="${library}"]`
+            : 'nav[aria-label="Workouts"]';
           await assertReadable(
             t.page,
-            '.hp-training-nav .button[aria-pressed="true"]',
+            `${tabs} .ui-slab__option:has(:checked)`,
             `Selected library in ${theme}`,
+            // A slab fills the one chosen from a layer of its own.
+            `${tabs} .ui-slab__thumb > i`,
           );
+          await button(t.page, "Filters").click();
+          assert.equal(await button(t.page, "All").count(), 0);
         },
       );
     }
