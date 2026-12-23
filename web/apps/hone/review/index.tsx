@@ -3,13 +3,17 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Button, Empty, IconButton } from "../../../../packages/ui/src";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { PageBack } from "../../../shell/back";
+import { Styles } from "../../../shell/styles";
 import { scrollerOf } from "../../scroller";
 import { stopPlayback } from "../lesson";
 import { reviewLink } from "../links";
 import { useHonePages } from "../pages";
+import { Prep } from "../prep";
+import prep from "../prep.css?url";
+import { Meeting, Opponent, Scouting } from "../prep-scout";
+import { Match, Matchups } from "../prep-versus";
 import { Film } from "./findings";
 import { JerseyDispute } from "./jersey-dispute";
-import { Match, Matchups } from "./matchups";
 import {
   type Page,
   personalGame,
@@ -22,8 +26,7 @@ import {
 import { PlayerReview, Players, Preparation } from "./personal";
 import { reportLink } from "./report-model";
 import styles from "./review.css?url";
-import { Meeting, Opponent, Scouting } from "./scouting";
-import { Brief, Team } from "./team";
+import { Team } from "./team";
 
 function first({
   start,
@@ -85,7 +88,7 @@ function screen(page: Page, surface: Surface, clip: ReviewProps["clip"]) {
   switch (page.name) {
     case "prep":
       return surface.staff ? (
-        <Brief surface={surface} phase={page.phase} selected={page.key} />
+        <Prep surface={surface} phase={page.phase} selected={page.key} />
       ) : (
         <Preparation surface={surface} />
       );
@@ -242,6 +245,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
   const surface: Surface = {
     data,
     staff,
+    color: props.color,
     reports,
     observations: {
       choice: view.choice,
@@ -298,6 +302,26 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
       );
     },
   };
+  const whole =
+    allowed &&
+    (page.name === "prep"
+      ? staff
+      : page.name === "scouting" ||
+        page.name === "opponent" ||
+        page.name === "meeting" ||
+        page.name === "matchups" ||
+        page.name === "match");
+  if (whole)
+    return (
+      <div className="hone-prep" ref={root} tabIndex={-1}>
+        <Styles href={prep} />
+        <fieldset className="hone-prep__field" disabled={props.busy}>
+          <PageBack onBack={back} disabled={props.busy} />
+          <h1 className="sr-only">{title(page, staff)}</h1>
+          {screen(page, surface, clip)}
+        </fieldset>
+      </div>
+    );
   return (
     <div className="app-content hone-review" ref={root} tabIndex={-1}>
       <link rel="stylesheet" href={styles} precedence="hone-review" />

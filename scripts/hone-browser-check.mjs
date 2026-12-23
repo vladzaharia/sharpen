@@ -805,11 +805,17 @@ async function staffReview(t, traffic) {
   await page.goto(home);
   await openJob(page, "prep");
   await button(page, "Opponent brief").click();
-  await button(page, "Bench").click();
+  // The bench shows one call at a time, and closing it keeps the call.
+  await button(page, "Bench cues").click();
+  const bench = page.getByRole("region", { name: "Bench cues", exact: true });
+  const cues = bench.getByRole("radiogroup", { name: "Cues", exact: true });
+  await cues.getByRole("radio", { name: /^2, / }).check({ force: true });
+  await bench.getByText("Their inside pressure").waitFor({ state: "hidden" });
+  await cues.getByRole("radio", { name: /^1, / }).check({ force: true });
+  await bench.getByText("Their inside pressure").waitFor();
+  await button(page, "Close").click();
   await page
-    .getByRole("button", {
-      name: /^Wing on the puck side.*Their inside pressure/,
-    })
+    .getByRole("button", { name: "History and examples · Inside pressure" })
     .click();
   await heading(page, "How to counter");
   const choice = button(page, "Counter");

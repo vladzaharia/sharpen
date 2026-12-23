@@ -76,7 +76,8 @@ export const drawn = {
     const walk = (value) => {
       if (!value || typeof value !== "object") return;
       if (typeof value.opponent === "string") {
-        value.opponent = "Wolves";
+        // Hone names its opponent by id, which leads to the scouting report.
+        if (value.opponent !== "hogs") value.opponent = "Wolves";
         value.opponentTeamLogo = logos.opponent;
         value.teamLogo = logos.team;
       }

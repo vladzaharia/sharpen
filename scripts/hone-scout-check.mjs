@@ -16,52 +16,66 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   /** @param {string | RegExp} name */
   const button = (name) => page.getByRole("button", { name, exact: true });
   /** @param {string} name */
-  const radio = (name) => page.getByRole("radio", { name, exact: true });
-  /** @param {string} name */
   const heading = (name) =>
-    page.getByRole("heading", { name, exact: true }).waitFor();
-  const game = page.getByRole("combobox", { name: "Game", exact: true });
-  const figures = page.locator(".game-figures dd");
-  const direct = button("Head to head · Blue Team");
-  const watch = button("Watch 2:44 · Inside pressure · Ice Hogs");
+    page.getByRole("heading", { name, exact: true }).first().waitFor();
+  const games = page.getByRole("radiogroup", { name: "Game", exact: true });
+  const habits = page.getByRole("list", { name: "Habits", exact: true });
+  /** @param {string} name */
+  const habit = (name) =>
+    habits.getByRole("button", { name: new RegExp(`^${name}`) });
+  /** @param {string} name @param {string} seen */
+  const lit = async (name, seen) => {
+    await habits
+      .locator('button[aria-pressed="true"]', { hasText: name })
+      .filter({ hasText: seen })
+      .waitFor();
+    assert.equal(await habits.locator('[aria-pressed="true"]').count(), 1);
+  };
+  const watch = button("Watch it");
+  const versus = page.getByRole("button", { name: /^Head to head/ });
+  const picked = () => new URL(page.url()).searchParams.get("game");
   const deep = new URL(page.url());
 
   await openDoor(page, "Scouting");
-  await button("Scouting report").click();
-  await heading("Scouting report");
-  await heading("How to counter");
-  await heading("By game");
-  assert.equal(await game.locator("option:checked").textContent(), "All games");
-  assert.deepEqual(await figures.allTextContents(), ["2", "6", "1"]);
-  await button(/^Inside pressure.*3 of 5.*2 games.*1 unclear/).waitFor();
-  assert.equal(await watch.textContent(), "Watch 2:44");
+  await heading("Scouting");
+  assert.equal(
+    await games.getByRole("radio", { name: "Both games" }).isChecked(),
+    true,
+  );
+  assert.equal(await habits.getByRole("button").count(), 6);
+  await lit("Inside pressure", "3 of 5");
+  await habits
+    .getByText(/2 games.*1 unclear/)
+    .first()
+    .waitFor();
+  await watch.waitFor();
 
-  // The date row follows the expanded decision, including a real zero.
-  await button(/^Wide entries.*3 of 6/).click();
+  // The game rows follow the habit on the ice, a real zero included.
+  await habit("Wide entries").click();
+  await lit("Wide entries", "3 of 6");
+  assert.equal(await watch.count(), 0);
   await page
     .getByRole("list", { name: "By game" })
-    .getByRole("button", { name: /vs Blue Team.*0 of 3/ })
+    .locator("li", { hasText: "Blue Team" })
+    .getByRole("button")
     .click();
-  assert.equal(await game.inputValue(), "scouting-game");
-  assert.deepEqual(await figures.allTextContents(), ["1", "5", "1"]);
-  await direct.waitFor();
-  const zero = page.getByRole("region", {
-    name: /^Wide entries.*0 of 3.*2 unclear/,
-  });
-  await zero.getByText("No matching plays in this game.").waitFor();
-  assert.equal(await zero.getByText(topics.scout1.observed).count(), 0);
-  assert.equal(await zero.getByText(topics.scout1.action).count(), 0);
-  assert.deepEqual(await zero.getByRole("button").allTextContents(), [
-    "History and examples",
-  ]);
+  await lit("Wide entries", "0 of 3");
+  assert.equal(picked(), "scouting-game");
+  await versus.waitFor();
+  await page.getByText("No matching plays in this game.").waitFor();
+  assert.equal(await page.getByText(topics.scout1.observed).count(), 0);
+  assert.equal(await page.getByText(topics.scout1.action).count(), 0);
+  assert.equal(await button(/^Practice ·/).count(), 0);
+  await button("History and examples · Wide entries").waitFor();
 
-  await button(/^Inside pressure.*1 of 2/).click();
+  await habit("Inside pressure").click();
+  await lit("Inside pressure", "1 of 2");
   await watch.waitFor();
   const report = new URL(page.url());
   assert.equal(report.searchParams.get("section"), "scouting");
   assert.equal(report.searchParams.get("game"), "scouting-game");
   assert.ok(report.searchParams.get("detail")?.startsWith(keyOf("hogs")));
-  await button("History and examples · Inside pressure · Ice Hogs").click();
+  await button("History and examples · Inside pressure").click();
   await heading("Teaching example");
   const film = new URL(page.url());
   assert.equal(film.searchParams.get("section"), "film");
@@ -79,30 +93,34 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   await watch.waitFor();
   assert.equal(page.url(), report.href);
 
-  // A late row has separate skater and goalie setups for the same play.
-  const post = button(/^Near-post looks.*1 of 3/);
-  await post.click();
-  await heading("Goalie");
+  // One play has its own answer and its own drill for skaters and the goalie.
+  await habit("Near-post looks").click();
+  await lit("Near-post looks", "1 of 3");
+  await page.getByRole("term").filter({ hasText: "Goalie" }).waitFor();
   assert.ok(
-    await page
-      .locator(".hone-review")
-      .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
-    `Expanded goalie counter overflows at ${t.size[1]}px`,
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    `Scouting is wider than the screen at ${t.size[1]}px`,
   );
-  await button(/^Post to angle/).click();
+  await button("Goalie drill · Post to angle").click();
   await heading("Post to angle");
-  assert.equal(await radio("Trio").isChecked(), true);
+  assert.equal(
+    await page.getByRole("radio", { name: "Trio", exact: true }).isChecked(),
+    true,
+  );
   await button("Back").click();
-  await heading("Scouting report");
-  assert.equal(await game.inputValue(), "scouting-game");
-  assert.equal(await post.getAttribute("aria-expanded"), "true");
+  await lit("Near-post looks", "1 of 3");
+  assert.equal(picked(), "scouting-game");
 
-  await game.selectOption("old");
-  await button(/^Wide entries.*3 of 3/).click();
+  await games.getByRole("radio").last().check({ force: true });
+  await habit("Wide entries").click();
+  await lit("Wide entries", "3 of 3");
   await page.getByText(topics.scout1.observed).waitFor();
-  assert.deepEqual(await figures.allTextContents(), ["1", "6", "0"]);
-  assert.equal(await direct.count(), 0);
-  await button(/^Inside pressure.*2 of 3/).click();
+  assert.equal(picked(), "old");
+  assert.equal(await versus.count(), 0);
+  await habit("Inside pressure").click();
+  await lit("Inside pressure", "2 of 3");
   assert.equal(await watch.count(), 0);
 
   // The last option in a Discord menu should be immediately visible, with
@@ -112,22 +130,19 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   deep.searchParams.set("game", "scouting-game");
   await page.goto(deep.href);
   await heading("Scouting report");
-  await post.waitFor();
-  assert.equal(await post.getAttribute("aria-expanded"), "true");
-  assert.equal(
-    await post.evaluate((el) => el.closest("li")?.matches(":first-child")),
-    true,
+  await lit("Near-post looks", "1 of 3");
+  assert.match(
+    (await habits.getByRole("button").first().textContent()) ?? "",
+    /^Near-post looks/,
   );
-  assert.equal(await game.inputValue(), "scouting-game");
-  await post.press("ArrowDown");
-  const first = button(/^Inside pressure.*1 of 2/);
-  assert.ok(await first.evaluate((el) => el === document.activeElement));
-  await first.press("Enter");
+  assert.equal(picked(), "scouting-game");
+  await habit("Inside pressure").focus();
+  await page.keyboard.press("Enter");
+  await lit("Inside pressure", "1 of 2");
   await watch.waitFor();
-  await direct.click();
+  await versus.click();
   await heading("Head to head");
-  await page.getByText("No team observations for this matchup.").waitFor();
-  assert.equal(await game.inputValue(), "scouting-game");
+  assert.equal(picked(), "scouting-game");
   await button("Back").click();
   await watch.waitFor();
   deep.searchParams.set("detail", `${keyOf("unknown")}.scout3`);
@@ -135,7 +150,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   await page
     .getByText("Scouting report unavailable", { exact: true })
     .waitFor();
-  assert.equal(await first.count(), 0);
+  assert.equal(await habits.count(), 0);
   assert.deepEqual(traffic.clips, []);
   assert.deepEqual(traffic.replays, []);
   assert.deepEqual(traffic.writes, []);

@@ -74,6 +74,9 @@ export function fixture(team, staff, jerseyFrames = false) {
     startsAt: row.startsAt,
     endsAt: row.endsAt,
     kind: "game",
+    color: "#0b6b46",
+    home: true,
+    ...(row === final && { score: [5, 3] }),
     spot: row.spot,
     official: row.myLine ?? null,
     unit: row.spot
@@ -271,6 +274,18 @@ export function fixture(team, staff, jerseyFrames = false) {
   data.practice.priorities = staff ? [1, 2] : [0, 1, 2];
   return data;
 }
+
+/** What was counted in one meeting, for the team or for one line.
+ * @param {import("../src/team/coaching/topics").EvidenceGame} game
+ * @param {[import("../src/team/coaching/topics").Metric, number, number][]} counts */
+const together = (game, counts) =>
+  counts.map(([key, hits, seen]) => ({
+    key,
+    hits,
+    seen,
+    unclear: 0,
+    games: [{ ...game, hits, seen, unclear: 0, clips: [] }],
+  }));
 
 /** @param {Hub} data @param {Write} body @param {boolean} staff */
 function save(data, body, staff) {
@@ -501,8 +516,21 @@ export async function mockHone(
       id: side.id,
       name: side.name,
       meetings: [{ id: recent.id, at: recent.at, title: side.name }],
-      findings: [],
-      units: [],
+      findings: together(recent, [
+        ["support", 3, 7],
+        ["onTime", 4, 9],
+        ["press1", 2, 6],
+      ]),
+      units: [roster.slice(0, 3), roster.slice(1, 4)]
+        .filter((line) => line.length > 1)
+        .map((line, i) => ({
+          players: line.map((p) => p.id),
+          findings: together(recent, [
+            ["support", 2 - i, 3],
+            ["onTime", 1 + i, 3],
+            ["press1", 1, 2],
+          ]),
+        })),
     });
   }
   if (legacyLogs) {

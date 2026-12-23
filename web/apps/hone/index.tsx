@@ -329,6 +329,7 @@ function Workspace({ guild, team, staff, name, color }: Props) {
     <Review
       {...target}
       staff={staff}
+      color={color}
       start={start}
       move={visit.move}
       choice={{ spacing: filters?.spacing, teamNote: filters?.teamNote }}

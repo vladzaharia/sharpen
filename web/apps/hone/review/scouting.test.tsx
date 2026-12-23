@@ -1,4 +1,6 @@
-import { renderToStaticMarkup as render } from "react-dom/server";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
   benchCall,
@@ -12,22 +14,48 @@ import {
   topics,
 } from "../../../../src/team/coaching/topics";
 import { honeEntry } from "../data";
+import { Prep } from "../prep";
+import { Meeting, Opponent } from "../prep-scout";
+import { Match } from "../prep-versus";
+import { shownOf } from "../prep-words";
 import { drillFor } from "../training-choice";
 import { Film } from "./findings";
 import { ReviewSurface } from "./index";
-import { Match } from "./matchups";
 import { counterFindings, directGames, resolve, type Surface } from "./model";
 import { reportLink, retained, tendencies } from "./report-model";
-import { Meeting, Opponent } from "./scouting";
-import { Brief, Team } from "./team";
+import { Team } from "./team";
 
 vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://sharpen.example/"));
 });
+vi.mock("../../../offline/signal", async (original) => ({
+  ...(await original<typeof import("../../../offline/signal")>()),
+  useSignal: () => ({ on: true }),
+}));
 vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
+vi.mock("../../../shell/stage", async (actual) => ({
+  ...(await actual<typeof import("../../../shell/stage")>()),
+  useTop: vi.fn(),
+}));
+vi.mock("../prep.css?url", () => ({ default: "/prep.css" }));
+vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
+vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
+vi.mock("../film/drills.css?url", () => ({ default: "/drills.css" }));
+vi.mock("../film/gap.css?url", () => ({ default: "/gap.css" }));
+vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
+vi.mock("../film/moments.css?url", () => ({ default: "/moments.css" }));
+vi.mock("../replay/answer.css?url", () => ({ default: "/answer.css" }));
+vi.mock("../../../shell/side.css?url", () => ({ default: "/side.css" }));
 vi.mock("./scouting.css?url", () => ({ default: "" }));
 vi.mock("./review.css?url", () => ({ default: "/review.css" }));
 
+const render = (page: ReactElement) =>
+  renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      {page}
+    </QueryClientProvider>,
+  );
 const game = {
   id: "one",
   title: "Seals",
@@ -136,7 +164,7 @@ describe("Scouting and team adjustments", () => {
     expect(html.indexOf(topics.scout3.name)).toBeLessThan(
       html.indexOf(topics.scout4.name),
     );
-    expect(html.match(/aria-expanded="true"/g)).toHaveLength(1);
+    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
     expect(side.findings.map((f) => f.key)).toEqual(original);
     expect(view(false)).toContain("Review unavailable");
     expect(view(false)).not.toContain("Seals");
@@ -189,7 +217,9 @@ describe("Scouting and team adjustments", () => {
       seen: 3,
     });
     const show = (game: string) =>
-      render(<Opponent surface={surface} id="s" game={game} />);
+      render(
+        <Opponent surface={surface} id="s" game={game} selected="scout4" />,
+      );
     const zero = show("one");
     expect(zero).toContain("0 of 3");
     expect(zero).toContain("No matching plays in this game.");
@@ -200,9 +230,9 @@ describe("Scouting and team adjustments", () => {
     expect(
       render(<Opponent surface={surface} id="s" selected="scout15" />),
     ).toContain("Finding unavailable");
-    expect(render(<Opponent surface={surface} id="s" />)).toContain(
-      "2 games · 6 unclear, excluded",
-    );
+    expect(
+      render(<Opponent surface={surface} id="s" selected="scout4" />),
+    ).toContain("2 games · 6 unclear, excluded");
     const html = render(
       <Film
         surface={surface}
@@ -232,6 +262,7 @@ describe("Scouting and team adjustments", () => {
       matched: true,
       score: 88,
       angle: "rink",
+      replay: { start: 158, end: 170 },
     } as const;
     a.clips = [
       { ...clip, id: "contrast", at: 180, matched: false, score: 99 },
@@ -240,12 +271,22 @@ describe("Scouting and team adjustments", () => {
     b.clips = [clip];
     expect(retained(side.findings)).toBe(2);
     const view = () => render(<Opponent surface={surface} id="s" />);
-    expect(view()).toContain("Watch 2:44 · Inside pressure · Seals");
-    expect(view()).not.toContain("Watch 3:00");
+    const read = {
+      finding: side.findings[0] as Finding,
+      subject: { kind: "scout" as const, id: "s" },
+    };
+    expect(shownOf(read)?.moment.decision).toBe(164);
+    expect(view()).toContain("Watch it");
+    expect(view()).toContain("Game film · 2:44");
+    // A clip without a short replay still opens in the film room.
+    a.clips = b.clips = [{ ...clip, replay: undefined }];
+    expect(view()).not.toContain("Watch it");
+    expect(view()).toContain("Game film · 2:44");
     a.clips = [];
     b.clips = [];
     expect(retained(side.findings)).toBe(0);
-    expect(view()).not.toContain("Watch 2:44");
+    expect(shownOf(read)).toBeUndefined();
+    expect(view()).not.toMatch(/Watch it|Game film/);
     expect(view()).toContain("History and examples");
     expect(view()).toContain("2 of 3");
   });
@@ -306,25 +347,25 @@ describe("Scouting and team adjustments", () => {
       "scout2",
       "scout3",
     ];
-    const html = render(<Opponent surface={build(keys)} id="s" />);
-    const rows = html.match(/<li>[\s\S]*?<\/li>/g) ?? [];
-    expect(rows).toHaveLength(keys.length);
-    keys.forEach((key, i) => {
+    const surface = build(keys);
+    for (const key of keys) {
+      const html = render(<Opponent surface={surface} id="s" selected={key} />);
+      const rows = html.match(/<li>[\s\S]*?<\/li>/g) ?? [];
+      expect(rows).toHaveLength(keys.length);
+      const row = rows[keys.indexOf(key)];
+      expect(row).toContain('aria-pressed="true"');
       const t = topics[key];
+      for (const content of [t.name, "2 of 3", t.denom, "1 unclear, excluded"])
+        expect(row).toContain(content);
       for (const content of [
-        t.name,
         t.observed,
-        "2 of 3",
-        t.denom,
-        "1 unclear, excluded",
         t.action,
         t.more,
         drillFor(key)?.x.title,
-      ]) {
-        expect(rows[i]).toContain(content);
-      }
-    });
-    expect(html).not.toMatch(/<video|Watch \d+:|href=""/);
+      ])
+        expect(html).toContain(content);
+      expect(html).not.toMatch(/<video|Watch it|href=""/);
+    }
   });
   it("uses compatible drills for every skater counter and only the approved goalie responses", () => {
     for (const key of Object.keys(topics) as Metric[]) {
@@ -357,29 +398,32 @@ describe("Scouting and team adjustments", () => {
       matched: true,
       score: 90,
       angle: "rink",
+      replay: { start: 0, end: 10 },
     } as const;
     read.games.unshift({ ...game, id: "other", clips: [clip] });
     game.clips.push({ ...clip, id: "b", matched: false });
-    const postgame = () => render(<Brief surface={surface} phase={2} />);
-    expect(postgame()).not.toContain("Watch 0:05");
+    const postgame = () =>
+      render(<Prep surface={surface} phase={2} selected="scout1" />);
+    expect(postgame()).not.toContain("Time of the clip");
     game.clips.push({ ...clip, id: "c" });
-    expect(postgame()).toContain("Watch 0:05 · Wide entries");
-    expect(render(<Brief surface={surface} phase={1} />)).not.toContain(
-      "Watch 0:05",
+    expect(postgame()).toContain("Time of the clip");
+    expect(render(<Prep surface={surface} phase={1} />)).not.toContain(
+      "Time of the clip",
     );
   });
   it("limits the bench to five team and opponent calls, with the in-net response only when supported", () => {
     const surface = build(["scout4", "scout3", "scout11", "scout1"]);
-    const html = render(<Brief surface={surface} phase={1} />);
-    expect(html.match(/<li /g)).toHaveLength(5);
+    const bench = (selected?: Metric) =>
+      render(<Prep surface={surface} phase={1} selected={selected} />);
+    const html = bench();
+    expect(html.match(/type="radio"/g)).toHaveLength(5);
     expect(html).toContain(benchCall("scout4"));
-    expect(html.indexOf("Wing on the puck side")).toBeLessThan(
-      html.indexOf("Their inside pressure"),
-    );
-    expect(html).toContain(goalieCounters.scout3?.action);
-    expect(html).not.toMatch(/Set at release|[Ww]ide entries|of 3|Watch \d+:/);
+    expect(html.indexOf(benchCall("press2"))).toBeGreaterThan(-1);
+    expect(bench("scout3")).toContain(goalieCounters.scout3?.action);
+    expect(bench("touch")).not.toContain("<strong>Goalie</strong>");
+    expect(html).not.toMatch(/Set at release|[Ww]ide entries|of 3|Watch/);
     surface.data.next.kind = "scrimmage";
-    expect(render(<Brief surface={surface} />)).not.toMatch(
+    expect(render(<Prep surface={surface} />)).not.toMatch(
       /Inside pressure|Scouting|Head to head|Goalie/,
     );
   });
@@ -394,21 +438,29 @@ describe("Scouting and team adjustments", () => {
       name: "Crows",
       findings: [sample("scout7")],
     });
-    const after = render(<Brief surface={surface} phase={2} />);
-    const match = render(
-      <Match surface={surface} page={{ name: "match", id: side.id }} />,
+    const after = render(
+      <Prep surface={surface} phase={2} selected="scout1" />,
     );
-    const meeting = render(<Meeting surface={surface} game="one" />);
-    for (const report of [after, match, meeting]) {
+    const match = render(
+      <Match
+        surface={surface}
+        page={{ name: "match", id: side.id, counter: "scout1" }}
+      />,
+    );
+    const meeting = (reads?: Record<string, Metric | null>) =>
+      render(<Meeting surface={surface} game="one" reads={reads} />);
+    for (const report of [after, match, meeting()]) {
       expect(report).toContain(topics.scout1.action);
       expect(report).not.toContain(topics.scout2.action);
     }
-    expect(after).toContain(topics.press2.name);
-    expect(after.indexOf(topics.press2.name)).toBeLessThan(
-      after.indexOf(topics.scout1.name),
+    const rows = after.slice(after.indexOf('aria-label="In this game"'));
+    expect(rows).toContain(topics.press2.name);
+    expect(rows.indexOf(topics.press2.name)).toBeLessThan(
+      rows.indexOf(topics.scout1.name),
     );
     expect(match).not.toContain(topics.scout7.action);
-    expect(meeting).toContain(topics.scout7.action);
+    expect(meeting()).not.toContain(topics.scout7.action);
+    expect(meeting({ c: null })).toContain(topics.scout7.action);
     expect(
       render(
         <Match
