@@ -81,6 +81,7 @@ import {
   homeSide,
   homeSides,
   noSides,
+  preloadAccount,
   preloadProfile,
 } from "./sides";
 import { Back, Cloth } from "./sweater";
@@ -165,7 +166,11 @@ export function MyApps() {
     }
   }, [signal.on, failed, refresh]);
 
-  const beside = Object.hasOwn(homeSides, useSide().name);
+  const side = useSide().name;
+  // A page that could not be read has nothing beside it.
+  const sided = state !== "error" && state !== "wait";
+  const sides = state === "apps" || state === "loading" ? homeSides : noSides;
+  const beside = Object.hasOwn(sides, side) && sided;
   const leaving = useRef<Leaving>(null);
   const go = (id: string) => {
     rememberServer(id);
@@ -189,9 +194,7 @@ export function MyApps() {
       data-look={state === "loading" ? undefined : kit.look}
       data-state={state}
       // The pane's room is held while the list loads, so nothing moves when the side arrives.
-      data-pane-held={
-        beside && (state === "loading" || state === "apps") ? "" : undefined
-      }
+      data-pane-held={beside ? "" : undefined}
       style={kit.style}
     >
       <Styles href={signalStyle} />
@@ -227,13 +230,10 @@ export function MyApps() {
               </Link>
             )}
             {state === "apps" && !embedded && (
-              <a
-                href={accountHref(guild ?? "")}
-                onClick={needsSignal("Account needs a signal")}
-              >
+              <Link {...homeSide("account", guild ?? "")} {...preloadAccount}>
                 <KeyRound size={20} strokeWidth={2.3} aria-hidden />
                 Account
-              </a>
+              </Link>
             )}
             <ThemeButton theme={theme} />
             {state === "apps" && sharing && (
@@ -275,6 +275,7 @@ export function MyApps() {
                 clubs={clubs}
                 selected={selected}
                 requested={requested}
+                sided={sided}
                 onSelect={choose}
               />
             )}
@@ -292,7 +293,7 @@ export function MyApps() {
           retry={refresh}
         />
         {/* Nothing is dropped from the address before the list has answered. */}
-        {(state === "apps" || state === "none" || state === "unavailable") && (
+        {state !== "loading" && sided && (
           <HomeSideContext.Provider
             value={{
               guild: guild ?? "",
@@ -303,7 +304,7 @@ export function MyApps() {
                 void client.invalidateQueries({ queryKey: ["apps"] }),
             }}
           >
-            <SideArea sides={state === "apps" ? homeSides : noSides} />
+            <SideArea sides={sides} />
           </HomeSideContext.Provider>
         )}
       </Door>
@@ -697,17 +698,25 @@ function Foot({
             App guide
           </ExternalLink>
         )}
-        {!embedded && (
-          <a
-            href={accountHref(requested ?? "")}
-            onClick={needsSignal("Account needs a signal")}
-          >
-            <Sign>
-              <KeyRound />
-            </Sign>
-            Account
-          </a>
-        )}
+        {!embedded &&
+          (state === "none" || lost ? (
+            <Link {...homeSide("account", requested ?? "")} {...preloadAccount}>
+              <Sign>
+                <KeyRound />
+              </Sign>
+              Account
+            </Link>
+          ) : (
+            <a
+              href={accountHref(requested ?? "")}
+              onClick={needsSignal("Account needs a signal")}
+            >
+              <Sign>
+                <KeyRound />
+              </Sign>
+              Account
+            </a>
+          ))}
       </div>
     </div>
   );

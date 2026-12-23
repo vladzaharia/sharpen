@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import { MY_PROFILE } from "../../../src/copy";
+import { embedded } from "../../client";
 import type { Search } from "../../router";
 import { type Sides, sidePart } from "../../shell/area";
 import { scopedSearch } from "../../workspace";
@@ -21,15 +22,33 @@ export const preloadProfile = {
   onFocus: () => void profile().catch(() => undefined),
 };
 
+const account = () => import("./account-side");
+export const preloadAccount = {
+  onPointerDown: () => void account().catch(() => undefined),
+  onFocus: () => void account().catch(() => undefined),
+};
+
+/** Inside Discord's window there is no account to open. */
+const own: Sides = embedded
+  ? {}
+  : {
+      account: {
+        title: "Account",
+        paint: "steel",
+        Side: sidePart(async () => (await account()).AccountSide),
+      },
+    };
+
 export const homeSides: Sides = {
   profile: {
     title: MY_PROFILE,
     paint: "steel",
     Side: sidePart(async () => (await profile()).ProfileSide),
   },
+  ...own,
 };
-/** With no server there is nothing to open, and the name is dropped from the address. */
-export const noSides: Sides = {};
+/** With no server only the account is left, and another name is dropped from the address. */
+export const noSides: Sides = own;
 
 /** The address of a side of Home. `from=app` keeps the server from sending the person on to an
  * only app. */

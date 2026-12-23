@@ -5,6 +5,7 @@ import { fixtureMedia } from "./browser-media.mjs";
 import { emptyRally } from "./empty-team-fixture.mjs";
 import { origin } from "./gameday-harness.mjs";
 import { fixture as honeData } from "./hone-browser-fixture.mjs";
+import { mockAccount } from "./my-sign-in-check.mjs";
 import {
   guildId,
   homePayload,
@@ -308,6 +309,26 @@ const homeSide = [
   ),
 );
 
+/** The account beside Home: the list of apps, then the person's sign-in methods. */
+const accountSide = [
+  ["home account", DESKTOP],
+  ["phone home account", PHONE],
+].map(([name, viewport]) =>
+  own(
+    name,
+    `${origin}/apps?from=app&guild=${guildId}&side=account`,
+    PINNED_NOW,
+    async (page) => {
+      const player = server("player", "Blue Team");
+      player.servers[0].guildId = guildId;
+      player.servers[0].identity = { name: "Kim", number: "19" };
+      await mockPlayer(page, origin, { apps: [player] });
+      await mockAccount(page, origin);
+    },
+    viewport,
+  ),
+);
+
 const rinks = [
   ["rinks", "/rinks"],
   ["a rink", "/rinks/everett"],
@@ -406,6 +427,7 @@ export const pages = [
   ...rallyPages,
   home,
   ...homeSide,
+  ...accountSide,
   ...rinks,
   ...grindPages,
 ];

@@ -1,6 +1,10 @@
 @layer tokens, base, components, layout, features, print;
 
 @layer features {
+  /* What can be done with the account starts where the methods' names do. */
+  .list-rows .my-account {
+    --list-inset: 0px;
+  }
   /* The names stand under the section's heading. */
   .list-rows .my-methods {
     --list-inset: var(--preference-inset, 0px);

@@ -1,7 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { UserRound } from "lucide-react";
+import { KeyRound, UserRound } from "lucide-react";
 import { MY_PROFILE } from "../../../src/copy";
-import { homeSide, preloadProfile } from "../../apps/home/sides";
+import {
+  homeSide,
+  preloadAccount,
+  preloadProfile,
+} from "../../apps/home/sides";
 import type { Server } from "../apps";
 import { AccountCenter } from "./center";
 import { ClubRack } from "./choices";
@@ -26,12 +30,15 @@ export function HomeAccount({
   clubs,
   selected,
   requested,
+  sided,
   onSelect,
 }: {
   clubs: readonly Server[];
   selected?: Server & { rows: readonly { app: { id: string } }[] };
   /** The club asked for, also when the list lacks it. */
   requested?: string;
+  /** Whether Home can open the account beside itself. */
+  sided: boolean;
   onSelect: (id: string) => void;
 }) {
   const guild = selected?.guildId ?? requested ?? "";
@@ -83,7 +90,18 @@ export function HomeAccount({
             <DoorFace sign={<UserRound />} name={MY_PROFILE} />
           </Link>
         )}
-        <AccountPageDoor />
+        {sided ? (
+          <Link
+            className={door}
+            {...homeSide("account", guild)}
+            {...preloadAccount}
+            {...fromAccount}
+          >
+            <DoorFace sign={<KeyRound />} name="Account" />
+          </Link>
+        ) : (
+          <AccountPageDoor />
+        )}
         <SignOutDoor />
         <PhoneDoor />
       </Doors>

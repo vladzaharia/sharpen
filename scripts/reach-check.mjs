@@ -2,8 +2,10 @@
 // after scrolling to it, its centre and the points near its four corners answer with the control
 // itself. Also: nothing is wider than the window. WebKit and Chromium, five widths, two heights,
 // and doubled text on a phone and a desktop.
+
 import { chromium, webkit } from "./browsers.mjs";
 import { emptyRally, emptyStride, PINNED_NOW } from "./empty-team-fixture.mjs";
+import { mockAccount } from "./my-sign-in-check.mjs";
 import { guildId } from "./player-checks/fixture.mjs";
 
 const origin =
@@ -48,7 +50,7 @@ const rally = [
   "/team/discipline",
   "/team/hone",
 ].map((path) => ({ app: "rally", path: `/apps/gameday${path}` }));
-const home = ["", "&side=profile"].map((side) => ({
+const home = ["", "&side=profile", "&side=account"].map((side) => ({
   app: "home",
   path: `/apps?from=app&guild=${guildId}${side}`,
 }));
@@ -216,6 +218,7 @@ async function visit(browser, engine, { places, app, ahead, failed }) {
   );
   await (app === "rally" ? emptyRally : emptyStride)(page, origin, { ahead });
   // Home lists the person's apps, and its profile reads what Stride's does.
+  if (app === "home") await mockAccount(page, origin);
   if (app === "home")
     await page.route(`${origin}/api/apps`, (route) =>
       route.fulfill({

@@ -26,6 +26,7 @@ import {
   phoneAgenda,
   userAgent,
 } from "./mobile-browser-fixture.mjs";
+import { checkMySignIn, mockAccount } from "./my-sign-in-check.mjs";
 import { assertTapTargets } from "./office-navigation.mjs";
 import {
   mePayload,
@@ -1017,7 +1018,70 @@ async function checkHomeSide(size, viewport) {
   assert.equal(await name.inputValue(), "Kim Two");
   await page.unroute(down);
 
-  // With no server there is nothing to open, and the name is dropped.
+  // The account stands beside Home too. Opening it writes nothing.
+  await mockPlayer(page, origin, { apps: both });
+  const signIns = await mockAccount(page, origin);
+  const account = sheet
+    ? page.getByRole("dialog", { name: "Account" })
+    : page.getByRole("complementary", { name: "Details" });
+  const methods = account.getByRole("heading", { name: "Sign-in methods" });
+  const gone = async () => {
+    await page.waitForURL((url) => !url.searchParams.has("side"));
+    await methods.waitFor({ state: "detached" });
+  };
+  const toAccount = async () => {
+    await openMore(page);
+    await headerLink(page, "Account").click();
+    await methods.waitFor();
+    assert.equal(side(), "account");
+  };
+  await page.goto(home);
+  await playerName(page, "Kim", "19").waitFor();
+  await toAccount();
+  await account.getByRole("button", { name: "Sign out" }).waitFor();
+  assert.ok(
+    (
+      await account
+        .getByRole("link", { name: "Delete account" })
+        .getAttribute("href")
+    ).endsWith("/signin?delete=account"),
+  );
+  await page.screenshot({ path: `${output}/home-side-account-${size}.png` });
+  await page.goBack();
+  await gone();
+  await myAccount(page).click();
+  await accountPanel(page)
+    .getByRole("link", { name: "Account", exact: true })
+    .click();
+  await methods.waitFor();
+  await page.reload();
+  await methods.waitFor();
+  await account.getByRole("button", { name: "Close", exact: true }).click();
+  await gone();
+  assert.deepEqual(signIns.writes, []);
+  if (size === "phone")
+    await checkMySignIn(page, signIns, {
+      surface: "home",
+      open: () => page.goto(`${home}&side=account`),
+    });
+  await page.setViewportSize(viewport);
+
+  // Without a signal the account says so.
+  await page.goto(home);
+  await playerName(page, "Kim", "19").waitFor();
+  await openMore(page);
+  await headerLink(page, "Account").focus();
+  await page.waitForLoadState("networkidle");
+  await context.setOffline(true);
+  await page.route(`${origin}/api/**`, (route) =>
+    route.abort("internetdisconnected"),
+  );
+  await headerLink(page, "Account").click();
+  await account.getByRole("alert").waitFor();
+  await context.setOffline(false);
+  await page.unroute(`${origin}/api/**`);
+
+  // With no server the profile's name is dropped, and the account still opens.
   await mockPlayer(page, origin, { apps: [] });
   await page.goto(`${origin}/apps?from=app&side=profile`);
   await page
@@ -1025,6 +1089,11 @@ async function checkHomeSide(size, viewport) {
     .waitFor();
   await page.waitForURL((url) => !url.searchParams.has("side"));
   assert.equal(await profileLink(page).count(), 0);
+  await mockAccount(page, origin);
+  await page.getByRole("link", { name: "Account", exact: true }).click();
+  await methods.waitFor();
+  assert.equal(side(), "account");
+  await page.screenshot({ path: `${output}/home-side-none-${size}.png` });
   assert.deepEqual([...new Set(paths)], ["/apps"]);
   await context.close();
 }

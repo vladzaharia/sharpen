@@ -182,13 +182,15 @@ describe("MySignInMethods", () => {
       // On its own host the post goes to the auth host, with the internal path to return to.
       vi.stubGlobal("location", {
         origin: "https://player.sharpen.here",
-        href: "https://player.sharpen.here/profile",
+        href: "https://player.sharpen.here/profile?guild=1",
       });
       const hosted = html();
+      // A page's policy lets a form go only to its own origin, so from here
+      // the way to link is Auth's account page.
+      expect(hosted).not.toContain("<form");
       expect(hosted).toContain(
-        `<form action="https://auth.sharpen.here/auth/link/${id}" method="post">`,
+        `href="https://auth.sharpen.here/?guild=1" aria-label="${LINK_CHOICE} ${label}">${LINK_CHOICE}</a>`,
       );
-      expect(hosted).toContain('name="next" value="/profile"');
       vi.stubGlobal("location", {
         origin: "https://sharpen.example",
         href: "https://sharpen.example/apps/player/profile?tab=account",
