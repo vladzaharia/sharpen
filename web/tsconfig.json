@@ -78,6 +78,8 @@
     "../test/office-messages-undo.test.ts",
     "../test/layer-stack-focus.test.ts",
     "../test/office-setup-findings.test.tsx",
+    "../test/office-menu-reads.test.tsx",
+    "../test/office-places.test.ts",
     "../.cloudflare/types/index.d.ts"
   ],
   "exclude": []

@@ -31,13 +31,11 @@ import {
   appHref,
   appsQuery,
   embedded,
-  officeHomeQuery,
   type ProfileContext,
   profileAccessKey,
   profileQuery,
   rememberServer,
   type Server,
-  syncHistoryQuery,
   workspaceKey,
 } from "../../client";
 import {
@@ -65,7 +63,7 @@ import { jobCount } from "./jobs";
 import { officeHere, officePlaces } from "./places";
 import { useSuspended } from "./suspended-data";
 import { failedSyncs } from "./sync-words";
-import { useOfficeJobs } from "./use-jobs";
+import { MENU_READ, useOfficeJobs } from "./use-jobs";
 
 const NO_CRESTS = new Map<string, never>();
 const beside = () => matchMedia(media.side);
@@ -208,21 +206,15 @@ export function OfficeFrame({
     guild,
     managesTeams &&
       (seen || pathname.startsWith("/league") || teamScoped(pathname)),
+    MENU_READ,
   );
   // The counts are read only for a menu somebody opens.
-  const home = useQuery({
-    ...officeHomeQuery(scope),
-    enabled: managesTeams && seen,
-  });
-  const history = useQuery({
-    ...syncHistoryQuery(scope),
-    enabled: managesTeams && seen,
-  });
   const suspended = useSuspended(
     guild,
     managesTeams && seen && moduleOn(scope, "team"),
+    MENU_READ,
   ).data?.length;
-  const { jobs, counting } = useOfficeJobs(seen);
+  const { jobs, counting, home, history } = useOfficeJobs(seen, MENU_READ);
   const toFix = counting ? 0 : jobCount(jobs);
   const toDecide = home.data?.server?.teams?.held;
   const { failed, leagueFailed } = failedSyncs(history.data ?? []);

@@ -1264,10 +1264,15 @@ export const teamOverviewQuery = (guild: string) => ({
 });
 
 /** The team module's overview: what the menu offers and the counts managers act on. */
-export function useTeamOverview(guild: string, enabled = true) {
+export function useTeamOverview(
+  guild: string,
+  enabled = true,
+  read?: { staleTime: number; refetchInterval: false },
+) {
   const scope = useWorkspace();
   return useQuery({
     ...teamOverviewQuery(guild),
+    ...read,
     enabled: enabled && scope.manager && moduleOn(scope, "team"),
   });
 }

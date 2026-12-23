@@ -13,23 +13,33 @@ import { fetchLeague } from "./league-changes";
 import { playersQuery } from "./players-query";
 import { weekGamesQuery } from "./week-games";
 
+/** How the menu reads for its counts: seldom, and never by the clock. A write that changes one
+ * invalidates its read, and the page that shows the thing polls for itself. */
+export const MENU_READ = {
+  staleTime: 5 * 60_000,
+  refetchInterval: false,
+} as const;
+
 /** What waits for a person: the home's list and the menu's count read it from here. */
-export function useOfficeJobs(enabled = true) {
+export function useOfficeJobs(enabled = true, read?: typeof MENU_READ) {
   const scope = useWorkspace();
   const { guild } = scope;
   const access = officeAccess(scope);
   const reads = enabled && !!guild && access.home;
-  const home = useQuery({ ...officeHomeQuery(scope), enabled: reads });
+  const home = useQuery({ ...officeHomeQuery(scope), ...read, enabled: reads });
   const history = useQuery({
     ...syncHistoryQuery(scope),
+    ...read,
     enabled: reads && access.server,
   });
   const games = useQuery({
     ...weekGamesQuery(guild),
+    ...read,
     enabled: reads && access.teams,
   });
   const work = useQuery({
     ...dashboardQuery(guild),
+    ...read,
     enabled: reads && access.sharpening,
   });
   const server = access.server ? home.data?.server : undefined;
@@ -48,10 +58,12 @@ export function useOfficeJobs(enabled = true) {
   const failed = syncs?.sources.some((row) => row.status === "Failed") ?? false;
   const league = useQuery({
     ...fetchLeague(guild),
+    ...read,
     enabled: reads && access.teams && (!!due.held || failed),
   });
   const review = useQuery({
     ...playersQuery(guild, "", "review"),
+    ...read,
     enabled: reads && access.teams,
   });
   const jobs =
