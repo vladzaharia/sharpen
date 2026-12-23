@@ -580,7 +580,8 @@ async function pendingChanges(h) {
     const opened = page.url();
     await action(plan, "Game details").click();
     await button(page, "Details").click();
-    await button(page, "Add game").click();
+    await button(page, "More").click();
+    await page.getByRole("menuitem", { name: "Add game" }).click();
     const sheet = page.getByRole("dialog", { name: "Add game" });
     await sheet.getByLabel("Team name").fill("Ravens");
     await sheet.getByLabel("Date").fill(day);
