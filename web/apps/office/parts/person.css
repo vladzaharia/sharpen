@@ -1,0 +1,65 @@
+@layer screens {
+  .office-person__none {
+    color: var(--muted);
+  }
+  .office-person__name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 10px;
+  }
+  .office-person__name > button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .office-person__name > em {
+    color: var(--warning);
+    font-style: normal;
+    font-weight: 600;
+  }
+  .office-person__name > em[data-quiet] {
+    color: var(--muted);
+  }
+  .office-person__name > small {
+    display: none;
+    color: var(--muted);
+  }
+  .office-person__team {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+  .office-person__team > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  @container data-table (max-width: 48rem) {
+    .office-person__team > span > span:last-child {
+      position: absolute;
+      overflow: hidden;
+      inline-size: 1px;
+      block-size: 1px;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  @container data-table (max-width: 34rem) {
+    .office-person__name {
+      display: grid;
+      gap: 1px;
+    }
+    .office-person__name > :is(em, small) {
+      display: block;
+      font-size: var(--t-small);
+    }
+  }
+}

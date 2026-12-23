@@ -22,7 +22,6 @@ import {
   type ComponentType,
   lazy,
   type ReactNode,
-  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -30,6 +29,7 @@ import {
   useState,
 } from "react";
 import { BLOCKED_PEOPLE, RULEBOOK, SUB_LIST, SUBS } from "../../../src/copy";
+import { useRinkTab } from "../../rinks/browse";
 import { serverNowMs } from "../../session-clock";
 import { useBlockedCount } from "../../shell/account/block";
 import { plural } from "../../team/format";
@@ -51,7 +51,7 @@ import { Lineup } from "./board";
 import { calendarLink, rallySelection } from "./calendar-search";
 import { gameKey, useGameRead, useToday } from "./data";
 import { isDiscipline } from "./discipline-ops";
-import { GamePage, GameShell, rallyRoom, type ScreenProps } from "./frame";
+import type { ScreenProps } from "./frame";
 import { GameGate } from "./game/gate";
 import { GameDetails } from "./game/page";
 import { gameBack, gameLink } from "./game-links";
@@ -319,7 +319,6 @@ export type { Held } from "./game-queue";
 /** Said once per page when the browser keeps no queue on disk. */
 const warnVolatile = volatileWarning((message) => toast_error(message));
 
-const GameGuide = lazy(() => import("../../rinks/game"));
 function GameScreen({ id }: { id: string }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -339,8 +338,7 @@ function GameScreen({ id }: { id: string }) {
   }, [stands, id, navigate, search]);
   // A cached fixture alone is not a current captain grant. Keep the
   // existing offline path, but await an online Calendar entry's first read.
-  const rink = search.tab === "rink";
-  const information = search.tab === "game" || rink;
+  const information = search.tab === "game" || search.tab === "rink";
   const checking =
     (search.origin === "schedule" || information) &&
     !query.isFetchedAfterMount &&
@@ -355,45 +353,28 @@ function GameScreen({ id }: { id: string }) {
     !checking && canRead && gameScreen(query.data, query.error) === "game"
       ? query.data
       : undefined;
+  useRinkTab(game && (game.rink ?? null), "game");
   const exit = gameBack(search, guild, game?.teamId, game?.id);
   const error =
     query.error ?? (query.isPaused ? new Error("You are offline.") : null);
-  return (
-    <GameShell
-      game={game}
-      back={
-        rink && game && search.entry !== "venue"
-          ? {
-              ...gameLink(search, guild, game, "game"),
-              replace: true,
-              label: "Game details",
-            }
-          : exit
-      }
-      loading={query.isLoading || checking}
-      rink={rink}
-      information={information}
+  return game ? (
+    <RallyQueues
+      guild={guild}
+      team={game.teamId}
+      gameId={game.id}
+      identity={game}
+      readError={query.error}
+      refresh={query.refetch}
     >
-      {game ? (
-        <RallyQueues
-          guild={guild}
-          team={game.teamId}
-          gameId={game.id}
-          identity={game}
-          readError={query.error}
-          refresh={query.refetch}
-        >
-          <OpenGame game={game} guild={guild} online={online} exit={exit} />
-        </RallyQueues>
-      ) : (
-        <GameGate
-          name={rink ? "Rink guide" : information ? "Game details" : "Game"}
-          error={error}
-          online={online}
-          retry={() => void query.refetch()}
-        />
-      )}
-    </GameShell>
+      <OpenGame game={game} guild={guild} online={online} exit={exit} />
+    </RallyQueues>
+  ) : (
+    <GameGate
+      name={information ? "Game details" : "Game"}
+      error={error}
+      online={online}
+      retry={() => void query.refetch()}
+    />
   );
 }
 
@@ -497,6 +478,34 @@ export function OpenGame({
     },
     [client, guild, offline.store, queue, settle, wiring.blocked],
   );
+  // Every answer to an alert goes through here, wherever on the page it was given.
+  const [answered, setAnswered] = useState(
+    () => new Map<string, { gameId: string; alert: Game["alerts"][number] }>(),
+  );
+  const answer = useCallback<typeof send>(
+    (payload, options) => {
+      const alert =
+        "alertId" in payload &&
+        game.alerts.find(({ id }) => id === payload.alertId);
+      if (alert)
+        setAnswered((before) =>
+          new Map(before).set(alert.id, { gameId: game.id, alert }),
+        );
+      return send(payload, options);
+    },
+    [send, game.id, game.alerts],
+  );
+  const settled = {
+    alerts: [...answered.values()]
+      .filter((item) => item.gameId === game.id)
+      .map((item) => item.alert),
+    forget: (alertId: string) =>
+      setAnswered((before) => {
+        const next = new Map(before);
+        next.delete(alertId);
+        return next;
+      }),
+  };
   // A page that is leaving sends what waits to settle.
   useEffect(() => {
     const flush = () => {
@@ -602,7 +611,8 @@ export function OpenGame({
     live,
     held: heldHere ? held : null,
     conflicts: shownConflicts,
-    send,
+    send: answer,
+    settled,
     sendInOrder,
     resolve,
     discard,
@@ -621,23 +631,7 @@ export function OpenGame({
           : WrapUp;
   return (
     <>
-      {renderHome ? (
-        renderHome(props)
-      ) : asked === "rink" ? (
-        <GamePage>
-          <div className="gd-home">
-            <Suspense fallback={<Pending page />}>
-              <GameGuide
-                rink={game.rink}
-                context={rallyRoom(game, guild)}
-                title={gameTitle(game)}
-              />
-            </Suspense>
-          </div>
-        </GamePage>
-      ) : (
-        <Screen {...props} />
-      )}
+      {renderHome ? renderHome(props) : <Screen {...props} />}
       {anyway && (
         <AnywayDialog
           ask={anyway}

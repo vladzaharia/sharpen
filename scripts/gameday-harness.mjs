@@ -36,10 +36,10 @@ export const browser = await chromium.launch({ headless: true });
 export async function open(
   size,
   setup,
-  { hasTouch = false, userAgent, timezoneId } = {},
+  { hasTouch = false, userAgent, timezoneId, engine = browser } = {},
 ) {
   const [, width, height] = size;
-  const context = await browser.newContext({
+  const context = await engine.newContext({
     viewport: { width, height },
     hasTouch,
     userAgent,
@@ -60,6 +60,8 @@ export async function open(
         match(request.postDataJSON()),
       { timeout: 10_000 },
     );
+    // A press that fails says why, rather than the request it never sent.
+    landed.catch(() => {});
     await trigger();
     return (await landed).postDataJSON();
   };
@@ -492,7 +494,7 @@ export async function open(
           return route.fulfill({
             status: 409,
             json: {
-              error: payload.anyway ? "Issues changed." : "Publish anyway?",
+              error: payload.anyway ? "Issues changed" : "Publish anyway?",
               code: "issues",
               hash: gate.hash,
               lines: gate.lines,
@@ -939,6 +941,8 @@ export async function open(
         match(request.postDataJSON()),
       { timeout: 10_000 },
     );
+    // A press that fails says why, rather than the request it never sent.
+    landed.catch(() => {});
     await trigger();
     return (await landed).postDataJSON();
   };
@@ -1173,6 +1177,8 @@ export const guide = async (t, name) => {
         ) &&
         // A result's halves stand aside for the winner; their board clips them.
         !node.closest(".ui-score-entry__board") &&
+        // A slab's fill leans past its end and the slab clips it. The slab itself is measured.
+        !node.closest(".ui-slab__thumb") &&
         // The sign-in cloth bleeds off both sides, and the page does not scroll.
         !(
           node.closest(".auth-cloth") &&

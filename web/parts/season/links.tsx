@@ -21,6 +21,8 @@ export type SeasonLinks = {
   Person: ComponentType<{ line: { personId: string; mine?: boolean } } & Rest>;
   /** The day of a game to come, in the calendar. */
   Day: ComponentType<{ game: PlayerGameRow; day: string } & Rest>;
+  /** The team's games to come. */
+  Calendar: ComponentType<Rest>;
 };
 
 const stride: SeasonLinks = {
@@ -46,6 +48,12 @@ const stride: SeasonLinks = {
         to={playerPaths.schedule}
         search={clubSearch(guild, { day, replyGame: game.id })}
       />
+    );
+  },
+  Calendar: (rest) => {
+    const { guild } = useWorkspace();
+    return (
+      <Link {...rest} to={playerPaths.schedule} search={clubSearch(guild)} />
     );
   },
 };

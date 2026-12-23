@@ -392,6 +392,12 @@
     min-block-size: calc(var(--rise) + 68px);
     max-block-size: calc(var(--rise) + 7rem);
   }
+  /* With large text on a phone a stripe is as tall as its lines. */
+  @container (inline-size < 14rem) {
+    .calendar-schedule__days .ui-stack__block[data-form="stripe"] {
+      max-block-size: none;
+    }
+  }
   .calendar-schedule__days
     .ui-strip:has(.calendar-schedule__day[data-off]):not([data-form="open"])
     .ui-strip__name {
@@ -796,63 +802,83 @@
     gap: 10px;
   }
 
+  /* A narrow column of a wide window keeps the phone's sizes and edges: the strip's height is set. */
   @media (min-width: 48em) {
-    .calendar-schedule__day {
-      gap: 10px;
+    @container (inline-size < 26rem) {
+      .calendar-schedule__days
+        .ui-strip[data-form="stripe"]:not(:has([data-more]))
+        .ui-strip__line.ui-strip__line {
+        padding-inline: 12px;
+      }
+      .calendar-schedule__days .ui-strip[data-form="stripe"] .ui-strip__name {
+        font-size: 1.25rem;
+      }
+      .calendar-schedule__day-when > time {
+        font-size: 1.75rem;
+      }
     }
-    .calendar-schedule__day-date {
-      inline-size: 108px;
-      font-size: 5rem;
-    }
-    .calendar-schedule__day-sign {
-      --crest: 60px;
-    }
-    .calendar-schedule__day-sign > svg {
-      inline-size: 44px;
-      block-size: 44px;
-    }
-    .calendar-schedule__day-score > b {
-      font-size: 5rem;
-    }
-    .calendar-schedule__days
-      .ui-strip[data-form="stripe"]:not(:has([data-more]))
-      .calendar-schedule__day-when
-      > time {
-      font-size: 2.75rem;
-      font-stretch: 66%;
-    }
-    .calendar-schedule__days
-      .ui-strip[data-form="stripe"]:not(:has([data-more]))
-      .ui-strip__name {
-      font-size: 2.25rem;
-      font-stretch: 70%;
-    }
-    .calendar-schedule__days .ui-stack__block[data-form="stripe"] {
-      min-block-size: calc(var(--rise) + 84px);
-    }
-    .calendar-schedule__days .ui-strip[data-form="stripe"] .ui-strip__line {
-      gap: 4px 18px;
-    }
-    .calendar-schedule__month:not([data-small]) .calendar-schedule__month-day {
-      block-size: 92px;
-      padding: 10px;
-      font-size: clamp(1.75rem, 7cqi, 2.75rem);
-    }
-    .calendar-schedule__month:not([data-small])
-      .calendar-schedule__month-day[aria-pressed="true"] {
-      padding: 12px 11px 11px 12px;
-    }
-    .calendar-schedule__month-sign > .crest {
-      inline-size: 34px;
-      block-size: 34px;
-    }
-    .calendar-schedule__month-sign > svg:not(.crest) {
-      inline-size: 28px;
-      block-size: 28px;
-    }
-    .calendar-schedule__month-more > i {
-      inline-size: 18px;
-      block-size: 7px;
+  }
+
+  @media (min-width: 48em) {
+    @container (inline-size >= 26rem) {
+      .calendar-schedule__day {
+        gap: 10px;
+      }
+      .calendar-schedule__day-date {
+        inline-size: 108px;
+        font-size: 5rem;
+      }
+      .calendar-schedule__day-sign {
+        --crest: 60px;
+      }
+      .calendar-schedule__day-sign > svg {
+        inline-size: 44px;
+        block-size: 44px;
+      }
+      .calendar-schedule__day-score > b {
+        font-size: 5rem;
+      }
+      .calendar-schedule__days
+        .ui-strip[data-form="stripe"]:not(:has([data-more]))
+        .calendar-schedule__day-when
+        > time {
+        font-size: 2.75rem;
+        font-stretch: 66%;
+      }
+      .calendar-schedule__days
+        .ui-strip[data-form="stripe"]:not(:has([data-more]))
+        .ui-strip__name {
+        font-size: 2.25rem;
+        font-stretch: 70%;
+      }
+      .calendar-schedule__days .ui-stack__block[data-form="stripe"] {
+        min-block-size: calc(var(--rise) + 84px);
+      }
+      .calendar-schedule__days .ui-strip[data-form="stripe"] .ui-strip__line {
+        gap: 4px 18px;
+      }
+      .calendar-schedule__month:not([data-small])
+        .calendar-schedule__month-day {
+        block-size: 92px;
+        padding: 10px;
+        font-size: clamp(1.75rem, 7cqi, 2.75rem);
+      }
+      .calendar-schedule__month:not([data-small])
+        .calendar-schedule__month-day[aria-pressed="true"] {
+        padding: 12px 11px 11px 12px;
+      }
+      .calendar-schedule__month-sign > .crest {
+        inline-size: 34px;
+        block-size: 34px;
+      }
+      .calendar-schedule__month-sign > svg:not(.crest) {
+        inline-size: 28px;
+        block-size: 28px;
+      }
+      .calendar-schedule__month-more > i {
+        inline-size: 18px;
+        block-size: 7px;
+      }
     }
   }
   @media (min-width: 68.75em) {
@@ -865,6 +891,15 @@
       )
       .ui-strip__name::before {
       content: "vs ";
+    }
+    @container (inline-size < 26rem) {
+      .calendar-schedule__days
+        .ui-strip[data-form="stripe"]:has(
+          .calendar-schedule__day[data-versus]:not([data-more])
+        )
+        .ui-strip__name::before {
+        content: none;
+      }
     }
   }
   @media (prefers-reduced-motion: reduce) {

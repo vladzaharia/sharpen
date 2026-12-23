@@ -283,6 +283,9 @@
         min-block-size: 0;
         padding-block: 2px;
       }
+      & > .layer-heading > .icon-button {
+        margin-block: 0;
+      }
       & > .layer-body {
         min-block-size: 0;
         overflow-y: auto;

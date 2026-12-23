@@ -9,5 +9,11 @@
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   Referrer-Policy: no-referrer
 
+/hone/*
+  X-Robots-Tag: noindex
+
+/brand/hone-plus-og.png
+  X-Robots-Tag: noindex
+
 /*.svg
   Content-Security-Policy: default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; sandbox

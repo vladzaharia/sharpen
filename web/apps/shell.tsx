@@ -44,10 +44,11 @@ import { appsQuery, embedded, type Server } from "../client";
 import { appWindow } from "../hosts";
 import { ProductIcon } from "../product-icon";
 import { accessRefused } from "../query-client";
-import { playerPaths } from "../routes";
+import type { playerPaths } from "../routes";
 import { AccountTheme } from "../shell/account/context";
 import { ThemeButton } from "../shell/account/theme-button";
 import { ServerChoice, ServerLabel } from "../shell/apps";
+import { SideLink } from "../shell/area";
 import { type ProductTheme, useProductTheme } from "../theme";
 import { useTours } from "../tour/context";
 import { Button, Empty, Failure, Pending, Sheet } from "../ui";
@@ -115,23 +116,6 @@ declare module "@tanstack/react-router" {
 }
 
 export { AppNav } from "../../packages/ui/src";
-
-export function HeaderTeamLabel({ team }: { team: HeaderTeam }) {
-  return (
-    <span className="header-team" title={team.name}>
-      <Crest team={clubCrest(team)} size={22} decorative />
-      <span>{team.name}</span>
-    </span>
-  );
-}
-
-export function StaffServer({ servers }: { servers: readonly Server[] }) {
-  const { guild, server } = useWorkspace();
-  const current = server ?? servers.find((item) => item.id === guild);
-  return current ? (
-    <HeaderTeamLabel team={{ name: current.name, logo: current.icon }} />
-  ) : null;
-}
 
 const appName = (app: Interface) =>
   app === "launcher" ? "Sharpen" : APP_NAMES[app];
@@ -578,13 +562,13 @@ export function AccountSettings({ app }: { app: "player" | "gameday" }) {
                   search={{ ...search, team: current.team }}
                 />
               ) : (
-                <Link to={playerPaths.blocked} search={search} />
+                <SideLink side="blocked" replace />
               )
             }
           />
         )}
         {!embedded && (
-          <AccountActions rows>
+          <AccountActions>
             <AppSignOut row />
           </AccountActions>
         )}
@@ -740,17 +724,6 @@ export function AppSheetTitle({ app, title }: { app: AppId; title: string }) {
   );
 }
 
-const RinkBrowser = lazy(() => import("../rinks/browser"));
-
-export function RinkLayer() {
-  const venue = useSearch({ strict: false, select: (search) => search.venue });
-  return venue ? (
-    <Suspense fallback={null}>
-      <RinkBrowser />
-    </Suspense>
-  ) : null;
-}
-
 /** The app frame. The dock is for screens with a dedicated action in place of navigation. */
 export function AppShell({
   app,
@@ -799,7 +772,6 @@ export function AppShell({
             <MyAppsLink guild={guild} />
           </Sheet>
         )}
-        {(app === "player" || app === "gameday") && <RinkLayer />}
       </Frame>
     </SettingsTarget.Provider>
   );

@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import { isValidElement, type MouseEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { Button } from "../../../../packages/ui/src";
@@ -26,6 +26,14 @@ vi.mock("../../../../packages/ui/src", async (original) => {
   const ui = await original<typeof import("../../../../packages/ui/src")>();
   return { ...ui, Button: vi.fn(ui.Button) };
 });
+
+vi.mock("./motion-chart.css?url", () => ({ default: "/chart.css" }));
+vi.mock("./surface.css?url", () => ({ default: "/surface.css" }));
+vi.mock("../../../shell/styles", () => ({ Styles: () => null }));
+vi.mock("../../../shell/stage", () => ({ useTop: () => {} }));
+vi.mock("../../../offline/signal", () => ({
+  useSignal: () => ({ on: true }),
+}));
 
 // Only replace the asynchronous file reader. Use the actual replay, study
 // projection, controls and history for every outbound and return visit.
@@ -169,9 +177,15 @@ function render(bookmark: ReplayReturn, input: HubData, staff = false) {
   const click = (name: string) => {
     const matches = vi
       .mocked(Button)
-      .mock.calls.filter(
-        ([{ children }]) =>
-          (Array.isArray(children) ? children[0] : children) === name,
+      .mock.calls.filter(([{ children }]) =>
+        [children]
+          .flat()
+          .some(
+            (part) =>
+              part === name ||
+              (isValidElement<{ children?: unknown }>(part) &&
+                part.props.children === name),
+          ),
       );
     expect(matches, name).toHaveLength(1);
     matches[0]?.[0].onClick?.({} as MouseEvent<HTMLButtonElement>);
@@ -270,7 +284,7 @@ describe("Practice from an authorized replay", () => {
     };
     const { practice, learn, click, html } = render(position, data(skates));
     expect(html).toContain(play.rep);
-    expect(html).toContain("All plays");
+    expect(html).toContain(">Film<");
     expect(html.match(/Practice from film/g)).toHaveLength(1);
     click("Low outlet");
     click("Practice from film");
@@ -307,7 +321,7 @@ describe("Practice from an authorized replay", () => {
       data(competition),
     );
     expect(html).toContain("Watch highlight");
-    expect(html).toContain("Back to timeline");
+    expect(html).toContain(">Film<");
     expect(html).not.toContain("Catch and release");
     click("Low sweep shot");
     click("Practice from film");
@@ -381,7 +395,7 @@ describe("Practice from an authorized replay", () => {
     };
     const position = { game: game.id, at: shot.at, read: `${clip.id}/support` };
     const { click, practice, html } = render(position, input);
-    expect(html).toContain("All moments");
+    expect(html).toContain("reviewed plays");
     expect(html).not.toMatch(
       /Practice from film|Watch highlight|Low sweep shot/,
     );
@@ -615,7 +629,7 @@ describe("Practice from an authorized replay", () => {
         { game: game.id, at: shot.at, read: highlightId(shot) },
         { ...data(competition), ...changes },
       );
-      expect(html).toContain("Replay unavailable");
+      expect(html).toContain("No film of this game");
       expect(html).not.toMatch(
         /Practice from film|Low sweep shot|Watch highlight|North/,
       );

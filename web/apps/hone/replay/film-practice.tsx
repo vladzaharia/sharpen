@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react";
+import { Play, Repeat, Route } from "lucide-react";
 import { useMemo } from "react";
 import { Button } from "../../../../packages/ui/src";
 import type { Opportunity } from "../../../../src/team/coaching/learning-types";
@@ -17,7 +17,7 @@ import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import type { HoneData } from "../../../../src/team/coaching/view";
 import type { Film } from "../../../../src/team/film-types";
 import { previewDrill } from "../../../../src/training/practice";
-import { validSetup } from "../../../../src/training/summary";
+import { catalogEntry, validSetup } from "../../../../src/training/summary";
 import type { ReplayReturn } from "../data";
 
 export type ReplayLessons = {
@@ -183,32 +183,58 @@ export function filmPractice(
   };
 }
 
-export function FilmPractice({
-  target,
-  index,
-  lessons,
-  practice,
-  learn,
-}: PracticeActions & { target: Target; index?: number }) {
+/** The drill for what the film shows, where somebody can open one. */
+export function usePractice(
+  target: Target,
+  { lessons, practice, learn }: PracticeActions,
+  index?: number,
+) {
   const activity = useMemo(
     () => filmPractice(target, lessons, index),
     [target, lessons, index],
   );
-  if (!activity || (!practice && !(learn && activity.focus))) return null;
-  const { cue, rep, ice, title, focus } = activity;
+  return practice || (learn && activity?.focus) ? activity : undefined;
+}
+type Activity = ReturnType<typeof usePractice>;
+
+/** The drill first, and the film once more beside it. */
+export function Drill({
+  activity,
+  practice,
+  watch,
+  label,
+}: Pick<PracticeActions, "practice"> & {
+  activity: Activity;
+  watch: () => void;
+  label: string;
+}) {
+  if (!practice || !activity)
+    return (
+      <Button variant="primary" onClick={watch}>
+        <Play aria-hidden />
+        {label}
+      </Button>
+    );
+  const { ice, title } = activity;
   return (
-    <>
-      {cue && <p>{cue}</p>}
-      {rep && <p>{rep}</p>}
-      {practice && (
-        <Button onClick={() => practice(ice.i, ice.detail)}>
-          {title}
-          <ArrowRight size={18} aria-hidden />
-        </Button>
-      )}
-      {focus && learn && (
-        <Button onClick={() => learn(focus)}>Practice from film</Button>
-      )}
-    </>
+    <div className="hone-question__duo">
+      <Button variant="primary" onClick={() => practice(ice.i, ice.detail)}>
+        <Route aria-hidden />
+        <span>{title}</span>
+        <em>{catalogEntry(ice.i).summary.minutes} min</em>
+      </Button>
+      <Button aria-label={label} title={label} onClick={watch}>
+        <Repeat aria-hidden />
+      </Button>
+    </div>
   );
+}
+
+export function Learn({
+  activity,
+  learn,
+}: Pick<PracticeActions, "learn"> & { activity: Activity }) {
+  const focus = activity?.focus;
+  if (!focus || !learn) return null;
+  return <Button onClick={() => learn(focus)}>Practice from film</Button>;
 }

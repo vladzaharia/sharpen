@@ -183,6 +183,8 @@
     display: grid;
     align-content: start;
     min-block-size: 60cqi;
+    /* The sweater behind ends where the answers begin; the title still climbs. */
+    clip-path: inset(-100vmax -100vmax 0);
   }
   .rally-roll__ghost {
     --sweater: 100%;

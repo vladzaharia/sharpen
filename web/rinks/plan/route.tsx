@@ -51,6 +51,7 @@ export function Leader({
   "data-on"?: string;
   "data-near"?: string;
   "data-dim"?: string;
+  "data-kind"?: string;
 }) {
   if (!pin.to) return null;
   const [x, y] = pin.to;

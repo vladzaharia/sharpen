@@ -15,16 +15,34 @@ import { createRoot } from "react-dom/client";
 import { Modal } from "../../packages/ui/src";
 import { guardEdge } from "../shell/edge";
 import { browserHistory } from "../shell/history";
-import { connectLayers, useBackCloses, useLayer } from "../shell/layers";
+import {
+  closeSide,
+  connectLayers,
+  useBackCloses,
+  useLayer,
+  useSideQuestion,
+} from "../shell/layers";
 import { rememberFor, useRemembered } from "../shell/memory";
+import { pageMoves } from "../shell/moves";
+import { useCurrentPage } from "../use-current-page";
 
 declare global {
   interface Window {
-    /** Every page the router loaded, and every pointer event a part heard. */
+    /** Every page the router loaded, every page transition, and every pointer event a part
+     * heard. */
     heard: string[];
+    /** Whether the page that started the work is still the one on the screen. */
+    work?: () => boolean;
   }
 }
 window.heard = [];
+if (document.startViewTransition) {
+  const start = document.startViewTransition.bind(document);
+  document.startViewTransition = (update) => {
+    window.heard.push("transition");
+    return start(update);
+  };
+}
 
 /** A dialog as `ComponentProvider` will connect it. */
 function Layer({
@@ -53,6 +71,75 @@ function useGo(): RouterHistory & { to(path: string): void } {
 }
 
 const at = (path: string) => `/history.html${path}`;
+
+function SideLink({ side, children }: { side: string; children: string }) {
+  return (
+    <Link to="." search={(shown: object) => ({ ...shown, side })}>
+      {children}
+    </Link>
+  );
+}
+
+/** Beside the page on a wide screen, a sheet over it on a phone. */
+function Side() {
+  const side = useLocation({
+    select: ({ search }) =>
+      "side" in search ? String(search.side) : undefined,
+  });
+  return side === undefined ? null : <OpenSide side={side} />;
+}
+
+function OpenSide({ side }: { side: string }) {
+  const [name, setName] = useState("");
+  const [answer, setAnswer] = useState<(stays: boolean) => void>();
+  useSideQuestion(
+    true,
+    () =>
+      name !== "" &&
+      new Promise<boolean>((resolve) => setAnswer(() => resolve)),
+  );
+  const close = () => {
+    if (name === "") closeSide();
+    else setAnswer(() => (stays: boolean) => !stays && closeSide());
+  };
+  const reply = (stays: boolean) => {
+    answer?.(stays);
+    setAnswer(undefined);
+  };
+  const body = (
+    <>
+      <p>{side}</p>
+      <label>
+        Name
+        <input value={name} onChange={(event) => setName(event.target.value)} />
+      </label>
+      <SideLink side="settings/duties">Duties</SideLink>
+      <SideLink side="profile">Profile</SideLink>
+      <Link to="/players">Side: players</Link>
+      {answer && (
+        <Layer title="Discard?" onClose={() => reply(true)}>
+          <button type="button" onClick={() => reply(false)}>
+            Discard
+          </button>
+        </Layer>
+      )}
+    </>
+  );
+  if (!matchMedia("(min-width: 1100px)").matches)
+    return (
+      <Modal title="Side" onClose={close}>
+        {body}
+      </Modal>
+    );
+  return (
+    <aside style={{ position: "fixed", top: 0, right: 0, width: 360 }}>
+      <button type="button" onClick={close}>
+        Close
+      </button>
+      {body}
+    </aside>
+  );
+}
 
 function Filters({ onClose }: { onClose: () => void }) {
   const go = useGo();
@@ -87,6 +174,7 @@ function Filters({ onClose }: { onClose: () => void }) {
         Only Owls
       </button>
       <Link to="/players">All players</Link>
+      <SideLink side="settings">Filters: settings</SideLink>
       <button
         type="button"
         onClick={() => {
@@ -196,6 +284,7 @@ function Page({ name }: { name: string }) {
   const [busy, setBusy] = useState(false);
   const [week, setWeek] = useRemembered(`${name}.week`, 1);
   const query = useLocation({ select: ({ searchStr }) => searchStr });
+  const isCurrent = useCurrentPage();
   return (
     <main id="main" style={{ minHeight: "300vh" }}>
       <h1>
@@ -212,12 +301,31 @@ function Page({ name }: { name: string }) {
         <button type="button" onClick={() => setWeek((shown) => shown + 1)}>
           Week {week}
         </button>
+        <button
+          type="button"
+          onClick={() => {
+            window.work = isCurrent;
+          }}
+        >
+          Start work
+        </button>
+        <label>
+          Note
+          <input />
+        </label>
         <OwnEntry />
         <Draft />
         <nav>
           <Link to="/">Home</Link>
           <Link to="/games">Games</Link>
           <Link to="/players">Players</Link>
+          <SideLink side="settings">Settings</SideLink>
+          <Link
+            to="/players"
+            search={(shown: { side?: string }) => ({ side: shown.side })}
+          >
+            Keep the side
+          </Link>
         </nav>
       </div>
       {filters && <Filters onClose={() => setFilters(false)} />}
@@ -242,6 +350,7 @@ function Shell() {
       </button>
       <Outlet />
       <Everything />
+      <Side />
     </>
   );
 }
@@ -279,6 +388,7 @@ const router = createRouter({
   history,
   basepath: "/history.html",
   scrollRestoration: true,
+  defaultViewTransition: pageMoves(history.lastMove),
   routeTree: root.addChildren([
     page("/", "Home"),
     page("/games", "Games"),

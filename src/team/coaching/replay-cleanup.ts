@@ -8,8 +8,8 @@ import { unpublishedFilm, withdrawnFilm } from "./storage";
 type Sql = Pick<SqlStorage, "exec">;
 type Bucket = Pick<R2Bucket, "list" | "delete">;
 const pageSize = 500;
-// A full Pano can have a movie and map per part plus indices, sightings, puck paths and highlights.
-const maxPages = Math.ceil((2 * replayPartLimit + 5) / pageSize);
+// A full Pano can have a movie and map per part plus indices, sightings, puck paths, highlights and stills.
+const maxPages = Math.ceil((2 * replayPartLimit + 7) / pageSize);
 type Removal = {
   id: number;
   team_id: string;

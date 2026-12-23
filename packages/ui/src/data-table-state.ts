@@ -45,3 +45,7 @@ export function pageRange(total: number, size: number, first: number) {
   const from = Math.max(0, Math.min(first, last));
   return { from, to: Math.min(total, from + size) };
 }
+
+/** The rows that can be ticked. */
+export const tickable = (rows: readonly { id: RowId; fixed?: boolean }[]) =>
+  rows.filter((row) => !row.fixed).map((row) => row.id);

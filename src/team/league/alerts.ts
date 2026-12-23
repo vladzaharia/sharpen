@@ -311,6 +311,7 @@ const subjectOf = (core: Core, post: Post) =>
 
 /** The alert for a failed sync or for fetching that stopped (design 8.3); a failed one is edited in place when the sync works again, never reposted. */
 export const leagueAlert: PostKind = {
+  ring: "league.alert",
   render(core, post) {
     const subject = subjectOf(core, post);
     if (subject.startsWith("failed:"))

@@ -122,6 +122,7 @@ export function homeView(ctx: PlayerCtx): PlayerHome {
         const session = iceSession(arena, s, role, picks.area);
         if (!s.mine) {
           const {
+            key,
             kind,
             kindName,
             rinkId,
@@ -136,6 +137,7 @@ export function homeView(ctx: PlayerCtx): PlayerHome {
             (kind !== "drop-in" || session.goingAs.includes(role))
           ) {
             options.push({
+              key,
               kind,
               kindName,
               rinkId,

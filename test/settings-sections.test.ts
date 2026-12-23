@@ -5,7 +5,6 @@ import {
   MODULE_OFF,
   SECTION_NAMES,
   SETTING_GROUP_NAMES,
-  SETTINGS_ON_DASHBOARD,
   SETTINGS_STALE,
   TEAM_SETTINGS_ON_DASHBOARD,
   TEAMS_ON_DASHBOARD,
@@ -22,6 +21,7 @@ import {
   valueAt,
   viewableFields,
 } from "../src/core/sections";
+import { says } from "../src/discord/refusals";
 import type { Interaction, ModalComponent } from "../src/protocol";
 import {
   type Actor,
@@ -415,7 +415,7 @@ describe("persisted custom ids", () => {
         const text = JSON.stringify(reply);
         expect(reply.type, custom).toBe(4);
         expect(reply.data.flags & 64, custom).toBe(64);
-        expect(text, custom).toContain(SETTINGS_ON_DASHBOARD);
+        expect(text, custom).toContain(says("settings", {}));
         // Whoever may edit a section: an administrator, a manager, or a sharpener (Sharpening posts).
         const mayChange = who !== captain && who !== player;
         expect(text.includes(DASHBOARD), custom).toBe(mayChange);

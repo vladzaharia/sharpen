@@ -610,7 +610,9 @@ async function accountHeader(browser, origin) {
         .getAttribute("href"),
       page.url(),
     );
-    assert.equal(url.pathname, "/apps/player/profile");
+    // The profile opens at the side; the page stays.
+    assert.equal(url.pathname, new URL(page.url()).pathname);
+    assert.equal(url.searchParams.get("side"), "profile");
     assert.equal(url.searchParams.get("guild"), guildId);
     if (switches)
       await controls

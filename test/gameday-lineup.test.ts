@@ -1425,7 +1425,7 @@ describe("gates that ask first", () => {
     const again = await refused(
       op(skater, await publishBody(g, { anyway: true, hash: detail?.hash })),
     );
-    expect(again.error).toBe("Issues changed.");
+    expect(again.error).toBe("Issues changed");
     expect(again.detail?.hash).not.toBe(detail?.hash);
     expect(again.detail?.lines).toHaveLength(2);
     expect((await roster(g))?.state).toBe("draft");
@@ -1466,7 +1466,7 @@ describe("gates that ask first", () => {
     const wrong = await refused(
       op(skater, { ...body, anyway: true, hash: "00000000" }),
     );
-    expect(wrong.error).toBe("Issues changed.");
+    expect(wrong.error).toBe("Issues changed");
     await result(
       op(skater, { ...body, anyway: true, hash: asked.detail?.hash }),
     );

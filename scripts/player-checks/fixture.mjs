@@ -1310,6 +1310,7 @@ export async function mockPlayer(page, origin, initial = {}) {
           ...base,
           operator: false,
           settings: false,
+          player: state.player,
           enabledModules: state.enabledModules ?? [
             "team",
             "sharpening",
@@ -1378,6 +1379,7 @@ export async function mockPlayer(page, origin, initial = {}) {
               state.icePicks,
             ),
             ...(state.offers ? { sharpening: state.offers } : {}),
+            ...(state.availableIce && { availableIce: state.availableIce }),
             sharpening: (
               state.offers ?? homePayload(state.scenario, state.now).sharpening
             ).filter((offer) => !state.declined?.includes(offer.sessionId)),

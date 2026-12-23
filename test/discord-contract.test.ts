@@ -398,6 +398,7 @@ it("sends once when a rate listener throws after Discord has accepted the messag
     },
     ["Game at noon"],
   );
+  globalThis.__messageRung?.(payload);
   outbound.mockResolvedValue(
     Response.json(
       { id: "1" },

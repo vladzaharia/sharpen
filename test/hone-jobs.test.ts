@@ -45,6 +45,7 @@ import {
   clipPath,
   filmRates,
   type Runtime,
+  stillsPath,
   uploadPath,
 } from "../src/team/coaching/resources";
 import { envelope } from "../src/team/coaching/runner";
@@ -2288,6 +2289,7 @@ describe("Scouting one fixture", () => {
           .flatMap((q) => [
             cachePath(guildId, "t", q.jobId),
             clipPath(guildId, "t", q.jobId, q.level),
+            stillsPath(guildId, "t", q.jobId, q.level),
           ])
           .sort(),
       );

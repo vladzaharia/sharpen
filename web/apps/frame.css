@@ -45,6 +45,12 @@
 
     display: block;
   }
+  [data-app="dashboard"] .first-frame {
+    --app-name: "Front Office";
+    --app-mark: url("/app-icons/dashboard/snow.svg");
+
+    display: block;
+  }
   /* Nothing takes the frame down without scripting, and it would cover the way to reload. */
   @media (scripting: none) {
     [data-app] .first-frame {
@@ -132,6 +138,13 @@
 @layer features {
   .old-page--own.app-content {
     padding-block-start: calc(var(--head) + var(--safe-top) + 18px);
+  }
+  /* The replay brings its own top, back and sides. */
+  .old-page:has(.hone-room:not([data-clip])) > .old-page__back {
+    display: none;
+  }
+  .old-page.old-page--own:has(.hone-room:not([data-clip])) {
+    padding-block: 0;
   }
 }
 

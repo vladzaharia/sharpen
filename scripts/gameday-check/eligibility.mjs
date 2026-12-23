@@ -86,7 +86,7 @@ export async function run(h, size) {
       ],
     };
     await dialog.getByRole("button", { name: "Publish anyway" }).click();
-    const again = h.layer(t, "Issues changed.");
+    const again = h.layer(t, "Issues changed");
     await again.getByText("Max Hill is suspended · game 2 of 2").waitFor();
     assert.equal(await again.getByText(/forfeits the game/).count(), 0);
     await shot(t, "elig-publish-stale");

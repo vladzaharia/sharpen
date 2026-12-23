@@ -14,6 +14,14 @@
     }
   }
 
+  /* A side with an address is as tall before its read as after it, and so is the next one: the
+     title stays where it is. */
+  @media (max-width: 68.74em) {
+    .shell-side--tall.sheet {
+      block-size: 100%;
+    }
+  }
+
   /* The pane, under the frame's header. */
   .shell-side {
     container: shell-side / inline-size;

@@ -22,25 +22,21 @@ const question = (past) => ({
 
 /** A changed time, rink or locker room: asked on Home and in the alerts sheet, answered with the seen marker. */
 export async function run(h, size) {
-  const { open, shot, noOverflow, url, lineupGame } = h;
+  const { open, shot, noOverflow, url, lineupGame, layer } = h;
   const bell = (t) =>
     t.page.getByRole("button", { name: /^Notices(, \d+ new)?$/ });
-  // Beside the page at the desktop width, on a sheet below it.
-  const notices = (t) =>
-    t.page
-      .getByRole("dialog", { name: "Notices" })
-      .or(t.page.getByRole("region", { name: "Notices" }));
   {
     const t = await open(size, (s) => {
       s.games = [lineupGame({ leagueChanges: [question(false)] })];
     });
     await t.page.goto(`${url("/g1")}&tab=roll`);
     await bell(t).click();
-    const card = notices(t).locator(".rally-alerts-sheet__row", {
-      hasText: "Rink schedule says",
+    const card = layer(t, "Notices").locator(".rally-alerts-sheet__row", {
+      hasText: "Rink schedule says North",
     });
     await card.waitFor();
-    await card.getByText("Rink schedule says North").waitFor();
+    // What the source says is the news; ours stands under it.
+    await card.getByText("Ours Rink 2").waitFor();
     await noOverflow(t, "schedule question");
     await shot(t, "schedule-open");
     const sent = await t.written(
@@ -60,7 +56,7 @@ export async function run(h, size) {
     });
     await t.page.goto(`${url("/g1")}&tab=roll`);
     await bell(t).click();
-    const card = notices(t).locator(".rally-alerts-sheet__row", {
+    const card = layer(t, "Notices").locator(".rally-alerts-sheet__row", {
       hasText: "League says Mon 8:00 pm",
     });
     await card.getByText(/That time has passed/).waitFor();

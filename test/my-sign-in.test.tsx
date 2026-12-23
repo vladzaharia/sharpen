@@ -75,7 +75,7 @@ vi.mock("../web/ui", async (original) => {
     ),
   };
 });
-const { MySignInMethods, AddEmail, RemoveEmail } = await import(
+const { MySignInMethods, AddEmail, RemoveEmail, appReturn } = await import(
   "../web/apps/home/sign-in"
 );
 
@@ -204,6 +204,19 @@ describe("MySignInMethods", () => {
       );
       expect(buttonOf(html(), LINK_CHOICE)).toContain("disabled");
     }
+  });
+
+  it.each([
+    [
+      "/apps/gameday/team/settings?guild=1&sig=2&team=3&tab=team&side=rink%2Fabc",
+      "/apps/gameday/team/settings?guild=1&sig=2&team=3",
+    ],
+    [
+      "/apps/player/schedule?guild=1&sig=2&view=month&side=account",
+      "/apps/player/settings?guild=1&sig=2",
+    ],
+  ])("comes back to the address the phone apps accept: %s", (from, to) => {
+    expect(appReturn(new URL(from, "https://sharpen.example"))).toBe(to);
   });
 
   it.each(["iOS Stride", "Android Rally play"])(

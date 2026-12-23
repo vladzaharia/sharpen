@@ -1,19 +1,24 @@
-import type { ChangeEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { Options, Segmented } from "../../../../packages/ui/src";
+import { Slab } from "../../../../packages/ui/src/slab";
 import type { MotionPoint } from "../../../../src/team/coaching/replay-motion";
-import { printKey } from "../../../../src/team/coaching/replay-print";
+import {
+  printKey,
+  printLabel,
+} from "../../../../src/team/coaching/replay-print";
 import type { Film } from "../../../../src/team/film-types";
+import { nextMoment, reviewEvents } from "./event-filter";
+import { type EventsDesk, EventsPanel } from "./events";
 import { activeControl, atEvent, gameLog, shiftWindow } from "./game-log";
 import { IceMap } from "./ice-map";
 import type { Moment } from "./moments";
+import { MotionChart } from "./motion-chart";
 import { Overview } from "./overview";
 import { Player } from "./player";
-import { Chapters, nextMoment, reviewEvents } from "./plays";
 import { routeData, skatePath } from "./route-data";
 import { canUseShifts, mapReview } from "./scope";
 import { events, type Jump } from "./timeline";
+import type { Way } from "./way";
 
 const blue = printKey(19, 9);
 const purple = printKey(85, 11);
@@ -86,16 +91,63 @@ vi.mock("./sightings", async (original) => ({
     loading: false,
   }),
 }));
-vi.mock("./route-load", () => ({
-  useMotion: (): MotionPoint[] => [[2_000_000, 1, 40, 15, 0, 0]],
+vi.mock("./motion-chart.css?url", () => ({ default: "/chart.css" }));
+vi.mock("./surface.css?url", () => ({ default: "/surface.css" }));
+vi.mock("../../../offline/signal", () => ({
+  useSignal: () => ({ on: true }),
 }));
-vi.mock("../../../../packages/ui/src", async (original) => {
-  const ui = await original<typeof import("../../../../packages/ui/src")>();
-  return { ...ui, Options: vi.fn(ui.Options), Segmented: vi.fn(ui.Segmented) };
+vi.mock("../../../shell/styles", () => ({ Styles: () => null }));
+const opens = vi.hoisted((): { way: Way } => ({ way: "film" }));
+vi.mock("./way", async (original) => ({
+  ...(await original<typeof import("./way")>()),
+  firstWay: () => opens.way,
+}));
+vi.mock("./route-load", () => ({
+  useMotion: (): { rows: MotionPoint[] } => ({
+    rows: [[2_000_000, 1, 40, 15, 0, 0]],
+  }),
+}));
+vi.mock("../../../../packages/ui/src/slab", async (original) => {
+  const slab =
+    await original<typeof import("../../../../packages/ui/src/slab")>();
+  return { ...slab, Slab: vi.fn(slab.Slab) };
 });
 
-function player(selection?: number | null) {
-  const html = renderToStaticMarkup(
+/** The events panel beside a film that stands at its start. */
+function panel(desk: Partial<EventsDesk>) {
+  return renderToStaticMarkup(
+    <EventsPanel
+      desk={{
+        id: "game-example",
+        log,
+        groups,
+        highlights: undefined,
+        eventFilter: "all",
+        setEventFilter: vi.fn(),
+        observations: undefined,
+        showPlayer: true,
+        shirt: undefined,
+        skater: undefined,
+        mine: undefined,
+        scope: undefined,
+        shift: undefined,
+        chooseShift: vi.fn(),
+        current: undefined,
+        running: false,
+        sequenceKey: undefined,
+        setQueue: vi.fn(),
+        pick: vi.fn(),
+        watch: vi.fn(),
+        state: { seconds: 0, playing: false },
+        ...desk,
+      }}
+    />,
+  );
+}
+
+function page(way: Way, selection?: number | null) {
+  opens.way = way;
+  return renderToStaticMarkup(
     <Player
       id="game-example"
       at={2}
@@ -120,37 +172,70 @@ function player(selection?: number | null) {
       unavailable={vi.fn()}
     />,
   );
-  const map = html
-    .split('<section class="rp-map" aria-label="Player view"')[1]
-    ?.split('class="rp-log"')[0];
-  const main = html.split('class="rp-log"')[1];
-  if (!map || !main) throw Error("Missing map or main timeline");
-  return { html, map, main };
+}
+/** The rink, the clips beside the film, and everything that happened. */
+function player(selection?: number | null) {
+  return {
+    map: page("heat", selection),
+    main: page("film", selection),
+    events: page("events", selection),
+  };
+}
+
+const both = gameLog(events(undefined, undefined, [], [personal, team]), [
+  { start: 0, end: 10 },
+]);
+const seen: MotionPoint[] = [[2_000_000, 1, 40, 15, 0, 0]];
+/** The lanes of one jersey, as the sheet beside its map shows them. */
+function chart(
+  log: ReturnType<typeof gameLog>,
+  points: MotionPoint[],
+  shirt: number,
+  now: number,
+  scope?: { start: number; end: number },
+) {
+  return renderToStaticMarkup(
+    <MotionChart
+      route={routeData(points, scope, log, shirt)}
+      log={log}
+      scope={scope}
+      seconds={10}
+      now={now}
+      seek={vi.fn()}
+      pick={vi.fn()}
+    />,
+  );
 }
 
 describe("Comparing jerseys in Player view", () => {
   it.each([purple, otherKit])(
     "keeps personal events off the map of shirt %i",
     (key) => {
-      const { html, map, main } = player(key);
-      expect(map).not.toContain('data-mark="player"');
-      expect(map.match(/data-mark="cue"/g)).toHaveLength(1);
-      expect(map).toContain('data-mark="ours"');
-      expect(html).not.toContain("Video estimates");
+      const { map, main, events } = player(key);
+      const view = mapReview(both, seen, key, false);
+      const lanes = chart(view.log, view.points ?? [], key, 2);
+      expect(lanes).not.toContain('data-mark="player"');
+      expect(lanes.match(/data-mark="cue"/g)).toHaveLength(1);
+      expect(lanes).toContain('data-mark="ours"');
+      expect(map).toContain(`Choose jersey, now ${printLabel(key)}`);
+      expect(map).not.toContain("Video estimates");
       expect(main).toContain("My reception");
-      expect(main).toContain("You controlled the puck");
+      expect(events).toContain("Puck, 2");
       expect(main).toContain("Outlet support");
     },
   );
 
   it("restores the grounded jersey on return without borrowing the manual selection", () => {
     for (const selected of [undefined, blue]) {
-      const { html, map } = player(selected);
-      expect(html).toContain("Video estimates · #19 · Blue");
-      expect(map).toContain('data-mark="player"');
-      expect(map).toContain('data-mark="personal"');
+      const { map, main } = player(selected);
+      expect(main).toContain("Video estimates · #19 · Blue");
+      expect(map).toContain("Choose jersey, now #19 · Blue");
     }
-    expect(player(null).html).toContain("Video estimates · #19");
+    const view = mapReview(both, seen, blue, false);
+    const lanes = chart(view.log, view.points ?? [], blue, 2);
+    expect(lanes).toContain('data-mark="player"');
+    expect(lanes).toContain('data-mark="personal"');
+    expect(player(null).main).toContain("Video estimates · #19");
   });
 
   it("does not assign a report color using #0, a saved choice or a different player's print", () => {
@@ -294,37 +379,40 @@ describe("During shifts", () => {
     expect(jump).toMatchObject({ at: 0, stamp: 2.2, end: 5 });
   });
 
-  it("resets the shared filter on a specific shift or the shift list", () => {
+  it("leaves a chosen shift with the whole game, and keeps the kind", () => {
     const change = vi.fn();
     const choose = vi.fn();
-    vi.mocked(Options).mockClear();
-    vi.mocked(Segmented).mockClear();
-    renderToStaticMarkup(
-      <Chapters
-        groups={groups}
-        log={log}
-        filter="ice"
-        onFilterChange={change}
-        choose={choose}
-        select={vi.fn()}
-        watch={vi.fn()}
-      />,
-    );
-    const pick = (label: string, value: string) => {
-      const option = vi
-        .mocked(Options)
-        .mock.calls.find(([props]) => props["aria-label"] === label);
-      option?.[0].onChange?.({
-        currentTarget: { value },
-      } as ChangeEvent<HTMLSelectElement>);
-    };
-    pick("Time on ice", "0");
-    expect(choose).toHaveBeenCalledWith(0);
-    expect(change.mock.calls).toEqual([["all"]]);
-    vi.mocked(Segmented).mock.calls[0]?.[0].onValueChange?.("shifts");
-    expect(change.mock.calls).toEqual([["all"], ["all"]]);
-    pick("Show events", "coach");
+    vi.mocked(Slab).mockClear();
+    panel({
+      eventFilter: "coach",
+      setEventFilter: change,
+      shift: 0,
+      scope: shiftWindow(shifts[0], 10),
+      chooseShift: choose,
+    });
+    const whose = vi
+      .mocked(Slab)
+      .mock.calls.find(([props]) => props.label === "Whose")?.[0];
+    expect(whose?.value).toBe("ice");
+    vi.stubGlobal("document", { hidden: true });
+    whose?.onChange("ice");
+    expect(change).toHaveBeenLastCalledWith("ice+coach");
+    expect(choose).not.toHaveBeenCalled();
+    whose?.onChange("game");
     expect(change).toHaveBeenLastCalledWith("coach");
+    expect(choose).toHaveBeenCalledWith(undefined);
+    vi.unstubAllGlobals();
+  });
+
+  it("marks the event that the film is at", () => {
+    const lit = (seconds: number, current?: string) =>
+      panel({ current, state: { seconds, playing: true } })
+        .split("<li")
+        .filter((row) => row.includes("aria-current"));
+    expect(lit(0)).toHaveLength(0);
+    const last = log.entries.findLast((e) => !e.control && !e.shift);
+    expect(lit(10)).toHaveLength(1);
+    expect(lit(10)[0]).toContain(last?.name);
   });
 
   it("uses the selected shifts for the heat map and chart on the full game clock", () => {
@@ -337,7 +425,6 @@ describe("During shifts", () => {
         catalog={new Map([[zero, [1]]])}
         loading={false}
         mode="heat"
-        setMode={vi.fn()}
         now={2.05}
         seek={vi.fn()}
         pick={vi.fn()}
@@ -345,12 +432,13 @@ describe("During shifts", () => {
       />,
     );
     expect(html).toContain("6 positions");
-    expect(html).toContain('viewBox="0 0 10 32"');
-    expect(html).toContain('data-mark="player" style="left:10%;width:10%"');
-    expect(html).not.toContain('aria-current="time"');
-    expect(html).not.toContain('data-mark="theirs"');
-    expect(html.match(/data-mark="cue"/g)).toHaveLength(1);
-    expect(html.match(/data-mark="highlight"/g)).toHaveLength(1);
+    const lanes = chart(view.log, view.points ?? [], zero, 2.05);
+    expect(lanes).toContain('viewBox="0 0 10 32"');
+    expect(lanes).toContain('data-mark="player" style="left:10%;width:10%"');
+    expect(lanes).not.toContain('aria-current="time"');
+    expect(lanes).not.toContain('data-mark="theirs"');
+    expect(lanes.match(/data-mark="cue"/g)).toHaveLength(1);
+    expect(lanes.match(/data-mark="highlight"/g)).toHaveLength(1);
   });
 
   it("requires the viewer to choose between both colors of a matching jersey", () => {
@@ -405,33 +493,23 @@ describe("During shifts", () => {
   });
 
   it("keeps the main shift timeline independent of the mapped jersey except for In view", () => {
-    const render = (filter: string, shirt: number) =>
-      renderToStaticMarkup(
-        <Chapters
-          groups={groups}
-          log={log}
-          filter={filter}
-          onFilterChange={vi.fn()}
-          shiftNumber={0}
-          observations={points}
-          shirt={shirt}
-          select={vi.fn()}
-          choose={vi.fn()}
-          watch={vi.fn()}
-        />,
-      );
+    const render = (eventFilter: string, shirt: number) =>
+      panel({ eventFilter, observations: points, shirt });
     const ice = render("ice", purple);
-    expect(ice).toContain('value="ice" selected="">During shifts · #0');
+    expect(ice).toContain("My shifts");
+    expect(ice).toContain("Shift 1");
     expect(ice).toContain("Turn");
-    expect(ice).toContain("You controlled the puck");
     expect(ice).toContain("Other jersey");
     expect(ice).not.toContain("Later decision");
     expect(ice).not.toContain("Later goal");
+    expect(render("ice+puck", purple)).toContain("You controlled the puck");
     const visible = render("visible", purple);
-    expect(visible).toContain("In view · #85 · Purple");
+    expect(visible).toContain("#85 · Purple in view");
     expect(visible).not.toContain("Turn");
-    expect(visible).not.toContain("You controlled the puck");
     expect(visible).toContain("Support");
+    expect(render("visible+puck", purple)).not.toContain(
+      "You controlled the puck",
+    );
     expect(render("visible", zero)).toContain("Later decision");
   });
 

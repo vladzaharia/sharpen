@@ -768,7 +768,7 @@
           var(--lean) *
           0.75,
           (var(--screen, 100dvh) - var(--rest)) *
-          1.36
+          1.27
         )
       );
       padding-block: calc(6px + var(--rise)) calc(var(--rise) * 0.5);
@@ -783,7 +783,8 @@
     .rally-board__when {
       --crest: 38px;
     }
-    /* The ice behind the net goes under the benches. */
+    /* The ice behind the net goes under the benches, never a sweater: its
+       lowest name ends 0.77 of the width down, inside what --rest leaves. */
     .rally-board__ice {
       inline-size: var(--w);
       margin: 0 0

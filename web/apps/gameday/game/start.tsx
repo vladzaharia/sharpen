@@ -69,7 +69,7 @@ function PlaceFacts({ props }: { props: ScreenProps }) {
   const items: Fact[] = [
     {
       icon: MapPin,
-      text: rallyPlaceLink(guild, game.teamId, game, "list") ?? game.rink,
+      text: rallyPlaceLink(game.rink) ?? game.rink,
     },
     {
       icon: Hourglass,

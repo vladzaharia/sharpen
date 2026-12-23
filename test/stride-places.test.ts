@@ -50,6 +50,19 @@ describe("Stride's places", () => {
     expect(JSON.stringify(basic)).not.toMatch(/hone/i);
   });
 
+  it("ends Hone+ with Credits, in place of the settings' entry", () => {
+    const plus = Object.fromEntries(groups("plus"));
+    expect(plus["Hone+"]?.at(-1)).toBe("Credits");
+    expect(plus.Settings).not.toContain("Credits");
+    const credits = stridePlaces(everybody, "plus").find(
+      ({ name }) => name === "Credits",
+    );
+    expect(credits?.to).toBe("?side=credits/t1");
+    const basic = Object.fromEntries(groups("basic"));
+    expect(basic.Training).not.toContain("Credits");
+    expect(basic.Settings).toContain("Credits");
+  });
+
   it("names neither before the team is known, and keeps the room in the bar", () => {
     const entries = stridePlaces(everybody, undefined);
     expect(entries.some(({ group }) => group === "training")).toBe(false);
@@ -81,13 +94,11 @@ describe("Stride's places", () => {
     for (const level of ["plus", "basic", "off"] as const) {
       const entries = stridePlaces(everybody, level);
       expect(new Set(entries.map(({ id }) => id)).size).toBe(entries.length);
-      // My season is my profile: one page, listed under Games and under Team.
-      const own = entries.filter(({ name }) => name !== "My profile");
-      expect(own.length).toBe(entries.length - 1);
-      expect(new Set(own.map(({ to }) => to)).size).toBe(own.length);
+      expect(new Set(entries.map(({ to }) => to)).size).toBe(entries.length);
+      // My profile opens beside the page a person is on; My season is its own page.
       const at = (name: string) =>
         entries.find((entry) => entry.name === name)?.to;
-      expect(at("My profile")).toBe(at("My season"));
+      expect(at("My profile")).toBe("?side=profile");
     }
   });
 });

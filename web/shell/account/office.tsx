@@ -1,8 +1,11 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { IdCard, Settings } from "lucide-react";
+import type { ReactNode } from "react";
 import { MY_PROFILE } from "../../../src/copy";
 import { officeAccess } from "../../../src/core/office";
 import type { Server } from "../../client";
+import { ownProfileDoor } from "../../own-profile";
+import { playerPaths } from "../../routes";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { type TeamPicker, TeamStripes } from "./choices";
 import {
@@ -29,12 +32,15 @@ export function OfficeAccount({
   onSelect,
   shown,
   profile,
+  children,
 }: {
   servers: readonly Server[];
   onSelect: (id: string) => void;
   /** The team a list of the office is narrowed to. */
   shown?: TeamPicker & { page: string };
   profile?: string;
+  /** Doors of the office alone. */
+  children?: ReactNode;
 }) {
   const scope = useWorkspace();
   const search = useSearch({ strict: false });
@@ -53,14 +59,14 @@ export function OfficeAccount({
             {profile && (
               <Link
                 className={door}
-                to={profile}
-                search={kept}
+                {...ownProfileDoor(profile === playerPaths.profile, kept)}
                 replace
                 preload={false}
               >
                 <DoorFace sign={<IdCard />} name={MY_PROFILE} />
               </Link>
             )}
+            {children}
             <AccountPageDoor />
             <SignOutDoor />
             <PhoneDoor />

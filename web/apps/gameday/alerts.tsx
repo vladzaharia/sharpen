@@ -22,6 +22,7 @@ import {
   type Snapshot,
 } from "./alerts-model";
 import { AlertRow, AlertsSheet } from "./alerts-sheet";
+import type { ScreenProps } from "./frame";
 import { useListSend } from "./game-actions";
 import { bannerAlerts, slotTitle } from "./lineup-model";
 import type { Game, Payload } from "./ops";
@@ -80,6 +81,7 @@ export function useGameAlerts({
   onStep,
   step,
   findGoalie,
+  settled,
 }: {
   game: Game;
   time: { lineupOpen: boolean };
@@ -90,6 +92,7 @@ export function useGameAlerts({
   step: GameStep;
   /** Opens the goalie sheet where the page has one. */
   findGoalie?: () => void;
+  settled: ScreenProps["settled"];
 }) {
   inPlace(game, "");
   const needs = useNeeds(game);
@@ -98,14 +101,13 @@ export function useGameAlerts({
     need: Need;
     decision: "apply" | "keep";
   } | null>(null);
-  const [acted, setActed] = useState(new Map<string, LineupAlertData>());
   const [dismissed, setDismissed] = useState(new Set<string>());
   const waiting = pendingKeys(ops, game.id);
   const later = [
     ...bannerAlerts(game).filter(
       (alert) => step !== "lineup" || !inPlace(game, alert.id),
     ),
-    ...[...acted.values()].filter(
+    ...settled.alerts.filter(
       (alert) => !game.alerts.some((item) => item.id === alert.id),
     ),
   ].filter((alert) => !dismissed.has(alert.id));
@@ -113,13 +115,15 @@ export function useGameAlerts({
     needs.shown.filter(({ done }) => done === null).length +
     later.filter((alert) => game.alerts.some((item) => item.id === alert.id))
       .length;
+  // The bell stays while it has something to show; its count is what still waits.
+  const listed = needs.shown.length + later.length > 0;
   const tell = useContext(RallyTells);
   useLayoutEffect(() => {
     tell({
-      alerts: count ? { count, open: () => setOpen(true) } : undefined,
+      alerts: listed ? { count, open: () => setOpen(true) } : undefined,
     });
     return () => tell({ alerts: undefined });
-  }, [count, tell]);
+  }, [count, listed, tell]);
   const goTo = (to: GameStep) => {
     setOpen(false);
     onStep(to);
@@ -181,10 +185,7 @@ export function useGameAlerts({
             game={game}
             canAct={online && time.lineupOpen}
             dealt={!game.alerts.some((item) => item.id === alert.id)}
-            send={(payload) => {
-              setActed((before) => new Map(before).set(alert.id, alert));
-              return send(payload);
-            }}
+            send={send}
             onStep={goTo}
             onLineup={step === "lineup" ? undefined : () => goTo("lineup")}
             onFindGoalie={
@@ -194,9 +195,10 @@ export function useGameAlerts({
                 findGoalie();
               })
             }
-            onDismiss={() =>
-              setDismissed((before) => new Set(before).add(alert.id))
-            }
+            onDismiss={() => {
+              settled.forget(alert.id);
+              setDismissed((before) => new Set(before).add(alert.id));
+            }}
           />
         </li>
       ))}

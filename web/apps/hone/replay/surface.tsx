@@ -84,6 +84,9 @@ export type ReplaySurfaceHandle = {
   clear(join?: boolean): void;
   zoom(direction: 1 | -1): void;
   reset(): void;
+  /** Where the viewer holds the picture, when they moved it. */
+  held?(): Pose | undefined;
+  hold?(pose: Pose): void;
 };
 
 export type ReplayFocus = {
@@ -112,6 +115,8 @@ type TargetList = { revision: number; targets: PanoTarget[] };
 type Props = Settings & {
   ref?: Ref<ReplaySurfaceHandle>;
   className?: string;
+  /** A picture inside something to press has no camera of its own. */
+  still?: boolean;
 };
 
 // A trace belongs to the current selection, never the video or jersey.
@@ -1234,6 +1239,15 @@ export function mountSurface(
     clear,
     reset,
     zoom,
+    held: () => manual,
+    hold: (pose: Pose) => {
+      // The first picture may not be drawn yet: `choose` would refuse it.
+      if (!settings.lens) return;
+      opening = false;
+      manual = camera(settings.lens, pose)?.pose;
+      settings.onManualChange?.(!!manual);
+      paint();
+    },
     selectPano(target: PanoTarget) {
       return !!(
         current &&
@@ -1459,6 +1473,7 @@ export function ReplaySurface({
   onJerseys,
   onJerseyPick,
   className,
+  still,
 }: Props) {
   const base = useRef<HTMLCanvasElement>(null);
   const layer = useRef<HTMLCanvasElement>(null);
@@ -1532,6 +1547,8 @@ export function ReplaySurface({
       },
       zoom: (direction) => surface.current?.zoom(direction),
       reset: () => surface.current?.reset(),
+      held: () => surface.current?.held?.(),
+      hold: (pose) => surface.current?.hold?.(pose),
     }),
     [],
   );
@@ -1570,7 +1587,7 @@ export function ReplaySurface({
           ))}
         </div>
       )}
-      {lens && !pano && (
+      {lens && !pano && !still && (
         <button
           ref={pan}
           type="button"

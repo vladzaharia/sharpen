@@ -1,5 +1,5 @@
-import { Link, useSearch } from "@tanstack/react-router";
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
+import { sideOfRink } from "../../../rinks/browse";
 import { EventRink } from "../../../rinks/event";
 import {
   displayRoom,
@@ -7,9 +7,9 @@ import {
   type RoomContext,
   RoomReport,
 } from "../../../rinks/report";
+import { SideLink } from "../../../shell/area";
 import { Task } from "../../../shell/side";
 import { rallyRoom, type ScreenProps } from "../frame";
-import { gameLink } from "../game-links";
 
 /** The words for the room, or nothing when nobody could tell where it is. */
 export function roomWords(
@@ -29,7 +29,6 @@ export function RoomTask({
   props: ScreenProps;
   onClose: () => void;
 }) {
-  const search = useSearch({ strict: false });
   const context = rallyRoom(game, guild);
   const guide = rinkGuideFor(game.rink);
   return (
@@ -42,12 +41,12 @@ export function RoomTask({
             room: displayRoom(context),
             report: <RoomReport context={context} />,
             link: (
-              <Link
-                {...gameLink(search, guild, game, "rink")}
+              <SideLink
+                side={sideOfRink(game.rink) ?? ""}
                 className="button button--secondary"
               >
                 <GuideLabel />
-              </Link>
+              </SideLink>
             ),
           }}
         />

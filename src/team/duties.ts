@@ -542,6 +542,8 @@ function queueHandover(
       {
         id: dutyNoticeId(gameId, duty, version, discord_id),
         userId: discord_id,
+        ring: "dm.duty",
+        startsAt: null,
         module: "team",
         at: HOLD,
         message: { allowed_mentions: noMentions },

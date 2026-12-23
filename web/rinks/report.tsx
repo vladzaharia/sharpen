@@ -155,7 +155,7 @@ export function RoomReport({ context }: { context: RoomContext }) {
 export function displayRoom({
   room,
   scheduleRoom,
-}: RoomContext): DisplayRoom | undefined {
+}: Pick<RoomContext, "room" | "scheduleRoom">): DisplayRoom | undefined {
   if (room) return room.label || room.canReport ? room : undefined;
   if (scheduleRoom !== undefined) return { label: scheduleRoom };
 }

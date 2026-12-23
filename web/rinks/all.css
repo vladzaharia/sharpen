@@ -48,6 +48,15 @@
     font: 800 1.125rem / 1 var(--heading);
     font-stretch: 86%;
   }
+  .rinks-all__fact {
+    display: grid;
+    gap: 4px;
+    justify-items: end;
+    white-space: nowrap;
+  }
+  .rinks-all__fact:not([data-own]) > strong {
+    font-weight: 600;
+  }
   .rinks-all__row:is(:hover, [data-near]) b {
     color: var(--accent);
   }

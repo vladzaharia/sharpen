@@ -544,7 +544,7 @@ describe("duties", () => {
     });
   });
 
-  it("a duty handed over at 2 AM goes out when quiet hours end", async () => {
+  it("a duty handed over at 2 AM is released at once", async () => {
     await seed();
     const night = at("2026-12-10", "02:00");
     await inServer(({ sql, core }) => {
@@ -556,7 +556,7 @@ describe("duties", () => {
       expect(
         sql.exec("SELECT next_attempt FROM notices WHERE id = ?", id).one()
           .next_attempt,
-      ).toBe(at("2026-12-10", "08:00") * 1000);
+      ).toBe(night * 1000);
     });
   });
 

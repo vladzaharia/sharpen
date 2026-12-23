@@ -12,28 +12,32 @@ import styles from "./all.css?url";
 import { PhotoCredit } from "./credits";
 import { media } from "./maps/model";
 import { surveys } from "./maps/surveys";
+import type { Reader } from "./reader";
 import { foundRinks, shortAddress } from "./words";
 
 function Row({
   guide,
-  fact,
+  reader,
   near,
   onNear,
   onOpen,
+  hrefOf = (id) => publicUrl(publicRinkPath(id), location.origin),
 }: {
   guide: RinkGuide;
-  fact?: string;
+  reader?: Reader;
   near: boolean;
   onNear: (id: RinkGuideId | null) => void;
   onOpen?: (id: RinkGuideId) => void;
+  hrefOf?: (id: RinkGuideId) => string;
 }) {
   const { id } = guide;
+  const fact = reader?.facts[id];
   return (
     <li>
       <a
         className="rinks-all__row"
         data-near={near || undefined}
-        href={publicUrl(publicRinkPath(id), location.origin)}
+        href={hrefOf(id)}
         onPointerEnter={() => onNear(id)}
         onPointerLeave={() => onNear(null)}
         onFocus={() => onNear(id)}
@@ -53,8 +57,12 @@ function Row({
           <small>{shortAddress(guide)}</small>
         </span>
         {fact ? (
-          <strong>{fact}</strong>
+          <span className="rinks-all__fact" data-own={fact.own || undefined}>
+            <strong>{fact.text}</strong>
+            <em>{fact.what}</em>
+          </span>
         ) : (
+          !reader?.reading &&
           guide.sheets.length > 1 && <em>{guide.sheets.length} rinks</em>
         )}
       </a>
@@ -68,7 +76,8 @@ export function RinkList({
   want,
   near = null,
   onNear = () => {},
-  facts,
+  reader,
+  hrefOf,
   onOpen,
   children,
 }: {
@@ -76,13 +85,19 @@ export function RinkList({
   want: (wanted: string) => void;
   near?: RinkGuideId | null;
   onNear?: (id: RinkGuideId | null) => void;
-  /** What the row of a rink says: "Tonight". */
-  facts?: Partial<Record<RinkGuideId, string>>;
+  /** What each row says to them, and which rinks come first. */
+  reader?: Reader;
+  hrefOf?: (id: RinkGuideId) => string;
   /** Opens a rink here. Without it a row leads to the rink's own page. */
   onOpen?: (id: RinkGuideId) => void;
   children?: ReactNode;
 }) {
-  const rinks = foundRinks(RINK_GUIDES, wanted);
+  const found = foundRinks(RINK_GUIDES, wanted);
+  const first = reader?.first ?? [];
+  const rinks = [
+    ...first.flatMap((id) => found.filter((guide) => guide.id === id)),
+    ...found.filter(({ id }) => !first.includes(id)),
+  ];
   return (
     <>
       <Styles href={styles} />
@@ -100,7 +115,8 @@ export function RinkList({
               <Row
                 key={guide.id}
                 guide={guide}
-                fact={facts?.[guide.id]}
+                reader={reader}
+                hrefOf={hrefOf}
                 near={near === guide.id}
                 onNear={onNear}
                 onOpen={onOpen}

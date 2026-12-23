@@ -184,7 +184,7 @@ const deleted = () =>
 describe("following and posting", () => {
   beforeEach(() => {
     discord();
-    vi.setSystemTime(at("2026-12-14T15:00:00Z"));
+    vi.setSystemTime(at("2026-12-14T17:00:00Z"));
   });
 
   it("existing Seattle servers follow the entire pack after the migration", async () => {
@@ -334,7 +334,7 @@ describe("following and posting", () => {
 
 describe("reads and the going gate", () => {
   beforeEach(async () => {
-    vi.setSystemTime(at("2026-12-14T15:00:00Z"));
+    vi.setSystemTime(at("2026-12-14T17:00:00Z"));
     await configure({ dropInChannelId: OTHER });
     await inCore((core) =>
       core.storage.sql.exec(
@@ -350,7 +350,7 @@ describe("reads and the going gate", () => {
       iceTimes(
         core,
         { from: WEEK, to: "2026-12-20", userId: MAYA, rinkIds },
-        at("2026-12-14T15:00:00Z"),
+        at("2026-12-14T17:00:00Z"),
       ),
     );
 
@@ -369,7 +369,7 @@ describe("reads and the going gate", () => {
   it("refuses a rink that is not followed with the expired words", async () => {
     const gate = (rinkId: string) =>
       inCore((core) =>
-        goingGate(core, WEEK, rinkId, "stick-puck", at("2026-12-14T15:00:00Z")),
+        goingGate(core, WEEK, rinkId, "stick-puck", at("2026-12-14T17:00:00Z")),
       );
     expect("refusal" in (await gate("kraken"))).toBe(false);
     await follows({ rinks: ["everett"] });
@@ -645,7 +645,7 @@ describe("regions and defaults", () => {
 describe("a rink that lists one kind", () => {
   const DROP_ONLY = "h13";
   const STICK_ONLY = "h14";
-  const NOW = at("2026-12-14T15:00:00Z");
+  const NOW = at("2026-12-14T17:00:00Z");
   const only = (id: string, own: "source" | "dropIn"): Rink => ({
     id,
     name: `Harbor ${id}`,

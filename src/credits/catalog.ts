@@ -7,7 +7,7 @@ export const plans = {
   none: { name: "No Credit", team: 0, player: 0 },
 } as const;
 export type CreditPlan = keyof typeof plans;
-export const EXTRA_USAGE = "Extra Usage";
+export const CREDITS_NAME = "Credits";
 export const MAX_GRANT = 1_000_000;
 
 // One unit per game or session. A cached upgrade pays just the difference.

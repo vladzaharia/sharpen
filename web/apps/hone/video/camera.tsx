@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -15,11 +16,7 @@ import {
   SelectField,
 } from "../../../../packages/ui/src";
 import { KIND_NAMES } from "../../../../src/copy";
-import {
-  creditRate,
-  creditWords,
-  goalieVideoCredits,
-} from "../../../../src/credits/catalog";
+import { goalieVideoCredits } from "../../../../src/credits/catalog";
 import {
   inSession,
   splitOffset,
@@ -28,10 +25,14 @@ import { goalieQuestions } from "../../../../src/team/coaching/goalie-questions"
 import { teachingSetup } from "../../../../src/team/coaching/reads";
 import { topics } from "../../../../src/team/coaching/topics";
 import type { GoalieOptions } from "../../../../src/team/coaching/video-api";
-import { get, workspaceKey } from "../../../client";
+import { appHref, get, workspaceKey } from "../../../client";
+import { useSignal } from "../../../offline/signal";
 import { PageBack } from "../../../shell/back";
 import { stamp } from "../../../team/format";
 import { Failure, Pending } from "../../../ui";
+import { ExternalLink } from "../../../workspace";
+import { CostLine, useAccount, useClub } from "../cost-sheet";
+import { CREDITS_TAB } from "../credits";
 import { clock, type HubData, type Screen, type Visit } from "../data";
 import { fixtureOf } from "../replay/paired";
 import { cameraPath, uploadVideo } from "../upload";
@@ -161,6 +162,11 @@ function Upload({
   }));
   const [progress, report] = useState<number>();
   const [submitError, fail] = useState<Error>();
+  const [sending, send] = useState(false);
+  const { on } = useSignal();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false });
   const pending = useRef<AbortController | null>(null);
   const busy = progress !== undefined;
   const file = draft.sources[0]?.file;
@@ -171,6 +177,11 @@ function Upload({
   }>();
   const current = measured?.file === file ? measured : undefined;
   const seconds = current?.seconds;
+  const cost = seconds ? goalieVideoCredits(seconds) : undefined;
+  const paid = { guild, team: data.team, staff };
+  const account = useAccount(paid, "team");
+  const club = useClub(paid);
+  const short = !!cost && !!account && account.left < cost;
   const error = submitError ?? current?.error;
   const sync = useAlignment(
     game,
@@ -221,6 +232,7 @@ function Upload({
   async function submit() {
     if (
       pending.current ||
+      !on ||
       sync.pending ||
       !seconds ||
       draft.sources.length !== 1
@@ -270,6 +282,7 @@ function Upload({
         file,
         signal,
         progress: report,
+        sending: () => send(true),
         camera: {
           staff,
           input: {
@@ -295,6 +308,11 @@ function Upload({
       pending.current = null;
       lock(false);
       report(undefined);
+      send(false);
+      // Also without an answer: it may have been charged.
+      void client.invalidateQueries({
+        queryKey: [...workspaceKey(guild), "credits"],
+      });
     }
   }
   function editAfterUpload() {
@@ -374,25 +392,43 @@ function Upload({
           checked={draft.playersConfirmed}
           onCheckedChange={(playersConfirmed) => edit({ playersConfirmed })}
         />
-        <strong role="status">
-          {seconds
-            ? creditWords(goalieVideoCredits(seconds), "team")
-            : creditRate("goalie", "team")}
-        </strong>
-        <Button
-          type="submit"
-          variant="primary"
-          disabled={busy || !seconds || sync.pending}
-        >
-          Upload and analyze
-        </Button>
+        <CostLine cost={cost} account={account} club={club} />
+        {short ? (
+          <Button
+            variant="primary"
+            onClick={() =>
+              void navigate({
+                to: "/apps/gameday/team/$view",
+                params: { view: "settings" },
+                search: {
+                  ...search,
+                  guild,
+                  team: data.team,
+                  tab: CREDITS_TAB,
+                },
+              })
+            }
+          >
+            Credits
+          </Button>
+        ) : (
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={busy || !seconds || sync.pending || !on}
+          >
+            Upload and analyze
+          </Button>
+        )}
       </fieldset>
       {busy && (
         <>
           <Progress label="Uploading" value={progress} />
-          <Button variant="quiet" onClick={() => pending.current?.abort()}>
-            Cancel
-          </Button>
+          {!sending && (
+            <Button variant="quiet" onClick={() => pending.current?.abort()}>
+              Cancel
+            </Button>
+          )}
         </>
       )}
       {error && <Failure error={error} />}
@@ -630,6 +666,9 @@ export function Camera({
           </IconButton>
         </PageBack>
         <h1>Behind the net</h1>
+        <ExternalLink href={appHref("/docs/hone+/goalie")}>
+          Hone+ guide
+        </ExternalLink>
         <IconButton
           label="Refresh"
           variant="quiet"

@@ -34,6 +34,45 @@ describe("verified app domains", () => {
     },
   );
 
+  it("carries a side only when there is one of that name, on a page of Stride", () => {
+    const of = (path: string) =>
+      devicePage(new URL(publicUrl(path, CANONICAL_ORIGIN)))?.next;
+    for (const side of [
+      "settings%2Fduties",
+      "credits",
+      "rink%2Fr1%2Fdoors",
+      "settings%2Ftrips%2Ftrips%2Fdrive%2Fgame-g1",
+    ])
+      expect(of(`/apps/player/schedule?side=${side}`)).toBe(
+        `/apps/player/schedule?side=${side}`,
+      );
+    for (const side of [
+      "evil",
+      "settings%22%5D",
+      "credits%2F..%2Fx",
+      "a%2Fb%2Fc%2Fd%2Fe%2Ff",
+      "",
+    ])
+      expect(of(`/apps/player/schedule?side=${side}`)).toBe(
+        "/apps/player/schedule",
+      );
+    expect(of("/apps/gameday/team/players?side=credits")).toBe(
+      "/apps/gameday/team/players",
+    );
+  });
+
+  it("shares the old address of one's own profile as the side of Stride", () => {
+    const here = new URL(
+      publicUrl(`/profile?guild=${guildId}`, CANONICAL_ORIGIN),
+    );
+    const next = `/apps/player?guild=${guildId}&side=profile`;
+    expect(devicePage(here)).toMatchObject({
+      app: "player",
+      next,
+      href: publicUrl(next, CANONICAL_ORIGIN),
+    });
+  });
+
   it("does not share a label, handoff, or ambiguous team selection", () => {
     for (const path of [
       "/s/123456789012",
@@ -49,6 +88,8 @@ describe("verified app domains", () => {
   it.each([
     ["stride", "/apps/player/hone", "section=0&detail=2s"],
     ["stride", "/apps/player/games/g1", "line=1&detail=lineup"],
+    ["stride", "/apps/player/rink-guides/iceplex", "place=2"],
+    ["rally", "/apps/gameday/rink-guides/iceplex", "place=2"],
     ["stride", "/apps/player/schedule", "kit=bag&trip=game-g2"],
     ["stride", "/apps/player/settings", "preference=trips.drive&trip=game-g1"],
     ["rally", "/apps/gameday/team/players", "player=p1"],

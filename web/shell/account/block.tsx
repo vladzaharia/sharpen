@@ -457,7 +457,15 @@ export function BlockedPeople({ guild }: { guild: string }) {
     (p) => p.name.toLowerCase().includes(words) || p.number.startsWith(words),
   );
   // Without a signal a first read waits instead of failing.
-  const failed = error ?? (isPaused && !data ? new Error("No signal") : null);
+  const unread = error ?? (isPaused && !data ? new Error("No signal") : null);
+  // A list that is not found has still to be read: it keeps Try again. A
+  // request that never arrived says so, not the browser's own words.
+  const failed =
+    unread instanceof TypeError
+      ? new Error("No signal")
+      : unread instanceof ApiError && unread.status === 404
+        ? new Error("Blocked people did not load")
+        : unread;
   const failure = failed && (
     <Failure
       error={

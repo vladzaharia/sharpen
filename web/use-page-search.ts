@@ -1,4 +1,9 @@
-import { useLocation, useRouter, useSearch } from "@tanstack/react-router";
+import {
+  type HistoryState,
+  useLocation,
+  useRouter,
+  useSearch,
+} from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { Search } from "./router";
 import { useCurrentPage, useDraftPage } from "./use-current-page";
@@ -54,6 +59,35 @@ export function usePageChange() {
   };
 }
 
+type Stamped = HistoryState & { __TSR_index: number };
+
+/** How many steps Close goes back from here. */
+const depthOf = (field: string, value: string | undefined, state: Stamped) =>
+  value &&
+  state.pageDetail?.field === field &&
+  state.pageDetail.index === state.__TSR_index
+    ? state.pageDetail.depth
+    : 0;
+
+/** The state of an entry that opens a detail of `field` over the one that shows `from`. */
+export function openedDetail(
+  field: string,
+  from: string | undefined,
+  state: Stamped,
+) {
+  const depth = depthOf(field, from, state);
+  return <T extends Stamped>(prev: T) => ({
+    ...prev,
+    // A sibling opened from a pasted detail has no list entry either.
+    pageDetail: {
+      field,
+      from,
+      depth: from && !depth ? 0 : depth + 1,
+      index: prev.__TSR_index + 1,
+    },
+  });
+}
+
 /** A sheet or details column is a page when it identifies a record. Let
  * Back revisit siblings, and let Close return to the list in one step.
  * For a shared link there is no known list entry to go back to. */
@@ -64,10 +98,7 @@ export function usePageDetail(field: string, related: string[] = []) {
   const isCurrent = useCurrentPage();
   const value = search[field];
   const marker = state.pageDetail;
-  const depth =
-    value && marker?.field === field && marker.index === state.__TSR_index
-      ? marker.depth
-      : 0;
+  const depth = depthOf(field, value, state);
   function open(id: string, extra?: Search) {
     if (
       !isCurrent() ||
@@ -78,16 +109,7 @@ export function usePageDetail(field: string, related: string[] = []) {
     void router.navigate({
       to: ".",
       search: { ...search, ...extra, [field]: id },
-      state: (prev) => ({
-        ...prev,
-        // A sibling opened from a pasted detail has no list entry either.
-        pageDetail: {
-          field,
-          from: value,
-          depth: value && !depth ? 0 : depth + 1,
-          index: prev.__TSR_index + 1,
-        },
-      }),
+      state: openedDetail(field, value, state),
       resetScroll: false,
     });
   }

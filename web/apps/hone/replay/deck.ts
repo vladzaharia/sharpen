@@ -227,11 +227,24 @@ function release(slot?: Slot) {
     video.removeAttribute("src");
     video.load();
   }
+  if (video.isConnected) video.remove();
   if (blob) URL.revokeObjectURL(blob);
 }
 
 /** One displayed part and at most one authenticated successor. All public
  * positions are game seconds. Only the media element uses part-local time. */
+/** The second to show when film that was lost comes back: the held one only
+ * for the same range. */
+export function rejoin(
+  lost: { seconds: number; asked?: number },
+  then?: { start: number; end: number },
+  now?: { start: number; end: number },
+) {
+  if (lost.asked !== undefined) return lost.asked;
+  if (then?.start === now?.start && then?.end === now?.end) return lost.seconds;
+  return now?.start ?? lost.seconds;
+}
+
 export class Deck {
   private current?: Slot;
   private next?: Slot;
@@ -243,6 +256,16 @@ export class Deck {
   private rate = 1;
   private disposed = false;
   private generation = 0;
+  /** Where the film stood when it failed, for a new deck to go on from. */
+  lost?: {
+    start: number;
+    end: number;
+    seconds: number;
+    playing: boolean;
+    rate: number;
+    /** Where the game line was moved to while the film was gone. */
+    asked?: number;
+  };
 
   constructor(private readonly options: DeckOptions) {
     this.end = this.last();
@@ -293,8 +316,24 @@ export class Deck {
     this.end = this.last();
   }
 
+  /** That second is on this phone, in the part that is open. */
+  buffered(seconds: number) {
+    const slot = this.current;
+    if (!slot || seconds >= endOf(slot.part)) return false;
+    const local = seconds - slot.part.start;
+    const { buffered } = slot.video;
+    for (let index = 0; index < (buffered?.length ?? 0); index++)
+      if (local >= buffered.start(index) && local <= buffered.end(index))
+        return true;
+    return false;
+  }
+
   seek(seconds: number) {
-    if (this.disposed || !Number.isFinite(seconds)) return;
+    if (!Number.isFinite(seconds)) return;
+    if (this.disposed) {
+      if (this.lost) this.lost.asked = seconds;
+      return;
+    }
     const at = Math.max(this.start, seconds);
     const parts = this.options.index.parts;
     const part = parts.find(
@@ -440,6 +479,8 @@ export class Deck {
 
   private fail(error: unknown) {
     const status = (error as { status?: number } | null)?.status;
+    const { start, end, seconds, playing, rate } = this;
+    this.lost = { start, end, seconds, playing, rate };
     this.dispose();
     this.update();
     this.options.error(
@@ -456,6 +497,12 @@ export class Deck {
     video.disableRemotePlayback = true;
     video.disablePictureInPicture = true;
     video.preload = "auto";
+    // WebKit on Linux plays and draws a video only while it is in the document.
+    // A box of no size does; a hidden one does not.
+    if (document.body) {
+      video.style.cssText = "position:fixed;width:0;height:0";
+      document.body.appendChild(video);
+    }
     const controller = new AbortController();
     const slot: Slot = {
       video,
