@@ -85,7 +85,14 @@ const gameRow = (row: PlayerGameRow): PlayerGameRow => ({
   ...(row.room && { room: room(row.room) }),
   ...(row.guest && { guest: guest(row.guest) }),
   mine: row.mine && {
-    ...pick(row.mine, ["status", "late", "leavesEarly", "away", "version"]),
+    ...pick(row.mine, [
+      "status",
+      "late",
+      "leavesEarly",
+      "away",
+      "version",
+      "movedUpAt",
+    ]),
     ...(row.state === "final" ? { note: "" } : words(row.mine, ["note"])),
     runningLate:
       row.mine.runningLate && pick(row.mine.runningLate, ["at", "minutes"]),

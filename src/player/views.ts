@@ -38,6 +38,8 @@ export type MyAnswer = {
   /** Marked Out by Skip games. */
   away: boolean;
   version: number;
+  /** When the waitlist let me in; only my own answer carries it. */
+  movedUpAt?: number;
 };
 
 export type GameResultView = {

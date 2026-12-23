@@ -13,12 +13,14 @@ import {
   mePayload,
   mockPlayer,
   PINNED_NOW,
+  person,
   playerUrl,
   setTextScale,
   settle,
   sharpeningPayload,
   teams,
 } from "./fixture.mjs";
+import { payload } from "./game.mjs";
 
 // Stride's Next: what to do now, and the answer where it stands. Everything is
 // found by role and name, so the look can change without a word here.
@@ -63,6 +65,12 @@ async function open(
         await edit(home, state.now);
         return route.fulfill({ json: { ...home, csrf: "csrf", guildId } });
       },
+    );
+  if (more.detail)
+    await page.route(
+      (url) => url.pathname.startsWith("/api/player/games/"),
+      (route) =>
+        route.fulfill({ json: { ...more.detail, csrf: "csrf", guildId } }),
     );
   await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
   const main = page.getByRole("main");
@@ -207,6 +215,7 @@ export default async function ({ browser, origin, output }) {
   await heldAnswer(browser, origin);
   await teamless(browser, origin);
   await movedUnseen(browser, origin);
+  await waitlistNews(browser, origin);
   await nobody(browser, origin);
   await rinkPressable(browser, origin);
   await forcedColorsCountdown(browser, origin);
@@ -458,6 +467,34 @@ async function movedMaybe(browser, origin) {
       "Maybe looks like a button",
     );
     await context.close();
+  }
+}
+
+/** Who goes on before me by name, and the move up told once. */
+async function waitlistNews(browser, origin) {
+  const detail = payload("waitlist", PINNED_NOW);
+  const line = detail.whoIsIn.groups.find(({ key }) => key === "waitlist");
+  line.rows = [
+    { ...line.rows[0], name: "Gus Dale", place: 1 },
+    { ...line.rows[1], personId: person.personId, name: person.name, place: 2 },
+  ];
+  const waiting = states.find(([name]) => name === "waitlist")[1];
+  for (const width of [390, 820, 1440]) {
+    const first = await open(browser, origin, width, { ...waiting, detail });
+    await first.main.getByText("Behind Gus Dale", { exact: true }).waitFor();
+    await assertFits(first.page, `waitlist ${width}`);
+    await first.context.close();
+    const up = await open(browser, origin, width, {
+      edit: (home, now) => {
+        home.hero.game.mine.movedUpAt = now - 60;
+      },
+    });
+    const news = up.main.getByText("You’re in", { exact: true });
+    await news.waitFor();
+    await up.page.reload();
+    await up.main.getByRole("group", { name: /^Your answer for/ }).waitFor();
+    assert.equal(await news.count(), 0, `move up told again at ${width}`);
+    await up.context.close();
   }
 }
 

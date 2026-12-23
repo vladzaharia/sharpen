@@ -205,6 +205,9 @@ function myAnswer(row: AnswerRow): MyAnswer {
     note: row.note,
     away: row.source === "away",
     version: row.version,
+    ...(row.status === "in" && row.wait_seq === null && row.moved_up_at
+      ? { movedUpAt: row.moved_up_at }
+      : {}),
   };
 }
 
