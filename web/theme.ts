@@ -104,7 +104,9 @@ const deviceDay = () =>
 const visitDay = () => {
   if (day) return day;
   lastSeen = deviceDay();
-  const drawn = document.documentElement.dataset;
+  // Without a document there is no page that was drawn for a day.
+  const drawn =
+    typeof document === "undefined" ? {} : document.documentElement.dataset;
   day =
     Math.abs(Date.now() - Number(drawn.drawn)) < JUST_DRAWN
       ? drawnDay({
