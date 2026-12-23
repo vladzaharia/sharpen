@@ -39,6 +39,7 @@
     "test/platform-accounts-view.test.tsx",
     "test/overview.test.tsx",
     "test/manager-overview.test.tsx",
+    "test/hone-guide-link.test.tsx",
     "test/team-game-hero.test.tsx",
     "test/team-game-roster.test.tsx",
     "test/jersey-number.test.ts",
