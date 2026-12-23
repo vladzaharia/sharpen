@@ -149,7 +149,17 @@ const done = async (b: Bench, slots: number, not?: number) => {
       ...(slot === not && { pairs: 0 }),
     });
 };
-const inFor = (b: Bench) => b.press("In");
+/** The card goes up and he answers there; the offer is under the answer. */
+const inFor = async (b: Bench) => {
+  await b.alarm();
+  return b.press("tm:game:northshore:in");
+};
+const nextView = (b: Bench) => b.press("Next");
+/** The offer's own button, and its form. */
+const takeOffer = async (b: Bench) => {
+  await b.press("Reserve a slot");
+  return b.submit({ hollow: "radius-1_2" });
+};
 
 const scenes: Scene[] = [
   at(
@@ -237,12 +247,12 @@ const scenes: Scene[] = [
   at("Right after In", inFor),
   at("Not answered: it waits in Next", async (b) => {
     await inFor(b);
-    return b.command("next");
+    return nextView(b);
   }),
   at("Reserved", async (b) => {
     await inFor(b);
-    await reserve(b);
-    return b.command("next");
+    await takeOffer(b);
+    return nextView(b);
   }),
   at("Full before he answered", async (b) => {
     await inFor(b);
@@ -257,7 +267,7 @@ const scenes: Scene[] = [
   at("The session is cancelled", async (b) => {
     await inFor(b);
     await callOff(b);
-    return b.command("next");
+    return nextView(b);
   }),
   at("No thanks, or the time for it is over", async (b) => {
     await inFor(b);

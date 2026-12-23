@@ -198,17 +198,18 @@ export class Bench {
   ) {
     const token = `token-${nextId()}`;
     const person = PEOPLE[who];
+    const user = { id: person.id, username: who };
+    // A direct message's button is pressed outside the server: by a user, with no guild.
+    const direct = input.data?.custom_id?.includes(":dm:");
     const answer = checkInteraction(
-      (await workshop().handle(
+      (await workshop()[direct ? "handleDm" : "handle"](
         interaction({
           ...input,
           token,
           channel_id: channel,
-          member: {
-            user: { id: person.id, username: who },
-            roles: person.roles,
-            permissions,
-          },
+          ...(direct
+            ? { user, guild_id: undefined, member: undefined }
+            : { member: { user, roles: person.roles, permissions } }),
           ...(on && {
             message: {
               id: on.id,
@@ -344,6 +345,23 @@ export class Bench {
       this.edit(old, body as Message, files);
       return Response.json({ id, attachments });
     }
+    // A direct message's press asks who is pressing.
+    const [, asked] = /^\/guilds\/\d+\/members\/(\d+)$/.exec(path) ?? [];
+    const member = Object.entries(PEOPLE).find(([, one]) => one.id === asked);
+    if (method === "GET" && member)
+      return Response.json({
+        user: { id: asked, username: member[0] },
+        roles: member[1].roles,
+      });
+    // A press from another channel asks which channels its member may see: here, all of them.
+    const [, guild, listed] =
+      /^\/guilds\/(\d+)\/(roles|channels)$/.exec(path) ?? [];
+    if (method === "GET" && guild)
+      return Response.json(
+        listed === "roles"
+          ? [{ id: guild, permissions: "1024" }]
+          : Object.values(CHANNELS).map((id) => ({ id })),
+      );
     if (method === "DELETE") return new Response(null, { status: 204 });
     throw new Error(`The bench has no answer for ${method} ${path}`);
   }

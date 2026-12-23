@@ -74,6 +74,8 @@ const DATA = [
   // Training surface names use the spelling in TRAINING_TITLES.
   /\b(?:TrainAway|OnIce) Training\b/g,
   /#\d+/g,
+  // A month is a proper noun.
+  /\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\b/g,
   // The schedule and guide can use different official venue and sheet names.
   new RegExp(
     Object.values(PACKS)

@@ -6722,17 +6722,20 @@ export class Workshop extends DurableObject<Env> {
         );
         if (off) return reply(says("module_off", { what: MODULE_OFF[off] }));
         const owner = this.moduleFor(interaction);
-        if (!owner) return reply(TEAMS_UNAVAILABLE);
-        const answer =
-          dmReserve(this.playerHost(), interaction, actor, guildId) ??
-          withWebOrigin(origin, guildId, () =>
-            owner.route(
+        // Sharpening's own controls answer here: no module owns them.
+        const answer = withWebOrigin(
+          origin,
+          guildId,
+          () =>
+            dmReserve(this.playerHost(), interaction, actor, guildId) ??
+            owner?.route(
               { storage: this.ctx.storage },
               interaction,
               actor,
               computeAccess(actor, this.settings(), this.sharpeningOn()),
             ),
-          );
+        );
+        if (!answer) return reply(TEAMS_UNAVAILABLE);
         this.keepForm(interaction, actor, answer);
         return answer;
       });
