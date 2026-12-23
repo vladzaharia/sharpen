@@ -121,6 +121,7 @@
 
   /* ---------- the play's time ---------- */
   .parts-play__time {
+    --end: 26px;
     position: relative;
     z-index: 1;
     display: flex;
@@ -128,6 +129,12 @@
     background: var(--black);
     transform: skewY(var(--cut));
     transform-origin: 0 0;
+  }
+  /* The pane's slanted edge takes some of the end. */
+  @media (min-width: 1100px) {
+    .parts-play__time {
+      --end: 58px;
+    }
   }
   .parts-play__time > button {
     display: grid;
@@ -153,7 +160,7 @@
   }
   .parts-play__time .ui-ruler__strip {
     margin: 0;
-    padding-inline: 16px 26px;
+    padding-inline: 16px var(--end);
     background: none;
     color: var(--white);
     transform: none;
@@ -162,7 +169,7 @@
   .parts-play__time > ol {
     position: absolute;
     inset-block: 0;
-    inset-inline: 76px 26px;
+    inset-inline: 76px var(--end);
     margin: 0;
     padding: 0;
     list-style: none;
