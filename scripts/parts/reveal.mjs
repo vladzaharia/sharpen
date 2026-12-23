@@ -54,9 +54,21 @@ export async function check({ page }) {
   // the finger has gone: the lever that was pressed stays where it was.
   await page.getByRole("button", { name: "Reminders" }).press("Enter");
   const sheet = page.getByRole("dialog");
+  // While a press is fresh the sheet holds its old height and stands still. It
+  // rests when it has let go of that height and nothing in it moves.
+  const rest = async () =>
+    page.waitForFunction(
+      (box) =>
+        !box.style.height &&
+        box
+          .getAnimations({ subtree: true })
+          .every(({ playState }) => playState !== "running"),
+      await sheet.elementHandle(),
+    );
   for (const name of ["Game day", "Available to sub"]) {
     const inside = sheet.getByRole("switch", { name });
     await inside.click({ trial: true });
+    await rest();
     for (let press = 0; press < 2; press++) {
       const before = await top(inside);
       await inside.dispatchEvent("pointerdown");
@@ -77,7 +89,7 @@ export async function check({ page }) {
         `${name} moved from ${before} to ${after}`,
       );
       // At rest again, wherever the sheet now stands.
-      await inside.click({ trial: true });
+      await rest();
     }
   }
   await page.keyboard.press("Escape");
