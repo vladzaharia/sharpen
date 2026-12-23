@@ -13,6 +13,15 @@
     padding-inline: max(8px, env(safe-area-inset-left)) var(--end);
     pointer-events: none;
   }
+  /* Front Office wears one level line of a special theme, and no more. */
+  .shell-header:is(:root[data-worn][data-volume="calm"] *)::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    block-size: var(--th-rail-h, 0px);
+    background: var(--th-rail, none);
+    pointer-events: none;
+  }
   .shell-header__side {
     display: flex;
     align-items: center;
@@ -129,6 +138,16 @@
     overflow: hidden;
     text-align: start;
     text-overflow: ellipsis;
+  }
+  /* At the rink a session's name takes two lines before it is cut; the button
+     keeps its height. */
+  .shell-header__team > span:only-child:is([data-app="sharpening"] *) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    line-height: 1.1;
+    white-space: normal;
   }
   /* Two lines stay in the header at large text. */
   .shell-header__team > small {

@@ -99,6 +99,26 @@ export function SharePage() {
   );
 }
 
+/** What the head of a page with its own address offers where the window has no
+ * address bar, or the device has the app. */
+export function PageTools() {
+  const installed = typeof window !== "undefined" && !embedded && appWindow();
+  const link = useHandoff();
+  if (link)
+    return (
+      <a
+        className="button button--quiet icon-button"
+        href={link.href}
+        aria-label={link.label}
+        title={link.label}
+        referrerPolicy="no-referrer"
+      >
+        <Smartphone size={18} aria-hidden />
+      </a>
+    );
+  return installed ? <SharePage /> : null;
+}
+
 /** A sheet covers both the installed Share button and the browser app switcher. */
 export function PageSheet({
   as: Layer = Sheet,
@@ -118,19 +138,7 @@ export function PageSheet({
                 {props.title}
               </span>
             )}
-            {link ? (
-              <a
-                className="button button--quiet icon-button"
-                href={link.href}
-                aria-label={link.label}
-                title={link.label}
-                referrerPolicy="no-referrer"
-              >
-                <Smartphone size={18} aria-hidden />
-              </a>
-            ) : (
-              <SharePage />
-            )}
+            <PageTools />
           </div>
         ) : (
           titleContent

@@ -6,8 +6,13 @@ import { messageViolations } from "./message-rules";
 
 export function expectRich(message: Message) {
   expect(messageViolations(message), "Discord message rules").toEqual([]);
-  const [first, ...rest] = message.components ?? [];
-  if (first?.type === 10) {
+  const parts = message.components ?? [];
+  // A view of the private place may carry its picture above its heading.
+  const [first, ...rest] = parts[0]?.type === 12 ? parts.slice(1) : parts;
+  if (first?.type === 10 && first.content.startsWith("### ")) {
+    // A view of the private place is headed and ends in its row of ways on.
+    expect(rest.at(-1)?.type).toBe(1);
+  } else if (first?.type === 10) {
     // A refusal is one line under the denied mark, then only its ways on.
     expect(first.content).toMatch(/^<:sharpen_denied_\w+:\d+> \*\*/);
     expect(rest.filter((part) => part.type !== 1)).toEqual([]);

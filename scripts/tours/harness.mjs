@@ -106,8 +106,9 @@ export async function chooseTour(page, label) {
   return picker;
 }
 
-/** `at` is what the card points at, where a step has another anchor below the desktop. */
-export async function checkCue(page, name, progress, at = name) {
+// `marker` is the control the card stands beside, where a narrow screen has
+// another one than the step is named for.
+export async function checkCue(page, name, progress, marker = name) {
   const card = coach(page);
   await page
     .locator(`.coach[data-anchor="${name}"]:not([aria-busy=true])`)
@@ -124,13 +125,18 @@ export async function checkCue(page, name, progress, at = name) {
     assert.equal(await card.locator(".coach-position").textContent(), progress);
   else assert.equal(await card.locator(".coach-position").count(), 0);
   await page.waitForFunction(
-    ([name, at]) => {
+    ([name, pointed]) => {
       const card = document
         .querySelector(`.coach[data-anchor="${name}"]`)
         ?.getBoundingClientRect();
       const marker = Array.from(
-        document.querySelectorAll(`[data-tour="${at}"]`),
-      ).find((node) => node.getClientRects().length);
+        document.querySelectorAll(`[data-tour="${pointed}"]`),
+      ).find(
+        // As the coach does: a page behind an open task is not pointed at.
+        (node) =>
+          !node.closest("[hidden], [inert], [aria-hidden=true]") &&
+          node.getClientRects().length,
+      );
       const control = (
         marker?.dataset.tourControl
           ? marker.querySelector(marker.dataset.tourControl)
@@ -161,7 +167,7 @@ export async function checkCue(page, name, progress, at = name) {
         document.documentElement.scrollWidth <= innerWidth
       );
     },
-    [name, at],
+    [name, marker],
   );
   return card;
 }

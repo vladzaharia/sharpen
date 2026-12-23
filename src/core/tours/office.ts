@@ -8,8 +8,11 @@ export const OFFICE_PAGES = {
     "apps/sharpening/schedule.tsx",
   ],
   "/events/$eventId": ["event-view.tsx"],
-  "/hollows": ["equipment.tsx", "apps/sharpening/rings.tsx"],
-  "/requests": ["apps/sharpening/requests.tsx"],
+  "/hollows": [
+    "apps/sharpening/rings-page.tsx",
+    "apps/sharpening/ring-panes.tsx",
+  ],
+  "/requests": ["apps/sharpening/requests-page.tsx"],
   "/settings": [
     "settings/page.tsx",
     "settings/panel.tsx",

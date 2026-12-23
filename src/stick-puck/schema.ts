@@ -124,4 +124,17 @@ export const STICK_PUCK_MIGRATIONS: Migration[] = [
       sql.exec("ALTER TABLE sp_settings ADD COLUMN follow_synced_at INTEGER");
     },
   },
+  {
+    name: "sp-0007-reposted",
+    run(sql) {
+      const has = sql
+        .exec<{ name: string }>("PRAGMA table_info(sp_arenas)")
+        .toArray()
+        .some((row) => row.name === "reposted");
+      if (!has)
+        sql.exec(
+          "ALTER TABLE sp_arenas ADD COLUMN reposted INTEGER NOT NULL DEFAULT 0",
+        );
+    },
+  },
 ];

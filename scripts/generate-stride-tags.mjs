@@ -1,9 +1,9 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { chromium } from "playwright";
 import { encode } from "uqr";
 import { APP_MARK_ACCENTS, APP_NAMES } from "../src/core/app-names.ts";
 import { kitLabels, kitLink } from "../src/core/kit-tags.ts";
 import { CANONICAL_ORIGIN } from "../src/origin.ts";
+import { chromium } from "./browsers.mjs";
 
 const asset = (path) => new URL(`../public/${path}`, import.meta.url);
 const mark = await readFile(asset("app-icons/player/ink.svg"), "utf8");

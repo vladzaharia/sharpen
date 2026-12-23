@@ -1,0 +1,484 @@
+@layer screens {
+  /* The day and the hour, on the paint */
+  .grind-plan__face {
+    --rise: calc(100cqi * var(--tan, 0));
+  }
+  .grind-plan__big {
+    margin: calc(var(--rise) * 0.72 + 6px) 0 0;
+    font: 900 min(calc(94cqi / var(--em)), 7.5rem) / 0.8 var(--heading);
+    font-stretch: 62%;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+    animation: grind-plan-said 220ms ease-out;
+  }
+  .grind-plan__big small {
+    font-size: 0.25em;
+    letter-spacing: 0;
+  }
+  @keyframes grind-plan-said {
+    from {
+      transform: skewY(var(--cut)) scale(0.97);
+    }
+  }
+  .grind-plan__rack {
+    --line: 3px;
+    --plate: 35px;
+    margin-block-start: 26px;
+  }
+  .grind-plan__rack i {
+    block-size: 16px;
+  }
+  .grind-plan__rack i::before {
+    block-size: 10px;
+  }
+
+  .grind-plan__receipt {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 20px;
+    color: var(--success, var(--accent));
+    font: 800 var(--t-lead) / 1.2 var(--heading);
+    font-stretch: 84%;
+  }
+
+  /* The form */
+  .grind-plan {
+    container: plan / inline-size;
+  }
+  .grind-plan__form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+    margin: 0;
+  }
+  .grind-plan__rest,
+  .grind-plan__repeat,
+  .grind-plan__rule,
+  .grind-plan__paste {
+    display: grid;
+    align-content: start;
+    gap: 22px;
+    min-inline-size: 0;
+  }
+  .grind-plan__paste {
+    justify-items: start;
+    gap: 10px;
+  }
+  .grind-plan__paste .field {
+    inline-size: 100%;
+  }
+  .grind-plan__repeat {
+    gap: 14px;
+  }
+  .grind-plan__rule {
+    gap: 16px;
+  }
+  .grind-plan__two {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 10px;
+    align-items: start;
+  }
+  .grind-plan__post {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 16px 12px;
+    align-items: start;
+  }
+  .grind-plan__before input {
+    inline-size: 60px;
+    flex: none;
+    text-align: center;
+  }
+  .grind-plan__form textarea {
+    inline-size: 100%;
+    min-block-size: 200px;
+    max-block-size: 60svh;
+    field-sizing: content;
+    font-variant-numeric: tabular-nums;
+    white-space: pre-wrap;
+    resize: vertical;
+  }
+  .grind-plan__form .grind-rings-page__count :is(button, input) {
+    block-size: var(--control-height, 48px);
+  }
+  .grind-plan__form .grind-rings-page__count label,
+  .grind-plan__form legend {
+    font: 650 var(--t-body) / 1.3 var(--heading);
+  }
+  .grind-plan__form fieldset {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .grind-plan__form legend {
+    margin-block-end: 8px;
+    padding: 0;
+  }
+  .grind-plan__form h2 {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin: 0;
+    font: 850 1.5rem / 1.2 var(--heading);
+    font-stretch: 78%;
+  }
+  .grind-plan__form h2 :is(em, small) {
+    color: var(--muted);
+    font: 750 var(--t-lead) / 1.2 var(--heading);
+    font-stretch: 84%;
+  }
+  .grind-plan__rest > h2 {
+    margin-block: 6px -10px;
+  }
+  .grind-plan__days {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(max(40px, 2.7rem), 1fr));
+    gap: 5px;
+  }
+  .grind-plan__days button {
+    min-block-size: var(--control-height, 48px);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--raised);
+    color: var(--snow);
+    font: 700 0.875rem / 1 var(--heading);
+    cursor: pointer;
+  }
+  .grind-plan__days button[aria-pressed="true"] {
+    background: var(--snow);
+    color: var(--surface);
+  }
+  .grind-plan__fold summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: var(--control-height, 48px);
+    font: 750 var(--t-body) / 1.2 var(--heading);
+    list-style: none;
+    cursor: pointer;
+  }
+  .grind-plan__fold summary::-webkit-details-marker {
+    display: none;
+  }
+  .grind-plan__fold summary svg {
+    transition: transform 160ms;
+  }
+  .grind-plan__fold[open] summary svg {
+    transform: rotate(0.25turn);
+  }
+  .grind-plan__fold > div {
+    padding-block-start: 8px;
+  }
+
+  /* The weeks */
+  .grind-plan__cal {
+    min-inline-size: 0;
+  }
+  .grind-plan__month {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-block-end: 4px;
+  }
+  .grind-plan__month button {
+    border-color: transparent;
+    background: none;
+  }
+  .grind-plan__month b {
+    flex: 1;
+    font: 850 var(--t-lead) / 1.2 var(--heading);
+    font-stretch: 80%;
+  }
+  .grind-plan__grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .grind-plan__grid > span {
+    padding: 4px 0 6px;
+    color: var(--muted);
+    font: 600 var(--t-small) / 1 var(--heading);
+    text-align: center;
+  }
+  .grind-plan__grid > button {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 0;
+    min-block-size: 52px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: var(--raised);
+    color: var(--snow);
+    font: 800 1.125rem / 1 var(--heading);
+    font-stretch: 84%;
+    font-variant-numeric: tabular-nums;
+    outline-offset: -3px;
+    cursor: pointer;
+  }
+  .grind-plan__grid > button:nth-of-type(n + 29) {
+    display: none;
+  }
+  .grind-plan__grid > button small {
+    margin-block-start: 2px;
+    font: 600 0.75rem / 1 var(--heading);
+  }
+  .grind-plan__grid > button > span {
+    position: absolute;
+    inset-block-end: 5px;
+    display: flex;
+    gap: 2px;
+  }
+  .grind-plan__grid > button i {
+    inline-size: 12px;
+    block-size: 3px;
+    background: var(--muted);
+  }
+  .grind-plan__grid > button:disabled {
+    background: none;
+    color: var(--muted);
+    opacity: 0.6;
+    cursor: default;
+  }
+  .grind-plan__grid > button[data-today] {
+    box-shadow: inset 0 0 0 2px var(--steel);
+  }
+  .grind-plan__grid > button[data-on] {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .grind-plan__grid > button[data-on] i {
+    background: currentColor;
+  }
+  @media (hover: hover) {
+    .grind-plan__grid > button:not(:disabled, [data-on]):hover,
+    .grind-plan__days button:not([aria-pressed="true"]):hover {
+      background: var(--steel);
+    }
+  }
+
+  /* What it makes */
+  .grind-plan__dates {
+    min-inline-size: 0;
+  }
+  .grind-plan__dates section + section {
+    margin-block-start: 26px;
+  }
+  .grind-plan__facts,
+  .grind-plan__list,
+  .grind-plan__bad {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .grind-plan__facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 22px;
+    margin-block: 8px 10px;
+    font: 650 var(--t-body) / 1.3 var(--heading);
+  }
+  .grind-plan__facts li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .grind-plan__facts svg {
+    flex: none;
+  }
+  .grind-plan__form [data-warn] {
+    color: var(--warning);
+  }
+  .grind-plan__list li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-block-size: 60px;
+    padding-block: 8px;
+    color: var(--muted);
+    font: 500 var(--t-small) / 1.35 var(--heading);
+  }
+  .grind-plan__list li + li,
+  .grind-plan__bad li {
+    border-block-start: 1px solid var(--line);
+  }
+  .grind-plan__list time {
+    flex: none;
+    inline-size: 44px;
+    color: var(--snow);
+    text-align: center;
+  }
+  .grind-plan__list time b {
+    display: block;
+    font: 850 var(--t-lead) / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  .grind-plan__list strong {
+    display: block;
+    color: var(--snow);
+    font: 700 1.0625rem / 1.3 var(--heading);
+    font-stretch: 96%;
+  }
+  .grind-plan__list [data-warn] {
+    display: block;
+  }
+  .grind-plan__more {
+    margin: 0;
+    padding-block: 10px;
+    color: var(--muted);
+    font: 600 var(--t-body) / 1.3 var(--heading);
+  }
+  .grind-plan__bad {
+    margin-block-start: 10px;
+  }
+  .grind-plan__bad li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding-block: 12px;
+  }
+  .grind-plan__bad li > b {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 34px;
+    block-size: 34px;
+    border-radius: 6px;
+    background: var(--raised);
+    font: 800 var(--t-body) / 1 var(--heading);
+  }
+  .grind-plan__bad li > div {
+    flex: 1 1 calc(100% - 46px);
+    min-inline-size: 0;
+    font: 500 var(--t-small) / 1.35 var(--heading);
+  }
+  .grind-plan__bad strong {
+    display: block;
+    font: 750 var(--t-body) / 1.25 var(--heading);
+  }
+  .grind-plan__bad q {
+    color: var(--muted);
+    overflow-wrap: anywhere;
+    quotes: none;
+  }
+  .grind-plan__bad .button {
+    flex: 1;
+  }
+
+  /* What a press does */
+  .grind-plan__foot {
+    position: sticky;
+    z-index: 2;
+    inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px));
+    display: grid;
+    gap: 10px;
+    margin-inline: calc(var(--pad, 0px) * -1) calc(var(--pad-r, 0px) * -1);
+    padding: 10px var(--pad-r, 0px) 12px var(--pad, 0px);
+    border-block-start: 1px solid var(--line);
+    background: var(--ground);
+  }
+  .grind-plan__foot:is(:root:is([data-keys], :has([data-keys])) *) {
+    inset-block-end: 0;
+  }
+  /* The foot never covers the field that has the focus. */
+  .grind-plan__form :is(input, select, textarea, button) {
+    scroll-margin-block: 80px 110px;
+  }
+  .grind-plan__foot button[type="submit"]:disabled {
+    border-color: transparent;
+    background: var(--accent);
+    color: var(--on-accent);
+    opacity: 0.5;
+  }
+  .grind-plan__foot p {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font: 650 var(--t-body) / 1.25 var(--heading);
+  }
+  .grind-plan__foot p:empty {
+    display: none;
+  }
+  .grind-plan__foot[data-wrong] p {
+    color: var(--danger);
+  }
+  .grind-plan__foot > div {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 8px;
+  }
+
+  @container plan (width > 700px) {
+    .grind-plan__form {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: auto auto 1fr auto;
+      column-gap: 36px;
+    }
+    .grind-plan__rest {
+      grid-area: 2 / 1 / span 2 / 2;
+    }
+    .grind-plan__cal {
+      grid-area: 1 / 2 / span 2 / 3;
+    }
+    .grind-plan__dates {
+      grid-area: 3 / 2;
+    }
+    .grind-plan__form[data-import] .grind-plan__dates {
+      grid-area: 1 / 2 / span 3 / 3;
+    }
+    .grind-plan__form textarea {
+      min-block-size: 236px;
+    }
+    .grind-plan__bad li {
+      flex-wrap: nowrap;
+    }
+    .grind-plan__bad li > div {
+      flex: 1;
+    }
+    .grind-plan__bad .button {
+      flex: none;
+    }
+  }
+  @media (min-width: 768px) {
+    .grind-plan__grid > button:nth-of-type(n) {
+      display: flex;
+    }
+    .grind-plan__rack {
+      grid-template-columns: repeat(auto-fit, minmax(max(42px, 2.6rem), 1fr));
+    }
+    .grind-plan__foot {
+      inset-block-end: 0;
+      grid-column: 1 / -1;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+    }
+    .grind-plan__foot > div {
+      grid-column: 2;
+      grid-template-columns: repeat(2, minmax(132px, auto));
+    }
+  }
+  @media (max-width: 380px) {
+    .grind-plan__grid {
+      gap: 2px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .grind-plan__big {
+      animation: none;
+    }
+    .grind-plan__fold summary svg {
+      transition: none;
+    }
+  }
+}

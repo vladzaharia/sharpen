@@ -336,7 +336,7 @@ describe("result post", () => {
     expect(out.replaceAll("<@100000000000000001>", "")).not.toMatch(
       /(^|[^\\])<@/,
     );
-    expect(out).toContain("\\\\<@456");
+    expect(out).toContain("\\\\<@\u200b456");
     expect(
       ((built?.message ?? {}) as { allowed_mentions?: unknown })
         .allowed_mentions,

@@ -21,7 +21,7 @@ import rinksideHashes from "../web/generated/rinkside-csp.json";
 import sitePage from "../web/generated/site.html?raw";
 import siteHashes from "../web/generated/site-csp.json";
 import terms from "../web/generated/terms.html?raw";
-import { hostApp, workerPath } from "../web/offline/files";
+import { hostApp, movedApp, workerPath } from "../web/offline/files";
 import { activitySignIn } from "./accounts/activity";
 import { clearEndedSoon } from "./accounts/cleanup";
 import { emailStep } from "./accounts/email-routes";
@@ -82,6 +82,7 @@ import {
   PAGE_HEADERS,
   type PageHashes,
 } from "./core/content-policy";
+import { chosen } from "./core/holidays";
 import { MARKER_HEADER } from "./core/marker";
 import { MINIMUM_BUILD, MINIMUM_BUILD_HEADER } from "./core/minimum-build";
 import {
@@ -99,7 +100,15 @@ import {
   type SectionId,
   valueAt,
 } from "./core/sections";
-import { isTheme, readAppearance, readTheme, themeCookie } from "./core/theme";
+import {
+  dateOf,
+  holidayCookie,
+  isTheme,
+  readAppearance,
+  readHolidayMark,
+  readWorn,
+  themeCookie,
+} from "./core/theme";
 import { creditRoute } from "./credits/routes";
 import { verifyDiscordRequest } from "./discord";
 import { outsideServer, refuse, says } from "./discord/refusals";
@@ -111,6 +120,7 @@ import { gamedayBenchRoute } from "./gameday-bench-routes";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import {
   authUrl,
+  formerGuidesHost,
   type HostRole,
   hostMode,
   hostRole,
@@ -131,8 +141,9 @@ import { playerActionRoute } from "./player-action-routes";
 import { playerRoute } from "./player-routes";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
+import { PUBLIC_FILM, publicFilm } from "./public-film";
 import { bodyText, isJsonRequest, jsonObject } from "./request-body";
-import { rinkPage } from "./rink-page";
+import { rinkCrawlFile, rinkPage } from "./rink-page";
 import { ownAccount, signedServer } from "./server-brand";
 
 export { brandKey, signedServer } from "./server-brand";
@@ -334,6 +345,11 @@ async function verifySection(
 export function hostRedirect(request: Request, url: URL): Response | null {
   const role = hostRole(url.hostname);
   if (!role) return new Response("Not found", { status: 404 });
+  if (formerGuidesHost(url.hostname) && url.pathname !== "/health")
+    return Response.redirect(
+      `${originOf(url.origin, "docs")}${url.pathname}${url.search}`,
+      301,
+    );
   if (request.method !== "GET") return null;
   const path = internalPath(url);
   // Old bookmarks carry the drill and setup in the fragment. Never pass
@@ -347,7 +363,7 @@ export function hostRedirect(request: Request, url: URL): Response | null {
     return Response.redirect(new URL(target, url.origin).href, 301);
   }
   if (hostMode(url.hostname) === "single") return null;
-  if (ownerOf(url.pathname) === "docs") {
+  if (["docs", "rinks"].includes(ownerOf(url.pathname))) {
     const target = publicUrl(
       url.pathname.replace(/\/+$/, "") + url.search,
       url.origin,
@@ -372,10 +388,7 @@ export function hostRedirect(request: Request, url: URL): Response | null {
   }
   if (url.pathname === "/signin")
     return role === "auth" ? null : there("auth", "/", 301);
-  if (
-    ["/terms", "/privacy", "/bot"].includes(url.pathname) ||
-    /^\/rinks(?:\/|$)/.test(url.pathname)
-  )
+  if (["/terms", "/privacy", "/bot"].includes(url.pathname))
     return role === "apex" ? null : there("apex", url.pathname, 301);
   // A host's own long form goes to its root.
   if (
@@ -406,8 +419,13 @@ const WORKER_FILE = /^\/sw-[a-z]+\.js$/;
 /** Each host serves its own app's worker, revalidated every time so an update or the way out arrives. */
 async function offlineWorker(url: URL, assets: Fetcher) {
   const app = hostApp(url.hostname);
-  const file =
-    app && url.pathname === workerPath(app) && (await assets.fetch(url.href));
+  // An address that no longer has pages serves the script that removes its worker.
+  const moved = movedApp(url.hostname);
+  const source =
+    moved && url.pathname === workerPath(moved)
+      ? new URL("/sw-retire.js", url).href
+      : app && url.pathname === workerPath(app) && url.href;
+  const file = source && (await assets.fetch(source));
   if (!file || !/javascript/.test(file.headers.get("Content-Type") ?? ""))
     return new Response("Not found", { status: 404 });
   const response = new Response(file.body, file);
@@ -437,6 +455,8 @@ async function route(
   const role = hostRole(url.hostname);
   if (!role) return new Response("Not found", { status: 404 });
   if (WORKER_FILE.test(url.pathname)) return offlineWorker(url, env.ASSETS);
+  if (PUBLIC_FILM.test(url.pathname) && /^(?:GET|HEAD)$/.test(incoming.method))
+    return publicFilm(incoming, env.ASSETS);
   const request =
     incoming.method === "HEAD" && url.pathname !== HANDOFF_PATH
       ? new Request(incoming, { method: "GET" })
@@ -471,6 +491,13 @@ async function route(
   }
   const hosted = hostRedirect(request, url);
   if (hosted) return hosted;
+  // The public guides and rinks have no session: nothing is written there, and no API answers.
+  if (
+    (role === "docs" || role === "rinks") &&
+    ((request.method !== "GET" && request.method !== "HEAD") ||
+      /^\/api(?:\/|$)/.test(url.pathname))
+  )
+    return new Response("Not found", { status: 404 });
   if (
     url.pathname === HANDOFF_PATH &&
     !url.search &&
@@ -489,6 +516,8 @@ async function route(
         `User-agent: *\nAllow: /\n\nSitemap: ${publicUrl("/docs/sitemap.xml", CANONICAL_ORIGIN)}\n`,
         { headers: { "Content-Type": "text/plain; charset=utf-8" } },
       );
+    const crawl = rinkCrawlFile(path);
+    if (crawl) return crawl;
     if (url.pathname === "/robots.txt" || url.pathname === "/sitemap.xml")
       return env.ASSETS.fetch(request);
     if (ownerOf(path) === "docs") {
@@ -520,14 +549,20 @@ async function route(
         return supportPage(env, "missing", missingPage, url.origin, 404);
     }
   }
+  // The rinks host answers every path but the shared ones and files with a rink page.
+  if (
+    request.method === "GET" &&
+    (role === "rinks"
+      ? !/^\/(?:api|auth|health)(?:\/|$)|\./.test(url.pathname)
+      : role === "apex" && ownerOf(url.pathname) === "rinks")
+  )
+    return rinkPage(request, env.ASSETS);
   if (request.method === "GET" && role === "apex") {
     // For teams with an invitation: open to anyone with the link, listed nowhere.
     if (url.pathname === "/hone+")
       return hashedPage(plusPage, plusHashes, url.origin, true);
     if (/^\/hone(?:\+|%2B)\/?$/i.test(url.pathname))
       return Response.redirect(`${url.origin}/hone+${url.search}`, 301);
-    if (/^\/rinks(?:\/|$)/.test(url.pathname))
-      return rinkPage(request, env.ASSETS);
     if (url.pathname === "/motion/hone")
       return marketingPage(env, url.origin, {
         preview: {
@@ -580,15 +615,23 @@ async function route(
     // With `next`, the page this leads back to can move on to the app. The
     // script's own post needs the redirect to know that the theme was saved.
     const moves = postedForm(request) && url.searchParams.has("next");
+    const kept = chosen({
+      theme,
+      mark: readHolidayMark(request.headers.get("Cookie")),
+      date: dateOf(request),
+    });
     const saved = new Response(null, {
       status: 303,
       headers: {
         // From a page at this very address, a fragment alone would load nothing.
         Location: moves ? url.href : `${url.href}#theme-open`,
-        "Set-Cookie": themeCookie(theme, url),
         "Cache-Control": "no-store",
       },
     });
+    if (kept.theme)
+      saved.headers.append("Set-Cookie", themeCookie(kept.theme, url));
+    if (kept.mark)
+      saved.headers.append("Set-Cookie", holidayCookie(kept.mark, url));
     return moves ? leavesHost(saved) : saved;
   }
   if (
@@ -611,7 +654,7 @@ async function route(
         session,
         url.origin,
         await ownAccount(request, session, env),
-        readTheme(request.headers.get("Cookie")),
+        readWorn(request),
         // The demo has no methods of its own.
         session.audience
           ? undefined
@@ -624,7 +667,7 @@ async function route(
       next,
       await signedServer(env, next),
       url.origin,
-      readTheme(request.headers.get("Cookie")),
+      readWorn(request),
       undefined,
       request.headers.get("User-Agent") ?? "",
       sheet?.attempt,
@@ -675,7 +718,7 @@ async function route(
       next,
       await signedServer(env, next),
       url.origin,
-      readTheme(request.headers.get("Cookie")),
+      readWorn(request),
       undefined,
       request.headers.get("User-Agent") ?? "",
       undefined,
@@ -1404,6 +1447,7 @@ export default {
     const ownCaching =
       response.ok &&
       (WORKER_FILE.test(url.pathname) ||
+        PUBLIC_FILM.test(url.pathname) ||
         ["public, max-age=31536000, immutable", MANIFEST_CACHE].includes(
           response.headers.get("Cache-Control") ?? "",
         ));

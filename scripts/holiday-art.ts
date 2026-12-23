@@ -119,21 +119,21 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
     add(face, move(shape, 0.15, 0.25), shape);
   }
   if (edition === "new-year") {
-    // A mirrored countdown sphere in a midnight sky.
-    add("#073153", disc(8, 6.5, 12.54));
-    add("#f3bb53", "M7.76 -8H8.24V1H7.76Z");
-    add("#003456", disc(8, 7.01, 9.65));
+    // A mirrored countdown sphere in silver, on black and gold.
+    add("#2b230f", disc(8, 6.5, 12.54));
+    add("#ffcc00", "M7.76 -8H8.24V1H7.76Z");
+    add("#0b0a08", disc(8, 7.01, 9.65));
     const center = disc(8, 6.78, 9.28);
-    add("#70f6f1", center);
+    add("#fff0a6", center);
     const mirrors = [
-      "#0ac0d0",
-      "#086cab",
-      "#a0eeff",
-      "#004875",
-      "#008db2",
-      "#41cde6",
-      "#1068a7",
-      "#2087bd",
+      "#8f8b80",
+      "#4a463c",
+      "#f7f3e6",
+      "#2a2720",
+      "#6d685b",
+      "#d6d0bf",
+      "#57534a",
+      "#aaa595",
     ];
     const facets = new Map<string, string>();
     function facet(fill: string, points: readonly Point[]) {
@@ -159,9 +159,9 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
     }
     for (const [fill, d] of facets) add(fill, d);
     result.stage = layers.length;
-    add("#033055", move(body + detail, 0.48, 0.99));
-    add("#033055", move(body + detail, 0.37, -0.37));
-    add("#033055", move(body + detail, -0.37, -0.37));
+    add("#0b0a08", move(body + detail, 0.48, 0.99));
+    add("#0b0a08", move(body + detail, 0.37, -0.37));
+    add("#0b0a08", move(body + detail, -0.37, -0.37));
     bevel("#be7123", ink, "#fffaff", body);
     add("#ffd769", "M-1 8Q6 10 16 2V17H-1Z", body);
     bevel("#d17826", accent, "#fff7c7", detail);
@@ -171,7 +171,7 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
       "M-1.9 -.87L-.88 -1.63L.31 .02L-.71 .71Z M14.03 1.02L15.32 -.28L16.58 .09L15.12 1.87Z M15.22 14.2L16.44 13.66L16.99 15.37L15.92 15.68Z M3.28 17.03L4.86 17.52L4.48 18.58L2.73 17.92Z M8.77 17.08L10.64 16.17L11.33 17.22L9.15 18.02Z",
     );
     add(
-      "#70efd6",
+      "#fff0a6",
       "M-2 9.3L-.74 8.89L.07 10.37L-1.06 10.89Z M10.8 -.18L10.08 -1.81L11.3 -2L11.73 -.66Z M17 7.86L17.69 6.11L18.73 6.59L17.82 8.04Z",
     );
     add(
@@ -638,59 +638,23 @@ export function holidayArt(app: Mark, edition: Occasion, paths: Marks) {
     return result;
   }
   if (edition === "winter-classic") {
-    add("#277aa7", "M-8 2Q12 -2 24 .9V24H-8Z");
-    add("#6cbdd3", "M-8 3.4Q8 1.4 24 2V18H-8Z");
-    add("#fee4a4", disc(12.56, 1.72, 2.93));
-    add(
-      "#226383",
-      "M-8 7L1 1L4 5L7.7 1.7L10.43 4L12.85 2L16.4 5L24 .35V13H-8Z",
-    );
-    add(
-      "#eef7ec",
-      "M-8 7L1 1L4 5L.74 3.04L.93 4.17L-.99 3.59L-4 7Z M4 5L7.7 1.7L10.43 4L7.5 3.02L7.96 3.82L6.51 3.47Z M10.43 4L12.85 2L16.4 5L12.76 3.53L13.21 4.17Z",
-    );
-    add("#0f435d", "M-8 4L0 8L4 4L10 7L16.72 .65L24 6V13.48H-8Z");
-    add(
-      "#85b7c5",
-      "M10 7L16.72 .65L15.54 4.49L16.36 5.89L13.36 6.04L13.79 4.85Z",
-    );
-    add(
-      "#ffffff",
-      "M13.4 3.82L16.72 .65L20 3.05L17.04 2.14L16.87 3.55L16.26 2.46L14.61 4.57L14.97 3.21Z",
-    );
-    for (const [x, y, h] of [
-      [-4, 12, 9],
-      [-2, 12, 11],
-      [-0.4, 12, 6.1],
-      [1.4, 12, 4.3],
-      [3.2, 12, 5.6],
-      [5, 12, 3.9],
-      [8, 12, 3],
-      [10, 12, 4.56],
-      [12.7, 12, 3.4],
-      [14.3, 12, 5],
-      [16.5, 12, 6.55],
-      [18.31, 12, 11],
-      [20, 12, 8],
-    ] as const)
-      add("#0a334a", pine(x, y, h));
-    add("#eef6ed", "M-8 10.2Q8 12 24 10V24H-8Z");
-    add("#7ec3d9", "M-8 10.86Q7 12.54 24 10.8V24H-8Z");
-    add("#ade3e9", "M-8 11.54Q6 13.14 24 11.6V24H-8Z");
-    add(
-      "#f8ffff",
-      "M-8 13.93L10.93 14.98L-8 14.86ZM-8 24L24 14V24Z M17 13.9H24V13.4Z",
-    );
+    // Quarter past four on outdoor ice: slate, the mark's long shadow down the
+    // ice along the cut, and wind-cut snow banked in front.
+    add("#3b5268", "M-8 -8H24V24H-8Z");
+    add("#4a647c", "M-8 8.4L24 5.6V24H-8Z");
+    add("#8fa9c1", "M-8 10.2L24 7.4V7.6L-8 10.4ZM-8 10.9L24 8.1V8.3L-8 11.1Z");
     result.stage = layers.length;
-    add("#5092ae", move(body + detail, 0.08, 1.24));
-    add("#0a334a", move(body + detail, 0, 0.73));
-    add("#0a334a", move(body + detail, 0.42, 0.13));
-    add("#0a334a", move(body + detail, -0.33, -0.09));
-    add("#0a334a", move(body + detail, 0.08, -0.45));
+    for (const step of [3.2, 2.4, 1.6, 0.8])
+      add("#25394d", move(body + detail, step, step * 0.53));
     add(ink, body);
-    add(accent, "M0 8L16 3V16H0Z", body);
-    add("#f34833", detail);
-    add("#e24339", "M-8 17.41L15.23 15.76L-8 17.95Z");
+    add(accent, "M-8 9.4L24 6.6V24H-8Z", body);
+    add("#ffc58f", detail);
+    add(
+      "#f8fbfc",
+      "M-8 15.2C-3 15 -1 12.4 3 12.8C6 13.2 7 15.4 11 14.8C15 14.2 17 12 24 13V24H-8Z",
+    );
+    add("#a3bfd6", "M3 12.8C5 13.6 8 14.8 11 14.8L13 16C8 16.4 5 15 3 12.8Z");
+    add("#ffc58f", "M3 12.8C1 12.8 -1 13.8 -2.6 14.6C0 14 1.6 13.4 3 13.3Z");
     return result;
   }
   if (edition === "all-star") {

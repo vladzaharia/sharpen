@@ -126,7 +126,7 @@ const screens = [
     path: "/hollows",
     role: "sharpener",
     act: async (p) => {
-      await button(p, "Manage availability").click();
+      await button(p, "Hollows on offer").click();
       await text(p, "Common hollows").waitFor();
     },
     photo: { selector: "[role=dialog]", pad: 0 },

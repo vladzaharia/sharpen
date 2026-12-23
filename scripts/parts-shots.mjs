@@ -7,9 +7,9 @@ import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { chromium } from "playwright";
 import { createServer } from "vite";
 import { volumes } from "../packages/ui/src/tokens.ts";
+import { chromium } from "./browsers.mjs";
 import { buildTokens } from "./build-tokens.mjs";
 
 const args = process.argv.slice(2);

@@ -18,6 +18,23 @@
   "formatter": { "indentStyle": "space", "indentWidth": 2 },
   "overrides": [
     {
+      "includes": ["scripts/**/*.mjs", "!scripts/browsers.mjs"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "playwright": "Take the browsers from scripts/browsers.mjs, which wears no holiday."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["web/docs/**/*.css"],
       "formatter": { "enabled": false },
       "linter": {

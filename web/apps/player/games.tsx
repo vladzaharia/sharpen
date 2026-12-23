@@ -20,6 +20,7 @@ import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import { useCurrentPage } from "../../use-current-page";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { recordOf } from "../calendar/record";
 import { ComingGames, ResultList, SeasonRecord } from "../calendar/results";
 import styles from "../calendar/results.css?url";
 import strips from "../calendar/schedule.css?url";
@@ -193,6 +194,9 @@ export function GamesPage() {
           data-leaders={leaders || undefined}
           data-alone={(!leaders && !beside) || undefined}
           {...(field && paintProps(field))}
+          data-dress={
+            results && shown && !recordOf(shown.games) ? "" : undefined
+          }
         >
           <div className="calendar-results__hero-slab">
             <Slab

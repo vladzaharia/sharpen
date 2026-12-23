@@ -17,7 +17,12 @@
     padding: calc(var(--head) + var(--safe-top)) var(--pad-r) 12px var(--pad);
     background: var(--block);
     color: var(--ink);
+  } /* A theme's edge runs along the cut. */
+  .calendar-results__hero[data-dress]::after {
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
   }
+
   .calendar-results__hero[data-record] {
     --cut-rise: calc(100cqi * var(--tan));
     padding-block-end: calc(var(--cut-rise) + 12px);

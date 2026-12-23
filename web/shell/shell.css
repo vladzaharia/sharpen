@@ -151,6 +151,11 @@
     .shell-shell:is([data-wing="beside"], [data-wing="over"]) {
       grid-template-columns: var(--aisle) minmax(0, 1fr) var(--wing);
     }
+    /* Over the bench its slanted edge is part of the width. Elsewhere a page can
+       come under the pane while it stands there, and the pane keeps its place. */
+    .shell-shell[data-wing="over"]:is([data-app="sharpening"] *) {
+      --wing: calc(clamp(420px, 33vw, 560px) - var(--lean));
+    }
     .shell-shell__places {
       block-size: 100%;
       min-block-size: 0;
@@ -225,11 +230,11 @@
       inset-inline-start: 21cqi;
     }
     /* So wide, the event's line starts lower on the left than the bell on the right. */
-    .shell-shell[data-wing="none"] [data-first] .ui-strip__fact {
+    .shell-shell:not([data-wing="beside"]) [data-first] .ui-strip__fact {
       margin-inline-start: 20px;
       text-align: start;
     }
-    .shell-shell[data-wing="none"] [data-first] .ui-strip__name {
+    .shell-shell:not([data-wing="beside"]) [data-first] .ui-strip__name {
       flex: 0 1 auto;
     }
   }

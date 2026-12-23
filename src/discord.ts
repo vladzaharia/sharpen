@@ -141,7 +141,9 @@ async function send<T>(
           const body = (await response.json()) as {
             retry_after?: number;
             global?: boolean;
+            code?: unknown;
           };
+          if (typeof body.code === "number") code = body.code;
           seconds = Number(body.retry_after);
           global = body.global === true;
         } catch {

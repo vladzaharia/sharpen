@@ -1481,7 +1481,7 @@ describe("a refusal names the opponent as plain text", () => {
       { opponent: "[Free](https://evil.example.test) *Wolves*" } as never,
     );
     expect(refused.message).toBe(
-      "Suspended · vs \\[Free\\]\\(https://evil.example.test\\) \\*Wolves\\*",
+      "Suspended · vs \\[Free\\]\\(https:\u200b//evil.example.test\\) \\*Wolves\\*",
     );
   });
 });

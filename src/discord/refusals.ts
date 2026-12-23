@@ -4,6 +4,7 @@
  * address for each step it names. "back" is the way back to what the press was about, given as `rows`.
  */
 import { escapeMarkdown, messageRows } from "../discord-layout";
+import { DrawnRefusal } from "../errors";
 import type { Message, MessageRows } from "../protocol";
 import {
   type Action,
@@ -32,11 +33,17 @@ export const REASONS = {
     next: "back",
   },
   reserve_late: {
-    say: () => "Too late to reserve. You have no slot",
+    say: (_: { since: string; by: string }) =>
+      "Too late to reserve. You have no slot",
+    note: (f: { since: string; by: string }) =>
+      `Closed since ${f.since}. <@${f.by}> can still take you as a Walk-in`,
     next: "back",
   },
   cancel_late: {
-    say: () => "Too late to cancel. Your slot stands",
+    say: (_: { since: string; slot: string }) =>
+      "Too late to cancel. Your slot stands",
+    note: (f: { since: string; slot: string }) =>
+      `Closed since ${f.since}. Skates in at ${f.slot}`,
     next: "back",
   },
   underway: {
@@ -57,12 +64,23 @@ export const REASONS = {
     say: () => "Settings are on the dashboard. Nothing changed",
     next: "back",
   },
+  answer_others: {
+    say: (f: { who: string }) => `Only ${f.who} can answer for others`,
+    next: "back",
+  },
   server_only: {
     say: () => "Sessions live in the server. Nothing was made",
     next: "back",
   },
   server_press: {
     say: () => "That only works in the server. Nothing was saved",
+    next: "back",
+  },
+  book_first: {
+    say: (f: { role: string; from: string }) =>
+      `<@&${f.role}> book first. You have no slot yet`,
+    note: (f: { role: string; from: string }) =>
+      `Everyone can reserve from ${f.from}`,
     next: "back",
   },
   role_only: {
@@ -111,9 +129,37 @@ export const REASONS = {
     note: () => "Nothing was saved. The rest of the form is kept.",
     next: ["reopen"],
   },
+  // Ice times
+  ice_full: {
+    say: (f: { when: string }) => `${f.when} is full. You were not added`,
+    note: () => "The arena may still have a waitlist",
+    next: ["another", "site"],
+  },
+  ice_started: {
+    say: (f: { when: string; at: string }) =>
+      `${f.when}'s ice started at ${f.at}. You were not added`,
+    next: ["another"],
+  },
+  ice_unread: {
+    say: (f: { rink: string }) =>
+      `${f.rink.length <= 10 ? `${f.rink}'s` : "The arena's"} times can't be read right now. Nothing was saved`,
+    next: ["again", "site"],
+  },
   outdated_button: {
     say: () => "That button is out of date. Nothing was saved",
     next: "back",
+  },
+  played: {
+    say: (f: { next?: string }) =>
+      f.next
+        ? `That game is played. Your next one is ${f.next}`
+        : "That game is played. Nothing was saved",
+    next: "back",
+  },
+  cancelled: {
+    say: (f: { day: string; postponed?: boolean }) =>
+      `${f.day} is ${f.postponed ? "postponed" : "cancelled"}. Nobody needs your answer`,
+    next: ["next"],
   },
   game_gone: {
     say: () => "That game is gone. Nothing was saved",
@@ -158,6 +204,20 @@ const first = (words: string) => words.replace(/\.$/, "");
 /** The words of a reason alone, for an error whose way back is known where it is caught. */
 export function says<R extends ReasonId>(reason: R, facts: FactsOf<R>): string {
   return (REASONS[reason] as Reason).say(facts as never);
+}
+/** The same reason, to be thrown: the words with their note and the one step that leads on. */
+export function drawn<R extends ReasonId>(
+  message: string,
+  reason: R,
+  facts: FactsOf<R>,
+  step: Parameters<typeof press>,
+): DrawnRefusal {
+  const { note } = REASONS[reason] as Reason;
+  return new DrawnRefusal(message, {
+    say: says(reason, facts),
+    note: note?.(facts as never),
+    rows: [row([press(...step)])],
+  });
 }
 export function refuse<R extends ReasonId>(
   reason: R,

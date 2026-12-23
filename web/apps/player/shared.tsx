@@ -67,6 +67,7 @@ import {
   useSessionClock,
 } from "../../session-clock";
 import { BlockButton } from "../../shell/account/block";
+import { saidIn } from "../../themes/wear";
 import {
   Badge,
   Button,
@@ -607,6 +608,7 @@ export function useAnswerer(
         showReceipt: feedback === "inline",
       });
       savedAnswer?.();
+      if (reply.status === "in" && !reply.waitlisted) saidIn();
       if (feedback === "toast")
         outcome.notify(
           answerReceipt(

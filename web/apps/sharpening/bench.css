@@ -1,0 +1,905 @@
+@layer screens {
+  .grind-bench {
+    display: contents;
+  }
+  .grind-bench__fault {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    padding: 10px var(--pad-r) 10px var(--pad);
+    background: var(--ground);
+    color: var(--snow);
+    transform: skewY(var(--cut));
+    margin-block-end: calc(50cqi * var(--tan));
+  }
+  .grind-bench__fault :is(a, button) {
+    min-block-size: 44px;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: var(--snow);
+    font: 800 var(--t-body) / 44px var(--heading);
+    text-decoration: underline 2px;
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+  .grind-bench__work > .grind-bench__fault {
+    margin-block: 4px 24px;
+  }
+  .grind-bench__fault svg {
+    inline-size: 24px;
+    color: var(--danger);
+  }
+  .grind-bench__work > .grind-pair__jot {
+    margin-block-end: 12px;
+  }
+  .grind-bench__fault strong {
+    flex: 1;
+    font: 800 var(--t-body) / 1.15 var(--heading);
+  }
+  .grind-bench__pair,
+  .grind-bench__walkin,
+  .grind-bench__finished {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 12px;
+    min-inline-size: 0;
+  }
+
+  /* The hollow */
+  .grind-bench__hollow {
+    position: relative;
+    min-block-size: 120px;
+    margin-block-start: 4px;
+  }
+  .grind-bench__off {
+    margin: 4px 0 0;
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+  }
+  .grind-bench__was {
+    margin: 4px 0 0;
+    font: 900 var(--t-title) / 1 var(--heading);
+    font-stretch: 74%;
+    opacity: 0.72;
+  }
+  .grind-bench__hollow figure {
+    --ring: 96px;
+    position: absolute;
+    inset: 0 0 auto auto;
+    margin: 0;
+    inline-size: var(--ring);
+    text-align: center;
+  }
+  .grind-bench__hollow[data-changed] figure {
+    --ring: 84px;
+  }
+  /* Only a wide bench has the room beside the ring. */
+  .grind-bench__last {
+    display: none;
+  }
+  .grind-bench__last h3 {
+    margin: 0;
+    padding-block-end: 8px;
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 74%;
+  }
+  .grind-bench__last .grind-pair__trio small {
+    color: inherit;
+  }
+  .grind-bench__ring {
+    display: block;
+    inline-size: 48px;
+    block-size: auto;
+  }
+  .grind-bench__ring text {
+    font: 900 17px / 1 var(--heading);
+    font-stretch: 80%;
+  }
+  .grind-bench__hollow .grind-bench__ring {
+    inline-size: var(--ring);
+  }
+  .grind-bench__tiles .grind-bench__ring {
+    inline-size: 54px;
+  }
+  .grind-bench__picks .grind-bench__ring {
+    inline-size: 58px;
+  }
+  /* The player of the open pair, beside the number. */
+  .grind-bench [data-job^="pair-"] .ui-strip[data-form="open"] .ui-strip__name {
+    font-size: 2.25rem;
+    font-stretch: 72%;
+    font-weight: 900;
+    line-height: 0.95;
+  }
+  /* Keeps the time clear of the letters that hang below a long name. */
+  .grind-bench [data-job^="pair-"] .ui-strip__words:has([data-long]) {
+    row-gap: 8px;
+  }
+  .grind-bench__hollow figcaption {
+    margin-block-start: 4px;
+    font: 800 min(var(--t-lead), 22px) / 1.05 var(--heading);
+    font-stretch: 82%;
+    text-wrap: balance;
+  }
+
+  /* The blade, seen from its end */
+  .grind-bench__steel {
+    --d: 17;
+    --block: var(--frost);
+    --ink: var(--ground);
+    --dim: var(--steel);
+    --off: var(--muted);
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    margin: calc(100cqi * var(--tan) + 4px) calc(var(--pad-r) * -1)
+      calc(var(--rise) * -1 - 2px) calc(var(--pad) * -1);
+    padding: 0 var(--pad-r) calc(var(--rise) + 2px) var(--pad);
+    color: var(--ground);
+  }
+  .grind-bench__steel > svg {
+    position: absolute;
+    inset: 0 0 auto;
+    inline-size: 100%;
+    block-size: calc(var(--d) * 1cqi);
+    overflow: visible;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+  .grind-bench__blade {
+    fill: var(--frost);
+  }
+  .grind-bench__edge,
+  .grind-bench__flash {
+    fill: none;
+    stroke: var(--ground);
+    stroke-width: 5;
+    vector-effect: non-scaling-stroke;
+  }
+  .grind-bench__flash {
+    stroke: var(--snow);
+    stroke-width: 13;
+    opacity: 0;
+  }
+  .grind-bench__work {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    padding-block-start: calc(var(--d) * 0.72cqi + 12px);
+  }
+  .grind-bench__stand {
+    display: grid;
+    flex: 1;
+    gap: 12px;
+    align-content: start;
+  }
+  .grind-bench__passes {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr) 88px;
+    align-items: center;
+    gap: 8px;
+  }
+  .grind-bench__passes button {
+    inline-size: 100%;
+    min-block-size: 64px;
+    border: 3px solid var(--ground);
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--ground);
+  }
+  .grind-bench__passes button:disabled {
+    border-color: var(--line-strong);
+    color: var(--line-strong);
+  }
+  .grind-bench__passes button svg {
+    inline-size: 30px;
+    block-size: 30px;
+  }
+  .grind-bench__passes label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: center;
+    gap: 6px;
+    cursor: text;
+  }
+  .grind-bench__passes input {
+    inline-size: auto;
+    field-sizing: content;
+    min-inline-size: 0;
+    max-inline-size: 1.4em;
+    min-block-size: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--ground);
+    font: 900 4rem / 0.8 var(--heading);
+    font-stretch: 66%;
+    text-align: center;
+  }
+  .grind-bench__passes input:focus-visible {
+    outline: 3px solid var(--ground);
+    outline-offset: 4px;
+  }
+  .grind-bench__passes input:disabled {
+    color: var(--steel);
+    opacity: 1;
+  }
+  .grind-bench__passes label span {
+    font: 850 min(var(--t-lead), 7vw) / 1 var(--heading);
+    font-stretch: 82%;
+  }
+  .grind-bench__left {
+    margin: 8px 0 12px;
+    font-weight: 650;
+    text-align: center;
+  }
+  .grind-bench .grind-bench__done {
+    min-block-size: 76px;
+    font-size: min(2rem, 12vw);
+    font-stretch: 74%;
+    line-height: 1;
+  }
+  .grind-bench__glove > * {
+    min-block-size: 62px;
+  }
+  .grind-bench__glove svg {
+    inline-size: 26px;
+    block-size: 26px;
+  }
+  .grind-bench__picks {
+    display: none;
+  }
+
+  /* Rings to choose from */
+  .grind-bench__tiles {
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    gap: 8px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .grind-bench__tiles:not(.grind-bench__picks) {
+    display: grid;
+  }
+  .grind-bench__tiles legend {
+    margin-block-end: 8px;
+    padding: 0;
+    font: 800 var(--t-lead) / 1 var(--heading);
+  }
+  .grind-bench__tiles button {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 6px;
+    min-block-size: 104px;
+    padding: 6px 2px;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: inherit;
+    font: 800 var(--t-body) / 1.05 var(--heading);
+    font-stretch: 82%;
+    cursor: pointer;
+  }
+  .grind-bench__tiles button[aria-pressed="true"] {
+    background: var(--ground);
+    color: var(--snow);
+  }
+  .grind-bench__tiles:disabled button {
+    cursor: default;
+    opacity: 0.55;
+  }
+
+  .grind-bench__tiles small {
+    font: 650 var(--t-small) / 1.1 var(--body);
+  }
+  /* What a waiting pair carries. */
+  .grind-bench__mark {
+    display: inline-block;
+    inline-size: 20px;
+    block-size: 20px;
+    margin-inline-end: 8px;
+    stroke-width: 2.5;
+    vertical-align: -2px;
+  }
+  /* A note is read whole on the card, two lines of it at most. */
+  .grind-bench__pair .grind-pair__jot span {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .grind-bench__rows .grind-bench__opens {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+  }
+
+  /* Nothing on the bench */
+  .grind-bench__bare {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 12px;
+    min-inline-size: 0;
+  }
+  .grind-bench__bare .grind-skate {
+    align-self: end;
+    flex: 1 1 0;
+    inline-size: auto;
+    max-inline-size: 84cqw;
+    min-block-size: 132px;
+    max-block-size: 420px;
+    transform: rotate(var(--cut));
+  }
+  .grind-bench__bare[data-skate] .grind-skate {
+    filter: grayscale(1);
+    opacity: 0.34;
+  }
+  .grind-bench__bare[data-skate="ghost"] .grind-skate {
+    opacity: 0.16;
+  }
+  .grind-bench__unsaved {
+    margin-block: 28px 12px;
+  }
+  .grind-bench__unsaved + .grind-skate {
+    align-self: center;
+  }
+  .grind-bench__ghost {
+    display: block;
+    block-size: 5.5rem;
+    background: currentcolor;
+    opacity: 0.26;
+    transform: skewY(var(--cut));
+  }
+  .grind-bench__pairof {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 12px;
+  }
+  .grind-bench__ways {
+    display: grid;
+    gap: 12px;
+    margin-block-start: auto;
+  }
+  .grind-bench__skate-liner {
+    fill: var(--line-strong);
+  }
+  .grind-bench__skate-tongue {
+    fill: var(--frost);
+  }
+  .grind-bench__skate-boot {
+    fill: var(--steel);
+  }
+  .grind-bench__skate-cap {
+    fill: var(--rule);
+  }
+  .grind-bench__skate-panel {
+    fill: var(--raised);
+  }
+  .grind-bench__skate-trim {
+    fill: var(--accent);
+  }
+  .grind-bench__skate-stitch,
+  .grind-bench__skate-lace,
+  .grind-bench__skate-shine {
+    fill: none;
+    stroke-linecap: round;
+  }
+  .grind-bench__skate-stitch {
+    stroke: var(--line-strong);
+    stroke-width: 1.6;
+  }
+  .grind-bench__skate-lace {
+    stroke: var(--snow);
+    stroke-width: 4;
+  }
+  .grind-bench__skate-sole {
+    fill: var(--line-strong);
+  }
+  .grind-bench__skate-holder {
+    fill: var(--snow);
+  }
+  .grind-bench__skate-runner {
+    fill: var(--muted);
+  }
+  .grind-bench__skate-shine {
+    stroke: var(--snow);
+    stroke-width: 1.8;
+  }
+
+  /* Rows of finished pairs, of namesakes and of sessions */
+  .grind-bench__rows,
+  .grind-bench__switch ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .grind-bench__rows li + li,
+  .grind-bench__switch li + li {
+    border-block-start: 1px solid var(--off);
+  }
+  .grind-bench__rows button,
+  .grind-bench__switch li > button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    inline-size: 100%;
+    min-block-size: 56px;
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .grind-bench__rows .ui-plate {
+    --plate: 40px;
+    flex: none;
+    display: block;
+  }
+  .grind-bench__rows span:not(.ui-plate),
+  .grind-bench__switch li span:last-child {
+    display: grid;
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .grind-bench__rows strong,
+  .grind-bench__switch strong {
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+  }
+  .grind-bench__rows small {
+    font-size: var(--t-small);
+  }
+  .grind-bench__rows b {
+    font: 900 1.75rem / 1 var(--heading);
+    font-stretch: 70%;
+  }
+  .grind-bench__rows b[data-plain] {
+    font: 650 var(--t-small) / 1.1 var(--body);
+  }
+  .grind-bench__switch [aria-current] strong {
+    text-decoration: underline 3px;
+    text-underline-offset: 4px;
+  }
+  .grind-bench__switch {
+    display: grid;
+    gap: 16px;
+  }
+  .grind-bench__session {
+    display: grid;
+    gap: 12px;
+  }
+  .grind-bench__session p {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+  }
+
+  /* A walk-in */
+  .grind-bench__typed {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.72fr);
+    gap: 0 14px;
+    min-block-size: 37cqi;
+  }
+  .grind-bench__who {
+    padding-block-start: 6px;
+  }
+  .grind-bench__match {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    min-block-size: 28px;
+    margin-block-start: 10px;
+    font: 850 var(--t-title) / 1.05 var(--heading);
+    font-stretch: 76%;
+  }
+  .grind-bench__match p {
+    margin: 0;
+  }
+  .grind-bench__match small {
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 82%;
+  }
+  .grind-bench__sweater {
+    inline-size: 100%;
+    max-block-size: 40cqi;
+  }
+  .grind-bench__keys {
+    display: grid;
+    gap: 12px;
+    margin-block-start: auto;
+  }
+  .grind-bench__main > * {
+    min-block-size: 64px;
+  }
+  .grind-bench .grind-bench__main > * {
+    font-size: 1.25rem;
+  }
+
+  @media (max-height: 780px) and (max-width: 47.99em) {
+    .grind-bench__keys .ui-keypad__key {
+      min-block-size: 50px;
+    }
+  }
+
+  /* On a phone the card stays low enough for three waiting pairs under it. The
+     numbers keep their size; the curve and the room around them give way. */
+  @media (max-width: 47.99em) {
+    .grind-bench [data-job^="pair-"] .ui-strip[data-form="open"] button {
+      margin-block-start: 18px;
+    }
+    .grind-bench__pair {
+      gap: 4px;
+    }
+    .grind-bench__hollow {
+      margin-block-start: 0;
+      min-block-size: 108px;
+    }
+    .grind-bench__hollow figure {
+      --ring: 82px;
+    }
+    .grind-bench__hollow[data-changed] figure {
+      --ring: 72px;
+    }
+    /* A little wider than the ring, so only the FIRE words take two lines. */
+    .grind-bench__hollow figcaption {
+      margin-inline: -8px;
+    }
+    /* The keypad gives way, so the strips below it stand above the bar. */
+    .grind-bench__walkin {
+      gap: 6px;
+    }
+    .grind-bench .ui-stack__inside:has(.grind-bench__walkin) {
+      padding-block-end: calc(100cqi * var(--tan) + 2px);
+    }
+    .grind-bench__walkin .grind-bench__who {
+      padding: 0;
+    }
+    .grind-bench__walkin .grind-bench__match {
+      margin-block-start: 2px;
+    }
+    .grind-bench__walkin .grind-bench__main > * {
+      min-block-size: 52px;
+    }
+    .grind-bench__walkin .grind-bench__typed {
+      min-block-size: 24cqi;
+    }
+    .grind-bench__walkin .grind-bench__sweater {
+      max-block-size: 24cqi;
+    }
+    .grind-bench__walkin .grind-bench__keys {
+      gap: 4px;
+    }
+    .grind-bench__walkin .grind-bench__keys .ui-keypad__key {
+      min-block-size: 44px;
+    }
+    .grind-bench__steel {
+      --d: 9;
+      margin-block-start: calc(100cqi * var(--tan) - 14px);
+    }
+    .grind-bench__work > .grind-pair__jot {
+      margin-block-end: 6px;
+    }
+    .grind-bench__stand {
+      gap: 6px;
+    }
+    .grind-bench__left {
+      margin-block: 0 4px;
+    }
+    .grind-bench .grind-bench__done {
+      min-block-size: 60px;
+    }
+    .grind-bench__glove > * {
+      min-block-size: 56px;
+      gap: 2px;
+    }
+    .grind-bench__glove svg {
+      inline-size: 22px;
+      block-size: 22px;
+    }
+  }
+
+  @media (min-width: 48em) {
+    .grind-bench__hollow {
+      min-block-size: 172px;
+    }
+    .grind-bench
+      [data-job^="pair-"]
+      .ui-strip[data-form="open"]
+      .ui-strip__name {
+      font-size: 3rem;
+    }
+    .grind-bench__hollow figure {
+      --ring: 146px;
+    }
+    .grind-bench__hollow[data-changed] figure {
+      --ring: 136px;
+    }
+    .grind-bench__steel {
+      --d: 23;
+    }
+    .grind-bench__passes {
+      grid-template-columns: 116px minmax(0, 1fr) 116px;
+    }
+    .grind-bench__passes button {
+      min-block-size: 92px;
+    }
+    .grind-bench__ghost {
+      block-size: 9rem;
+    }
+    .grind-bench__passes button svg {
+      inline-size: 40px;
+      block-size: 40px;
+    }
+    .grind-bench__passes input {
+      font-size: 8rem;
+    }
+    .grind-bench .grind-bench__done {
+      min-block-size: 96px;
+      font-size: min(3rem, 12vw);
+    }
+    .grind-bench__glove > * {
+      min-block-size: 76px;
+    }
+    .grind-bench__glove svg {
+      inline-size: 32px;
+      block-size: 32px;
+    }
+    .grind-bench__keys .ui-keypad__key {
+      min-block-size: 92px;
+      font-size: 3rem;
+    }
+  }
+
+  @media (min-width: 68.75em) {
+    .grind-bench__hollow figure {
+      --ring: 184px;
+    }
+    .grind-bench__hollow[data-changed] figure {
+      --ring: 176px;
+    }
+    .grind-bench__steel {
+      --d: 9.5;
+      margin-block-start: calc(100cqi * var(--tan) * 0.5);
+    }
+    .grind-bench__passes {
+      grid-template-columns: 120px minmax(0, 1fr) 120px;
+    }
+    .grind-bench__passes button {
+      min-block-size: 64px;
+    }
+    .grind-bench__passes input {
+      font-size: 5rem;
+    }
+    .grind-bench .grind-bench__done {
+      min-block-size: 80px;
+      font-size: min(2.5rem, 12vw);
+    }
+    .grind-bench .grind-bench__main > * {
+      font-size: 1.75rem;
+    }
+    .grind-bench__glove > * {
+      min-block-size: 56px;
+    }
+    .grind-bench__glove svg {
+      inline-size: 26px;
+      block-size: 26px;
+    }
+    .grind-bench__keys .ui-keypad__key {
+      min-block-size: 64px;
+      font-size: 2.25rem;
+    }
+    .grind-bench__walkin {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 12px 56px;
+      align-items: end;
+    }
+    .grind-bench__walkin > .grind-bench__fault,
+    .grind-bench__walkin > .grind-bench__rows {
+      grid-column: 1 / -1;
+    }
+    .grind-bench__finished {
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      grid-template-rows: auto auto 1fr;
+      gap: 0 72px;
+    }
+    .grind-bench__finished:has(> .grind-bench__fault) {
+      grid-template-rows: auto auto auto 1fr;
+    }
+    .grind-bench__finished > * {
+      grid-column: 1;
+    }
+    .grind-bench__finished > .grind-bench__fault,
+    .grind-bench__finished > .grind-bench__say {
+      grid-column: 1 / -1;
+    }
+    .grind-bench__finished > .grind-bench__ways {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: center;
+      align-self: start;
+      gap: 16px;
+      margin-block: 40px 0;
+    }
+    .grind-bench__finished > .grind-bench__spent {
+      grid-area: 2 / 2 / span 2;
+    }
+    .grind-bench__finished:has(> .grind-bench__fault) > .grind-bench__spent {
+      grid-row: 3 / span 2;
+    }
+    .grind-bench__spent {
+      display: flex;
+      flex-wrap: wrap;
+      place-content: safe center;
+      gap: 18px 34px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .grind-bench__spent li {
+      display: grid;
+      justify-items: center;
+      gap: 10px;
+      font: 850 var(--t-lead) / 1 var(--heading);
+      font-stretch: 82%;
+    }
+    .grind-bench__spent .grind-ring-life {
+      inline-size: 168px;
+    }
+    .grind-bench__spent .grind-ring-life > svg:first-child circle {
+      stroke: var(--off);
+    }
+    .grind-bench__spent .grind-ring-life > svg:first-child circle[data-part] {
+      stroke: var(--ink);
+    }
+    .grind-bench__typed {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+      gap: 0 24px;
+      align-self: start;
+      min-block-size: 0;
+    }
+    .grind-bench__match {
+      flex-direction: column;
+      margin-block-start: 22px;
+    }
+    .grind-bench__match p {
+      font-size: 2.75rem;
+    }
+    .grind-bench__match small {
+      font-size: var(--t-title);
+    }
+    .grind-bench__keys {
+      grid-column: 2;
+    }
+    .grind-bench__bare {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      grid-template-rows: auto 1fr;
+      gap: 0 40px;
+    }
+    .grind-bench__bare .grind-skate {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      align-self: center;
+      inline-size: 100%;
+      max-inline-size: none;
+      max-block-size: 64cqh;
+    }
+    .grind-bench__bare .grind-bench__ways {
+      margin-block: 32px auto;
+    }
+    .grind-bench__bare .grind-bench__unsaved {
+      grid-column: 1 / -1;
+    }
+    .grind-bench__unsaved + .grind-skate {
+      grid-row: 3;
+      max-block-size: 40cqh;
+    }
+  }
+  @container (min-width: 900px) {
+    .grind-bench
+      .ui-stack__inside:has(.grind-bench__pair, .grind-bench__finished)
+      > :first-child {
+      margin-block-start: -56px;
+    }
+    .grind-bench__work > .grind-bench__fault {
+      margin-block: -28px 56px;
+    }
+    .grind-bench__hollow {
+      margin-block-start: -12px;
+    }
+    .grind-bench__steel {
+      --d: 8.5;
+      margin-block-start: 24px;
+    }
+    .grind-bench__stand > * {
+      grid-column: 1;
+    }
+    .grind-bench__hollow figure {
+      --ring: 160px;
+      inset: -8px 45% auto auto;
+    }
+    .grind-bench__hollow[data-long] figure {
+      inset-inline-end: 37%;
+    }
+    .grind-bench__last {
+      display: block;
+      position: absolute;
+      inset: 28px 0 auto auto;
+      inline-size: 33%;
+    }
+    .grind-bench__fault strong {
+      flex: 0 1 auto;
+    }
+    .grind-bench__stand {
+      grid-template-columns: 1.2fr 1fr;
+      gap: 12px 64px;
+    }
+    .grind-bench__picks {
+      display: grid;
+      grid-row: 1 / span 2;
+      grid-column: 2;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      align-content: start;
+      align-self: center;
+    }
+    .grind-bench__picks button {
+      background: var(--off);
+    }
+  }
+
+  /* A pane over the bench would cut these in half. The action Hollow has the tiles,
+     and the keypad is back when the pane is closed. */
+  .grind-bench__picks:is([data-wing="over"] *),
+  .grind-bench__walkin:is([data-wing="over"] *)
+    > :not(.grind-bench__typed, .grind-bench__fault) {
+    visibility: hidden;
+  }
+
+  /* Finished: light runs along the edge and the ring spins once. */
+  @media (prefers-reduced-motion: no-preference) {
+    .grind-bench__arch {
+      transition: transform 460ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .grind-bench__pair[data-flash] .grind-bench__flash {
+      animation: grind-flash 240ms linear;
+    }
+    .grind-bench__pair[data-flash] .grind-bench__hollow svg {
+      animation: grind-spin 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+  }
+}
+@keyframes grind-flash {
+  from {
+    clip-path: inset(-20px 100% -20px -25%);
+    opacity: 1;
+  }
+  to {
+    clip-path: inset(-20px -25% -20px 100%);
+    opacity: 1;
+  }
+}
+@keyframes grind-spin {
+  to {
+    transform: rotate(1.5turn);
+  }
+}

@@ -17,7 +17,7 @@ import {
   positionEmoji,
 } from "./emojis";
 import { hostMode, internalPath, publicUrl } from "./hosts";
-import { escapeMarkdown } from "./markdown";
+import { escapeMarkdown, escapeText } from "./markdown";
 import { CANONICAL_ORIGIN } from "./origin";
 import {
   isSnowflake,
@@ -28,7 +28,7 @@ import {
 import { linkSignature } from "./server-link";
 
 export const COMPONENTS_V2 = 1 << 15;
-export { escapeMarkdown };
+export { escapeMarkdown, escapeText };
 
 let web = { origin: CANONICAL_ORIGIN, guildId: "" };
 // Rendering is synchronous, so the request's origin and server apply to every message built inside run.
@@ -228,7 +228,14 @@ const applyEmoji = (slot: string[]) => {
   return /^(?:[cwdgs]|any)$/.test(arg) ? positionEmoji(arg) : undefined;
 };
 const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
-  ...anyOf("answer_in", ["in", "still-in", "stay", "sub-accept", "event-in"]),
+  ...anyOf("answer_in", [
+    "in",
+    "in-other",
+    "still-in",
+    "stay",
+    "sub-accept",
+    "event-in",
+  ]),
   ...anyOf("answer_maybe", ["maybe", "event-maybe"]),
   ...anyOf("answer_out", [
     "out",
@@ -255,6 +262,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("request", ["train-ice-run", "group-ice-run"]),
   ...anyOf("next", ["train-ice-ask", "group-ice-ask"]),
   ...anyOf("back", ["train-ice-back", "group-ice-back"]),
+  ...anyOf("undo", ["all-undo"]),
   ...anyOf("note", ["note"]),
   ...anyOf("positions", ["ranks"]),
   ...anyOf("pos_s", ["ranks-skater"]),
@@ -279,6 +287,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "ask-available",
     "ask-order",
     "sub-list",
+    "sub-prefs",
   ]),
   // Stopping the asking cancels no session, and no other emoji means it.
   ["stop-asking", () => undefined],
@@ -377,7 +386,7 @@ export const linkEmoji = (url: string): EmojiName => {
     /^\/apps\/player\/games\/[^/]+$/.test(internalPath(parsed)) &&
     parsed.searchParams.get("tab") === "rink"
   )
-    return "venue";
+    return "rink";
   if (parsed.hostname === "discord.com") return "servers";
   if (
     parsed.origin === "https://www.youtube.com" &&
@@ -408,11 +417,15 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
     const emoji = TEAM_ACTION[rest.at(-1) ?? ""];
     return typeof emoji === "function" ? emoji([]) : emoji;
   },
-  "sp:going": "answer_in",
+  // One saves a time and the other opens the list: their words say which.
+  "sp:go": () => undefined,
+  "sp:goal": () => undefined,
+  "sp:off": () => undefined,
+  "sp:going": () => undefined,
   // The day and session selects carry no emoji of their own.
   "sp:going-day": () => undefined,
   "sp:going-pick": () => undefined,
-  "sp:dropin": "answer_in",
+  "sp:dropin": () => undefined,
   "sp:dropin-day": () => undefined,
   "sp:dropin-pick": () => undefined,
   "sp:dropin-goalie": () => undefined,
@@ -427,6 +440,8 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "sharpen:confirm-close": "cancel",
   "hollows:withdraw": "cancel",
   "sharpen:confirm-hollow": "reserved",
+  "sharpen:revise-hollow": "back",
+  "sharpen:change": "hollow_change",
   "sharpen:finish-confirm": "complete",
   "sharpen:undo": () => undefined,
   "sharpen:walkin": () => undefined,
@@ -436,6 +451,7 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "hollows:replace-confirm": "cycles",
   "hollows:remaining": "cycles",
   "hollows:ring": ([id]) => ring(id),
+  "hollows:browse": "radius_ring",
   "hollows:catalog": ([kind]) => (kind === "common" ? undefined : ring(kind)),
   "hollows:request": "request",
   "hollows:mine": "request",

@@ -24,7 +24,14 @@ import {
   sessionKey,
   type WeekSnapshot,
 } from "../src/stick-puck/types";
-import { admin, interaction, nextId, verifyStored, workshop } from "./helpers";
+import {
+  admin,
+  interaction,
+  nextId,
+  sentJson,
+  verifyStored,
+  workshop,
+} from "./helpers";
 import { outbound } from "./setup";
 import {
   arenaWeek,
@@ -120,7 +127,7 @@ beforeEach(async () => {
     calls.push({
       method: String(init?.method),
       url: String(url),
-      body: init?.body ? JSON.parse(String(init.body)) : {},
+      body: init?.body ? sentJson(init.body) : {},
     });
     if (init?.method === "DELETE") return new Response(null, { status: 204 });
     return Response.json({ id: nextId() });
@@ -134,11 +141,14 @@ beforeEach(async () => {
     );
   });
   await verifyStored();
-  for (let i = 0; i < 2; i++) {
+  // Until a pass sends nothing: an arena posted out of turn is posted again.
+  let sent = -1;
+  while (calls.length > sent) {
+    sent = calls.length;
     await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.setAlarm(Date.now()),
     );
-    await runDurableObjectAlarm(workshop());
+    await pass();
   }
   calls.length = 0;
 });
@@ -264,7 +274,7 @@ describe("icePick", () => {
     expect(await alarm()).not.toBeNull();
     await pass();
     expect(patches()).toHaveLength(1);
-    expect(JSON.stringify(patches()[0]?.body)).toContain(`<@${MAYA}>`);
+    expect(JSON.stringify(patches()[0]?.body)).toContain("skates tomorrow");
   });
 
   it("edits the arena message once per real change", async () => {
@@ -312,8 +322,8 @@ describe("icePick", () => {
     expect(await selected(BUTTON, MAYA)).toEqual([]);
     expect(await rows()).toEqual([{ session_key: key, user_id: MAYA }]);
     const post = patches().findLast((call) => call.url.includes(DI_CHANNEL));
-    expect(JSON.stringify(post?.body)).toContain(`<t:${drop().startsAt}:t>`);
-    expect(JSON.stringify(post?.body)).not.toContain(`<t:${later.startsAt}:t>`);
+    expect(JSON.stringify(post?.body)).toContain("**Mon 14**");
+    expect(JSON.stringify(post?.body)).not.toContain("**Sun 20**");
     expect(await pick(MAYA, later, true, request)).toEqual(first);
 
     await evictDurableObject(workshop());
@@ -338,7 +348,9 @@ describe("icePick", () => {
     const fromDiscord = await workshop().handle(press(PICK, THEO, [key]));
     expect(fromWeb).toEqual({ error: "This has expired" });
     expect(fromDiscord).toHaveProperty("type", 7);
-    expect(JSON.stringify(fromDiscord)).toContain("No longer scheduled");
+    expect(JSON.stringify(fromDiscord)).toContain(
+      "This list is out of date. Nothing was saved",
+    );
     expect(await rows()).toEqual([]);
   });
 

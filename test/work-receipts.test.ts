@@ -126,6 +126,18 @@ describe("sharpening receipts", () => {
     expect(await ring(booked)).toMatchObject({ cycles_used: 0 });
   });
 
+  it("records one use when a second try sends the same request again", async () => {
+    const sessionId = await session();
+    const guest = nextId();
+    await registerPlayer(guest);
+    const first = walkIn(guest, sessionId);
+    await workshop().profileMutation(operator, first);
+    await evictDurableObject(workshop());
+    await workshop().profileMutation(operator, first);
+    expect(await usage()).toHaveLength(1);
+    expect(await ring(booked)).toMatchObject({ uses: 1, cycles_used: 18 });
+  });
+
   it("binds a reviewed booking and Walk-in to the displayed ring while replay and correction keep the original usage", async () => {
     const sessionId = await session();
     const guest = nextId();

@@ -10,11 +10,25 @@ const rosterViews = [...workViews, "event-view.tsx", "event-reservations.tsx"];
 export const GRIND_PAGES = {
   [bench]: [
     ...rosterViews,
-    "apps/sharpening/bench.tsx",
+    "apps/sharpening/bench-view.tsx",
+    "apps/sharpening/bench/done.tsx",
+    "apps/sharpening/bench/pair.tsx",
+    "apps/sharpening/bench/sessions.tsx",
+    "apps/sharpening/pair.tsx",
+    "apps/sharpening/pair-parts.tsx",
+    "apps/sharpening/receipt.tsx",
+    "apps/sharpening/bench/walk-in.tsx",
     "apps/sharpening/scan-setup.tsx",
     "apps/sharpening/frame.tsx",
+    "shell/bar.tsx",
   ],
-  [walk]: [...workViews, "apps/sharpening/scan-setup.tsx"],
+  [walk]: [
+    ...workViews,
+    "apps/sharpening/bench/walk-in.tsx",
+    "apps/sharpening/pair.tsx",
+    "apps/sharpening/pair-parts.tsx",
+    "apps/sharpening/receipt.tsx",
+  ],
   [history]: rosterViews,
 } as const;
 
@@ -43,13 +57,20 @@ function pane(
   }));
 }
 
-const openPair: TourStep = {
-  route: bench,
-  anchor: "grind-open-pair",
-  kind: "do",
-  title: "Next pair",
-  body: "Check the name before opening.",
-};
+function addSteps(route: TourStep["route"], prefix: string): TourStep[] {
+  return [
+    ["target", "Where to record", "Pick a session, or work outside one."],
+    ["label-options", "Without a camera", "Scan also takes a code or image."],
+    ["find", "Jersey number", "Type the number on the sweater."],
+  ].map(([name, title, body]) => ({
+    route,
+    anchor: `${prefix}-${name}`,
+    kind: "point",
+    title: title as string,
+    body: body as string,
+  }));
+}
+
 const receiptViews = [bench, walk, history] as const;
 
 export const GRIND_TOURS: readonly TourDescriptor[] = [
@@ -65,19 +86,28 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
         title: "Skate label",
         body: "Match the label to this session.",
       },
+      // Beside a waiting pair, Scan is in the bar on a phone and under More.
       {
         route: bench,
-        anchor: "grind-roster-search",
+        anchor: "grind-menu-scan",
+        narrowAnchor: "shell-main",
         kind: "point",
-        title: "Find a reservation",
-        body: "Search by name or exact jersey number.",
+        title: "Skate label",
+        body: "Match the label to this session.",
       },
       {
         route: bench,
-        anchor: "grind-open-pair",
+        anchor: "grind-up-next",
         kind: "point",
         title: "Up next",
-        body: "Start with this reservation.",
+        body: "The next pair stands here.",
+      },
+      {
+        route: bench,
+        anchor: "grind-more",
+        kind: "point",
+        title: "Find a player",
+        body: "More has search and other sessions.",
       },
       {
         route: bench,
@@ -91,36 +121,18 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
         anchor: "grind-walk",
         kind: "do",
         title: "No reservation",
-        body: "Walk-in opens a player search.",
+        body: "Walk-in adds a pair by jersey number.",
       },
       {
         route: bench,
         anchor: "grind-empty-walk",
         kind: "do",
-        title: "Empty roster",
+        title: "Add a pair",
         body: "Walk-in adds a pair to this session.",
       },
-      {
-        route: walk,
-        anchor: "grind-target",
-        kind: "point",
-        title: "Where to record",
-        body: "Leave one-off work outside a session.",
-      },
-      {
-        route: walk,
-        anchor: "grind-label-options",
-        kind: "point",
-        title: "Without a camera",
-        body: "Enter the code or scan a saved image.",
-      },
-      {
-        route: walk,
-        anchor: "grind-find",
-        kind: "point",
-        title: "Player search",
-        body: "Match name, jersey and team.",
-      },
+      // Walk-in has its own page and also stands on the bench.
+      ...addSteps(walk, "grind"),
+      ...addSteps(bench, "grind-add"),
     ],
   },
   {
@@ -128,7 +140,6 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
     id: "grindHollow",
     label: "Check the hollow",
     steps: [
-      openPair,
       ...pane(
         "grind-requested",
         "Booked hollow",
@@ -144,7 +155,7 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
       ...pane(
         "grind-change",
         "Hollow change",
-        "Check extra passes before confirming.",
+        "A new hollow takes extra passes.",
       ),
     ],
   },
@@ -153,7 +164,20 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
     id: "grindFinish",
     label: "Finish a pair",
     steps: [
-      openPair,
+      {
+        route: bench,
+        anchor: "grind-skater",
+        kind: "point",
+        title: "Check the player",
+        body: "Match the name and jersey to the skates.",
+      },
+      {
+        route: bench,
+        anchor: "grind-more",
+        kind: "point",
+        title: "No work done",
+        body: "The menu can mark skates not sharpened.",
+      },
       ...pane(
         "grind-identity",
         "Check the player",
@@ -176,6 +200,13 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
     id: "grindReceipt",
     label: "Review a receipt",
     steps: [
+      {
+        route: bench,
+        anchor: "grind-done",
+        kind: "do",
+        title: "Reviewed skates",
+        body: "See outcomes, including skipped pairs.",
+      },
       ...([bench, history] as const).flatMap((route): TourStep[] => [
         {
           route,
@@ -192,12 +223,6 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
           body: "Open this player’s receipt to check the result.",
         },
       ]),
-      ...pane(
-        "grind-identity",
-        "Recorded player",
-        "Match name and jersey first.",
-        receiptViews,
-      ),
       ...pane(
         "grind-receipt",
         "Cycles used",

@@ -307,7 +307,7 @@ describe("Private training in Discord", () => {
     const command = await handle(
       interaction({ member: me, data: { name: "team" } }),
     );
-    expect(command.id("Training")).toBe(personal);
+    expect(command.id("Training")).toBe("tm:me:-:train");
     const profile = await handle(
       interaction({ member: me, data: { name: "profile" } }),
     );

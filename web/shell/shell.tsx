@@ -68,7 +68,7 @@ export type ShellProps = {
   children: ReactNode;
 };
 
-const useMedia = (query: string) =>
+export const useMedia = (query: string) =>
   useSyncExternalStore(
     useCallback(
       (turned) => {
@@ -90,8 +90,6 @@ const plain = (event: MouseEvent) =>
     event.shiftKey ||
     event.altKey
   );
-const front = (path: string) =>
-  path.replace(/[?#].*$/, "").replace(/\/+$/, "") || "/";
 const NOBODY: Job[] = [];
 const NO_ANSWERS: Entry[] = [];
 
@@ -399,7 +397,8 @@ function useKeys(phone: boolean) {
     const { documentElement: page } = document;
     const typing = () => !!document.activeElement?.matches(FIELDS);
     // A press that takes the focus off a field ends first, or the bar comes back
-    // under it and takes the click.
+    // under it and takes the click. A finger's focus moves after `pointerup`, so the
+    // press ends with its click.
     let pressed = false;
     const follow = () => {
       if (typing() === page.hasAttribute("data-keys")) return;
@@ -425,14 +424,16 @@ function useKeys(phone: boolean) {
     document.addEventListener("focusin", follow);
     document.addEventListener("focusout", left);
     document.addEventListener("pointerdown", press, true);
-    document.addEventListener("pointerup", release, true);
+    document.addEventListener("click", release, true);
+    document.addEventListener("contextmenu", release, true);
     document.addEventListener("pointercancel", release, true);
     screen.orientation?.addEventListener("change", turned);
     return () => {
       document.removeEventListener("focusin", follow);
       document.removeEventListener("focusout", left);
       document.removeEventListener("pointerdown", press, true);
-      document.removeEventListener("pointerup", release, true);
+      document.removeEventListener("click", release, true);
+      document.removeEventListener("contextmenu", release, true);
       document.removeEventListener("pointercancel", release, true);
       screen.orientation?.removeEventListener("change", turned);
       page.removeAttribute("data-keys");

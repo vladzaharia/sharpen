@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
 import sharp from "sharp";
+import { chromium } from "../browsers.mjs";
 
 export const origin =
   process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";

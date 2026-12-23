@@ -7,8 +7,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { registerHooks } from "node:module";
-import { chromium, webkit } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
+import { chromium, webkit } from "./browsers.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
 import { assertTapTargets, officeLink } from "./office-navigation.mjs";
 import { administrator } from "./staff-fixture.mjs";

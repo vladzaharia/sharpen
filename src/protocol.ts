@@ -55,6 +55,8 @@ export interface Interaction {
   data?: {
     name?: string;
     custom_id?: string;
+    /** The person or message a long-press entry was opened on. */
+    target_id?: string;
     options?: CommandOption[];
     values?: string[];
     components?: ModalComponent[];

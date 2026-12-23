@@ -5,11 +5,11 @@ export const DIALOG =
 export const POPUP = '[role="listbox"], [role="menu"], [role="tree"]';
 
 export function target(name: string) {
-  const marker = [
+  const markers = [
     ...document.querySelectorAll<HTMLElement>(
       `[data-tour="${CSS.escape(name)}"]`,
     ),
-  ].find(
+  ].filter(
     (node) =>
       !node.closest(
         "[hidden], [inert], [aria-hidden=true], :disabled, [aria-disabled=true]",
@@ -17,6 +17,13 @@ export function target(name: string) {
       node.getClientRects().length &&
       getComputedStyle(node).visibility !== "hidden",
   );
+  // A wide screen keeps the page's own control next to the task that repeats
+  // it: the one in the task is the one to point at.
+  const top = [...document.querySelectorAll(LAYER)].at(-1);
+  const marker =
+    markers.find((node) => top?.contains(node)) ??
+    markers.find((node) => !over(node)) ??
+    markers[0];
   // Composite controls may name one precise part. Keep that choice in
   // feature markup so the shared engine never guesses a list position.
   const selector = marker?.dataset.tourControl;
@@ -33,15 +40,27 @@ export const shown = (step: TourStep) =>
   (step.narrowAnchor && target(step.narrowAnchor)) ??
   null;
 
+/** A dialog, or the task a desktop stands in the side pane in its place. */
+const LAYER = `${DIALOG}, .shell-side--task`;
+
+/** Grind's pair beside the bench shows no button of its own: the bench's, which
+ * stays beside it, is the one to use. */
+const beside = (top: Element, anchor: Element) =>
+  top.matches(".grind-pair--behind") && !!anchor.closest(".grind-bench__pair");
+
 export const over = (anchor: Element | null) => {
-  const top = [...document.querySelectorAll(DIALOG)].at(-1);
-  return !!top && !(anchor && top.contains(anchor));
+  const top = [...document.querySelectorAll(LAYER)].at(-1);
+  return !!top && !(anchor && (top.contains(anchor) || beside(top, anchor)));
 };
+
+/** A read or a write in hand: what comes next on the page may not be there yet. */
+const LOADING = ".pending, [aria-busy=true]:not(.coach)";
+export const loading = () => !!document.querySelector(LOADING);
 
 export const interrupted = () =>
   Boolean(
     document.querySelector(
-      `${DIALOG}, ${POPUP}, [data-tour-silent], video[autoplay], .gd-roll, .pending, [aria-busy=true]:not(.coach)`,
+      `${LAYER}, ${POPUP}, [data-tour-silent], video[autoplay], .gd-roll, ${LOADING}`,
     ) ||
       document.activeElement?.matches(
         "input, textarea, select, [contenteditable=true]",

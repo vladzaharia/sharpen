@@ -1,13 +1,6 @@
 import { useLocation } from "@tanstack/react-router";
 import { Compass } from "lucide-react";
-import {
-  createContext,
-  lazy,
-  type ReactNode,
-  Suspense,
-  useContext,
-  useRef,
-} from "react";
+import { lazy, type ReactNode, Suspense, useRef } from "react";
 import { TOUR_COPY } from "../../../src/copy";
 import type { EventRoster } from "../../client";
 import type { useReservationFilter } from "../../event-reservations";
@@ -18,10 +11,6 @@ import { useWorkDialog } from "./dialog";
 
 const TourPicker = lazy(() => import("../../tour/picker"));
 const off: TourPlan = { steps: [] };
-
-// An open desktop draft stays mounted while Scan owns the page. Unregister
-// its plan while hidden so returning to the bench restores the same task.
-export const BehindScanner = createContext(false);
 
 export function GrindPlans({
   pair = off,
@@ -42,8 +31,12 @@ export function GrindPlans({
 }
 
 export const walkSteps = ["grind-target", "grind-label-options", "grind-find"];
+export const benchWalkSteps = walkSteps.map((name) =>
+  name.replace("grind-", "grind-add-"),
+);
 
-function key(
+/** One name for a skater’s work, so a tour follows it onto the pair’s page. */
+export function workSubject(
   event: string | undefined,
   player: string,
   completed?: number | null,
@@ -54,9 +47,8 @@ function key(
 
 type Review = "booking" | "walk" | "cancelled";
 
-function receiptSteps(review: Review) {
+export function receiptSteps(review: Review) {
   return [
-    "grind-identity",
     review === "walk" ? "grind-walk-receipt" : "grind-receipt",
     ...(review === "booking" ? ["grind-correct"] : []),
   ];
@@ -79,31 +71,17 @@ function finishSteps(booked: boolean) {
   ];
 }
 
-/** The first pending slot is set by the session, independently of search.
- * A filtered-out player can never become an example for another pair. */
+/** The latest finished work on a session, offered as an example. */
 export function RosterTours({
   event,
   filter,
-  canScan,
-  bench,
 }: {
   event: EventRoster;
   filter: ReturnType<typeof useReservationFilter>;
-  canScan: boolean;
-  bench: boolean;
 }) {
-  const { firstPending, reservations, latestReview } = filter;
-  const empty =
-    !event.reservations.length &&
-    !event.walkups.length &&
-    !event.walkIns.length;
-  const next =
-    bench && canScan && firstPending && reservations.includes(firstPending)
-      ? firstPending
-      : undefined;
-  const subject = next && key(event.id, next.user_id, undefined, next.slot);
+  const { latestReview } = filter;
   const receipt = latestReview && {
-    subject: key(
+    subject: workSubject(
       event.id,
       latestReview.user_id,
       "slot" in latestReview
@@ -122,45 +100,9 @@ export function RosterTours({
           : "walk",
       ),
     ],
-    offer: !next && !filter.term && !bench,
+    offer: !filter.term,
   };
-  return (
-    <GrindPlans
-      pair={
-        bench && canScan
-          ? {
-              subject: subject ?? event.id,
-              offer: !filter.term && filter.review === "all",
-              steps: empty
-                ? ["grind-scan", "grind-empty-walk", ...walkSteps]
-                : [
-                    "grind-scan",
-                    "grind-roster-search",
-                    ...(next ? ["grind-open-pair"] : []),
-                  ],
-            }
-          : undefined
-      }
-      hollow={
-        next && {
-          subject,
-          offer: false,
-          steps: [
-            "grind-open-pair",
-            ...hollowSteps(true, true, !!next.hollow_change),
-          ],
-        }
-      }
-      finish={
-        next && {
-          subject,
-          offer: false,
-          steps: ["grind-open-pair", ...finishSteps(true)],
-        }
-      }
-      receipt={receipt}
-    />
-  );
+  return <GrindPlans receipt={receipt} />;
 }
 
 /** A form is always manual. A stale read, correction, confirmation or
@@ -189,10 +131,9 @@ export function SelectedTours({
   canSave?: boolean;
 }) {
   const path = useLocation({ select: (l) => l.pathname });
-  const behindScanner = useContext(BehindScanner);
-  if (behindScanner || !isGrindPath(path)) return null;
+  if (!isGrindPath(path)) return null;
   if (blocked) return <GrindPlans />;
-  const subject = key(event, player, completed, slot);
+  const subject = workSubject(event, player, completed, slot);
   const manual = (steps: string[]) => ({ subject, steps, offer: false });
   if (review) return <GrindPlans receipt={manual(receiptSteps(review))} />;
   if (path === grindPaths.history) return <GrindPlans />;

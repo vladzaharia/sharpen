@@ -9,7 +9,7 @@ import {
 } from "../auth";
 import { base64url } from "../bytes";
 import { nativeClient } from "../core/native-client";
-import { readAppearance, readTheme } from "../core/theme";
+import { readAppearance, readWorn } from "../core/theme";
 import type { Env } from "../env";
 import { publicUrl } from "../hosts";
 import { bodyText } from "../request-body";
@@ -82,7 +82,7 @@ async function page(
     next,
     await signedServer(env, next),
     url.origin,
-    readTheme(request.headers.get("Cookie")),
+    readWorn(request),
     step,
     request.headers.get("User-Agent") ?? "",
     url.searchParams.get("sheet") ?? undefined,

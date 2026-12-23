@@ -213,3 +213,13 @@ describe("message rules", () => {
     ).toBe("");
   });
 });
+
+it("counts a name with an underscore as the reader sees it", () => {
+  const title = `${"a".repeat(29)}\\_${"b".repeat(30)}`;
+  expect(
+    messageViolations({
+      flags: 32768,
+      components: [{ type: 10, content: `### ${title}` }],
+    }).filter((found) => found.startsWith("first line")),
+  ).toEqual([]);
+});
