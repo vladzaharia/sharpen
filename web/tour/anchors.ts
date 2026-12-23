@@ -62,9 +62,9 @@ export const interrupted = () =>
     document.querySelector(
       `${LAYER}, ${POPUP}, [data-tour-silent], video[autoplay], .gd-roll, ${LOADING}`,
     ) ||
-    document.activeElement?.matches(
-      "input, textarea, select, [contenteditable=true]",
-    ),
+      document.activeElement?.matches(
+        "input, textarea, select, [contenteditable=true]",
+      ),
   );
 
 /** The name of the app in the header, where a tour is asked for. */
