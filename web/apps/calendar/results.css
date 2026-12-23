@@ -36,6 +36,19 @@
     max-inline-size: 36rem;
     margin-block-end: 8px;
   }
+  /* The record's right end stands higher than its left: the room it climbs into is its own, so
+     it never lies over the views above it. */
+  .calendar-results__kept > .ui-poster:first-child {
+    margin-block-start: var(--rise);
+  }
+  .calendar-results__action {
+    justify-self: start;
+    margin-block: 16px 4px;
+  }
+  .calendar-results__kept:has(> .calendar-results__action) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
   .calendar-results__hero-line {
     display: flex;
     align-items: center;
@@ -178,7 +191,24 @@
       inline-size: 112px;
     }
   }
+  /* A games page with nothing ahead: one poster and what to do about it. */
+  .player-games__none {
+    display: grid;
+    grid-template-columns: minmax(0, 36rem);
+    justify-items: start;
+    gap: 16px;
+    container-type: inline-size;
+  }
+  .player-games__none > .ui-poster {
+    justify-self: stretch;
+    margin-block-start: calc(min(100cqi, 36rem) * var(--tan));
+  }
+
   @media (min-width: 68.75em) {
+    /* With no third pane the header's shortcuts stand over this column: the views stop short. */
+    .calendar-results__hero[data-alone] .calendar-results__hero-slab {
+      max-inline-size: min(36rem, 100% - 12rem);
+    }
     .calendar-results {
       margin-block-start: -16px;
     }

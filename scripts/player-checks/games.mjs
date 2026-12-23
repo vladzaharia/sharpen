@@ -78,7 +78,7 @@ export default async function ({ browser, origin, output }) {
         await segments(page).waitFor();
         if (segment !== "Upcoming") await show(page, segment);
         await (name === "empty"
-          ? page.getByText("No games coming up.")
+          ? page.getByText("No games coming up")
           : segment === "Leaders"
             ? page.getByRole("table").first()
             : page.getByRole("list", {
