@@ -211,6 +211,7 @@ describe("game details scoring", () => {
         numeral: "00",
         mine: true,
         assists: ["Ann"],
+        assistNumerals: ["0"],
       },
       {
         period: null,
