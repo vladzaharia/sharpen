@@ -1,5 +1,4 @@
 import { Megaphone } from "lucide-react";
-import { useState } from "react";
 import { Group, ListRow, Plate, RowList } from "../../../packages/ui/src";
 import { EVENT_TO_SEND } from "../../../src/copy";
 import { BlockButton } from "../../shell/account/block";
@@ -7,14 +6,12 @@ import { Styles } from "../../shell/styles";
 import { clock, dayLabel } from "../../team/format";
 import { Button } from "../../ui";
 import { AnnouncementNotice } from "../game-announcements";
-import { Composer } from "./announcement-form";
+import { useComposer } from "./announcement-form";
 import styles from "./announcement-form.css?url";
 import { type AnnouncementChange, waitingForGame } from "./announcement-queue";
 import { gameKey, todayKey } from "./data";
 import type { Game } from "./ops";
 import { useRallyQueues } from "./queues";
-
-export { Composer };
 
 /** A plate only when no two people have this name. */
 const authorSign = (game: Game, by: string | null) => {
@@ -62,11 +59,9 @@ const CELLS = { lead: true, action: true, menu: true };
 /** Everything the team has been told about this game, with the ways to add to it and to change it. */
 export function RallyAnnouncements({ game, now }: { game: Game; now: number }) {
   const {
-    announcements: { offline, drafts },
+    announcements: { offline },
   } = useRallyQueues();
-  const [chosen, setChosen] = useState<AnnouncementChange>();
-  /** The edit a removal was asked from. */
-  const [kept, setKept] = useState<AnnouncementChange>();
+  const { write, composer } = useComposer(game, now);
   const target = {
     gameId: game.id,
     team: game.teamId,
@@ -77,8 +72,6 @@ export function RallyAnnouncements({ game, now }: { game: Game; now: number }) {
   const pending = offline.ops.filter(
     (op) => here(op) && op.opId !== offline.sending,
   );
-  const review = drafts.records.find(here);
-  const active = chosen ?? review?.payload;
   const notes = (game.announcements ?? []).filter(
     ({ gameId, audience, text }) =>
       gameId === game.id && audience === "team" && text.trim(),
@@ -109,7 +102,7 @@ export function RallyAnnouncements({ game, now }: { game: Game; now: number }) {
                           .announcementId === note.id,
                     )}
                     onClick={() =>
-                      setChosen({
+                      write({
                         ...target,
                         announcementId: note.id,
                         expectedVersion: note.version,
@@ -155,36 +148,13 @@ export function RallyAnnouncements({ game, now }: { game: Game; now: number }) {
           variant="primary"
           aria-haspopup="dialog"
           onClick={() =>
-            setChosen({ ...target, action: "announcement-add", text: "" })
+            write({ ...target, action: "announcement-add", text: "" })
           }
         >
           Announce
         </Button>
       </div>
-      {active && (
-        <Composer
-          key={chosen ? "editing" : review?.opId}
-          change={active}
-          game={game}
-          now={now}
-          onClose={() => {
-            if (!chosen && review)
-              void drafts.remove(offline.store, review.opId);
-            setChosen(undefined);
-            setKept(undefined);
-          }}
-          onKeep={kept && (() => setChosen(kept))}
-          onRemove={
-            active.action === "announcement-edit"
-              ? () => {
-                  const { text: _, ...rest } = active;
-                  setKept(active);
-                  setChosen({ ...rest, action: "announcement-remove" });
-                }
-              : undefined
-          }
-        />
-      )}
+      {composer}
     </Group>
   );
 }

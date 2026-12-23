@@ -19,7 +19,7 @@ import { Styles } from "../../shell/styles";
 import { Button, ConfirmDialog, Form, Notice, TextArea, toast } from "../../ui";
 import { useTeamText } from "../team-text";
 import styles from "./announcement-form.css?url";
-import type { AnnouncementChange } from "./announcement-queue";
+import { type AnnouncementChange, waitingForGame } from "./announcement-queue";
 import type { Game } from "./ops";
 import { useRallyQueues } from "./queues";
 
@@ -51,6 +51,49 @@ function Line({
       ))}
     </div>
   );
+}
+
+/** The composer of one game, for one visit: what is written here, or else a change that waited for
+ * a signal and met a newer one. It stays mounted from the first press to the close, so what was
+ * typed and what was answered last through a removal that is called off. */
+export function useComposer(game: Game, now: number) {
+  const { announcements } = useRallyQueues();
+  const { drafts, offline } = announcements;
+  const [chosen, setChosen] = useState<AnnouncementChange>();
+  const [kept, setKept] = useState<AnnouncementChange>();
+  /** The held change this visit began with, once "Remove" has replaced it. */
+  const [held, setHeld] = useState<string>();
+  const review = drafts.records.find(({ payload }) =>
+    waitingForGame(payload, game.teamId, game.id),
+  );
+  const change = chosen ?? review?.payload;
+  const draft = held ?? (chosen ? undefined : review?.opId);
+  const composer = change && (
+    <Composer
+      key={draft ?? "editing"}
+      game={game}
+      now={now}
+      change={change}
+      onClose={() => {
+        if (draft) void drafts.remove(offline.store, draft);
+        setChosen(undefined);
+        setKept(undefined);
+        setHeld(undefined);
+      }}
+      onKeep={kept && (() => setChosen(kept))}
+      onRemove={
+        change.action === "announcement-edit"
+          ? () => {
+              const { text: _, ...rest } = change;
+              setHeld(draft);
+              setKept(change);
+              setChosen({ ...rest, action: "announcement-remove" });
+            }
+          : undefined
+      }
+    />
+  );
+  return { write: setChosen, composer };
 }
 
 /** Writes, edits and removes one announcement to the team. */
@@ -167,7 +210,7 @@ export function Composer({
         busy={busy}
         disabled={Boolean(warning)}
         cancel={warning ? "Close" : "Keep it"}
-        onClose={warning ? onClose : (onKeep ?? onClose)}
+        onClose={onKeep ?? onClose}
         onConfirm={() => void submit()}
         error={warning ? null : failure}
       >

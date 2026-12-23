@@ -388,12 +388,69 @@ export async function run(h, size) {
 
   // Home removes from the edit sheet, and still asks first.
   await listed(page, "Room 5 after all.").click();
+  const typed = composer(page).getByRole("textbox");
+  await typed.fill("Room 6 after all.");
   await button(composer(page), "Remove").click();
   const gone = page.getByRole("dialog", { name: "Remove announcement?" });
+  await button(gone, "Keep it").click();
+  assert.equal(await typed.inputValue(), "Room 6 after all.", "Home: Keep it");
+  await button(composer(page), "Remove").click();
   await button(gone, "Remove").click();
   await gone.waitFor({ state: "hidden" });
   await listed(page, "Room 5 after all.").waitFor({ state: "hidden" });
   assert.ok(!game.announcements.some((n) => n.text === "Room 5 after all."));
+
+  // A change that waited for a signal and met a newer one is held for her.
+  const newerOne = (text) => {
+    const [note] = game.announcements;
+    game.announcements = [
+      { ...note, by: "Sam Ortiz", text, version: note.version + 1 },
+    ];
+    changed();
+  };
+  const hers = "Use the side door.";
+  await theirPane(other);
+  const offline = await edit(other, draft);
+  await alternate.context.setOffline(true);
+  await offline.getByRole("textbox").fill(hers);
+  await button(offline, "Save").click();
+  await offline.waitFor({ state: "hidden" });
+  newerOne("Use the north door.");
+  await alternate.context.setOffline(false);
+  const held = composer(other);
+  await held.getByText("Sam Ortiz changed this").waitFor();
+  assert.equal(await held.getByRole("textbox").inputValue(), hers);
+  await button(held, "Replace").click();
+  await button(held, "Remove").click();
+  const asked = other.getByRole("dialog", { name: "Remove announcement?" });
+  await asked.waitFor();
+  assert.ok(
+    await button(asked, "Remove").isEnabled(),
+    "The change she answered holds Remove back",
+  );
+  await button(asked, "Keep it").click();
+  assert.equal(await held.getByRole("textbox").inputValue(), hers, "Keep it");
+  await button(held, "Save").click();
+  await held.waitFor({ state: "hidden" });
+  assert.equal(posts.at(-1).text, hers);
+  await other.reload();
+  await theirPane(other);
+  await menu(other, hers).waitFor();
+  assert.equal(await held.count(), 0, "The held draft outlived its save");
+
+  // A removal that meets a change goes back to the words.
+  const last = await edit(other, hers);
+  await last.getByRole("textbox").fill("Half a thought");
+  await button(last, "Remove").click();
+  await asked.waitFor();
+  newerOne("Use the south door.");
+  await alternate.advance(11000);
+  await asked.getByText("This announcement changed.").waitFor();
+  await button(asked, "Close").click();
+  await last.getByText("Sam Ortiz changed this").waitFor({ timeout: 5000 });
+  assert.equal(await last.getByRole("textbox").inputValue(), "Half a thought");
+  await last.getByRole("button", { name: "Close" }).click();
+  await last.waitFor({ state: "hidden" });
 
   await theirPane(other);
   await button(other, "Announce").click();

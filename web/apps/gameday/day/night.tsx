@@ -5,7 +5,7 @@ import { Task } from "../../../shell/side";
 import { Pending } from "../../../ui";
 import { useReturn, useWaited } from "../../player/next/opening";
 import { useGameAlerts } from "../alerts";
-import { type AnnouncementChange, waitingForGame } from "../announcement-queue";
+import { useComposer } from "../announcement-form";
 import { useRollRows } from "../attendance";
 import { paintOf } from "../bench";
 import { FillSlot } from "../board/slot";
@@ -14,12 +14,10 @@ import { DockStatus } from "../dock";
 import { useDuties } from "../duties";
 import type { ScreenProps } from "../frame";
 import { useGameActions } from "../game-actions";
-import { Composer } from "../game-announcements";
 import { GameNoticeFor } from "../game-extras";
 import { type DayGame, rallyJobs } from "../jobs";
 import { effectiveAnswers, effectiveLineup, moveOp } from "../lineup-model";
 import { PlayerSheet } from "../player-sheet";
-import { useRallyQueues } from "../queues";
 import { ConflictReview } from "../review";
 import type { GameStep } from "../steps";
 import { useGamePlace } from "../tactics";
@@ -53,15 +51,7 @@ export function GameNight({
   const now = Math.floor(time.nowMs / 1000);
   const finding = useLayer("find-goalie");
   useRollTour(props);
-  const [message, setMessage] = useState<AnnouncementChange>();
-  const {
-    announcements: { drafts, offline },
-  } = useRallyQueues();
-  /** A change that waited for a signal and met a newer one. */
-  const review = drafts.records.find(({ payload }) =>
-    waitingForGame(payload, game.teamId, game.id),
-  );
-  const change = message ?? review?.payload;
+  const announcement = useComposer(game, now);
   const [duty, setDuty] = useState<string>();
   const [reviewing, setReviewing] = useState(false);
   const acts = useGameActions(props);
@@ -134,7 +124,7 @@ export function GameNight({
     ask,
     acts,
     findGoalie: finding.show,
-    announce: setMessage,
+    announce: announcement.write,
     give: setDuty,
     mark: (person, status) =>
       void props.send({
@@ -200,34 +190,7 @@ export function GameNight({
           />
         </Suspense>
       )}
-      {change && (
-        <Composer
-          key={message ? "editing" : review?.opId}
-          game={game}
-          now={now}
-          change={change}
-          onRemove={() => {
-            if (change.action !== "announcement-edit") return;
-            if (!message && review)
-              void drafts.remove(offline.store, review.opId);
-            const { gameId, team, audience, announcementId, expectedVersion } =
-              change;
-            setMessage({
-              gameId,
-              team,
-              audience,
-              announcementId,
-              expectedVersion,
-              action: "announcement-remove",
-            });
-          }}
-          onClose={() => {
-            if (!message && review)
-              void drafts.remove(offline.store, review.opId);
-            setMessage(undefined);
-          }}
-        />
-      )}
+      {announcement.composer}
       <DutyTask duty={duty} onClose={() => setDuty(undefined)} />
       {alerts.sheet}
       <PlaceLayer props={props} />
