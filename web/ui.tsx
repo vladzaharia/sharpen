@@ -47,14 +47,15 @@ export function Failure({
   ...props
 }: ComponentProps<typeof UiFailure>) {
   const status = error instanceof ApiError ? error.status : undefined;
-  // What is gone, or not this person's to open, leads on rather than asking again.
-  const ended = status === 403 || status === 404;
+  const missing = status === 404;
+  // What is gone, or not this person's to open, leads on. A refused action keeps its retry.
+  const onward = missing || (status === 403 && !retry);
   return (
     <UiFailure
       {...props}
       error={error}
-      retry={ended ? undefined : retry}
-      action={props.action ?? (ended ? <Onward /> : undefined)}
+      retry={missing ? undefined : retry}
+      action={props.action ?? (onward ? <Onward /> : undefined)}
     />
   );
 }
