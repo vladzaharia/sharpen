@@ -50,7 +50,13 @@ export const officeMenu = (page, name) =>
 /** Every place of the office, opened out where this width keeps it behind a press. */
 export async function openOffice(page) {
   await officeBar(page).waitFor();
-  if (await everything(page).isVisible()) await everything(page).click();
+  const open = page.getByRole("navigation", {
+    name: "Everything",
+    exact: true,
+  });
+  // A second press of Everything would close it again.
+  if ((await everything(page).isVisible()) && !(await open.isVisible()))
+    await everything(page).click();
   const places = page.locator("nav.shell-everything");
   await places.getByRole("link", { includeHidden: true }).first().waitFor({
     state: "attached",
@@ -84,6 +90,18 @@ export async function closeOfficeMenu(menu) {
   await sheet.filter({ visible: true }).waitFor({ state: "hidden" });
 }
 
+/** Read the office again. The card stays open and Refresh stays off while it runs. */
+export async function refreshOffice(page) {
+  const card = await openStaffActions(page);
+  const refresh = card.getByRole("button", { name: "Refresh", exact: true });
+  await refresh.click();
+  await card
+    .locator("button:disabled")
+    .filter({ hasText: "Refresh" })
+    .waitFor({ state: "hidden" });
+  await closeOfficeMenu(card);
+}
+
 /** Old headings of the menus, as groups of the places. */
 const groups = {
   Server: "settings",
@@ -103,7 +121,14 @@ export async function officeLink(page, name) {
     .getByRole("link", { includeHidden: true })
     .filter({ has: page.getByText(renamed[name] ?? name, { exact: true }) });
   await link.first().waitFor({ state: "attached" });
-  await unfold(places.locator("section").filter({ has: link }));
+  // `has` is matched from inside each section, so it starts from the page.
+  await unfold(
+    places.locator("section").filter({
+      has: page.locator("a").filter({
+        has: page.getByText(renamed[name] ?? name, { exact: true }),
+      }),
+    }),
+  );
   return link;
 }
 

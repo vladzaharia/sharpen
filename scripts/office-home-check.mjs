@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { openClubs } from "./account-controls.mjs";
 import { assertLayerFits } from "./browser-media.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
-import { openStaffActions } from "./office-navigation.mjs";
+import { refreshOffice } from "./office-navigation.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
 
 const north = "100000000000000002";
@@ -103,14 +103,13 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
         return json(data);
       }
     }
+    // The list of places asks for the teams; this check has none to name.
+    if (pathname === "/api/team/overview")
+      return route.fulfill({ status: 403, json: { error: "Denied." } });
     failures.push(`Unexpected read or write ${pathname}`);
     return route.fulfill({ status: 403, json: { error: "Denied." } });
   });
-  const refresh = async () => {
-    const menu = await openStaffActions(page);
-    await menu.getByRole("button", { name: "Refresh" }).click();
-    await menu.waitFor({ state: "hidden" });
-  };
+  const refresh = () => refreshOffice(page);
   const main = page.getByRole("main");
   const totals = main.locator(".office-totals");
   const failed = totals.getByRole("link", { name: /Failed sync/ });

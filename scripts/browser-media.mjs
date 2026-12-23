@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
-import { appSwitch } from "./account-controls.mjs";
+import { appSwitch, closeAccount, openAccount } from "./account-controls.mjs";
 import { targetSize } from "./office-navigation.mjs";
 
 export const avatarHash = "f".repeat(32);
@@ -360,88 +360,37 @@ export async function assertAppHeader(page, team) {
   );
 }
 
-// Front Office keeps the old header until it moves into the frame (O0), which removes this.
-/** All four app bars start at the viewport edge, including above a sidebar. */
-export async function assertOfficeHeader(page, team) {
-  const header = page.locator(".app-header");
-  const picker = header.locator(".app-switcher");
-  const brand = picker.locator(".app-wordmark");
-  await brand.waitFor();
-  const name = await brand.locator("strong").textContent();
-  const switcher = picker.getByRole("link", {
-    name: `${name}, Switch apps`,
-    exact: true,
-  });
-  await switcher.waitFor();
-  assert.equal(await picker.locator("a,button").count(), 1);
+/** Front Office in the frame: the app's header, the server named there once and
+ * nowhere else in the frame, one way to another server (through the account card),
+ * and nothing wider than the screen. */
+export async function assertOfficeHeader(page, server) {
+  await assertAppHeader(page, server);
+  const header = page.getByRole("banner");
+  assert.equal(await header.getByText(server.name, { exact: true }).count(), 1);
+  assert.equal(
+    await page
+      .getByRole("navigation", { name: "Places", exact: true })
+      .getByText(server.name, { exact: true })
+      .count(),
+    0,
+    "the places do not name the server again",
+  );
+  const switches = page.getByRole("button", { name: /^Switch (club|server)/ });
+  assert.equal(
+    await switches.count(),
+    0,
+    "no server switcher outside the card",
+  );
+  const panel = await openAccount(page);
+  assert.equal(await switches.count(), 1, "one way to another server");
+  await closeAccount(page);
+  await panel.waitFor({ state: "hidden" });
   assert.ok(
-    await switcher.evaluate(
-      (node) =>
-        node.matches('a.app-wordmark[href][aria-haspopup="dialog"]') &&
-        node.tabIndex === 0 &&
-        node.querySelector("strong") &&
-        node.querySelector("img") &&
-        !!node.querySelector("svg"),
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
     ),
-    "The whole brand switches apps and links to My apps",
+    "nothing is wider than the screen",
   );
-  const mark = header.locator(".app-header-mark");
-  await mark.waitFor();
-  if (team) {
-    assert.equal(
-      await header
-        .locator(".app-header-title, .header-team > span")
-        .first()
-        .textContent(),
-      team.name,
-    );
-    const crest = await header
-      .locator(":scope > .crest, .header-team > .crest")
-      .boundingBox();
-    if (crest) {
-      assert.equal(crest.width, 22);
-      assert.equal(crest.height, 22);
-    } else {
-      // A narrow header carries the selection in its control instead of a second label.
-      assert.ok(
-        await header.locator(".team-control, .header-team").first().isVisible(),
-      );
-    }
-  }
-  const bar = await header.boundingBox();
-  const trigger = await switcher.boundingBox();
-  const logo = await mark.boundingBox();
-  assert.equal(bar.x, 0);
-  assert.equal(bar.y, 0);
-  assert.equal(bar.width, page.viewportSize().width);
-  const app = Object.keys(APP_NAMES).find((id) => APP_NAMES[id] === name);
-  assert.ok(app, name);
-  assert.equal(await mark.getAttribute("src"), interfaceMarkPath(app, "snow"));
-  assert.ok(
-    await mark.evaluate(async (node) => {
-      await node.decode();
-      return node.naturalWidth > 0;
-    }),
-    "app mark is loaded",
-  );
-  const size = await targetSize(page);
-  assert.ok(trigger.width >= size && trigger.height >= size);
-  assert.ok(trigger.y >= 0 && trigger.y + trigger.height <= bar.height);
-  assert.ok(trigger.x >= 0 && trigger.x + trigger.width <= bar.width);
-  assert.ok(logo.x >= 15 && logo.x <= Math.max(40, (bar.width - 1264) / 2 + 2));
-  assert.ok(logo.width >= 25 && logo.width <= 28);
-  assert.equal(logo.height, logo.width);
-  assert.ok(
-    Math.abs(logo.y + logo.height / 2 - trigger.y - trigger.height / 2) < 1,
-    "app mark and switcher align",
-  );
-  const rail = page.locator(
-    ".sidebar:visible, [data-app=player] .app-dock:visible",
-  );
-  if (await rail.count()) {
-    const bounds = await rail.boundingBox();
-    if (bounds.width < bar.width) assert.equal(bounds.y, bar.height);
-  }
 }
 
 /** The way out of a page that the bar does not hold: the header's arrow on a

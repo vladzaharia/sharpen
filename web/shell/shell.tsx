@@ -136,10 +136,12 @@ export function Shell({
         : entries.find((entry) => entry.id === marked),
     [marked, pathname, entries, search],
   );
-  const at = placeInBar(pathname, bar, here);
+  // A host serves one of its places at `/`, which is then that place's own page.
+  const address = pathname === "/" && here ? front(here.to) : pathname;
+  const at = placeInBar(address, bar, here);
   const isFront =
-    (at === "next" && front(pathname) === front(bar.next)) ||
-    (at === "main" && front(pathname) === front(bar.main.to)) ||
+    (at === "next" && front(address) === front(bar.next)) ||
+    (at === "main" && front(address) === front(bar.main.to)) ||
     (at === "training" &&
       !!bar.training &&
       front(pathname) === front(bar.training.to));

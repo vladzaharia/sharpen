@@ -248,12 +248,16 @@ export function OfficeFrame({
   const front =
     !staff && pathname === "/dashboard" ? { ...bar, next: pathname } : bar;
   return (
-    // One place needs no list and no bar.
     <div
       className={
         staff ? "office office-frame" : "office office-frame office-member"
       }
-      data-alone={pages.length < 2 || undefined}
+      // Hidden only with nowhere to go: away from a sole place, the places lead back.
+      data-alone={
+        !pages.length ||
+        (pages.length === 1 && pages[0]?.id === here.mark) ||
+        undefined
+      }
     >
       <link rel="stylesheet" href={styles} precedence="office" />
       <AppFrame
