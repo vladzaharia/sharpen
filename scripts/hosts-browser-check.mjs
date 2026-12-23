@@ -177,7 +177,13 @@ async function checkSwitches(context, failures) {
     await trigger(app).click();
     await mine.press("Enter");
     await page.waitForURL(profile);
-    await page.locator(".profile-head").waitFor();
+    await page
+      .getByRole("heading", {
+        level: 1,
+        name: "My profile",
+        includeHidden: true,
+      })
+      .waitFor({ state: "attached" });
     await page.goBack();
     await trigger(app).waitFor();
     assert.equal(page.url(), task);
