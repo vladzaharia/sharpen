@@ -18,7 +18,7 @@ import {
   SegmentTime,
   Strip,
 } from "../../../packages/ui/src";
-import { type Paint, paintProps } from "../../../packages/ui/src/paint";
+import { paintProps } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
 import {
   benchCall,
@@ -36,16 +36,13 @@ import { DrillPreview } from "./lesson/preview";
 import { posterLines } from "./library-words";
 import { PlusMark } from "./mark";
 import { Board } from "./prep-board";
+import { paintOf } from "./prep-paint";
 import { chosen, type Read, result, role } from "./prep-words";
 import { Control } from "./review/control";
 import { GameCues } from "./review/focus";
 import { matchup, type Surface, scout } from "./review/model";
 import { GameRink } from "./review/personal";
 import { drillFor } from "./training-choice";
-
-/** A club without a color of its own stands on plain steel. */
-export const paintOf = (color?: string): Paint =>
-  color ? { team: color } : "steel";
 
 /** Only a league game is played against a club that can be scouted. */
 const opponentOf = ({ kind, opponent }: HoneGame) =>

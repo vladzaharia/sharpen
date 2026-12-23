@@ -18,8 +18,8 @@ import { Task } from "../../shell/side";
 import { useTop } from "../../shell/stage";
 import { dayLabel, plural } from "../../team/format";
 import { PlusMark } from "./mark";
-import { paintOf } from "./prep";
 import { Board } from "./prep-board";
+import { paintOf } from "./prep-paint";
 import { Games, Nothing } from "./prep-scout";
 import { firstOpponent, type Read, sweaters, weigh } from "./prep-words";
 import {
