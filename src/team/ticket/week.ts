@@ -84,7 +84,7 @@ export function weekTicket({
   const them = game.opponent ? `vs ${name(game.opponent)}` : versus(game);
   const movedSay = newRink
     ? `Moved to ${name(rink)}: ${gameWords(game)}`
-    : `Moved to ${clockOfDay.join(" ")}: ${[`${weekday} ${them}`, rink && name(rink)].filter(Boolean).join(", ")}`;
+    : `Moved to ${clockOfDay.join(" ")}: ${weekday} ${them}`;
   return ticket({
     face,
     say: moved
@@ -107,12 +107,12 @@ export function weekTicket({
           .filter(Boolean)
           .join(", "),
       ],
+      !newRink && !!was && ["game_moved", "Was", dayClock(was, game.time_zone)],
       [
         "clock",
         practice ? "On the ice" : "Puck drop",
         dateClock(game.starts_at, game.time_zone),
       ],
-      !newRink && !!was && ["game_moved", "Was", dayClock(was, game.time_zone)],
       kitFact(game, !practice && !moved),
       ...(lines ?? []),
       ...whoFacts(who, !lines),

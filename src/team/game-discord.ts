@@ -30,6 +30,7 @@ import { runningLateOpen } from "../player/games";
 import type { Message, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import { type Ca, currentCa } from "./alerts";
+import { gameAnnouncements } from "./announcements";
 import {
   ANSWERS,
   type Answer,
@@ -76,6 +77,7 @@ import {
 } from "./duties";
 import { dutyVersion, passDuty } from "./duties-discord";
 import { SuspendedError } from "./eligibility";
+import { gameEvents } from "./events";
 import { gameWho } from "./games";
 import { gameSync } from "./league/discord";
 import {
@@ -358,10 +360,18 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
       ? [gameButton(game.id, "manage", "Manage game")]
       : []),
   ];
+  // The page of announcements and events is offered when it holds something, or he may write there.
+  const extras =
+    rank === "captain" ||
+    rank === "alternate" ||
+    gameAnnouncements(sql, game.team_id, game.id).length > 0 ||
+    gameEvents(sql, game.team_id, game.id).length > 0;
   // By the id alone: the room has its own control beside the game, and More keeps to the matter.
   const rest = [
     ...own,
-    ...gameExtrasRows(core, game.id).flatMap((one) => one.components),
+    ...(extras
+      ? gameExtrasRows(core, game.id).flatMap((one) => one.components)
+      : []),
   ];
   // A ticket with no goalie has no In and Out of its own: whoever has not answered finds them here.
   // In a row of its own: a row of four loses its emoji.

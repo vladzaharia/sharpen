@@ -117,7 +117,7 @@ export const REASONS = {
   // A date or a time that can't be read
   unread: {
     say: (f: { typed: string; kind: "day" | "time"; like: string }) =>
-      `"${escapeMarkdown(cut(f.typed, 24))}" is not a ${f.kind}${f.kind === "time" ? ". Nothing was saved" : ""}`,
+      `"${escapeMarkdown(cut(f.typed, 24))}" is not a ${f.kind}. Nothing was saved`,
     note: (f: {
       typed: string;
       kind: "day" | "time";

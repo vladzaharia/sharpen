@@ -3,6 +3,7 @@ import { runMutation } from "../core/ledger";
 import { richMessage } from "../discord-layout";
 import { modalValue, privateMessage } from "../discord-ui";
 import { InputError } from "../errors";
+import { cleanServerName } from "../server-name";
 import { rankRoles } from "./card";
 import type { TeamContext } from "./discord";
 import { phoneClearedMessage, phoneSavedMessage } from "./dm-messages";
@@ -29,7 +30,9 @@ export function dmPhoneClear(context: TeamContext) {
   const { core, i } = context;
   return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
     writeOwn(context, "");
-    return { type: 7, data: phoneClearedMessage(guildOf(context)) };
+    const server = core.storage.kv.get<{ name: string }>("server-brand");
+    const name = cleanServerName(server?.name);
+    return { type: 7, data: phoneClearedMessage(guildOf(context), name) };
   });
 }
 

@@ -283,7 +283,7 @@ import {
   freshEquipment,
   type RingHistory,
 } from "./equipment";
-import { DrawnRefusal, SkippedHour, UNREAD } from "./errors";
+import { DrawnRefusal, SkippedHour, UNREAD, UnreadDay } from "./errors";
 import {
   bookable,
   commonHollowIds,
@@ -11347,6 +11347,8 @@ export class Workshop extends DurableObject<Env> {
         own?.note,
       );
     if (skipped) return refuse("skipped_hour", skipped, { reopen });
+    if (error instanceof UnreadDay)
+      return refuse("unread", error.facts, { reopen });
     const typed = wrong?.value;
     if (typed && error.discord === UNREAD)
       return refuse(

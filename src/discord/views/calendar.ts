@@ -8,7 +8,7 @@ import {
 import { Temporal } from "@js-temporal/polyfill";
 import { escapeMarkdown, escapeText } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
-import { InputError } from "../../errors";
+import { InputError, UnreadDay } from "../../errors";
 import { teamClub } from "../../pictures/club";
 import type { Settings } from "../../settings";
 import type { Answer } from "../../team/availability";
@@ -23,7 +23,6 @@ import { acceptedSpot } from "../../team/sub-seat";
 import { saveTimeAway, takeTimeAwayBack, tripsOf } from "../../team/time-away";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { cut, fact, pick, press, row, text, view } from "../parts";
-import { says } from "../refusals";
 import { askFirst, nextView, whenAndWear, whoLines } from "./next";
 import {
   answerTo,
@@ -511,11 +510,7 @@ const saveAway: TeamHandler = (context) => {
         kept: `Your ${which} day, ${kept.slice(0, 24)}, is still in the form`,
       }),
     };
-    throw new InputError(
-      `"${typed.slice(0, 24)}" is not a day`,
-      id,
-      says("unread", facts),
-    );
+    throw new UnreadDay(id, facts);
   };
   const from = day("from", "Dec 27");
   // The last day follows the first, also over the new year.

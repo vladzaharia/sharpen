@@ -459,6 +459,8 @@ it("a moved game says that it moved, to when and from when", async () => {
   expect(shown()).toContain("Who was in is still in");
   expect(shown()).toContain(`Was:** ${dayClock(first, "America/Los_Angeles")}`);
   expect(shown()).not.toContain("In or out?");
+  expect(shown()).not.toMatch(/Moved to [^"\\]*, Rink/);
+  expect(shown().indexOf("Was:**")).toBeLessThan(shown().indexOf("Puck drop"));
 });
 
 it("a new rink is named in the first line, and the old one under it", async () => {
