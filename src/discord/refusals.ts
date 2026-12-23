@@ -79,6 +79,10 @@ export const REASONS = {
     say: () => "Sessions live in the server. Nothing was made",
     next: "back",
   },
+  server_press: {
+    say: () => "That only works in the server. Nothing was saved",
+    next: "back",
+  },
   sharpeners_only: {
     say: () => "Only sharpeners can confirm a pair. Nothing was saved",
     next: "back",
@@ -271,3 +275,9 @@ export function refused(
     }),
   );
 }
+
+/** A press from outside a server is refused in the words of what was pressed. */
+export const outsideServer = (data?: { custom_id?: string; name?: string }) =>
+  data?.name === "sharpen" || data?.custom_id?.startsWith("sharpen:")
+    ? ("server_only" as const)
+    : ("server_press" as const);

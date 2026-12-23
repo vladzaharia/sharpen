@@ -146,7 +146,7 @@ export function withdrawSettledNotices(
         userId,
         message: replacement,
         ring: "dm.sharpened",
-      startsAt: null,
+        startsAt: null,
       });
     // On its way: a retry says the new text, and an earlier try that arrived is edited once its id is known.
     else

@@ -85,6 +85,7 @@ const scenes: Scene[] = [
     ),
   ),
   scene("Nothing was saved", refuse("broke", {}, game)),
+  scene("Pressed outside the server", refuse("server_press", {}, game)),
   scene("Something broke", refuse("broke_after", {}, game)),
 ];
 export default scenes;

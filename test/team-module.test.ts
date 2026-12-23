@@ -799,6 +799,15 @@ describe("direct-message entry", () => {
     expect(body).not.toContain("Teams are off");
   });
 
+  it("speaks of sessions outside a server only when a session was pressed", async () => {
+    const said = async (id: string) =>
+      (await SELF.fetch(await signed(dm(id)))).text();
+    expect(await said("sharpen:new")).toContain("Sessions live in the server");
+    const other = await said("roles:pick");
+    expect(other).toContain("That only works in the server");
+    expect(other).not.toContain("Sessions");
+  });
+
   it("opens Sharpen, with no server, when the press cannot be completed", async () => {
     expectLogs("interaction_failed");
     const spy = vi.spyOn(env.WORKSHOPS, "getByName").mockReturnValue({

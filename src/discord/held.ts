@@ -19,7 +19,6 @@ export function remember(
   modal: Modal,
   now: number,
 ) {
-  sql.exec("DELETE FROM held_forms WHERE until<=?", now);
   forget(sql, user, modal.custom_id);
   sql.exec(
     'INSERT INTO held_forms (id,user_id,form,"values",until) VALUES (?,?,?,?,?)',

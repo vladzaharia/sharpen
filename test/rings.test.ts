@@ -117,9 +117,7 @@ describe("the ring table", () => {
       await alarm();
     }
     expect(sent).toHaveLength(1);
-    expect(sent[0]?.flags).toBe(
-      32768 | (sound === "silent" || night === "silent" ? 4096 : 0),
-    );
+    expect(sent[0]?.flags).toBe(32768 | (sound === "silent" ? 4096 : 0));
     expect(sent[0]?.allowed_mentions).toEqual(names);
 
     // What is about a game within twelve hours does not wait.
@@ -146,7 +144,7 @@ describe("the ring table", () => {
     expect(
       waitsUntil("dm.toAnswer", { ...club, quietStart: "23:30" }),
     ).toBeUndefined();
-    expect(rung("dm.night", club, {}).flags).toBe(0);
+    expect(rung("dm.night", {}).flags).toBe(0);
   });
 });
 

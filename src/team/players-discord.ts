@@ -465,7 +465,7 @@ export function queueClaimOutcomes(core: Core, outcomes: ClaimOutcome[]) {
       id: `claim-outcome:${target}:${discordId}:${outcome}:${at}`,
       userId: discordId,
       ring: "dm.linked",
-        startsAt: null,
+      startsAt: null,
       module: "team",
       at: dmAt(core),
       message: richMessage(

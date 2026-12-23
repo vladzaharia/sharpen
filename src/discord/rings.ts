@@ -13,7 +13,7 @@ export type Ring = {
     | "installer";
   sound: "ring" | "silent";
   /** What the club's quiet hours do to it: hold it until they end, let it come without a sound, or change nothing. */
-  night: "wait" | "silent" | "ring";
+  night: "wait" | "ring";
 };
 
 /** Every message Sharpen starts, and how it arrives. Only the transport reads this. An edit never rings. */
@@ -36,15 +36,15 @@ export const RINGS = {
   "dm.cancelled": { who: "player", sound: "ring", night: "wait" },
   "dm.newRoom": { who: "player", sound: "ring", night: "wait" },
   "dm.ask": { who: "player", sound: "ring", night: "wait" },
-  "dm.duty": { who: "player", sound: "silent", night: "silent" },
-  "dm.line": { who: "player", sound: "silent", night: "silent" },
-  "dm.answeredFor": { who: "player", sound: "silent", night: "silent" },
-  "dm.offer": { who: "player", sound: "silent", night: "silent" },
-  "dm.sharpened": { who: "player", sound: "silent", night: "silent" },
-  "dm.hollow": { who: "player", sound: "silent", night: "silent" },
-  "dm.hone": { who: "player", sound: "silent", night: "silent" },
-  "dm.linked": { who: "player", sound: "silent", night: "silent" },
-  "dm.suspension": { who: "player", sound: "silent", night: "silent" },
+  "dm.duty": { who: "player", sound: "silent", night: "ring" },
+  "dm.line": { who: "player", sound: "silent", night: "ring" },
+  "dm.answeredFor": { who: "player", sound: "silent", night: "ring" },
+  "dm.offer": { who: "player", sound: "silent", night: "ring" },
+  "dm.sharpened": { who: "player", sound: "silent", night: "ring" },
+  "dm.hollow": { who: "player", sound: "silent", night: "ring" },
+  "dm.hone": { who: "player", sound: "silent", night: "ring" },
+  "dm.linked": { who: "player", sound: "silent", night: "ring" },
+  "dm.suspension": { who: "player", sound: "silent", night: "ring" },
   "dm.honeAsk": { who: "captain", sound: "ring", night: "wait" },
   "captain.trouble": { who: "captain", sound: "ring", night: "wait" },
   "captain.dropout": { who: "captain", sound: "ring", night: "wait" },
@@ -53,9 +53,9 @@ export const RINGS = {
   "captain.question": { who: "captain", sound: "ring", night: "wait" },
   "captain.week": { who: "captain", sound: "ring", night: "wait" },
   "captain.today": { who: "captain", sound: "ring", night: "wait" },
-  "captain.score": { who: "captain", sound: "silent", night: "silent" },
-  "captain.league": { who: "captain", sound: "silent", night: "silent" },
-  "captain.jobs": { who: "captain", sound: "silent", night: "silent" },
+  "captain.score": { who: "captain", sound: "silent", night: "ring" },
+  "captain.league": { who: "captain", sound: "silent", night: "ring" },
+  "captain.jobs": { who: "captain", sound: "silent", night: "ring" },
   "league.alert": { who: "managers", sound: "silent", night: "wait" },
   "setup.welcome": { who: "installer", sound: "ring", night: "ring" },
   "setup.steps": { who: "managers", sound: "silent", night: "wait" },
@@ -101,14 +101,11 @@ export function waitsUntil(ring: RingId, clock: Clock): number | undefined {
 /** Gives a new message its sound and its mentions. Never for an edit. */
 export function rung<T extends { flags?: number }>(
   ring: RingId,
-  clock: Clock,
   message: T,
   mentions?: AllowedMentions,
 ): T & { flags: number; allowed_mentions: AllowedMentions } {
-  const { who, sound, night }: Ring = RINGS[ring];
-  const silent =
-    sound === "silent" ||
-    (night === "silent" && quietEnd(clock, Date.now() / 1000) !== undefined);
+  const { who, sound }: Ring = RINGS[ring];
+  const silent = sound === "silent";
   const out = {
     ...message,
     flags: (message.flags ?? 0) | (silent ? SILENT : 0),

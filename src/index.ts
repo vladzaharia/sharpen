@@ -100,7 +100,7 @@ import {
 import { isTheme, readAppearance, readTheme, themeCookie } from "./core/theme";
 import { creditRoute } from "./credits/routes";
 import { verifyDiscordRequest } from "./discord";
-import { refuse, says } from "./discord/refusals";
+import { outsideServer, refuse, says } from "./discord/refusals";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
 import type { Env } from "./env";
@@ -1268,7 +1268,10 @@ async function route(
     !interaction.member
   )
     return Response.json(
-      privateReply(says("server_only", {}), openSharpen(url.origin)),
+      privateReply(
+        says(outsideServer(interaction.data), {}),
+        openSharpen(url.origin),
+      ),
     );
   try {
     return Response.json(

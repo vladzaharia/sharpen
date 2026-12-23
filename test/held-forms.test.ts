@@ -1,4 +1,4 @@
-import { runInDurableObject } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Interaction } from "../src/protocol";
 import { guildId, interaction, userId, workshop } from "./helpers";
@@ -103,5 +103,12 @@ describe("a form that was refused", () => {
     await handle(send({ ...FORM, time: "21:30" }));
     expect(await held()).toBe(0);
     expect((await handle(press(id))).type).toBe(4);
+  });
+
+  it("goes in the alarm once its day is over", async () => {
+    await handle(send(FORM));
+    vi.setSystemTime(NOW + 24 * 3_600_000);
+    await runDurableObjectAlarm(workshop());
+    expect(await held()).toBe(0);
   });
 });

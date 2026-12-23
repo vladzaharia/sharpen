@@ -232,7 +232,7 @@ import {
 } from "./discord";
 import { forget, heldForm, hold, remember, reopen } from "./discord/held";
 import { todaysId } from "./discord/old-ids";
-import { refuse, refused, says } from "./discord/refusals";
+import { outsideServer, refuse, refused, says } from "./discord/refusals";
 import { type Clock, type NoticeRing, rung, waitsUntil } from "./discord/rings";
 import {
   COMPONENTS_V2,
@@ -6252,7 +6252,7 @@ export class Workshop extends DurableObject<Env> {
         const sent = await discordRequest<{ id?: string; channel_id?: string }>(
           "POST",
           `/channels/${channelId}/messages`,
-          rung(notice.ring, clock, {
+          rung(notice.ring, {
             ...JSON.parse(notice.message),
             nonce,
             enforce_nonce: true,
@@ -6427,7 +6427,11 @@ export class Workshop extends DurableObject<Env> {
     if (this.suspended()) return this.pausedReply(interaction, origin);
     const member = interaction.member;
     if (!member || !interaction.guild_id || !interaction.channel_id)
-      return refuse("server_only", {}, { rows: errorControls() });
+      return refuse(
+        outsideServer(interaction.data),
+        {},
+        { rows: errorControls() },
+      );
     if (!canInteract(member))
       return interaction.type === 4
         ? { type: 8, data: { choices: [] } }
@@ -11219,6 +11223,10 @@ export class Workshop extends DurableObject<Env> {
         this.env.HONE_FILM,
         this.serverIdOrNull(),
       );
+    this.ctx.storage.sql.exec(
+      "DELETE FROM held_forms WHERE until<=?",
+      Date.now(),
+    );
     // Paused and departed servers do no module ticks.
     if (halted(this.ctx.storage.kv)) {
       await withdrawInterest(this.leagueCore());
@@ -12187,7 +12195,7 @@ export class Workshop extends DurableObject<Env> {
             ...(nonce ? { nonce, enforce_nonce: true } : {}),
           };
           const payload =
-            method === "POST" ? rung(ring, clock, words, mentions) : words;
+            method === "POST" ? rung(ring, words, mentions) : words;
           const token =
             original && !post.message_id
               ? undefined
@@ -12464,6 +12472,15 @@ export class Workshop extends DurableObject<Env> {
       error instanceof DiscordError ? error.retryAfterMs : 0,
     );
   }
+  /** Wakes to delete the first held form to expire. */
+  private heldWake(now: number): number[] {
+    const { next } = this.ctx.storage.sql
+      .exec<{ next: number | null }>(
+        "SELECT MIN(until) AS next FROM held_forms",
+      )
+      .one();
+    return next === null ? [] : [Math.max(now + 100, next)];
+  }
   private async schedule(): Promise<void> {
     if (this.review) return;
     const cleanup = this.serverIdOrNull()
@@ -12474,7 +12491,7 @@ export class Workshop extends DurableObject<Env> {
       const core = { storage: this.ctx.storage };
       const wake = [...rinkWake(core), ...withdrawalWake(core)];
       if (cleanup !== undefined) wake.push(cleanup);
-      wake.push(...this.absenceWake(Date.now()));
+      wake.push(...this.absenceWake(Date.now()), ...this.heldWake(Date.now()));
       if (wake.length)
         return this.ctx.storage.setAlarm(
           Math.max(Date.now() + 100, Math.min(...wake)),
@@ -12482,7 +12499,7 @@ export class Workshop extends DurableObject<Env> {
       return this.ctx.storage.deleteAlarm();
     }
     const now = Date.now();
-    const times: number[] = this.absenceWake(now);
+    const times = [...this.absenceWake(now), ...this.heldWake(now)];
     if (cleanup !== undefined) times.push(Math.max(now + 100, cleanup));
     if (this.serverIdOrNull() && !this.teamOff()) {
       const study = studyAlarm(this.ctx.storage.sql);
