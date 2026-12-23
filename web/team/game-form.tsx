@@ -1,6 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { CircleAlert } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "../../src/team/limits";
 import { Crest, clubCrest } from "../brand";
 import { Button, Field, Form, Notice, SelectField } from "../ui";
@@ -166,6 +166,71 @@ function StartFields({
 const text = (form: FormData, name: string) =>
   String(form.get(name) ?? "").trim();
 
+type Bound = {
+  value?: string;
+  onChange?: (event: { target: { value: string } }) => void;
+};
+
+/** When and where a game is played, in the order adding and editing both show. */
+function GameFields({
+  schedule,
+  timeZone,
+  bound = () => ({}),
+  dress,
+  opponent,
+  length,
+}: {
+  schedule: ReturnType<typeof useSchedule>;
+  timeZone: string;
+  /** What a field holds and how it changes, where the form keeps it. */
+  bound?: (key: "rink" | "lockerRoom" | "dressMinutes" | "minutes") => Bound;
+  dress: boolean;
+  opponent: ReactNode;
+  length: boolean;
+}) {
+  return (
+    <div className="form-grid form-grid--two form-grid--top">
+      <StartFields schedule={schedule} timeZone={timeZone} />
+      <Field label="Rink">
+        <input name="rink" maxLength={RINK_MAX} {...bound("rink")} />
+      </Field>
+      <Field label="Locker room">
+        <input
+          name="lockerRoom"
+          maxLength={LOCKER_ROOM_MAX}
+          {...bound("lockerRoom")}
+        />
+      </Field>
+      {dress && (
+        <Field label="Dressed before start (min)" className="field--wide">
+          <input
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="180"
+            name="dressMinutes"
+            {...bound("dressMinutes")}
+          />
+        </Field>
+      )}
+      {opponent}
+      {length && (
+        <Field label="Length" suffix="min">
+          <input
+            name="minutes"
+            type="number"
+            inputMode="numeric"
+            min={15}
+            max={240}
+            placeholder="75"
+            {...bound("minutes")}
+          />
+        </Field>
+      )}
+    </div>
+  );
+}
+
 export function AddGameForm({
   id,
   teams,
@@ -202,6 +267,8 @@ export function AddGameForm({
   const others = teams.filter((item) => item.id !== team);
   const submit = (form: FormData, force = false) => {
     const minutes = text(form, "minutes");
+    const locker = text(form, "lockerRoom");
+    const dress = text(form, "dressMinutes");
     onSubmit({
       teamId: team,
       kind,
@@ -215,6 +282,8 @@ export function AddGameForm({
           ? { opponentTeamId: opponentTeam }
           : { opponent: text(form, "opponent") }),
       rink: text(form, "rink"),
+      ...(locker ? { lockerRoom: locker } : {}),
+      ...(dress ? { dressMinutes: Number(dress) } : {}),
       ...(force ? { force: true } : {}),
     });
   };
@@ -252,58 +321,50 @@ export function AddGameForm({
         />
       )}
       <GameType kind={kind} onChange={setKind} />
-      {kind !== "practice" && (
-        <div className="form-grid form-grid--two form-grid--top">
-          {others.length > 0 && (
-            <SelectField
-              label="Opponent"
-              value={opponentTeam}
-              onValueChange={setOpponentTeam}
-              empty="Other team"
-              options={others.map((item) => ({
-                value: item.id,
-                label: item.name,
-                content: <TeamName team={item} />,
-              }))}
-              renderValue={(value) => {
-                const picked = others.find((item) => item.id === value);
-                return picked ? (
-                  <TeamName team={picked} />
-                ) : (
-                  <span>Other team</span>
-                );
-              }}
-            />
-          )}
-          {!opponentTeam && (
-            <Field label="Team name">
-              <input
-                name="opponent"
-                required
-                maxLength={OPPONENT_MAX}
-                value={opponent}
-                onChange={(event) => setOpponent(event.target.value)}
-              />
-            </Field>
-          )}
-        </div>
-      )}
-      <div className="form-grid form-grid--two form-grid--top">
-        <StartFields schedule={schedule} timeZone={timeZone} />
-        <Field label="Length" suffix="min">
-          <input
-            name="minutes"
-            type="number"
-            inputMode="numeric"
-            min={15}
-            max={240}
-            placeholder="75"
-          />
-        </Field>
-        <Field label="Rink">
-          <input name="rink" maxLength={RINK_MAX} />
-        </Field>
-      </div>
+      <GameFields
+        schedule={schedule}
+        timeZone={timeZone}
+        dress
+        length
+        opponent={
+          kind !== "practice" && (
+            <>
+              {others.length > 0 && (
+                <SelectField
+                  label="Opponent"
+                  value={opponentTeam}
+                  onValueChange={setOpponentTeam}
+                  empty="Other team"
+                  options={others.map((item) => ({
+                    value: item.id,
+                    label: item.name,
+                    content: <TeamName team={item} />,
+                  }))}
+                  renderValue={(value) => {
+                    const picked = others.find((item) => item.id === value);
+                    return picked ? (
+                      <TeamName team={picked} />
+                    ) : (
+                      <span>Other team</span>
+                    );
+                  }}
+                />
+              )}
+              {!opponentTeam && (
+                <Field label="Team name">
+                  <input
+                    name="opponent"
+                    required
+                    maxLength={OPPONENT_MAX}
+                    value={opponent}
+                    onChange={(event) => setOpponent(event.target.value)}
+                  />
+                </Field>
+              )}
+            </>
+          )
+        }
+      />
       {schedule.nearby === team && (
         <Notice tone="warning">
           <span>{schedule.refusal?.message}</span>
@@ -576,52 +637,25 @@ export function EditGameForm({
         <Notice tone="error">{schedule.refusal.message}</Notice>
       )}
       {manual && <GameType kind={kind} onChange={type("kind")} />}
-      <div className="form-grid form-grid--two form-grid--top">
-        <StartFields schedule={schedule} timeZone={timeZone} />
-        <Field label="Rink">
-          <input name="rink" maxLength={RINK_MAX} {...field("rink")} />
-        </Field>
-        <Field label="Locker room">
-          <input
-            name="lockerRoom"
-            maxLength={LOCKER_ROOM_MAX}
-            {...field("lockerRoom")}
-          />
-        </Field>
-        {game.dressMinutes !== undefined && (
-          <Field label="Dressed before start (min)">
-            <input
-              type="number"
-              inputMode="numeric"
-              min="0"
-              max="180"
-              name="dressMinutes"
-              {...field("dressMinutes")}
-            />
-          </Field>
-        )}
-        {!game.opponentIsTeam && kind !== "practice" && (
-          <Field label="Opponent">
-            <input
-              name="opponent"
-              maxLength={OPPONENT_MAX}
-              {...field("opponent")}
-            />
-          </Field>
-        )}
-        {manual && (
-          <Field label="Length" suffix="min">
-            <input
-              name="minutes"
-              type="number"
-              inputMode="numeric"
-              min={15}
-              max={240}
-              {...field("minutes")}
-            />
-          </Field>
-        )}
-      </div>
+      <GameFields
+        schedule={schedule}
+        timeZone={timeZone}
+        bound={field}
+        dress={game.dressMinutes !== undefined}
+        length={manual}
+        opponent={
+          !game.opponentIsTeam &&
+          kind !== "practice" && (
+            <Field label="Opponent">
+              <input
+                name="opponent"
+                maxLength={OPPONENT_MAX}
+                {...field("opponent")}
+              />
+            </Field>
+          )
+        }
+      />
     </Form>
   );
 }

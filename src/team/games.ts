@@ -392,9 +392,20 @@ export type NewGame = {
   /** A server team: the other team gets the paired row. */
   opponentTeamId?: string;
   rink?: string;
+  lockerRoom?: string;
+  dressMinutes?: number | null;
   /** Add although a league game of the team is within three hours. */
   force?: boolean;
 };
+
+function dressOf(minutes: number | null) {
+  if (
+    minutes !== null &&
+    (!Number.isInteger(minutes) || minutes < 0 || minutes > 180)
+  )
+    throw new InputError("Enter 0 to 180 whole minutes.", "dressMinutes");
+  return minutes;
+}
 
 /**
  * A manual game, and the paired row when the opponent is a server team
@@ -438,6 +449,8 @@ export function addGame(
     opponent = pairName;
   }
   const rink = text(input.rink, "rink", RINK_MAX);
+  const locker = text(input.lockerRoom, "lockerRoom", LOCKER_ROOM_MAX);
+  const dress = dressOf(input.dressMinutes ?? null);
   const insert = (teamId: string, versus: string, versusId: string | null) => {
     const id = crypto.randomUUID();
     sql.exec(
@@ -461,6 +474,16 @@ export function addGame(
     return id;
   };
   const id = insert(input.teamId, opponent, input.opponentTeamId ?? null);
+  // A locker room and a dress time are one side's: the paired row keeps its own.
+  if (locker)
+    sql.exec(
+      "UPDATE games SET locker_room = ?, locker_by = 'person', locker_at = ? WHERE id = ?",
+      locker,
+      now,
+      id,
+    );
+  if (dress !== null)
+    sql.exec("UPDATE games SET dress_minutes = ? WHERE id = ?", dress, id);
   if (input.opponentTeamId) insert(input.opponentTeamId, name, input.teamId);
   return find(sql, id);
 }
@@ -560,13 +583,7 @@ export function editGame(
     edit.dressMinutes !== undefined &&
     edit.dressMinutes !== game.dress_minutes
   ) {
-    const minutes = edit.dressMinutes;
-    if (
-      minutes !== null &&
-      (!Number.isInteger(minutes) || minutes < 0 || minutes > 180)
-    )
-      throw new InputError("Enter 0 to 180 whole minutes.", "dressMinutes");
-    set.dress_minutes = minutes;
+    set.dress_minutes = dressOf(edit.dressMinutes);
     touched.add("dressMinutes");
   }
   if (edit.jersey !== undefined) {

@@ -222,6 +222,39 @@ describe("manual games", () => {
       expect(add({ force: true })).toBe("");
     }));
 
+  it("keeps the locker room and the dress time on the side that typed them", () =>
+    inServer(({ sql, blue, red }) => {
+      addGame(sql, manager, ZONE, NOW, {
+        teamId: blue,
+        ...game,
+        opponentTeamId: red,
+        lockerRoom: "5",
+        dressMinutes: 45,
+      });
+      const of = (team: string) =>
+        sql
+          .exec(
+            "SELECT locker_room, locker_by, dress_minutes FROM games WHERE team_id = ?",
+            team,
+          )
+          .one();
+      expect(of(blue)).toEqual({
+        locker_room: "5",
+        locker_by: "person",
+        dress_minutes: 45,
+      });
+      expect(of(red)).toMatchObject({ locker_room: "", dress_minutes: null });
+      expect(
+        fails(() =>
+          addGame(sql, manager, ZONE, NOW, {
+            teamId: blue,
+            ...game,
+            date: "2027-02-12",
+            dressMinutes: 181,
+          }),
+        ),
+      ).toMatch(/0 to 180/);
+    }));
   it("pairs a game against a server team and keeps the length", () =>
     inServer(({ sql, blue, red }) => {
       const made = addGame(sql, manager, ZONE, NOW, {
