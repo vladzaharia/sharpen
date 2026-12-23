@@ -459,7 +459,9 @@ function TaskFrame({
   };
   // While busy it stays, and Back keeps its place.
   const addressed = useContext(Addressed);
-  useBackCloses(inPane && !addressed && !unasked, () => (busy ? false : leave()));
+  useBackCloses(inPane && !addressed && !unasked, () =>
+    busy ? false : leave(),
+  );
   useSideQuestion(!!addressed, (to) => {
     if (addressed && !addressed(to)) return false;
     if (busy) return true;
