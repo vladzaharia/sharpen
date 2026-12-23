@@ -612,6 +612,8 @@ export class Profiles {
     id: string,
     input: Record<string, unknown>,
     memberships: Membership[] = [],
+    /** The number asked for is a teammate's: save the rest, still without one. */
+    { unnumbered = false } = {},
   ) {
     const profile = this.read(id);
     const name = text(input.name, 80);
@@ -623,7 +625,7 @@ export class Profiles {
     const teamName = memberships.length ? "" : text(input.team, 80);
     if (
       !name ||
-      (needsNumber && !/^\d{1,2}$/.test(number)) ||
+      (needsNumber && !/^\d{1,2}$/.test(number) && !(unnumbered && !number)) ||
       (!memberships.length && !teamName)
     )
       throw new InputError("Enter your name, team, and number (0–99 or 00).");

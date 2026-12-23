@@ -7188,7 +7188,7 @@ export class Workshop extends DurableObject<Env> {
       const kept = before.person.number;
       const hollow = modalValue(i, "preferred_hollow")?.values?.[0];
       const holder =
-        kept && wanted !== kept
+        wanted && wanted !== kept
           ? this.teammateNumbers(actor, teamId).get(wanted)
           : undefined;
       this.profiles.register(
@@ -7200,6 +7200,7 @@ export class Workshop extends DurableObject<Env> {
           preferredHollow: hollow && hollow !== "none" ? hollow : null,
         },
         this.registrationTeams(actor),
+        { unnumbered: holder !== undefined },
       );
       if (holder !== undefined)
         return this.respond(

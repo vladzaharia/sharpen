@@ -307,7 +307,7 @@ export function takenNumberMessage(
   return view({
     body: [
       text(
-        `${textEmoji("denied")} **Number ${wanted} is ${escapeMarkdown(holder)}'s. You still wear ${kept}**`,
+        `${textEmoji("denied")} **Number ${wanted} is ${escapeMarkdown(holder)}'s${kept ? `. You still wear ${kept}` : ""}**`,
       ),
       pick(
         "profile:number",
