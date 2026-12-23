@@ -144,7 +144,6 @@
   .rally-roster__reach :is(.rally-contact__line small, .rally-contact__who) {
     color: inherit;
   }
-  .rally-roster__reach .rally-contact > .button--danger,
   .rally-roster__reach .rally-contact__line > .rally-contact__edit {
     padding-inline: 0;
     border: 0;
@@ -155,12 +154,10 @@
     text-decoration: underline;
     text-underline-offset: 3px;
   }
-  .rally-roster__reach .rally-contact > .button--danger {
-    justify-self: start;
-  }
   @container (max-width: 17rem) {
     .rally-roster__reach .rally-contact__actions {
       grid-template-columns: minmax(0, 1fr);
+      grid-auto-flow: row;
     }
   }
   .rally-roster .stride-season__card-named:focus {
