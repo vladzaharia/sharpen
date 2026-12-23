@@ -260,7 +260,18 @@ function Head({ line, now }: { line: Span; now: number }) {
             </i>
           ))}
         <i className="now" style={at(line.x(now))}>
-          <b data-left={line.x(now) > 0.85 || undefined}>Today</b>
+          <b
+            data-left={
+              line.x(now) > 0.85 ||
+              line.months.some((month) => {
+                const gap = line.monthX(month) - line.x(now);
+                return month % 12 === 0 && gap > 0 && gap < 0.14;
+              }) ||
+              undefined
+            }
+          >
+            Today
+          </b>
         </i>
       </div>
       <span />
