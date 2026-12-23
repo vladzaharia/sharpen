@@ -6,6 +6,7 @@ import {
   RUNNING_LATE_GAME_DAY,
   TEST_DM_SENT,
 } from "../copy";
+import { four } from "../discord/views/private";
 import { runMutation } from "../core/ledger";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
 import {
@@ -358,17 +359,10 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
       ? [gameButton(game.id, "manage", "Manage game")]
       : []),
   ];
-  const matching = usesPositions(sql, game.team_id);
-  const unranked =
-    matching &&
-    !!mine &&
-    mine.status !== "out" &&
-    playerKind(sql, seat.personId, game.team_id) !== "goalie" &&
-    !skaterPositions(sql, seat.personId, game.team_id).length;
+  // By the id alone: the room has its own control beside the game, and More keeps to the matter.
   const rest = [
-    ...(matching ? positionsRow().components : []),
     ...own,
-    ...gameExtrasRows(core, game).flatMap((one) => one.components),
+    ...gameExtrasRows(core, game.id).flatMap((one) => one.components),
   ];
   // A ticket with no goalie has no In and Out of its own: whoever has not answered finds them here.
   // In a row of its own: a row of four loses its emoji.
@@ -406,14 +400,13 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
         ...(mine?.status === "in" && scratched(sql, game.id, seat.personId)
           ? [["roster_full", "Lineup is full"] as const]
           : []),
-        ...(unranked ? [["positions", "No positions set"] as const] : []),
       ],
       line: lineOf(sql, game.id, seat.personId),
       guide: rinkGuideFor(game.rink)
         ? webUrl(gameRinkPath(game.id), guildId)
         : undefined,
       rows,
-      next: "tm:me:-:next",
+      ways: four(context, "next"),
       noted: !dropped,
     },
   );

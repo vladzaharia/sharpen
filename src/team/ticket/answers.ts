@@ -1,6 +1,7 @@
 /** What one player sees after a press on the ticket, when the ticket itself cannot say it. */
 import { NOTE_TIMING_CHOICES, ordinal } from "../../copy";
 import {
+  type Buttons,
   alert,
   F,
   type Fact,
@@ -130,7 +131,7 @@ export const moreView = (
     duties = [],
     guide,
     rows = [],
-    next,
+    ways,
     noted = true,
   }: {
     line?: Line;
@@ -139,7 +140,8 @@ export const moreView = (
     guide?: string;
     /** What the drawing has no place for on More: they stand as its last rows. */
     rows?: MessageRows;
-    next: string;
+    /** Next, Calendar, Training, Everything. */
+    ways: Buttons;
     /** A note is an answer: after the puck drop none is taken. */
     noted?: boolean;
   },
@@ -177,8 +179,7 @@ export const moreView = (
           : []),
       ...rows,
     ],
-    // Piece 5's row (Next, Calendar, Training, Everything) goes here.
-    ways: [press("next", next)],
+    ways,
   });
 };
 

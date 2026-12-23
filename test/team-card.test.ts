@@ -440,7 +440,7 @@ describe("answers", () => {
     const before = await revision();
     const reply = text(await workshop().handle(click(`tm:game:${id}:in`)));
     expect(reply).toContain("You are in");
-    expect(reply).toContain("No positions set");
+    expect(reply).not.toContain("No positions set");
     expect(reply).toContain('"flags":');
     expect(await answers()).toEqual([{ game_id: id, status: "in" }]);
     expect((await revision())[0]).toBe((before[0] ?? 0) + 1);

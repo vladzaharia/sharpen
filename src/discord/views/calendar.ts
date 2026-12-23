@@ -24,7 +24,7 @@ import { saveTimeAway, takeTimeAwayBack, tripsOf } from "../../team/time-away";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { cut, fact, pick, press, row, text, view } from "../parts";
 import { says } from "../refusals";
-import { askFirst, nextView, nightRow, whenAndWear, whoLines } from "./next";
+import { askFirst, nextView, whenAndWear, whoLines } from "./next";
 import {
   answerTo,
   clock,
@@ -361,7 +361,6 @@ function nightView(
         ...answers,
         press("note", idOf(context, "note", game.id)),
       ] as unknown as Parameters<typeof row>[0]),
-      ...nightRow(context, game),
     ],
     ways: under(context, "calendar"),
   });
