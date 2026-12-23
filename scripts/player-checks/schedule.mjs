@@ -1053,9 +1053,14 @@ async function back(browser, origin) {
       // The same day is open again, at the same place.
       await days(page)
         .getByRole("button", { name: /Owls/, expanded: true })
+        .waitFor();
+      // Focus is back on what was pressed; a reload remembers only the day.
+      await (from === "browser"
+        ? match
+        : days(page).getByRole("button", { name: /Owls/, expanded: true })
+      )
         .and(page.locator(":focus"))
         .waitFor();
-      await match.waitFor();
       assert.ok(
         Math.abs((await scrollTop()) - top) < 2,
         `Calendar position on ${from}: ${await scrollTop()} was ${top}`,

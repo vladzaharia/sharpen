@@ -50,6 +50,18 @@ describe("verified app domains", () => {
     );
   });
 
+  it("shares the old address of one's own profile as the side of Stride", () => {
+    const here = new URL(
+      publicUrl(`/profile?guild=${guildId}`, CANONICAL_ORIGIN),
+    );
+    const next = `/apps/player?guild=${guildId}&side=profile`;
+    expect(devicePage(here)).toMatchObject({
+      app: "player",
+      next,
+      href: publicUrl(next, CANONICAL_ORIGIN),
+    });
+  });
+
   it("does not share a label, handoff, or ambiguous team selection", () => {
     for (const path of [
       "/s/123456789012",

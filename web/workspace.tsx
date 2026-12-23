@@ -572,13 +572,16 @@ export function NotFound() {
 export function WorkspaceRedirect({
   guild,
   to = "/profile",
+  side,
 }: {
   guild: string;
+  side?: "profile";
   to?:
     | "/profile"
     | "/games"
     | "/settings"
     | "/sessions"
+    | typeof playerPaths.home
     | typeof playerPaths.profile
     | typeof playerPaths.schedule;
 }) {
@@ -591,10 +594,10 @@ export function WorkspaceRedirect({
     redirected.current = target;
     void navigate({
       to,
-      search: scopedSearch(search, guild),
+      search: scopedSearch(search, guild, side && { side }),
       replace: true,
     });
-  }, [guild, navigate, search, to]);
+  }, [guild, navigate, search, side, to]);
   return <Pending page />;
 }
 
@@ -898,9 +901,11 @@ function WorkspaceScope() {
   const key = profileAccessKey(own.data);
   // The screens below start anew with this key, so nothing shows what another person or server left.
   rememberFor(`${guild}:${own.data.profile.discord_id}`);
-  // My own profile is the Player app's Profile, for anyone who holds the app.
+  // My own profile opens beside Stride's first page, for anyone who holds the app.
   if (self && own.data?.player)
-    return <WorkspaceRedirect guild={guild} to={playerPaths.profile} />;
+    return (
+      <WorkspaceRedirect guild={guild} to={playerPaths.home} side="profile" />
+    );
   // A scanned code while Sharpening is off says so, in the person's terms.
   if (
     directScan &&

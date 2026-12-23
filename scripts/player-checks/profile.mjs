@@ -513,13 +513,14 @@ export default async function ({ browser, origin, output }) {
     }
   }
 
-  // Navigation: my profile opens Settings and a last game opens the game.
+  // Navigation: Settings open beside My season, and a last game opens the game.
   const { page, context } = await open(browser, origin, 390, "skater");
   await page.goto(playerUrl(origin, "/profile"), {
     waitUntil: "domcontentloaded",
   });
   await toPlace(page, "All settings");
-  await page.waitForURL(/\/apps\/player\/settings/);
+  await page.waitForURL(/[?&]side=settings/);
+  assert.equal(new URL(page.url()).pathname, "/apps/player/profile");
   await page.getByRole("radiogroup", { name: "You play" }).waitFor();
   await assertStyleOrder(page, "player");
   await page.goBack();
