@@ -37,11 +37,22 @@ describe("verified app domains", () => {
   it("carries a side only when there is one of that name, on a page of Stride", () => {
     const of = (path: string) =>
       devicePage(new URL(publicUrl(path, CANONICAL_ORIGIN)))?.next;
-    for (const side of ["settings%2Fduties", "credits", "rink%2Fr1%2Fdoors"])
+    for (const side of [
+      "settings%2Fduties",
+      "credits",
+      "rink%2Fr1%2Fdoors",
+      "settings%2Ftrips%2Ftrips%2Fdrive%2Fgame-g1",
+    ])
       expect(of(`/apps/player/schedule?side=${side}`)).toBe(
         `/apps/player/schedule?side=${side}`,
       );
-    for (const side of ["evil", "settings%22%5D", "credits%2F..%2Fx", ""])
+    for (const side of [
+      "evil",
+      "settings%22%5D",
+      "credits%2F..%2Fx",
+      "a%2Fb%2Fc%2Fd%2Fe%2Ff",
+      "",
+    ])
       expect(of(`/apps/player/schedule?side=${side}`)).toBe(
         "/apps/player/schedule",
       );

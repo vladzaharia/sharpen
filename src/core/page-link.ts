@@ -86,7 +86,7 @@ function sharingApp(path: string, search: string) {
 
 /** What stood open beside: only a side there is, written as one. */
 const isSide = (value: string) =>
-  /^[a-z]+(?:\/[\w-]{1,100}){0,2}$/.test(value) &&
+  /^[a-z]+(?:\/[\w-]{1,100}){0,4}$/.test(value) &&
   playerSides.includes(value.split("/")[0] ?? "");
 
 /** The public Rally game URL is a bare UUID, while sign-in and the router

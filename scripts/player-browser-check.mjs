@@ -1,11 +1,12 @@
 import fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import { PINNED_NOW } from "./player-checks/fixture.mjs";
 import { tally } from "./tally.mjs";
 
 // Every Player page check in scripts/player-checks, against the preview with the fixture-mocked API.
 // SHARPEN_PREVIEW_URL picks the preview; screenshots land in SHARPEN_SCREENSHOTS.
+// SHARPEN_BROWSER is the engine: chromium, or webkit for Safari's.
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output = process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-player";
 await fs.mkdir(output, { recursive: true });
@@ -29,7 +30,9 @@ const names = shard
   : files;
 if (!names.length) throw new Error("No Player check files matched.");
 
-const launched = await chromium.launch();
+const engine = { chromium, webkit }[process.env.SHARPEN_BROWSER || "chromium"];
+if (!engine) throw new Error("SHARPEN_BROWSER must be chromium or webkit.");
+const launched = await engine.launch();
 // Every context a check opens starts at the one pinned instant, so each check sees the same "now".
 const browser = new Proxy(launched, {
   get(target, key) {

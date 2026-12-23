@@ -1445,6 +1445,23 @@ describe.each([
       expect(app.win.queue).toEqual([]);
       expect(app.trail()[1]).toBe("[/game]");
     });
+    it("are told which side would stand there", async () => {
+      const app = await onGame(exact);
+      app.history.push("/game?side=me", {});
+      app.history.push(DUTIES, {});
+      const { asked, answer } = guarded(app);
+      app.history.push("/game?side=settings%2Fduties%2Ft1", {});
+      expect(asked).toHaveBeenLastCalledWith("settings/duties/t1");
+      answer(true);
+      await app.settle();
+      app.press();
+      await app.settle();
+      expect(asked).toHaveBeenLastCalledWith("me");
+      answer(true);
+      await app.settle();
+      app.history.push("/other", {});
+      expect(asked).toHaveBeenLastCalledWith("");
+    });
     it("are not asked about by Close, which has asked", async () => {
       const app = await onGame(exact);
       app.history.push(DUTIES, {});

@@ -9,6 +9,7 @@ import {
 import {
   type ComponentProps,
   type ComponentType,
+  lazy,
   type MouseEvent,
   Suspense,
   useCallback,
@@ -39,13 +40,29 @@ export type SideDef = {
   title: string;
   paint?: Paint;
   /** Its own `Task`. Names that share one component share one mounted task. */
-  Side: ComponentType<SideProps>;
+  Side: ComponentType<SideProps> & { renew?(): void };
   /** The path of the place it belongs to, which then draws it. Without it, the frame draws it
    * and it stays wherever the person goes. */
   with?: string;
+  /** Parts, the second step of its path, that are drawn in place of the rest: a step into or out
+   * of one takes the rest's typed words away. Between the others everything stays. */
+  apart?: string[];
 };
 /** The sides of one app. A name that is not here is dropped from the address. */
 export type Sides = Record<string, SideDef>;
+
+/** A side whose code comes when it opens. React's `lazy` keeps a load that failed, so "Try again"
+ * asks for a new one. Not a route component's: that suspends by `use`, which fails when a side
+ * is pushed. */
+export function sidePart(load: () => Promise<ComponentType<SideProps>>) {
+  const own = () => lazy(async () => ({ default: await load() }));
+  const held = { Part: own() };
+  return Object.assign((props: SideProps) => <held.Part {...props} />, {
+    renew() {
+      held.Part = own();
+    },
+  });
+}
 
 export function useSide() {
   const router = useRouter();
@@ -171,14 +188,28 @@ export function SideArea({ sides, place }: { sides: Sides; place?: string }) {
     };
   }, [shown, wide]);
   if (!shown) return null;
-  const { Side, title, paint } = shown;
+  const { Side, title, paint, apart } = shown;
+  const leaves = (to: string) => {
+    const [name, part = ""] = to.split("/");
+    const [now = ""] = side.rest.split("/");
+    return (
+      name !== side.name ||
+      (part !== now && !!apart?.some((own) => own === part || own === now))
+    );
+  };
   return (
-    <Addressed value>
+    <Addressed value={leaves}>
       <CatchBoundary
         getResetKey={() => side.name}
         errorComponent={({ error, reset }) => (
           <Task title={title} paint={paint} onClose={side.close}>
-            <Failure error={error as Error} retry={reset} />
+            <Failure
+              error={error as Error}
+              retry={() => {
+                Side.renew?.();
+                reset();
+              }}
+            />
           </Task>
         )}
       >

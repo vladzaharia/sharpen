@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
+import { useRouterState } from "@tanstack/react-router";
 import { ArrowLeft, Ban, Car, Coins, Flag, KeyRound } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useCallback, useState } from "react";
 import { Failure, ListRow, RowList } from "../../../packages/ui/src";
@@ -122,8 +122,7 @@ function Elsewhere() {
 export function SettingsSide({ name, rest, onClose }: SideProps) {
   const scope = useWorkspace();
   const { guild } = scope;
-  const navigate = useNavigate();
-  const search = useSearch({ strict: false });
+  const side = useSide();
   const phone = usePhone();
   const teamOn = moduleOn(scope, "team");
   const [unsaved, setUnsaved] = useState(false);
@@ -215,20 +214,7 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
         {shown && (
           <Button
             className="stride-settings__back"
-            onClick={() =>
-              void navigate({
-                to: ".",
-                search: {
-                  ...search,
-                  side: "settings",
-                  preference: undefined,
-                  trip: undefined,
-                },
-                state: true,
-                replace: true,
-                resetScroll: false,
-              })
-            }
+            onClick={() => side.replace("settings")}
           >
             <ArrowLeft aria-hidden />
             Settings
