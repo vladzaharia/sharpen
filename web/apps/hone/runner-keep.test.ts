@@ -55,16 +55,13 @@ test("a paused session is still paused", () => {
   expect(keptSession("a")?.run).toEqual({ ...run, end: undefined });
 });
 
-test("a session whose time is long over ends by itself", () => {
+test("a session whose time is long over is still there to be logged", () => {
   keepSession(kept, "a");
-  at(first + 1 + second + 59);
-  expect(keptSession("a")?.run).toMatchObject({ step: 1, left: 0 });
   at(first + 1 + second + 61);
-  expect(keptSession("a")).toBeUndefined();
-  expect(store.size).toBe(0);
+  expect(keptSession("a")?.run).toMatchObject({ step: 1, left: 0 });
   keepSession({ ...kept, run: hold(kept.run, Date.now()) }, "a");
   vi.advanceTimersByTime(61 * minute);
-  expect(keptSession("a")).toBeUndefined();
+  expect(keptSession("a")).toBeDefined();
 });
 
 test("nobody else meets it, nor another page", () => {

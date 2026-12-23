@@ -197,9 +197,21 @@ function Workspace({ guild, team, staff, name, color }: Props) {
   }, [surface, pane]);
   const retry = () => void query.refetch();
   const read = data?.guildId === guild && data.team === team;
-  // Workouts keep what was read when a newer read does not come, unless refused.
+  const training =
+    typeof page === "number" ||
+    page === "onice" ||
+    page === "goalies" ||
+    page === "plan" ||
+    page === "skate" ||
+    page === "sessions" ||
+    page === "library" ||
+    page === "log" ||
+    page === "shared" ||
+    page === "basics";
+  // Workouts and ice training, a running session with them, keep what was read
+  // when a newer read does not come, unless refused.
   const refused = query.error instanceof ApiError && query.error.status < 500;
-  const kept = page === "away" && read && !refused;
+  const kept = (page === "away" || training) && read && !refused;
   if (query.error && !kept) {
     if (page !== "away" || refused)
       return (
@@ -406,18 +418,7 @@ function Workspace({ guild, team, staff, name, color }: Props) {
         />
       );
     }
-    if (
-      typeof page === "number" ||
-      page === "onice" ||
-      page === "goalies" ||
-      page === "plan" ||
-      page === "skate" ||
-      page === "sessions" ||
-      page === "library" ||
-      page === "log" ||
-      page === "shared" ||
-      page === "basics"
-    )
+    if (training)
       return (
         <Practice
           learning={plus ? data.learning : undefined}
