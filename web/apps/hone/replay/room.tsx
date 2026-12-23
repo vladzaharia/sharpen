@@ -606,6 +606,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
             catalog={desk.catalog}
             loading={desk.loadingJerseys}
             mode={way}
+            settings={open === "settings"}
             now={now}
             seek={desk.findPosition}
             watch={

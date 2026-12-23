@@ -373,6 +373,7 @@ function RoutePanel({
   watch = seek,
   children,
   slots = {},
+  settings,
 }: PuckLayer & {
   mode: string;
   log: Log;
@@ -390,11 +391,14 @@ function RoutePanel({
   watch?: Seek;
   children?: ReactNode;
   slots?: RinkSlots;
+  settings?: boolean;
 }) {
   const [only, setOnly] = useState(false);
   const [zone, setZone] = useState<number>();
   const [by, setBy] = useState("seen");
   const [listing, setListing] = useState(false);
+  // Settings open where the list stands over the side pane: the list leaves.
+  if (listing && settings) setListing(false);
   const route = useMemo(
     () => routeData(points, scope, log, shirt),
     [points, scope, log, shirt],
@@ -750,6 +754,7 @@ export function IceMap({
   watch = seek,
   children,
   slots,
+  settings,
 }: PuckLayer & {
   log: Log;
   seconds: number;
@@ -773,6 +778,8 @@ export function IceMap({
   watch?: Seek;
   children?: ReactNode;
   slots?: RinkSlots;
+  /** The film's settings are open. */
+  settings?: boolean;
 }) {
   const [choosing, setChoosing] = useState(false);
   const options = useMemo(() => {
@@ -842,6 +849,7 @@ export function IceMap({
           sightings={sightings}
           watch={watch}
           slots={slots}
+          settings={settings}
         >
           {children}
         </RoutePanel>
