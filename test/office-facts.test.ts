@@ -266,3 +266,34 @@ describe("what a delete takes with it", () => {
     expect(playerFacts({}, ZONE)).toEqual([]);
   });
 });
+
+describe("likely suspensions on This week", () => {
+  it("lists each open warning for a manager, and none for a captain", () =>
+    inServer(({ sql, blue, add }) => {
+      const game = add(blue);
+      person(sql, "max", "Max", "9");
+      sql.exec(
+        "INSERT INTO penalties (id, game_id, team_id, person_id, period, clock, infraction, class, source, entered_by, created_at) VALUES ('p1', ?, ?, 'max', '2', '10:00', 'Match penalty', 'match', 'ca', 'm', 1)",
+        game,
+        blue,
+      );
+      sql.exec(
+        "INSERT INTO discipline_events (id, person_id, team_id, game_id, kind, local_date, ordinal, minimum, basis, warning) VALUES ('w1', 'max', ?, ?, 'major', '2026-12-05', 1, 2, ?, 'open')",
+        blue,
+        game,
+        JSON.stringify({ penalties: ["p1"] }),
+      );
+      const read = (who: Who) => overviewGames(sql, who, NOW, ZONE).likely;
+      expect(read(manager)).toEqual([
+        {
+          id: "w1",
+          personId: "max",
+          teamId: blue,
+          name: "Max",
+          offence: "Match penalty",
+          date: "2026-12-05",
+        },
+      ]);
+      expect(read(captainOf(blue))).toEqual([]);
+    }));
+});
