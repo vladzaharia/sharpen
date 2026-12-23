@@ -927,6 +927,35 @@ try {
   joined.resolve();
   await front(ada).waitFor();
 
+  // A label opened by its address, with a session behind: each button opens what it says.
+  const labelled = publicUrl(`/s/${code}?guild=${guild}`, preview.origin);
+  const labelMenu = async () => {
+    // A session once taken is remembered, and the page would no longer ask.
+    await page.evaluate(() => {
+      sessionStorage.clear();
+      localStorage.clear();
+    });
+    await page.goto(labelled);
+    // The first pair is shut until pressed, or comes back open.
+    const shut = page.getByRole("button", { name: /Sam Chen/ });
+    await shut
+      .or(by("button", "More"))
+      .filter({ visible: true })
+      .first()
+      .waitFor();
+    if (!(await by("button", "More").count())) await shut.click();
+    await click("More");
+  };
+  await labelMenu();
+  await by("menuitem", "Enter code").click();
+  await by("dialog", "Enter code").getByRole("textbox").waitFor();
+  await labelMenu();
+  const [chosen] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    by("menuitem", "Scan image").click(),
+  ]);
+  assert.ok(chosen);
+
   // At 200% text on the narrowest phone the big button keeps its word whole.
   await page.setViewportSize({ width: 320, height: 844 });
   await page.goto(grind);
