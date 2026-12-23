@@ -50,9 +50,9 @@ import { lineFact } from "../../team/ticket/answers";
 import { whoIsIn } from "../../team/whos-in";
 import { whoFacts } from "../../team/whos-in-discord";
 import {
-  cut,
   type Button,
   type Buttons,
+  cut,
   fact,
   press,
   row,
