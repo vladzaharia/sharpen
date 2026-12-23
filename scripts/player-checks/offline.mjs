@@ -135,8 +135,11 @@ async function keptAnswer({ browser, origin }, next) {
     }, "The same person's answer is sent under their new session");
   } else {
     const before = sent.length;
-    await replay();
-    await until(() => sent.length > before, "The kept answer was tried");
+    // One that comes while the answer is still on its way asks for nothing.
+    await until(async () => {
+      await replay();
+      return sent.length > before;
+    }, "The kept answer was tried");
     release();
     await settle(page);
     await replay();
