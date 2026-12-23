@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { backControl } from "../account-controls.mjs";
+import { days, openLine } from "../calendar-lines.mjs";
 
 const information = {
   seated: ["p1", "p2", "p3", "p4", "p5"],
@@ -170,18 +171,23 @@ export async function run(h, size) {
       view: "month",
       mode: "mine",
     };
+    // The opened line is kept in the address, for the way back.
+    const opened = { ...selection, replyGame: "g1" };
     await p.goto(
       `${url("/team/games")}&team=t1&day=2028-02-29&view=month&return=https://example.invalid`,
     );
-    const row = p.locator(".calendar-link a").filter({ hasText: "Wolves" });
-    await p
-      .locator(".calendar-row")
-      .getByText(/Won in overtime 2–1/)
-      .waitFor();
-    await row.click();
+    // The game is one line of the month: it names the score shut, and leads to the game opened.
+    const row = days(p).getByRole("heading", { level: 2, name: /Wolves/ });
+    const focused = p.locator("[data-job] .ui-strip__press:focus");
+    const openGame = async () => {
+      const line = await openLine(p, /Wolves/);
+      await line.getByRole("link", { name: "Game details" }).click();
+    };
+    await row.filter({ hasText: /Won in overtime\s+2–1/ }).waitFor();
+    await openGame();
     await shown(p).waitFor();
     assert.deepEqual(params(p), {
-      ...selection,
+      ...opened,
       origin: "schedule",
       tab: "game",
     });
@@ -223,9 +229,9 @@ export async function run(h, size) {
     await shown(p).waitFor();
     await backControl(p).click();
     await row.waitFor();
-    await p.locator(".calendar-link a:focus").waitFor();
-    assert.deepEqual(params(p), selection);
-    await row.click();
+    await focused.waitFor();
+    assert.deepEqual(params(p), opened);
+    await openGame();
     await nav(p).getByRole("link", { name: "Full lineup" }).click();
     await step(t, "lineup").waitFor();
     await step(t, "after").click();
@@ -256,7 +262,7 @@ export async function run(h, size) {
       .getByRole("link", { name: "Change game" })
       .click();
     await row.waitFor();
-    await p.locator(".calendar-link a:focus").waitFor();
+    await focused.waitFor();
     assert.deepEqual(params(p), selection);
     assert.deepEqual(t.writes, []);
     assert.deepEqual(t.errors, []);
@@ -285,7 +291,9 @@ export async function run(h, size) {
     );
     await shown(p).waitFor();
     await leave(p);
-    await p.locator(".calendar-link").waitFor();
+    await days(p)
+      .getByRole("heading", { level: 2, name: /Wolves/ })
+      .waitFor();
     await p.waitForURL((url) => url.searchParams.has("mode"));
     assert.deepEqual(params(p), {
       guild: guildId,

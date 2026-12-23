@@ -3,6 +3,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
+import { json } from "node:stream/consumers";
 import { chromium, webkit } from "playwright";
 import { userAgent } from "./mobile-browser-fixture.mjs";
 import { bundleWorker } from "./offline-worker.mjs";
@@ -450,7 +451,7 @@ async function playerApi(rename = (text) => text) {
       json: { csrf: "csrf", guildId, ...payload("upcoming", now) },
     },
   };
-  return async ({ url, method }) => {
+  return async ({ url, method }, body = {}) => {
     const { href, pathname } = new URL(url, "http://x");
     const reply =
       own[pathname] ??
@@ -458,7 +459,7 @@ async function playerApi(rename = (text) => text) {
         const request = () => ({
           url: () => href,
           method: () => method,
-          postDataJSON: () => ({}),
+          postDataJSON: () => body,
         });
         answer({ request, fulfill }).catch(reject);
       }));
@@ -865,7 +866,7 @@ async function covered(browser) {
   // Goes with the page if the page is taken down.
   await page.evaluate(() => {
     const draft = document.createElement("textarea");
-    document.querySelector(".app-content").append(draft);
+    document.querySelector("main").append(draft);
     draft.focus();
   });
   const draft = page.locator("textarea");
