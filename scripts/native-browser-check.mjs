@@ -317,7 +317,10 @@ export async function checkKeyboardDraft(page, receipt) {
           ring:
             box.top >= panel.top + ring && box.bottom <= panel.bottom - ring,
           tablet: {
-            heading: titleShows(layer.querySelector(".layer-heading h2")),
+            heading: titleShows(
+              layer.querySelector(".page-sheet-title .display") ??
+                layer.querySelector(".layer-heading h2"),
+            ),
             // Rally's announcement is posted as written: it has no Timing, and
             // is written in a sheet or in the side pane.
             timingLabel:
