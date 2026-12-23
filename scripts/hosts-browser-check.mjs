@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { chromium } from "playwright";
 import { interfaceMarkPath } from "../src/core/app-names.ts";
 import markPaths from "../src/core/mark-paths.json" with { type: "json" };
 import { playerPaths } from "../src/core/player-paths.ts";
@@ -12,6 +11,7 @@ import {
   publicUrl,
 } from "../src/hosts.ts";
 import { openAccount } from "./account-controls.mjs";
+import { chromium } from "./browsers.mjs";
 import { identityPreview } from "./identity-preview.mjs";
 import { applyLocal, localSession } from "./local-accounts.mjs";
 import {
@@ -108,6 +108,7 @@ async function checkSwitches(context, failures) {
   });
   const scoped = (app) => publicUrl(`${app.route}?guild=${guild}`, at("apex"));
   const home = publicUrl(`/apps?guild=${guild}&from=app`, at("apex"));
+  // My own profile is a task beside Stride's first page.
   const profile = publicUrl(
     `/apps/player?guild=${guild}&side=profile`,
     at("apex"),
@@ -180,8 +181,9 @@ async function checkSwitches(context, failures) {
     await trigger(app).click();
     await mine.press("Enter");
     await page.waitForURL(profile);
-    // The form is drawn only once the profile's own person is read.
+    // Save is drawn only once the profile's own person is read.
     await page.getByRole("button", { name: "Save", exact: true }).waitFor();
+    await chooser.waitFor({ state: "detached" });
     await page.goBack();
     await trigger(app).waitFor();
     assert.equal(page.url(), task);
@@ -255,7 +257,7 @@ try {
     ],
     ["player", `${playerPaths.schedule}?guild=${guild}&kit=bag&trip=game-g2`],
     ["player", `${playerPaths.settings}?guild=${guild}&tab=account`],
-    // Old bookmarks reach Stride via the docs host. Only a known drill and
+    // Old bookmarks reach Stride via the guides. Only a known drill and
     // setup can cross sign-in. Neither the old query nor arbitrary fragments do.
     [
       "player",
@@ -283,9 +285,10 @@ try {
     const destination = legacy
       ? legacyAppOrigin(at(role), role) + path
       : at(role, path);
-    await visit.goto(bookmark ? at("docs", bookmark) : destination, {
-      waitUntil: "commit",
-    });
+    // From the guides' first host, so the fragment has to survive its redirect.
+    const old =
+      bookmark && at("docs", bookmark).replace("//guides.", "//docs.");
+    await visit.goto(old || destination, { waitUntil: "commit" });
     await visit.waitForURL((url) => url.hostname === "auth.sharpen.localhost");
     if (bookmark)
       assert.equal(new URL(visit.url()).searchParams.get("next"), path);
