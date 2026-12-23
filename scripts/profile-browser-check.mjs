@@ -1765,6 +1765,16 @@ try {
         return route.fulfill({
           json: { progress: {}, available: [], csrf: "csrf" },
         });
+      // This week reads the coming games only for a reader of the teams; the
+      // member it turns away falls through to the unexpected route below.
+      if (
+        u.pathname === "/api/team/overview-games" &&
+        grants.manager &&
+        teamsOn
+      )
+        return route.fulfill({
+          json: { teams: [], games: [], today: "2026-12-15" },
+        });
       if (u.pathname === "/api/team/overview")
         return !teamsManager
           ? route.fulfill({
@@ -2317,10 +2327,8 @@ try {
       // The Player app's own reads are not under test here: the redirect is.
       if (u.pathname.startsWith("/api/player"))
         return route.fulfill({ status: 404, json: { error: "Not found." } });
-      console.log('UNEXPECTED', device, page.url(), u.href);
       throw new Error(`Unexpected route ${u.pathname}`);
     });
-    page.on('framenavigated', (f) => f === page.mainFrame() && console.log('NAV', f.url()));
     // Every profile shows the sign-in methods panel; it is absent (a demo session) except in its own check.
     const account = await mockAccount(page, origin, { demo: true });
     async function screenshot(name) {
@@ -6378,9 +6386,10 @@ try {
       await page.goto(origin + entry);
       // The Front Office's own address refuses in place; every other page of it leads home.
       const refused = entry === "/dashboard";
-      await (refused
-        ? page.getByText("Staff access required", { exact: true })
-        : page.getByRole("region", { name: "My profile", exact: true })
+      await (
+        refused
+          ? page.getByText("Staff access required", { exact: true })
+          : page.getByRole("region", { name: "My profile", exact: true })
       )
         .waitFor()
         .catch(async (error) => {
