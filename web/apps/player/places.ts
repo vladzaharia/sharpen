@@ -229,7 +229,7 @@ export function stridePlaces(
       "ice",
       "icon:map",
       "Rink guides",
-      link(playerPaths.schedule, { venue: "seattle" }),
+      link(playerPaths.rinks),
       "rinks parking locker rooms directions",
     );
 

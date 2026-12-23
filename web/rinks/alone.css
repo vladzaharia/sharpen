@@ -8,13 +8,6 @@
     color: var(--snow);
     font-family: var(--body);
   }
-  .rinks-alone--over {
-    position: fixed;
-    z-index: 60;
-    inset: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
   .rinks-alone__bar {
     position: absolute;
     z-index: 5;
@@ -58,7 +51,7 @@
     text-decoration: none;
   }
   /* The drawing under the header is dark in every theme, light ones too. */
-  .rinks-alone:not(.rinks-alone--over):is([data-scheme="light"] *)
+  .rinks-alone:is([data-scheme="light"] *)
     :is(.rinks-alone__logo, .rinks-alone__nav > a) {
     color: var(--ground);
   }
@@ -126,7 +119,7 @@
       );
     }
     /* Beside the drawing the links stand on the page's own ground. */
-    .rinks-alone:not(.rinks-alone--over):is([data-scheme="light"] *)
+    .rinks-alone:is([data-scheme="light"] *)
       .rinks-alone__nav
       > a {
       color: var(--snow);

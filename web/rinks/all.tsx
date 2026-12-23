@@ -12,13 +12,14 @@ import { useFrame } from "../shell/frame";
 import { Touches } from "../shell/side";
 import { Styles } from "../shell/styles";
 import styles from "./all.css?url";
-import { useCover } from "./cover";
 import guideStyles from "./guide.css?url";
+import { useHeaderInk } from "./header-ink";
 import { RinkList } from "./list";
 import { pinLabel } from "./maps/model";
 import { surveys } from "./maps/surveys";
 import { Plan, type Scene } from "./plan";
 import { RinkSign } from "./plan/signs";
+import type { Reader } from "./reader";
 import { foundRinks, REGION, rinkWords } from "./words";
 
 /** The next game, when it is at one of these rinks. */
@@ -28,19 +29,17 @@ export type Tonight = {
   paint?: Paint;
   crest?: ReactElement;
   time?: { time: string; suffix?: "AM" | "PM"; dateTime?: string };
-  /** What its row says: "Tonight". */
-  fact: string;
 };
 
 /** Every rink, on the map and in a list. */
 export function AllRinks({
-  tonight,
-  over,
+  reader,
+  hrefOf,
   onOpen,
   foot,
 }: {
-  tonight?: Tonight;
-  over?: boolean;
+  reader?: Reader;
+  hrefOf?: (id: RinkGuideId) => string;
   /** Opens a rink here. Without it a row leads to the rink's own page. */
   onOpen?: (id: RinkGuideId) => void;
   /** Under the list, where there is no app around it. */
@@ -48,13 +47,8 @@ export function AllRinks({
 }) {
   const wide = useFrame().pane !== null;
   const page = useRef<HTMLDivElement>(null);
-  useCover(page, {
-    over,
-    // The two columns of rinks need more than a pane.
-    wing: wide
-      ? "clamp(446px, calc(100vw - var(--aisle, 0px) - 60dvh), 1000px)"
-      : undefined,
-  });
+  useHeaderInk(page);
+  const tonight = reader?.next;
   const [wanted, want] = useState("");
   const [near, setNear] = useState<RinkGuideId | null>(null);
   const [full, setFull] = useState(false);
@@ -78,7 +72,8 @@ export function AllRinks({
       want={want}
       near={near}
       onNear={setNear}
-      facts={tonight && { [tonight.rink]: tonight.fact }}
+      reader={reader}
+      hrefOf={hrefOf}
       onOpen={onOpen}
     >
       <a
@@ -95,16 +90,16 @@ export function AllRinks({
     <div
       ref={page}
       className={
-        over
-          ? "rinks-guide rinks-all rinks-guide--over"
-          : "rinks-guide rinks-all"
+        "rinks-guide rinks-all"
       }
       data-view="region"
       data-full={full || undefined}
     >
       <Styles href={guideStyles} />
       <Styles href={styles} />
-      <h1 className="sr-only">All rinks</h1>
+      <h1 className="sr-only" tabIndex={-1}>
+        Rink guides
+      </h1>
       <section className="rinks-guide__plan" aria-label="Map">
         <div className="rinks-guide__land" data-paint="black" />
         <Plan

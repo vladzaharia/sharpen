@@ -1,9 +1,7 @@
 import {
   type ReactNode,
   useCallback,
-  useLayoutEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -27,16 +25,13 @@ const watch = (tell: () => void) => {
   return () => media.removeEventListener("change", tell);
 };
 
-/** A guide where there is no shell around it: for a guest, and over a page of the old frame.
+/** A guide where there is no shell around it: for a guest.
  * It has the same pane beside it, and what opens finds the same place. */
 export function Alone({
   bar,
-  over,
   children,
 }: {
   bar: ReactNode;
-  /** It lies over the page it was opened from. */
-  over?: boolean;
   children: ReactNode;
 }) {
   const [pane, setPane] = useState<HTMLElement | null>(null);
@@ -45,22 +40,6 @@ export function Alone({
   const keep = useCallback((node: HTMLElement | null) => {
     if (node) setPane(node);
   }, []);
-  const root = useRef<HTMLDivElement>(null);
-  // What the guide lies over is out of reach until it goes, and then has its focus back.
-  useLayoutEffect(() => {
-    const own = over ? root.current : null;
-    if (!own) return;
-    const from = document.activeElement;
-    const below = [...(own.parentElement?.children ?? [])].filter(
-      (node): node is HTMLElement =>
-        node !== own && node instanceof HTMLElement && !node.inert,
-    );
-    for (const node of below) node.inert = true;
-    return () => {
-      for (const node of below) node.inert = false;
-      if (from instanceof HTMLElement) from.focus({ preventScroll: true });
-    };
-  }, [over]);
   const wide = useSyncExternalStore(
     watch,
     () => matchMedia(roomy).matches,
@@ -85,8 +64,7 @@ export function Alone({
     <FrameContext value={frame}>
       <Styles href={styles} />
       <div
-        ref={root}
-        className={over ? "rinks-alone rinks-alone--over" : "rinks-alone"}
+        className="rinks-alone"
         data-volume="loud"
       >
         <header className="rinks-alone__bar">{bar}</header>

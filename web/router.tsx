@@ -342,6 +342,16 @@ const playerBlocked = playerRoute(
   () => import("./apps/player/blocked"),
   "BlockedPage",
 );
+const playerRinks = playerRoute(
+  playerPaths.rinks,
+  () => import("./apps/player/rinks"),
+  "RinksPage",
+);
+const playerRink = playerRoute(
+  playerPaths.rink,
+  () => import("./apps/player/rinks"),
+  "RinksPage",
+);
 const playerSettings = playerRoute(
   playerPaths.settings,
   () => import("./apps/player/settings"),
@@ -391,6 +401,8 @@ export const router = createRouter({
       playerPerson,
       playerSettings,
       playerRules,
+      playerRinks,
+      playerRink,
       playerBlocked,
     ]),
   ]),

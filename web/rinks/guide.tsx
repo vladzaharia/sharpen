@@ -18,7 +18,7 @@ import { publicUrl } from "../../src/hosts";
 import { useFrame } from "../shell/frame";
 import { Touches } from "../shell/side";
 import { Styles } from "../shell/styles";
-import { useCover } from "./cover";
+import { useHeaderInk } from "./header-ink";
 import { ComeBy } from "./directions";
 import styles from "./guide.css?url";
 import { surveys } from "./maps/surveys";
@@ -142,7 +142,7 @@ export function Guide({
   browse,
   navigation,
   game,
-  over,
+  own,
   foot,
 }: {
   guide: RinkGuide;
@@ -151,8 +151,8 @@ export function Guide({
   browse: (id?: RinkGuideId) => void;
   navigation: GuideNavigation;
   game?: GuideGame;
-  /** It lies over the page it was opened from. */
-  over?: boolean;
+  /** What the reader has here, over the services. */
+  own?: ReactNode;
   /** Under the facts, where there is no app around it. */
   foot?: ReactNode;
 }) {
@@ -167,7 +167,7 @@ export function Guide({
   });
   const wide = useFrame().pane !== null;
   const page = useRef<HTMLDivElement>(null);
-  useCover(page, { over });
+  useHeaderInk(page);
   const plan = useRef<PlanHandle>(null);
   const [full, setFull] = useState(false);
   const [opened, open] = useState<Panel>();
@@ -555,14 +555,16 @@ export function Guide({
         }}
         onScreens={() => pick(survey.places.roomArea ? "roomArea" : way.first)}
         onAll={() => browse()}
-      />
+      >
+        {own}
+      </RinkFacts>
       {foot}
     </>
   );
   return (
     <div
       ref={page}
-      className={over ? "rinks-guide rinks-guide--over" : "rinks-guide"}
+      className="rinks-guide"
       data-view={way.scene.kind}
       data-block={current}
       data-full={full || undefined}
@@ -571,7 +573,7 @@ export function Guide({
       <Styles href={styles} />
       <Styles href={old} />
       <Styles href={panels} />
-      <h1 className="sr-only">
+      <h1 className="sr-only" tabIndex={-1}>
         {game ? `${game.title}, ${guide.name}` : guide.name}
       </h1>
       <section className="rinks-guide__plan" aria-label="Plan">

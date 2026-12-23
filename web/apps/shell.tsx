@@ -740,17 +740,6 @@ export function AppSheetTitle({ app, title }: { app: AppId; title: string }) {
   );
 }
 
-const RinkBrowser = lazy(() => import("../rinks/browser"));
-
-export function RinkLayer() {
-  const venue = useSearch({ strict: false, select: (search) => search.venue });
-  return venue ? (
-    <Suspense fallback={null}>
-      <RinkBrowser />
-    </Suspense>
-  ) : null;
-}
-
 /** The app frame. The dock is for screens with a dedicated action in place of navigation. */
 export function AppShell({
   app,
@@ -799,7 +788,6 @@ export function AppShell({
             <MyAppsLink guild={guild} />
           </Sheet>
         )}
-        {(app === "player" || app === "gameday") && <RinkLayer />}
       </Frame>
     </SettingsTarget.Provider>
   );

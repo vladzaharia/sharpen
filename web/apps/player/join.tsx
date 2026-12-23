@@ -229,10 +229,8 @@ function RinkGuide({ team }: { team: boolean }) {
   return (
     <Link
       className={ACTION}
-      to={playerPaths.schedule}
-      search={(current) =>
-        scopedSearch(current, scope.guild, { venue: "seattle" })
-      }
+      to={playerPaths.rinks}
+      search={(current) => scopedSearch(current, scope.guild, {})}
     >
       {inAction(<MapIcon aria-hidden />, "Rink guide")}
     </Link>
