@@ -6,16 +6,7 @@ const hidden = /\b(levels?|tiers?|ratings?|bands?|reasons?|scores?)\b/i;
 
 /** Lineup and Wrap-up. */
 export async function run(h, size) {
-  const {
-    open,
-    shot,
-    noOverflow,
-    url,
-    now,
-    lineupGame,
-    alert,
-    layer,
-  } = h;
+  const { open, shot, noOverflow, url, now, lineupGame, alert, layer } = h;
   // A player's sweater on the ice, by name.
   const sweater = (t, name) =>
     t.page
