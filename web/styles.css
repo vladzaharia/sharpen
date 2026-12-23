@@ -1,5 +1,4 @@
 @layer tokens, base, components, layout, features, print;
-@import "./office-shell.css";
 @import "./apps/native.css";
 @import "./settings/controls.css";
 @import "./settings/style.css";
@@ -513,10 +512,6 @@
   .hollow-readout dd {
     font-size: var(--text-md);
     font-weight: var(--weight-strong);
-  }
-  :where(.people-line) .hollow-value > span {
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
   .upload-control {
     justify-self: start;
@@ -1415,7 +1410,7 @@
   }
 
   /* Home, sign-in, account and recovery share one wardrobe and one action column. */
-  :is(.access-page, .office) > .skip-link:focus-visible {
+  :is(.access-page, .platform) > .skip-link:focus-visible {
     inset-block-start: max(6px, env(safe-area-inset-top));
     inset-inline-start: max(6px, env(safe-area-inset-left));
     min-block-size: var(--control-height);
@@ -2290,38 +2285,6 @@
     flex-wrap: wrap;
     gap: var(--space-sm);
   }
-  .launch {
-    display: grid;
-    gap: var(--space-sm);
-  }
-  .launch-steps {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 0.3rem;
-  }
-  .launch-steps > span {
-    block-size: 0.25rem;
-    border-radius: 99px;
-    background: var(--line);
-  }
-  .launch-steps > span[data-state="done"] {
-    background: var(--accent);
-  }
-  .launch-steps > span[data-state="active"] {
-    background: var(--muted);
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    /* The spinner owns the wait. Only the current step draws in. */
-    .launch-steps > span[data-state="active"] {
-      transform-origin: left;
-      animation: launch-stage var(--motion-enter) var(--motion-ease);
-    }
-    @keyframes launch-stage {
-      from {
-        scale: 0.18 1;
-      }
-    }
-  }
   .utility-context .server-name {
     min-inline-size: 0;
   }
@@ -2772,7 +2735,7 @@
     align-items: start;
     min-inline-size: 0;
   }
-  @container game (width >= 59rem) {
+  @container game (width >= 57rem) {
     .game-panels {
       grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
       column-gap: clamp(var(--space), 3cqi, 42px);

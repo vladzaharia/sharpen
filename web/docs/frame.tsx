@@ -24,12 +24,7 @@ import {
 import { renderToStaticMarkup } from "react-dom/server";
 
 export { messageExamples } from "./message";
-
-import { Replay, type Story } from "../site/ice/replay";
-
-export function replay(name: Story) {
-  return renderToStaticMarkup(<Replay name={name} />);
-}
+export { faceoff } from "./rink.ts";
 
 // The bot in the Discord examples keeps the same artwork as the bot itself.
 export function symbols(markup: string) {

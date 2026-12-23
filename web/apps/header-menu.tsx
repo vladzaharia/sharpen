@@ -95,6 +95,14 @@ export function useHeaderMenu() {
         return;
       // A simultaneous Escape and outside click dismiss just this entry.
       dismissed.current = entry;
+      // What was chosen in the menu rewrote its entry's address, not the page's below.
+      const { href, pathname } = router.history.location;
+      const landed = router.history.subscribe(() => {
+        landed();
+        const at = router.history.location;
+        if (at.pathname === pathname && at.href !== href)
+          queueMicrotask(() => router.history.replace(href, at.state));
+      });
       router.history.back();
     },
   };

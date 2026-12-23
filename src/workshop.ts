@@ -3934,7 +3934,7 @@ export class Workshop extends DurableObject<Env> {
   /** The Games page: the games with their list problems, the teams the caller reads and the seasons. */
   async teamGamesView(actor: Actor, filter: GameFilter) {
     return gamesView(
-      this.ctx.storage.sql,
+      { storage: this.ctx.storage },
       this.teamGamesWho(actor),
       Math.floor(Date.now() / 1000),
       filter,

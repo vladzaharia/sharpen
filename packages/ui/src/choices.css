@@ -61,6 +61,8 @@
     --switch-thumb-on: var(--on-ink, var(--on-accent, #000));
     --switch-off: var(--off, var(--steel));
     --switch-thumb: var(--off-ink, var(--snow));
+    /* The off tone is too close to the page to show where the track is. */
+    --switch-edge: var(--line-strong);
     min-inline-size: 56px;
   }
   /* On paint a black track with the thumb in snow, and the other way round once
@@ -71,6 +73,7 @@
     --switch-off: var(--solid);
     --switch-thumb: var(--solid-ink);
     --switch-edge: var(--solid-edge);
+    --switch-edge-on: var(--solid-edge);
   }
   .ui-switch__track {
     position: relative;
@@ -96,6 +99,7 @@
   }
   .ui-switch input:checked + .ui-switch__track {
     background: var(--switch-on);
+    box-shadow: inset 0 0 0 2px var(--switch-edge-on, transparent);
   }
   .ui-switch input:checked + .ui-switch__track > span {
     translate: 24px 0;

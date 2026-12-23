@@ -1,6 +1,8 @@
 import { WRITE_REFUSAL } from "../copy";
 import type { Access } from "../core/access";
+import type { Core } from "../core/module";
 import { postDelivery } from "../core/post-state";
+import { teamPostChannel } from "../core/slots";
 import { InputError } from "../errors";
 import { requestReconfirm } from "./availability";
 import { holdForReview } from "./coaching/review-hold";
@@ -987,7 +989,7 @@ export function gamePosts(
           : key === "game-day"
             ? "Game day"
             : "Who's in",
-      at: row.publish_at,
+      at: Math.floor(row.publish_at / 1000),
       state: posted
         ? "posted"
         : (postDelivery({
@@ -1290,7 +1292,13 @@ function calendarGames(
 }
 
 /** `/api/team/games` for the Games page: the games with what the list shows beside each, the teams the caller reads and the seasons. */
-export function gamesView(sql: Sql, who: Who, now: number, filter: GameFilter) {
+export function gamesView(
+  core: Core,
+  who: Who,
+  now: number,
+  filter: GameFilter,
+) {
+  const { sql } = core.storage;
   const teamIds = readableTeams(sql, who);
   const seasons = sql
     .exec<SeasonRow>(
@@ -1307,13 +1315,14 @@ export function gamesView(sql: Sql, who: Who, now: number, filter: GameFilter) {
       name: string;
       logo_emoji_id: string | null;
       label_color: string;
-      channel_id: string | null;
     }>(
-      `SELECT id, name, logo_emoji_id, label_color, channel_id FROM teams WHERE archived_at IS NULL AND id IN (${teamIds.map(() => "?").join(",") || "NULL"}) ORDER BY name`,
+      `SELECT id, name, logo_emoji_id, label_color FROM teams WHERE archived_at IS NULL AND id IN (${teamIds.map(() => "?").join(",") || "NULL"}) ORDER BY name`,
       ...teamIds,
     )
     .toArray();
-  const channel = new Map(teams.map((team) => [team.id, team.channel_id]));
+  const posts = new Set(
+    teams.flatMap(({ id }) => (teamPostChannel(core, id) ? [id] : [])),
+  );
   const problems = new Map<string, "failed" | "held" | "channel">();
   const ids = games.map((game) => game.id);
   const mark = (rows: { id: string }[], problem: "failed" | "held") => {
@@ -1334,7 +1343,7 @@ export function gamesView(sql: Sql, who: Who, now: number, filter: GameFilter) {
     manager: who.access.manager,
     now,
     ...(calendar && { page: calendar.page }),
-    teams: teams.map(({ channel_id: _, ...team }) => team),
+    teams,
     seasons: shown.map((season) => ({
       ref: seasonKey(season),
       name: seasonName(season),
@@ -1347,7 +1356,7 @@ export function gamesView(sql: Sql, who: Who, now: number, filter: GameFilter) {
         seasonKey: keyOf(game),
         problem:
           problems.get(game.id) ??
-          (live && game.ends_at >= now && !channel.get(game.team_id)
+          (live && game.ends_at >= now && !posts.has(game.team_id)
             ? "channel"
             : null),
       };

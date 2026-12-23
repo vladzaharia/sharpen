@@ -75,6 +75,13 @@ async function checkNoteLayout(page) {
   await page.getByRole("button", { name: "Discard", exact: true }).click();
   await sheet.waitFor({ state: "hidden" });
   await page.setViewportSize(original);
+  // The poster takes its size again in the frame after the window has its own.
+  await page.evaluate(async ({ width, height }) => {
+    const frame = () => new Promise(requestAnimationFrame);
+    while (innerWidth !== width || innerHeight !== height) await frame();
+    await frame();
+    await frame();
+  }, original);
 }
 
 export default async function decisions({ browser, origin, output }) {

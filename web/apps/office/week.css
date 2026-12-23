@@ -1,0 +1,302 @@
+/* This week: what waits, the week in lanes, and the quiet lists under it. */
+@layer screens {
+  .office-week {
+    container: week / inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+  }
+  .office-week .ui-was-now__now {
+    color: var(--warning);
+  }
+
+  .office-week__paused {
+    margin: 0 0 14px;
+    padding: 12px 14px;
+    border-inline-start: 3px solid var(--warning);
+    background: var(--raised);
+    font-weight: 600;
+  }
+
+  .office-week__fixes {
+    margin: 0;
+    padding: 0;
+    border-block-start: 1px solid var(--rule);
+    list-style: none;
+  }
+
+  /* The quiet lists. */
+  .office-week__quiet {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    column-gap: 40px;
+    min-inline-size: 0;
+  }
+  .office-week__quiet > .ui-group {
+    padding-block-start: 28px;
+  }
+  .office-week__quiet-none {
+    margin: 0;
+    color: var(--muted);
+  }
+
+  /* Before the first answer. */
+  .office-week__ghost {
+    display: grid;
+    gap: 1px;
+  }
+  .office-week__ghost > span {
+    block-size: 14px;
+    margin-block: 23px;
+    border-radius: 2px;
+    background: var(--raised);
+  }
+  .office-week__ghost--lanes > span {
+    block-size: 18px;
+    margin-block: 36px;
+  }
+
+  /* On a narrow page the week is one list, day by day. */
+  .office-week__lanes-grid {
+    display: none;
+  }
+  .office-week__row-lead {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .office-week__row-day {
+    display: grid;
+    min-inline-size: 2.2rem;
+    line-height: 1.1;
+  }
+  .office-week__row-day b {
+    font: 800 var(--t-lead, 1.25rem) / 1.1 var(--font-display);
+    font-variant-numeric: tabular-nums;
+  }
+  .office-week__row-day small {
+    color: var(--muted);
+    font-size: var(--t-small, 0.8125rem);
+  }
+  .office-week__row-day[data-today] b {
+    color: var(--accent-ink);
+  }
+  .office-week__row-mark {
+    display: grid;
+    place-items: center;
+    inline-size: 30px;
+    color: var(--muted);
+  }
+  .office-week__row-mark :is(svg, img) {
+    inline-size: 24px;
+    block-size: 24px;
+  }
+  .office-week__row-time {
+    display: inline-block;
+    color: var(--snow);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .office-week__row-time .ui-was-now {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  @container week (min-width: 620px) {
+    .office-week__fixes .ui-fault__what {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: baseline;
+      column-gap: 24px;
+    }
+    .office-week__fixes .ui-fault__since {
+      font-size: var(--t-body, 0.9375rem);
+    }
+    .office-week__quiet {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .office-week__quiet-syncs {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @container week (min-width: 860px) {
+    .office-week__fixes .ui-fault__what {
+      grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
+    }
+    .office-week__lanes-rows {
+      display: none;
+    }
+    .office-week__lanes-grid {
+      --name: 9rem;
+      --days: minmax(0, 2.2fr) repeat(6, minmax(0, 1fr));
+      position: relative;
+      display: grid;
+      grid-template-columns: var(--name) var(--days);
+      min-inline-size: 0;
+    }
+    .office-week__lanes-axis,
+    .office-week__lanes-body,
+    .office-week__lane {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: var(--name) var(--days);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    @supports (grid-template-columns: subgrid) {
+      .office-week__lanes-axis,
+      .office-week__lanes-body,
+      .office-week__lane {
+        grid-template-columns: subgrid;
+      }
+    }
+    .office-week__lanes-axis {
+      padding-block: 6px 8px;
+      color: var(--muted);
+      font-size: var(--t-small, 0.8125rem);
+    }
+    .office-week__lanes-axis span {
+      padding-inline-start: 9px;
+    }
+    .office-week__lanes-axis span:first-child {
+      grid-column: 2;
+    }
+    .office-week__lanes-axis b {
+      color: var(--snow);
+      font: 800 var(--t-lead, 1.25rem) / 1 var(--font-display);
+      font-variant-numeric: tabular-nums;
+    }
+    .office-week__lanes-axis [data-today] b {
+      color: var(--accent-ink);
+    }
+    .office-week__lane {
+      min-block-size: 92px;
+      border-block-start: 1px solid var(--rule);
+    }
+    .office-week__lanes-body > :last-child {
+      border-block-end: 1px solid var(--rule);
+    }
+    .office-week__lane-name {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-inline-end: 12px;
+      line-height: 1.2;
+    }
+    .office-week__lane-name > span:last-child {
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
+    .office-week__lane-name > svg {
+      flex: none;
+      inline-size: 30px;
+      color: var(--muted);
+    }
+    .office-week__lane-day {
+      display: grid;
+      align-content: center;
+      gap: 6px;
+      min-inline-size: 0;
+      padding-block: 10px;
+      padding-inline: 8px 10px;
+      border-inline-start: 1px solid var(--rule);
+    }
+    .office-week__lane-item {
+      position: relative;
+      display: grid;
+      align-content: start;
+      gap: 3px;
+      min-inline-size: 0;
+      min-block-size: 44px;
+      padding-block-start: 13px;
+      color: var(--snow);
+      font-size: var(--t-small, 0.8125rem);
+      line-height: 1.25;
+      text-decoration: none;
+    }
+    /* The day as a line, and the start as a tick on it. */
+    .office-week__lane-item::before,
+    .office-week__lane-item::after {
+      content: "";
+      position: absolute;
+      inset-block-start: 5px;
+      inset-inline: 0;
+      block-size: 1px;
+      background: var(--line-strong);
+    }
+    .office-week__lane-item::after {
+      inset-block-start: 1px;
+      inset-inline: calc((100% - 3px) * var(--through)) auto;
+      inline-size: 3px;
+      block-size: 9px;
+      background: currentColor;
+    }
+    .office-week__lane-item[data-moved]::after {
+      background: var(--warning);
+    }
+    .office-week__lane-at {
+      font-size: var(--t-body, 0.9375rem);
+      font-variant-numeric: tabular-nums;
+    }
+    .office-week__lane-who {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-inline-size: 0;
+      font-weight: 600;
+    }
+    .office-week__lane-who > span:last-child {
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
+    .office-week__lane-item:hover .office-week__lane-who {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .office-week__lane-item:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 4px;
+    }
+    .office-week__lane-item > small {
+      color: var(--muted);
+      font-size: inherit;
+    }
+    /* Now, through every lane. It never takes a click. */
+    .office-week__lanes-now {
+      position: relative;
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      margin-inline: 9px 10px;
+      pointer-events: none;
+    }
+    .office-week__lanes-now::before {
+      content: "";
+      position: absolute;
+      inset-block: 34px 0;
+      inset-inline-start: calc(100% * var(--through));
+      inline-size: 2px;
+      background: var(--accent);
+    }
+    .office-week__lanes-chip {
+      position: absolute;
+      inset-block-start: 10px;
+      inset-inline-start: calc(100% * var(--through));
+      translate: -50% 0;
+      padding: 1px 6px;
+      background: var(--accent);
+      color: var(--on-accent);
+      font-size: var(--t-small, 0.8125rem);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .office-week__lanes-axis {
+      grid-row: 1;
+    }
+    .office-week__lanes-body {
+      grid-row: 2;
+    }
+  }
+}

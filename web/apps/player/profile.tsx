@@ -8,7 +8,7 @@ import { PersonPage } from "./person";
 import { SeasonPage } from "./season";
 
 const PersonalProfile = lazy(async () => ({
-  default: (await import("../../people")).PlayerProfile,
+  default: (await import("../../staff-profile")).PlayerProfile,
 }));
 
 export function ProfilePage() {
