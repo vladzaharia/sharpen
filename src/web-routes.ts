@@ -82,7 +82,7 @@ import { hostMode, hostRole, loginReturnUrl, publicUrl } from "./hosts.ts";
 import type { PlayerIdentity } from "./player/registration.ts";
 import { cleanServerName } from "./server-name.ts";
 import { pageLook } from "./shell/look.ts";
-import { themeLink, themeSheet } from "./shell/theme-sheet";
+import { themeLink, themeSheet } from "./shell/theme-sheet.ts";
 
 const operatorPages = [
   "/",

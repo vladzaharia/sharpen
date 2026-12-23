@@ -1,4 +1,4 @@
-import sheets from "../../web/generated/themes.json";
+import sheets from "../../web/generated/themes.json" with { type: "json" };
 
 /** The style sheet of a worn theme. A theme that has none is plain. */
 export const themeSheet = (worn?: string) =>
