@@ -711,6 +711,14 @@
   .hone-credits[data-beside] .hone-credits__band {
     --band-top: 0px;
   }
+  /* With no room above, the paint still holds the name's lean. */
+  .hone-credits[data-beside] .hone-credits__left {
+    display: flow-root;
+  }
+  /* The side's edges are not the screen's: a failure stands with the words. */
+  .hone-credits[data-beside] .failure {
+    --bleed: 0px;
+  }
   @media (max-width: 68.7rem) {
     .hone-credits__pane {
       display: none;
