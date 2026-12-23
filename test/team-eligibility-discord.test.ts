@@ -4,6 +4,7 @@ import type { Core, Post } from "../src/core/module";
 import {
   ALERT_POSTS,
   alertRef,
+  claimAlert,
   detectAlerts,
   playedWhileSuspended,
   raiseAlert,
@@ -511,8 +512,9 @@ describe("eligibility in Discord", () => {
           .toArray(),
       );
     const { id } = await raise();
-    const kept = await send(click(`tm:alert:${alertRef(id)}:keep-mine`));
-    expect(text(kept)).toContain("Already decided");
+    await inServer((_, core) =>
+      resolveAlert(core, id, nowSeconds(), undefined, "person"),
+    );
     expect(await open(), "after press").toEqual([]);
     await raise();
     expect(await open(), "after raise").toEqual([]);
@@ -526,6 +528,27 @@ describe("eligibility in Discord", () => {
       raiseAlert(core, { ...input, key: "pl:sheet-played" }),
     );
     expect(await open()).toEqual([{ id: other.id }]);
+  });
+
+  it("does not call someone faster after a press that did nothing", async () => {
+    await seed();
+    const g = await game();
+    const { id } = await inServer((_, core) =>
+      raiseAlert(core, {
+        kind: "sheet-differs",
+        teamId: "t1",
+        gameId: g,
+        key: "pl:sheet-absent",
+        mention: false,
+        title: "Game sheet differs",
+        lines: ["Marked here"],
+        now: nowSeconds(),
+      }),
+    );
+    await inServer((_, core) => claimAlert(core, id, "pl", nowSeconds()));
+    const press = () => send(click(`tm:alert:${alertRef(id)}:keep-mine`));
+    expect(text(await press())).toContain("That is already settled");
+    expect(text(await press())).toContain("That is already settled");
   });
 
   it("edits a late alert posted in the last 15 minutes in place, and posts a fresh one later", async () => {

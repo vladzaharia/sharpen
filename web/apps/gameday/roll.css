@@ -9,6 +9,10 @@
   .rally-roll__page {
     display: contents;
   }
+  /* A receipt is given its room: the bar at the end of the page stays clear of it. */
+  .rally-roll.rally-day {
+    padding-block-end: var(--toast, 0px);
+  }
   /* What somebody else did meanwhile: black across the block, with its two answers. */
   .rally-roll__meanwhile {
     display: flex;
@@ -48,8 +52,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 0 12px;
-    /* Holds the words on two lines, so a receipt beside them moves nothing. */
-    min-block-size: 56px;
+    /* Two lines of its words from the start: neither a mark nor a receipt beside
+       them ever pushes the board. */
+    min-block-size: max(56px, calc(2.24 * min(var(--t-title), 4.7cqi)));
   }
   .rally-roll__left > .rally-day__rest {
     min-inline-size: 0;
@@ -78,6 +83,11 @@
     min-inline-size: 0;
     max-inline-size: 11em;
     text-wrap: balance;
+    /* A long name ends in an ellipsis before it can grow the row. */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
   }
   .rally-roll__saved > .button {
     flex: none;

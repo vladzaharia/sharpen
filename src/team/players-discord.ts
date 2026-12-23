@@ -10,9 +10,9 @@ import { enqueueNotice } from "../core/delivery";
 import { runMutation } from "../core/ledger";
 import { leagueRef } from "../core/links";
 import type { Core } from "../core/module";
+import { refused } from "../discord/refusals";
 import { escapeMarkdown, richMessage } from "../discord-layout";
 import { profileMessage } from "../discord-profiles";
-import { privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import { Profiles } from "../profiles";
@@ -203,6 +203,8 @@ export function matchTick(core: Core) {
       enqueueNotice(storage, {
         id: `link:${first}:${discordId}`,
         userId: discordId,
+        ring: "dm.linked",
+        startsAt: null,
         module: "team",
         message,
         at: dmAt(core),
@@ -291,7 +293,7 @@ function claim(context: TeamContext, target: string): Reply {
         type: dm ? 7 : 4,
         data: dm
           ? richMessage(`${textEmoji("link_conflict")} ${title}`, body, rows)
-          : privateReply(title, rows, body.join("\n")).data,
+          : refused(title, rows, body.join("\n")),
       } as Reply;
     }
     if (result === "claimed") {
@@ -463,6 +465,8 @@ export function queueClaimOutcomes(core: Core, outcomes: ClaimOutcome[]) {
     enqueueNotice(storage, {
       id: `claim-outcome:${target}:${discordId}:${outcome}:${at}`,
       userId: discordId,
+      ring: "dm.linked",
+      startsAt: null,
       module: "team",
       at: dmAt(core),
       message: richMessage(

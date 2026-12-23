@@ -17,6 +17,7 @@ import {
 import { clock, dayLabel, gameDateTime } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import { eventRinkGuide, gameSheet, publicRinkPath } from "../core/rink-guides";
+import { refused } from "../discord/refusals";
 import {
   COMPONENTS_V2,
   escapeMarkdown,
@@ -25,7 +26,7 @@ import {
   richMessage,
   webUrl,
 } from "../discord-layout";
-import { modalValue, privateMessage, privateReply } from "../discord-ui";
+import { modalValue, privateMessage } from "../discord-ui";
 import { answerEmoji, textEmoji } from "../emojis";
 import { InputError } from "../errors";
 import type { TeamEvent } from "../player/views";
@@ -71,8 +72,7 @@ const row = (
 
 /** A press on a shared card always opens a fresh private response. Only an ephemeral source may be edited. */
 function show({ i }: TeamContext, message: Message) {
-  const reply = privateMessage(message);
-  return (i.message?.flags ?? 0) & 64 ? { type: 7, data: reply.data } : reply;
+  return privateMessage(message, i);
 }
 
 function read(context: TeamContext, id = context.target.subject) {
@@ -522,8 +522,7 @@ function change(s: View): Receipt {
 const route: TeamHandler = (context) => {
   const { i, target } = context;
   const { action = "" } = target;
-  const refuse = () =>
-    show(context, privateReply(unavailable, [myGamesRow()]).data);
+  const refuse = () => show(context, refused(unavailable, [myGamesRow()]));
   const submit = action === "announce-post" || action === "announce-save";
   if (i.type !== (submit ? 5 : 3)) return refuse();
   const privateSource = ((i.message?.flags ?? 0) & 64) !== 0;

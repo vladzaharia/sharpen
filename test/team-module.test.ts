@@ -628,11 +628,11 @@ describe("/team and tm: routing", () => {
     await on();
     for (const id of ["tm:zzz:x", "tm:game:g1:card", "tm:offer:o1", "tm:"])
       expect(text(await workshop().handle(component(id)))).toContain(
-        "This button expired",
+        "That button is out of date. Nothing was saved",
       );
     // A direct-message id pressed in a server is not a control there.
     expect(text(await workshop().handle(component(dmId("open"))))).toContain(
-      "This button expired",
+      "That button is out of date. Nothing was saved",
     );
   });
 
@@ -743,7 +743,7 @@ describe("direct messages", () => {
     member([role]);
     expect(
       text(await workshop().handleDm({ ...press, id: nextId() })),
-    ).toContain("This button expired");
+    ).toContain("That button is out of date. Nothing was saved");
   });
 });
 
@@ -799,6 +799,15 @@ describe("direct-message entry", () => {
     expect(body).not.toContain("Teams are off");
   });
 
+  it("speaks of sessions outside a server only when a session was pressed", async () => {
+    const said = async (id: string) =>
+      (await SELF.fetch(await signed(dm(id)))).text();
+    expect(await said("sharpen:new")).toContain("Sessions live in the server");
+    const other = await said("roles:pick");
+    expect(other).toContain("That only works in the server");
+    expect(other).not.toContain("Sessions");
+  });
+
   it("opens Sharpen, with no server, when the press cannot be completed", async () => {
     expectLogs("interaction_failed");
     const spy = vi.spyOn(env.WORKSHOPS, "getByName").mockReturnValue({
@@ -810,7 +819,7 @@ describe("direct-message entry", () => {
       const body = await (
         await SELF.fetch(await signed(dm(dmId("check"))))
       ).text();
-      expect(body).toContain("Couldn’t complete that");
+      expect(body).toContain("Something broke on our end");
       expect(body).toContain('"url":"https://sharpen.example/"');
       expect(body).not.toContain("guild=");
     } finally {

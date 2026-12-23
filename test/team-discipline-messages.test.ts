@@ -302,7 +302,13 @@ describe("discipline messages", () => {
           submitted({ reason: "other" }),
         ),
       ),
-    ).toContain("Already decided");
+    ).toContain("Somebody was faster. Nothing was saved");
+    // Their own second press: nobody was faster.
+    const own = JSON.stringify(
+      await press("dismiss", ref, kim, [role, captainRole]),
+    );
+    expect(own).toContain("That is already settled");
+    expect(own).not.toContain("faster");
   });
 
   it("adds a suspension from the warning", async () => {

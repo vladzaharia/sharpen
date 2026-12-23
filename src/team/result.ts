@@ -517,6 +517,7 @@ export function resultSummary(sql: Sql, gameId: string, viewer?: string) {
 
 /** The post kind: one message per game, edited in place by every sheet, MVP or correction. */
 export const gameResult: PostKind = {
+  ring: "team.word",
   render(core, post) {
     return resultMessage(core, post.id.split(":")[1] ?? "")?.message ?? null;
   },

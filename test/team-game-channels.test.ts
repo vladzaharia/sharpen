@@ -1,5 +1,13 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { Access } from "../src/core/access";
 import { postNonce } from "../src/core/delivery";
 import type { Core } from "../src/core/module";
@@ -12,6 +20,9 @@ import { teamLinks } from "../src/team-links";
 import { admin, channelId, sentJson, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
+
+// By day: at night a message waits for the morning.
+beforeEach(() => vi.setSystemTime(new Date("2030-01-01T20:00:00Z")));
 
 let restore = () => {};
 beforeAll(() => {
@@ -416,10 +427,12 @@ describe("a post in flight when its channel changes", () => {
       expect(calls).toContain(
         `DELETE /channels/${gamesSlot}/messages/${STRAY}`,
       );
-      expect(bodies).toHaveLength(1);
-      expect(bodies[0]?.nonce).toBe(
+      // By day the other team's card is due too: it is the only other send.
+      expect(bodies.map((body) => body.nonce)).toEqual([
         await postNonce(cardPostId("g-t1"), 0, own),
-      );
+        expect.any(String),
+      ]);
+      expect(JSON.stringify(bodies[1])).toContain("tm:game:g-t2:in");
       expect(after.strays).toEqual([]);
       expect(after.post.message_id).toBe("20000000000000100");
       expect(await sendChannel()).toBeNull();

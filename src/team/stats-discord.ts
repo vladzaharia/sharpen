@@ -11,6 +11,7 @@ import {
   MY_STATS,
   PLAYER_STATS,
 } from "../copy";
+import { says } from "../discord/refusals";
 import { escapeMarkdown, playerGameLink, richMessage } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import { textEmoji } from "../emojis";
@@ -262,9 +263,7 @@ export function filmHandler(context: TeamContext) {
     rows,
   );
   message.flags = (message.flags ?? 0) | (facts?.flags ?? 0);
-  return (i.message?.flags ?? 0) & 64
-    ? { type: 7, data: message }
-    : privateMessage(message);
+  return privateMessage(message, i);
 }
 
 /** `tm:me:-:leaders`: the leaders of one of the viewer's teams, the Player app's read, private to the reader; a pick from the team select replaces that message. */
@@ -360,7 +359,7 @@ export function gameStatsHandler(context: TeamContext) {
   const game = sql
     .exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, target.subject)
     .toArray()[0];
-  if (!game) return refuse("Game not found");
+  if (!game) return refuse(says("game_gone", {}));
   const rank = gameWho(sql, rankRoles(core), context.access, actor).rank(
     game.team_id,
   );
