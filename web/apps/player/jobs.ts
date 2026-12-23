@@ -9,6 +9,7 @@ import type {
   TeamEvent,
 } from "../../../src/player/views";
 import type { Job } from "../../../src/shell/jobs";
+import { gameStage } from "../../brand/clock";
 
 /** What Home knows of a game. Only the first one comes with its lineup, room and counts. */
 export type Night = { game: PlayerGameRow; hero?: Hero };
@@ -69,6 +70,12 @@ export function momentOf(
 ): GameJob["kind"] | undefined {
   if (game.state === "final" || hero?.stage === "final") return "final";
   if (game.state === "cancelled" || game.state === "postponed") return;
+  // A practice can stay "started" at the source long after it ended.
+  if (
+    game.kind === "practice" &&
+    gameStage({ ...game, practice: true, now }) === "ended"
+  )
+    return "final";
   if (
     game.state === "started" ||
     hero?.stage === "started" ||

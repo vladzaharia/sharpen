@@ -1,3 +1,5 @@
+import type { AppList } from "../src/apps";
+import { type JerseyHint, jerseyColors } from "../src/core/jerseys";
 import type { ProfileContext, Server } from "./client";
 import { type Keep, pick, untilOwn, words } from "./offline/policy";
 import { type ServerClock, serverNowMs } from "./server-clock";
@@ -28,6 +30,23 @@ export type Servers = {
   paused?: string[];
   installUrl?: string;
 };
+const keptJersey = (jersey?: JerseyHint) => {
+  const colors = jerseyColors(jersey?.jerseyColors);
+  return colors && { jersey: { jerseyColors: colors } };
+};
+const keptApp = (app: AppList["apps"][number]) => ({
+  ...words(app, ["id", "name", "route", "embedded", "fallback"]),
+  servers: app.servers.map((club) => ({
+    ...pick(club, ["guildId", "icon"]),
+    ...words(club, ["name"]),
+    ...(club.identity && {
+      identity: {
+        ...words(club.identity, ["name", "number"]),
+        ...keptJersey(club.identity.jersey),
+      },
+    }),
+  })),
+});
 /** `member`: the list of every server the person is in, not only those they run. */
 export const keepServers = (
   member: boolean,
@@ -48,6 +67,28 @@ export const keepServers = (
   restore: (kept) => kept,
   until: (_, confirmed) => untilOwn(confirmed),
 });
+
+/** The person's own apps and the name and number they wear there. Left out: the
+ * fact on each app, which goes out of date, and the teams it is about. */
+export const keepApps: Keep<AppList, { apps: ReturnType<typeof keptApp>[] }> = {
+  of: "person",
+  teams: () => [],
+  names: false,
+  version: 1,
+  opens: {},
+  fields: ({ apps }) => ({ apps: apps.map(keptApp) }),
+  restore: ({ apps }) => ({
+    apps: apps.map((app) => ({
+      ...app,
+      servers: app.servers.map((club) => ({
+        ...club,
+        context: "",
+        today: false,
+      })),
+    })),
+  }),
+  until: (_, confirmed) => untilOwn(confirmed),
+};
 
 /**
  * The person's own profile, which opens every page. Left out: the token for

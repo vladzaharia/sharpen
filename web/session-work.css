@@ -228,7 +228,7 @@
     padding-block-start: var(--space-sm);
     font-size: var(--text-sm);
   }
-  @container session-work (min-width: 58rem) {
+  @container session-work (min-width: 56rem) {
     .session-work__columns {
       grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
       column-gap: clamp(24px, 3.2dvw, 46px);

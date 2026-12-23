@@ -38,6 +38,7 @@ import {
 import { usePageDetail } from "../../use-page-search";
 import { calendarDay, calendarTime } from "../calendar/dates";
 import { useOfflineQueue } from "../queue";
+import { CancelEntry, ChangeEvent } from "./change-event";
 import { retryRead, todayKey } from "./data";
 import { refreshEvents, useEventGrant, viewerKey } from "./event-access";
 import {
@@ -466,6 +467,25 @@ export function useTeamEvents({
     setChosen(next);
   };
   const close = () => setLayer(null);
+  const save = async (fields: Fields, base?: TeamEvent): Promise<Saved> => {
+    const outcome = await send(
+      base
+        ? {
+            ...eventChanges(fields, {
+              ...fieldsOf(base, timeZone),
+              gameId: base.gameId,
+            }),
+            action: "event-edit",
+            team,
+            eventId: base.id,
+            expectedVersion: base.version,
+          }
+        : { action: "event-add", team, ...eventChanges(fields) },
+    );
+    if (outcome.kind === "saved" || outcome.kind === "queued")
+      onSaved?.(fields.date);
+    return outcome;
+  };
   const failure =
     read.error || (!available && read.isPaused) ? (
       <Failure
@@ -474,47 +494,35 @@ export function useTeamEvents({
       />
     ) : null;
   let layers: ReactNode = null;
-  if (chosen?.kind === "add" || event)
-    layers = (
+  if (chosen?.kind === "add" || event) {
+    const form = {
+      guild,
+      event,
+      current: event && target(event.id),
+      zone: timeZone,
+      today: calendarDay(now, timeZone),
+      draft: draft?.draft,
+      version: draft?.version,
+      notice: draft?.notice,
+      save,
+      onClose: close,
+    };
+    const key = review?.opId ?? event?.id ?? "add";
+    layers = range ? (
+      event && <ChangeEvent key={key} {...form} />
+    ) : (
       <EventSheet
-        key={review?.opId ?? event?.id ?? "add"}
-        guild={guild}
+        key={key}
+        {...form}
         game={game}
-        event={event}
-        current={event && target(event.id)}
-        zone={timeZone}
-        today={calendarDay(now, timeZone)}
-        day={range?.day}
-        draft={draft?.draft}
-        version={draft?.version}
-        notice={draft?.notice}
-        save={async (fields, base) => {
-          const outcome = await send(
-            base
-              ? {
-                  ...eventChanges(fields, {
-                    ...fieldsOf(base, timeZone),
-                    gameId: base.gameId,
-                  }),
-                  action: "event-edit",
-                  team,
-                  eventId: base.id,
-                  expectedVersion: base.version,
-                }
-              : { action: "event-add", team, ...eventChanges(fields) },
-          );
-          if (outcome.kind === "saved" || outcome.kind === "queued")
-            onSaved?.(fields.date);
-          return outcome;
-        }}
-        onClose={close}
         onCancel={(event) => setLayer({ kind: "cancel", event })}
       />
     );
-  else if (chosen?.kind === "cancel") {
+  } else if (chosen?.kind === "cancel") {
     const { event } = chosen;
+    const Cancel = range ? CancelEntry : CancelEvent;
     layers = (
-      <CancelEvent
+      <Cancel
         event={event}
         zone={timeZone}
         onClose={close}
@@ -609,6 +617,12 @@ export function useTeamEvents({
       const event = target(id);
       if (event) setLayer({ kind: "edit", event });
     },
+    cancel: (id: string) => {
+      const event = target(id);
+      if (event) setLayer({ kind: "cancel", event });
+    },
+    /** The write behind the calendar's own sheet, which adds every kind. */
+    save,
     replies: (id: string) => {
       const event = target(id);
       if (event) {

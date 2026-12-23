@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { publicUrl } from "../src/hosts.ts";
-import { openServers } from "./account-controls.mjs";
+import { openClubs } from "./account-controls.mjs";
 import { checkGrindLabels } from "./grind-labels-check.mjs";
 import { checkGrindReports } from "./grind-reports-check.mjs";
 import { checkGrindStock } from "./grind-stock-check.mjs";
@@ -438,14 +438,27 @@ export async function checkGrindTools(browser, origin, fixture) {
 
     await page.goto(url("schedule"));
     await field("description", form).fill("Draft in North Shore");
-    await openServers(page, "North Shore");
-    await by("button", "Blue Ice", by("dialog", "Switch server")).click();
+    // The name of a page that loads goes in the same step as the page's own arrives.
+    await page.evaluate(() => {
+      window.doubled = 0;
+      const look = () => {
+        if (document.querySelectorAll(".shell-shell__main h1").length > 1)
+          window.doubled++;
+      };
+      new MutationObserver(() => queueMicrotask(look)).observe(document.body, {
+        childList: true,
+        subtree: true,
+      });
+    });
+    await openClubs(page, "North Shore");
+    await by("button", "Blue Ice", by("region", "Switch club")).click();
     await page.waitForURL(
       (target) => target.searchParams.get("guild") === other,
     );
     await by("heading", "Sessions").waitFor();
     await page.getByText("No sessions scheduled.").waitFor();
     assert.equal(await page.getByText("Winter skate").count(), 0);
+    assert.equal(await page.evaluate(() => window.doubled), 0);
     await by("button", "Schedule").click();
     await form.waitFor();
     assert.equal(await field("description", form).inputValue(), "");

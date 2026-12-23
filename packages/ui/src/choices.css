@@ -63,12 +63,22 @@
     --switch-thumb: var(--off-ink, var(--snow));
     min-inline-size: 56px;
   }
+  /* On paint a black track with the thumb in snow, and the other way round once
+     it is on. */
+  .ui-switch:where([data-paint] *):not(:where([data-volume="calm"] *)) {
+    --switch-on: var(--solid-ink);
+    --switch-thumb-on: var(--solid);
+    --switch-off: var(--solid);
+    --switch-thumb: var(--solid-ink);
+    --switch-edge: var(--solid-edge);
+  }
   .ui-switch__track {
     position: relative;
     inline-size: 56px;
     block-size: 28px;
     border-radius: 6px;
     background: var(--switch-off);
+    box-shadow: inset 0 0 0 2px var(--switch-edge, transparent);
     pointer-events: none;
   }
   .ui-switch__track > span {
@@ -119,7 +129,7 @@
     border-radius: 15px;
     background-clip: padding-box;
     outline-offset: -7px;
-    box-shadow: inset 0 0 0 2px var(--line-strong);
+    box-shadow: inset 0 0 0 2px var(--choice-edge, var(--line-strong));
   }
   .ui-options > .ui-choice > input[type="radio"],
   .ui-tiles > .ui-choice > input[type="radio"] {
@@ -142,8 +152,28 @@
   .ui-tiles > .ui-choice > input[type="radio"]:checked {
     box-shadow: inset 0 0 0 8px var(--on, var(--accent));
   }
-  [data-paint]:not([data-quiet])
-    :is(.ui-binary--checkbox, .ui-choice)
+  :is(.ui-binary--checkbox, .ui-choice):where([data-paint] *):not(
+    :where([data-volume="calm"] *)
+  ) {
+    --choice-edge: var(--ink);
+  }
+  /* The check is white, so the box under it is black on every paint. */
+  :is(
+      .ui-binary--checkbox,
+      .ui-options > .ui-choice,
+      .ui-tiles > .ui-choice
+    ):where([data-paint] *):not(:where([data-volume="calm"] *))
+    > input[type="checkbox"]:checked {
+    background-color: var(--solid);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+    box-shadow: inset 0 0 0 2px var(--solid-edge);
+  }
+  /* On a light page the accent is dark. */
+  :is(
+      .ui-binary--checkbox,
+      .ui-options > .ui-choice,
+      .ui-tiles > .ui-choice
+    ):where([data-scheme="light"] *):not(:where([data-night], [data-night] *))
     > input[type="checkbox"]:checked {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
   }
@@ -184,6 +214,23 @@
     background: var(--selected);
     border-color: var(--accent);
   }
+  .ui-tiles
+    > .ui-choice:where([data-paint] *):not(:where([data-volume="calm"] *)) {
+    --ink: var(--solid-ink);
+    --on: var(--solid-ink);
+    border: 2px solid var(--solid-edge);
+    background: var(--solid);
+    color: var(--solid-ink);
+  }
+  .ui-tiles
+    > .ui-choice:has(:checked):where([data-paint] *):not(
+      :where([data-volume="calm"] *)
+    ) {
+    --ink: var(--solid);
+    --on: var(--solid);
+    background: var(--solid-ink);
+    color: var(--solid);
+  }
   @media (prefers-reduced-motion: reduce) {
     .ui-switch__track > span {
       transition: none;
@@ -215,7 +262,8 @@
       background: Canvas;
       border: 1px solid CanvasText;
     }
-    .ui-switch__track > span {
+    .ui-switch__track > span,
+    .ui-switch input:checked + .ui-switch__track > span {
       background: CanvasText;
     }
     .ui-tiles > .ui-choice:has(:checked) {

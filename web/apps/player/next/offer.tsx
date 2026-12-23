@@ -29,7 +29,7 @@ import { DetailsPlace } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
 import { sharpeningQuery } from "../api";
-import { clock, playerSearch, plural, ReserveLayer, useWrite } from "../shared";
+import { clock, clubSearch, plural, ReserveLayer, useWrite } from "../shared";
 import { type Home, type JobOf, type Look, useHome } from "./context";
 import { ComingUp, LastGame } from "./night";
 import { ACTION, Face, inAction, LaterAction, myPaint } from "./parts";
@@ -93,7 +93,7 @@ export function OfferBody({ job, turn }: { job: JobOf<"offer">; turn: Turn }) {
     toast("Couldn’t load sharpening times.", "error", `offer-${job.id}`);
     setOpen(null);
   }, [failed, job.id]);
-  const search = playerSearch(guild);
+  const search = clubSearch(guild);
   const times = (
     <Link className={ACTION} to={playerPaths.sharpening} search={search}>
       {inAction(<CalendarClock aria-hidden />, "Other times")}

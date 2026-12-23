@@ -942,6 +942,28 @@ describe("Player API reads", () => {
     expect(rows.find((g) => g.id === played)?.mark).toBeNull();
   });
 
+  it("lists a game that was called off among the results once its night is over", async () => {
+    await seed();
+    const NOW = la("2026-12-15", "09:00");
+    const postponed = await addGame(la("2026-12-10", "19:00"), "t1", {
+      status: "postponed",
+    });
+    const cancelled = await addGame(la("2026-12-08", "19:00"), "t1", {
+      status: "cancelled",
+    });
+    await addGame(la("2026-12-20", "19:00"), "t1", { status: "cancelled" });
+    expect(
+      (
+        (await read("games", NOW, undefined, {
+          segment: "results",
+        })) as PlayerGames
+      ).games.map(({ id, state, result }) => ({ id, state, result })),
+    ).toEqual([
+      { id: postponed, state: "postponed", result: null },
+      { id: cancelled, state: "cancelled", result: null },
+    ]);
+  });
+
   it("keeps ongoing games and practices in Upcoming without treating the expected end as a result", async () => {
     await seed();
     const NOW = la("2026-12-17", "19:30");
@@ -2634,6 +2656,32 @@ describe("Player app profile fields", () => {
       ["lw", "Won 5–3", "won", null],
       ["ll", "Lost 1–2", "lost", null],
       ["lt", "Tied 2–2", "tied", null],
+    ]);
+  });
+
+  it("a person's last games are limited per shared team", async () => {
+    await seed();
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE person_id = 'mate'",
+        JSON.stringify([PLAYER_ROLE, OTHER_ROLE]),
+      );
+    });
+    const ids = [await addGame(NOW - 30 * 86400, "t1", { status: "final" })];
+    for (let day = 1; day <= 6; day++)
+      ids.push(await addGame(NOW - day * 86400, "t2", { status: "final" }));
+    await inServer((sql) => {
+      sql.exec(
+        `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, person_id, sheet_name, goals, assists, source, sheet_hash, fetched_at)
+         SELECT 'team', team_id, id, 'mate', team_id, 'mate', 'Mate', 1, 0, 'upload', 'h', 0 FROM games WHERE status = 'final'`,
+      );
+    });
+    const mate = (await read("person", NOW, undefined, {
+      id: "mate",
+    })) as PlayerProfile;
+    expect(mate.lastGames.map((game) => game.gameId)).toEqual([
+      ...ids.slice(1, 6),
+      ids[0],
     ]);
   });
 

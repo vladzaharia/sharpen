@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { accountTrigger, openServers } from "../account-controls.mjs";
+import {
+  accountTrigger,
+  closeAccount,
+  openClubs,
+} from "../account-controls.mjs";
 
 /** Home says who is here and leads to roll call; the board there and the lineup are interactive,
  * with the same game, player and server. */
@@ -117,9 +121,9 @@ export async function run(h, size) {
       .and(p.getByRole("button", { name: "My account, Kim Lee 19" }))
       .getByText("19", { exact: true })
       .waitFor();
-    const servers = await openServers(p, "Pacific Hockey");
-    await servers.getByText("Kim Lee #19").waitFor();
-    await servers.getByText("Kim Lee #88").waitFor();
+    const servers = await openClubs(p, "Pacific Hockey");
+    await servers.getByRole("button", { name: /Kim Lee #19/ }).waitFor();
+    await servers.getByRole("button", { name: /Kim Lee #88/ }).waitFor();
     assert.equal(await servers.getByText("Player only").count(), 0);
     await servers
       .getByRole("button", { name: /Pacific Hockey/, pressed: true })
@@ -131,8 +135,10 @@ export async function run(h, size) {
         .getByRole("button", { name: /Cedar Club/ })
         .evaluate((button) => button === document.activeElement),
     );
+    // Escape goes back to the card first, then closes it.
     await p.keyboard.press("Escape");
     await servers.waitFor({ state: "hidden" });
+    await closeAccount(p);
 
     await p.goto(url());
     if (size[0] !== "desktop")

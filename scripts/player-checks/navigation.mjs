@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import {
+  accountPanel,
   accountTrigger,
   appSwitch,
+  closeAccount,
   openAccount,
-  openTeams,
+  pickTeam,
+  teamChoice,
 } from "../account-controls.mjs";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
@@ -135,9 +138,10 @@ async function switchClub(browser, origin, output) {
 
   // With the matchup known but the registration outstanding, expose no
   // provisional controls in the space for a player's spot or club picker.
-  await page.locator(".pgame .game-hero").waitFor();
+  const game = app.getByRole("region", { name: "This game" });
+  await game.getByRole("heading", { level: 2 }).first().waitFor();
   await page.evaluate(() => document.fonts.ready);
-  assert.equal(await page.locator(".pgame .player-place").count(), 0);
+  const answers = app.getByRole("group", { name: /^Your answer/ });
   const positions = () =>
     Promise.all(
       [appSwitch(page), accountTrigger(page)].map((control) =>
@@ -148,7 +152,7 @@ async function switchClub(browser, origin, output) {
   identity.resolve();
   const trigger = accountTrigger(page);
   await header.getByRole("link", { name: "Rally" }).waitFor();
-  await page.locator(".pgame .player-place").waitFor();
+  await answers.waitFor();
   await settle(page);
   assert.equal((await header.boundingBox()).height, height);
   assert.deepEqual(
@@ -176,10 +180,10 @@ async function switchClub(browser, origin, output) {
   await trigger.focus();
   await page.keyboard.press("Enter");
   const panel = page.getByRole("dialog", { name: "My account" });
-  const server = panel.getByRole("button", { name: "Switch server, Ice Owls" });
-  await server.and(page.locator(":focus")).waitFor();
+  const server = panel.getByRole("button", { name: "Switch club, Ice Owls" });
+  await panel.locator(":focus").waitFor();
   await server.press("Enter");
-  const picker = page.getByRole("dialog", { name: "Switch server" });
+  const picker = page.getByRole("region", { name: "Switch club" });
   await picker.waitFor();
   await picker
     .getByRole("button", { name: /Ice Owls.*Kim Lee.*#19/, pressed: true })
@@ -192,19 +196,24 @@ async function switchClub(browser, origin, output) {
     .waitFor();
   await settle(page);
   await page.screenshot({ path: `${output}/player-switch-server-390.png` });
-  await page.keyboard.press("ArrowDown");
+  const northshore = picker.getByRole("button", { name: /Northshore/ });
+  await picker.getByRole("button", { name: /Ice Owls/ }).focus();
+  await page.keyboard.press("Tab");
   assert.ok(
-    await picker
-      .getByRole("button", { name: /Northshore/ })
-      .evaluate((node) => node === document.activeElement),
+    await northshore.evaluate((node) => node === document.activeElement),
   );
   reads.length = 0;
   await page.keyboard.press("Enter");
   await page.waitForURL(`${origin}/apps/player?guild=${other}`);
-  await page
-    .getByRole("heading", { level: 2, name: "Surge vs Rapids" })
+  // Answered and days out, so Next has nothing to ask and lists what is coming.
+  await app
+    .getByRole("region", { name: "Next" })
+    .getByRole("listitem")
+    .filter({ hasText: /^Rapids, / })
     .waitFor();
-  await page.locator(".player-place").getByText("Kim Moreno").waitFor();
+  await accountTrigger(page)
+    .and(page.locator('[aria-label*="Kim Moreno"]'))
+    .waitFor();
   assert.match(await accountName(page), / 00$/);
   await header.getByText("Surge", { exact: true }).waitFor();
   assert.equal(
@@ -250,7 +259,12 @@ async function teamShortcuts(browser, origin, output) {
     reads.push(team);
     return route.fulfill({ json: { guildId, team, hone: true, plus: true } });
   });
+  const first = page.waitForResponse(film);
   await page.goto(playerUrl(origin));
+  // With no team preferred, Next offers the drill of the first one.
+  await first;
+  // Across all teams there is no one number to wear.
+  assert.doesNotMatch(await accountName(page), /\d/);
   const panel = await openAccount(page);
   const goalies = panel.getByRole("group", { name: "Hone+ for Goalies" });
   await goalies
@@ -263,51 +277,32 @@ async function teamShortcuts(browser, origin, output) {
   for (const percent of [200, 100]) {
     await setTextScale(page, percent);
     await settle(page);
-    const heading = panel.getByRole("heading", { name: "My account" });
     assert.ok(
-      await heading.evaluate((el) => {
-        const line = Number.parseFloat(getComputedStyle(el).lineHeight);
-        return el.offsetHeight <= line + 1 && el.scrollWidth <= el.clientWidth;
-      }),
-      `Account title fits at ${percent}%`,
-    );
-    const icons = await panel
-      .locator(
-        ".account-row .account-label, .account-availability .account-label, .account-goalies legend",
-      )
-      .evaluateAll((labels) =>
-        labels.map((label) => {
-          const icon = label.querySelector('[aria-hidden="true"]');
-          if (!icon) return null;
-          const box = icon.getBoundingClientRect();
-          return box.width && box.left + box.width / 2;
+      await panel.evaluate((el) =>
+        [...el.querySelectorAll("button, a, label")].every((node) => {
+          const { left, right } = node.getBoundingClientRect();
+          return left >= -1 && right <= innerWidth + 1;
         }),
-      );
-    assert.ok(
-      icons.length === 5 &&
-        icons.every((x) => x && Math.abs(x - icons[0]) <= 1),
-      `Server, team, availability, cutoff and goalie icons line up at ${percent}%`,
+      ),
+      `Every control of the account stays on the phone at ${percent}%`,
     );
   }
-  // Across all teams there is no one number to wear.
-  assert.doesNotMatch(await accountName(page), /\d/);
-  assert.deepEqual(reads, []);
-  await panel
-    .getByRole("button", { name: "Switch team, All teams" })
-    .locator(".account-label svg")
-    .click();
+  // Next has read that one team, once. The account sheet reads no team's film.
+  assert.deepEqual(reads, ["t1"]);
+  reads.length = 0;
+  await panel.getByRole("button", { name: "Switch team, All teams" }).click();
   await Promise.all([
     page.waitForResponse(film),
-    page.getByRole("radio", { name: "Purple Team" }).click(),
+    teamChoice(page, "Purple Team").click(),
   ]);
-  await panel.waitFor({ state: "hidden" });
+  await closeAccount(page);
   await accountTrigger(page).and(page.locator('[aria-label$=" 00"]')).waitFor();
   await page.reload();
   await page.getByRole("banner").getByText("Purple Team").waitFor();
   await openAccount(page);
   assert.deepEqual([...new Set(reads)], ["t2"]);
   await panel
-    .getByRole("switch", { name: /Purple Team/, checked: true })
+    .getByRole("switch", { name: /^Hone\+ for Goalies/, checked: true })
     .waitFor();
   assert.equal(
     await panel.getByRole("switch", { name: /Blue Team/ }).count(),
@@ -315,53 +310,33 @@ async function teamShortcuts(browser, origin, output) {
   );
   await panel.getByRole("link", { name: "Settings", exact: true }).click();
   await panel.waitFor({ state: "hidden" });
-  await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
+  const settingsSheet = page.getByRole("dialog", { name: "Settings" });
+  await settingsSheet.waitFor();
+  await page.keyboard.press("Escape");
+  await settingsSheet.waitFor({ state: "hidden" });
   await openAccount(page);
-  const theme = panel.getByRole("button", { name: "Theme picker" });
+  const theme = panel.getByRole("button", { name: "Theme", exact: true });
   await theme.click();
-  const picker = page.getByRole("dialog", { name: "Theme picker" });
+  const picker = panel.getByRole("radiogroup", { name: "Theme" });
   await picker.waitFor();
   await page.goBack();
   await picker.waitFor({ state: "hidden" });
   await theme.and(page.locator(":focus")).waitFor();
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "hidden" });
-  const choices = await openTeams(page, "Purple Team");
-  await choices.getByRole("radio", { name: "All teams" }).click();
-  await choices.waitFor({ state: "hidden" });
+  await pickTeam(page, "All teams", "Purple Team");
   await openAccount(page);
   await goalies.waitFor();
   await page.screenshot({ path: `${output}/player-account-teams.png` });
-  assert.ok(
-    await panel
-      .locator(".account-until .account-label svg")
-      .evaluate((icon) => {
-        const box = icon.getBoundingClientRect();
-        return (
-          document.elementFromPoint(
-            box.left + box.width / 2,
-            box.top + box.height / 2,
-          ) === icon.closest("label").querySelector("select")
-        );
-      }),
-    "Tapping the clock hits the native time picker",
-  );
-  await page.emulateMedia({ forcedColors: "active" });
-  assert.ok(
-    await panel.locator(".account-time").evaluate((field) => {
-      const icon = field.querySelector("svg");
-      return (
-        getComputedStyle(field).outlineStyle !== "none" &&
-        getComputedStyle(icon).stroke === getComputedStyle(field).color
-      );
-    }),
-    "The time picker stays visible in high contrast",
-  );
-  await page.emulateMedia({ forcedColors: "none" });
   // Closing a pending offer must not share availability after reconnecting.
   await page.context().setOffline(true);
-  await panel.locator(".account-availability label[for] svg").click();
-  await panel.getByText("Waiting for connection").waitFor();
+  await panel.getByRole("switch", { name: "Available to sub" }).press("Space");
+  await panel.getByText("Turns on when connected").waitFor();
+  // The account page is on another host, which keeps nothing here.
+  const before = page.url();
+  await panel.getByRole("link", { name: "Account", exact: true }).click();
+  await page.getByText("Account needs a signal").waitFor();
+  assert.equal(page.url(), before);
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "hidden" });
   await page.context().setOffline(false);
@@ -373,17 +348,78 @@ async function teamShortcuts(browser, origin, output) {
   await page.context().close();
 }
 
+/** From 1100 px the account is a card in the upper right corner, over the dimmed page. */
+async function accountCard(browser, origin) {
+  const viewport = { width: 1440, height: 900 };
+  const context = await browser.newContext({
+    viewport,
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage();
+  await fixtureMedia(page);
+  await mockPlayer(page, origin);
+  await page.goto(playerUrl(origin));
+  const trigger = accountTrigger(page);
+  const panel = accountPanel(page);
+  const opened = async () => {
+    await panel.waitFor();
+    await panel.locator(":focus").waitFor();
+    await settle(page);
+    return panel.boundingBox();
+  };
+  const closed = async () => {
+    await panel.waitFor({ state: "hidden" });
+    await trigger.and(page.locator(":focus")).waitFor();
+  };
+  const ways = {
+    "a press beside it": () => page.mouse.click(200, 450),
+    Escape: () => page.keyboard.press("Escape"),
+    Back: () => page.goBack(),
+  };
+  for (const [way, close] of Object.entries(ways)) {
+    await trigger.click();
+    const card = await opened();
+    assert.equal(card.y, 0, way);
+    assert.equal(Math.round(card.x + card.width), viewport.width, way);
+    assert.ok(card.height < viewport.height, `As tall as its content: ${way}`);
+    await close();
+    await closed();
+  }
+  // Taller than the screen, it stops there and the content scrolls inside it.
+  const height = 240;
+  await page.setViewportSize({ width: viewport.width, height });
+  await trigger.click();
+  const card = await opened();
+  assert.equal(card.height, height);
+  assert.ok(
+    await panel
+      .locator(".layer-body")
+      .evaluate((body) => body.scrollHeight > body.clientHeight),
+    "The content is taller than this screen",
+  );
+  const last = panel.getByRole("link", { name: "Account", exact: true });
+  await last.focus();
+  const door = await last.boundingBox();
+  assert.ok(door.y >= 0 && door.y + door.height <= height);
+  await context.close();
+}
+
 async function pendingTabs(browser, origin) {
   for (const [from, query, next, loaded] of [
     [
       "/games",
       "&segment=results&season=retired",
       "Calendar",
-      ".player-games__team",
+      (page) => page.getByRole("list", { name: "Results" }),
     ],
     // Request public listings explicitly. An implicit opening mode waits for
     // the personal schedule before deciding whether the week is empty.
-    ["/schedule", "&mode=all", /^Next/, '.calendar-events[aria-busy="false"]'],
+    [
+      "/schedule",
+      "&mode=all",
+      /^Next/,
+      (page) => page.locator('[data-job^="ice-"]'),
+    ],
   ]) {
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -411,7 +447,7 @@ async function pendingTabs(browser, origin) {
       const current = places(page).locator("[aria-current=page]");
       await current.focus();
       ice.resolve();
-      await page.locator('[data-calendar-key^="ice-"]').first().waitFor();
+      await loaded(page).first().waitFor();
       assert.ok(
         await current.evaluate((node) => document.activeElement === node),
         "Rink times arriving took focus from the Calendar tab",
@@ -419,7 +455,7 @@ async function pendingTabs(browser, origin) {
     }
     await whileTabLoads(page, next, async () => {
       read.resolve();
-      await page.locator(loaded).first().waitFor();
+      await loaded(page).first().waitFor();
     });
     await page.context().close();
   }
@@ -429,6 +465,7 @@ export default async function ({ browser, origin, output }) {
   await teamShortcuts(browser, origin, output);
   await pendingTabs(browser, origin);
   await switchClub(browser, origin, output);
+  await accountCard(browser, origin);
   for (const width of [320, 390, 820, 1440]) {
     const context = await browser.newContext({
       viewport: { width, height: width === 320 ? 568 : 844 },
@@ -477,79 +514,85 @@ export default async function ({ browser, origin, output }) {
     const header = page.getByRole("banner");
     // Beside the page a group may be shut. Its own name opens it.
     const reach = async (name) => {
-      const link = dock.getByRole("link", { name, includeHidden: true });
-      const fold = dock
-        .locator("section")
-        .filter({ has: page.getByRole("link", { name, includeHidden: true }) })
-        .first()
-        .getByRole("button", { expanded: false });
-      if (await fold.count()) await fold.click();
-      await link.first().waitFor();
+      const link = dock.getByRole("link", { name });
+      const folds = dock.getByRole("button", { expanded: false });
+      for (let i = 0; !(await link.first().isVisible()); i++)
+        await folds.nth(i).click();
       return link.first();
     };
-    const ice = page.locator(".player-ice");
-    await ice
-      .getByRole("button", { name: "Running late", exact: true })
-      .waitFor();
+    const main = page.getByRole("main");
+    const ice = main.getByRole("region", { name: /^vs Ice Hogs/ });
+    const late = ice.getByRole("button", { name: "Running late", exact: true });
+    await late.waitFor();
     await accountTrigger(page)
       .and(page.locator(`[aria-label$=" ${numeral}"]`))
       .waitFor();
     await settle(page);
-    // A published slot puts the rink diagram in place of a second jersey.
-    assert.equal(await ice.locator(".jersey-disc").count(), 0);
     assert.equal(await header.getByRole("link", { name: "Rally" }).count(), 0);
     // The bar holds four places on a phone. Wider, the pane lists every place.
     if (width < 768) {
-      const words = await dock.locator("a, button").allTextContents();
-      assert.equal(words.length, 4, words.join());
-      assert.match(words.join(), /^Next.*,Calendar,.+,Everything$/);
+      assert.equal(await dock.locator("a, button").count(), 4);
+      for (const [role, name] of [
+        ["link", /^Next/],
+        ["link", "Calendar"],
+        ["link", /^(Training|Hone)/],
+        ["button", "Everything"],
+      ])
+        await dock.getByRole(role, { name }).waitFor();
     } else
-      for (const name of [/^Next/, "Calendar", "All games", "All settings"])
-        await reach(name);
-    const screen = await page.locator(".game-hero").boundingBox();
-    // The game spans all the room of the page: the whole screen, or all beside the pane.
-    const room = await page.locator("main").boundingBox();
+      for (const name of [/^Next/, /^Calendar/, "All games"]) await reach(name);
+    // The game spans all the room of the page: the whole screen, or all beside
+    // the panes.
+    const screen = await ice.boundingBox();
+    const room = await main.boundingBox();
     assert.equal(screen.x, room.x);
     assert.equal(screen.width, room.width);
-    assert.equal(room.x + room.width, width);
     assert.equal(
       room.x,
       width < 768 ? 0 : (await dock.boundingBox()).width,
-      "Nothing but the pane stands beside the page",
+      "Nothing but the places stands before the page",
     );
-    assert.equal(
-      await page.locator(".game-hero .sport-detail").textContent(),
-      "In 38 min",
-    );
-    assert.equal(await page.locator(".sport-dial, [data-lit]").count(), 0);
-    assert.equal(await page.locator(".player-until").count(), 0);
-    assert.equal(
-      (await page.locator(".game-hero").textContent()).match(/Locker room 3/g)
-        ?.length,
-      1,
-    );
-    assert.equal(
-      await ice
-        .locator(".line-diagram [data-active]")
-        .getAttribute("data-place"),
-      "LW",
-    );
-    const noGoalie = ice.getByText("No goalie", { exact: true });
+    const beside = page.getByRole("complementary", { name: "Details" });
+    if (width < 1100) assert.equal(room.x + room.width, width);
+    else {
+      const pane = await beside.boundingBox();
+      assert.ok(
+        Math.abs(pane.x + pane.width - width) <= 1 &&
+          pane.x <= room.x + room.width + 1,
+        `The details fill what the page leaves at ${width}`,
+      );
+    }
+    assert.equal(await ice.getByText(/in 38 min/).count(), 1);
+    assert.equal((await ice.textContent()).match(/Locker room 3/g)?.length, 1);
+    await ice.getByText("Line 2, left wing", { exact: true }).waitFor();
+    if (width >= 1100)
+      await beside.getByRole("img", { name: /^Left wing, .*, you$/ }).waitFor();
+    const noGoalie = ice.getByText("No goalie yet", { exact: true });
     assert.ok(
       await noGoalie.evaluate((node) => {
-        const range = document.createRange();
-        range.selectNodeContents(node);
-        return range.getClientRects().length === 1;
+        // The words alone, laid flat: the icon beside them and the slant of
+        // the strip give every rectangle a top of its own.
+        node.style.transform = "none";
+        const tops = [...node.childNodes]
+          .filter((child) => child.nodeType === Node.TEXT_NODE)
+          .flatMap((text) => {
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            return [...range.getClientRects()].map((r) => r.top);
+          });
+        node.style.transform = "";
+        // One rectangle for each run of text; a second line has another top.
+        return new Set(tops).size === 1;
       }),
       "No goalie stays together on small phones",
     );
-    if (width === 820)
-      await page.locator(".player-ask .calendar-visitor").first().waitFor();
     const bottom =
       width >= 768 ? page.viewportSize().height : (await dock.boundingBox()).y;
     for (const controls of [
-      ice.locator(".answer-control"),
-      ...(width >= 390 ? [page.locator(".player-ask .player-pair")] : []),
+      ice.getByRole("group", { name: /^Your answer/ }),
+      ...(width >= 390
+        ? [main.getByRole("button", { name: /^Bears, in or out\?/ })]
+        : []),
     ]) {
       const bounds = await controls.boundingBox();
       assert.ok(
@@ -574,12 +617,8 @@ export default async function ({ browser, origin, output }) {
     // The Home refresh reads the server clock as the page clock advances.
     home.now = PINNED_NOW + 60;
     await page.clock.fastForward(60_000);
-    await page.getByText("In 37 min", { exact: true }).waitFor();
-    assert.equal(
-      await page.locator(".game-hero .sport-detail").textContent(),
-      "In 37 min",
-    );
-    assert.deepEqual(await page.locator(".game-hero").boundingBox(), screen);
+    await ice.getByText(/in 37 min/).waitFor();
+    assert.deepEqual(await ice.boundingBox(), screen);
     await page.screenshot({ path: `${output}/player-dock-${width}.png` });
     if (width === 320) {
       for (const percent of [100, 200]) {
@@ -612,9 +651,13 @@ export default async function ({ browser, origin, output }) {
         );
       }
       await setTextScale(page, null);
+      // Without a published lineup the game and its answer still stand.
       home.hero.lineup = null;
       await page.reload({ waitUntil: "domcontentloaded" });
-      assert.equal(await ice.locator(".jersey-disc").textContent(), numeral);
+      await late.waitFor();
+      await accountTrigger(page)
+        .and(page.locator(`[aria-label$=" ${numeral}"]`))
+        .waitFor();
       // A failed identity read still leaves the game's own actions usable.
       // Mounting the lineup must not prompt another profile read.
       let requests = 0;
@@ -626,10 +669,9 @@ export default async function ({ browser, origin, output }) {
         });
       });
       await page.reload({ waitUntil: "domcontentloaded" });
-      await ice.getByRole("button", { name: "Running late" }).waitFor();
+      await late.waitFor();
       await settle(page);
       assert.equal(requests, 1);
-      assert.equal(await ice.locator(".jersey-disc").count(), 0);
       await header
         .getByRole("button", { name: "My account", exact: true })
         .waitFor();
@@ -646,15 +688,13 @@ export default async function ({ browser, origin, output }) {
         await page.locator("main :focus-visible").count(),
         "Tab after Skip reaches the page, past both bars",
       );
-      const late = ice.getByRole("button", { name: "Running late" });
       await late.focus();
       await page.keyboard.press("Enter");
-      await page.getByRole("dialog").waitFor();
-      await page.keyboard.press("Escape");
-      await page.getByRole("dialog").waitFor({ state: "hidden" });
-      await page.waitForFunction(() =>
-        document.activeElement?.classList.contains("player-late"),
-      );
+      // The minutes stand in the page, in the place of the answer, until Done.
+      const done = ice.getByRole("button", { name: "Done", exact: true });
+      await done.focus();
+      await page.keyboard.press("Enter");
+      await late.and(page.locator(":focus")).waitFor();
       await launch.focus();
       await page.keyboard.press("Enter");
       const chooser = page.getByRole("dialog", { name: "Switch apps" });
@@ -669,6 +709,16 @@ export default async function ({ browser, origin, output }) {
       await page.getByRole("link", { name: /Stride/ }).click();
       await page.waitForURL(playerUrl(origin));
       await ice.waitFor();
+    }
+    if (width === 820) {
+      // Somebody who travels reads the sub offer at their own clock too.
+      await main.getByRole("button", { name: /^Can you sub\?/ }).click();
+      // Open, the offer is named after its game.
+      const offer = main.getByRole("region", { name: /vs Wolves/ });
+      await offer.getByText(/Your turn until .*(UTC|GMT)/).waitFor();
+      await offer.getByText(/ at the rink$/).waitFor();
+      await settle(page);
+      await page.screenshot({ path: `${output}/player-away-${width}.png` });
     }
     assert.deepEqual(errors, []);
     await context.close();

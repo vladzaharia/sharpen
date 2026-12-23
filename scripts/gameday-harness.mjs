@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { Temporal } from "@js-temporal/polyfill";
 import { chromium } from "playwright";
-import { toPlace } from "./account-controls.mjs";
 import { fixtureMedia, seenEditions, serverIcon } from "./browser-media.mjs";
 import { creditFixture } from "./credit-checks.mjs";
 import { game, logo, now, people, slots } from "./gameday-fixture.mjs";
@@ -1147,7 +1146,7 @@ export const guide = async (t, name) => {
   const found = await t.page.evaluate(() => {
     const width = document.documentElement.clientWidth;
     const overlay =
-      ".modal, .sheet, dialog.choice-dialog:modal, .select-popup, .popup-positioner .popover, .row-menu-popup, [data-base-ui-toast], .toast, .tour-spot, .coach";
+      ".modal, .sheet, dialog.choice-dialog:modal, .select-popup, .popup-positioner .popover, .row-menu-popup, [data-base-ui-toast], .toast, .me-toast, .tour-spot, .coach";
     const wide = [];
     const shadows = [];
     for (const node of document.querySelectorAll("body *")) {
@@ -1167,8 +1166,8 @@ export const guide = async (t, name) => {
           getComputedStyle(node.ownerSVGElement).overflow !== "visible"
         ) &&
         !node.closest(".sr-only, [hidden], .sheet-viewport, .modal-viewport") &&
-        // The winner's half slides past the board, which cuts it off.
-        !node.matches(".ui-score-entry[data-won] .ui-score-entry__half") &&
+        // A result's halves stand aside for the winner; their board clips them.
+        !node.closest(".ui-score-entry__board") &&
         getComputedStyle(node).position !== "fixed"
       )
         wide.push(`${node.tagName}.${node.className}`);
@@ -1205,6 +1204,16 @@ export const guide = async (t, name) => {
     assert.ok(!word.test(found.text), `${where}: shows ${word}`);
 };
 
+/** The plan of the open rink guide: a sheet in the address stands lit, a
+ * game's own sheet is marked as ours, and a chosen place is pressed. */
+export const planMark = (page, id) =>
+  page
+    .getByRole("region", { name: "Plan" })
+    .locator(
+      `.rinks-plan__view:not([data-old]) [data-pin="${id}"]:is([data-lit], [data-ours], [aria-pressed="true"])`,
+    )
+    .first()
+    .waitFor();
 // Where an element stands on the page, however far the page or a column of the
 // frame has scrolled.
 export const placed = (locator) =>

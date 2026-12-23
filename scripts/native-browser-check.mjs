@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { authUrl, publicUrl } from "../src/hosts.ts";
 import { openAccount } from "./account-controls.mjs";
 import { assertToastClear, fixtureMedia } from "./browser-media.mjs";
-import { guildId, mockPlayer, PINNED_NOW } from "./player-checks/fixture.mjs";
+import {
+  guildId,
+  meFields,
+  mockPlayer,
+  PINNED_NOW,
+} from "./player-checks/fixture.mjs";
 
 import { mockTours, offer } from "./tours/harness.mjs";
 
@@ -511,12 +516,28 @@ export async function checkNative(browser, origin) {
         new URL(await identity.getAttribute("href"), host).origin,
         host,
       );
-      assert.equal(
-        await panel.getByRole("link", { name: /Account|Rally/ }).count(),
-        0,
-      );
-      await panel.getByRole("button", { name: "Close", exact: true }).click();
+      assert.equal(await panel.getByRole("link", { name: /Rally/ }).count(), 0);
+      // The account door stays, and leads to the account part of this app.
+      const account = panel.getByRole("link", { name: "Account", exact: true });
+      const to = new URL(await account.getAttribute("href"), host);
+      assert.equal(to.origin, host);
+      assert.equal(to.pathname, "/apps/player/settings");
+      assert.equal(to.searchParams.get("tab"), "account");
+      for (const href of await panel
+        .getByRole("link")
+        .evaluateAll((links) => links.map((link) => link.href)))
+        assert.equal(new URL(href).origin, host, `${suffix}: ${href}`);
+      await account.click();
       await panel.waitFor({ state: "hidden" });
+      await page.waitForFunction(
+        () => document.activeElement?.textContent === "Account",
+      );
+      await page
+        .getByRole("heading", { name: "Sign-in methods", exact: true })
+        .waitFor();
+      await page
+        .getByRole("link", { name: "Delete account", exact: true })
+        .waitFor();
       const update = page.getByRole("link", {
         name: "Check for updates",
         exact: true,
@@ -604,5 +625,48 @@ export async function checkNative(browser, origin) {
     } finally {
       await context.close();
     }
+  }
+  await checkTeamless(browser, host, start);
+}
+
+/** Without a team there is no Settings door; the account stays in reach. */
+async function checkTeamless(browser, host, start) {
+  const context = await browser.newContext({
+    userAgent: "Mozilla/5.0 SharpenNative/1 Android Stride direct",
+    viewport: { width: 320, height: 640 },
+    reducedMotion: "reduce",
+    bypassCSP: true,
+  });
+  try {
+    const page = await context.newPage();
+    await page.clock.install({ time: PINNED_NOW * 1000 });
+    await fixtureMedia(page);
+    await mockPlayer(page, host, {
+      meFields: meFields(PINNED_NOW, { teams: [] }),
+    });
+    await page.goto(start);
+    await page.addStyleTag({ content: "html { font-size: 200% }" });
+    const panel = await openAccount(page);
+    const account = panel.getByRole("link", { name: "Account", exact: true });
+    const to = new URL(await account.getAttribute("href"), host);
+    assert.equal(to.origin, host);
+    assert.equal(to.pathname, "/apps/player/settings");
+    assert.equal(to.searchParams.get("tab"), "account");
+    assert.equal(
+      await panel.getByRole("link", { name: "Settings" }).count(),
+      0,
+    );
+    // Large text on a small phone: the corner button clears the number.
+    const corner = await panel
+      .getByRole("button", { name: /Theme/ })
+      .boundingBox();
+    const number = await panel.locator(".shell-account__number").boundingBox();
+    assert.ok(corner.y + corner.height <= number.y, "Theme over the number");
+    await account.click();
+    await page
+      .getByRole("link", { name: "Delete account", exact: true })
+      .waitFor();
+  } finally {
+    await context.close();
   }
 }

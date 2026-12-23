@@ -7,14 +7,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSync, transformSync } from "esbuild";
 import { productHead } from "../../src/core/app-head.ts";
-import { APP_NAMES } from "../../src/core/app-names.ts";
+import { APP_ACCENT, APP_NAMES } from "../../src/core/app-names.ts";
 import { publicUrl } from "../../src/hosts.ts";
 import { napkinPreview } from "../../src/napkin-preview.ts";
 import { CANONICAL_ORIGIN } from "../../src/origin.ts";
 import { homepage, palette, reviewPage, sheetPage } from "./editions.mjs";
 import { emojiDefs as emojiDefsOf } from "./emoji.mjs";
-import { buildHome } from "./ice/build.mjs";
-import { renderModule } from "./ice/compile.mjs";
+import { buildHome } from "./home/build.mjs";
+import { MARK_BOX, markPaths } from "./mark.mjs";
 import { prepareNapkins } from "./napkin/studies.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
@@ -29,10 +29,8 @@ const metadata =
     )
     .replaceAll(
       "{{share-alt}}",
-      "Sharpen asks “Who’s skating Thursday?” beside Lu’s number 27 hockey jersey.",
-    )
-    .replace(/\{\{app:(\w+)\}\}/g, (_, id) => APP_NAMES[id]) +
-  productHead("launcher");
+      "Sharpen asks “Who’s skating Thursday?” under a row of hockey sweaters. One is still an empty outline.",
+    ) + productHead("launcher");
 const stage = (name, players = "") =>
   readFileSync(join(DIR, "rinkside", `${name}.html`), "utf8")
     .trim()
@@ -170,31 +168,9 @@ html = html.replace(/\{\{board:([\d:]+)\}\}/g, (_, text) => {
 html = html.replace("{{emoji}}", emojiDefs);
 
 /* ---------- Brand mark ---------- */
-// The header, footer and bot avatar draw the mark from the brand source, so it cannot drift.
-const MARK = join(DIR, "../../assets/brand/four-reverse.svg");
-if (!existsSync(MARK)) throw new Error(`Missing brand mark: ${MARK}`);
-const paths = [
-  ...readFileSync(MARK, "utf8").matchAll(
-    /<path d="([^"]+)"[^>]*fill="([^"]+)"/g,
-  ),
-];
-if (paths.length !== 2) throw new Error("Brand mark must have two paths");
-const bars = [
-  ...paths[0][1]
-    .split("Z")
-    .filter(Boolean)
-    .map((d) => [`${d}Z`, "currentColor"]),
-  [paths[1][1], paths[1][2]],
-];
-html = html.replace(
-  "{{mark}}",
-  bars
-    .map(
-      ([d, fill], i) =>
-        `<path class="bar bar-${i + 1}" d="${d}" fill="${fill}"/>`,
-    )
-    .join(""),
-);
+html = html
+  .replace("{{mark}}", () => markPaths(APP_ACCENT))
+  .replaceAll("{{mark-box}}", MARK_BOX);
 
 const honeMark = readFileSync(
   join(DIR, "../../public/brand/hone-reverse.svg"),
@@ -261,12 +237,7 @@ const legacy = homepage(html, "current")
     (_, css) =>
       `<style>${transformSync(css, { loader: "css", minifyWhitespace: true }).code}</style>`,
   );
-const { supportPage } = await renderModule("support.tsx");
-for (const name of ["bot", "emojis", "terms", "privacy"]) {
-  const article = readFileSync(join(DIR, "..", `${name}.html`), "utf8");
-  writeGenerated(`${name}.html`, supportPage(name, article));
-}
-const { page: current, asset } = await buildHome(stage, source, metadata);
+const { page: current, asset } = await buildHome(source, metadata);
 for (const [name, page] of [
   ["site", current],
   ["napkin-review", napkinPreview(legacy, napkinParts)],
@@ -274,8 +245,9 @@ for (const [name, page] of [
   ["motion-review", reviewPage()],
   ["game-sheet", sheetPage()],
 ]) {
-  const kb = Buffer.byteLength(page) / 1024;
-  if (kb > 320) throw new Error(`${name} over 320 KB: ${kb.toFixed(1)}`);
+  const script = name === "site" ? asset.bytes : 0;
+  const kb = (Buffer.byteLength(page) + script) / 1024;
+  if (kb > 300) throw new Error(`${name} over 300 KB: ${kb.toFixed(1)}`);
   writeGenerated(`${name}.html`, page);
   writeGenerated(
     `${name}-csp.json`,

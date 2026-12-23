@@ -313,7 +313,7 @@ export function OneBlock({
         {children}
       </Block>
       {next && (
-        <Block id="next" paint="black" shut={next}>
+        <Block id="next" paint="black" shut={next} tour={next.tour}>
           {null}
         </Block>
       )}

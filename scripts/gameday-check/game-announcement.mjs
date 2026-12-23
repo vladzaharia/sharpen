@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { publicUrl } from "../../src/hosts.ts";
-import { openAccount, openTeams } from "../account-controls.mjs";
+import { openAccount, pickTeam } from "../account-controls.mjs";
 import { openWithHeaderFocus } from "../browser-media.mjs";
 import { dismissals, gameNotice } from "../game-notice-check.mjs";
 import { userAgent } from "../mobile-browser-fixture.mjs";
@@ -180,7 +180,7 @@ export async function run(h, size) {
       await terms.getByRole("link").getAttribute("href"),
       publicUrl("/terms", h.origin),
     );
-    await button(terms, "Go back").click();
+    await button(terms, "Not now").click();
     assert.equal(await field.inputValue(), first);
     assert.equal(posts.length, 0);
     await button(add, "Post").click();
@@ -193,13 +193,11 @@ export async function run(h, size) {
   assert.equal(await page.getByText("Announcement posted.").count(), 0);
   await h.shot(captain, "announcement-home");
   // A team switch must hide private text without acknowledging it.
-  await openTeams(page, "Blue Team");
-  await page.getByRole("radio", { name: /Red Team/ }).click();
+  await pickTeam(page, /Red Team/, "Blue Team");
   await page.waitForURL(/team=t2/);
   await page.getByText("vs Hawks").first().waitFor();
   assert.equal(await page.getByText(first, { exact: true }).count(), 0);
-  await openTeams(page, "Red Team");
-  await page.getByRole("radio", { name: /Blue Team/ }).click();
+  await pickTeam(page, /Blue Team/, "Red Team");
   await notice.shows(first);
   assert.deepEqual(acknowledgements, []);
   const savedNotice = page.waitForResponse("**/api/announcements/dismiss*");
@@ -222,11 +220,10 @@ export async function run(h, size) {
   const alternate = await device("Kim Lee", "p2", false);
   const other = alternate.page;
   const account = await openAccount(other);
-  await account
-    .getByRole("button", {
-      name: multipleServers ? /^Switch server/ : /^Switch team/,
-    })
-    .waitFor();
+  await (multipleServers
+    ? account.getByRole("button", { name: /^Switch club/ })
+    : account.getByRole("group", { name: "Team", exact: true })
+  ).waitFor();
   await other.keyboard.press("Escape");
   await account.waitFor({ state: "hidden" });
   const section = other.locator(".game-announcements");

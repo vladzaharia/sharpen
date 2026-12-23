@@ -10,20 +10,22 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { Portal } from "../../packages/ui/src";
+import type { Paint } from "../../packages/ui/src/paint";
 import type { TeamColor } from "../../src/core/theme";
 import type { Job } from "../../src/shell/jobs";
 import { embedded } from "../client";
 import { useSignal } from "../offline/signal";
-import type { Tool } from "../shell/header";
-import { Place, useArrival } from "../shell/place";
-import { Shell, type ShellProps } from "../shell/shell";
+import type { TeamPicker } from "../shell/account/choices";
 import {
   ACCOUNT_TITLE,
   AccountDoor,
   AccountTheme,
-  type TeamPicker,
-} from "./account-center";
+} from "../shell/account/context";
+import type { Tool } from "../shell/header";
+import { Place, useArrival } from "../shell/place";
+import { Shell, type ShellProps } from "../shell/shell";
 import { useHeaderMenu } from "./header-menu";
 import { IconUnlock } from "./icon-unlock";
 import { NamedPage } from "./named";
@@ -60,6 +62,7 @@ export function usePageFacts() {
   return { facts, tell };
 }
 
+/** Says who the page is about, for the header and its colors. */
 export function useTell(facts: PageFacts) {
   const tell = useContext(Tell);
   const latest = useRef(facts.teamPicker);
@@ -98,7 +101,7 @@ export function AppFrame({
   /** Undefined until they are read. */
   themeTeams?: readonly TeamColor[];
   themeTeamId?: string | null;
-  /** Today's account center. The number in the header opens it. */
+  /** The account center. The number in the header opens it. */
   account: ReactNode;
 }) {
   const { app } = shell;
@@ -117,28 +120,31 @@ export function AppFrame({
       : [];
   return (
     <SettingsTarget.Provider value={{ slot, attach }}>
-      <Shell
-        {...shell}
-        jobs={jobs}
-        signal={signal}
-        tools={[...tools, ...share]}
-        switcher={
-          stays
-            ? undefined
-            : {
-                ref: chooser.button as RefObject<HTMLButtonElement | null>,
-                open: chooser.open,
-                onPress: chooser.show,
-              }
-        }
-        account={{
-          ref: button,
-          open: menu.active === ACCOUNT_TITLE,
-          onPress: () => menu.show(ACCOUNT_TITLE),
-        }}
-      >
-        {children}
-      </Shell>
+      <AccountDoor.Provider value={{ anchor: button, menu }}>
+        <Shell
+          {...shell}
+          jobs={jobs}
+          signal={signal}
+          tools={[...tools, ...share]}
+          switcher={
+            stays
+              ? undefined
+              : {
+                  ref: chooser.button as RefObject<HTMLButtonElement | null>,
+                  open: chooser.open,
+                  onPress: chooser.show,
+                }
+          }
+          account={{
+            ref: button,
+            open: menu.active === ACCOUNT_TITLE,
+            onPress: () => menu.show(ACCOUNT_TITLE),
+          }}
+        >
+          {children}
+          <AccountTheme.Provider value={theme}>{account}</AccountTheme.Provider>
+        </Shell>
+      </AccountDoor.Provider>
       {!stays && chooser.dialog}
       {installed && page?.dialog}
       {installed && theme.canChangeIcon && (
@@ -154,11 +160,6 @@ export function AppFrame({
           <GeneralTools app={app} theme={theme} />
         </Portal>
       )}
-      <AccountTheme.Provider value={theme}>
-        <AccountDoor.Provider value={{ anchor: button, menu }}>
-          {account}
-        </AccountDoor.Provider>
-      </AccountTheme.Provider>
       {(app === "player" || app === "gameday") && <RinkLayer />}
     </SettingsTarget.Provider>
   );
@@ -168,7 +169,9 @@ export function AppFrame({
 export function OldPage({
   title,
   kind = "low",
+  paint = kind === "bare" ? "black" : "accent",
   sign,
+  fact,
   actions,
   back,
   className = "",
@@ -179,7 +182,11 @@ export function OldPage({
   title: string;
   /** Low under its name, up to the edges with its name only spoken, or with a heading of its own. */
   kind?: "low" | "bare" | "own";
+  /** What the name of a low page stands on: the field that lies under the header. */
+  paint?: Paint;
   sign?: ReactElement;
+  /** Beside the name, such as a count. */
+  fact?: ReactNode;
   actions?: ReactNode;
   /** It has panes of its own and takes all the room. */
   wide?: boolean;
@@ -212,11 +219,12 @@ export function OldPage({
       <Place
         id={id}
         title={title}
-        paint={kind === "bare" ? "black" : "accent"}
+        paint={paint}
         low={kind === "low" || kind === "bare"}
         bare={kind === "bare"}
         wide={wide}
         sign={sign}
+        fact={fact}
         action={actions}
       >
         {inside}
@@ -255,7 +263,8 @@ function OwnHeading({
         : null;
     };
     look();
-    const changes = new MutationObserver(look);
+    // At once, or two headings of the same name stand there until React's next turn.
+    const changes = new MutationObserver(() => flushSync(look));
     changes.observe(page, { childList: true, subtree: true });
     page.addEventListener("focusin", look);
     return () => {

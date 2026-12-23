@@ -7,6 +7,7 @@ import {
   APP_SNOW,
   appGround,
 } from "../src/core/app-names.ts";
+import { closeAccount, openAccount } from "./account-controls.mjs";
 import { checkAuthHandoff } from "./auth-handoff-browser-check.mjs";
 
 import { checkNative } from "./native-browser-check.mjs";
@@ -130,10 +131,14 @@ async function checkPinnedHome(browser) {
   await page.goto(start);
   await stride.waitFor();
   assert.equal(page.url(), start);
+  const account = await openAccount(page);
   assert.equal(
-    await page.getByRole("link", { name: "Account" }).getAttribute("href"),
+    await account
+      .getByRole("link", { name: "Account", exact: true })
+      .getAttribute("href"),
     `/account?guild=${guild}`,
   );
+  await closeAccount(page);
   await check("launcher", "Sharpen Home");
   await stride.click();
   await check("player", "Stride");

@@ -98,6 +98,15 @@ describe("what comes up in Next", () => {
     ["live", hero("started")],
     ["live", hero("day", { startsAt: NOW })],
     ["final", hero("final", { state: "final" })],
+    [
+      "final",
+      hero("started", {
+        kind: "practice",
+        state: "started",
+        startsAt: NOW - HOUR,
+        endsAt: NOW,
+      }),
+    ],
   ])("shows the moment %s under the same id", (kind, today) => {
     expect(
       strideJobs({ hero: today, stream: [], sharpening: [] }, {}, NOW),

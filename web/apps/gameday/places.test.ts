@@ -80,7 +80,7 @@ describe("the next game in Rally's places", () => {
       tone: "bad",
     });
     expect(named(entries, "Roll call")?.fact?.text).toBe("6 of 11");
-    expect(rallyBar("/apps/gameday", entries).main.name).toBe("Lineup");
+    expect(rallyBar("/apps/gameday", entries).main?.name).toBe("Lineup");
   });
   it("counts the week's games beside the calendar", () => {
     const fact = (week: number) =>
@@ -97,7 +97,7 @@ describe("the next game in Rally's places", () => {
   it("offers no lineup for a game without one", () => {
     const entries = places({ ...game, lineup: false });
     expect(named(entries, "Lineup")).toBeUndefined();
-    expect(rallyBar("/apps/gameday", entries).main.name).toBe("Calendar");
+    expect(rallyBar("/apps/gameday", entries).main?.name).toBe("Calendar");
   });
   it("keeps the calendar without a game", () => {
     expect(places()[0]?.name).toBe("Calendar");

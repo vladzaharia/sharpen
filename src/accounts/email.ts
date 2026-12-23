@@ -53,6 +53,9 @@ const DOMAIN =
 const COLUMNS = `"id","purpose","accountId","address","browserKey","native","next","expiresAt"`;
 const encoder = new TextEncoder();
 
+/** A code as it was sent, however it was typed or pasted: spaces and dashes are left out. */
+export const plainCode = (typed: string) => typed.replace(/[\s-]/g, "");
+
 /** Lower-cased, NFC, trimmed; null unless it looks like an address, is ≤254 chars, and is not on a placeholder or `sharpen.here` domain. */
 export function normalEmail(input: unknown): string | null {
   if (typeof input !== "string") return null;

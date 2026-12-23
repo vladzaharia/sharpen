@@ -1,14 +1,22 @@
 import assert from "node:assert/strict";
+import {
+  accountPanel,
+  accountTrigger,
+  openAccount,
+} from "../account-controls.mjs";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
   guildId,
   homePayload,
+  meFields,
   mockPlayer,
+  PINNED_NOW,
   playerUrl,
   setTextScale,
   settle,
   sharpeningPayload,
+  teams,
 } from "./fixture.mjs";
 
 // Stride's Next: what to do now, and the answer where it stands. Everything is
@@ -124,7 +132,31 @@ const states = [
   ],
 ];
 
-export default async function ({ browser, origin }) {
+export default async function ({ browser, origin, output }) {
+  // With Teams off, Next is the two personal feeds, as the calendar's day lines.
+  for (const width of [390, 1440]) {
+    const { page, context, errors, main } = await open(browser, origin, width, {
+      mock: {
+        enabledModules: ["sharpening", "stick-puck"],
+        scheduleSharpening: true,
+      },
+    });
+    await main.getByRole("heading", { name: "Coming up" }).waitFor();
+    const line = main.locator(".calendar-schedule__day").first();
+    await line.waitFor();
+    await page.waitForFunction(
+      () =>
+        getComputedStyle(document.querySelector(".calendar-schedule__day"))
+          .display !== "inline",
+    );
+    await settle(page);
+    await assertFits(page, `Teams off at ${width}`);
+    await page.screenshot({
+      path: `${output}/teams-off-${width}.png`,
+    });
+    assert.deepEqual(errors, [], `Teams off at ${width}: no page errors`);
+    await context.close();
+  }
   for (const [name, { scenario, edit, shows, hides = [] }] of states)
     for (const width of [320, 390, 820, 1440]) {
       const label = `${name} at ${width}`;
@@ -160,6 +192,8 @@ export default async function ({ browser, origin }) {
   await otherJobs(browser, origin);
   await withoutSignal(browser, origin);
   await reads(browser, origin);
+  await subAvailability(browser, origin, output);
+  await accountHeader(browser, origin);
 }
 
 async function answers(browser, origin) {
@@ -230,7 +264,7 @@ async function otherJobs(browser, origin) {
   // One block is open at a time; the others are one line each.
   await main.getByRole("button", { name: /Can you sub/ }).click();
   let done = actionDone(page, (action) => action.action === "sub-reply");
-  await main.getByRole("button", { name: "I'm in", exact: true }).click();
+  await main.getByRole("button", { name: "I’m in", exact: true }).click();
   await done;
   assert.equal(state.actions.at(-1).reply, "accept");
 
@@ -388,4 +422,135 @@ async function rinkPressable(browser, origin) {
   });
   assert.deepEqual(covered, [], "the rink link is covered");
   await context.close();
+}
+
+/** The account over Next: the sub switch and its cutoff save there, and nowhere on the page. */
+async function subAvailability(browser, origin, output) {
+  const { page, state, context, main } = await open(browser, origin, 820, {
+    mock: {
+      meFields: meFields(PINNED_NOW, { teams: [teams[0]] }),
+      homeTeams: [teams[0]],
+    },
+  });
+  await main.getByText("Running late", { exact: true }).waitFor();
+  const signal = page.getByRole("switch", { name: "Available to sub" });
+  assert.equal(
+    await signal.count(),
+    0,
+    "Next does not duplicate the account controls",
+  );
+  assert.deepEqual(state.actions, []);
+  const controls = await openAccount(page);
+  assert.equal(await signal.isChecked(), false);
+  const cutoff = controls.getByRole("button", { name: /^Puck drop before/ });
+  // The cutoff belongs to the switch, so it stands only while that is on.
+  assert.equal(await cutoff.count(), 0);
+  const saves = async (act) => {
+    const done = actionDone(page, (body) => !!body.subWindow);
+    await act();
+    await done;
+    return state.actions.at(-1).subWindow;
+  };
+  const on = await saves(() => signal.click());
+  assert.equal(on.expectedVersion, 0);
+  await controls
+    .getByRole("switch", { name: "Available to sub", checked: true })
+    .waitFor();
+  await cutoff.waitFor();
+  await cutoff.click();
+  await controls.getByRole("radio").first().waitFor();
+  const moved = await saves(() =>
+    controls
+      .locator('label:has(input[type="radio"]:not(:checked))')
+      .first()
+      .click(),
+  );
+  assert.notEqual(moved.until, on.until);
+  assert.equal(moved.expectedVersion, 1);
+  // Arrows only move the mark: nothing is shared until Enter.
+  const times = controls.getByRole("radio");
+  await times.first().waitFor({ state: "hidden" });
+  await cutoff.click();
+  await controls.getByRole("radio", { checked: true }).focus();
+  const sent = state.actions.length;
+  await page.keyboard.press("ArrowRight");
+  // Longer than the slats take to fold after a save.
+  await page.waitForTimeout(600);
+  assert.equal(state.actions.length, sent);
+  assert.equal(await times.first().count(), 1);
+  const keyed = await saves(() => page.keyboard.press("Enter"));
+  assert.notEqual(keyed.until, moved.until);
+  assert.equal(keyed.expectedVersion, 2);
+  await times.first().waitFor({ state: "hidden" });
+  await page.screenshot({ path: `${output}/home-account.png` });
+  const off = await saves(() => signal.click());
+  assert.equal(off.until, null);
+  assert.equal(off.expectedVersion, 3);
+  await cutoff.waitFor({ state: "hidden" });
+  await page.keyboard.press("Escape");
+  await accountPanel(page).waitFor({ state: "hidden" });
+  await accountTrigger(page).and(page.locator(":focus")).waitFor();
+  assert.equal(state.actions.length, 4);
+  await context.close();
+}
+
+/** The number in the header, My profile and the club switch, by what the person has. */
+async function accountHeader(browser, origin) {
+  const club = { guildId, name: "Ice Owls" };
+  const cases = [
+    {
+      number: /19$/,
+      mock: {
+        apps: [
+          { id: "player", servers: [club] },
+          { id: "gameday", servers: [club] },
+        ],
+      },
+    },
+    {
+      number: /00$/,
+      switches: true,
+      mock: {
+        homeTeams: [],
+        apps: [
+          {
+            id: "player",
+            servers: [
+              club,
+              { guildId: "100000000000000003", name: "Steelhawks" },
+            ],
+          },
+        ],
+        meFields: meFields(PINNED_NOW, {
+          teams: [],
+          gameDay: false,
+          nextGame: null,
+          numeral: "00",
+        }),
+      },
+    },
+  ];
+  for (const { number, switches, mock } of cases) {
+    const { page, context } = await open(browser, origin, 390, { mock });
+    const account = accountTrigger(page);
+    await account.and(page.locator("[aria-haspopup=dialog]")).waitFor();
+    await page.waitForLoadState("networkidle");
+    assert.match(await account.getAttribute("aria-label"), number);
+    const controls = await openAccount(page);
+    const url = new URL(
+      await controls
+        .getByRole("link", { name: "My profile", exact: true })
+        .getAttribute("href"),
+      page.url(),
+    );
+    assert.equal(url.pathname, "/apps/player/profile");
+    assert.equal(url.searchParams.get("guild"), guildId);
+    if (switches)
+      await controls
+        .getByRole("button", { name: "Switch club, Ice Owls" })
+        .waitFor();
+    await page.keyboard.press("Escape");
+    await controls.waitFor({ state: "hidden" });
+    await context.close();
+  }
 }

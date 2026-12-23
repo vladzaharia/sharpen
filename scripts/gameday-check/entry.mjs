@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { accountTrigger, appSwitch, openTeams } from "../account-controls.mjs";
+import {
+  accountTrigger,
+  appSwitch,
+  closeAccount,
+  openTeams,
+  teamChoice,
+} from "../account-controls.mjs";
 
 /** Home and the states that stand in for a game: none, several, denied, offline, a game that is gone. */
 export async function run(h, size) {
@@ -95,11 +101,12 @@ export async function run(h, size) {
     });
     await t.page.goto(url());
     await openTeams(t.page, "Blue Team");
-    const red = t.page.getByRole("radio", { name: /Red Team/ });
+    const red = teamChoice(t.page, /Red Team/);
     await red.waitFor();
     await noOverflow(t, "chooser");
     await shot(t, "home-chooser");
     await red.click();
+    await closeAccount(t.page);
     await t.page.getByRole("banner").getByText("Red Team").waitFor();
     const day = new Intl.DateTimeFormat("en-US", {
       timeZone: "America/Los_Angeles",
@@ -110,7 +117,7 @@ export async function run(h, size) {
       .getByRole("heading", { name: new RegExp(`^vs Hawks .*${day}$`) })
       .waitFor();
     await openTeams(t.page, "Red Team");
-    assert.ok(await red.isChecked());
+    assert.equal(await red.getAttribute("aria-pressed"), "true");
     await t.context.close();
   }
   for (const [name, status, code, text, shown] of [

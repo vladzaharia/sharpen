@@ -3,6 +3,8 @@ import {
   accountTrigger,
   openAccount,
   openTeams,
+  pickTeam,
+  teamChoice,
 } from "../account-controls.mjs";
 import { checkKeyboardDraft, checkRail } from "../native-browser-check.mjs";
 
@@ -319,8 +321,7 @@ export async function run(h, size) {
     assert.deepEqual(await account.boundingBox(), box);
     await noOverflow(t, "team switch");
     await shot(t, "team-blue");
-    await openTeams(t.page, "Blue Team");
-    await t.page.getByRole("radio", { name: /Red Team/ }).click();
+    await pickTeam(t.page, /Red Team/, "Blue Team");
     await t.page.waitForURL(/team=t2/);
     assert.match(t.page.url(), /team=t2/);
     await t.page.getByText("vs Hawks").first().waitFor();
@@ -328,8 +329,8 @@ export async function run(h, size) {
     await t.page.goto(url());
     await openTeams(t.page, "Red Team");
     assert.equal(
-      await t.page.getByRole("radio", { name: /Red Team/ }).isChecked(),
-      true,
+      await teamChoice(t.page, /Red Team/).getAttribute("aria-pressed"),
+      "true",
       "the pick is remembered",
     );
     await t.context.close();

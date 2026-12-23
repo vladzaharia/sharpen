@@ -83,6 +83,20 @@
     background: var(--surface);
   }
 
+  .shell-side__news[data-news] {
+    position: relative;
+  }
+  .shell-side__news[data-news]::after {
+    position: absolute;
+    top: 6px;
+    left: calc(50% + 10px);
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--danger);
+    content: "";
+  }
+
   @media (forced-colors: active) {
     .shell-side--task,
     .shell-side--touches {

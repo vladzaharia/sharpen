@@ -23,6 +23,14 @@ describe("public emoji gallery", () => {
             },
             { id: "invalid", name: "rejected" },
             { id: "100000000000000701", name: "sharpen", animated: false },
+            // The newer artwork of the same file lists in its place.
+            {
+              id: "100000000000000704",
+              name: "sharpen_clock_0a1b2c",
+              animated: false,
+            },
+            { id: "100000000000000705", name: "sharpen_clock" },
+            { id: "100000000000000706", name: "sharpen_hone_plus_0a1b2c" },
           ],
         });
       if (url.startsWith(`https://cdn.discordapp.com/emojis/${id}.gif`)) {
@@ -35,7 +43,10 @@ describe("public emoji gallery", () => {
     });
     const page = await SELF.fetch("https://sharpen.example/emojis");
     expect(page.status).toBe(200);
-    expect(await page.text()).toContain("<h1>Emojis</h1>");
+    const policy = page.headers.get("Content-Security-Policy") ?? "";
+    expect(policy).toMatch(/style-src-elem 'sha256-/);
+    expect(policy).toContain("frame-ancestors 'self' https://discord.com");
+    expect(await page.text()).toMatch(/<h1[^>]*><span>Emojis<\/span><\/h1>/);
     const catalogue = await SELF.fetch("https://sharpen.example/api/emojis");
     expect(catalogue.status).toBe(200);
     const { emojis } = await catalogue.json<{
@@ -49,6 +60,9 @@ describe("public emoji gallery", () => {
         url: "/emojis/files/sharpen.png",
       },
     ]);
+    expect(
+      emojis.filter((emoji) => emoji.name.startsWith("sharpen_clock")),
+    ).toMatchObject([{ name: "sharpen_clock", id: "100000000000000704" }]);
     expect(emojis.find((emoji) => emoji.name === "skate_spin")).toMatchObject({
       animated: true,
       url: `/emojis/discord/${id}.gif`,
@@ -58,9 +72,12 @@ describe("public emoji gallery", () => {
     expect(
       emojis.filter((emoji) => /^(team_|t[a-f\d]{10}_)/.test(emoji.name)),
     ).toEqual([]);
+    expect(emojis.filter((emoji) => emoji.name.includes("plus"))).toEqual([]);
     for (const path of [
       "/emojis/discord/100000000000000702.gif",
       "/emojis/discord/100000000000000703.png",
+      "/emojis/discord/100000000000000706.png",
+      "/emojis/files/sharpen_hone_plus.png",
     ])
       expect((await SELF.fetch(`https://sharpen.example${path}`)).status).toBe(
         404,

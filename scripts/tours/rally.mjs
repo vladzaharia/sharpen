@@ -9,7 +9,6 @@ import {
 } from "../player-checks/fixture.mjs";
 import {
   button,
-  checkCounts,
   checkCue,
   chooseTour,
   coach,

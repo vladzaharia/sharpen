@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openBeside, openLine, settled } from "../calendar-lines.mjs";
 import { mockHone } from "../hone-browser-fixture.mjs";
 import { gameId } from "../hone-replay-fixture.mjs";
 import { hero, PINNED_NOW } from "../player-checks/fixture.mjs";
@@ -42,30 +43,39 @@ export async function run(h, size) {
     await preview.locator('[data-place="r2"][data-sheet]').waitFor();
     assert.ok((await preview.boundingBox()).width >= 120);
     await page.getByRole("link", { name: "Rink guide" }).click();
-    await page.locator(".rg-map").waitFor();
+    await h.planMark(page, "r2");
     assert.equal(new URL(page.url()).searchParams.get("tab"), "rink");
-    await page.locator('.rg-map-pin[data-place="r2"][data-sheet]').waitFor();
     await page.getByRole("button", { name: "Share room" }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Room number or name").fill("4");
-    await dialog.getByRole("button", { name: "Share room" }).click();
-    await page.locator('[data-place="l4"][aria-pressed=true]').waitFor();
+    // A sheet on a phone and a tablet, a pane beside the plan on a desktop.
+    await page.getByLabel("Room number or name").fill("4");
+    await page
+      .locator('button[type="submit"]')
+      .filter({ hasText: "Share room" })
+      .click();
+    const plan = page.getByRole("region", { name: "Plan" });
+    const chosen = (id) =>
+      plan.locator(
+        `.rinks-plan__view:not([data-old]) [data-pin="${id}"][aria-pressed="true"]`,
+      );
+    await chosen("l4").waitFor();
     assert.equal(reports[0].gameId, game.id);
     assert.equal(reports[0].revision, "first");
     assert.equal(reports[0].action, "report-room");
     await h.noOverflow(t, "Rink guide");
     await h.shot(t, "rally-rink");
-    const frame = page.locator(".rg-map-window");
+    const frame = plan.locator(".rinks-plan__view:not([data-old])");
     const bounds = () =>
       frame.evaluate((el) => ({
         height: el.clientHeight,
         top:
           el.getBoundingClientRect().top -
-          el.closest(".rg-layout").getBoundingClientRect().top,
+          el.closest(".rinks-guide").getBoundingClientRect().top,
       }));
+    await settled(page);
     const before = await bounds();
     const zoom = page.getByRole("button", { name: "Zoom in" });
     for (let step = 0; step < 3; step++) await zoom.click();
+    await settled(page);
     assert.deepEqual(await bounds(), before);
     await frame.evaluate((el) => el.scrollTo(el.scrollWidth, 0));
     game.room = {
@@ -79,7 +89,7 @@ export async function run(h, size) {
     t.server.revision++;
     await t.advance(11_000);
     await page.getByText("Posted by the rink").waitFor();
-    await page.locator('[data-place="l11"][aria-pressed=true]').waitFor();
+    await chosen("l11").waitFor();
     assert.deepEqual(await bounds(), before);
     assert.ok(
       await frame.evaluate((el) => {
@@ -104,11 +114,17 @@ export async function run(h, size) {
       await page.getByRole("button", { name: "Update room" }).count(),
       0,
     );
-    await page.getByRole("button", { name: "Services" }).click();
-    await page.getByText("Accessibility", { exact: true }).waitFor();
-    assert.equal(new URL(page.url()).searchParams.get("section"), "services");
-    await page.goBack();
-    await page.locator('[data-place="l11"][aria-pressed=true]').waitFor();
+    // Without a second pane the rink's pages open over the plan, with an
+    // address of their own; a desktop has them beside it.
+    const access = page.getByText("Access", { exact: true }).first();
+    if (size[0] !== "desktop") {
+      await page.getByRole("button", { name: "The rink", exact: true }).click();
+      await access.waitFor();
+      assert.equal(new URL(page.url()).searchParams.get("section"), "services");
+      await page.goBack();
+      await access.waitFor({ state: "hidden" });
+    } else await access.waitFor();
+    await chosen("l11").waitFor();
     await page.goBack();
     await page
       .locator(".rg-game-actions")
@@ -154,17 +170,17 @@ async function completedScrimmage(h, size) {
     await page.goto(
       `${h.url("/team/calendar")}&team=${team.id}&day=${date}&mode=all&view=agenda&types=team`,
     );
-    await page
-      .locator(`[data-calendar-key="game-${id}"] .calendar-overview`)
-      .click();
-    const overview = page.locator(".calendar-details");
+    const line = await openLine(page, new RegExp(opponent));
     const replay = '[href*="section=replays"]';
     const target = (a) => new URL(a, h.origin).searchParams.get("game");
+    const beside = await openBeside(page);
     assert.equal(
-      target(await overview.locator(replay).getAttribute("href")),
+      target(await beside.locator(replay).getAttribute("href")),
       gameId,
     );
-    await overview.getByRole("link", { name: "Game details" }).click();
+    // From 1100 px the touches stand beside the line; below, their sheet closes first.
+    if (page.viewportSize().width < 1100) await page.keyboard.press("Escape");
+    await line.getByRole("link", { name: "Game details", exact: true }).click();
     await page.locator(".gd-information").waitFor();
     await page
       .locator('.rg-game-venue [data-place="r2"][data-sheet]')

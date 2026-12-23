@@ -166,7 +166,7 @@ it("the sign-in page puts Discord, then Google and Apple in one row, then or and
   expect(off.match(/class="sign-in-or"/g)).toHaveLength(1);
 });
 
-it("the code and password steps show the address once, as a status notice with the full address in its title", async () => {
+it("the code and password steps show the address once, with the full address in its title, and no other way in", async () => {
   const { signInPage } = await import("../src/web-routes");
   const address = "someone-with-a-rather-long-address@example.com";
   const code = await signInPage(
@@ -180,10 +180,19 @@ it("the code and password steps show the address once, as a status notice with t
     env as Env,
   ).text();
   expect(code).toContain(
-    `<p class="notice notice--neutral" role="status"><span class="address-line"><span>Check </span><bdi title="${address}">${address}</bdi><span> for a code.</span></span></p>`,
+    `<span class="address-line"><span>Sent to</span> <bdi title="${address}">${address}</bdi></span></p>`,
   );
-  expect(code.match(/class="notice/g)).toHaveLength(1);
-  expect(code.match(/class="sign-in-or"/g)).toHaveLength(1);
+  // The address line, and the empty hidden line that only speaks once a theme is saved.
+  expect(code.match(/<p [^>]*role="status"[^>]*>/g)).toEqual([
+    '<p class="auth-said" role="status">',
+    '<p class="me-toast" role="status" hidden>',
+  ]);
+  expect(code).toMatch(
+    /<p class="me-toast"[^>]*>(?:(?!<\/p>).)*<span><\/span><\/p>/,
+  );
+  expect(code.match(/<bdi/g)).toHaveLength(1);
+  // One thing on the page: no other way to sign in.
+  expect(code).not.toContain("Continue with");
   const password = await signInPage(
     undefined,
     undefined,
@@ -195,6 +204,12 @@ it("the code and password steps show the address once, as a status notice with t
     env as Env,
   ).text();
   expect(password).toContain(`<bdi title="${address}">${address}</bdi>`);
-  expect(password.match(/class="notice/g)).toHaveLength(1);
-  expect(password.match(/class="sign-in-or"/g)).toHaveLength(1);
+  expect(password.match(/<p [^>]*role="status"[^>]*>/g)).toEqual([
+    '<p class="auth-said" role="status">',
+    '<p class="me-toast" role="status" hidden>',
+  ]);
+  expect(password).toMatch(
+    /<p class="me-toast"[^>]*>(?:(?!<\/p>).)*<span><\/span><\/p>/,
+  );
+  expect(password).not.toContain("Continue with");
 });

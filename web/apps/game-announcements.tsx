@@ -12,10 +12,10 @@ import { Button } from "../../packages/ui/src";
 import { dayLabel } from "../../src/core/game-clock";
 import type { GameAnnouncement } from "../../src/team/announcements";
 import { useChangeMotion } from "../brand/motion";
+import { BlockButton } from "../shell/account/block";
 import { type Reader, useDismissal } from "./announcement-dismissal";
 import { unreadAnnouncements } from "./announcement-notices";
 import { calendarDay, calendarTime } from "./calendar/dates";
-import { BlockButton } from "./people-blocks";
 import { scrollerOf, viewOf } from "./scroller";
 
 /** What takes the focus when a notice leaves with it. */

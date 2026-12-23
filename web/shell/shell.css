@@ -74,6 +74,10 @@
   .shell-shell__main .shell-next__jobs > .ui-stack {
     margin-block-end: calc(var(--nav) + var(--safe-bottom));
   }
+  /* The first load stands under the header, not behind its icons. */
+  .shell-shell__main > .pending--page {
+    padding-block-start: calc(var(--head, 56px) + var(--safe-top, 0px) + 8px);
+  }
   .shell-shell__main:focus {
     outline: none;
   }

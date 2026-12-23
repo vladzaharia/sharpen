@@ -185,7 +185,7 @@ export function CallAction({
   otherwise?: ReactNode;
 }) {
   const { guild, home, online } = useDay();
-  const [contact, , failed] = useContact(guild, home.team.id, person);
+  const { contact, failed } = useContact(guild, home.team.id, person);
   if (contact && !contact.phone) return otherwise;
   const words = name ? `Call ${firstName(name)}` : "Call";
   return contact?.phone ? (

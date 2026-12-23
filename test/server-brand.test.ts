@@ -280,8 +280,9 @@ describe("the name as stored and as rendered", () => {
       icon: "https://evil.example/a.png",
     }).text();
     expect(shown(long)).toBe(
-      `<div class="entry-server"><span>${"x".repeat(39)}…</span></div>`,
+      `<div class="entry-server"><b class="entry-crest" aria-hidden="true">X</b><span>${"x".repeat(39)}…</span></div>`,
     );
+    expect(long).not.toContain("evil.example");
     expect(long).not.toContain("title=");
   });
   it("shows the name at 40 characters on a page, beside the icon", async () => {
@@ -305,7 +306,7 @@ describe("the lookup on the sign-in page", () => {
     const { status, html } = await page();
     expect(status).toBe(200);
     expect(html).not.toContain("entry-server");
-    expect(html).toContain("<h1>Sign in</h1>");
+    expect(html).toContain('<h1 class="auth-big"><span>Sign in</span></h1>');
   });
   it("is the plain page with status 200 when the lookup is slower than the bound", async () => {
     stub(() => new Promise(() => undefined));

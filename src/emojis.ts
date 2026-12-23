@@ -8,7 +8,7 @@ import { hollowLabel } from "./hollows";
 export const EMOJI_MEANING = {
   register: "Edit your profile",
   team: "A team, or the list of teams",
-  history: "Past activity and history",
+  history: "What changed, and past activity",
   scan: "Scan a label's code",
   label: "A ring label",
   left_skate: "Skate sharpened with the left-hand setting",
@@ -28,7 +28,7 @@ export const EMOJI_MEANING = {
   dashboard: "The web dashboard",
   settings: "Settings",
   calendar: "Sessions on the calendar",
-  people: "Who answered, members of a team",
+  people: "Several people: who answered, members of a team",
   stats: "Statistics",
   privacy: "Access: who may reserve",
   cancel: "Cancel, withdraw or close something, and that it was cancelled",
@@ -65,7 +65,7 @@ export const EMOJI_MEANING = {
   pos_g_alt: "Goalie, as a second choice",
   pos_s: "Skater, any skating position",
   pos_any: "Any position",
-  positions: "Positions and ranks list",
+  positions: "Where somebody plays, and moving players",
   rank_c: "Captain",
   rank_a: "Alternate",
   result_win: "A win",
@@ -148,6 +148,15 @@ export const EMOJI_MEANING = {
   duty_snacks: "Snacks duty",
   duty_laundry: "Laundry duty",
   duty_scorekeeper: "Scorekeeper duty",
+  clock: "A time, or until when",
+  drill: "A drill",
+  film: "A film",
+  workout: "A workout",
+  undo: "Take back what you just did",
+  phone: "A phone number",
+  hone_plus: "A part of Hone+",
+  kept: "What you wrote is still here",
+  no_signal: "Discord could not be reached",
 } as const;
 /** The families named by prefix (hollow sizes, jersey digits); each has one meaning too. */
 export const EMOJI_FAMILY_MEANING = {

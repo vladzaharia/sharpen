@@ -1,20 +1,8 @@
 import { type CSSProperties, useId, useState } from "react";
 import type { CrestTeam } from "./crest.js";
 import { type SweaterColors, type SweaterKit, sweaterKit } from "./ice.js";
+import { cuts } from "./numerals.js";
 
-/** The block numerals of the sweaters, 90 by 146. A 1 is 80 wide. */
-const cuts = [
-  "M19 0H71L90 20V126L71 146H19L0 126V20ZM35 28L31 32V114L35 118H55L59 114V32L55 28Z",
-  "M1 22L28 0H59V122H79V146H4V122H25V36L1 51Z",
-  "M18 0H72L90 18V68L31 105V118H61V107H90V146H0V88L59 53V32L55 28H35L31 32V48H0V18Z",
-  "M18 0H72L90 18V59L76 73L90 87V128L72 146H18L0 128V104H31V114L35 118H55L59 114V92L54 87H31V59H54L59 54V32L55 28H35L31 32V42H0V18Z",
-  "M39 0H76V82H90V111H76V146H45V111H0V84ZM45 43 26 82H45Z",
-  "M0 0H90V28H31V54L38 49H72L90 67V128L72 146H18L0 128V104H31V114L35 118H55L59 114V81L55 77H35L31 81V88H0Z",
-  "M19 0H71L90 20V46H59V32L55 28H35L31 32V63L38 57H72L90 75V126L71 146H19L0 126V20ZM35 84L31 88V114L35 118H55L59 114V88L55 84Z",
-  "M0 0H90V29L47 146H13L58 28H31V44H0Z",
-  "M18 0H72L90 18V57L76 72L90 87V128L72 146H18L0 128V87L14 72L0 57V18ZM35 26 31 30V54L35 58H55L59 54V30L55 26ZM35 86 31 90V116L35 120H55L59 116V90L55 86Z",
-  "M19 0H71L90 20V126L71 146H19L0 126V100H31V114L35 118H55L59 114V81L52 87H18L0 69V20ZM35 27L31 31V57L35 61H55L59 57V31L55 27Z",
-];
 const SPACE = 14;
 
 /** Numerals side by side, from 0. Anything but one to three digits is null. */
@@ -110,6 +98,85 @@ export function Cloth({ kit, front }: { kit: SweaterKit; front?: boolean }) {
   );
 }
 
+/** The collar, the name and the number. */
+function Back({
+  number,
+  name,
+  kit,
+}: Pick<SweaterProps, "number" | "name"> & { kit: SweaterKit }) {
+  const written = (name ?? "").trim().toUpperCase();
+  const digits = numerals(number);
+  const tall = written ? 66 : 74;
+  // Three digits are set as wide as the back allows.
+  const scale = Math.min(tall / 146, 86 / (digits?.width ?? 1));
+  const top = (written ? 74 : 62) + (tall - 146 * scale) / 2;
+  const other = digits ? "" : (number ?? "").trim().slice(0, 3).toUpperCase();
+  return (
+    <>
+      <path
+        d="M75 17Q100 23 125 17 119 29 100 29.5 81 29 75 17Z"
+        fill={kit.stripe}
+      />
+      <path
+        d="M80 19Q100 24 120 19 115 25.5 100 26 85 25.5 80 19Z"
+        opacity=".55"
+      />
+      {written && (
+        <text
+          className="ui-sweater__text"
+          x="100"
+          y="64"
+          fontSize="17"
+          fill={kit.number}
+          stroke={kit.rim}
+          textLength={written.length > 6 ? 72 : undefined}
+          lengthAdjust="spacingAndGlyphs"
+        >
+          {written}
+        </text>
+      )}
+      {digits?.glyphs.map(({ key, x, d }) => (
+        <path
+          key={key}
+          transform={`translate(${(100 + (x - digits.width / 2) * scale).toFixed(2)} ${top.toFixed(2)}) scale(${scale.toFixed(4)})`}
+          d={d}
+          fill={kit.number}
+          stroke={kit.rim}
+          strokeWidth={16}
+          strokeLinejoin="round"
+          paintOrder="stroke"
+        />
+      ))}
+      {other && (
+        <text
+          className="ui-sweater__text"
+          x="100"
+          y={written ? 131 : 126}
+          fontSize={other.length > 2 ? 44 : 62}
+          fill={kit.number}
+          stroke={kit.rim}
+        >
+          {other}
+        </text>
+      )}
+    </>
+  );
+}
+
+/** The back alone, to stand in a drawing of its own. Its box is 200 by 200. */
+export function SweaterBack({
+  colors,
+  ...written
+}: Pick<SweaterProps, "number" | "name" | "colors">) {
+  const kit = sweaterKit(colors);
+  return (
+    <>
+      <Cloth kit={kit} />
+      <Back {...written} kit={kit} />
+    </>
+  );
+}
+
 /** A team's sweater. Its outline follows `--ink`, so it stands out from the
  * ice and from every paint. Size it with `--sweater` or its box. */
 export function Sweater({
@@ -129,13 +196,6 @@ export function Sweater({
   const [failed, setFailed] = useState<string>();
   const kit = sweaterKit(colors);
   const front = side === "front";
-  const written = (name ?? "").trim().toUpperCase();
-  const digits = numerals(number);
-  const tall = written ? 66 : 74;
-  // Three digits are set as wide as the back allows.
-  const scale = Math.min(tall / 146, 86 / (digits?.width ?? 1));
-  const top = (written ? 74 : 62) + (tall - 146 * scale) / 2;
-  const other = digits ? "" : (number ?? "").trim().slice(0, 3).toUpperCase();
   const initials =
     crest?.initials?.trim() ||
     (crest?.name ?? "")
@@ -199,54 +259,7 @@ export function Sweater({
             )}
           </>
         ) : (
-          <>
-            <path
-              d="M75 17Q100 23 125 17 119 29 100 29.5 81 29 75 17Z"
-              fill={kit.stripe}
-            />
-            <path
-              d="M80 19Q100 24 120 19 115 25.5 100 26 85 25.5 80 19Z"
-              opacity=".55"
-            />
-            {written && (
-              <text
-                className="ui-sweater__text"
-                x="100"
-                y="64"
-                fontSize="17"
-                fill={kit.number}
-                stroke={kit.rim}
-                textLength={written.length > 6 ? 72 : undefined}
-                lengthAdjust="spacingAndGlyphs"
-              >
-                {written}
-              </text>
-            )}
-            {digits?.glyphs.map(({ key, x, d }) => (
-              <path
-                key={key}
-                transform={`translate(${(100 + (x - digits.width / 2) * scale).toFixed(2)} ${top.toFixed(2)}) scale(${scale.toFixed(4)})`}
-                d={d}
-                fill={kit.number}
-                stroke={kit.rim}
-                strokeWidth={16}
-                strokeLinejoin="round"
-                paintOrder="stroke"
-              />
-            ))}
-            {other && (
-              <text
-                className="ui-sweater__text"
-                x="100"
-                y={written ? 131 : 126}
-                fontSize={other.length > 2 ? 44 : 62}
-                fill={kit.number}
-                stroke={kit.rim}
-              >
-                {other}
-              </text>
-            )}
-          </>
+          <Back number={number} name={name} kit={kit} />
         )}
       </svg>
     </span>

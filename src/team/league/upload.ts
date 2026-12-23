@@ -1,3 +1,4 @@
+import { OPPONENT_MAX, RINK_MAX } from "../limits.ts";
 import {
   emptyBatch,
   type LeagueGameRecord,
@@ -52,9 +53,11 @@ function parseScheduleTemplate(text: string, ctx: ParseContext): SyncBatch {
   const seen = new Set<string>();
   let complete = true;
   for (const [index, row] of parseCsv(text).slice(1).entries()) {
-    const [date = "", time = "", rink = "", opponent = "", home = ""] = row.map(
+    const [date = "", time = "", place = "", other = "", home = ""] = row.map(
       (cell) => cell.trim(),
     );
+    const rink = place.slice(0, RINK_MAX).trim();
+    const opponent = other.slice(0, OPPONENT_MAX).trim();
     const localDate = parseLocalDate(date);
     const localTime = parseLocalClock(time);
     const isHome = HOME.test(home) ? true : AWAY.test(home) ? false : null;

@@ -1,13 +1,22 @@
 import { loginSession, secretMatches } from "../auth";
 import { base64url } from "../bytes";
 import { DELETE_ACCOUNT, DELETION_REQUESTS } from "../core/app-head";
+import { readAppearance } from "../core/theme";
 import type { Env } from "../env";
 import { authUrl, publicUrl } from "../hosts";
 import { deletionReturn } from "../native-apps";
 import { requirePlatformOperator } from "../platform-routes";
+import { ownAccount } from "../server-brand";
 import { escapeHtml } from "../web-routes";
 import {
-  accountUrl,
+  deletePage,
+  demoPage,
+  type Person,
+  RECEIPT,
+  receivedPage,
+  statusPage,
+} from "./account-page";
+import {
   again,
   csrf,
   date,
@@ -17,20 +26,7 @@ import {
   post,
   redirect,
 } from "./forms";
-
-const timeline =
-  "We process requests within 45 days, or one month where the GDPR applies.";
-
-const lookup = `<details class="request-check">
-  <summary>Check a request</summary>
-  <form class="stack" method="post">
-    <div class="field">
-      <label for="receipt">Confirmation code</label>
-      <input id="receipt" name="receipt" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="22" required>
-    </div>
-    <button class="button button--secondary" type="submit">Check status</button>
-  </form>
-</details>`;
+import type { SignedIn } from "./session";
 
 // A receipt reveals only the outcome. This must still work once sign-in is gone.
 async function status(request: Request, env: Env, code: string, back: string) {
@@ -41,16 +37,40 @@ async function status(request: Request, env: Env, code: string, back: string) {
         .bind(code)
         .first<{ fulfilled_at: number | null }>()
     : null;
-  const action = link(back, "Back");
-  if (!result) return page(request, "Code not found", lookup + action, 404);
-  return result.fulfilled_at === null
-    ? page(request, "Request received", `<p>${timeline}</p>${action}`)
-    : page(
-        request,
-        "Account deleted",
-        `<p>We deleted your Sharpen account on ${date(result.fulfilled_at)}.</p><p>A server you played in may still hold records that name you. Email <a href="mailto:support@sharpen.here">support@sharpen.here</a> to have them removed.</p>${action}`,
-      );
+  const look = readAppearance(request);
+  const { origin } = new URL(request.url);
+  if (!result)
+    return deletePage(
+      origin,
+      await asking(request, env, origin),
+      look,
+      code.slice(0, RECEIPT),
+    );
+  return statusPage(
+    origin,
+    look,
+    back,
+    result.fulfilled_at === null ? null : date(result.fulfilled_at),
+  );
 }
+
+/** Whoever could ask for their own deletion here, or the way to sign in for it. */
+async function asking(
+  request: Request,
+  env: Env,
+  origin: string,
+  session?: SignedIn | null,
+): Promise<Person | { signIn: string }> {
+  const known = session === undefined ? await signedIn(request, env) : session;
+  return known && !known.audience
+    ? { ...known, account: await ownAccount(request, known, env) }
+    : { signIn: authUrl(origin, deletionReturn(request)) };
+}
+
+const signedIn = async (request: Request, env: Env) =>
+  request.headers.has("Authorization")
+    ? null
+    : await loginSession(request, env, true);
 
 export async function deleteAccount(
   request: Request,
@@ -62,9 +82,7 @@ export async function deleteAccount(
   const form = write ? await post(request, env, origin) : null;
   if (form?.size === 1 && form.has("receipt"))
     return status(request, env, form.get("receipt")?.trim() ?? "", url);
-  const session = request.headers.has("Authorization")
-    ? null
-    : await loginSession(request, env, true);
+  const session = await signedIn(request, env);
   const person = session && !session.audience ? session : null;
   if (write) {
     if (
@@ -89,55 +107,32 @@ export async function deleteAccount(
       .run();
     return redirect(url);
   }
-  const account = accountUrl(origin);
+  const look = readAppearance(request);
   if (session?.audience === "review")
-    return page(
-      request,
+    return demoPage(
+      origin,
+      { ...session, account: await ownAccount(request, session, env) },
+      look,
       "Demo account",
-      `<p>Your sample team and changes expire after 12 hours.</p>${link(account, "Back to account")}`,
+      "Your sample team and changes expire after 12 hours.",
     );
-  if (person) {
+  const who = await asking(request, env, origin, person);
+  if (person && !("signIn" in who)) {
     const pending = await env.ACCOUNTS.prepare(
       "SELECT requested_at, receipt FROM account_deletions WHERE account_id = ?",
     )
       .bind(person.accountId)
       .first<{ requested_at: number; receipt: string }>();
     if (pending)
-      return page(
-        request,
-        "Request received",
-        `
-        <p>Requested on ${date(pending.requested_at)}. ${timeline}</p>
-        <div class="field"><label for="code">Save this confirmation code</label>
-          <input id="code" readonly value="${escapeHtml(pending.receipt)}">
-        </div>
-        <p>Return here with your code to check the result without signing in.</p>
-        ${link(account, "Back to account")}${lookup}`,
+      return receivedPage(
+        origin,
+        who,
+        look,
+        date(pending.requested_at),
+        pending.receipt,
       );
   }
-  const action = person
-    ? `<form method="post">
-         ${csrf(person.csrf)}
-         <label class="check-row"><input type="checkbox" name="confirm" value="delete" required>
-           <span>Permanently delete the account for <strong>${escapeHtml(person.name)}</strong></span>
-         </label>
-         <button class="button button--danger" type="submit">Request deletion</button>
-       </form>${link(account, "Cancel")}`
-    : link(
-        authUrl(origin, deletionReturn(request)),
-        "Sign in to request deletion",
-        "primary",
-      );
-  return page(
-    request,
-    "Delete account",
-    `
-    <p>We’ll delete your Sharpen account for Stride and Rally.</p>
-    <p>A server you played in may still hold records that name you. Email <a href="mailto:support@sharpen.here">support@sharpen.here</a> to have them removed.</p>
-    <p>${timeline} Anonymous equipment totals may remain. We keep technical logs for a limited time.</p>
-    <p>Your Discord account, Discord messages and copies saved on your devices or calendars stay with you.</p>
-    ${action}${lookup}`,
-  );
+  return deletePage(origin, who, look);
 }
 
 type Pending = {

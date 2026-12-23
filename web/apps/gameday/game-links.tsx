@@ -30,10 +30,7 @@ export function gameBack(
     return {
       ...link,
       search:
-        gameId &&
-        gameId === search.replyGame &&
-        search.entry === "venue" &&
-        search.tab === "rink"
+        gameId && gameId === search.replyGame
           ? { ...link.search, replyGame: gameId }
           : link.search,
       replace: true,
@@ -95,7 +92,12 @@ function VenueLink({ guild, teamId, game, origin, words }: Venue) {
       ref={ref}
       className="rink-place-link"
       aria-label={`Rink guide, ${words ?? game.rink}`}
-      search={{ ...link.search, entry: "venue" }}
+      search={{
+        ...link.search,
+        entry: "venue",
+        // Back opens the game again.
+        ...(origin === "calendar" && { replyGame: game.id }),
+      }}
       onClick={(event) => {
         if (
           origin !== "calendar" &&

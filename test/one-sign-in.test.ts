@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { signCookie } from "../src/auth";
 import { cookieDomain } from "../src/hosts";
 import { signServer } from "../src/server-link";
+import { expectMoved } from "./moved";
 import { signedIn } from "./session";
 import { outbound } from "./setup";
 
@@ -358,7 +359,7 @@ describe("one sign-in on every host", () => {
       body: new URLSearchParams({ csrf }),
       redirect: "manual",
     });
-    expect(out.status).toBe(303);
+    expectMoved(out);
     expect(cookies(out)).toEqual(signOutClears);
     const after = await visit(at("frontoffice.sharpen.here", "/api/session"), {
       headers: { Cookie: cookie },
@@ -707,7 +708,7 @@ describe("a doubled session cookie, then sign-in and sign-out", () => {
       body: new URLSearchParams({ csrf: a.csrf }),
       redirect: "manual",
     });
-    expect(out.status).toBe(303);
+    expectMoved(out);
     const set = cookies(out);
     for (const clear of [...readClears, ...legacyClears])
       expect(set).toContain(clear);

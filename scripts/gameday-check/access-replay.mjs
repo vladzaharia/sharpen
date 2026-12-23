@@ -42,13 +42,13 @@ export async function run(h, size) {
             json: { error: status === 403 ? "Access required." : "Offline." },
           }),
     );
-    async function foreground(expected) {
-      let count = 0;
+    // One answer: the phone's kept copy stands in for a failed read, and the ordinary
+    // query retry runs only when no copy has been written yet.
+    async function foreground() {
       const done = page.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/api/profile" &&
-          response.status() === status &&
-          ++count === expected,
+          response.status() === status,
       );
       await page.evaluate(() =>
         document.dispatchEvent(
@@ -58,7 +58,7 @@ export async function run(h, size) {
       await (await done).finished();
     }
 
-    await foreground(2); // The initial 503 and the ordinary query retry.
+    await foreground();
     await t.context.setOffline(true);
     await wrap.getByRole("textbox", { name: "Blue Team, goals" }).fill("1");
     await wrap.getByRole("textbox", { name: "Wolves, goals" }).fill("0");
@@ -85,7 +85,7 @@ export async function run(h, size) {
     );
 
     status = 403;
-    await foreground(1);
+    await foreground();
     await page
       .getByRole("heading", { name: "Access required", exact: true })
       .waitFor();

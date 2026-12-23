@@ -1,0 +1,881 @@
+/* My apps: your own sweater, close up. The apps are the stripes round it. */
+@layer screens {
+  .home-apps {
+    --room: 0px;
+    --bar: max(56px, 2.7rem);
+    --yoke-h: 134px;
+    --collar-w: clamp(0px, 100vw - 17.6rem, 124px);
+    --collar-y: 25px;
+    --axis: 0.5;
+  }
+  .home-apps .shell-door {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    min-block-size: max(100dvh, 620px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    background: var(--black);
+    overflow: clip;
+  }
+  .home-apps .shell-door__main {
+    display: grid;
+  }
+  .home-apps:has(.shell-door[data-strip]) {
+    --room: 54px;
+  }
+  /* The header's words are longer here, so the collar makes way. */
+  .home-apps[data-state="unavailable"] {
+    --axis: 0.62;
+  }
+  .home-apps[data-look="light"] .shell-door__head {
+    --ink: var(--plate-ink);
+    --block: var(--yoke);
+  }
+  /* On a yoke in the team's colour the mark takes the header's ink. */
+  .home-apps[data-look="light"] .shell-door__mark {
+    background: currentColor;
+    mask: var(--mark) center / contain no-repeat;
+  }
+  .home-apps[data-look="light"] .shell-door__mark > img {
+    opacity: 0;
+  }
+  .home-apps h1:focus {
+    outline: none;
+  }
+  .home-apps__page {
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+    min-inline-size: 0;
+  }
+  .home-apps__plane {
+    position: relative;
+    display: grid;
+    grid-template: minmax(230px, 1fr) auto auto / minmax(0, 1fr);
+    min-inline-size: 0;
+    min-block-size: 0;
+    padding-block-start: calc(var(--safe-top) + max(62px, 3rem) + var(--room));
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+
+  /* The number at the far end of the header switches the club and holds the account. */
+  .home-apps__me {
+    position: absolute;
+    z-index: 6;
+    inset: var(--safe-top) max(8px, env(safe-area-inset-right)) auto auto;
+    display: grid;
+    place-items: center;
+    block-size: var(--head-own);
+    color: var(--snow);
+  }
+  .home-apps[data-look="light"] .home-apps__me {
+    color: var(--plate-ink);
+  }
+  .home-apps__me > button {
+    display: grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .home-apps__me .ui-plate__face {
+    fill: var(--snow);
+  }
+  .home-apps__me .ui-plate__text {
+    fill: var(--black);
+  }
+  .home-apps[data-look="light"] .home-apps__me .ui-plate__face {
+    fill: var(--plate-ink);
+  }
+  .home-apps[data-look="light"] .home-apps__me .ui-plate__text {
+    fill: var(--yoke);
+  }
+  .home-apps:has(.home-apps__me) .shell-door__head {
+    padding-inline-end: calc(max(8px, env(safe-area-inset-right)) + 48px);
+  }
+
+  /* ---------- Cloth ---------- */
+  .home-apps__cloth {
+    position: absolute;
+    z-index: 0;
+    inset: -170px 0 0 -70px;
+    pointer-events: none;
+  }
+  .home-apps__cut {
+    position: absolute;
+    inset: 0;
+    background: var(--cloth);
+    clip-path: polygon(70px 0, 100% 0, 100% 100%, 0 100%);
+    overflow: clip;
+    transition: background-color 220ms;
+  }
+  .home-apps__cut > * {
+    position: absolute;
+  }
+  .home-apps__mesh {
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    fill: var(--black);
+    opacity: 0.16;
+  }
+  .home-apps[data-look="light"] .home-apps__mesh {
+    opacity: 0.075;
+  }
+  .home-apps__folds {
+    inset: 170px 0 0 70px;
+    inline-size: calc(100% - 70px);
+    block-size: calc(100% - 170px);
+    fill: var(--black);
+    opacity: 0.08;
+  }
+  .home-apps__yoke {
+    top: 170px;
+    left: 70px;
+    inline-size: calc(100% - 70px);
+    block-size: calc(var(--yoke-h) + var(--room));
+    overflow: visible;
+  }
+  .home-apps__yoke--wide {
+    display: none;
+  }
+  .home-apps__shoulders {
+    color: var(--yoke);
+    fill: currentColor;
+    transition: color 220ms;
+  }
+  .home-apps__pipe {
+    fill: none;
+    color: var(--pipe);
+    stroke: currentColor;
+    stroke-width: 6;
+    transition: color 220ms;
+  }
+  .home-apps__collar {
+    top: calc(170px + var(--collar-y));
+    left: calc(70px + (100% - 70px) * var(--axis) - var(--collar-w) / 2);
+    inline-size: var(--collar-w);
+    overflow: visible;
+  }
+  .home-apps__tag {
+    fill: var(--pipe);
+    opacity: 0.85;
+  }
+  .home-apps__rib {
+    color: var(--rib);
+    fill: currentColor;
+    transition: color 220ms;
+  }
+  .home-apps__ribs {
+    fill: none;
+    stroke: var(--black);
+    stroke-width: 1.6;
+    opacity: 0.35;
+  }
+
+  /* ---------- Name and number ---------- */
+  .home-apps__you {
+    position: relative;
+    z-index: 3;
+    min-block-size: 0;
+    pointer-events: none;
+  }
+  .home-apps__back {
+    position: absolute;
+    inset: 0;
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    padding: 4px 16px 20px;
+    overflow: visible;
+  }
+  /* The two places hang under the yoke, where a name would push them. */
+  .home-apps__back:not(:has(.home-apps__plate-in)) {
+    padding-block-start: 46px;
+  }
+  .home-apps__face,
+  .home-apps__plate-in {
+    transform-box: fill-box;
+    transform-origin: 50% 50%;
+  }
+  .home-apps__rim {
+    color: var(--rim);
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 13;
+    stroke-linejoin: round;
+    transition: color 220ms;
+  }
+  .home-apps__number {
+    color: var(--num);
+    fill: currentColor;
+    transition: color 220ms;
+  }
+  .home-apps__thread {
+    fill: none;
+    stroke: var(--rim);
+    stroke-width: 1.3;
+  }
+  .home-apps__holes {
+    fill: none;
+    stroke: var(--thread-ink);
+    stroke-width: 1.6;
+    stroke-dasharray: 5 4;
+    opacity: 0.62;
+  }
+  .home-apps__patch {
+    color: var(--yoke);
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 3;
+    stroke-linejoin: round;
+    transition: color 220ms;
+  }
+  .home-apps__stitch {
+    fill: none;
+    stroke: var(--pipe);
+    stroke-width: 0.9;
+    stroke-dasharray: 3 2.4;
+    opacity: 0.75;
+  }
+  .home-apps__back text {
+    fill: var(--plate-ink);
+    font: 850 27px / 1 var(--heading);
+    font-stretch: 112%;
+    letter-spacing: 0.04em;
+    word-spacing: 0.12em;
+  }
+  .home-apps__place {
+    fill: var(--black);
+    fill-opacity: 0.08;
+    stroke: var(--thread-ink);
+    stroke-width: 2.4;
+    stroke-dasharray: 8 6;
+    opacity: 0.6;
+  }
+
+  /* ---------- Nothing to open ---------- */
+  .home-apps__says {
+    position: relative;
+    z-index: 3;
+    display: grid;
+    align-content: end;
+    min-inline-size: 0;
+    padding: 0 var(--pad) 18px;
+    color: var(--thread-ink);
+    pointer-events: none;
+  }
+  .home-apps__big {
+    margin: 0;
+    font: 900 4rem / 0.84 var(--heading);
+    font-stretch: 62%;
+    letter-spacing: -0.014em;
+    word-spacing: 0.07em;
+    white-space: nowrap;
+  }
+  .home-apps__big > span {
+    display: block;
+    inline-size: max-content;
+    margin-inline-start: -0.02em;
+  }
+  .home-apps__big > span + span {
+    margin-block-start: 0.09em;
+  }
+
+  /* ---------- The stripes ---------- */
+  .home-apps__hem {
+    --h: 64px;
+
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    min-block-size: calc(4 * var(--h) + 15px);
+    margin-block-end: 12px;
+  }
+  .home-apps__hem:is([data-count="1"], [data-count="2"]) {
+    --up: 1.3;
+  }
+  .home-apps__hem:not([data-bare])::before {
+    content: "";
+    position: absolute;
+    inset: -5px 0;
+    background: var(--black);
+    outline: 1px solid transparent;
+  }
+  .home-apps__stripe {
+    --focus: var(--dye);
+    --paint: var(--own);
+    --dye: var(--black);
+
+    position: relative;
+    flex: 1 1 0;
+    margin-block-end: 5px;
+    background: var(--paint);
+    color: var(--dye);
+    text-decoration: none;
+    overflow: clip;
+    transition:
+      background-color 200ms,
+      color 200ms;
+  }
+  .home-apps__stripe:last-child {
+    margin-block-end: 0;
+  }
+  .home-apps__stripe:focus-visible {
+    outline: 3px solid var(--dye);
+    outline-offset: -6px;
+  }
+  .home-apps[data-look="lime"] .home-apps__stripe {
+    --paint: var(--pipe);
+  }
+  .home-apps:is([data-look="team"], [data-look="dark"], [data-look="edition"])
+    .home-apps__stripe {
+    --paint: var(--team);
+    --dye: var(--team-ink);
+  }
+  .home-apps:is([data-look="dark"], [data-look="edition"])
+    .home-apps__stripe:nth-child(even) {
+    --paint: var(--two);
+    --dye: var(--two-ink);
+  }
+  .home-apps[data-look="light"] .home-apps__stripe:nth-child(odd) {
+    --paint: var(--deep);
+    --dye: var(--deep-ink);
+  }
+  .home-apps[data-look="light"] .home-apps__stripe:nth-child(even) {
+    --paint: var(--team);
+    --dye: var(--team-ink);
+  }
+  .home-apps[data-look="pride"] .home-apps__stripe:nth-child(1) {
+    --paint: var(--pride-1);
+  }
+  .home-apps[data-look="pride"] .home-apps__stripe:nth-child(2) {
+    --paint: var(--pride-2);
+  }
+  .home-apps[data-look="pride"] .home-apps__stripe:nth-child(3) {
+    --paint: var(--pride-3);
+  }
+  .home-apps[data-look="pride"] .home-apps__stripe:nth-child(4) {
+    --paint: var(--pride-4);
+  }
+  .home-apps[data-look="pride"] .home-apps__hem:not([data-bare])::after {
+    content: "";
+    position: absolute;
+    inset: calc(100% + 2px) 0 auto;
+    block-size: 8px;
+    border: solid var(--pride-5);
+    border-width: 4px 0;
+    border-block-end-color: var(--pride-6);
+  }
+  .home-apps__in {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: last baseline;
+    align-content: center;
+    gap: 0 12px;
+    block-size: 100%;
+    padding-inline: 16px;
+    transition: translate 200ms var(--ease);
+  }
+  .home-apps__mark {
+    flex: none;
+    align-self: center;
+    inline-size: calc(40px * var(--up, 1));
+    block-size: calc(40px * var(--up, 1));
+    background: currentColor;
+    mask: var(--mark) center / contain no-repeat;
+    transition: translate 200ms var(--ease);
+  }
+  .home-apps__in > b {
+    font: 900 calc(min(2.5rem, 14.5vw) * var(--up, 1)) / 1 var(--heading);
+    font-stretch: 64%;
+    letter-spacing: -0.012em;
+    word-spacing: 0.06em;
+    white-space: nowrap;
+    transition: translate 200ms var(--ease);
+  }
+  .home-apps__fact {
+    display: grid;
+    justify-items: end;
+    align-items: last baseline;
+    gap: 2px;
+    max-inline-size: 100%;
+    margin-inline-start: auto;
+    font: 800 max(min(var(--t-lead), 4.85vw), 0.95rem) / 1.05 var(--heading);
+    font-stretch: 80%;
+    letter-spacing: -0.01em;
+    word-spacing: 0.08em;
+    text-align: end;
+    text-wrap: balance;
+  }
+  .home-apps__fact > span:has(.ui-segment) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 0 7px;
+  }
+  .home-apps__fact > small {
+    font: 700 0.875rem / 1.1 var(--body);
+    letter-spacing: 0;
+    word-spacing: 0;
+  }
+  .home-apps__fact .ui-segment {
+    color: inherit;
+    font-family: "Sharpen Clock Plain", var(--heading);
+    font-size: 1.25em;
+  }
+  .home-apps__fact .ui-segment small {
+    color: inherit;
+    font-size: max(12px, 0.5em);
+  }
+  .home-apps__stripe:active .home-apps__in {
+    translate: 6px 0;
+  }
+  @media (hover: hover) {
+    .home-apps__stripe:hover :is(.home-apps__mark, b) {
+      translate: 5px 0;
+    }
+  }
+  /* No apps, or none that loaded: only the stitching where the stripes go. */
+  .home-apps__hem[data-bare] {
+    --h: 30px;
+
+    pointer-events: none;
+  }
+  .home-apps .home-apps__hem[data-bare] .home-apps__stripe {
+    margin-block-end: 5px;
+    background: none;
+  }
+  .home-apps__hem[data-bare] .home-apps__stripe::before,
+  .home-apps__hem[data-bare] .home-apps__stripe::after {
+    content: "";
+    position: absolute;
+    inset: 1px 0 auto;
+    border-block-start: 2px dashed var(--thread-ink);
+    opacity: 0.4;
+  }
+  .home-apps__hem[data-bare] .home-apps__stripe::after {
+    inset: auto 0 1px;
+  }
+  .home-apps__page[data-busy] .home-apps__hem[data-bare] {
+    overflow: clip;
+  }
+  .home-apps__page[data-busy] .home-apps__hem[data-bare]::after {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    inset: 0 auto 0 0;
+    inline-size: 34%;
+    background: var(--snow);
+    clip-path: polygon(28px 0, 100% 0, calc(100% - 28px) 100%, 0 100%);
+    animation: home-apps-resurface 760ms cubic-bezier(0.4, 0, 0.5, 1) infinite;
+  }
+  @keyframes home-apps-resurface {
+    from {
+      translate: -110% 0;
+    }
+    to {
+      translate: 310% 0;
+    }
+  }
+
+  /* Nobody's number yet: Register stands on the cloth, under the two empty places. */
+  .home-apps__join {
+    position: relative;
+    z-index: 3;
+    margin: 0 var(--pad) 16px;
+  }
+
+  /* ---------- Below the hem ---------- */
+  .home-apps__foot {
+    position: relative;
+    z-index: 4;
+    display: grid;
+    gap: 6px;
+    padding-inline: var(--pad);
+  }
+  .home-apps__why {
+    margin: 0;
+    color: var(--soft);
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    text-align: center;
+    text-wrap: balance;
+  }
+  .home-apps__foot .button:disabled {
+    background: var(--low);
+    color: var(--soft);
+    opacity: 1;
+  }
+  .home-apps__acts {
+    display: flex;
+    gap: 4px;
+  }
+  .home-apps__acts > * {
+    flex: 1 1 0;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 5px;
+    min-inline-size: min-content;
+    min-block-size: 52px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--snow);
+    font: 650 var(--t-small) / 1.1 var(--body);
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+    transition: scale 120ms var(--ease);
+  }
+  .home-apps__acts > :disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .home-apps__acts svg {
+    display: block;
+    inline-size: 22px;
+    block-size: 22px;
+    stroke-width: 2.2;
+  }
+  .home-apps__acts > *:active {
+    scale: 0.94;
+  }
+  @media (hover: hover) {
+    .home-apps__acts > *:not(:disabled):hover {
+      background: var(--low);
+    }
+  }
+  .home-apps .shell-door__foot {
+    position: relative;
+    z-index: 4;
+  }
+  .home-apps .shell-door__links {
+    gap: 0;
+  }
+  .home-apps .shell-door__links > a {
+    justify-content: center;
+    padding-inline: 8px;
+    color: var(--soft);
+  }
+  .home-apps .shell-door__links > a:first-child {
+    margin-inline-start: -8px;
+  }
+  .home-apps .shell-door__links > a:last-child {
+    margin-inline-end: -8px;
+  }
+
+  /* ---------- Tablet ---------- */
+  @media (min-width: 768px) {
+    .home-apps[data-state] {
+      --axis: 0.5;
+    }
+    .home-apps {
+      --yoke-h: 170px;
+      --collar-w: 190px;
+      --collar-y: 46px;
+    }
+    .home-apps:has(.shell-door[data-strip]) {
+      --room: 88px;
+    }
+    .home-apps__plane {
+      padding-block-start: calc(
+        var(--safe-top) +
+        max(74px, 3.4rem) +
+        var(--room)
+      );
+    }
+    .home-apps__me {
+      inset-inline-end: 14px;
+    }
+    .home-apps:has(.home-apps__me) .shell-door__head {
+      padding-inline: 24px 62px;
+    }
+    .home-apps__hem {
+      --h: 112px;
+    }
+    .home-apps__back {
+      padding: 6px 40px 34px;
+    }
+    .home-apps__in {
+      gap: 22px;
+      padding-inline: 28px;
+    }
+    .home-apps__mark {
+      inline-size: calc(68px * var(--up, 1));
+      block-size: calc(68px * var(--up, 1));
+    }
+    .home-apps__in > b {
+      font-size: calc(4.75rem * var(--up, 1));
+    }
+    .home-apps__fact {
+      font-size: 2rem;
+    }
+    .home-apps__fact > small {
+      font-size: var(--t-body);
+    }
+    .home-apps__hem[data-bare] {
+      --h: 48px;
+    }
+    .home-apps__join {
+      justify-self: center;
+      min-inline-size: 340px;
+      margin-block-end: 26px;
+    }
+    .home-apps__foot {
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+      gap: 12px 24px;
+      padding-block-start: 12px;
+    }
+    .home-apps__why {
+      grid-column: 1 / -1;
+      font-size: 1rem;
+      text-align: start;
+    }
+  }
+
+  /* The collar has the middle of the header, so its actions stay in the menu. */
+  @media (min-width: 768px) and (max-width: 1099.98px) {
+    .home-apps__back:not(:has(.home-apps__plate-in)) {
+      padding-block-start: 86px;
+    }
+    .home-apps .shell-door__more {
+      display: grid;
+    }
+    .home-apps .shell-door__actions[popover] {
+      position: fixed;
+      display: none;
+      min-inline-size: 12rem;
+      padding: 4px;
+      border: 1px solid var(--rule);
+      background: var(--raised);
+      color: var(--snow);
+    }
+    .home-apps .shell-door__actions[popover]:popover-open {
+      display: grid;
+    }
+  }
+
+  /* ---------- Desktop: the stripes run right round it, under the number ---------- */
+  @media (min-width: 1100px) {
+    .home-apps .shell-door__actions > .home-apps__narrow {
+      display: none;
+    }
+    .home-apps[data-state] {
+      --axis: 0.235;
+    }
+    .home-apps {
+      --yoke-h: clamp(190px, 14vw, 250px);
+      --collar-w: clamp(230px, 17vw, 330px);
+      --collar-y: clamp(38px, 2.7vw, 52px);
+    }
+    .home-apps:has(.shell-door[data-strip]) {
+      --room: 0px;
+    }
+    /* The strip crosses the yoke, so what is sewn on moves down from under it. */
+    .home-apps:has(.shell-door[data-strip])
+      :is(.home-apps__you, .home-apps__hem:not([data-bare]), .home-apps__join) {
+      translate: 0 48px;
+    }
+    .home-apps:has(.shell-door[data-strip])
+      :is(.home-apps__big, .home-apps__foot) {
+      translate: 0 30px;
+    }
+    .home-apps__yoke {
+      display: none;
+    }
+    .home-apps__yoke--wide {
+      display: block;
+    }
+    .home-apps__plane {
+      grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    }
+    .home-apps__you,
+    .home-apps__says,
+    .home-apps__hem,
+    .home-apps__join {
+      grid-area: 1 / 1;
+    }
+    .home-apps__you {
+      inline-size: 47%;
+    }
+    .home-apps__back {
+      padding: 0 24px 26px 48px;
+    }
+    .home-apps__hem {
+      --h: clamp(118px, 14vh, 164px);
+
+      align-self: center;
+      margin: 60px 0 0;
+    }
+    .home-apps__in {
+      padding-inline: 48.5% 28px;
+    }
+    .home-apps__in > b {
+      font-size: calc(clamp(3.75rem, 5.2vw, 6.5rem) * var(--up, 1));
+    }
+    .home-apps__mark {
+      inline-size: calc(clamp(56px, 5vw, 92px) * var(--up, 1));
+      block-size: calc(clamp(56px, 5vw, 92px) * var(--up, 1));
+    }
+    .home-apps__fact {
+      font-size: clamp(1.75rem, 1.95vw, 2.25rem);
+    }
+    .home-apps__hem[data-bare] {
+      --h: 34px;
+
+      align-self: end;
+      margin-block-end: 40px;
+    }
+    .home-apps__join {
+      place-self: end start;
+      inline-size: calc(47% - 96px);
+      min-inline-size: 0;
+      margin: 0 0 34px 48px;
+    }
+    /* The stripes run under them here: blank cloth, not a hole. */
+    .home-apps__place {
+      fill: var(--cloth);
+      fill-opacity: 1;
+      stroke: var(--soft);
+      opacity: 1;
+    }
+    /* Nothing to open: the words, what to do about it, and the bare hem, one under the other. */
+    .home-apps__says {
+      inline-size: 80%;
+      padding: 0 48px 350px;
+    }
+    .home-apps__foot {
+      position: absolute;
+      inset: auto auto 262px 48px;
+      grid-template-columns: 340px auto;
+      gap: 12px 28px;
+      padding: 0;
+    }
+    .home-apps__foot[data-why] {
+      inset-block-end: 250px;
+    }
+    .home-apps__why {
+      font-size: 1.125rem;
+    }
+    .home-apps__acts {
+      gap: 12px;
+    }
+    .home-apps__acts > * {
+      min-inline-size: 84px;
+      white-space: nowrap;
+    }
+    .home-apps .shell-door__foot {
+      position: absolute;
+      inset: auto 0 0;
+      justify-content: flex-end;
+      padding: 0 28px 10px;
+      pointer-events: none;
+    }
+    .home-apps .shell-door__links {
+      flex: none;
+      pointer-events: auto;
+    }
+  }
+  @media (min-width: 1100px) and (max-height: 860px) {
+    .home-apps__hem[data-bare] {
+      --h: 24px;
+
+      margin-block-end: 32px;
+    }
+    .home-apps__says {
+      padding-block-end: 284px;
+    }
+    .home-apps__foot {
+      inset-block-end: 202px;
+    }
+    .home-apps__foot[data-why] {
+      inset-block-end: 190px;
+    }
+    .home-apps[data-state="none"] .home-apps__says {
+      padding-block-end: 306px;
+    }
+  }
+  @media (min-width: 1100px) and (max-height: 780px) {
+    .home-apps__hem:not([data-bare]) {
+      --h: 100px;
+    }
+  }
+  /* A phone on its side has no height to stack in: the sweater stands beside the apps. */
+  @media (orientation: landscape) and (max-height: 480px) {
+    .home-apps {
+      --yoke-h: 134px;
+      --collar-w: clamp(0px, 100vw - 17.6rem, 124px);
+      --collar-y: 25px;
+    }
+    .home-apps__plane {
+      padding-block-start: calc(
+        var(--safe-top) +
+        max(62px, 3rem) +
+        var(--room)
+      );
+    }
+    .home-apps[data-state="apps"] .home-apps__back {
+      padding: 4px 16px 20px;
+    }
+    .home-apps[data-state="apps"] .home-apps__in {
+      gap: 0 12px;
+      padding-inline: 16px;
+    }
+    .home-apps[data-state="apps"] .home-apps__mark {
+      inline-size: 32px;
+      block-size: 32px;
+    }
+    .home-apps[data-state="apps"] .home-apps__in > b {
+      font-size: 2rem;
+    }
+    .home-apps[data-state="apps"] .home-apps__fact {
+      font-size: 0.95rem;
+    }
+    .home-apps[data-state="apps"] .shell-door {
+      min-block-size: 100dvh;
+    }
+    .home-apps[data-state="apps"] .home-apps__plane {
+      grid-template: auto auto / minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .home-apps[data-state="apps"] .home-apps__you {
+      grid-area: 1 / 1 / -1 / 2;
+    }
+    /* The cut lifts the right half by the screen's whole fall: the apps start that much lower, clear of the header. */
+    .home-apps[data-state="apps"] .home-apps__hem {
+      --h: 44px;
+      grid-area: 1 / 2;
+      margin-block-start: calc(100vw * var(--tan));
+    }
+    /* The signal strip hangs by the same fall, over both halves. */
+    .home-apps:has(.shell-door[data-strip]) {
+      --room: calc(100vw * var(--tan) + 48px);
+    }
+    .home-apps[data-state="apps"]:has(.shell-door[data-strip]) .home-apps__hem {
+      margin-block-start: 0;
+    }
+    .home-apps[data-state="apps"] .home-apps__join {
+      grid-area: 2 / 2;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .home-apps :is(.home-apps__plane, .home-apps__plane *, .home-apps__acts *) {
+      transition: none;
+    }
+    .home-apps__page[data-busy] .home-apps__hem[data-bare]::after {
+      inline-size: 100%;
+      clip-path: none;
+      opacity: 0.18;
+      animation: none;
+    }
+  }
+}

@@ -37,6 +37,34 @@ export function onResize(element: Element, change: () => void): () => void {
   };
 }
 
+const lineOf = (element: Element) => {
+  const { lineHeight, fontSize } = getComputedStyle(element);
+  return Number.parseFloat(lineHeight) || Number.parseFloat(fontSize);
+};
+/** Whether the words take a second line. Each part is measured by its own type:
+ * a title is no second line because the words beside it are small. */
+function wrapped(words: HTMLElement) {
+  const parts = [...words.children].filter(
+    (part): part is HTMLElement =>
+      // What is only spoken takes no room.
+      part instanceof HTMLElement && part.offsetHeight > 1,
+  );
+  const tallest = Math.max(
+    lineOf(words),
+    ...parts.map((part) => part.offsetHeight),
+  );
+  return (
+    words.offsetHeight > tallest * 1.9 ||
+    parts.some(
+      (part) =>
+        (part.textContent && part.offsetHeight > lineOf(part) * 1.9) ||
+        parts.some(
+          (above) => part.offsetTop >= above.offsetTop + above.offsetHeight - 2,
+        ),
+    )
+  );
+}
+
 /** A line that stands alone and climbs with the slope. It makes its own room
  * above. When it wraps it is running text, and stands level. */
 export function Climb({
@@ -60,16 +88,7 @@ export function Climb({
     return onResize(line, () => {
       const { firstElementChild: words } = line;
       if (!(words instanceof HTMLElement)) return;
-      const { lineHeight, fontSize } = getComputedStyle(words);
-      const one = Number.parseFloat(lineHeight) || Number.parseFloat(fontSize);
-      const tops = [...words.children].map(
-        (part) => (part as HTMLElement).offsetTop,
-      );
-      const wraps =
-        words.offsetHeight > one * 1.9 &&
-        // Something tall in the line is no second line.
-        (tops.length < 2 || Math.max(...tops) - Math.min(...tops) > one * 0.7);
-      line.toggleAttribute("data-wraps", wraps);
+      line.toggleAttribute("data-wraps", wrapped(words));
     });
   }, [level]);
   return (

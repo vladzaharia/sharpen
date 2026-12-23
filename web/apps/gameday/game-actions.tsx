@@ -1,6 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Users } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { DayBlock } from "../../brand";
@@ -20,10 +19,9 @@ import {
   Sheet,
   toast,
 } from "../../ui";
-import { useCurrentPage } from "../../use-current-page";
-import { scopedSearch } from "../../workspace";
 import { RulebookLink } from "../rulebook-link";
-import { gameKey, retryRead, todayKey, todayQuery } from "./data";
+import { useAddGame } from "./add-game";
+import { gameKey, retryRead, todayKey } from "./data";
 import { gameTitle } from "./gameday";
 import { nudgeSent, nudgeWords } from "./nudge-words";
 import { type Game, type GamePayload, sendFresh, type Today } from "./ops";
@@ -35,7 +33,7 @@ const calledOff = (game: { status: string }) =>
   game.status === "cancelled" || game.status === "postponed";
 
 /** One Game Day op sent in order behind what is queued; a refusal comes back to the form that sent it. */
-function useGameOp(
+export function useGameOp(
   send: (payload: GamePayload) => Promise<unknown>,
   onDone?: (result: unknown) => void,
 ) {
@@ -79,66 +77,7 @@ export function AddGameSheet({
   /** Stay on the page that opened the form instead of opening the new game. */
   stay?: boolean;
 }) {
-  const navigate = useNavigate();
-  const isCurrent = useCurrentPage();
-  const search = useSearch({ strict: false });
-  const client = useQueryClient();
-  const list = useQuery({
-    ...todayQuery(guild),
-    staleTime: 30_000,
-  });
-  // The form belongs to whoever it opened for.
-  const owner = useRef("");
-  owner.current ||= list.data?.viewer?.discordId ?? "";
-  const attempt = useRef<{ payload: string; id: string } | null>(null);
-  const write = useMutation({
-    // Keep the originating visit even if the mutation options change mid-save.
-    onMutate: () => isCurrent,
-    mutationFn: (fields: Record<string, unknown>) => {
-      const payload = { action: "game-add", ...fields };
-      const serialized = JSON.stringify(payload);
-      // A retry of the same form is the same op, so a lost answer never adds a second game.
-      if (attempt.current?.payload !== serialized)
-        attempt.current = { payload: serialized, id: crypto.randomUUID() };
-      const opId = attempt.current.id;
-      return sendFresh(
-        owner.current,
-        list.data,
-        async () => {
-          const fresh = await list.refetch();
-          if (fresh.error) throw fresh.error;
-          return fresh.data;
-        },
-        (csrf) =>
-          post<{ current: { gameId: string } }>(
-            "/api/gameday/action",
-            guild,
-            csrf,
-            { ...payload, opId },
-          ),
-      );
-    },
-    onError: (error) => {
-      if (error instanceof ApiError && error.status < 500)
-        attempt.current = null;
-      if (accessRefused(error))
-        void client.invalidateQueries({ queryKey: todayKey(guild) });
-    },
-    onSuccess: (result, fields, stillHere) => {
-      attempt.current = null;
-      toast("Game added.");
-      void client.invalidateQueries({ queryKey: todayKey(guild) });
-      if (!stillHere()) return;
-      onClose();
-      onSaved?.(String(fields.date), String(fields.teamId));
-      if (!stay)
-        void navigate({
-          to: "/apps/gameday/$gameId",
-          params: { gameId: result.current.gameId },
-          search: scopedSearch(search, guild),
-        });
-    },
-  });
+  const { list, write } = useAddGame({ guild, stay, onSaved, onClose });
   const teams = list.data?.teams ?? [];
   return (
     <Sheet
@@ -352,6 +291,26 @@ export function CancelGameDialog({
   );
 }
 
+/** One game as it is now, for the form that changes it. */
+export function useOneGame(guild: string, team: string, id: string) {
+  return useQuery({
+    queryKey: [...workspaceKey(guild), "gameday-home-game", team, id],
+    queryFn: async ({ signal }) => {
+      const game = await get<Game>("/api/gameday/game", {
+        guild,
+        values: { id },
+        signal,
+      });
+      if (game.teamId !== team || game.guildId !== guild)
+        throw new ApiError("Game not found.", 404);
+      return game;
+    },
+    retry: retryRead,
+    gcTime: 0,
+    staleTime: 0,
+  });
+}
+
 /** Edit or Cancel for a game on Home's list: the game is read first, and each op goes out at once. */
 export function GameLayer({
   kind,
@@ -371,22 +330,7 @@ export function GameLayer({
   onClose: () => void;
 }) {
   const send = useListSend(guild);
-  const read = useQuery({
-    queryKey: [...workspaceKey(guild), "gameday-home-game", team, id],
-    queryFn: async ({ signal }) => {
-      const game = await get<Game>("/api/gameday/game", {
-        guild,
-        values: { id },
-        signal,
-      });
-      if (game.teamId !== team || game.guildId !== guild)
-        throw new ApiError("Game not found.", 404);
-      return game;
-    },
-    retry: retryRead,
-    gcTime: 0,
-    staleTime: 0,
-  });
+  const read = useOneGame(guild, team, id);
   if (!read.data || read.error)
     return (
       <Sheet title="Edit game" onClose={onClose}>

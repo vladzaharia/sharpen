@@ -10,4 +10,5 @@ export const playerPaths = {
   person: "/apps/player/players/$personId",
   settings: "/apps/player/settings",
   rules: "/apps/player/rules",
+  blocked: "/apps/player/blocked",
 } as const;

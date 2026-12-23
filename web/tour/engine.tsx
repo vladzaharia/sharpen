@@ -410,7 +410,8 @@ export default function TourEngine({
         !event.shiftKey &&
         event.target instanceof Element &&
         !event.target.closest(".coach") &&
-        event.target.closest(selector)
+        // A way through to the anchor, such as the button of its sheet, is not its use.
+        event.target.closest(selector)?.matches(":not([data-tour-through])")
       )
         dispatch({ type: "used" });
     };
@@ -489,9 +490,8 @@ export default function TourEngine({
         watching.observe(anchor);
         watched = anchor;
       }
-      const owner = state.tour?.steps[state.index]?.within
-        ? anchor.closest(DIALOG)
-        : null;
+      // A page a phone shows as a sheet holds the card too, or the sheet keeps the focus and presses.
+      const owner = anchor.closest(DIALOG);
       if (owner !== host) {
         setHost(owner);
         return;

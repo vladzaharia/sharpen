@@ -139,7 +139,7 @@ export function Shell({
   const shows = (to: string) => address(pathname, search) === address(to);
   const isFront =
     (at === "next" && shows(bar.next)) ||
-    (at === "main" && shows(bar.main.to)) ||
+    (at === "main" && !!bar.main && shows(bar.main.to)) ||
     (at === "training" && !!bar.training && shows(bar.training.to));
 
   const [seen, setSeen] = useRemembered("next.seen", NOBODY);

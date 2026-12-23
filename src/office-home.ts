@@ -69,20 +69,42 @@ function serverSummary(
 
 /** Match Reports: count work by event and people by member with completed
  * work. Neither a reservation nor a ring adjustment is a completion. */
+/** Sharpening work that is waiting on somebody. */
+function waitingWork(sql: SqlStorage) {
+  return sql
+    .exec<{
+      requests: number;
+      failedPanels: number;
+    }>(`SELECT (SELECT COUNT(*) FROM requests) AS requests,
+        (SELECT COUNT(*) FROM posts WHERE kind = 'panel' AND last_error <> '') AS failedPanels`)
+    .one();
+}
+
 function sharpeningSummary(sql: SqlStorage, lowRings: number | null) {
   const totals = sql
     .exec<{
       completed: number;
       served: number;
-      requests: number;
-      failedPanels: number;
-    }>(`SELECT COUNT(*) AS completed, COUNT(DISTINCT m.id) AS served,
-        (SELECT COUNT(*) FROM requests) AS requests,
-        (SELECT COUNT(*) FROM posts WHERE kind = 'panel' AND last_error <> '') AS failedPanels
+    }>(`SELECT COUNT(*) AS completed, COUNT(DISTINCT m.id) AS served
         FROM events e LEFT JOIN members m ON m.id = e.user_id
         WHERE e.kind = 'completed'`)
     .one();
-  return { ...totals, lowRings };
+  return { ...totals, ...waitingWork(sql), lowRings };
+}
+
+/** Only what Needs attention counts, without the home's totals. */
+export function officeCounts(
+  core: Core,
+  scope: OfficeScope,
+  lowRings: number | null,
+) {
+  const { allowed } = scope;
+  return {
+    ...(allowed.server && { server: serverSummary(core, scope) }),
+    ...(allowed.sharpening && {
+      sharpening: { ...waitingWork(core.storage.sql), lowRings },
+    }),
+  };
 }
 
 /** A synchronous read after any equipment refresh. No names, raw settings,

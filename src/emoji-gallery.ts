@@ -14,11 +14,14 @@ export type GalleryEmoji = {
   animated: boolean;
   url: string;
 };
+/** Emojis of messages that only some people get stay out of the public gallery. */
+const UNLISTED = /^sharpen_hone_plus(?![a-z])/;
 const files = new Map(
-  Object.entries(images).map(([path, data]) => [
-    path.slice(path.lastIndexOf("/") + 1),
-    data,
-  ]),
+  Object.entries(images)
+    .map(
+      ([path, data]) => [path.slice(path.lastIndexOf("/") + 1), data] as const,
+    )
+    .filter(([name]) => !UNLISTED.test(name)),
 );
 const builtins: GalleryEmoji[] = Array.from(files.keys(), (file) => ({
   name: file.replace(/\.(png|gif)$/, ""),
@@ -36,6 +39,7 @@ let loading: Promise<RemoteEmoji[]> | undefined;
 // Team logos belong to one server each (legacy team_ names, then server-tagged
 // t<hex>_ names), so the public gallery never lists or serves them.
 const TEAM_LOGO = /^(team_|t[a-f\d]{10}_)/;
+const ART_SUFFIX = /_[a-f\d]{6}$/;
 
 async function applicationEmojis(env: Env): Promise<RemoteEmoji[]> {
   if (!env.DISCORD_APPLICATION_ID || !env.DISCORD_BOT_TOKEN) return [];
@@ -57,7 +61,8 @@ async function applicationEmojis(env: Env): Promise<RemoteEmoji[]> {
         (item) =>
           /^\d{17,20}$/.test(item.id) &&
           /^[a-zA-Z0-9_]{2,32}$/.test(item.name) &&
-          !TEAM_LOGO.test(item.name),
+          !TEAM_LOGO.test(item.name) &&
+          !UNLISTED.test(item.name),
       );
       remote = {
         applicationId: env.DISCORD_APPLICATION_ID,
@@ -86,14 +91,21 @@ async function applicationEmojis(env: Env): Promise<RemoteEmoji[]> {
 
 export async function emojiCatalogue(env: Env): Promise<GalleryEmoji[]> {
   const emojis = new Map(builtins.map((emoji) => [emoji.name, emoji]));
-  for (const emoji of await applicationEmojis(env)) {
+  // New artwork is uploaded as `<name>_<hash>` beside the old; it lists once,
+  // under the file's name, and the newer upload wins.
+  const listed = (await applicationEmojis(env)).toSorted(
+    (a, b) => Number(ART_SUFFIX.test(a.name)) - Number(ART_SUFFIX.test(b.name)),
+  );
+  for (const emoji of listed) {
     const animated = Boolean(emoji.animated);
-    emojis.set(emoji.name, {
+    const stem = emoji.name.replace(ART_SUFFIX, "");
+    const name = files.has(`${stem}.png`) ? stem : emoji.name;
+    emojis.set(name, {
       id: emoji.id,
-      name: emoji.name,
+      name,
       animated,
       url:
-        (!animated && emojis.get(emoji.name)?.url) ||
+        (!animated && emojis.get(name)?.url) ||
         `/emojis/discord/${emoji.id}.${animated ? "gif" : "png"}`,
     });
   }

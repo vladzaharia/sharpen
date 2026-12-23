@@ -3,7 +3,7 @@ import { PHONE_REFUSED } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { InputError } from "../errors";
 import { DEFAULT_TIMEZONE } from "../zones";
-import { cannotContact } from "./contact";
+import { cannotContact, hasBlocked } from "./contact";
 import { phoneSetMessage } from "./dm-messages";
 import { leagueRoster } from "./league/matching";
 import { effectiveRank, type RankRoles } from "./ranks";
@@ -186,7 +186,8 @@ export function phoneSource(
  * Sets or, with null or an empty string, clears a number. The player may; so
  * may a Captain or Alternate of one of their teams, and a manager. When the
  * actor is not the player, the audit row says "set", "changed" or "cleared",
- * never the number.
+ * never the number. Blocking the player keeps this: the number is the team's.
+ * Somebody the player blocked may not.
  */
 export function setPhone(
   sql: Sql,
@@ -200,7 +201,7 @@ export function setPhone(
     actorPersonId === personId ||
     actor.manager === true ||
     leadsTeamOf(sql, actor.roles, actorPersonId, personId);
-  if (!mayWrite || cannotContact(sql, actorPersonId, personId))
+  if (!mayWrite || hasBlocked(sql, personId, actorPersonId))
     throw new InputError("Only the player or a Captain can set this.");
   if (input !== null && typeof input !== "string")
     throw new InputError("Enter a valid phone number.");

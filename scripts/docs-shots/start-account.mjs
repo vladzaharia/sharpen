@@ -62,7 +62,15 @@ async function beforeOpen(page) {
         players: people
           .filter(({ name }) => name !== "Kim" && name !== "Sam")
           .map(({ id, name, number }) => ({ personId: id, name, number })),
-        blocked: [{ id: "block-1", name: "Sam", personId: "p2" }],
+        blocked: [
+          {
+            id: "block-1",
+            name: "Sam",
+            personId: "p2",
+            number: "12",
+            at: Date.UTC(2026, 11, 2) / 1000,
+          },
+        ],
       },
     }),
   );
@@ -99,17 +107,23 @@ export async function accountShots(browser, fresh) {
     async (page, shot) => {
       const methods = page.locator(".staff-section:has(.my-methods)");
       await methods.waitFor();
+      // A new edition is announced in a dialog of its own, over the page.
+      const unlocked = page.getByRole("dialog", { name: / icon unlocked$/ });
+      if (await unlocked.isVisible())
+        await unlocked.getByRole("button", { name: "Dismiss" }).click();
       await button(page, "Theme picker").click();
       const picker = page.getByRole("dialog", { name: "Theme picker" });
       const choice = (name) => picker.getByRole("radio", { name, exact: true });
-      await choice("Team light").check();
+      await choice("Team light").locator("..").click();
       await choice("App icon").check();
       await choice("Cut Steel").check();
       const theme = { selector: "dialog[aria-label='Theme picker']", pad: 0 };
       await shot("app-icon", theme);
-      await choice("Team dark").check();
+      await choice("Team dark").locator("..").click();
       await shot("team-icon", theme);
-      await button(picker, "Cancel").click();
+      await button(picker, "Undo").click();
+      await picker.locator(".shell-theme__undo").waitFor({ state: "hidden" });
+      await button(picker, "Close").click();
       await picker.waitFor({ state: "hidden" });
       await button(page, "Settings sections").click();
       await page.getByRole("menuitem", { name: "Sign-in methods" }).click();
@@ -127,9 +141,9 @@ export async function accountShots(browser, fresh) {
       const account = page.locator(".account-settings");
       await account.scrollIntoViewIfNeeded();
       await shot("account-actions", { selector: ".account-settings" });
-      await button(page, "Blocked people").click();
+      await page.getByRole("link", { name: "Blocked people" }).first().click();
       await button(page, "Unblock Sam").waitFor();
-      await shot("blocked", modal);
+      await shot("blocked", { selector: ".shell-block" });
     },
   );
 }

@@ -11,8 +11,6 @@ export type Line = {
   fact?: ReactNode;
   /** A picture that runs to the edge, on a line that waits. */
   art?: ReactNode;
-  /** The `data-tour` value of the line's press. */
-  tour?: string;
 };
 
 /** The words of a strip on one baseline. Its button or link is the caller's. */

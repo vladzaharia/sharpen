@@ -1,4 +1,5 @@
 import { jerseyColors } from "../../../src/core/jerseys";
+import type { Agenda, Commitment } from "../../../src/mobile/model";
 import type {
   IceSession,
   LineupSlot,
@@ -518,5 +519,48 @@ export const keepHeader: KeptPart<
   version: 1,
   fields: headerFields,
   restore: (kept) => ({ ...kept, ...token }),
+  until: (_, confirmed) => untilOwn(confirmed),
+};
+
+const commitment = ({ plan, ...entry }: Commitment): Commitment => ({
+  ...pick(entry, ["gameId", "teamId", "role", "dressMinutes"]),
+  ...pick(entry, ["declined", "returnOnly"]),
+  plan: {
+    ...pick(plan, ["id", "kind", "teamId", "start", "end", "zone"]),
+    ...pick(plan, ["confirmed", "cancelled", "final", "leave", "arrive"]),
+    ...pick(plan, ["dress", "headHome", "back", "pack", "jersey", "dutyIds"]),
+    ...pick(plan, ["published"]),
+    ...words(plan, ["title", "place", "team", "opponent", "spot", "room"]),
+    ...words(plan, ["reply"]),
+    ...(plan.duties && { duties: plan.duties.map(withoutIds) }),
+  },
+});
+
+/**
+ * The player's plans, so the trip and the bag open without a signal. Left out:
+ * the credential for background reads, training, and whatever only a captain reads.
+ */
+export const keepAgenda: Keep<Agenda, Agenda> = {
+  of: "person",
+  teams: ({ teams }) => teams.map(({ id }) => id),
+  names: false,
+  version: 1,
+  fields: (agenda) => ({
+    ...pick(agenda, ["app", "guild", "scope", "at", "expires", "from", "to"]),
+    ...pick(agenda, ["zone", "incomplete"]),
+    teams: agenda.teams.map(({ id, name }) => ({
+      id,
+      name: withoutIds(name),
+    })),
+    ...(agenda.rules && {
+      rules: agenda.rules.map(({ id, title, path }) => ({
+        id,
+        title: withoutIds(title),
+        path,
+      })),
+    }),
+    entries: agenda.entries.map(commitment),
+  }),
+  restore: (kept) => kept,
   until: (_, confirmed) => untilOwn(confirmed),
 };

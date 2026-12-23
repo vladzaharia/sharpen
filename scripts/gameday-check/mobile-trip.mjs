@@ -132,6 +132,14 @@ async function captain(h, size, platform, gameDay = "team") {
   return { t, plan };
 }
 
+/** The rows that need this device sit behind its own door, where there are any.
+ * @param {import("playwright").Locator} panel */
+async function openPhoneRows(panel) {
+  const door = panel.getByRole("button", { name: /^This (phone|tablet)$/ });
+  if (await door.count()) await door.click();
+  return panel;
+}
+
 export async function run(h, size) {
   const platform = size[0] === "phone" ? "iOS" : "Android";
   const { t, plan } = await captain(h, size, platform);
@@ -215,6 +223,8 @@ export async function run(h, size) {
       await page.getByRole("link", { name: "Back", exact: true }).count(),
       0,
     );
+    // The side draws its other groups with the team's data.
+    await page.locator(".calendar-schedule [data-job]").first().waitFor();
     await toPlace(page, "Settings");
     await button(page, "Team schedule").waitFor();
     const panel = await openAccount(page);
@@ -222,9 +232,11 @@ export async function run(h, size) {
       await panel.getByRole("link", { name: /My apps|Back/ }).count(),
       0,
     );
+    await panel.getByRole("button", { name: /^This (phone|tablet)$/ }).click();
     await panel.getByRole("link", { name: "Notifications" }).waitFor();
     await panel.getByRole("link", { name: "Calendar sync" }).waitFor();
     await h.shot(t, "rally-mobile-account");
+    await panel.getByRole("button", { name: "Back to My account" }).click();
     const localAccount = panel.getByRole("link", {
       name: "Account",
       exact: true,
@@ -305,7 +317,7 @@ export async function run(h, size) {
     assert.equal((await command(page, "save")).plan, plan.id);
     await page.keyboard.press("Escape");
     await button(page, "Notifications").waitFor();
-    await (await openAccount(page))
+    await (await openPhoneRows(await openAccount(page)))
       .getByRole("link", { name: "Notifications" })
       .click();
     await sheet
@@ -314,7 +326,7 @@ export async function run(h, size) {
     assert.equal(await sheet.getByText(/leave|trip/i).count(), 0);
     await page.keyboard.press("Escape");
     await button(page, "Calendar sync").waitFor();
-    await (await openAccount(page))
+    await (await openPhoneRows(await openAccount(page)))
       .getByRole("link", { name: "Calendar sync" })
       .click();
     await button(sheet, "Calendar choices").click();
@@ -410,6 +422,7 @@ export async function run(h, size) {
         .waitFor();
       const expired = await openAccount(page);
       await button(expired, "Sign out").waitFor();
+      await openPhoneRows(expired);
       assert.equal(
         await expired
           .getByRole("link", { name: /Settings|Notifications|Calendar sync/ })
@@ -517,7 +530,7 @@ export async function run(h, size) {
       assert.equal(await button(web.page, "Upcoming trips").count(), 0);
       await button(web.page, "Link Apple").waitFor();
       assert.equal(await button(web.page, "Calendar sync").count(), 0);
-      const webControls = await openAccount(web.page);
+      const webControls = await openPhoneRows(await openAccount(web.page));
       assert.equal(
         await webControls
           .getByRole("link", { name: /Notifications|Calendar sync/ })
