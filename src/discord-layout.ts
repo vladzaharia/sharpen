@@ -457,7 +457,7 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "hollows:unlog": "undo",
   "hollows:ring-back": "back",
   "hollows:remaining": "cycles",
-  "hollows:ring": ([id]) => ring(id),
+  "hollows:ring": "cycles",
   "hollows:browse": "radius_ring",
   "hollows:catalog": ([kind]) => (kind === "common" ? undefined : ring(kind)),
   "hollows:request": "request",

@@ -127,4 +127,59 @@ describe("the sharpener's queue", () => {
     const roster = await workshop().eventRoster(operator, session);
     expect(roster?.order).toEqual([players[0], guest, players[1]]);
   });
+
+  it("asks whose slot when several wait, then asks about that one", async () => {
+    const { session, players } = await club("radius-1_2", "radius-1_2");
+    const asked = interaction({
+      type: 3,
+      member: {
+        user: { id: operator.id, username: "Sharpener" },
+        roles: operator.roles,
+        permissions: "0",
+      },
+      data: {
+        custom_id: `sharpen:bench-more:${session}`,
+        values: ["drop"],
+      },
+    });
+    expect(JSON.stringify(await registeredHandle(asked))).toContain(
+      "Whose slot",
+    );
+    const input = interaction({
+      type: 5,
+      member: {
+        user: { id: operator.id, username: "Sharpener" },
+        roles: operator.roles,
+        permissions: "0",
+      },
+      data: {
+        custom_id: `sharpen:drop:${session}`,
+        components: [
+          {
+            type: 18,
+            component: {
+              type: 3,
+              custom_id: "player",
+              values: [players[1] as string],
+            },
+          },
+        ],
+      },
+    });
+    await registeredHandle(input);
+    const [reply] = await stored<{ response: string }>(
+      `SELECT response FROM replies WHERE id = '${input.id}'`,
+    );
+    expect(reply?.response).toContain(
+      `sharpen:confirm-drop:${session}:${players[1]}:1`,
+    );
+  });
+
+  it("asks at once when one slot waits", async () => {
+    const { session, players } = await club("radius-1_2");
+    const asked = await press(`sharpen:bench-more:${session}`, {
+      values: ["drop"],
+    });
+    expect(asked).toContain(`sharpen:confirm-drop:${session}:${players[0]}:0`);
+  });
 });

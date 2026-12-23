@@ -21,7 +21,7 @@ import { HOLLOW_CATALOG, type HollowStock } from "../hollows";
 import type { Reservation, SessionConfig, WalkIn } from "../model";
 import type { Message } from "../protocol";
 import { ringStatus } from "../ring-status";
-import { drawn, hollowFact, hollowMark, sessionDay, slotAt } from "./words";
+import { drawn, hollowMark, sessionDay, slotAt } from "./words";
 import { bookingOutcome, waitingOrder } from "./work";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -107,11 +107,6 @@ export function bench(
     : press("pairdone", `sharpen:done:${id}:${next.user_id}`, {
         label: `${cut(called(next), 16)}'s ${x} is done`,
       });
-  const choice = (pair: Pair) => ({
-    label: `${called(pair)}, ${size(pair)}`,
-    value: pair.user_id,
-    note: when(queue, pair),
-  });
   return only(
     ticket({
       say: change ? `Change to ${x}` : `${said(next)}, ${x}`,
@@ -151,7 +146,7 @@ export function bench(
               pick(
                 `sharpen:bench-pair:${id}`,
                 "Another pair first",
-                rest.map(choice),
+                rest.map((pair) => choice(queue, pair)),
               ),
             ]
           : []),
@@ -166,11 +161,7 @@ export function bench(
             value: "other",
             note: `${called(next)}, booked ${x}`,
           },
-          {
-            label: "Cancel a reservation",
-            value: "drop",
-            note: `${called(next)}, ${when(queue, next)}`,
-          },
+          { label: "Cancel a reservation", value: "drop" },
           { label: "Rings", value: "rings" },
           { label: "Hollow requests", value: "requests" },
           { label: "Cancel session", value: "cancel" },
@@ -179,6 +170,24 @@ export function bench(
     }),
   );
 }
+
+const choice = (queue: Queue, pair: Pair) => ({
+  label: `${called(pair)}, ${size(pair)}`,
+  value: pair.user_id,
+  note: when(queue, pair),
+});
+
+/** Which of several waiting pairs gives up its place. */
+export const dropForm = (queue: Queue) =>
+  form(`sharpen:drop:${queue.config.id}`, "Cancel a reservation", [
+    F.select(
+      "player",
+      "Whose slot",
+      inTurn(queue)
+        .slice(0, 25)
+        .map((pair) => choice(queue, pair)),
+    ),
+  ]);
 
 /** Nobody waits: what was done, or that nobody has come yet. */
 function ended({ config, bookings, walkIns }: Queue, undo?: string): Message {
@@ -371,6 +380,7 @@ export function allRings(
   stock: readonly HollowStock[],
   passes: number,
   lowPercent: number,
+  epoch: number,
 ) {
   const rings = stock
     .map((ring) => {
@@ -392,16 +402,28 @@ export function allRings(
     );
   const worst = rings[0];
   const low = worst?.status ? worst : undefined;
+  const offered = rings.filter((ring) => ring.enabled);
+  const logged = offered.find((ring) => ring.id === "radius-1_2") ?? offered[0];
+  const log = press(
+    "log",
+    equipmentTarget(`hollows:usage:${logged?.id}`, epoch),
+  );
+  const ways = [
+    press("shopstats", "sharpen:stats:overview"),
+    press("dashboard", webUrl("/dashboard")),
+  ] as const;
   return only(
     ticket({
       say: low ? `${hollowSize(low.id)} needs a new ring` : "Rings",
       above: [
         text(
           rings
+            // A ring that never ran and is out of use is found in the picker.
+            .filter((ring) => ring.enabled || ring.cycles_used > 0)
             .slice(0, 20)
             .map(
               (ring) =>
-                `${hollowFact(ring.id)} ${
+                `${ring.status ? textEmoji("ring_low") : hollowMark(ring.id)} **${hollowSize(ring.id)}** ${
                   !ring.enabled
                     ? "Out of use"
                     : `${ring.status ? "Low, " : "about "}${plural(ring.left, "pair")} left`
@@ -418,7 +440,7 @@ export function allRings(
             note: ring.enabled ? `${ring.cycles} cycles left` : "Out of use",
           })),
         ),
-        row([press("dashboard", webUrl("/dashboard"))]),
+        row(logged ? [log, ...ways] : ways),
       ],
     }),
   );
@@ -490,26 +512,24 @@ export function oneRing(ring: Ring, booked: number): Message {
                 ),
               ]
             : []),
-        ...(status
-          ? [
-              row([
+        pick(`hollows:more:${target}`, "Something else", [
+          { label: "Set ring life", value: "remaining" },
+          { label: "Replace ring", value: "replace" },
+          {
+            label: "Take out of use",
+            value: "toggle",
+            note: "Nobody can book it",
+          },
+        ]),
+        row(
+          status
+            ? [
                 press("replace", `hollows:replace:${target}`, { look: "main" }),
                 press("log", log, { look: "plain" }),
                 rings,
-              ]),
-            ]
-          : [
-              pick(`hollows:more:${target}`, "Something else", [
-                { label: "Set ring life", value: "remaining" },
-                { label: "Replace ring", value: "replace" },
-                {
-                  label: "Take out of use",
-                  value: "toggle",
-                  note: "Nobody can book it",
-                },
-              ]),
-              row([press("log", log), rings]),
-            ]),
+              ]
+            : [press("log", log), rings],
+        ),
       ],
     }),
   );
@@ -567,7 +587,7 @@ export const logForm = (
       ).map((h) => ({
         label: hollowSize(h.id),
         value: h.id,
-        default: h.id === hollow,
+        on: h.id === hollow,
       })),
     ),
     F.write("uses", "Pairs sharpened", { must: true, max: 4, value: "1" }),

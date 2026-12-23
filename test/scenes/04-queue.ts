@@ -93,6 +93,58 @@ const full = (title: string, ...acts: Add[]): Scene => ({
   ...played(evening(...walkIns, open, ...guests), acts),
 });
 
+/** The rings as drawn: 1/2″ in use, 5/8″ low, FIRE out of use, three pairs booked on 1/2″ and two on 5/8″. */
+const stock: Add = (bench) =>
+  bench.inServer((_, sql) => {
+    sql.exec(
+      "UPDATE hollows SET enabled = 1 WHERE id IN ('radius-7_16', 'radius-1')",
+    );
+    for (const [id, left] of [
+      ["radius-1_2", 198],
+      ["radius-5_8", 14],
+      ["radius-7_16", 96],
+      ["radius-1", 304],
+    ] as const)
+      sql.exec(
+        "UPDATE hollows SET cycles_used = cycle_capacity - ? WHERE id = ?",
+        left,
+        id,
+      );
+    sql.exec("UPDATE hollows SET enabled = 0 WHERE id = 'fire-5_8'");
+  });
+const benched = club(
+  "2026-12-13T10:00",
+  sharpener,
+  sharpening({
+    reserved: {
+      Kim: "radius-1_2",
+      Bo: "radius-1_2",
+      Tay: "radius-1_2",
+      Rae: "radius-5_8",
+      Sam: "radius-5_8",
+    },
+  }),
+  stock,
+);
+const all: Add = async (bench) => {
+  bench.at("2026-12-17T20:07");
+  await bench.command("hollows", [{ name: "manage", type: 1 }], "Jo");
+  await bench.press("hollows:rings:all", "Jo");
+};
+const one =
+  (hollow: string): Add =>
+  async (bench) => {
+    await all(bench);
+    await bench.press("hollows:ring", "Jo", [hollow]);
+  };
+const ringScene = (title: string, ...acts: Add[]): Scene => ({
+  page: "04",
+  title,
+  ...played(benched, acts),
+});
+const half = one("radius-1_2");
+const low = one("radius-5_8");
+
 const eight = [
   "1. Kim, 1/2″",
   "2. Change to 5/8″",
@@ -137,7 +189,12 @@ export default [
     press("sharpen:bench-more", ["other"]),
     (bench) => bench.submit({ actual_hollow: "radius-1_2" }, "Jo"),
   ),
-  scene("Cancel a reservation", open, press("sharpen:bench-more", ["drop"])),
+  scene(
+    "Cancel a reservation",
+    open,
+    press("sharpen:bench-more", ["drop"]),
+    (bench) => bench.submit({ player: PEOPLE.Bo.id }, "Jo"),
+  ),
   scene("Cancel the session", open, press("sharpen:bench-more", ["cancel"])),
   scene(
     "The sharpener at the machine: Cancelled",
@@ -147,4 +204,14 @@ export default [
   ),
   scene("Nobody left", open, ...times(8), press("sharpen:bench-more", ["no"])),
   ...eight.map((title, at) => full(title, ...times(at))),
+  ringScene("A ring's life", half),
+  ringScene("Low", low),
+  ringScene("Log sharpening", half, press("hollows:usage")),
+  ringScene("Set ring life", half, press("hollows:more", ["remaining"])),
+  ringScene("All rings, the worst first", all),
+  ringScene("Replace a ring", low, press("hollows:replace")),
+  ringScene("Logged", half, press("hollows:usage"), (bench) =>
+    bench.submit({ uses: "1" }, "Jo"),
+  ),
+  ringScene("Out of use", one("fire-5_8")),
 ] satisfies Scene[];

@@ -165,6 +165,7 @@ export const ACTIONS = {
   log: ["Log sharpening", "main"],
   replace: ["Replace ring", "plain"],
   off: ["Take out of use", "plain"],
+  shopstats: ["Statistics", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 

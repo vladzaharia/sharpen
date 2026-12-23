@@ -392,6 +392,7 @@ import {
   askDrop,
   changedHollow,
   confirmForm,
+  dropForm,
   inTurn,
   lifeForm,
   logForm,
@@ -5580,7 +5581,12 @@ export class Workshop extends DurableObject<Env> {
   }
   private ringList(): Message {
     const { cyclesPerBlade, lowRingPercent } = this.settings();
-    return allRings(this.stock(), cyclesPerBlade, lowRingPercent);
+    return allRings(
+      this.stock(),
+      cyclesPerBlade,
+      lowRingPercent,
+      this.equipmentEpoch(),
+    );
   }
   private ringOf(ring: HollowStock) {
     const { cyclesPerBlade, lowRingPercent } = this.settings();
@@ -7637,9 +7643,15 @@ export class Workshop extends DurableObject<Env> {
         }),
       );
     }
-    if (i.type === 3 && (action === "drop" || action === "confirm-drop")) {
+    if (
+      (i.type === 3 && (action === "drop" || action === "confirm-drop")) ||
+      (i.type === 5 && action === "drop")
+    ) {
       this.operator(actor);
-      const player = action === "drop" ? i.data?.values?.[0] : match[3];
+      const player =
+        action === "confirm-drop"
+          ? match[3]
+          : (i.data?.values?.[0] ?? modalValue(i, "player")?.values?.[0]);
       const pair = [
         ...this.bookings(config.id),
         ...this.walkIns(config.id),
@@ -7993,15 +8005,13 @@ export class Workshop extends DurableObject<Env> {
     if (chosen === "cancel") return show(askCancelSession(this.turnOf(config)));
     if (!next) return show();
     if (chosen === "other") return this.completionForm(config, next);
-    if (chosen === "drop")
+    if (chosen === "drop") {
+      const queue = this.turnOf(config);
+      if (inTurn(queue).length > 1) return dropForm(queue);
       return show(
-        askDrop(
-          this.turnOf(config),
-          next,
-          "slot" in next ? String(next.slot) : "w",
-          false,
-        ),
+        askDrop(queue, next, "slot" in next ? String(next.slot) : "w", false),
       );
+    }
     return show(
       this.finishPair(config, next.user_id, actor.id, {
         hollow: next.hollow_id ?? "",
