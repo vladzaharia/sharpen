@@ -40,3 +40,23 @@ export function leagueWords({
   const teams = linked || name ? counted(linked, "team") : "";
   return [name, teams].filter(Boolean).join(", ") || NONE;
 }
+
+/** "Barn Owls failed at 4:48 PM"; the day instead once it is not today. */
+export function failedWords(
+  failed: Facts["failedSync"],
+  timeZone: string,
+  now: number,
+) {
+  if (!failed) return;
+  const day = (at: number) =>
+    new Date(at).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      timeZone,
+    });
+  const when =
+    day(failed.at) === day(now)
+      ? `at ${new Date(failed.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone })}`
+      : day(failed.at);
+  return `${failed.name} failed ${when}`;
+}

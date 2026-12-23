@@ -10247,7 +10247,11 @@ export class Workshop extends DurableObject<Env> {
     );
     return {
       ...fields,
-      facts: settingsFacts(this.ctx.storage.sql, settings),
+      facts: settingsFacts(
+        this.ctx.storage,
+        settings,
+        fields.enabledModules.includes("team"),
+      ),
       equipment: {
         ...fields.equipment,
         connected: await this.equipmentServers(actor, guildId),

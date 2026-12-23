@@ -11,6 +11,7 @@ import { LEAGUE_SOURCE_IDS } from "../src/team/league/sources";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import {
   channelNames,
+  failedWords,
   leagueWords,
   roleNames,
 } from "../web/apps/office/settings-facts";
@@ -79,10 +80,11 @@ describe("the roles and channels a row names", () => {
 
 describe("the league on the settings index", () => {
   it("names the league and counts the linked teams", async () => {
-    await inServer(({ sql }) => {
+    await inServer((storage) => {
+      const sql = storage.sql;
       const blue = new Profiles(sql).saveTeam({ name: "Blue Team" });
       new Profiles(sql).saveTeam({ name: "Red Team" });
-      expect(settingsFacts(sql, DEFAULT_SETTINGS).league).toEqual({
+      expect(settingsFacts(storage, DEFAULT_SETTINGS, true).league).toEqual({
         off: false,
         name: null,
         linked: 0,
@@ -96,7 +98,9 @@ describe("the league on the settings index", () => {
         blue,
         source,
       );
-      expect(settingsFacts(sql, DEFAULT_SETTINGS).league).toMatchObject({
+      expect(
+        settingsFacts(storage, DEFAULT_SETTINGS, true).league,
+      ).toMatchObject({
         linked: 1,
         name: expect.any(String),
       });
@@ -111,5 +115,47 @@ describe("the league on the settings index", () => {
       "City, 1 team",
     );
     expect(leagueWords({ off: false, name: null, linked: 0 })).toBe("None");
+  });
+});
+
+describe("the last failed sync", () => {
+  it("is the newest one that has not succeeded since", async () => {
+    await inServer((storage) => {
+      const sql = storage.sql;
+      const blue = new Profiles(sql).saveTeam({ name: "Blue Team" });
+      const log = (kind: string, outcome: string, at: number) =>
+        sql.exec(
+          "INSERT INTO league_sync_log (team_id, kind, outcome, at) VALUES (?, ?, ?, ?)",
+          blue,
+          kind,
+          outcome,
+          at,
+        );
+      const failed = (teams = true) =>
+        settingsFacts(storage, DEFAULT_SETTINGS, teams).failedSync;
+      expect(failed()).toBeNull();
+      log("roster", "failed", 100);
+      log("results", "failed", 200);
+      expect(failed()).toEqual({ name: "Blue Team", at: 200_000 });
+      expect(failed(false)).toBeNull();
+      log("results", "applied", 300);
+      expect(failed()).toEqual({ name: "Blue Team", at: 100_000 });
+      log("roster", "retry", 400);
+      expect(failed()).toBeNull();
+      storage.kv.put("member-history", [
+        { id: "1", at: 500_000, outcome: "Failed" },
+      ]);
+      expect(failed(false)).toEqual({ name: "Discord", at: 500_000 });
+    });
+  });
+
+  it("says the time today and the day after that", () => {
+    const zone = "America/Los_Angeles";
+    const at = Date.UTC(2026, 11, 23, 0, 48);
+    const words = (now: number) =>
+      failedWords({ name: "Blue Team", at }, zone, now)?.replace(/\s/g, " ");
+    expect(words(at + 60_000)).toBe("Blue Team failed at 4:48 PM");
+    expect(words(at + 2 * 86_400_000)).toBe("Blue Team failed Dec 22");
+    expect(failedWords(null, zone, at)).toBeUndefined();
   });
 });

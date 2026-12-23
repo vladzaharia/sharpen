@@ -34,7 +34,12 @@ import {
   useModuleSwitch,
 } from "./module-switch";
 import { signOf } from "./places";
-import { channelNames, leagueWords, roleNames } from "./settings-facts";
+import {
+  channelNames,
+  failedWords,
+  leagueWords,
+  roleNames,
+} from "./settings-facts";
 
 export type Entry = NavItem & { section: SectionId };
 export type EntryGroup = { heading: string; entries: Entry[] };
@@ -98,7 +103,15 @@ export function settingsDetail(data: ManagerSettings) {
   };
 }
 
-function Row({ entry, detail }: { entry: NavItem; detail?: ReactNode }) {
+function Row({
+  entry,
+  detail,
+  bad,
+}: {
+  entry: NavItem;
+  detail?: ReactNode;
+  bad?: boolean;
+}) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const sign = signOf(entry);
@@ -108,7 +121,7 @@ function Row({ entry, detail }: { entry: NavItem; detail?: ReactNode }) {
       {sign && <PlaceSign sign={sign} name={entry.label} />}
       <span className="office-settings__what">
         <strong>{entry.label}</strong>
-        {detail && <span>{detail}</span>}
+        {detail && <span data-bad={bad || undefined}>{detail}</span>}
       </span>
     </>
   );
@@ -175,6 +188,11 @@ export function SettingsIndex({
       enabledModules.includes(id),
     ),
   });
+  const failed = failedWords(
+    data.facts?.failedSync ?? null,
+    data.settings.timeZone,
+    Date.now(),
+  );
   const unfinished =
     data.access.administrator && !data.paused ? (data.setupModules ?? []) : [];
   const setup = (label: string, quiet = false) => (
@@ -219,7 +237,12 @@ export function SettingsIndex({
               <Row
                 key={entry.label}
                 entry={entry}
-                detail={entry.section && detail(entry as Entry)}
+                detail={
+                  entry === syncHistory
+                    ? failed
+                    : entry.section && detail(entry as Entry)
+                }
+                bad={entry === syncHistory && !!failed}
               />
             ))}
           </ul>
