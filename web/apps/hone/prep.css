@@ -71,9 +71,6 @@
     align-self: center;
     inline-size: 20px;
   }
-  .hone-prep__none {
-    padding-block: 24px;
-  }
 
   /* The play on the ice or on film, cut along the slope of the page. */
   .hone-prep__habit {
@@ -684,8 +681,7 @@
   .hone-prep__keeper svg {
     flex: none;
   }
-  .hone-prep__board-ice,
-  .hone-prep__bare {
+  .hone-prep__board-ice {
     align-self: end;
     min-inline-size: 0;
     max-inline-size: 40rem;

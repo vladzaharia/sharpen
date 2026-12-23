@@ -28,7 +28,7 @@ import { opportunityFor } from "./learning";
 import { usePlayback } from "./lesson/playback";
 import { posterLines } from "./library-words";
 import { PlusMark } from "./mark";
-import { HabitMap, HabitSign } from "./prep-rink";
+import { BareIce, HabitMap, HabitSign } from "./prep-rink";
 import {
   chosen,
   keeperOf,
@@ -66,7 +66,8 @@ type Props = {
   pictures?: boolean;
   /** What to press first on this page, beside the habit. */
   main?: ReactNode;
-  empty?: ReactNode;
+  /** What the page says when there is no habit. */
+  empty: string[];
   /** What leads on from the page, beside what leads on from the habit. */
   actions?: ReactNode;
   /** What stands under the picture on a wide screen. */
@@ -144,11 +145,10 @@ export function Board(props: Props) {
               sums={pictures && !read.game}
             />
           ) : (
-            <div className="hone-prep__none">
-              {props.empty}
+            <BareIce lines={props.empty}>
               {props.games}
               {props.actions && <Actions>{props.actions}</Actions>}
-            </div>
+            </BareIce>
           )}
         </Block>
       </div>

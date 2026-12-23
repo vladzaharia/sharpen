@@ -6,14 +6,14 @@ import {
   Shield,
   Swords,
 } from "lucide-react";
-import { useState } from "react";
 import {
   Action,
-  Block,
+  Actions,
   Button,
   Climb,
-  Empty,
+  ListRow,
   Poster,
+  RowList,
   SegmentTime,
   Strip,
 } from "../../../packages/ui/src";
@@ -33,9 +33,9 @@ import { useTop } from "../../shell/stage";
 import { clock, dayLabel, plural } from "../../team/format";
 import { DrillPreview } from "./lesson/preview";
 import { posterLines } from "./library-words";
-import { PlusMark } from "./mark";
 import { Board } from "./prep-board";
 import { paintOf } from "./prep-paint";
+import { Nothing } from "./prep-rink";
 import { chosen, type Read, result, role } from "./prep-words";
 import { Control } from "./review/control";
 import { GameCues } from "./review/focus";
@@ -179,7 +179,7 @@ function Sheet({
           )}
         </>
       }
-      empty={<Empty>No team cues yet.</Empty>}
+      empty={["No team", "cues yet"]}
       main={
         !after &&
         items.length > 0 && (
@@ -341,45 +341,42 @@ function Bench({
 }
 
 function NoGame({ surface, after }: { surface: Surface; after: boolean }) {
-  useTop("black");
-  const [ice] = useState(() => drillFor("press2"));
+  const { data, open, visit } = surface;
+  const other = after ? data.next : data.last;
   return (
-    <div className="hone-prep__board" data-bare="">
-      <Block
-        id="none"
-        paint="black"
-        shut={{
-          sign: <PlusMark label="Hone+" />,
-          name: after ? "After the game" : "Before the game",
-        }}
-      >
-        <div className="hone-prep__bare">
-          {ice && <DrillPreview x={ice.x} className="hp-route" />}
-        </div>
-        <div className="hone-prep__words">
-          <Poster
-            as="h2"
-            lines={after ? ["No previous", "game."] : ["No upcoming", "game."]}
+    <Nothing
+      name={after ? "After the game" : "Before the game"}
+      lines={after ? ["No previous", "game"] : ["No upcoming", "game"]}
+    >
+      {other && (
+        <RowList label={after ? "Next game" : "Last game"}>
+          <ListRow
+            name={other.title}
+            meta={[
+              dayLabel(other.startsAt),
+              other.score ? result(other.score) : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            open={
+              <button
+                type="button"
+                onClick={() => open({ name: "prep", phase: after ? 0 : 2 })}
+              />
+            }
           />
-          <div className="hone-prep__duo">
-            {after && surface.data.next && (
-              <Button
-                variant="primary"
-                size="big"
-                onClick={() => surface.open({ name: "prep", phase: 0 })}
-              >
-                Open prep
-              </Button>
-            )}
-            <Button
-              size="big"
-              onClick={() => surface.open({ name: "scouting" })}
-            >
-              Opponents
-            </Button>
-          </div>
-        </div>
-      </Block>
-    </div>
+        </RowList>
+      )}
+      <Actions>
+        <Action sign={<Crosshair />} onClick={() => open({ name: "scouting" })}>
+          Opponents
+        </Action>
+        {visit && (
+          <Action sign={<Film />} onClick={() => visit({ page: "replays" })}>
+            Game replays
+          </Action>
+        )}
+      </Actions>
+    </Nothing>
   );
 }

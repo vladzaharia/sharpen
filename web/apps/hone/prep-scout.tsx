@@ -1,10 +1,8 @@
 import { ChevronDown, Film, ListChecks, Swords } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import {
   Action,
-  Block,
   Button,
-  Empty,
   ListRow,
   RowList,
   Strip,
@@ -22,8 +20,8 @@ import type { Metric } from "../../../src/team/coaching/topics";
 import { Task } from "../../shell/side";
 import { useTop } from "../../shell/stage";
 import { dayLabel, plural, stamp } from "../../team/format";
-import { PlusMark } from "./mark";
 import { Board, Seen, Ticks } from "./prep-board";
+import { Nothing } from "./prep-rink";
 import { chosen, firstOpponent, type Read, result } from "./prep-words";
 import { Control } from "./review/control";
 import {
@@ -36,29 +34,16 @@ import {
 import { GamePicker } from "./review/personal";
 import { tendencies } from "./review/report-model";
 
-/** A page that has nothing to show says so on the ice, with the way on. */
-export function Nothing({
-  children,
-  action,
-}: {
-  children: ReactNode;
-  action?: ReactNode;
-}) {
-  useTop("black");
-  return (
-    <div className="hone-prep__board" data-bare="">
-      <Block
-        id="nothing"
-        paint="black"
-        shut={{ sign: <PlusMark label="Hone+" />, name: "Scouting" }}
-      >
-        <div className="hone-prep__none">
-          <Empty action={action}>{children}</Empty>
-        </div>
-      </Block>
-    </div>
-  );
-}
+/** The way on from a report that is gone. */
+export const Reports = ({ surface }: { surface: Surface }) => (
+  <Button
+    variant="primary"
+    size="big"
+    onClick={() => surface.open({ name: "scouting" })}
+  >
+    Scouting reports
+  </Button>
+);
 
 /** The next opponent's report, or that of the one who was met last. */
 export function Scouting({ surface }: { surface: Surface }) {
@@ -69,21 +54,18 @@ export function Scouting({ surface }: { surface: Surface }) {
   );
   if (!id)
     return (
-      <Nothing
-        action={
-          surface.visit && (
-            <Button
-              variant="primary"
-              onClick={() =>
-                surface.visit?.({ page: "video", detail: "scouting" })
-              }
-            >
-              Scout games
-            </Button>
-          )
-        }
-      >
-        No scouting reports yet.
+      <Nothing lines={["No scouting", "reports yet"]}>
+        {surface.visit && (
+          <Button
+            variant="primary"
+            size="big"
+            onClick={() =>
+              surface.visit?.({ page: "video", detail: "scouting" })
+            }
+          >
+            Scout games
+          </Button>
+        )}
       </Nothing>
     );
   return <Opponent surface={surface} id={id} />;
@@ -105,9 +87,13 @@ export function Opponent({
   const { data, open, select } = surface;
   const [menu, setMenu] = useState(false);
   const side = scout(data, id);
-  const top = side ? "snow" : "black";
-  useTop(top);
-  if (!side) return <Nothing>Scouting report unavailable</Nothing>;
+  useTop(side ? "snow" : "steel");
+  if (!side)
+    return (
+      <Nothing lines={["Scouting report", "unavailable"]}>
+        <Reports surface={surface} />
+      </Nothing>
+    );
   const dates = gameDates(side.findings);
   const change = (to?: string) =>
     select({
@@ -119,13 +105,25 @@ export function Opponent({
     });
   if (game && !dates.some((d) => d.id === game))
     return (
-      <Nothing action={<Button onClick={() => change()}>All games</Button>}>
-        Game unavailable
+      <Nothing lines={["Game", "unavailable"]}>
+        <Button variant="primary" size="big" onClick={() => change()}>
+          All games
+        </Button>
       </Nothing>
     );
   const findings = tendencies(side, game, lead);
   if (selected && !side.findings.some((f) => f.key === selected))
-    return <Nothing>Finding unavailable</Nothing>;
+    return (
+      <Nothing lines={["Finding", "unavailable"]}>
+        <Button
+          variant="primary"
+          size="big"
+          onClick={() => select({ name: "opponent", id, game })}
+        >
+          All habits
+        </Button>
+      </Nothing>
+    );
   const items = findings.map(
     (finding): Read => ({ finding, game, subject: { kind: "scout", id } }),
   );
@@ -158,7 +156,7 @@ export function Opponent({
         selected={selected}
         choose={(key) => select({ name: "opponent", id, game, key, lead })}
         label="Habits"
-        empty={<Empty>No clear observations in this game.</Empty>}
+        empty={["No clear", "observations"]}
         seen={
           read && (
             <Seen read={read} own={data.name}>
@@ -410,7 +408,12 @@ export function Meeting({
   );
   useTop(meeting ? "snow" : "black");
   const side = sides.find((s) => s.id === club) ?? sides[0];
-  if (!meeting || !side) return <Nothing>Game unavailable</Nothing>;
+  if (!meeting || !side)
+    return (
+      <Nothing lines={["Game", "unavailable"]}>
+        <Reports surface={surface} />
+      </Nothing>
+    );
   return (
     <Board
       surface={surface}
@@ -434,7 +437,7 @@ export function Meeting({
         select({ name: "meeting", game, reads: { ...reads, [side.id]: key } })
       }
       label="In this game"
-      empty={<Empty>No clear observations in this game.</Empty>}
+      empty={["No clear", "observations"]}
     >
       <section {...paintProps("snow")} className="hone-prep__list">
         <Control times={data.evidence?.times} game={game} />

@@ -1,6 +1,10 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { Block, Poster } from "../../../packages/ui/src";
+import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { type Metric, topics } from "../../../src/team/coaching/topics";
+import { useTop } from "../../shell/stage";
 import { FilmStyles } from "./film/styles";
+import { PlusMark } from "./mark";
 import { endOf, ways } from "./prep-ways";
 import type { Read } from "./prep-words";
 import { Ice } from "./replay/ice-map";
@@ -79,6 +83,57 @@ export function HabitMap({
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** Nothing to draw yet: the ice is empty and the words say what is missing. */
+export function BareIce({
+  lines,
+  children,
+}: {
+  lines: string[];
+  children?: ReactNode;
+}) {
+  return (
+    <div className="hone-prep__habit">
+      <div {...paintProps("black")} className="hone-prep__picture">
+        <div className="hone-prep__map">
+          <FilmStyles href={rink} />
+          <svg viewBox="0 0 200 85" aria-hidden="true">
+            <Ice />
+          </svg>
+        </div>
+      </div>
+      <div className="hone-prep__words" tabIndex={-1}>
+        <Poster as="h2" lines={lines} />
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** A page that has nothing to show says so on empty ice, with the way on. */
+export function Nothing({
+  name = "Scouting",
+  lines,
+  children,
+}: {
+  name?: string;
+  lines: string[];
+  children?: ReactNode;
+}) {
+  const paint: Paint = "steel";
+  useTop(paint);
+  return (
+    <div className="hone-prep__board">
+      <Block
+        id="nothing"
+        paint={paint}
+        shut={{ sign: <PlusMark label="Hone+" />, name }}
+      >
+        <BareIce lines={lines}>{children}</BareIce>
+      </Block>
     </div>
   );
 }

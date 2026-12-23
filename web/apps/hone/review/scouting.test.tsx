@@ -57,6 +57,8 @@ const render = (page: ReactElement) =>
       {page}
     </QueryClientProvider>,
   );
+/** What a page says, without its markup. */
+const words = (html: string) => html.replace(/<[^>]+>/g, "");
 const game = {
   id: "one",
   title: "Seals",
@@ -188,10 +190,10 @@ describe("Scouting and team adjustments", () => {
       id: "",
     });
     data.evidence.scouts.push({ ...side });
-    expect(view()).toContain("Scouting report unavailable");
+    expect(words(view())).toContain("Scouting report unavailable");
     data.evidence.scouts.pop();
     side.findings.pop();
-    expect(view()).toContain("Scouting report unavailable");
+    expect(words(view())).toContain("Scouting report unavailable");
     expect(view()).not.toContain(topics.scout4.name);
     Object.assign(data, { plus: false });
     expect(view()).toContain("Review unavailable");
@@ -230,10 +232,10 @@ describe("Scouting and team adjustments", () => {
     expect(zero).toContain("No matching plays in this game.");
     expect(zero).not.toContain(topics.scout4.action);
     expect(zero).not.toContain(topics.scout4.observed);
-    expect(show("unclear")).toContain("No clear observations in this game.");
-    expect(show("unknown")).toContain("Game unavailable");
+    expect(words(show("unclear"))).toContain("No clear observations");
+    expect(words(show("unknown"))).toContain("Game unavailable");
     expect(
-      render(<Opponent surface={surface} id="s" selected="scout15" />),
+      words(render(<Opponent surface={surface} id="s" selected="scout15" />)),
     ).toContain("Finding unavailable");
     expect(
       render(<Opponent surface={surface} id="s" selected="scout4" />),
@@ -472,11 +474,13 @@ describe("Scouting and team adjustments", () => {
     expect(meeting()).not.toContain(topics.scout7.action);
     expect(meeting({ c: null })).toContain(topics.scout7.action);
     expect(
-      render(
-        <Match
-          surface={surface}
-          page={{ name: "match", id: side.id, game: "other" }}
-        />,
+      words(
+        render(
+          <Match
+            surface={surface}
+            page={{ name: "match", id: side.id, game: "other" }}
+          />,
+        ),
       ),
     ).toContain("Meeting unavailable");
   });

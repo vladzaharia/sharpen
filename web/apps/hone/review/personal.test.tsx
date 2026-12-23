@@ -14,6 +14,7 @@ import { playerReplay, type Surface } from "./model";
 import { PlayerReview, Players, Preparation } from "./personal";
 import { Team } from "./team";
 
+vi.mock("../replay/rink.css?url", () => ({ default: "/rink.css" }));
 vi.mock("../../../rinks/browse", () => ({
   useRinkBrowser: () => ({ show: vi.fn() }),
 }));

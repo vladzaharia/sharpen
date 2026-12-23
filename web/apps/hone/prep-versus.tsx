@@ -20,8 +20,8 @@ import { dayLabel, plural } from "../../team/format";
 import { PlusMark } from "./mark";
 import { Board, Seen } from "./prep-board";
 import { paintOf } from "./prep-paint";
-import { HabitSign } from "./prep-rink";
-import { Games, Nothing } from "./prep-scout";
+import { HabitSign, Nothing } from "./prep-rink";
+import { Games, Reports } from "./prep-scout";
 import {
   chosen,
   firstOpponent,
@@ -58,7 +58,12 @@ export function Matchups({
     surface.data,
     metIn(surface, game).map((m) => m.id),
   );
-  if (!id) return <Nothing>No head-to-head observations yet.</Nothing>;
+  if (!id)
+    return (
+      <Nothing name="Head to head" lines={["No games", "against them yet"]}>
+        <Reports surface={surface} />
+      </Nothing>
+    );
   return <Match surface={surface} page={{ name: "match", id, game }} />;
 }
 
@@ -78,9 +83,25 @@ export function Match({
   const dates = match ? directGames(match) : [];
   const gone = !match || (game && !dates.some((d) => d.id === game));
   const own = paintOf(color);
-  useTop(gone ? "black" : own);
-  if (!match) return <Nothing>Matchup unavailable</Nothing>;
-  if (gone) return <Nothing>Meeting unavailable</Nothing>;
+  useTop(gone ? "steel" : own);
+  if (!match)
+    return (
+      <Nothing name="Head to head" lines={["Matchup", "unavailable"]}>
+        <Reports surface={surface} />
+      </Nothing>
+    );
+  if (gone)
+    return (
+      <Nothing name="Head to head" lines={["Meeting", "unavailable"]}>
+        <Button
+          variant="primary"
+          size="big"
+          onClick={() => select({ name: "match", id })}
+        >
+          All games
+        </Button>
+      </Nothing>
+    );
   const team = forGame(match.findings, game);
   const units = match.units.flatMap((u) => {
     const name = unitName(data, u.players);
@@ -206,6 +227,7 @@ export function Match({
       </section>
       {items.length > 0 && (
         <Board
+          empty={["No clear", "observations"]}
           surface={surface}
           paint={paintOf(theirs)}
           start="rink"
