@@ -341,6 +341,11 @@ export function Stop({
   const actions = useRecoveryFocus();
   const main = useLineUp();
   const theme = useProductTheme("auth", null);
+  // The page this one stands in for may have named the tab after something private.
+  const heading = title.join(" ");
+  useLayoutEffect(() => {
+    if (heading) document.title = `${heading} · Sharpen`;
+  }, [heading]);
   return (
     <div className="access-stop" data-volume="loud" data-night="">
       <Styles href={styles} />

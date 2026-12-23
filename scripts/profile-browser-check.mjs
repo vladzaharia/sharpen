@@ -4849,13 +4849,24 @@ try {
       })
       .waitFor();
     const heroBox = await matchup.boundingBox();
-    const barBox = await page.locator(".office > .app-header").boundingBox();
-    assert.ok(Math.abs(heroBox.y - (barBox.y + barBox.height)) < 1);
-    assert.equal(heroBox.x, 0);
-    assert.equal(
-      heroBox.width,
-      await page.evaluate(() => document.documentElement.clientWidth),
-    );
+    // The matchup stands under the header and fills the rest of the width: all of it
+    // on a phone, what is beside the places on a wider screen.
+    {
+      const barBox = await page.getByRole("banner").boundingBox();
+      const sideBox = await page
+        .getByRole("navigation", { name: "Places" })
+        .boundingBox();
+      const left = sideBox.width < width ? sideBox.x + sideBox.width : 0;
+      assert.ok(Math.abs(heroBox.y - (barBox.y + barBox.height)) < 1);
+      assert.ok(Math.abs(heroBox.x - left) < 1);
+      assert.ok(
+        Math.abs(
+          heroBox.x +
+            heroBox.width -
+            (await page.evaluate(() => document.documentElement.clientWidth)),
+        ) < 1,
+      );
+    }
     await page.locator('[data-tour="office-game-facts"]').waitFor();
     const gameDetails = page.getByRole("group", { name: "Game details" });
     const selectGamePanel = async (name) => {
@@ -4974,8 +4985,11 @@ try {
     if (device === "phone") {
       // A private matchup leaves the browser tab on navigation or lost access.
       await (await officeLink(page, "Games")).click();
-      await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
-      assert.equal(await page.title(), "Front Office");
+      // The list of places has its own "Games" heading; the page's is level 1.
+      await page
+        .getByRole("heading", { name: "Games", exact: true, level: 1 })
+        .waitFor();
+      assert.equal(await page.title(), "Games · Front Office");
       await page.goBack();
       await matchup.waitFor();
       assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Front Office");
@@ -4993,7 +5007,7 @@ try {
       );
       await page.getByRole("heading", { name: "Access required" }).waitFor();
       assert.equal(await matchup.count(), 0);
-      assert.equal(await page.title(), "Front Office");
+      assert.equal(await page.title(), "Access required · Sharpen");
       await page
         .getByRole("button", { name: "Try again" })
         .and(page.locator(":focus"))
