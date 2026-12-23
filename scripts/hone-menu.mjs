@@ -79,7 +79,12 @@ export async function openDoor(page, name) {
   const tools = page.locator(".hone-home__tools");
   /** @param {string} tool */
   const tool = (tool) => tools.getByRole("button", { name: tool, exact: true });
-  await tool("Drill library").waitFor();
+  // Without Hone+ it stands alone in the side pane, outside the tools.
+  const library = page.getByRole("button", {
+    name: "Drill library",
+    exact: true,
+  });
+  await library.waitFor();
   if (await tool(name).isVisible()) return tool(name).click();
   if (await tool("Film and reviews").isVisible()) {
     await tool("Film and reviews").click();
@@ -93,7 +98,7 @@ export async function openDoor(page, name) {
       .getByRole("button", { name: "Close", exact: true })
       .click();
   }
-  await tool("Drill library").click();
+  await library.click();
   await drillLibrary(page).getByRole("button", { name, exact: true }).click();
 }
 
