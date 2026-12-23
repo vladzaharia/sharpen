@@ -1142,6 +1142,10 @@
     min-inline-size: 0;
     gap: var(--space-sm);
   }
+  /* As the close button does: it reaches into the head's padding. */
+  .page-sheet-title > .icon-button {
+    margin-block: -10px;
+  }
   @container layer-screen (max-width: 16rem) {
     .page-sheet-title > .icon-button {
       align-self: start;
