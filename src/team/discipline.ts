@@ -2173,6 +2173,49 @@ export const suspensionShownTo = (
   teamId: string,
 ) => row.team_id === teamId || onTeam(sql, row.person_id, teamId);
 
+export type Sitting = {
+  personId: string;
+  name: string;
+  teamId: string;
+  team: string;
+  openEnded: boolean;
+  remaining: number;
+};
+
+/** Everyone sitting out now, across the teams: a manager's list, by the same rule as a team's record. */
+export function sittingOut(
+  sql: Sql,
+  who: Who,
+  clock: { now: number; zone: string },
+): Sitting[] | null {
+  if (!who.access.manager) return null;
+  const rows = new Map<string, Sitting>();
+  const teams = sql
+    .exec<{ id: string; name: string }>(
+      "SELECT id, name FROM teams ORDER BY name, id",
+    )
+    .toArray();
+  for (const team of teams) {
+    const view = disciplineView(sql, who, team.id, clock);
+    for (const { personId, name } of view?.suspensions ?? []) {
+      const owed = view?.standing[personId];
+      if (!owed || !(owed.openEnded || owed.remaining > 0)) continue;
+      const seen = rows.get(personId);
+      if (!seen)
+        rows.set(personId, {
+          personId,
+          name,
+          teamId: team.id,
+          team: team.name,
+          openEnded: owed.openEnded,
+          remaining: owed.remaining,
+        });
+      else if (seen.teamId !== team.id && !seen.team.includes(team.name))
+        seen.team += `, ${team.name}`;
+    }
+  }
+  return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
 /**
  * One team's suspensions for its Captains, Alternates and managers: those of
  * the people on the team, whatever their origin, and those that arose on the

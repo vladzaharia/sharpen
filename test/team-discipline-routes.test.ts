@@ -232,6 +232,27 @@ describe("discipline through the routes", () => {
     );
   });
 
+  it("lists everyone sitting out across the teams for a manager and nobody else", async () => {
+    await server();
+    const { target } = await seed();
+    const listed = await call(boss, "/api/team/suspensions");
+    expect(listed.status).toBe(200);
+    expect(listed.body).toMatchObject({
+      suspended: [
+        {
+          personId: target,
+          name: "Skater 2",
+          teamId: "t1",
+          team: "Blue Team",
+          openEnded: false,
+          remaining: 2,
+        },
+      ],
+    });
+    for (const who of [captain, player, outsider])
+      expect((await call(who, "/api/team/suspensions")).status).toBe(403);
+  });
+
   it("serves the team's record to a manager and its Captains and Alternates", async () => {
     await server();
     await seed();

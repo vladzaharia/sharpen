@@ -191,6 +191,14 @@ const players = createRoute({
     "PlayersPage",
   ),
 });
+const suspensions = createRoute({
+  getParentRoute: () => root,
+  path: "/suspensions",
+  component: lazyRouteComponent(
+    () => import("./apps/office/suspensions"),
+    "SuspensionsPage",
+  ),
+});
 const league = createRoute({
   getParentRoute: () => root,
   path: "/league",
@@ -462,6 +470,7 @@ export const router = createRouter({
     settingsSection,
     setup,
     people,
+    suspensions,
     profile,
     teamsFrame.addChildren([teams, team]),
     games.addChildren([game]),

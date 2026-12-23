@@ -471,6 +471,7 @@ import {
   applyDisciplineAction,
   disciplineView,
   isDisciplineAction,
+  sittingOut,
   todayIn,
 } from "./team/discipline";
 import { ownDiscipline, recordOwnAppeal } from "./team/discipline-own";
@@ -3977,6 +3978,15 @@ export class Workshop extends DurableObject<Env> {
     const who = this.teamGamesWho(actor);
     seedRules(this.ctx.storage);
     return disciplineView(this.ctx.storage.sql, who, teamId, {
+      now: Math.floor(Date.now() / 1000),
+      zone: this.settings().timeZone,
+    });
+  }
+  /** Who sits out, across the teams; null for anyone but a manager. */
+  async teamSuspensions(actor: Actor) {
+    const who = this.teamGamesWho(actor);
+    seedRules(this.ctx.storage);
+    return sittingOut(this.ctx.storage.sql, who, {
       now: Math.floor(Date.now() / 1000),
       zone: this.settings().timeZone,
     });
