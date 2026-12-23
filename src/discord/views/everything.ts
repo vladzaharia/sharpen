@@ -68,7 +68,8 @@ export const everythingHandlers = (
   everything: (context) => answerTo(context, everythingView(context, views)),
   // Back from one level down; its own action, so that it carries the arrow.
   back: (context) => {
-    const to = context.i.data?.custom_id?.split(":")[context.dm ? 3 : 2];
+    // Last but one in a server and in a direct message alike.
+    const to = context.i.data?.custom_id?.split(":").at(-2);
     const open = to === "calendar" ? views(context).calendar : undefined;
     return open
       ? open(context)
