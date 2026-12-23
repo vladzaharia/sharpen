@@ -240,7 +240,7 @@
       "goalie": false,
       "gear": "1 puck, 4 cones",
       "steps": [
-        "Start 3 m before the first cone. Carry left, right, left, then right with the puck ahead of your skates.",
+        "Start 10 feet before the first cone. Carry left, right, left, then right with the puck ahead of your skates.",
         "Look into the next gap. Guide the puck into it before your skates finish each turn.",
         "Slow down past the last cone. Check over your shoulder and return outside. Alternate the first side for 8 runs."
       ],
@@ -306,7 +306,7 @@
       "goalie": false,
       "gear": "1 puck, 3 cones",
       "steps": [
-        "Start 4 m back. Check your stopping lane and the ice beyond the gate. Spot the gap as you glide in.",
+        "Start 13 feet back. Check your stopping lane and the ice beyond the gate. Spot the gap as you glide in.",
         "Pass diagonally when level with the cone. Glide straight as you follow through toward the gap.",
         "Stop and look across before retrieving. Make 6 passes, then mirror the setup for 6 to the left."
       ],
@@ -464,7 +464,7 @@
         "At the middle cone, turn your head, then shoulders, then hips. Stay low and lighten your heels to turn both skates toward the start. Keep your stick in front.",
         "Check behind as you skate backward. Stop before the last cone. Reset outside the lane. Do five pivots to each side."
       ],
-      "target": "On 4 of 5 runs each way, glide through the pivot without a pause, drift less than 1 m and stop short of the last cone."
+      "target": "On 4 of 5 runs each way, glide through the pivot without a pause, drift less than 3 feet and stop short of the last cone."
     },
     "guide": "https://www.icehockeysystems.com/hockey-drills/how-pivot",
     "video": "EXp9cb92HZg",
@@ -484,7 +484,7 @@
       "steps": [
         "Start still with knees bent, chest forward and toes turned slightly out. Look down the lane.",
         "Press down and out on one inside edge. Alternate for three quick pushes, bringing each foot back under you. Lengthen your strides as you gain speed.",
-        "Ease off at 10 m. Stop before the last cone. Rest 20 seconds between starts. Do six starts total, alternating the first pushing foot."
+        "Ease off at 33 feet. Stop before the last cone. Rest 20 seconds between starts. Do six starts total, alternating the first pushing foot."
       ],
       "target": "On 5 of 6 starts, link three pushes without a glide break or slip and stop before the last cone."
     },
@@ -508,7 +508,7 @@
         "Clockwise, push out with the left skate and cross it over the right. Push the right skate underneath on its outside edge. Counterclockwise, cross right over left.",
         "Skate three laps each way, one at a time. Glide clear, stop and check the circle before resetting."
       ],
-      "target": "On 2 of 3 laps each way, stay within 1 m of the painted line and complete at least four crossovers with both pushes."
+      "target": "On 2 of 3 laps each way, stay within 3 feet of the painted line and complete at least four crossovers with both pushes."
     },
     "guide": "https://icehockeysystems.com/skill-development-videos/forward-cross-overs",
     "video": "D6wn3qNjRlY",
@@ -530,7 +530,7 @@
         "Look back up the lane. Aim one skate at the start. Push off the other skate and go forward. Stop with both skates turned left. Alternate sides at each end.",
         "Do three round trips, ending on the sixth stop. Rest 30 seconds. Repeat once with the first stop to the left."
       ],
-      "target": "In each set, hold all six stops for two seconds within 1 m of the end marks and make five forward restarts in the same lane."
+      "target": "In each set, hold all six stops for two seconds within 3 feet of the end marks and make five forward restarts in the same lane."
     },
     "guide": "https://www.icehockeysystems.com/hockey-drills/adding-cross-over-start-stop",
     "video": "0S9WY7TDQ6s",
@@ -732,7 +732,7 @@
       "goalie": false,
       "gear": "1 puck, 2 cones",
       "steps": [
-        "C, glide toward B and stop 3 m short. B, send a soft pass toward the gate.",
+        "C, glide toward B and stop 10 feet short. B, send a soft pass toward the gate.",
         "A, check the gate over your shoulder. Hold the middle until B passes, then move across with your blade down.",
         "Stop the puck before the gate. If it gets past you, let it go. Reset after each pass and rotate after five."
       ],
@@ -756,9 +756,9 @@
       "steps": [
         "B, pause and pass softly up the wall. C, catch and hold without shooting.",
         "A, wait for the puck to leave B. Skate toward C from the middle with your stick blade flat on the ice.",
-        "Stop between the puck and the net, at least 3 m from C. Reset and switch roles after five passes."
+        "Stop between the puck and the net, at least 10 feet from C. Reset and switch roles after five passes."
       ],
-      "target": "Reach the shooting lane by the catch with your blade down on 4 of 5 passes. Always stop 3 m short."
+      "target": "Reach the shooting lane by the catch with your blade down on 4 of 5 passes. Always stop 10 feet short."
     },
     "guide": "https://www.icehockeysystems.com/hockey-drills/wing-quadrant-play",
     "video": "IVImTLlzFv8",
@@ -820,7 +820,7 @@
       "goalie": false,
       "gear": "1 puck, 1 cone for a pair",
       "steps": [
-        "C glides up and stops 1 m inside the line without reaching. With two skaters, put a cone there.",
+        "C glides up and stops 3 feet inside the line without reaching. With two skaters, put a cone there.",
         "B accelerates wide or hangs back. If B is late, A turns back with the puck to regroup.",
         "With B up to speed, A chips softly along the ice between C and the boards, then curves inside.",
         "B waits outside until the whole puck crosses, then collects in stride. Stop and reset."
@@ -843,7 +843,7 @@
       "goalie": false,
       "gear": "1 puck, 1 net, 1 cone",
       "steps": [
-        "A glides behind the net. C closes the exit and stops at least 3 m from A.",
+        "A glides behind the net. C closes the exit and stops at least 10 feet from A.",
         "B checks the side A left. Stay silent above the crease or move outside the post and call “reverse” if open.",
         "A looks back. With a call and a clear lane, bank the puck off the end boards to B. Otherwise protect it.",
         "B cushions any pass. Stop and reset together."

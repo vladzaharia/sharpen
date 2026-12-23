@@ -1,19 +1,25 @@
 import type { Scene } from "../../../../src/training/motion";
-import { clamp, type layout, round } from "./geometry";
+import {
+  type Area,
+  clamp,
+  type layout,
+  plate,
+  round,
+  sizeOf,
+} from "./geometry";
 
 type Drawing = ReturnType<typeof layout>;
-type Area = { x: number; y: number; w: number; h: number };
 type Label = Area & { name: string; ink: string; turn?: number };
 // In the rink's fixed 500×300 display space. A name only belongs on screen
 // when its marking is visible and the whole play will stay clear of it.
-function names(scene: Scene, { box, actors, places }: Drawing) {
+function names(scene: Scene, { box, actors, places, calls }: Drawing) {
   const { unit } = box;
   const mapX = (x: number) => (x - box.x) / unit;
   const mapY = (y: number) => (y - box.y) / unit;
   const blocked: Area[] = [];
   const labels: Label[] = [];
-  const size = scene.markerScale ?? 1;
   for (const { frames, id } of actors) {
+    const size = (scene.markerScale ?? 1) * sizeOf(scene, id);
     const [dx, dy] = places.get(id) ?? [0, 0];
     const puck = id === "p";
     for (const [i, [, px, py]] of frames.entries()) {
@@ -36,14 +42,10 @@ function names(scene: Scene, { box, actors, places }: Drawing) {
   }
   for (const [x, y] of scene.cones ?? [])
     blocked.push({ x: mapX(x), y: mapY(y), w: 11, h: 11 });
-  for (const { text, corner } of scene.calls ?? []) {
-    const w = 12 + text.length * 4.5;
-    blocked.push({
-      x: corner.endsWith("left") ? 10 + w : 490 - w,
-      y: corner.startsWith("top") ? 24 : 277,
-      w,
-      h: 17,
-    });
+  for (const { text, place } of calls) {
+    const { x, y, width, height } = plate(place, text);
+    const [w, h] = [width / 2, height / 2];
+    blocked.push({ x: x + w, y: y + h, w: w + 4, h: h + 3 });
   }
   const blue = "#2a5d89",
     red = "#934055",
@@ -136,11 +138,19 @@ function names(scene: Scene, { box, actors, places }: Drawing) {
     if (unit < 0.075) label("Net", ink, x - side * (4 / unit + 24), y);
     if (unit < 0.14) label("Crease", blue, x + side * (6.4 / unit + 40), y);
   }
+  // The usual heights first, then wherever there is a gap.
+  const heights = [32, 268, 82, 218, 146];
+  for (let y = 38; y < 268; y += 5) heights.push(y);
   function line(name: string, x: number, color: string) {
-    for (const y of [32, 268, 82, 218, 146]) {
+    for (const y of heights) {
       if (!visible(x, y) || y < mapY(0) || y > mapY(85)) continue;
       for (const sign of [1, -1])
         label(name, color, x + sign * (name.length * 4.6 + 14), y);
+    }
+    // Along the line where there is no room beside it.
+    for (const y of [54, 246, 100, 200, 150]) {
+      if (!visible(x, y) || y < mapY(0) || y > mapY(85)) continue;
+      for (const sign of [1, -1]) label(name, color, x + sign * 18, y, -90);
     }
   }
   for (const x of [74.5, 125.5]) line("Blue line", mapX(x), blue);

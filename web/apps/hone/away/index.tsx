@@ -1,17 +1,12 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import { Button, Empty } from "../../../../packages/ui/src";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { PracticeChange } from "../../../../src/team/coaching/practice-api";
-import type { Exercise } from "../../../../src/training/away/catalog";
 import {
   defaultRequest,
   type Request,
 } from "../../../../src/training/away/generate";
 import {
-  currentSet,
   exercise,
   loggedSheet,
-  planKey,
-  routine,
   type StrengthChange,
   type StrengthState,
 } from "../../../../src/training/away/session";
@@ -20,23 +15,25 @@ import type { Workout } from "../../../../src/training/away/workout";
 import type { HubData } from "../data";
 import { stopPlayback } from "../lesson";
 import { useHonePages } from "../pages";
-import {
-  LibraryStyles,
-  TrainingHeader,
-  type TrainingPage,
-} from "../practice/catalog";
-import { DrillStyles, Heading } from "../practice/drill";
+import { LibraryStyles, type TrainingPage } from "../practice/catalog";
+import { DrillStyles } from "../practice/drill";
 import practiceStyles from "../practice/practice.css?url";
 import { type Origin, restoreOrigin, saveOrigin } from "../return";
+import { Build } from "../workouts/build";
+import { ExercisePage } from "../workouts/exercise";
+import { Exercises } from "../workouts/exercises";
+import { WorkoutGuide } from "../workouts/guide";
+import { Log, LoggedPage } from "../workouts/log";
+import { type Filters, ofKey, type Room } from "../workouts/model";
+import { Running, Stale, Start } from "../workouts/parts";
+import { Plan } from "../workouts/plan";
+import { Skill, Skills } from "../workouts/skills";
+import { WorkoutPage } from "../workouts/workout";
+import { Gone, Stopped, Workouts } from "../workouts/workouts";
 import styles from "./away.css?url";
-import { AwaySkills, Exercises, type Filters, Workouts } from "./browse";
 import { Editor, type RoutineDraft } from "./editor";
-import { WorkoutGuide } from "./guide";
-import { LoggedWorkout } from "./history";
-import { Log, SkillDetail } from "./library";
 import logStyles from "./log.css?url";
-import { Generator, QuickActions, RoutineDetail, Routines } from "./routines";
-import { Preview, Save } from "./training";
+import { RoutineDetail, Routines } from "./routines";
 
 type Tab = Exclude<TrainingPage, "log">;
 type View = Origin & { key?: string; tab: TrainingPage };
@@ -54,6 +51,7 @@ type Props = {
   send: (change: PracticeChange) => Promise<boolean>;
   onBack: () => void;
   resume?: AwayReturn;
+  stale?: ReactNode;
   ice: (skill: string, resume: AwayReturn) => void;
 };
 
@@ -89,10 +87,10 @@ export function TrainAway({
   receivedAt,
   ice,
   resume,
+  stale,
 }: Props) {
   const state: StrengthState = data.practice.strength ?? { saved: [], log: [] };
   const archive = data.practice.rallyHistory;
-  const next = currentSet(state);
   const active = state.active;
   const [draft, editSheet] = useState<RoutineDraft>();
   const [filters, changeFilters] = useState<Record<Tab, Filters>>(() => {
@@ -113,9 +111,6 @@ export function TrainAway({
   const view = pages?.current?.away ?? start;
   const root = useRef<HTMLDivElement>(null);
   const { key, tab } = view;
-  const edit = key === "plan";
-  const custom = planKey(state.plan ?? []);
-  const plan = edit ? custom && routine(custom) : key && routine(key);
   const skill = key?.startsWith("skill-") ? awaySkill(key.slice(6)) : undefined;
   useLayoutEffect(() => restoreOrigin(root.current, view), [view]);
 
@@ -159,20 +154,18 @@ export function TrainAway({
   function change(move: StrengthChange["move"], key: string) {
     return send({ op: "strength", move, key });
   }
-  const actions = { busy, open, change, back };
-  function save(x: Exercise) {
-    return <Save {...actions} x={x} saved={state.saved.includes(x.id)} />;
-  }
-  function options(key: Tab) {
-    return {
-      filters: filters[key],
-      change: (next: Filters) =>
-        changeFilters((current) => ({ ...current, [key]: next })),
-      open,
-    };
-  }
+  const browsing = (key: Tab) => ({
+    filters: filters[key],
+    filter: (next: Filters) =>
+      changeFilters((all) => ({ ...all, [key]: next })),
+  });
+  const onIce = (id: string) =>
+    ice(id, { view: snapshot(), history: [], filters });
   function screen() {
-    const tools = {
+    const tools: Room = {
+      role,
+      change,
+      browse,
       state,
       busy,
       open,
@@ -184,7 +177,8 @@ export function TrainAway({
       },
     };
     if ((key === "active" && active) || (key === "editor" && draft))
-      return (
+      return old(
+        stale,
         <Editor
           {...tools}
           key={key}
@@ -197,16 +191,16 @@ export function TrainAway({
               show({ key: "routines", tab: "sessions", top: 0 }, "replace");
             } else show({ tab: where, top: 0 }, "replace");
           }}
-        />
+        />,
       );
     if (key === "guide") return <WorkoutGuide {...tools} />;
     if (key === "generate")
-      return <Generator {...tools} {...build} configure={configure} />;
-    if (key === "routines") return <Routines {...tools} />;
+      return <Build {...tools} {...build} configure={configure} />;
+    if (key === "routines") return old(stale, <Routines {...tools} />);
     const saved =
       key?.startsWith("routine-") &&
       state.routines?.find((r) => r.id === key.slice(8));
-    if (saved) return <RoutineDetail {...tools} item={saved} />;
+    if (saved) return old(stale, <RoutineDetail {...tools} item={saved} />);
     const archived = key?.startsWith("rally-") ? key.slice(6) : undefined;
     const item = archived
       ? archive?.away?.find((l) => l.id === archived)
@@ -214,189 +208,72 @@ export function TrainAway({
     const logged = item && loggedSheet(item);
     if (item && logged)
       return (
-        <LoggedWorkout
+        <LoggedPage
           {...tools}
+          key={item.id}
           archived={!!archived}
           item={item}
           sheet={logged}
-        />
-      );
-    if (skill)
-      return (
-        <>
-          <Heading title={skill.title} back={back} busy={busy} />
-          <SkillDetail
-            skill={skill}
-            state={state}
-            open={open}
-            ice={(id) =>
-              ice(id, {
-                view: snapshot(),
-                history: [],
-                filters,
-              })
-            }
-          />
-        </>
-      );
-    if (plan) {
-      const x = exercise(plan.key);
-      return (
-        <>
-          <Heading
-            title={edit ? "My plan" : plan.title}
-            back={back}
-            busy={busy}
-          >
-            {x && save(x)}
-          </Heading>
-          <Preview
-            {...actions}
-            role={role}
-            state={state}
-            plan={plan}
-            customize={tools.editRoutine}
-            edit={edit}
-            library={library}
-          />
-        </>
-      );
-    }
-    if (edit)
-      return (
-        <>
-          <Heading title="My plan" back={back} busy={busy} />
-          <Empty
-            action={
-              <Button variant="primary" onClick={library}>
-                Add exercises
-              </Button>
-            }
-          >
-            No exercises in your plan.
-          </Empty>
-        </>
-      );
-    if (key && key !== "active")
-      return (
-        <>
-          <Heading title="Workout unavailable" back={back} busy={busy} />
-          <Empty
-            action={
-              <Button onClick={() => browse("sessions")}>
-                Browse workouts
-              </Button>
-            }
-          >
-            Choose another workout.
-          </Empty>
-        </>
-      );
-    return (
-      <>
-        <TrainingHeader
-          surface="away"
-          title={
-            role === "goalie"
-              ? "Goalie TrainAway"
-              : role === "skater"
-                ? "Skater TrainAway"
-                : undefined
+          // Opened by its own link there is nothing behind it: go to the log.
+          leave={() =>
+            pages?.previous ? back() : show({ tab: "log", top: 0 }, "replace")
           }
-          busy={busy}
-          tab={tab}
-          browse={browse}
-          count={state.plan?.length ?? 0}
-          plan="My plan"
-          viewPlan={() => open("plan")}
-          back={back}
+          forget={() =>
+            archived && archive
+              ? send({
+                  op: "forget-rally",
+                  kind: "away",
+                  revision: archive.revision,
+                  id: item.id,
+                })
+              : change("forget", item.id)
+          }
         />
-        {active && (
-          <div className="hp-line ha-resume">
-            <div>
-              <strong>
-                {active.sheet?.name ?? next?.plan.title ?? "My workout"}
-              </strong>
-              <span className="hp-meta">
-                {active.paused !== undefined
-                  ? "Paused"
-                  : next
-                    ? [
-                        next.x.title !== next.plan.title && next.x.title,
-                        `Set ${next.n} of ${next.line.sets.length}`,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")
-                    : active.done
-                      ? "All sets done"
-                      : "No exercises"}
-              </span>
-            </div>
-            <Button variant="primary" onClick={() => open("active")}>
-              Resume workout
-            </Button>
-          </div>
-        )}
-        {tab === "sessions" ? (
-          <>
-            <QuickActions {...tools} />
-            <Workouts {...options(tab)} />
-          </>
-        ) : tab === "skills" ? (
-          <AwaySkills {...options(tab)} />
-        ) : tab === "library" ? (
-          <Exercises
-            {...options(tab)}
-            state={state}
-            busy={busy}
-            toggle={(x) =>
-              void change(state.plan?.includes(x.id) ? "remove" : "add", x.id)
-            }
-          />
-        ) : (
-          <>
-            {(!!state.log.length || !archive?.away?.length) && (
-              <Log
-                log={state.log}
-                busy={busy}
-                forget={(id) => change("forget", id)}
-                open={open}
-                browse={() => browse("sessions")}
-              />
-            )}
-            {!!archive?.away?.length && (
-              <Log
-                archived
-                log={archive.away}
-                busy={busy}
-                open={open}
-                forget={(id) =>
-                  send({
-                    op: "forget-rally",
-                    kind: "away",
-                    revision: archive.revision,
-                    id,
-                  })
-                }
-              />
-            )}
-          </>
-        )}
-      </>
-    );
+      );
+    if (skill) return <Skill {...tools} skill={skill} ice={onIce} />;
+    if (key === "plan") return <Plan {...tools} library={library} />;
+    const x = key ? exercise(key) : undefined;
+    if (x) return <ExercisePage key={x.id} {...tools} x={x} />;
+    const work = key && key !== "active" ? ofKey(key) : undefined;
+    if (work) return <WorkoutPage key={work.id} {...tools} work={work} />;
+    if (key && key !== "active") return <Gone {...tools} />;
+    if (tab === "skills")
+      return <Skills {...tools} {...browsing(tab)} ice={onIce} />;
+    if (tab === "library") return <Exercises {...tools} {...browsing(tab)} />;
+    if (tab === "log") return <Log {...tools} rally={archive?.away ?? []} />;
+    return <Workouts {...tools} {...browsing("sessions")} />;
   }
   return (
-    <div
-      className="app-content hone-practice hone-away"
-      ref={root}
-      tabIndex={-1}
-    >
+    <div ref={root} tabIndex={-1}>
+      <Stale value={stale}>
+        <Running
+          value={
+            active && (
+              <>
+                <Stopped active={active} />
+                <Start {...{ state, busy, open }} begin={async () => true} />
+              </>
+            )
+          }
+        >
+          {screen()}
+        </Running>
+      </Stale>
+    </div>
+  );
+}
+
+/** The routines and the running workout stand in their own dress. */
+function old(stale: ReactNode, screen: ReactNode) {
+  return (
+    <div className="app-content hone-practice hone-away">
       <link rel="stylesheet" href={practiceStyles} precedence="hone-practice" />
       <DrillStyles />
       <LibraryStyles />
       <link rel="stylesheet" href={styles} precedence="hone-away" />
       <link rel="stylesheet" href={logStyles} precedence="hone-log" />
-      {screen()}
+      {stale}
+      {screen}
     </div>
   );
 }

@@ -231,6 +231,15 @@
   .hone-video .hv-line > * {
     min-inline-size: 0;
   }
+  /* A bare word stands on the edge of the words above it. */
+  .hone-video .hv-line > .button--quiet {
+    margin-inline-start: -17px;
+  }
+  @media (width < 68.75em) {
+    .hone-video .facts-row:has(+ .hv-grid) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   .hone-video .hv-actions {
     gap: 0;
     margin-inline-start: auto;

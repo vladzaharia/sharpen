@@ -2,6 +2,18 @@ import { Slider } from "@base-ui/react/slider";
 import { useState } from "react";
 import { rulerTicks, tickEvery } from "./ruler-state.js";
 
+/** Base UI hides the range input in a way nothing can press: it lies over its
+ * own flag instead, unseen. Its inline style leaves a style sheet no say. */
+function lieOverFlag(input: HTMLInputElement | null) {
+  if (input)
+    Object.assign(input.style, {
+      position: "absolute",
+      margin: "0",
+      clipPath: "none",
+      opacity: "0",
+    });
+}
+
 /** A value picked on a ruler drawn to scale, by finger, mouse or arrow keys. */
 export function Ruler({
   label,
@@ -64,6 +76,7 @@ export function Ruler({
           <Slider.Thumb
             className="ui-ruler__flag"
             aria-label={label}
+            inputRef={lieOverFlag}
             getAriaValueText={() => said}
           >
             <b

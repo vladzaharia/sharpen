@@ -5,11 +5,23 @@ import type { Opportunity } from "../../../../src/team/coaching/learning-types";
 import { sessionCode } from "../../../../src/team/coaching/lesson-links";
 import { topicLesson } from "../../../../src/team/coaching/lessons";
 import type { IcePlan } from "../../../../src/team/coaching/practice-api";
+import { StageContext } from "../../../shell/stage";
 import { Practice } from "./index";
 import { draftOf } from "./session";
 
 vi.mock("./practice.css?url", () => ({ default: "/practice.css" }));
+vi.mock("./planner.css?url", () => ({ default: "/planner.css" }));
+vi.mock("./drill.css?url", () => ({ default: "/drill.css" }));
+vi.mock("./library.css?url", () => ({ default: "/rows.css" }));
+vi.mock("../library.css?url", () => ({ default: "/library.css" }));
+vi.mock("../drill-page.css?url", () => ({ default: "/drill-page.css" }));
 vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
+vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
+vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
+vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
+vi.mock("../film/drills.css?url", () => ({ default: "/drills.css" }));
+vi.mock("../../../shell/side.css?url", () => ({ default: "/side.css" }));
 vi.mock("./session", async (load) => {
   const session = await load<typeof import("./session")>();
   return { ...session, draftOf: vi.fn(session.draftOf) };
@@ -25,6 +37,15 @@ const plan: IcePlan = {
   drills: [7, 31],
 };
 
+const noop = () => {};
+const stage = {
+  setTop: noop,
+  setLit: noop,
+  setQuiet: noop,
+  name: noop,
+  arrive: noop,
+};
+
 type Props = ComponentProps<typeof Practice>;
 function open(
   start: Props["start"],
@@ -35,30 +56,37 @@ function open(
 ) {
   vi.mocked(draftOf).mockClear();
   const html = renderToStaticMarkup(
-    <Practice
-      staff={false}
-      busy={false}
-      start={start}
-      goalie={false}
-      {...options}
-      state={{
-        plan: saved,
-        log: [],
-        roster: [],
-        shared: [],
-        self: null,
-        favorites: [],
-        revision: 0,
-        priorities: [],
-      }}
-      send={async () => false}
-      onBack={() => {}}
-    />,
+    <StageContext value={stage}>
+      <Practice
+        staff={false}
+        busy={false}
+        start={start}
+        goalie={false}
+        {...options}
+        state={{
+          plan: saved,
+          log: [],
+          roster: [],
+          shared: [],
+          self: null,
+          favorites: [],
+          revision: 0,
+          priorities: [],
+        }}
+        send={async () => false}
+        onBack={() => {}}
+      />
+    </StageContext>,
   );
   // A direct lesson has no tabs until logging. The same library role
   // initializes the planner, even when a saved plan overrides its defaults.
   const call = vi.mocked(draftOf).mock.calls.find((args) => args.length === 3);
-  return { html, goalie: call?.[2] };
+  // A big line may be cut in two: it still reads as one.
+  return {
+    html,
+    words: html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "),
+    goalie: call?.[2],
+  };
 }
 
 describe("Practice library on return from a lesson", () => {
@@ -68,12 +96,10 @@ describe("Practice library on return from a lesson", () => {
       expect(html).toContain("OnIce practice");
       expect(html).toContain("34 sessions");
       expect(html).not.toMatch(
-        />Log<|Training log|No sessions logged|TrainAway|Watch/,
+        />Log<|Training log|Nothing logged|TrainAway|Watch/,
       );
     }
-    expect(open("onice", { detail: "log" }).html).toContain(
-      "No sessions logged.",
-    );
+    expect(open("onice", { detail: "log" }).words).toContain("Nothing logged");
     expect(open("plan", { staff: true }, plan).html).toContain("Run practice");
     expect(open("plan", { staff: true }, plan).html).not.toContain(
       "Training log",
@@ -90,7 +116,7 @@ describe("Practice library on return from a lesson", () => {
     expect(direct.goalie).toBe(true);
     expect(open(7, { detail: "2s" }, plan).goalie).toBe(false);
     expect(open(7, {}, plan).goalie).toBe(true);
-    expect(open(7, { detail: "4g" }).html).toContain("Drill unavailable");
+    expect(open(7, { detail: "4g" }).words).toContain("Drill unavailable");
   });
 
   it("follows a direct preset independently of the saved plan", () => {
@@ -115,7 +141,7 @@ describe("Practice library on return from a lesson", () => {
     expect(guided.html).toContain("Start session");
     expect(guided.goalie).toBe(true);
     const missing = open("sessions", { detail, learning: { cards: [] } });
-    expect(missing.html).toContain("Session unavailable");
+    expect(missing.words).toContain("Session unavailable");
     expect(missing.goalie).toBe(false);
   });
 

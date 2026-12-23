@@ -2,6 +2,7 @@ import { ChevronDown, ChevronLeft, Minimize } from "lucide-react";
 import {
   type ReactNode,
   type RefObject,
+  useContext,
   useEffect,
   useEffectEvent,
   useState,
@@ -47,6 +48,7 @@ import rinkStyles from "./rink.css?url";
 import roomStyles from "./room.css?url";
 import { reportLabel } from "./scope";
 import { ShiftBar, ShiftRows } from "./shift-bar";
+import { FilmSides } from "./sides";
 import { Sightings } from "./sightings";
 import standStyles from "./stand.css?url";
 import { ReviewStops } from "./stops";
@@ -157,6 +159,7 @@ export function Frame({
   onKeyDown?: (event: React.KeyboardEvent) => void;
 }) {
   const [paint, quiet] = paintOf(view, side);
+  const wide = useWide();
   const [choosing, choose] = useState(false);
   const goals = desk?.session?.goals;
   const result = heading?.fact ?? (goals?.length ? outcome(goals) : undefined);
@@ -184,6 +187,8 @@ export function Frame({
       data-playing={desk?.state.playing || undefined}
       data-off={desk ? undefined : ""}
       data-drawn={(view === "answer" && side === "do") || undefined}
+      // Beside the film its own pane lies under the right end of the header.
+      data-head={wide && heading ? "ground" : undefined}
       onKeyDown={onKeyDown}
     >
       {sheets.map((href) => (
@@ -309,6 +314,7 @@ export function Room({
 }) {
   const { state, net, log, session, bookmark, own, index, studying } = desk;
   const asked = useAsked(desk);
+  const film = useContext(FilmSides);
   const [steps, setSteps] = useState<HTMLElement | null>(null);
   const [names, setNames] = useState<HTMLElement | null>(null);
   const [row, setRow] = useState<HTMLElement | null>(null);
@@ -368,7 +374,7 @@ export function Room({
     : undefined;
   const view: View =
     way === "question" && stop
-      ? desk.moment && asked.said !== undefined
+      ? asked.taught || (desk.moment && asked.said !== undefined)
         ? "answer"
         : "moment"
       : way === "line"
@@ -633,6 +639,12 @@ export function Room({
               desk.shirt !== undefined ? desk.retryPositions : desk.retryJerseys
             }
             mode={way}
+            side={film.sides?.[desk.id]}
+            ask={
+              film.save && session
+                ? (side) => film.save?.(desk.id, side)
+                : undefined
+            }
             settings={open === "settings"}
             now={now}
             seek={desk.findPosition}

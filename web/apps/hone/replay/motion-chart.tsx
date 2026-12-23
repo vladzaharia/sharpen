@@ -16,7 +16,7 @@ import {
   within,
 } from "./game-log";
 import styles from "./motion-chart.css?url";
-import { beforeAt, type Route, zoneLabels } from "./route-data";
+import { beforeAt, type Route } from "./route-data";
 import type { Jump, Window } from "./timeline";
 
 type Target = MotionPoint | Jump;
@@ -170,7 +170,7 @@ function description(route: Route, item: Target) {
   if (Array.isArray(item)) {
     if (!located(item)) return "Jersey sighting";
     const zone = route.zones.findIndex((z) => z[beforeAt(z, item[0])] === item);
-    return zoneLabels[zone] ?? "Rink position";
+    return route.names[zone] ?? "Rink position";
   }
   if (item.moment) return `${item.moment.scope} · ${item.name}`;
   if (item.control === "player" && item.shirt !== undefined)

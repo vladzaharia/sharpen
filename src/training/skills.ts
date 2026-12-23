@@ -86,7 +86,7 @@ export const skills = [
   skill(
     "slot",
     "Protecting the slot",
-    "Stay between the puck and the net. Find the next threat before moving out to challenge.",
+    "Stay between the puck and the net. Find the next shooter before moving out to challenge.",
     [35, 34, 33, 32],
     "shoulder-tap",
   ),
