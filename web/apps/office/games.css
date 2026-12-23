@@ -212,20 +212,28 @@
     color: var(--muted);
     overflow-wrap: anywhere;
   }
-  @container office-games (inline-size <= 700px) {
+  /* Every column wants this much. Below it the team and the rink go under the
+     game. In em, so that larger text folds sooner. */
+  @container office-games (inline-size <= 53.75em) {
+    .office-games__table[data-teams]
+      :is(th, td):is(:nth-child(3), :nth-child(5)) {
+      display: none;
+    }
+    .office-games__table[data-teams] :is(.office-games__club, .office-games__rink) {
+      display: inline;
+    }
+  }
+  @container office-games (inline-size <= 43.75em) {
     .office-games__table:not([data-played]) :is(th, td):nth-last-child(-n + 2) {
       display: none;
     }
     .office-games__who small > b.office-games__short {
       display: inline;
     }
-    .office-games__table:not([data-teams]) :is(th, td):nth-child(4),
-    .office-games__table[data-teams]
-      :is(th, td):is(:nth-child(3), :nth-child(5)) {
+    .office-games__table:not([data-teams]) :is(th, td):nth-child(4) {
       display: none;
     }
-    .office-games__table[data-teams] .office-games__club,
-    .office-games__rink {
+    .office-games__table:not([data-teams]) .office-games__rink {
       display: inline;
     }
     .office-games__who small > b + b::before {
@@ -250,7 +258,7 @@
       inline-size: 108px;
     }
   }
-  @container office-games (inline-size <= 440px) {
+  @container office-games (inline-size <= 27.5em) {
     /* A result needs the room more. The open game has the time. */
     .office-games__table[data-played] :is(th, td):nth-child(2) {
       display: none;

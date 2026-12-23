@@ -149,6 +149,9 @@
       font-weight: 650;
     }
     & button {
+      /* Over the line of games, which comes later where it stands under. */
+      position: relative;
+      z-index: 1;
       min-block-size: 32px;
       margin: -5px 0 -8px;
       padding: 0;
