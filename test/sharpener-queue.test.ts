@@ -313,6 +313,14 @@ describe("the sharpener's queue", () => {
     expect(overview).toContain("Since January");
     expect(overview).toContain("**Cycles:** 16");
     expect(overview).toContain("**Skaters:** 2");
+    expect(overview).toContain("**Reserved:** 2");
+    expect(overview).toContain("**Cancelled:** 0");
+    expect(overview).not.toContain("**Low rings:**");
+    expect(overview).toContain("Open the dashboard");
+    await stored(
+      "UPDATE hollows SET cycles_used = cycle_capacity WHERE id = 'radius-1_2'",
+    );
+    expect(await see("sharpen:stats:overview")).toContain("**Low rings:** 1");
     expect(await see("sharpen:stats:hollows")).toContain(
       "1/2″ does most of the work",
     );

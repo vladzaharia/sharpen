@@ -718,6 +718,10 @@ export type Statistics = {
   changes: number;
   skaters: number;
   skipped: number;
+  reserved: number;
+  cancelled: number;
+  /** Rings in use that need replacing. */
+  lowRings: number;
   hollows: readonly { id: string; pairs: number }[];
   members: readonly {
     id: string;
@@ -790,6 +794,11 @@ export function statistics(
                 ["hollow_change", "Hollow changes", String(stats.changes)],
                 ["pos_s", "Skaters", String(stats.skaters)],
                 ["skipped", "Not sharpened", String(stats.skipped)],
+                ["reserved", "Reserved", String(stats.reserved)],
+                ["cancel", "Cancelled", String(stats.cancelled)],
+                ...(stats.lowRings
+                  ? [["ring_low", "Low rings", String(stats.lowRings)] as const]
+                  : []),
               ],
             ];
   return only(
@@ -805,7 +814,10 @@ export function statistics(
             look: view === tab && !member ? "main" : "plain",
           }),
         ) as [Button, Button, Button],
-        [press("rings", "hollows:rings:all")],
+        [
+          press("rings", "hollows:rings:all"),
+          press("dashboard", webUrl("/dashboard")),
+        ],
       ],
     }),
   );

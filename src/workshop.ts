@@ -8973,11 +8973,19 @@ export class Workshop extends DurableObject<Env> {
       )
       .toArray();
     const counted = sql
-      .exec<{ changes: number; skaters: number; skipped: number }>(
+      .exec<{
+        changes: number;
+        skaters: number;
+        skipped: number;
+        reserved: number;
+        cancelled: number;
+      }>(
         `SELECT
           (SELECT COUNT(*) FROM (SELECT hollow_id, LAG(hollow_id) OVER (PARTITION BY user_id ORDER BY id) AS last FROM events WHERE kind = 'completed') WHERE last IS NOT NULL AND last IS NOT hollow_id) AS changes,
           (SELECT COUNT(DISTINCT user_id) FROM events WHERE kind = 'completed') AS skaters,
-          (SELECT COUNT(*) FROM events WHERE kind = 'not-sharpened') AS skipped`,
+          (SELECT COUNT(*) FROM events WHERE kind = 'not-sharpened') AS skipped,
+          (SELECT COUNT(*) FROM events WHERE kind = 'reserved') AS reserved,
+          (SELECT COUNT(*) FROM events WHERE kind = 'cancelled') AS cancelled`,
       )
       .one();
     return {
@@ -8990,6 +8998,7 @@ export class Workshop extends DurableObject<Env> {
       pairs: used.reduce((sum, ring) => sum + ring.pairs, 0),
       cycles: used.reduce((sum, ring) => sum + ring.cycles, 0),
       hollows: used.filter((ring) => ring.pairs),
+      lowRings: this.lowRingCount(this.settings()),
       members: sql
         .exec<Statistics["members"][number]>(
           "SELECT m.id, COALESCE((SELECT NULLIF(p.name,'') FROM profiles f JOIN people p ON p.id=f.person_id WHERE f.discord_id=m.id), m.name) AS name, SUM(e.kind = 'completed') AS pairs, SUM(e.kind = 'reserved') AS reserved, SUM(e.kind = 'cancelled') AS cancelled FROM members m JOIN events e ON e.user_id = m.id GROUP BY m.id ORDER BY pairs DESC, reserved DESC",
