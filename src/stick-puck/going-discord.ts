@@ -32,6 +32,7 @@ import type { ArenaWeek } from "./arena-week";
 import {
   type GoingRole,
   goingGate,
+  pickedSince,
   pickRefusal,
   type SessionOption,
   setPicks,
@@ -72,7 +73,7 @@ import type { SessionKind } from "./types";
 /** Discord's most options in one select. */
 const MOST = 25;
 const PICKER =
-  /^sp:(going|going-day|going-pick|dropin|dropin-day|dropin-pick|dropin-goalie):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+)(?::(\d{4}-\d{2}-\d{2}))?$/;
+  /^sp:(going|going-day|going-pick|dropin|dropin-day|dropin-pick|dropin-goalie):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+)(?::(\d{4}-\d{2}-\d{2}))?(?::t([0-9a-z]{1,12}))?$/;
 const ONE =
   /^sp:(go|goal|off):(sp|di):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+):([0-9a-f]+)$/;
 
@@ -135,7 +136,12 @@ const jersey = ({ core, i, user }: Side, times: IceTime[]) =>
   ICE_JERSEY;
 
 /** What was saved: one time with its rooms and who else skates, or each time on a line. */
-function saved(side: Side, week: ArenaWeek, times: IceTime[]): Message {
+function saved(
+  side: Side,
+  week: ArenaWeek,
+  times: IceTime[],
+  stays?: string,
+): Message {
   const { user, core } = side;
   const skating = skatingOf(core, week);
   const [one] = times;
@@ -154,6 +160,7 @@ function saved(side: Side, week: ArenaWeek, times: IceTime[]): Message {
         note: [
           !fits && `With ${who}`,
           where,
+          stays,
           `${seen(side, week)}. Spots are booked at the arena`,
           jersey(side, times),
         ]
@@ -180,6 +187,8 @@ function saved(side: Side, week: ArenaWeek, times: IceTime[]): Message {
           const who = others(time, user, skating);
           return `${upper(whenAt(time, week.today))}${time.inGoal.includes(user) ? ", in goal" : ""}${who ? `, with ${who}` : ""}`;
         }),
+        stays,
+        `${seen(side, week)}. Spots are booked at the arena`,
         jersey(side, times),
       ]
         .filter(Boolean)
@@ -199,7 +208,7 @@ const notGoing = (week: ArenaWeek, off: IceTime[]) =>
     }),
   );
 
-function unchanged(week: ArenaWeek, mine: IceTime[]) {
+function unchanged(week: ArenaWeek, mine: IceTime[], stays?: string) {
   const days = `Nothing changed. You go ${daysOf(mine, week.today)}`;
   return only(
     sentence({
@@ -209,7 +218,9 @@ function unchanged(week: ArenaWeek, mine: IceTime[]) {
           ? days
           : `Nothing changed. You go ${plural(mine.length, "time")} this week`,
       note: mine.length
-        ? upper(list(mine.map((time) => whenAt(time, week.today))))
+        ? [upper(list(mine.map((time) => whenAt(time, week.today)))), stays]
+            .filter(Boolean)
+            .join("\n")
         : undefined,
       buttons: row(another(week)),
     }),
@@ -343,6 +354,8 @@ function picker(
   const shown = chosen ? times.filter(({ date }) => date === chosen) : times;
   const skating = skatingOf(side.core, week);
   const sheets = namesSheet(week, shown);
+  // A list names when it was made, so that it decides nothing picked since.
+  const made = `:t${side.now.toString(36)}`;
   const select = (role: GoingRole, action: string) => {
     const mine = (time: IceTime) =>
       (role === "goalie" ? time.inGoal : time.skate).includes(user);
@@ -357,7 +370,7 @@ function picker(
             components: [
               {
                 type: 3 as const,
-                custom_id: id(action, chosen),
+                custom_id: `${id(action, chosen)}${made}`,
                 placeholder: "Pick your times",
                 min_values: 0,
                 max_values: open.length,
@@ -479,6 +492,7 @@ function pressList(
   values: string[],
   goalie: boolean,
   day?: string,
+  made?: string,
 ): Message {
   const { core, user, now } = side;
   const { monday, rink, kind } = week;
@@ -507,24 +521,41 @@ function pressList(
           );
         })
       : [];
+  const since = made
+    ? pickedSince(
+        core.storage.sql,
+        monday,
+        rink.id,
+        user,
+        Number.parseInt(made, 36),
+      )
+    : new Set<string>();
+  // Picked after the list was made and left unticked in it: it stays.
+  const later = offered.filter(
+    (key) => since.has(key) && !values.includes(key) && !kept.includes(key),
+  );
   const changed = setPicks(
     core,
     monday,
     rink.id,
     user,
     offered,
-    [...values, ...kept],
+    [...values, ...kept, ...later],
     now,
     kind,
-    goalie ? values : kept,
+    goalie ? [...values, ...later] : kept,
   );
   const after = again(side, week);
   const mine = timesOf(after).filter(
     (time) => !time.started && goes(time, user),
   );
-  if (!changed) return unchanged(after, mine);
+  const left = mine.filter((time) => later.includes(time.key));
+  const stays = left.length
+    ? `${upper(list(left.map((time) => whenAt(time, week.today))))} ${left.length > 1 ? "stay" : "stays"} on, picked after this list`
+    : undefined;
+  if (!changed) return unchanged(after, mine, stays);
   return mine.length
-    ? saved(side, after, mine)
+    ? saved(side, after, mine, stays)
     : notGoing(
         after,
         before.filter((time) => !time.started && goes(time, user)),
@@ -579,6 +610,7 @@ export function routeGoing(core: Core, i: Interaction, user: string): object {
             values,
             action.endsWith("-goalie"),
             listed?.[4],
+            listed?.[5],
           )
         : picker(side, week, options, values[0]),
     );

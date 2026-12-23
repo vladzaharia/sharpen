@@ -198,6 +198,25 @@ describe("one arena's post", () => {
     }
   });
 
+  it("says through which day a partly listed week is listed, never that it is over", () => {
+    const week = arenaWeek("lynnwood", 0);
+    const status = { ...week.status, listedTo: "2026-12-15" };
+    const gone = week.sessions.filter(
+      (one) => one.startsAt < Date.parse("2026-12-16T08:00:00Z") / 1000,
+    );
+    for (const part of [
+      { ...week, status, today: "2026-12-15", now: Number.MAX_SAFE_INTEGER },
+      { ...week, status, today: "2026-12-16", now: Number.MAX_SAFE_INTEGER },
+      { ...week, status, sessions: [] },
+      { ...week, status, sessions: gone, today: "2026-12-16", now: 4e12 },
+    ]) {
+      expect(said(part)).toContain("is listed through Tue, Dec 15");
+      expect(said(part)).not.toContain("over for this week");
+      expect(said(part)).not.toContain("No Stick and Puck");
+      expectRich(all(part));
+    }
+  });
+
   const short = (): ArenaWeek => {
     const week = arenaWeek("lynnwood", 0);
     return { ...week, sessions: week.sessions.slice(0, 3) };
@@ -503,6 +522,22 @@ describe("drop-in lines", () => {
       spots: { left: 3, capacity: 20 },
     };
     expect(ids(all(week))).toContain(another);
+  });
+
+  it("offers a way in goal on one open drop-in that nobody goes to", () => {
+    const all5 = dropInWeek("snoking-renton", 0);
+    const week = {
+      ...all5,
+      sessions: all5.sessions.slice(0, 1).map((s) => ({
+        ...s,
+        spots: { left: 5, capacity: 20 },
+        goalies: { left: 1, capacity: 2 },
+      })),
+    };
+    expect(ids(all(week))).toContain(
+      goingButtonId(WEEK_MONDAY, "snoking-renton", "drop-in"),
+    );
+    expectRich(all(week));
   });
 
   it("offers the net where only goalie places are open", () => {

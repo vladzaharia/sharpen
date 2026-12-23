@@ -166,6 +166,8 @@ const press = (custom_id: string, user: string, values?: string[]) =>
     data: { custom_id, ...(values && { values }) },
   } as Partial<Interaction>);
 const BUTTON = `sp:dropin:${WEEK}:kraken`;
+/** A time picker's id without the moment its list was made. */
+const unstamped = (id?: string) => id?.replace(/:t[0-9a-z]+$/, "");
 const PICK = `sp:dropin-pick:${WEEK}:kraken`;
 
 const selectsOf = async (id: string, user: string, values?: string[]) => {
@@ -248,7 +250,7 @@ describe("skater or goalie on a drop-in", () => {
     await pick(MAYA, drop(), true);
     await workshop().handle(press(GOALIE, MAYA, [b as string]));
     const { selects } = await selectsOf(BUTTON, MAYA);
-    expect(selects.map((s) => s.custom_id)).toEqual([PICK, GOALIE]);
+    expect(selects.map((s) => unstamped(s.custom_id))).toEqual([PICK, GOALIE]);
     expect(
       selects.map((s) => (s as { placeholder?: string }).placeholder),
     ).toEqual(["Pick your times", "Pick your times"]);
@@ -315,7 +317,7 @@ describe("skater or goalie on a drop-in", () => {
     expect(at('"**In goal**"')).toBeLessThan(at(GOALIE));
     expect(selects).toHaveLength(2);
     const sp = await selectsOf(`sp:going:${WEEK}:kraken`, MAYA);
-    expect(sp.selects.map((x) => x.custom_id)).toEqual([
+    expect(sp.selects.map((x) => unstamped(x.custom_id))).toEqual([
       `sp:going-pick:${WEEK}:kraken`,
     ]);
     expect(sp.text).not.toContain("In goal");
@@ -345,7 +347,7 @@ describe("skater or goalie on a drop-in", () => {
     ];
     await pass();
     const opened = await selectsOf(BUTTON, MAYA);
-    expect(opened.selects.map((x) => x.custom_id)).toEqual([
+    expect(opened.selects.map((x) => unstamped(x.custom_id))).toEqual([
       `sp:dropin-day:${WEEK}:kraken`,
     ]);
     const days = (opened.selects[0]?.options ?? []).map((o) => o.value);
@@ -354,7 +356,7 @@ describe("skater or goalie on a drop-in", () => {
     const day = await selectsOf(`sp:dropin-day:${WEEK}:kraken`, MAYA, [
       d1 as string,
     ]);
-    expect(day.selects.map((x) => x.custom_id)).toEqual([
+    expect(day.selects.map((x) => unstamped(x.custom_id))).toEqual([
       `sp:dropin-pick:${WEEK}:kraken:${d1}`,
       `sp:dropin-goalie:${WEEK}:kraken:${d1}`,
     ]);

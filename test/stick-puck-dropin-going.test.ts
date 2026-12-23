@@ -159,6 +159,8 @@ const handled = async (input: Interaction) =>
   (await workshop().handle(input)) as unknown as Reply;
 
 const BUTTON = `sp:dropin:${WEEK}:kraken`;
+/** A time picker's id without the moment its list was made. */
+const unstamped = (id?: string) => id?.replace(/:t[0-9a-z]+$/, "");
 const PICK = `sp:dropin-pick:${WEEK}:kraken`;
 const SP_PICK = `sp:going-pick:${WEEK}:kraken`;
 type Part = {
@@ -217,7 +219,7 @@ describe("I'm going for drop-ins", () => {
     expect(reply.type).toBe(4);
     expect(words(reply)).toContain("Which Drop-ins are you going to?");
     const [menu] = selects(reply);
-    expect(menu?.custom_id).toBe(`${PICK}`);
+    expect(unstamped(menu?.custom_id)).toBe(`${PICK}`);
     const options = menu?.options ?? [];
     expect(options.length).toBeGreaterThan(0);
     expect(options.every((o) => o.value.includes(":drop-in:"))).toBe(true);
@@ -356,6 +358,41 @@ describe("I'm going for drop-ins", () => {
       { kind: "stick-puck", going_rev: 0 },
     ]);
     expect(calls).toEqual([]);
+  });
+
+  it("an old list keeps a time picked after it and says so", async () => {
+    const [one, two] = dropIns()
+      .map(sessionKey)
+      .filter((key, at, keys) => keys.indexOf(key) === at) as [string, string];
+    const old = selects(await handled(press(BUTTON, MAYA)))[0]
+      ?.custom_id as string;
+    vi.setSystemTime(Date.now() + 1000);
+    await handled(press(PICK, MAYA, [two]));
+    vi.setSystemTime(Date.now() + 1000);
+    const reply = await handled(press(old, MAYA, [one]));
+    expect((await rows()).map((row) => row.session_key).toSorted()).toEqual(
+      [one, two].toSorted(),
+    );
+    expect(words(reply)).toContain("stays on, picked after this list");
+    const again = await handled(press(old, MAYA, []));
+    expect((await rows()).map((row) => row.session_key)).toContain(two);
+    expect(words(again)).toContain("picked after this list");
+  });
+
+  it("a list opened after a pick still takes it off", async () => {
+    const key = sessionKey(first(dropIns()));
+    await handled(press(PICK, MAYA, [key]));
+    vi.setSystemTime(Date.now() + 1000);
+    const fresh = selects(await handled(press(BUTTON, MAYA)))[0]
+      ?.custom_id as string;
+    await handled(press(fresh, MAYA, []));
+    expect(await rows()).toEqual([]);
+  });
+
+  it("says who sees the name after several times are saved", async () => {
+    const keys = [...new Set(dropIns().map(sessionKey))].slice(0, 2);
+    const reply = await handled(press(PICK, MAYA, keys));
+    expect(words(reply)).toContain("sees your name");
   });
 
   it("a restart between opening the picker and picking still works", async () => {

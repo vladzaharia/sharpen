@@ -281,7 +281,7 @@ function drawn(
     ...(out && { out }),
   };
   const open_ = word
-    ? word.toLowerCase()
+    ? word.replace(/^./, (letter) => letter.toLowerCase())
     : out
       ? "every time is full"
       : plural(open.length, "open time");
@@ -441,7 +441,10 @@ function buttonsOf(week: ArenaWeek, live: IceTime[]): Buttons {
   const site = press("site", siteOf(week));
   // Also with a name on a time: its owner comes off there.
   const another =
-    (open.length > 1 || live.some((time) => club(time).length)) &&
+    (open.length > 1 ||
+      live.some((time) => club(time).length) ||
+      // One time with both places and no press for the net: the list has it.
+      (!goal && open.some((time) => time.left !== 0 && !!time.goalies))) &&
     press("another", goingButtonId(week.monday, week.rink.id, week.kind));
   if (!next) return [goal, another, site].filter(Boolean) as unknown as Buttons;
   const when = whenOf(next, today);
@@ -474,6 +477,34 @@ export function arenaMessage(
       ? `${textEmoji("calendar")} Listed through ${dayLabel(horizon.through)}`
       : undefined;
   const ended = week.today > addDays(week.monday, 6);
+  const { listedTo } = week.status;
+  // Part of the week is listed and none of that is ahead: the rest may still come.
+  if (
+    !ended &&
+    loaded(week) &&
+    !live.length &&
+    listedTo !== undefined &&
+    listedTo >= week.monday &&
+    listedTo < addDays(week.monday, 6)
+  ) {
+    const day = dayLabel(listedTo);
+    const long = `${kind} at ${name} is listed through ${day}`;
+    const fits = long.length <= FIRST;
+    const say = fits ? long : `${kind} is listed through ${day}`;
+    return ticket({
+      face: drawn(
+        { ...week, status: { ...week.status, stale: false } },
+        times,
+        skating,
+        say,
+        times.at(-1),
+        `Listed through ${weekday(listedTo)}`,
+      ),
+      say,
+      note: fits ? range : `${name}, ${range}`,
+      buttons: [site],
+    });
+  }
   if (!ended && (!loaded(week) || !times.length)) {
     const [long, short, word] = !loaded(week)
       ? [
