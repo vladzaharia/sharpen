@@ -17,9 +17,9 @@ import type { Entry } from "./settings-index";
 import { LeagueComes, LeagueList } from "./settings-sections/league";
 import { leagueSourcesQuery } from "./settings-sections/league-data";
 import { IceLink, NoArea, SessionLinks } from "./settings-sections/links";
-import { SectionPicture } from "./settings-sections/pictures";
+import { sectionPicture } from "./settings-sections/pictures";
 import { ServicePanel } from "./settings-sections/service-panel";
-import { RosterPicture } from "./settings-sections/team-defaults";
+import { rosterPicture } from "./settings-sections/team-defaults";
 
 /** The fields of one section in their groups, with what stands around its form. */
 export function SectionContent({
@@ -115,34 +115,35 @@ export function SectionContent({
             !data.equipment.exclusive
           }
           groups={groups()}
-          picture={(values) => <SectionPicture data={data} values={values} />}
-          beside={
-            section === "teams" && part !== "messages"
-              ? (drafted) =>
-                  league ? (
-                    <>
-                      <QueryContent query={sources}>
-                        {(items) => (
-                          <LeagueList
-                            key={String(data.paused)}
-                            data={items}
-                            paused={data.paused}
-                          />
-                        )}
-                      </QueryContent>
-                      {drafted("fetchScope") !== undefined && (
-                        <LeagueComes level={String(drafted("fetchScope"))} />
-                      )}
-                    </>
-                  ) : (
-                    <RosterPicture
-                      skaters={Number(drafted("maxSkaters"))}
-                      goalies={Number(drafted("maxGoalies"))}
-                    />
+          picture={(values) =>
+            league
+              ? values.fetchScope === undefined
+                ? undefined
+                : {
+                    title: "Comes from the league",
+                    body: <LeagueComes level={String(values.fetchScope)} />,
+                    last: true,
+                  }
+              : section === "teams" && part !== "messages"
+                ? rosterPicture(
+                    Number(values.maxSkaters),
+                    Number(values.maxGoalies),
                   )
-              : undefined
+                : sectionPicture(data, values)
           }
-        />
+        >
+          {league && (
+            <QueryContent query={sources}>
+              {(items) => (
+                <LeagueList
+                  key={String(data.paused)}
+                  data={items}
+                  paused={data.paused}
+                />
+              )}
+            </QueryContent>
+          )}
+        </SettingsForm>
       )}
       {part === "messages" &&
         data.scope === "manager" &&

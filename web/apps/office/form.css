@@ -366,37 +366,6 @@
       gap: 0 16px;
     }
   }
-  /* What stands with a form: a picture drawn from its values, or a list that belongs to it. */
-  .office-form__beside {
-    display: grid;
-    gap: 28px;
-  }
-  /* On a narrow page a picture comes first. It holds no control, so the order of focus is unchanged. */
-  .office-form__beside:has(> .office-team-defaults) {
-    order: -1;
-  }
-  /* Wide, one of them stands in a column of its own. */
-  @container shell-main (inline-size >= 66rem) {
-    .office-form:has(> .office-form__beside) {
-      display: grid;
-      grid-template-columns: minmax(0, 760px) minmax(0, 25rem);
-      align-content: start;
-      column-gap: 28px;
-    }
-    .office-form:has(> .office-form__beside) > * {
-      grid-column: 1;
-    }
-    .office-form__beside {
-      display: contents;
-    }
-    .office-form__beside > * {
-      grid-column: 1;
-    }
-    .office-form__beside > :is(.office-league__comes, .office-team-defaults) {
-      grid-column: 2;
-      grid-row: 1 / span 4;
-    }
-  }
   .office-form__row.office-form__row[data-row="fetchScope"] {
     display: block;
     border: 0;

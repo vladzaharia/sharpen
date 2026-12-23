@@ -7,8 +7,8 @@ import {
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 import type { PageData } from "../../../settings/data";
 import { ownOf } from "../../../settings/data";
-import { Touches } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
+import type { Picture } from "./beside";
 import css from "./extra.css?url";
 import {
   CARDS_TO_TEAMS,
@@ -250,14 +250,11 @@ function Weekly({ data, values }: { data: PageData; values: Values }) {
   );
 }
 
-/** The picture beside a form, drawn from what the form holds now. */
-export function SectionPicture({
-  data,
-  values,
-}: {
-  data: PageData;
-  values: Values;
-}) {
+/** The picture of a section, drawn from what its form holds now. */
+export function sectionPicture(
+  data: PageData,
+  values: Values,
+): Picture | undefined {
   const day = WEEKDAY_NAMES[Number(values.postDay)];
   const picture =
     "captainsChannelId" in values || "announcementsChannelId" in values
@@ -277,14 +274,15 @@ export function SectionPicture({
                   body: <Weekly data={data} values={values} />,
                 }
               : undefined;
-  if (!picture) return null;
   return (
-    <Touches of={picture.title} title={picture.title}>
-      <Styles href={css} />
-      <div className="office-extra__picture">
-        <h2>{picture.title}</h2>
-        {picture.body}
-      </div>
-    </Touches>
+    picture && {
+      title: picture.title,
+      body: (
+        <div className="office-extra__picture">
+          <Styles href={css} />
+          {picture.body}
+        </div>
+      ),
+    }
   );
 }

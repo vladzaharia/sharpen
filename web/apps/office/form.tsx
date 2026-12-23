@@ -23,6 +23,7 @@ import { problemOf, SettingRow } from "./form-fields";
 import { type Edit, type Edits, forget, keep, keptOn } from "./form-kept";
 import { type GroupView, rowsOf } from "./form-rows";
 import { Changes, Lost, outOfDate, SaveBar } from "./save-bar";
+import { Beside, type Picture } from "./settings-sections/beside";
 import {
   ConnectedServers,
   EquipmentPoolGroup,
@@ -46,7 +47,7 @@ export function SettingsForm({
   withPool,
   before,
   picture,
-  beside,
+  children,
 }: {
   data: PageData;
   section: SectionDescriptor;
@@ -55,9 +56,9 @@ export function SettingsForm({
   withPool: boolean;
   before?: ReactNode;
   /** Drawn from what the form holds now. */
-  picture?: (values: Record<string, unknown>) => ReactNode;
-  /** What stands with the form and follows what is typed in it. */
-  beside?: (drafted: (field: string) => unknown) => ReactNode;
+  picture?: (values: Record<string, unknown>) => Picture | undefined;
+  /** What belongs to the section and stands under its rows. */
+  children?: ReactNode;
 }) {
   const { guild } = useWorkspace();
   const visit = useLocation();
@@ -245,15 +246,14 @@ export function SettingsForm({
     window.addEventListener("keydown", save);
     return () => window.removeEventListener("keydown", save);
   }, [editable, formId]);
-  const drawn = beside?.(
-    (field) => all.find((row) => row.field.id === field)?.props.draft,
+  const drawn = picture?.(
+    Object.fromEntries(all.map((row) => [row.field.id, row.props.draft])),
   );
-  const stands = drawn && <div className="office-form__beside">{drawn}</div>;
   if (!rows.length)
     return (
       <>
         <Lost diffs={lost} />
-        {stands}
+        {children}
       </>
     );
   const discard = () => {
@@ -277,9 +277,7 @@ export function SettingsForm({
       <Styles href={css} />
       <Lost diffs={lost} />
       {before}
-      {picture?.(
-        Object.fromEntries(all.map((row) => [row.field.id, row.props.draft])),
-      )}
+      {drawn && !drawn.last && <Beside {...drawn} />}
       {!editable && !data.access.administrator && (
         <p className="office-settings__locked office-form__locked">
           <Lock aria-hidden />
@@ -372,7 +370,8 @@ export function SettingsForm({
           </div>
         )}
       </Form>
-      {stands}
+      {children}
+      {drawn?.last && <Beside {...drawn} />}
       {(dirty || busy) && (
         <SaveBar
           diffs={diffs}
