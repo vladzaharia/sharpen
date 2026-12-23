@@ -28,6 +28,7 @@ import type { Skate } from "./practice/session";
 export function RunnerDone({
   skate,
   finished,
+  done = skate.drills.length,
   entry,
   side,
   back,
@@ -36,6 +37,8 @@ export function RunnerDone({
 }: {
   skate: Skate;
   finished: number;
+  /** How many of its drills, from the first. */
+  done?: number;
   entry?: ComponentProps<typeof SaveWorkout>["entry"];
   side: ReactNode;
   back: () => void;
@@ -67,7 +70,7 @@ export function RunnerDone({
       >
         <Poster as="h1" lines={[`${finished} min`]} cap={0.3} />
         <ol className="hone-library__down" aria-label="Drills">
-          {drillsOf(skate.drills, skate).map(({ i, x }, at) => (
+          {drillsOf(skate.drills.slice(0, done), skate).map(({ i, x }, at) => (
             <li
               // biome-ignore lint/suspicious/noArrayIndexKey: a drill may stand twice, and what was done never changes.
               key={`${i} ${at}`}

@@ -46,7 +46,8 @@ type Page =
   | "shared"
   | "missing"
   | DrillChoice
-  | (Skate & { finished?: number });
+  /** A session, or once it is logged its minutes and how many drills. */
+  | (Skate & { finished?: number; done?: number });
 
 export type PracticeView = { page: Page; top?: number; focus?: string };
 
@@ -379,11 +380,12 @@ function Workspace(props: Props) {
           />
         );
       if (page.finished !== undefined) {
-        const { finished, ...skate } = page;
+        const { finished, done, ...skate } = page;
         return (
           <RunnerDone
             skate={skate}
             finished={finished}
+            done={done}
             entry={state.log[0]}
             side={beside}
             back={back}
@@ -399,9 +401,9 @@ function Workspace(props: Props) {
           editor={editor}
           back={back}
           ended={() => forget(undefined)}
-          logged={(finished) => {
+          logged={(finished, done) => {
             forget(undefined);
-            go({ ...page, finished }, "replace");
+            go({ ...page, finished, done }, "replace");
           }}
           gone={
             <GonePage

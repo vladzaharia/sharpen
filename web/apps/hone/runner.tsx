@@ -122,8 +122,8 @@ type Props = {
   back: () => void;
   /** It ended without a log, whatever opens next. */
   ended?: () => void;
-  /** Moves on to what was done, and its minutes. */
-  logged: (minutes: number) => void;
+  /** Moves on to what was done: its minutes and how many drills. */
+  logged: (minutes: number, done: number) => void;
   /** Stands when the session was taken away. */
   gone: ReactNode;
 };
@@ -234,6 +234,7 @@ function Live({
         known
           ? Math.max(1, Math.round(elapsed / 60))
           : minutes.slice(0, count).reduce((sum, m) => sum + m, 0),
+        count,
       );
     }
   }
