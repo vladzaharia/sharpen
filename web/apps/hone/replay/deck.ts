@@ -227,6 +227,7 @@ function release(slot?: Slot) {
     video.removeAttribute("src");
     video.load();
   }
+  if (video.isConnected) video.remove();
   if (blob) URL.revokeObjectURL(blob);
 }
 
@@ -496,6 +497,12 @@ export class Deck {
     video.disableRemotePlayback = true;
     video.disablePictureInPicture = true;
     video.preload = "auto";
+    // WebKit on Linux plays and draws a video only while it is in the document.
+    // A box of no size does; a hidden one does not.
+    if (document.body) {
+      video.style.cssText = "position:fixed;width:0;height:0";
+      document.body.appendChild(video);
+    }
     const controller = new AbortController();
     const slot: Slot = {
       video,

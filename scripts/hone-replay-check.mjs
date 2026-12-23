@@ -251,7 +251,11 @@ async function manualOpen(page, reason) {
         configurable: true,
       });
     HTMLMediaElement.prototype.play = function () {
-      if (!(this instanceof HTMLVideoElement) || this.isConnected)
+      // The deck's own video lies loose in the body; every other is in a page.
+      if (
+        !(this instanceof HTMLVideoElement) ||
+        (this.isConnected && this.parentElement !== document.body)
+      )
         return play.call(this);
       muted.push(this.muted);
       return Promise.reject(
