@@ -48,6 +48,26 @@ describe("the recap", () => {
       }),
     ).toBe("Owls 2–3 Rink Rats in a shootout");
   });
+  it("leaves out goals that do not reach the score", () => {
+    expect(goalsOf({ goalRows, against }, { home: 4, away: 1 })).toEqual([]);
+    expect(goalsOf({ goalRows, against }, { home: 3, away: 2 })).toEqual([]);
+    expect(goalsOf({ goalRows }, { home: 3, away: 1 })).toEqual([]);
+  });
+  it("keeps the goals of a shootout, whose deciding one is not on the sheet", () => {
+    const steps = (home: number, away: number) =>
+      goalsOf({ goalRows, against }, { home, away }, "SO").length;
+    expect(steps(4, 1)).toBe(4);
+    expect(steps(3, 2)).toBe(0);
+    expect(steps(3, 1)).toBe(4);
+    expect(steps(5, 1)).toBe(0);
+    expect(
+      goalsOf(
+        { goalRows: goalRows.slice(0, 1), against },
+        { home: 1, away: 2 },
+        "SO",
+      ),
+    ).toHaveLength(2);
+  });
   it("leaves out goals that another score does not hold", () => {
     expect(goalsOf({ goalRows, against }, { home: 2, away: 1 })).toEqual([]);
     expect(goalsOf({ goalRows, against }, { home: 3, away: 0 })).toEqual([]);

@@ -10,13 +10,25 @@ import {
 import { firstName } from "./day/words";
 import type { Game } from "./ops";
 
-/** The goals in order. A sheet with more goals than the score is about another score. */
+/**
+ * The goals in order, shown only when the sheet's goals of both teams make the score: a short or a
+ * long sheet gives a wrong running score. A shootout's deciding goal is in the score alone.
+ */
 export function goalsOf(
   { goalRows = [], against = [] }: Pick<Game, "goalRows" | "against">,
   score: Score | null,
+  decidedIn?: string | null,
 ): GoalStep[] {
   if (!score || !goalRows.length) return [];
-  if (goalRows.length > score.home || against.length > score.away) return [];
+  const home = score.home - goalRows.length;
+  const away = score.away - against.length;
+  const whole = home === 0 && away === 0;
+  const shootout =
+    decidedIn === "SO" &&
+    (score.home > score.away
+      ? home === 1 && away === 0
+      : home === 0 && away === 1);
+  if (!whole && !shootout) return [];
   return goalSteps({ goalRows, against } as Parameters<typeof goalSteps>[0]);
 }
 
