@@ -27,6 +27,8 @@ type Layers = {
   run?: string;
   /** The side of the entry before, of the same visit. Empty: the page without a side. */
   below?: string;
+  /** The entry of the page itself, under the sides that were stepped to on it. */
+  floor?: number;
 };
 
 /** The field that says what stands beside the page. Everything else in the address is the page. */
@@ -58,6 +60,9 @@ export type ShellHistory = RouterHistory & {
   visit(): number;
   /** Takes the side away and leaves the page. It asks nothing: whoever closes it has asked. */
   closeSide(): void;
+  /** A page's own Back: one step past every side of the page. `false` where nothing lies
+   * before the page, so that the caller can name a place to go. */
+  leavePage(): boolean;
   /** `stays` is asked before a step takes the side away or puts another in its place. `true`
    * keeps it. Without a question it answers at once, and the step is not held up. */
   guardSide(stays: Stays): () => void;
@@ -89,6 +94,7 @@ type Spot = {
   run: string;
   side: string;
   below: string | undefined;
+  floor: number | undefined;
   ids: string[];
   ahead: boolean;
   /** As the router sees it: the page, without a word about layers. */
@@ -162,6 +168,7 @@ function spotOf(location: HistoryLocation): Spot {
     run: layers?.run ?? page,
     side: sideOf(location.href),
     below: layers?.below,
+    floor: layers?.floor,
     ids,
     ahead: layers?.ahead ?? false,
     location: {
@@ -293,10 +300,10 @@ export function shellHistory(
 
   function mark(kind: "push" | "replace", from: Spot, ids: string[]) {
     const ahead = from.ahead && ids.length > 0;
-    const { page, run, below } = from;
+    const { page, run, below, floor } = from;
     write(kind, from.location.href, {
       ...from.location.state,
-      layers: { page, ids, run, below, ...(ahead && { ahead }) },
+      layers: { page, ids, run, below, floor, ...(ahead && { ahead }) },
     });
   }
 
@@ -305,7 +312,7 @@ export function shellHistory(
   function writeSide(
     kind: "push" | "replace",
     from: Spot,
-    { side, below, ids }: Pick<Spot, "side" | "below" | "ids">,
+    { side, below, floor, ids }: Pick<Spot, "side" | "below" | "floor" | "ids">,
     path = withSide(from.location.href, side),
     state?: HistoryState,
   ) {
@@ -316,7 +323,14 @@ export function shellHistory(
       followed: from.location.state.followed,
       // The page stays where it is read, also under an address with a `#`.
       __hashScrollIntoViewOptions: false,
-      layers: { page, ids, run, below, ...(ids.length && ahead && { ahead }) },
+      layers: {
+        page,
+        ids,
+        run,
+        below,
+        floor,
+        ...(ids.length && ahead && { ahead }),
+      },
     });
   }
 
@@ -449,7 +463,12 @@ export function shellHistory(
         writeSide(
           layers ? "replace" : "push",
           from,
-          { side, below: from.side, ids: [] },
+          {
+            side,
+            below: from.side,
+            floor: from.floor ?? from.index - layers,
+            ids: [],
+          },
           path,
           step.state,
         );
@@ -459,7 +478,7 @@ export function shellHistory(
         writeSide(
           "replace",
           from,
-          { side, below: from.below, ids: from.ids },
+          { side, below: from.below, floor: from.floor, ids: from.ids },
           path,
           step.state,
         );
@@ -478,7 +497,7 @@ export function shellHistory(
     const state = { ...step.state, followed: followed || undefined };
     const kind = step.kind === "push" && isHere(step, at) ? "again" : step.kind;
     const from = at;
-    const { run, below } = at;
+    const { run, below, floor } = at;
     // A filter is the same visit. Entries with another side take it over when they are reached.
     const stays = kind !== "push" && !elsewhere && side === at.side;
     if (fits(kind, at)) {
@@ -486,7 +505,13 @@ export function shellHistory(
       write(push && !layers ? "push" : "replace", path, {
         ...state,
         ...(stays && {
-          layers: { page: crypto.randomUUID(), ids: [], run, below },
+          layers: {
+            page: crypto.randomUUID(),
+            ids: [],
+            run,
+            below,
+            floor,
+          },
         }),
       });
       turn({ type: push ? "PUSH" : "REPLACE" }, from);
@@ -497,7 +522,7 @@ export function shellHistory(
           page: crypto.randomUUID(),
           ids: at.ids,
           ahead: true,
-          ...(stays && { run, below }),
+          ...(stays && { run, below, floor }),
         },
       });
       tell({ type: "REPLACE" }, from);
@@ -660,7 +685,7 @@ export function shellHistory(
   /** An entry without state gets a key and an index, or it would be another page at every look. */
   function adopt(action: Action) {
     const from = at;
-    const { page, ids, ahead, run, below } = from;
+    const { page, ids, ahead, run, below, floor } = from;
     // The same link pressed twice writes over its own entry.
     const same =
       action.type === "REPLACE" || base.location.href === from.location.href;
@@ -674,7 +699,7 @@ export function shellHistory(
         __TSR_key: key,
         __TSR_index: from.index + (same ? 0 : 1),
         ...(same && {
-          layers: { page, ids, run, below, ...(ahead && { ahead }) },
+          layers: { page, ids, run, below, floor, ...(ahead && { ahead }) },
         }),
       } as HistoryState);
     } finally {
@@ -842,6 +867,19 @@ export function shellHistory(
     closeSide() {
       steps.push({ kind: "close" });
       proceed();
+    },
+    leavePage() {
+      const page = at.floor ?? at.index - at.ids.length;
+      if (!page) return false;
+      const by = page - 1 - (at.index - at.ids.length);
+      const go = () => travel(by, undefined);
+      const answer = at.side && guard?.(plain(""));
+      if (!answer) go();
+      else
+        void Promise.resolve(answer).then((stay) => {
+          if (!stay) go();
+        });
+      return true;
     },
     guardSide(stays) {
       guard = stays;
