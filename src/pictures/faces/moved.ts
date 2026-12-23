@@ -2,6 +2,7 @@ import {
   band,
   escapeXml,
   field,
+  figures,
   HEIGHT,
   INK,
   paint,
@@ -20,7 +21,7 @@ export function moved(game: Announced, alt: string) {
   const drawn = ticket(
     field(u.deep) +
       band(230, 900, u.field) +
-      split(game.time.replace(/\s*[AP]M$/, ""), u.onDeep, u.ink) +
+      split(figures(game.time), u.onDeep, u.ink) +
       words("Moved", 26, 252, 40, game.them ? 370 : 480, INK, { wide: 88 }) +
       (game.them ? sign(game.them, 412, 144, 112) : ""),
     stub(game, u.deep, u.onDeep),
