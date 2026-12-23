@@ -234,11 +234,11 @@ export function EventsPage({ team, guild, today }: ViewProps) {
   // A read that failed says nothing of what there is.
   const missing = Boolean(
     chosen.value &&
-    !asked &&
-    !events.busy &&
-    !past.busy &&
-    !events.failure &&
-    !past.failure,
+      !asked &&
+      !events.busy &&
+      !past.busy &&
+      !events.failure &&
+      !past.failure,
   );
   const shown = asked ?? rows.find(({ event }) => !event.cancelled) ?? rows[0];
   const ended = past.rows

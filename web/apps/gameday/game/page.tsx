@@ -18,6 +18,7 @@ import { plural } from "../../../team/format";
 import { Badge } from "../../../ui";
 import { PhoneButton } from "../../device/phone";
 import { untilLine } from "../../player/game/words";
+import { RulebookLink } from "../../rulebook-link";
 import { useRollRows } from "../attendance";
 import {
   BenchPage,
@@ -45,7 +46,6 @@ import styles from "./game.css?url";
 import { LineupBody, WhoIsIn } from "./lineup";
 import { announced, skatersOf } from "./places";
 import { StartBody } from "./start";
-import { RulebookLink } from "../../rulebook-link";
 import { LastTime, Leaders } from "./them";
 import { lineupTitle, standOf } from "./words";
 

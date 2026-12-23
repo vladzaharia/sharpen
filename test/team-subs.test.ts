@@ -1280,11 +1280,10 @@ describe("sub asks", () => {
           personId: "s1",
           status: "out",
         });
-        if (member)
-          answer(sql, as(member), now + 4, { gameId, status: "in" });
-        expect(
-          replyAsk(sql, ask.id, "s1", "accept", now + 5, QUIET),
-        ).toEqual({ state });
+        if (member) answer(sql, as(member), now + 4, { gameId, status: "in" });
+        expect(replyAsk(sql, ask.id, "s1", "accept", now + 5, QUIET)).toEqual({
+          state,
+        });
         expect(
           sql
             .exec(
