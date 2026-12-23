@@ -985,13 +985,11 @@ export async function officeReads(page) {
       games: gamesFixture,
     }),
     "/api/team/game": (query) => ({ ...gameDetail(query.get("id")), ...times }),
-    "/api/team/team": () => ({
+    "/api/team/team": (query) => ({
       ...times,
-      team: {
-        id: team.id,
-        name: team.name,
-        logo_emoji_id: team.logo_emoji_id,
-      },
+      team: (({ id, name, logo_emoji_id }) => ({ id, name, logo_emoji_id }))(
+        teams.find((item) => item.id === query.get("id")) ?? team,
+      ),
       administrator: true,
       manager: true,
       method: "traditional",

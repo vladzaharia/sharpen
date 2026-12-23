@@ -748,7 +748,7 @@ try {
           name: "Settings",
           exact: true,
         });
-        for (const name of ["Modules", "Roles", "Channels", "Time zone"])
+        for (const name of ["What’s on", "Roles", "Channels", "Time zone"])
           await settings.getByRole("link", { name, exact: true }).waitFor();
         await page.getByText("No games this week", { exact: true }).waitFor();
         assert.equal(await page.getByRole("alert").count(), 0);
