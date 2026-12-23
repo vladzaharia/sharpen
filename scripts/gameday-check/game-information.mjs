@@ -20,7 +20,17 @@ const wrapUp = (p) =>
 
 /** The same address survives a threshold, a reload, an edit and a trip back to the calendar. */
 export async function run(h, size) {
-  const { open, lineupGame, now, url, guildId, shot, noOverflow, step } = h;
+  const {
+    open,
+    lineupGame,
+    now,
+    url,
+    guildId,
+    shot,
+    noOverflow,
+    goPlace,
+    openPlace,
+  } = h;
   /** The pane of today: beside the page, or behind Details below the desktop width. */
   const today = async (p) => {
     if (size[0] !== "desktop")
@@ -233,8 +243,8 @@ export async function run(h, size) {
     assert.deepEqual(params(p), opened);
     await openGame();
     await nav(p).getByRole("link", { name: "Full lineup" }).click();
-    await step(t, "lineup").waitFor();
-    await step(t, "after").click();
+    await openPlace(t, "lineup").waitFor();
+    await goPlace(t, "after");
     await wrapUp(p).waitFor();
     assert.deepEqual(params(p), {
       ...selection,
@@ -242,7 +252,7 @@ export async function run(h, size) {
       tab: "after",
     });
     await p.goBack();
-    await step(t, "lineup").and(p.locator('[aria-current="step"]')).waitFor();
+    await openPlace(t, "lineup").waitFor();
     assert.deepEqual(params(p), {
       ...selection,
       origin: "schedule",

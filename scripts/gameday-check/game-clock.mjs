@@ -22,7 +22,7 @@ export async function run(h, size) {
   const minute = 60;
   // Same Workshop deadlines on a fast phone, an accurate tablet and a slow desktop.
   const skew = { phone: 3600, tablet: 0, desktop: -3600 }[size[0]];
-  const { open, now, url, lineupGame, shot, step } = h;
+  const { open, now, url, lineupGame, shot, goPlace } = h;
   // The goalie action is available as soon as Home loads, before the sub list.
   if (size[0] === "phone") {
     const game = lineupGame();
@@ -225,11 +225,9 @@ export async function run(h, size) {
     await sheet.getByText(closes, { exact: true }).waitFor();
     const order = sheet
       .getByRole("radiogroup", { name: "How to ask" })
-      .locator("label", { hasText: "Ask in order" });
+      .locator("label", { hasText: "In order" });
     await order.click();
-    assert.ok(
-      await sheet.getByRole("radio", { name: "Ask in order" }).isChecked(),
-    );
+    assert.ok(await sheet.getByRole("radio", { name: "In order" }).isChecked());
     const inks = () =>
       order.evaluate((label) =>
         [label, ...label.querySelectorAll("*")].map((el) => {
@@ -281,7 +279,7 @@ export async function run(h, size) {
     const p = t.page;
     await p.clock.install({ time: (now + skew) * 1000 });
     await p.goto(`${url("/g1")}&tab=lineup`);
-    await p.getByRole("button", { name: "Ask in order" }).click();
+    await p.getByRole("button", { name: "In order" }).click();
     await p.getByText(/1 hour each/).waitFor();
     const update = p.getByRole("button", { name: "Update lineup" });
     await p.getByText(/^Lineup edits open /).waitFor();
@@ -348,7 +346,7 @@ export async function run(h, size) {
     // The score is not offered before the puck drops.
     const score = p.getByRole("button", { name: "Save score" });
     const final = p.getByRole("button", { name: /^Final score/ });
-    await step(t, "after").click();
+    await goPlace(t, "after");
     await final.click();
     await p.getByText("No score yet").first().waitFor();
     assert.equal(await score.count(), 0);
@@ -363,7 +361,7 @@ export async function run(h, size) {
     await t.advance(11_000);
     assert.equal((await (await refresh).json()).unchanged, true);
     await p.getByText("In 29 min", { exact: true }).waitFor();
-    await step(t, "after").click();
+    await goPlace(t, "after");
     await final.click();
     assert.equal(await score.count(), 0);
     await p.goBack();
@@ -371,7 +369,7 @@ export async function run(h, size) {
     await p.getByText("Offline", { exact: true }).waitFor();
     await t.advance((29 * minute - 11) * 1000);
     await p.getByText("In progress", { exact: true }).waitFor();
-    await step(t, "after").click();
+    await goPlace(t, "after");
     // Once the game is on, the score comes first without a press.
     await score.waitFor();
     await p.goBack();
@@ -384,7 +382,7 @@ export async function run(h, size) {
         .getAttribute("aria-disabled"),
       "true",
     );
-    await step(t, "roll").click();
+    await goPlace(t, "roll");
     if (size[1] < 1100)
       await p.getByRole("button", { name: "Details" }).click();
     await p.getByRole("button", { name: /^Mark .*no-shows/ }).waitFor();
@@ -448,7 +446,7 @@ export async function run(h, size) {
       if (size[1] < 1100)
         await p.getByRole("button", { name: "Details" }).click();
     };
-    await step(t, "roll").click();
+    await goPlace(t, "roll");
     await pane();
     await p
       .locator(".gd-decision")
@@ -465,7 +463,7 @@ export async function run(h, size) {
     const moved = t.answered((body) => body.action === "roster-move");
     await place.click();
     await moved;
-    await step(t, "roll").click();
+    await goPlace(t, "roll");
     await pane();
     await p.getByText("Lineup update needed").waitFor();
     assert.deepEqual(
