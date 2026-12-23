@@ -383,6 +383,9 @@ describe("skater or goalie on a drop-in", () => {
   });
 
   it("a role change keeps the join order, bumps the revision and edits the message", async () => {
+    // A post of more than ten times gives clocks only: few enough to say who is in goal.
+    feed.sessions = dropInWeek("kraken", 0).sessions.slice(0, 3);
+    await pass();
     await pick(MAYA, drop(), true);
     await pick(THEO, drop(), true);
     const before = await rev();
