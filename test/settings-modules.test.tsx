@@ -61,7 +61,7 @@ describe("module switches", () => {
     const out = html(settings(["team", "sharpening"], true));
     const notice = out.indexOf(UNAVAILABLE);
     expect(notice).toBeGreaterThanOrEqual(0);
-    expect(notice).toBeLessThan(out.indexOf("office-switches"));
+    expect(notice).toBeLessThan(out.indexOf("office-settings__switches"));
     expect(out.match(/notice/g)?.length).toBeGreaterThan(0);
   });
 

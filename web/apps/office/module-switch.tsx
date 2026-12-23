@@ -137,7 +137,7 @@ export function useModuleSwitch(data: ManagerSettings) {
         onClose={() => setIntent(undefined)}
         onConfirm={change}
       >
-        <ul className="office-effect">
+        <ul className="office-settings__effect">
           <li>
             {intent.on ? <Send aria-hidden /> : <CircleMinus aria-hidden />}
             <span>
@@ -145,7 +145,7 @@ export function useModuleSwitch(data: ManagerSettings) {
             </span>
           </li>
           {intent.on && switching.id === "team" && counts.posts > 0 && (
-            <li className="office-effect__count">
+            <li className="office-settings__effect-count">
               <span>
                 {counted(counts.posts, "post")} in{" "}
                 {counted(counts.channels, "channel")}
@@ -183,7 +183,7 @@ export function ModuleSwitch({
   const on = moduleOn(data, id);
   if (!named && !modules.canSwitch)
     return (
-      <span className="office-locked">
+      <span className="office-settings__locked">
         <Lock aria-hidden />
         {on ? "On" : "Off"}
       </span>
@@ -203,7 +203,7 @@ export function ModuleSwitch({
 
 export function TeamsUnavailable() {
   return (
-    <ul className="office-notices">
+    <ul className="office-settings__notices">
       <Fault
         tone="error"
         sign={<CircleAlert />}
@@ -220,7 +220,7 @@ export function ModulesSection({ data }: { data: ManagerSettings }) {
     <>
       <Styles href={css} />
       {modules.broken && <TeamsUnavailable />}
-      <ul className="office-switches" data-tour="settings-modules">
+      <ul className="office-settings__switches" data-tour="settings-modules">
         {MODULES.map(({ id }) => (
           <li key={id}>
             <ModuleSwitch data={data} id={id} modules={modules} named />

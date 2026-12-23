@@ -5,9 +5,9 @@
     gap: 20px;
     container: office-settings / inline-size;
   }
-  .office-notices,
-  .office-switches,
-  .office-effect,
+  .office-settings__notices,
+  .office-settings__switches,
+  .office-settings__effect,
   .office-settings ul {
     margin: 0;
     padding: 0;
@@ -50,7 +50,7 @@
   .office-settings__group > ul > li {
     border-block-end: 1px solid var(--rule);
   }
-  .office-setting {
+  .office-settings__row {
     display: grid;
     grid-template-columns: 21px minmax(0, 1fr);
     align-items: center;
@@ -61,43 +61,43 @@
     text-decoration: none;
     transition: background-color 120ms var(--ease);
   }
-  .office-setting > :first-child:not(i) {
+  .office-settings__row > :first-child:not(i) {
     inline-size: 21px;
     block-size: 21px;
     color: var(--muted);
   }
-  .office-setting__what {
+  .office-settings__what {
     display: grid;
     gap: 2px;
     min-inline-size: 0;
     overflow-wrap: anywhere;
   }
-  .office-setting__what > strong {
+  .office-settings__what > strong {
     font-weight: 650;
   }
-  .office-setting__what > span {
+  .office-settings__what > span {
     color: var(--muted);
     font-size: var(--t-small);
   }
-  .office-setting__what > [data-bad] {
+  .office-settings__what > [data-bad] {
     color: var(--danger);
     font-weight: 600;
   }
   @media (hover: hover) {
-    .office-setting:hover {
+    .office-settings__row:hover {
       background: var(--surface);
     }
   }
   @container office-settings (inline-size >= 38.75rem) {
-    .office-setting {
+    .office-settings__row {
       min-block-size: 46px;
     }
-    .office-setting__what {
+    .office-settings__what {
       grid-template-columns: 148px minmax(0, 1fr);
       gap: 14px;
       align-items: baseline;
     }
-    .office-setting__what > span {
+    .office-settings__what > span {
       font-size: inherit;
     }
   }
@@ -106,20 +106,20 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 56px;
     }
-    .office-setting {
+    .office-settings__row {
       min-block-size: 46px;
     }
-    .office-setting__what {
+    .office-settings__what {
       grid-template-columns: 148px minmax(0, 1fr);
       gap: 14px;
       align-items: baseline;
     }
-    .office-setting__what > span {
+    .office-settings__what > span {
       font-size: inherit;
     }
   }
 
-  .office-locked {
+  .office-settings__locked {
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -127,13 +127,13 @@
     color: var(--muted);
     overflow-wrap: anywhere;
   }
-  .office-locked > svg {
+  .office-settings__locked > svg {
     flex: none;
     inline-size: 15px;
     block-size: 15px;
   }
 
-  .office-switches > li {
+  .office-settings__switches > li {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -141,30 +141,30 @@
     min-block-size: 52px;
     border-block-end: 1px solid var(--rule);
   }
-  .office-effect {
+  .office-settings__effect {
     display: grid;
     gap: 8px;
   }
-  .office-effect > li {
+  .office-settings__effect > li {
     display: flex;
     gap: 10px;
   }
-  .office-effect > li > svg {
+  .office-settings__effect > li > svg {
     flex: none;
     inline-size: 18px;
     block-size: 18px;
     margin-block-start: 2px;
   }
-  .office-effect__count {
+  .office-settings__effect-count {
     font-weight: 650;
   }
 
-  .office-off {
+  .office-settings__off {
     display: grid;
     gap: 16px;
     max-inline-size: 560px;
   }
-  .office-off h2 {
+  .office-settings__off h2 {
     margin: 0;
     font-family: var(--heading);
     font-size: 1.125rem;
@@ -172,21 +172,21 @@
     font-stretch: 88%;
     line-height: 1.2;
   }
-  .office-off__do {
+  .office-settings__off-do {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
   }
-  .office-lost > p {
+  .office-settings__lost > p {
     margin: 0 0 6px;
     color: var(--muted);
     font-size: var(--t-small);
   }
-  .office-lost dl {
+  .office-settings__lost dl {
     margin: 0;
     border-block-start: 1px solid var(--rule);
   }
-  .office-lost dl > div {
+  .office-settings__lost dl > div {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
@@ -194,7 +194,7 @@
     padding-block: 11px;
     border-block-end: 1px solid var(--rule);
   }
-  .office-lost dd {
+  .office-settings__lost dd {
     margin: 0;
     font-weight: 650;
     overflow-wrap: anywhere;
@@ -207,26 +207,26 @@
     block-size: 13px;
     border-radius: 4px;
     background: var(--rule);
-    animation: office-settings-wait 1.1s ease-in-out infinite alternate;
+    animation: office-settings__wait 1.1s ease-in-out infinite alternate;
   }
-  .office-settings--loading .office-setting,
-  .office-form__wait > div {
+  .office-settings--loading .office-settings__row,
+  .office-settings__wait > div {
     display: grid;
     grid-template-columns: 92px minmax(0, 190px);
     align-items: center;
     gap: 14px;
     min-block-size: 58px;
   }
-  .office-settings--loading .office-setting > i + i,
-  .office-form__wait i + i {
+  .office-settings--loading .office-settings__row > i + i,
+  .office-settings__wait i + i {
     inline-size: 190px;
   }
-  .office-form__wait > div {
+  .office-settings__wait > div {
     grid-template-columns: 200px minmax(0, 190px);
     min-block-size: 62px;
     border-block-end: 1px solid var(--rule);
   }
-  @keyframes office-settings-wait {
+  @keyframes office-settings__wait {
     to {
       opacity: 0.45;
     }
@@ -235,7 +235,7 @@
     .office-settings--loading i {
       animation: none;
     }
-    .office-setting {
+    .office-settings__row {
       transition: none;
     }
   }

@@ -99,7 +99,7 @@ function Row({ entry, detail }: { entry: NavItem; detail?: ReactNode }) {
   const body = (
     <>
       {sign && <PlaceSign sign={sign} name={entry.label} />}
-      <span className="office-setting__what">
+      <span className="office-settings__what">
         <strong>{entry.label}</strong>
         {detail && <span>{detail}</span>}
       </span>
@@ -109,7 +109,7 @@ function Row({ entry, detail }: { entry: NavItem; detail?: ReactNode }) {
     <li>
       {entry.section ? (
         <Link
-          className="office-setting"
+          className="office-settings__row"
           to="/settings/$section"
           params={{ section: entry.section }}
           search={scopedSearch(search, guild, { part: entry.part })}
@@ -133,7 +133,7 @@ function Row({ entry, detail }: { entry: NavItem; detail?: ReactNode }) {
         </Link>
       ) : (
         <Link
-          className="office-setting"
+          className="office-settings__row"
           to={entry.to}
           search={scopedSearch(search, guild)}
         >
@@ -229,7 +229,7 @@ export function SettingsIndex({
       {notice}
       {modules.broken && <TeamsUnavailable />}
       {unfinished.length > 1 && (
-        <ul className="office-notices">
+        <ul className="office-settings__notices">
           <Fault
             sign={<TriangleAlert />}
             name="Setup is not finished"
@@ -264,7 +264,10 @@ export function IndexLoading() {
                 </div>
                 <ul>
                   {Array.from({ length: WIDTHS[at] ?? 4 }, (_, row) => (
-                    <li key={`${id}${String(row)}`} className="office-setting">
+                    <li
+                      key={`${id}${String(row)}`}
+                      className="office-settings__row"
+                    >
                       <i />
                       <i />
                     </li>

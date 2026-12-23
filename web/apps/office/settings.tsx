@@ -106,7 +106,7 @@ function FormLoading() {
   return (
     <div className="office-settings--loading" role="status">
       <span className="sr-only">Loading settings</span>
-      <div className="office-form__wait" aria-hidden>
+      <div className="office-settings__wait" aria-hidden>
         {[0, 1, 2, 3].map((row) => (
           <div key={row}>
             <i />
@@ -207,7 +207,7 @@ function SettingsPage({
       : undefined;
   const groups = settingsMenu(data);
   const notice = data.paused && (
-    <ul className="office-notices">
+    <ul className="office-settings__notices">
       <Fault
         sign={<TriangleAlert />}
         name={SERVER_PAUSED}
@@ -312,14 +312,14 @@ function ModuleOff({ data, id }: { data: ManagerSettings; id: ModuleId }) {
   const name = MODULE_NAMES[id];
   const broken = id === "team" && data.teamModule.broken;
   return (
-    <section className="office-off">
+    <section className="office-settings__off">
       <h2>
         {broken
           ? `${name} are unavailable`
           : `${name} ${id === "sharpening" ? "is" : "are"} off`}
       </h2>
       <Lost diffs={lost?.diffs ?? []} />
-      <div className="office-off__do">
+      <div className="office-settings__off-do">
         <Elsewhere manager data={data} />
         {modules.canSwitch && !broken && (
           <Button

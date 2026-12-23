@@ -79,7 +79,7 @@ function Chooser(props: ControlProps) {
     <>
       <button
         type="button"
-        className="office-choose"
+        className="office-form__choose"
         aria-haspopup="dialog"
         aria-label={props.label}
         aria-describedby={`${id}-value${props.error ? ` ${id}-error` : ""}`}
@@ -129,13 +129,13 @@ function Checks({
     }));
   return (
     <Fieldset label={label} hideLabel error={error} disabled={disabled}>
-      <div className="office-checks">
+      <div className="office-form__checks">
         {choices.map(({ value, label: words, parent }) => {
           const under = !!parent && chosen.includes(parent);
           return (
             <Checkbox
               key={value}
-              className={parent ? "office-checks__under" : undefined}
+              className={parent ? "office-form__checks-under" : undefined}
               name={field.id}
               value={value}
               label={words}
@@ -294,14 +294,14 @@ function Stale({
   onKeep: () => void;
 }) {
   return (
-    <div className="office-stale" role="alert">
+    <div className="office-form__stale" data-night="" role="alert">
       <CircleAlert aria-hidden />
       <strong>
         {named
           ? `${conflict.label}: somebody else just set ${conflict.saved}`
           : `Somebody else just set ${conflict.saved}`}
       </strong>
-      <span className="office-stale__do">
+      <span className="office-form__stale-do">
         <Button onClick={onUse}>
           {short(conflict.saved) ? `Use ${conflict.saved}` : "Use saved"}
         </Button>
@@ -355,7 +355,7 @@ export function SettingRow({
     />
   );
   const state = {
-    className: "office-row",
+    className: "office-form__row",
     "data-shape": editable ? shape : shape === "wide" ? shape : "locked",
     "data-changed": altered || undefined,
     "data-row": field.id,
@@ -374,18 +374,18 @@ export function SettingRow({
     // biome-ignore lint/a11y/noStaticElementInteractions: leaving any control of the row checks what was typed
     <div {...state} onBlur={onBlur}>
       <span
-        className="office-row__name"
+        className="office-form__row-name"
         aria-hidden={editable && shape !== "switch" ? true : undefined}
       >
         <strong>{props.label}</strong>
         {(was || unit) && (
           <small>
-            {unit && <span className="office-row__unit">{unit}</span>}
+            {unit && <span className="office-form__row-unit">{unit}</span>}
             {was && <span>Was {was}</span>}
           </small>
         )}
       </span>
-      <div className="office-row__control">
+      <div className="office-form__row-control">
         {editable ? (
           shape === "switch" ? (
             <Switch
@@ -401,12 +401,14 @@ export function SettingRow({
             control
           )
         ) : (
-          <span className="office-locked">
+          <span className="office-settings__locked">
             <Lock aria-hidden />
             {fieldSummary(props)}
           </span>
         )}
-        {editable && unit && <span className="office-row__suffix">{unit}</span>}
+        {editable && unit && (
+          <span className="office-form__row-suffix">{unit}</span>
+        )}
       </div>
       {stale}
     </div>

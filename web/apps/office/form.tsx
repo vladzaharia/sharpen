@@ -32,9 +32,9 @@ import { Changes, Lost, outOfDate, SaveBar } from "./save-bar";
 /** What a tour points at within a group, besides the group itself. */
 const TOUR_CONTROL = {
   area: '[role="combobox"]',
-  rinks: ".office-checks",
+  rinks: ".office-form__checks",
   schedule: '[role="combobox"]',
-  destinations: ".office-choose",
+  destinations: ".office-form__choose",
   restricted: undefined,
 };
 
@@ -143,7 +143,7 @@ export function SettingsForm({
     requestAnimationFrame(() =>
       document
         .querySelector<HTMLElement>(
-          `[data-row="${id}"] :is(input, button.office-choose, [role="combobox"], select):enabled`,
+          `[data-row="${id}"] :is(input, button.office-form__choose, [role="combobox"], select):enabled`,
         )
         ?.focus(),
     );
@@ -262,7 +262,7 @@ export function SettingsForm({
       <Lost diffs={lost} />
       {before}
       {!editable && !data.access.administrator && (
-        <p className="office-locked office-form__locked">
+        <p className="office-settings__locked office-form__locked">
           <Lock aria-hidden />
           {EDITOR_REFUSED.admin.replace(/\.$/, "")}
         </p>

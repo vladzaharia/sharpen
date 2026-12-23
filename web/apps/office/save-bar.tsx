@@ -35,7 +35,7 @@ function refusal(error: Error) {
 export function Changes({ diffs, most }: { diffs: Diff[]; most?: number }) {
   const shown = diffs.slice(0, most);
   return (
-    <ul className="office-changes">
+    <ul className="office-form__changes">
       {shown.map(({ id, label, was, now }) => (
         <li key={id}>
           <span>{label}</span> <s>{was}</s> <b>{now}</b>
@@ -52,7 +52,7 @@ export function Changes({ diffs, most }: { diffs: Diff[]; most?: number }) {
 export function Lost({ diffs }: { diffs: Diff[] }) {
   if (!diffs.length) return null;
   return (
-    <section className="office-lost" aria-label="Not saved">
+    <section className="office-settings__lost" aria-label="Not saved">
       <p>Not saved</p>
       <dl>
         {diffs.map(({ id, label, now }) => (
@@ -147,23 +147,24 @@ export function SaveBar({
   return (
     <section
       ref={bar}
-      className="office-save"
+      className="office-form__save"
       aria-label="Changes not saved"
       data-refused={failure ? "" : undefined}
+      data-night={failure ? "" : undefined}
     >
       {failure && (
-        <p className="office-save__refused" role="alert">
+        <p className="office-form__save-refused" role="alert">
           <CircleAlert aria-hidden />
           <span>{refusal(failure)}</span>
         </p>
       )}
-      <div className="office-save__what">
+      <div className="office-form__save-what">
         <Changes diffs={diffs} most={3} />
-        <span className="office-save__count">
+        <span className="office-form__save-count">
           {counted(diffs.length, "change")}
         </span>
       </div>
-      <div className="office-save__do">
+      <div className="office-form__save-do">
         <Button disabled={busy} onClick={onDiscard}>
           Discard
         </Button>

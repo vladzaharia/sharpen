@@ -783,7 +783,7 @@ try {
       await layout("overview");
       // Team management comes before Sharpening in the menu.
       const headings = await page
-        .locator(".settings-menu ul")
+        .locator(".office-settings__group")
         .evaluateAll((groups) =>
           groups.map((group) => group.getAttribute("aria-label")),
         );
