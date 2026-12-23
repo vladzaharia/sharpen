@@ -444,7 +444,11 @@ export function SessionWork({
             ref={roster}
             className="session-work__roster"
             data-tour={grind || history ? "grind-reviewed-filter" : undefined}
-            data-tour-control=".filter-bar .segmented button:last-child"
+            data-tour-control={
+              page
+                ? ".grind-session-page__bar .ui-slab__option:last-child"
+                : ".filter-bar .segmented button:last-child"
+            }
             aria-label="Skates"
             tabIndex={-1}
           >

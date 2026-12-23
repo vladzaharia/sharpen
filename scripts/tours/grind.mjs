@@ -319,11 +319,13 @@ export async function grind({
     await shot("work-menu");
     await button(picker, name).click();
   };
-  const closeWork = async () => {
+  const closeWork = async (changed) => {
     await button(work, "Close").click();
+    // A pair with changed passes asks before it lets them go.
+    if (changed) await button(page, "Discard").click();
     await work.waitFor({ state: "detached" });
   };
-  const lookup = page.getByRole("dialog", { name: "Find player" });
+  const lookup = page.getByRole("search", { name: "Find player" });
   const find = async (name) => {
     await button(page, "By name").click();
     await lookup.getByRole("searchbox").fill(name);
@@ -345,7 +347,7 @@ export async function grind({
   const next = target(page, "grind-up-next");
   const latest = target(page, "grind-open-receipt");
   const event = { event: session.id };
-  const search = page.getByRole("searchbox", { name: "Name or jersey" });
+  const search = page.getByRole("searchbox", { name: "Name or number" });
   const review = async () => {
     await chooseTour(page, "Review a receipt");
     await step("reviewed-filter", "1 of 3", null);
@@ -374,7 +376,7 @@ export async function grind({
       await button(page, "More").click();
       await page.getByRole("menuitem", { name: "Scan", exact: true }).click();
     }
-    const blocked = page.getByRole("dialog", { name: "Camera blocked" });
+    const blocked = page.getByText("Camera blocked", { exact: true });
     await blocked.waitFor();
     await noHelp();
     await page.keyboard.press("Escape");
@@ -385,7 +387,7 @@ export async function grind({
     await step("identity", "1 of 3", null);
     await page.keyboard.press("Escape");
     await cue.waitFor({ state: "detached" });
-    await closeWork();
+    await closeWork(true);
 
     // Opening a label dialog or reading the inventory does not look up a code,
     // print or create a batch. The chooser can lead back to the actual Bench.
@@ -433,7 +435,7 @@ export async function grind({
       await button(work, "Tours").waitFor();
       assert.equal(await passes.inputValue(), "5");
     }
-    await closeWork();
+    await closeWork(true);
 
     // The pair in hand is the first in the server's order. A roster poll
     // retires the guide instead of pointing it at another skater.
@@ -476,10 +478,9 @@ export async function grind({
     await noHelp();
     // One Escape closes one layer, also while focus is still on the button
     // that asked, before the question has taken it.
+    // Sent from the button: the question may take the focus at any moment.
     const asked = work.locator("button", { hasText: /^Sharpened/ });
-    await asked.focus();
-    assert.ok(await asked.evaluate((node) => node === document.activeElement));
-    await page.keyboard.press("Escape");
+    await asked.dispatchEvent("keydown", { key: "Escape", bubbles: true });
     await confirm.waitFor({ state: "detached" });
     await tile("5/8″").click();
     await closeWork();
@@ -623,7 +624,7 @@ export async function grind({
       await page.evaluate(() => Object.hasOwn(navigator, "mediaDevices")),
     );
     await target(page, "grind-scan").click();
-    const blocked = page.getByRole("dialog", { name: "Camera blocked" });
+    const blocked = page.getByText("Camera blocked", { exact: true });
     await blocked.waitFor();
     await noHelp();
     assert.equal(await cameraCount(), 1);
@@ -653,8 +654,8 @@ export async function grind({
     // after reload can go straight to a name or jersey with the keyboard.
     await page.keyboard.press("/");
     const lookup = page
-      .getByRole("dialog", { name: "Find player" })
-      .getByRole("searchbox");
+      .getByRole("search", { name: "Find player" })
+      .getByRole("searchbox", { name: "Name, number or team" });
     await lookup.waitFor();
     await offer(page).waitFor({ state: "detached" });
     await lookup.fill("Alex");
