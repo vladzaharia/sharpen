@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RotateCw } from "lucide-react";
+import { RotateCw, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { HONE_PLUS } from "../../../src/copy";
 import {
@@ -21,6 +21,7 @@ import { stamp } from "../../team/format";
 import {
   Button,
   Empty,
+  Failure,
   IconButton,
   Notice,
   Pending,
@@ -275,9 +276,17 @@ function Used({ usage }: { usage: VideoUsage }) {
   return (
     <>
       {!enabled ? (
-        <Notice tone="warning">Video analysis is off</Notice>
+        <Notice tone="warning">
+          <TriangleAlert size={18} aria-hidden />
+          Video analysis is off
+        </Notice>
       ) : (
-        !sources && <Notice tone="warning">No video sources available</Notice>
+        !sources && (
+          <Notice tone="warning">
+            <TriangleAlert size={18} aria-hidden />
+            No video sources available
+          </Notice>
+        )
       )}
       <dl className="office-team__used">
         {rows.map(([name, value]) => (
@@ -333,19 +342,24 @@ export function HoneUsage({
               {month.format(new Date(`${usage.month}-01T00:00Z`))} · PT
             </span>
           )}
-          <IconButton
-            label="Refresh"
-            variant="quiet"
-            disabled={refreshing}
-            onClick={refresh}
-          >
-            <RotateCw size={16} aria-hidden />
-          </IconButton>
+          {usage && (
+            <IconButton
+              label="Refresh"
+              variant="quiet"
+              disabled={refreshing}
+              onClick={refresh}
+            >
+              <RotateCw size={16} aria-hidden />
+            </IconButton>
+          )}
         </header>
         {usage ? (
           <Used usage={usage} />
         ) : (
-          <Empty>Monthly usage unavailable</Empty>
+          <Failure
+            error={new Error("Monthly usage unavailable")}
+            retry={refresh}
+          />
         )}
       </section>
     </div>

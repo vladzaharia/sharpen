@@ -64,6 +64,12 @@
   .office-teams__act .button {
     white-space: nowrap;
   }
+  /* Without games the channel stands under the name when its column is gone. */
+  @container data-table (inline-size < 40rem) {
+    .office-teams__table:not([data-games]) .office-person__name > small {
+      display: block;
+    }
+  }
   /* The next game is worth its place beside an open team. */
   @container data-table (26rem <= inline-size <= 40rem) {
     .office-teams__table[data-games]

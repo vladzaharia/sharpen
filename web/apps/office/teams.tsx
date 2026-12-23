@@ -442,6 +442,7 @@ function TeamList({
                 ? { word: badges.map((badge) => badge.text).join(" · ") }
                 : null
             }
+            under={works ? undefined : channel()}
             onOpen={() => open(team)}
           />
         </span>,

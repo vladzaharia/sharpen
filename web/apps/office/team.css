@@ -56,6 +56,13 @@
   .office-team__name b {
     font-weight: 600;
   }
+  .office-team__fact {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-block-size: 44px;
+  }
   .office-team__name small,
   .office-team__end {
     color: var(--muted);
@@ -67,6 +74,22 @@
     overflow-wrap: anywhere;
   }
 
+  .office-team__film .notice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 0;
+    border-block-start: 2px solid var(--warning);
+    border-radius: 0;
+    background: var(--ground);
+    color: var(--snow);
+    font-weight: 600;
+  }
+  .office-team__film .notice > svg {
+    flex: none;
+    color: var(--warning);
+  }
   .office-team__page > header,
   .office-team__film header {
     display: flex;
