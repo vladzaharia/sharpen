@@ -4,6 +4,12 @@
     /* Enlarged text never claims more of a short screen than the bars do. */
     scroll-padding-block-end: min(8.5rem + var(--nav, 0px), 46vh);
   }
+  /* A screen too short for them holds no bar over a sweater. */
+  @media (max-height: 30em) {
+    html:has(.rally-roll__foot--marks) {
+      scroll-padding-block-end: var(--nav, 0px);
+    }
+  }
 }
 @layer screens {
   .rally-roll__page {
@@ -142,6 +148,12 @@
     inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px));
     padding-block-end: 8px;
     z-index: 1;
+  }
+  /* On a short screen the marks end the page, so a whole sweater can be seen. */
+  @media (max-height: 30em) {
+    .rally-roll__foot--marks {
+      position: static;
+    }
   }
   /* Details hangs below the buttons, so it may lie under the bar. */
   @media (max-width: 68.74em) {
