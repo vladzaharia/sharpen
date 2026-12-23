@@ -648,8 +648,13 @@ const reply =
       const before = row?.state;
       // What a Captain or Alternate said for them gives way to their own word.
       const noted = !!row?.answered_by;
-      // Someone who passed stays passed.
-      if (answer === "accept" && before === "declined" && !noted)
+      // Someone who passed stays passed while the ask goes on.
+      if (
+        answer === "accept" &&
+        ask.state === "asking" &&
+        before === "declined" &&
+        !noted
+      )
         return closed(ask, "Passed", textEmoji("answer_out"));
       const quiet = quietTimes(core);
       if (!quiet) return gone();

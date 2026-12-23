@@ -2161,7 +2161,7 @@ describe("the sub list and who was asked", () => {
       const second = await ask();
       saved(await say(captain, second.id, "decline"));
       saved(await act(captain, { action: "ask-stop", askId: second.id }));
-      expect(await own(second.id, "accept")).toBe("passed");
+      expect(await own(second.id, "accept")).toBe("closed");
       expect(await answerIn(second.g1, "s1")).toBeUndefined();
     });
 

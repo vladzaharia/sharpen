@@ -670,3 +670,29 @@ it("takes a sub's yes in the message after a no said for them", async () => {
   );
   expect(await seats()).toMatchObject([{ person_id: "s1", guest: 1 }]);
 });
+
+it.each([
+  ["filled", "Spot taken"],
+  ["stopped", "Ask stopped"],
+  ["ended", "Ask expired"],
+])(
+  "says what became of an ask that %s when a sub taps I'm in after a no said for them",
+  async (state, word) => {
+    const askId = await started("ask-order");
+    await noted(askId, "decline");
+    await inServer((sql) => sql.exec("UPDATE sub_asks SET state = ?", state));
+    const late = text(await dm("sub-accept", askId, SUBS[0].discord));
+    expect(late).toContain(word);
+    expect(late).not.toContain("Passed");
+    expect(await seats()).toEqual([]);
+  },
+);
+
+it("says what became of a closed ask to a sub who had passed", async () => {
+  const askId = await started();
+  await dm("sub-decline", askId, SUBS[0].discord);
+  await dm("sub-accept", askId, SUBS[1].discord);
+  expect(text(await dm("sub-accept", askId, SUBS[0].discord))).toContain(
+    SPOT_TAKEN,
+  );
+});

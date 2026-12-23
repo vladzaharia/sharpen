@@ -661,8 +661,11 @@ export function replyAsk(
     return { state: "closed" };
   if (ask.state === "filled" || person.state === "taken")
     return { state: "taken" };
+  // The sub hears what became of an ask that is over, not a no they may never have said.
+  if (by === null && reply === "accept" && ask.state !== "asking")
+    return { state: "closed" };
   // A decline stands: only someone asked, or whose turn ran out, may answer, or a sub whose no was said for them.
-  const anew = corrects && reply === "accept" && ask.state === "asking";
+  const anew = corrects && reply === "accept";
   if (person.state === "declined" && !anew) return { state: "passed" };
   if (
     person.asked_at === null ||
