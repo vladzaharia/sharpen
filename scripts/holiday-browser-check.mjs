@@ -91,6 +91,28 @@ async function sayIn(page) {
   await answer("In", true).waitFor();
 }
 
+/** How much of the big number's box is not the field behind it. Safari leaves a
+ * pattern out of letters that are placed, cut or moved, so this reads pixels. */
+async function inked(page) {
+  const line = page.getByRole("main").locator(".ui-poster__line").first();
+  await page.evaluate(() => document.fonts.ready);
+  const picture = await line.screenshot();
+  return page.evaluate(async (source) => {
+    const bytes = Uint8Array.from(atob(source), (c) => c.charCodeAt(0));
+    const image = await createImageBitmap(new Blob([bytes]));
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0);
+    const { data } = context.getImageData(0, 0, image.width, image.height);
+    let other = 0;
+    for (let i = 0; i < data.length; i += 4)
+      if (Math.max(data[i], data[i + 1], data[i + 2]) > 120) other += 1;
+    return other / (data.length / 4);
+  }, picture.toString("base64"));
+}
+
 /** Turns the theme on from the account's picker. */
 async function choose(page, name) {
   await openAccount(page);
@@ -144,6 +166,38 @@ try {
     ["Chromium", browser],
     ["WebKit", safari],
   ]) {
+    await parts.run(
+      `${name}: the number is filled, also mid-roll`,
+      async () => {
+        const { context, page } = await open(middle, { engine });
+        const still = await inked(page);
+        // A roll held in its middle, with the letters `Roll` writes.
+        await page
+          .locator(".ui-poster__line")
+          .first()
+          .evaluate((line) => {
+            const place = (name, inside) => {
+              const node = document.createElement("span");
+              node.className = name;
+              inside.append(node);
+              return node;
+            };
+            line.textContent = "";
+            const roll = place("ui-roll", line);
+            roll.dataset.rolling = "";
+            const cells = place("ui-roll__cells", roll);
+            for (const digit of ["8", ":", "8", "8"]) {
+              const cell = place("ui-roll__cell", cells);
+              place("ui-roll__digit", cell).textContent = digit;
+            }
+          });
+        const rolling = await inked(page);
+        assert.ok(still > 0.2, `at rest: ${still}`);
+        assert.ok(rolling > 0.2, `in a roll: ${rolling}`);
+        await context.close();
+      },
+    );
+
     await parts.run(`${name}: a press hurries a move out`, async () => {
       const { context, page, errors } = await open(middle, { engine });
       await sayIn(page);
