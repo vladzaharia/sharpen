@@ -9,6 +9,7 @@ import { announced } from "./faces/announced";
 import { clash } from "./faces/clash";
 import { moved } from "./faces/moved";
 import { pair, rack, swap } from "./faces/sharpening";
+import { drill, exerciseSet } from "./faces/training";
 import { week } from "./faces/week";
 import { yours } from "./faces/yours";
 import type { PictureClub, PictureSpec } from "./spec";
@@ -110,6 +111,10 @@ function drawn(spec: PictureSpec, logos: Map<string, Logo>): string {
       return pair(spec.data, spec.alt);
     case "swap":
       return swap(spec.data, spec.alt);
+    case "drill":
+      return drill(spec.data, club(spec.data.us, logos), spec.alt);
+    case "set":
+      return exerciseSet(spec.data, club(spec.data.us, logos), spec.alt);
   }
   const { us, them, ...when } = spec.data;
   const game = {

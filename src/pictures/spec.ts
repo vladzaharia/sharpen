@@ -2,6 +2,7 @@ import { hex } from "../bytes";
 import { COMPONENTS_V2 } from "../discord-layout";
 import type { Message } from "../protocol";
 import type { Pair, Rack, Swap } from "./faces/sharpening";
+import type { Drill, ExerciseSet } from "./faces/training";
 
 /** Changes when a face is drawn differently, so kept pictures are drawn again. */
 const ART_VERSION = 2;
@@ -74,7 +75,9 @@ export type PictureSpec =
   | { face: "week"; alt: string; data: WeekPicture }
   | { face: "rack"; alt: string; data: Rack }
   | { face: "pair"; alt: string; data: Pair }
-  | { face: "swap"; alt: string; data: Swap };
+  | { face: "swap"; alt: string; data: Swap }
+  | { face: "drill"; alt: string; data: Drill & { us: PictureClub } }
+  | { face: "set"; alt: string; data: ExerciseSet & { us: PictureClub } };
 
 export async function pictureKey(spec: PictureSpec): Promise<string> {
   const text = JSON.stringify([ART_VERSION, spec.face, spec.data]);
