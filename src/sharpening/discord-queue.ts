@@ -517,7 +517,9 @@ export function allRings(
                 `${ring.status ? textEmoji("ring_low") : hollowMark(ring.id)} **${hollowSize(ring.id)}** ${
                   !ring.enabled
                     ? "Out of use"
-                    : `${ring.status ? "Low, " : "about "}${plural(ring.left, "pair")} left`
+                    : ring.status === "empty"
+                      ? "Empty"
+                      : `${ring.status ? "Low, " : "about "}${plural(ring.left, "pair")} left`
                 }`,
             )
             .join("\n"),

@@ -5179,6 +5179,14 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError(
         `This was recorded more than ${UNDO_MS / 60_000} minutes ago. Undo is closed.`,
       );
+    // A pair given back is to do again, whatever was skipped before.
+    const kv = this.ctx.storage.kv;
+    kv.put(
+      `skipped:${sessionId}`,
+      (kv.get<string[]>(`skipped:${sessionId}`) ?? []).filter(
+        (id) => id !== userId,
+      ),
+    );
     // A Walk-in has no player's message.
     if (!("slot" in booking)) {
       this.reopen(config, booking, booking.prior_note);
@@ -7686,6 +7694,8 @@ export class Workshop extends DurableObject<Env> {
     if (action === "complete" || action === "finish")
       this.confirms(actor, config);
     this.manager(actor, config);
+    // The list is all sharpener's buttons, so its creator alone does not get it.
+    if (action === "manage") this.operator(actor);
     if (i.type === 3 && action === "manage")
       return privateMessage(this.sharpenerList(config));
     if (i.type === 3 && action === "complete") {
@@ -8112,7 +8122,10 @@ export class Workshop extends DurableObject<Env> {
         ring &&
         ringStatus(left, ring.cycle_capacity, this.settings().lowRingPercent)
       )
-        low = `Low: ${pairs(Math.floor(left / (queue.passes * 2)))} left`;
+        low =
+          left > 0
+            ? `Low: ${pairs(Math.floor(left / (queue.passes * 2)))} left`
+            : "Empty";
     }
     return sharpenerBench(queue, { ...said, low });
   }
@@ -8160,6 +8173,11 @@ export class Workshop extends DurableObject<Env> {
       );
     }
     if (act === "skip") {
+      const waiting = this.pair(id, target);
+      if (waiting.completed_at)
+        return show(
+          this.sharpenerList(config, { stale: alreadySaid(waiting) }),
+        );
       const skipped = this.turnOf(config).skipped.filter((p) => p !== target);
       kv.put(`skipped:${id}`, [...skipped, target]);
       kv.delete(`first:${id}`);

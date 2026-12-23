@@ -325,8 +325,7 @@ export function playerRoute(
           slot: bookings.find((r) => r.user_id === actor.id),
           manage:
             config.channelId === i.channel_id &&
-            (actor.id === config.creatorId ||
-              isOperator(actor, h.settings(), h.sharpeningOn())),
+            isOperator(actor, h.settings(), h.sharpeningOn()),
         },
       ),
     );

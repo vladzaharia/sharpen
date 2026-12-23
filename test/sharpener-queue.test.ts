@@ -411,4 +411,51 @@ describe("the sharpener's queue", () => {
     expect(reply?.response).toContain("On the skates: 1/2″");
     expect(reply?.response).not.toContain("booked");
   });
+
+  it("gives a creator who is no sharpener no list and no way to it", async () => {
+    const { session } = await club("radius-1_2");
+    const creator = (custom_id: string) =>
+      registeredHandle(interaction({ type: 3, data: { custom_id } }));
+    expect(
+      JSON.stringify(await creator(`sharpen:view:${session}`)),
+    ).not.toContain("sharpen:manage:");
+    expect(
+      JSON.stringify(await creator(`sharpen:manage:${session}`)),
+    ).not.toContain("sharpen:done:");
+  });
+
+  it("says that a skipped pair is already done", async () => {
+    const { session, players } = await club("radius-1_2", "radius-1_2");
+    await press(`sharpen:done:${session}:${players[0]}`);
+    const after = await press(`sharpen:skip:${session}:${players[0]}`);
+    expect(after).toContain("is already done");
+    expect(after).not.toContain("comes again");
+  });
+
+  it("gives a skipped pair back as to do when Undo reopens it", async () => {
+    const { session, players } = await club("radius-1_2", "radius-1_2");
+    await press(`sharpen:skip:${session}:${players[0]}`);
+    await press(`sharpen:done:${session}:${players[0]}`);
+    const [row] = await stored<{ completed_at: number }>(
+      "SELECT completed_at FROM reservations WHERE completed_at IS NOT NULL",
+    );
+    const after = await press(
+      `sharpen:undo:${session}:${players[0]}:${row?.completed_at}`,
+    );
+    expect(after).toContain("is back on the list");
+    const list = await press(`sharpen:unskip:${session}:${players[1]}`);
+    expect(list).toContain(`sharpen:done:${session}:${players[0]}`);
+  });
+
+  it("says Empty for a ring with nothing left", async () => {
+    await club("radius-1_2");
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec(
+        "UPDATE hollows SET cycles_used = cycle_capacity WHERE id = 'radius-1_2'",
+      );
+    });
+    const rings = await press("hollows:rings:all");
+    expect(rings).toContain("Empty");
+    expect(rings).not.toContain("Low, ");
+  });
 });
