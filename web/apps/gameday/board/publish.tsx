@@ -1,6 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Send } from "lucide-react";
 import { Plate } from "../../../../packages/ui/src";
 import { issueTag } from "../../../../src/copy";
+import { get, workspaceKey } from "../../../client";
 import { Task } from "../../../shell/side";
 import { plural } from "../../../team/format";
 import { Button } from "../../../ui";
@@ -21,6 +23,24 @@ export const issuesOf = (people: Person[]) =>
 const Side = ({ person }: { person?: Person }) => (
   <Plate number={person?.number} state={person ? undefined : "open"} />
 );
+
+/** Where publishing posts: a stand-in has to know before he presses. */
+export function PostsTo({ game }: { game: Game }) {
+  const { data } = useQuery({
+    queryKey: [...workspaceKey(game.guildId), "lineup-channel", game.id],
+    queryFn: ({ signal }) =>
+      get<{ channel: string | null }>("/api/gameday/bench/lineup-channel", {
+        guild: game.guildId,
+        values: { team: game.teamId, game: game.id },
+        signal,
+      }),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  return data?.channel ? (
+    <p className="rally-board__to">Posts to #{data.channel}</p>
+  ) : null;
+}
 
 /** Old number out, new number in, in the bar itself. */
 export function SwapsInBar({
@@ -89,6 +109,7 @@ export function PublishSheet({
       }
     >
       <div className="rally-board__publish">
+        {onPublish && <PostsTo game={game} />}
         {swaps.map((swap) => {
           const [out, who] = [swap.out, swap.in].map((id) =>
             people.get(id ?? ""),

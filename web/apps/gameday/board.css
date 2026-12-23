@@ -578,6 +578,12 @@
     list-style: none;
   }
 
+  .rally-board__to {
+    margin: 0;
+    align-self: center;
+    font-weight: 700;
+  }
+
   /* What will change: old number out, new number in. */
   .rally-board__publish {
     --plate: 3.25rem;

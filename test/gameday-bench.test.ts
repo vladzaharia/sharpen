@@ -2140,6 +2140,45 @@ describe("the routes", () => {
     });
   };
 
+  it("names the channel a lineup posts to, only to a Captain who can view it", async () => {
+    vi.setSystemTime(Date.now() + 61_000);
+    const { g1 } = await seed();
+    const channel = "100000000000000555";
+    await runInDurableObject(workshop(), (_instance, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt) VALUES (?, 'team', ?, 0, 0, 0)",
+        `game:${g1}:card`,
+        channel,
+      );
+    });
+    let view = String(1n << 10n);
+    const mock = (roles: string[]) =>
+      outbound.mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.endsWith(`/members/${userId}`))
+          return Response.json({ roles, user: { username: "Me" } });
+        if (url.endsWith("/roles"))
+          return Response.json([
+            { id: guildId, name: "everyone", permissions: view },
+          ]);
+        if (url.endsWith("/channels"))
+          return Response.json([{ id: channel, name: "ice-owls", type: 0 }]);
+        if (url.endsWith(`/guilds/${guildId}`))
+          return Response.json({ owner_id: "100000000000000099" });
+        throw new Error("Unexpected network request");
+      });
+    const read = async () =>
+      (
+        await call(`/api/gameday/bench/lineup-channel?team=t1&game=${g1}`)
+      ).json();
+    mock([teamRole]);
+    expect(await read()).toEqual({ channel: null });
+    mock([teamRole, captainRole]);
+    expect(await read()).toEqual({ channel: "ice-owls" });
+    view = "0";
+    expect(await read()).toEqual({ channel: null });
+  });
+
   it("answers a player with the refusal and a null number, and a Captain with the data", async () => {
     vi.setSystemTime(Date.now() + 61_000);
     const { g1 } = await seed();

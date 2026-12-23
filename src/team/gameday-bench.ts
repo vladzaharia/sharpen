@@ -11,6 +11,7 @@ import {
   isAnnouncement,
 } from "./announcements";
 import { type Answerer, answersOpen } from "./availability";
+import { cardPostId } from "./card-post";
 import { contactLimits } from "./contact";
 import {
   type Duty,
@@ -604,6 +605,30 @@ export function phone(
     discordId: account?.discord_id ?? null,
     discordName: account?.name ?? null,
   };
+}
+
+/**
+ * The channel whose game message a published lineup edits, for the line beside Publish. For a Captain or Alternate
+ * of the team, or a manager or administrator acting for it; null for anyone else and before there is a message.
+ */
+export function lineupChannel(
+  sql: Sql,
+  caller: BenchCaller,
+  input: { team: unknown; game: unknown },
+): string | null {
+  if (!gamedayAccess(sql, caller, input.team)) return null;
+  if (typeof input.game !== "string") return null;
+  return (
+    sql
+      .exec<{ channel_id: string }>(
+        `SELECT posts.channel_id FROM games JOIN posts ON posts.id = ?
+          WHERE games.id = ? AND games.team_id = ?`,
+        cardPostId(input.game),
+        input.game,
+        input.team as string,
+      )
+      .toArray()[0]?.channel_id ?? null
+  );
 }
 
 /** A player's reliability on this team. */

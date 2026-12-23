@@ -3715,6 +3715,21 @@ export class Workshop extends DurableObject<Env> {
       bench.waitlist(this.ctx.storage.sql, caller, input, now),
     );
   }
+  /** The id only: the route names it, and only to someone who can view it. */
+  async lineupChannel(actor: Actor, input: { team: unknown; game: unknown }) {
+    // A review session has no Discord to name it from.
+    if (this.review) return null;
+    try {
+      return (
+        this.benchRead(actor, (caller) =>
+          bench.lineupChannel(this.ctx.storage.sql, caller, input),
+        ).view ?? null
+      );
+    } catch (error) {
+      if (error instanceof InputError) return null;
+      throw error;
+    }
+  }
   /** A player's number, or `{ phone: null }` for no number and for a caller who may not see it alike. */
   async playerPhone(actor: Actor, input: { team: unknown; person: unknown }) {
     try {

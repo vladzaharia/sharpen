@@ -31,7 +31,7 @@ import { LineBench, RestBench } from "./board/bench";
 import { EmptyIce, LineIce } from "./board/ice";
 import { nextOf, statusOf, swapsOf } from "./board/model";
 import { chipOf, LineupPeople } from "./board/people";
-import { issuesOf, PublishSheet, SwapsInBar } from "./board/publish";
+import { issuesOf, PostsTo, PublishSheet, SwapsInBar } from "./board/publish";
 import { LineupSetup } from "./board/setup";
 import { FillSlot } from "./board/slot";
 import { useLineup } from "./board/state";
@@ -535,6 +535,7 @@ export function Lineup(props: ScreenProps) {
           {inBar ? (
             <>
               <SwapsInBar swaps={swaps} people={people} />
+              <PostsTo game={game} />
               <Button onClick={shut}>Cancel</Button>
               <Button
                 variant="primary"
