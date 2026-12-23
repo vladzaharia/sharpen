@@ -93,6 +93,26 @@ async function sayIn(page) {
   await answer("In", true).waitFor();
 }
 
+/** The big number has come in: nothing moves it, in it or around it. */
+async function stands(page) {
+  await page.waitForLoadState("networkidle");
+  await page.waitForFunction(() => {
+    const line = document.querySelector("main .ui-poster__line");
+    return (
+      line &&
+      !line.querySelector("[data-rolling]") &&
+      document.getAnimations().every(({ effect, playState }) => {
+        const node = effect?.target;
+        return (
+          playState !== "running" ||
+          effect.getComputedTiming().endTime === Infinity ||
+          !(node?.contains(line) || line.contains(node))
+        );
+      })
+    );
+  });
+}
+
 /** How much of the big number's box is not the field behind it. Safari leaves a
  * pattern out of letters that are placed, cut or moved, so this reads pixels. */
 async function inked(page) {
@@ -225,6 +245,7 @@ async function checks(name) {
       `${name}, ${title}: the number is filled, also mid-roll`,
       async () => {
         const { context, page } = await open(time);
+        await stands(page);
         const still = await inked(page);
         // A roll held in its middle, with the letters `Roll` writes.
         await page
