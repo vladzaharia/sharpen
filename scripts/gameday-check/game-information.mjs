@@ -75,7 +75,7 @@ export async function run(h, size) {
     const attendance = p.locator(".rally-roll__count");
     await attendance.waitFor();
     assert.equal(params(p).tab, "roll");
-    const rink = p.locator(".gd-lineup");
+    const rink = p.getByRole("region", { name: "Lineup" });
     if (size[0] === "desktop") {
       const [a, b] = await Promise.all([
         attendance.boundingBox(),
