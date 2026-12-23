@@ -492,7 +492,9 @@ export default async function ({ browser, origin, output }) {
       });
       if (name === "unregistered") {
         await page.getByRole("link", { name: "Register" }).click();
-        await page.waitForURL(playerUrl(origin, "/profile"));
+        await page.waitForURL(
+          (to) => to.searchParams.get("side") === "profile",
+        );
         await page.getByRole("button", { name: "Register" }).waitFor();
       }
       assert.deepEqual(errors, []);

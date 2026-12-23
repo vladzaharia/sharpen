@@ -14,10 +14,12 @@ export async function assertTapTargets(controls) {
     nodes.map((node) => {
       const target = node.labels?.[0] ?? node;
       const { width, height } = target.getBoundingClientRect();
+      // A box between two pixels measures up to a 64th of one less than it is.
+      const whole = (px) => Math.round(px * 10) / 10;
       return {
         name: node.getAttribute("aria-label") || target.textContent.trim(),
-        width,
-        height,
+        width: whole(width),
+        height: whole(height),
         cursor: getComputedStyle(target).cursor,
       };
     }),
