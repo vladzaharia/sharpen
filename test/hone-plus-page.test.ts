@@ -87,8 +87,9 @@ describe("the Hone+ page for invited teams", () => {
   });
 
   it("takes the drill and the workout from the training catalog", () => {
-    const [{ summary }] = catalog;
+    const summary = catalog[0]?.summary;
     const [workout] = workouts;
+    if (!summary || !workout) throw new Error("The catalog is empty");
     const names = workout.exercises.map((id) =>
       exercises.find((e) => e.id === id)?.title.toLowerCase(),
     );
@@ -99,7 +100,7 @@ describe("the Hone+ page for invited teams", () => {
       summary.target.slice(0, summary.target.indexOf(". ") + 1),
       workout.title,
       `${workout.minutes} minutes at home`,
-      list[0].toUpperCase() + list.slice(1),
+      list.charAt(0).toUpperCase() + list.slice(1),
     ])
       expect(page).toContain(words);
   });

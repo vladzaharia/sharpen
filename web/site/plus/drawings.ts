@@ -112,7 +112,7 @@ export function skated(parts: unknown[][][]) {
   return { late: shift(2), other: shift(3), line: lineOf };
 }
 export const drill = known(catalog[0], "drill").summary;
-const first = workouts[0];
+const first = known(workouts[0], "workout");
 const names = first.exercises.map((id) =>
   known(
     exercises.find((exercise) => exercise.id === id),
