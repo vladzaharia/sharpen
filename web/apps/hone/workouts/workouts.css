@@ -93,6 +93,19 @@
     flex: none;
     white-space: nowrap;
   }
+  /* The actions stand on one row beside Start, or under it as a whole. */
+  @media (min-width: 68.75em) {
+    .hone-workouts__place .ui-foot:has(> .ui-actions-row:not(:only-child)) {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .hone-workouts__place .ui-foot > .hone-workouts__start {
+      flex: 1.2 1 19rem;
+    }
+    .hone-workouts__place .ui-foot > .ui-actions-row {
+      flex: 1 1 26rem;
+    }
+  }
   .hone-workouts__place .ui-foot {
     margin-block-start: 14px;
   }
@@ -107,6 +120,10 @@
   }
   .hone-workouts__start svg {
     fill: currentColor;
+  }
+  /* The field under it is slanted up into the space above. */
+  .hone-workouts__running {
+    margin-block-end: var(--rise);
   }
   .hone-workouts__said {
     display: flex;

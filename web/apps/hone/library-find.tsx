@@ -164,7 +164,7 @@ export function Find({
                 disabled={!total}
                 onClick={() => filter(false)}
               >
-                {total ? `Show ${count}` : "Nothing fits"}
+                Show {count}
               </Button>
             </div>
           }

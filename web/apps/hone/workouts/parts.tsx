@@ -64,6 +64,8 @@ const tabs = [
 
 /** What was read stays; this says that the newer read did not come. */
 export const Stale = createContext<ReactNode>(null);
+/** The workout under way, said over every list but Workouts, which has its own. */
+export const Running = createContext<ReactNode>(null);
 
 /** A place of the workouts: the teal field with its mark, and what follows it. */
 export function Place({
@@ -93,6 +95,7 @@ export function Place({
 }) {
   useTop("plus");
   const stale = useContext(Stale);
+  const running = useContext(Running);
   return (
     <div
       className={`hone-workouts ${className}`}
@@ -106,7 +109,13 @@ export function Place({
           aria-label="Workouts"
           inert={waiting}
         >
-          <Slab label="Show" options={tabs} value={tab} onChange={browse} />
+          <Slab
+            label="Show"
+            options={tabs}
+            value={tab}
+            onChange={browse}
+            views
+          />
         </nav>
       )}
       <PageBack onBack={back}>
@@ -129,6 +138,9 @@ export function Place({
         fact={fact}
       >
         {stale}
+        {tab && tab !== "sessions" && running && (
+          <div className="hone-workouts__running">{running}</div>
+        )}
         {field}
       </Band>
       {children && <Page className="hone-workouts__page">{children}</Page>}

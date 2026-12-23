@@ -7,6 +7,7 @@ import type { Who } from "../games";
 import { refreshHone } from "../hone";
 import { lineupSettings } from "../smartmatch/method";
 import { premiumFactor } from "./factors";
+import { saveFilmSide } from "./film-sides";
 import { disputeIce } from "./ice-service";
 import { linkedFixture } from "./identity";
 import { applyFocus } from "./learning";
@@ -179,6 +180,8 @@ export function coachingPanel(
             body.disabled,
           );
           refreshHone(sql, a.now, a.teamId);
+        } else if (body.action === "film-side") {
+          saveFilmSide(sql, a, body);
         } else if (body.action === "scrimmage-link") {
           linkScrimmage(sql, a, body);
         } else if (body.action === "focus") {

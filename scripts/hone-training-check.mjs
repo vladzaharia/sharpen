@@ -150,15 +150,18 @@ async function sift({ page }, picks, left) {
   await task.waitFor({ state: "hidden" });
 }
 
-/** The page of one exercise or skill, named in large letters rather than by its heading.
+/** The page of one exercise or skill: its kind above, its own name as the heading.
  * @param {import("playwright").Page} page @param {string} kind @param {string} title */
 async function named(page, kind, title) {
   await page
-    .getByRole("heading", { name: kind, level: 1, exact: true })
+    .locator(".hone-workouts__place .ui-band__name")
+    .getByText(kind, { exact: true })
     .waitFor();
   await page
-    .locator(".hone-workouts__place .ui-poster")
-    .filter({ hasText: new RegExp(title.split(" ").join("\\s*"), "i") })
+    .getByRole("heading", {
+      name: new RegExp(title.split(" ").join("\\s*"), "i"),
+      level: 1,
+    })
     .waitFor();
 }
 

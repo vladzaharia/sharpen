@@ -82,7 +82,7 @@ describe("jersey readings", () => {
     one[8] = 11;
     two[8] = 14;
     const result = draw([one, two]);
-    expect(result.labels).toEqual(["#0", "#0"]);
+    expect(result.labels).toEqual(["#0 Light blue", "#0 Purple"]);
     expect(result.ink.fills.filter((v) => v !== "black").sort()).toEqual([
       "#80d9ff",
       "#9b6ad7",

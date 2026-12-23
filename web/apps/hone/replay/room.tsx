@@ -2,6 +2,7 @@ import { ChevronDown, ChevronLeft, Minimize } from "lucide-react";
 import {
   type ReactNode,
   type RefObject,
+  useContext,
   useEffect,
   useEffectEvent,
   useState,
@@ -47,6 +48,7 @@ import rinkStyles from "./rink.css?url";
 import roomStyles from "./room.css?url";
 import { reportLabel } from "./scope";
 import { ShiftBar, ShiftRows } from "./shift-bar";
+import { FilmSides } from "./sides";
 import { Sightings } from "./sightings";
 import standStyles from "./stand.css?url";
 import { ReviewStops } from "./stops";
@@ -309,6 +311,7 @@ export function Room({
 }) {
   const { state, net, log, session, bookmark, own, index, studying } = desk;
   const asked = useAsked(desk);
+  const film = useContext(FilmSides);
   const [steps, setSteps] = useState<HTMLElement | null>(null);
   const [names, setNames] = useState<HTMLElement | null>(null);
   const [row, setRow] = useState<HTMLElement | null>(null);
@@ -633,6 +636,12 @@ export function Room({
               desk.shirt !== undefined ? desk.retryPositions : desk.retryJerseys
             }
             mode={way}
+            side={film.sides?.[desk.id]}
+            ask={
+              film.save && !film.sides?.[desk.id] && session
+                ? (side) => film.save?.(desk.id, side)
+                : undefined
+            }
             settings={open === "settings"}
             now={now}
             seek={desk.findPosition}

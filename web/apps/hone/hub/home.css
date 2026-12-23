@@ -172,7 +172,7 @@
     padding: 0;
     list-style: none;
   }
-  .hone-home__wing button {
+  .hone-home__wing :is(button, a) {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -186,6 +186,7 @@
     font: inherit;
     font-weight: 700;
     text-align: start;
+    text-decoration: none;
     cursor: pointer;
   }
   .hone-home__wing svg {

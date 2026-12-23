@@ -182,6 +182,38 @@
     stroke: var(--film-ink);
     stroke-width: 1.3;
   }
+  .hone-rink__from {
+    fill: var(--film);
+    stroke: var(--film-ink);
+    stroke-width: 1.3;
+  }
+  .hone-rink__arrow {
+    fill: var(--hone);
+    stroke: var(--film-ink);
+    stroke-width: 0.6;
+  }
+  .hone-rink__end {
+    fill: var(--film-ink);
+    font-size: 6px;
+    font-weight: 700;
+    paint-order: stroke;
+    stroke: var(--film);
+    stroke-width: 2px;
+  }
+  .hone-rink__ask {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    margin: 8px 0 0;
+    padding: 0;
+  }
+  .hone-rink__ask legend {
+    float: left;
+    margin-right: auto;
+    font-weight: 700;
+  }
   .hone-rink__dim {
     fill: var(--film);
     opacity: 0.62;

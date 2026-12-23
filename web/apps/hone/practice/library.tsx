@@ -37,14 +37,6 @@ export const spaces = [
   "Net or crease",
 ] as const;
 
-const _fields = [
-  ["category", "Category", categories],
-  ["size", "Group", sizes],
-  ["space", "Space", spaces],
-  ["intensity", "Intensity", effortLabels],
-  ["level", "Difficulty", levels],
-] as const;
-
 export type Filters = {
   query: string;
   category: string;

@@ -169,6 +169,7 @@ export function MovingStage({
   load = 0,
   move,
   press,
+  opens,
   faced,
   rep,
   ref,
@@ -185,6 +186,8 @@ export function MovingStage({
   load?: number;
   move: (time: number) => void;
   press?: () => void;
+  /** A press opens a page: one name, and nothing is held down. */
+  opens?: boolean;
   faced?: (face: Face) => void;
   rep?: () => void;
   ref?: Ref<StageHandle>;
@@ -298,8 +301,8 @@ export function MovingStage({
       type="button"
       ref={root}
       className="hone-workouts__turntable"
-      aria-label={`${label}, ${phase(time).toLowerCase()}`}
-      aria-pressed={playing}
+      aria-label={opens ? label : `${label}, ${phase(time).toLowerCase()}`}
+      aria-pressed={opens ? undefined : playing}
       onPointerDown={(e: PointerEvent<HTMLButtonElement>) => {
         if (e.button) return;
         held.current = { x: e.clientX, moved: false };

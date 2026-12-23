@@ -890,7 +890,7 @@ async function scrimmageRink(page) {
   assert.equal(await place.getByRole("button", edit).count(), 0);
   const report = new URL(page.url());
   await place.getByRole("button", { name: "Rink guide" }).click();
-  const guide = page.locator(".shell-side--task").last();
+  const guide = page.locator(".shell-side--task, .shell-side--sheet").last();
   await guide
     .getByRole("heading", { name: "Kraken Community Iceplex" })
     .first()
@@ -1849,6 +1849,30 @@ async function checkWatch(staff) {
     await context.close();
   }
 }
+/** A running session asks before the menu or the browser's Back takes it away,
+ * and staying keeps it with its time. @param {Harness} t */
+async function asksBeforeLeaving({ page, context }) {
+  const time = page.getByRole("timer", { name: "Time left" });
+  const full = await time.textContent();
+  await button(page, "Start timer").click();
+  await context.clock.fastForward("00:05");
+  await button(page, "Pause timer").click();
+  const left = await time.textContent();
+  assert.notEqual(left, full);
+  const address = page.url();
+  const asked = page.getByRole("dialog", { name: "End practice?" });
+  for (const leave of [
+    () => places(page).getByRole("link").first().click(),
+    () => page.evaluate(() => history.back()),
+  ]) {
+    await leave();
+    await asked.getByRole("button", { name: "Continue", exact: true }).click();
+    await asked.waitFor({ state: "hidden" });
+    assert.equal(page.url(), address);
+    assert.equal(await time.textContent(), left);
+  }
+}
+
 /** @param {Harness} t @param {Traffic} traffic */
 async function teamPractice(t, traffic) {
   const { page } = t;
@@ -1865,6 +1889,7 @@ async function teamPractice(t, traffic) {
   await button(page, "Run practice").click();
   await button(page, "Switch roles").click();
   await capture(t, "rally-running");
+  await asksBeforeLeaving(t);
   await button(page, "Next drill").click();
   await button(page, "Back").click();
   await page.getByRole("dialog", { name: "End practice?" }).waitFor();

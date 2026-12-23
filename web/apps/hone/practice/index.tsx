@@ -491,7 +491,9 @@ function Workspace(props: Props) {
   return (
     <div
       className={
-        page === "plan" || page === "shared"
+        page === "plan" ||
+        page === "shared" ||
+        (typeof page === "object" && "drills" in page)
           ? "app-content hone-practice"
           : "hone-practice--page"
       }
