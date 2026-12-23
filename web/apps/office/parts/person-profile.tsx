@@ -148,6 +148,7 @@ export function PersonCard({
           name={name.split(/\s+/)[0]}
           number={number}
           letter={letter}
+          label={`Jersey ${number}`}
         />
       )}
       {facts.length > 0 && (

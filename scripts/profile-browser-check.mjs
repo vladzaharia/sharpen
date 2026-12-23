@@ -3036,6 +3036,8 @@ try {
       assert.equal(relink.expectedLink.holderId, null);
       assert.ok(relink.expectedLink.previous.endsWith(":990009"));
       await leagueSheet.waitFor({ state: "detached" });
+      // Closing the sheet steps back in history; a reload before it lands is aborted.
+      await page.waitForURL((url) => !url.searchParams.has("player"));
       if (device === "phone")
         await checkPlayerDecisions({
           page,
@@ -4441,10 +4443,7 @@ try {
       assert.equal(gameEdited.rink, "Rink 4");
       assert.equal("date" in gameEdited, false);
       await page
-        .getByRole("button", { name: "Game actions", exact: true })
-        .click();
-      await page
-        .getByRole("menuitem", { name: "Cancel game", exact: true })
+        .getByRole("button", { name: "Cancel game", exact: true })
         .click();
       const cancelling = page.getByRole("dialog", {
         name: "Cancel Ice Owls vs Fog Hawks?",
@@ -4860,9 +4859,10 @@ try {
         await page.goto(origin + entry);
         // The Front Office's own address refuses in place; every other page of it leads home.
         const refused = entry === "/dashboard";
-        await (refused
-          ? page.getByText("Staff access required", { exact: true })
-          : page.getByRole("region", { name: "My profile", exact: true })
+        await (
+          refused
+            ? page.getByText("Staff access required", { exact: true })
+            : page.getByRole("region", { name: "My profile", exact: true })
         )
           .waitFor()
           .catch(async (error) => {
@@ -5031,10 +5031,7 @@ try {
       await closeOfficeMenu(teamMenu);
       // A manager with no Sharpener role checks a finished league game again, as the dashboard sends it.
       await page.goto(`${origin}/games/g-last?guild=${guildId}`);
-      await page
-        .getByRole("button", { name: "Game actions", exact: true })
-        .click();
-      const again = page.getByRole("menuitem", {
+      const again = page.getByRole("button", {
         name: "Check again",
         exact: true,
       });
@@ -5070,9 +5067,10 @@ try {
         );
       await screenshot("manager-people");
       await page.getByRole("link", { name: /Jordan Reed/ }).click();
+      // A wide screen has the person at the side; a narrow one over the list.
+      const pane = device === "desktop" ? "region" : "dialog";
       await page
-        .getByRole("region", { name: "Player profile", exact: true })
-        .getByRole("heading", { name: "Jordan Reed", exact: true })
+        .getByRole(pane, { name: "Jordan Reed", exact: true })
         .waitFor();
       assert.equal(
         await page.getByRole("button", { name: "Edit profile" }).count(),
@@ -5091,8 +5089,14 @@ try {
           0,
           `${device} manager sees ${name}`,
         );
-      const editPhone = page.getByRole("button", { name: "Edit phone" });
-      const phoneModal = page.getByRole("dialog", { name: "Edit phone" });
+      const editPhone = page.getByRole("button", {
+        name: "Phone",
+        exact: true,
+      });
+      const phoneModal = page.getByRole(pane, {
+        name: "Jordan Reed's phone",
+        exact: true,
+      });
       if (device === "phone") {
         const phoneSave = phoneModal.getByRole("button", {
           name: "Save",
