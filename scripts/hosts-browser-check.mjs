@@ -108,11 +108,14 @@ async function checkSwitches(context, failures) {
   });
   const scoped = (app) => publicUrl(`${app.route}?guild=${guild}`, at("apex"));
   const home = publicUrl(`/apps?guild=${guild}&from=app`, at("apex"));
-  // My own profile is a task beside Stride's first page.
-  const profile = publicUrl(
-    `/apps/player?guild=${guild}&side=profile`,
-    at("apex"),
-  );
+  // My own profile is a task beside Stride's first page from Stride, and beside Home elsewhere.
+  const profileFrom = (app) =>
+    publicUrl(
+      app.id === "player"
+        ? `/apps/player?guild=${guild}&side=profile`
+        : `/apps?guild=${guild}&from=app&side=profile`,
+      at("apex"),
+    );
   // The frame's app switch is a button; a page outside it still has a link home.
   const trigger = (app) =>
     page
@@ -128,6 +131,7 @@ async function checkSwitches(context, failures) {
   for (const [i, app] of apps.entries()) {
     const task = scoped(app);
     const next = apps[(i + 1) % apps.length];
+    const profile = profileFrom(app);
     await page.goto(task);
     await trigger(app).waitFor();
     if (await trigger(app).evaluate((node) => node.matches("a")))
@@ -397,10 +401,10 @@ try {
   await page.goto(at("home", "/?from=app"));
   const mine = await openAccount(page);
   await mine.getByRole("link", { name: "Account", exact: true }).click();
-  await page.waitForURL((url) => url.hostname === "auth.sharpen.localhost");
-  // The look picked in an app holds on the account page.
+  // Account opens beside Home, in the look picked in an app.
+  await page.waitForURL((url) => url.searchParams.get("side") === "account");
   assert.equal(await page.locator("html").getAttribute("data-theme"), "pride");
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
   assert.equal(
     await page.evaluate(async () => (await fetch("/api/session")).status),
