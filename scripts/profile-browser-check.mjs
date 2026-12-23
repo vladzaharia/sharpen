@@ -5291,24 +5291,40 @@ try {
           );
         });
       assert.equal(new URL(page.url()).pathname, `/teams/${team.id}`);
-      assert.ok((await officeDestinations(page)).includes("Games"));
       await screenshot("team-manager");
+      // Below a wide screen the team stands over the page and its menu.
+      if (device !== "desktop") {
+        await page
+          .getByRole("dialog", { name: team.name, exact: true })
+          .getByRole("button", { name: "Close", exact: true })
+          .click();
+        await page.waitForURL((url) => url.pathname === "/teams");
+      }
+      assert.ok((await officeDestinations(page)).includes("Games"));
       for (const [path, heading] of [
         ["/games", "Games"],
-        ["/games/g-next", "Ice Owls vs Fog Hawks"],
+        ["/games/g-next", "Fog Hawks"],
         ["/players", "Players"],
         [`/teams/${team.id}`, team.name],
       ]) {
         await page.goto(`${origin}${path}?guild=${guildId}`);
-        await page
-          .locator("main")
-          .getByRole("heading", { name: heading, exact: true, level: 1 })
-          .waitFor()
-          .catch((error) => {
-            throw new Error(`${device} ${path} did not show ${heading}`, {
-              cause: error,
-            });
+        // A game or a team opens beside its list on a wide screen, and over it otherwise.
+        const shown =
+          path.split("/").length > 2 || heading === team.name
+            ? page
+                .getByRole(device === "desktop" ? "region" : "dialog", {
+                  name: heading,
+                  exact: true,
+                })
+                .getByRole("heading", { name: heading, exact: true, level: 2 })
+            : page
+                .locator("main")
+                .getByRole("heading", { name: heading, exact: true, level: 1 });
+        await shown.waitFor().catch((error) => {
+          throw new Error(`${device} ${path} did not show ${heading}`, {
+            cause: error,
           });
+        });
         assert.ok(
           await page.evaluate(
             () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -5395,10 +5411,14 @@ try {
       assert.ok(!(await officeDestinations(page)).includes("Games"));
       await page.goto(`${origin}/games/g-next?guild=${guildId}`);
       await page
-        .locator(".app-content")
+        .locator("main")
         .getByText("Teams are off", { exact: true })
         .waitFor();
-      assert.equal(await page.locator(".game-hero").count(), 0);
+      // Nothing of the game is shown, beside the page or over it.
+      assert.equal(
+        await page.getByRole("heading", { name: "Fog Hawks" }).count(),
+        0,
+      );
       managerSettings = false;
       const cdp = await page.context().newCDPSession(page);
       await cdp.send("Emulation.setTimezoneOverride", {
