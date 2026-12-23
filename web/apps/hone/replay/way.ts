@@ -36,13 +36,28 @@ export function happened(entries: readonly Jump[], now: number, news = 8) {
   return last && now - atEvent(last) <= news ? last : undefined;
 }
 
+/** Where the film starts when a question is picked. */
+const approach = (e: Jump) =>
+  e.moment?.start ??
+  e.play?.start ??
+  (e.highlight ? e.highlight.before - 2 : atEvent(e));
+
 /** The moment before or after. One that has just begun is not "before". */
 export function neighbor(
   entries: readonly Jump[],
   now: number,
   direction: 1 | -1,
+  open?: string,
 ) {
   const stops = entries.filter(isMoment);
+  // A question starts the film before the moment it is listed at. While that
+  // approach shows, "next" goes on from the moment, not back to it.
+  const asked =
+    direction > 0 && open
+      ? stops.find((e) => stopKey(e.moment, e.play, e.highlight) === open)
+      : undefined;
+  if (asked && now >= approach(asked) && now < atEvent(asked))
+    now = atEvent(asked);
   return direction > 0
     ? stops.find((entry) => atEvent(entry) > now + 0.5)
     : stops.findLast((entry) => atEvent(entry) < now - 2);

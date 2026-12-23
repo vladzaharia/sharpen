@@ -676,26 +676,7 @@ async function keepsPlace(page) {
   await way(page, "Events");
   await button(page, goal).click();
   await way(page, "Events");
-  await page.evaluate(() => {
-    const real = window.fetch;
-    let reads = 0;
-    window.fetch = async (input, init) => {
-      const answer = await real(input, init);
-      const at = input instanceof Request ? input.url : String(input);
-      if (!/\/hone\?/.test(at)) return answer;
-      return Response.json({ ...(await answer.json()), now: ++reads });
-    };
-    // iPhone has no element full screen: the page fills the window itself.
-    Element.prototype.requestFullscreen = undefined;
-  });
-  const readAgain = async () => {
-    const answered = page.waitForResponse((r) => /\/hone\?/.test(r.url()));
-    await page.evaluate(() =>
-      window.dispatchEvent(new Event("visibilitychange")),
-    );
-    await answered;
-    await page.waitForTimeout(500);
-  };
+  const readAgain = await rereads(page);
   const room = page.locator(".hone-room");
   await readAgain();
   assert.ok(
@@ -732,6 +713,46 @@ async function answer(page, said = "No") {
     // The choice is taken as it is made: the row of choices leaves with it.
     .click({ force: true });
   await page.getByText(`You said ${said}`, { exact: true }).waitFor();
+}
+
+/** Every later `/hone` read brings an answer that differs. Returns "come back
+ * to the window", done when that read is on the page. @param {Page} page */
+async function rereads(page) {
+  await page.evaluate(() => {
+    const real = window.fetch;
+    let reads = 0;
+    window.fetch = async (input, init) => {
+      const answer = await real(input, init);
+      const at = input instanceof Request ? input.url : String(input);
+      if (!/\/hone\?/.test(at)) return answer;
+      return Response.json({ ...(await answer.json()), now: ++reads });
+    };
+    // iPhone has no element full screen: the page fills the window itself.
+    Element.prototype.requestFullscreen = undefined;
+  });
+  return async () => {
+    const answered = page.waitForResponse((r) => /\/hone\?/.test(r.url()));
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("visibilitychange")),
+    );
+    await answered;
+    await page.waitForTimeout(500);
+  };
+}
+
+/** A coaching question left open stays where it was left when the window is
+ * read again. @param {Page} page */
+async function staysAway(page) {
+  await way(page, "Events");
+  await button(page, "Outlet support").first().click();
+  await page.getByRole("region", { name: "Question" }).waitFor();
+  await way(page, "Events");
+  const readAgain = await rereads(page);
+  await readAgain();
+  assert.ok(
+    await page.locator(".hone-events__list").isVisible(),
+    "Coming back opened the question again",
+  );
 }
 
 /** @param {Page} page @param {"The moment"|"Freeze frames"} group @param {string} name @param {number} at @param {"green"|"blue"} color */
@@ -1094,6 +1115,8 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   } else {
     assert.equal(await button(page, "Wall receptions").count(), 0);
   }
+  await steps(t.page);
+  await staysAway(t.page);
   await button(t.page, "Back").click();
   await button(t.page, "Game replays").waitFor();
   if (!staff && t.size[0] === "desktop") {
@@ -1108,6 +1131,25 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
     );
   assert.deepEqual(traffic.clips, []);
   assert.deepEqual(traffic.writes, []);
+}
+
+/** The game line's own two keys, from the stretch with the puck: moments only,
+ * and on past a question that starts before it is listed. @param {Page} page */
+async function steps(page) {
+  await way(page, "Film");
+  await seek(page, 36);
+  const press = async (/** @type {string} */ name) => {
+    await button(page, name).click();
+    return seconds(page);
+  };
+  const back = [];
+  for (let i = 0; i < 2; i++)
+    back.push(await press("Back to the last moment"));
+  const on = [];
+  for (let i = 0; i < 4; i++)
+    on.push(await press("On to the next moment"));
+  assert.deepEqual(back, [32, 14], "Back, past the puck stretches");
+  assert.deepEqual(on, [32, 33, 88, 116], "On, never back to the same question");
 }
 
 /** The signal goes: the browser says so, and nothing of the replay answers.

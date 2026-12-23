@@ -368,7 +368,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
               : "default";
   const drawn = view === "answer" && asked.side === "do";
   const skip = (direction: 1 | -1) => {
-    const entry = neighbor(log.entries, now, direction);
+    const entry = neighbor(log.entries, now, direction, key);
     if (entry) pick(entry);
   };
   const angles = [
@@ -752,6 +752,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
               seek={desk.leave}
               hold={desk.hold}
               skip={skip}
+              open={key}
             />
           )}
           <Keys desk={desk} open={open} set={set} playerView={playerView} />

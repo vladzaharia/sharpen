@@ -32,6 +32,7 @@ export function GameLine({
   seek,
   hold,
   skip,
+  open,
   disabled,
 }: {
   seconds: number;
@@ -47,6 +48,8 @@ export function GameLine({
   seek(seconds: number): void;
   hold(): () => void;
   skip?(direction: 1 | -1): void;
+  /** The question standing open, as `stopKey` names it. */
+  open?: string;
   disabled?: boolean;
 }) {
   const [aim, setAim] = useState<number>();
@@ -182,7 +185,7 @@ export function GameLine({
         type="button"
         aria-label="On to the next moment"
         title="Next moment"
-        disabled={disabled || !neighbor(stops, now, 1)}
+        disabled={disabled || !neighbor(stops, now, 1, open)}
         onClick={() => skip?.(1)}
       >
         <SkipForward aria-hidden />

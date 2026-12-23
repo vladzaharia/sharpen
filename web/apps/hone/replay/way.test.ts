@@ -55,6 +55,18 @@ describe("the ways to watch", () => {
     expect(happened(held, 21)).toBeUndefined();
   });
 
+  it("goes on from an open question whose approach is showing", () => {
+    const asked = [
+      { at: 10, name: "Pass" },
+      { at: 37, name: "Outlet", moment: { id: "c-1", start: 33 } },
+      { at: 50, name: "Shot" },
+    ] as unknown as Parameters<typeof neighbor>[0];
+    expect(neighbor(asked, 33, 1, "c-1")?.name).toBe("Shot");
+    // Away from its approach the question is ahead again.
+    expect(neighbor(asked, 12, 1, "c-1")?.name).toBe("Outlet");
+    expect(neighbor(asked, 33, -1, "c-1")?.name).toBe("Pass");
+  });
+
   it("knows a question again when the same answer is read twice", () => {
     const read = () => [{ id: "c-1" }, { start: 12 }] as const;
     expect(stopKey(read()[0])).toBe(stopKey(read()[0]));
