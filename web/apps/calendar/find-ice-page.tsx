@@ -8,6 +8,7 @@ import {
   Pending,
   Stack,
 } from "../../../packages/ui/src";
+import { intoView } from "../../../packages/ui/src/in-view";
 import { Slab } from "../../../packages/ui/src/slab";
 import { DetailsPlace } from "../../shell/place";
 import { Styles } from "../../shell/styles";
@@ -254,11 +255,11 @@ export function FindIcePage({
       if (period !== "week") setPeriod("week");
     }
     setChosen(mark.key);
-    requestAnimationFrame(() =>
-      list.current
-        ?.querySelector('[aria-expanded="true"]')
-        ?.scrollIntoView({ block: "nearest" }),
-    );
+    // The list brings what opens into view. What is open already, this does.
+    if (mark.key !== open) return;
+    const item = list.current?.querySelector<HTMLElement>('[data-form="open"]');
+    const head = item?.querySelector<HTMLElement>(".ui-strip");
+    if (item && head) intoView(head, item);
   }
 
   const narrows =
@@ -445,7 +446,12 @@ export function FindIcePage({
             ) : found.pending ? (
               <Pending />
             ) : visible.length ? (
-              <Stack label="Ice" open={open} onOpen={setChosen}>
+              <Stack
+                label="Ice"
+                open={open}
+                onOpen={setChosen}
+                inView={{ ready: true }}
+              >
                 {dayBlocks(visible, zone, dayOf(now * 1000), open)}
               </Stack>
             ) : (
