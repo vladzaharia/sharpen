@@ -352,10 +352,12 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
         "My account",
       ],
       [url("labels"), by("button", "Grind, switch app"), "Switch apps"],
+      // Front Office lists its Sharpening pages in Everything; it has no sheet of their own.
       [
         publicUrl(`/labels?guild=${guild}`, origin),
-        by("button", "Sharpening"),
-        "Sharpening",
+        by("button", "Everything"),
+        "Everything",
+        "navigation",
       ],
     ]) {
       await page.goto(path);
