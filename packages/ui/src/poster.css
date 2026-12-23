@@ -81,6 +81,36 @@
     display: inline;
     margin-inline: 0;
   }
+  /* A special theme cuts the big word out of its pattern, and lays one drawing
+     behind it where the word leaves the room. A number that is turning wears
+     its plain color: Safari paints no pattern into a moving digit. */
+  :root[data-worn]:not([data-volume="working"], [data-volume="calm"])
+    .ui-stack__block[data-form="open"][data-paint="accent"]:not([data-quiet])
+    .ui-poster__line {
+    background: var(--th-poster, none);
+    background-clip: text;
+    color: var(--th-letters, currentcolor);
+    filter: var(--th-poster-rim, none);
+  }
+  :root[data-worn]:not([data-volume="working"], [data-volume="calm"])
+    .ui-stack__block[data-form="open"][data-paint="accent"]:not([data-quiet])
+    .ui-poster__line:has([data-rolling]) {
+    background: none;
+    color: currentcolor;
+  }
+  :root[data-worn]:not([data-volume="working"], [data-volume="calm"])
+    .ui-stack__block[data-form="open"][data-paint="accent"]:not([data-quiet])
+    .ui-poster__text:not([data-measure])::before {
+    --room: calc(100cqi - 1em * var(--run, var(--sum)));
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 0 auto;
+    /* Nothing under 84 px. */
+    inline-size: clamp(0px, (var(--room) - 84px) * 999, var(--room));
+    background: var(--th-day, none) 100% 50% / contain no-repeat;
+    pointer-events: none;
+  }
   .ui-poster__text[data-measure] .ui-poster__line {
     inline-size: max-content;
     white-space: nowrap;
