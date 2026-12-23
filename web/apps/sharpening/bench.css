@@ -315,6 +315,12 @@
     -webkit-line-clamp: 2;
   }
 
+  .grind-bench__rows .grind-bench__opens {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+  }
+
   /* Nothing on the bench */
   .grind-bench__bare {
     position: relative;

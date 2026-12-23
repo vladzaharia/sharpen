@@ -285,7 +285,9 @@ function NoSession({
         onChoose={onChoose}
       >
         <Bare
-          lines={gone?.lines ?? ["No sessions"]}
+          lines={
+            gone?.lines ?? [sessions.length ? "Nothing tonight" : "No sessions"]
+          }
           lede={gone?.lede}
           strip={
             gone?.unsaved.length ? (

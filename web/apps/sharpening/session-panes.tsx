@@ -116,7 +116,11 @@ export function DetailsPane({
               Repost
             </Button>
           )}
-          {!session.cancelled && <OpenSession session={session} now={now} />}
+          {!session.cancelled && (
+            <OpenSession session={session} now={now}>
+              {workOpen(session, now) ? "Go to bench" : undefined}
+            </OpenSession>
+          )}
         </>
       }
     >

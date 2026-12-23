@@ -518,7 +518,7 @@ export function ScanHost({
           retry={retry}
           onDenied={() => setArmed(false)}
           onClose={dismiss}
-          onSaved={(sharpened, name, undo) => {
+          onSaved={(sharpened, name, undo, cut) => {
             const current = isCurrent();
             const more =
               !roster || roster.order.some((player) => player !== layer.player);
@@ -528,6 +528,7 @@ export function ScanHost({
                 kind: "held",
                 name,
                 sharpened,
+                cut,
                 undo,
                 player: layer.player,
               });

@@ -34,7 +34,7 @@ import { useWorkspace } from "../../../workspace";
 import { finishedWork, slotWord, wearing } from "../jobs";
 import { inches } from "./art";
 import { useBenchState, useNeedsSignal } from "./context";
-import { Glove } from "./pair";
+import { Glove, Picks } from "./pair";
 import { Fault, Retry } from "./state";
 
 const LONGEST_NUMBER = 3;

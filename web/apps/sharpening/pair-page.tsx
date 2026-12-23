@@ -54,6 +54,8 @@ export type Ways = {
     said: string,
     name: string,
     completedAt?: number,
+    /** What was cut: the hollow and the passes. */
+    cut?: string,
   ) => void;
   /** Back to the camera. */
   onNext?: () => void;
@@ -114,7 +116,16 @@ export function PairPage({
     draft,
     tries,
     keep,
-    onDone: (outcome, at) => onDone(outcome, saidOf(outcome), name, at),
+    onDone: (outcome, at) =>
+      onDone(
+        outcome,
+        saidOf(outcome),
+        name,
+        at,
+        outcome === "sharpened"
+          ? `${inches(work.hollow)}, ${passesWord(work.passes)}`
+          : undefined,
+      ),
   });
   const noSignal = useNeedsSignal("Recording a pair needs a signal");
   const [layer, setLayer] = useState<

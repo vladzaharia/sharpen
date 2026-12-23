@@ -41,6 +41,8 @@ export type CamView =
       player: string;
       name: string;
       sharpened: boolean;
+      /** The hollow and the passes, to catch a wrong one while Undo is there. */
+      cut?: string;
       undo?: () => void;
     };
 export type ScanActs = {
@@ -408,6 +410,7 @@ function Held({
           }
           cap={0.1}
         />
+        {view.cut && <p className="grind-scan__cut">{view.cut}</p>}
       </div>
       {session && (
         <div className="grind-scan__how">

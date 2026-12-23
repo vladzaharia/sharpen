@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
-import { CalendarClock, CircleDot } from "lucide-react";
+import { CalendarClock, ChevronRight, CircleDot } from "lucide-react";
 import {
   Action,
   Actions,
@@ -146,6 +146,7 @@ export function DoneBody({ event }: { event: EventRoster }) {
               <b data-plain={item.sharpened ? undefined : ""}>
                 {item.sharpened ? inches(item.hollow) : "Not sharpened"}
               </b>
+              <ChevronRight className="grind-bench__opens" aria-hidden />
             </button>
           </li>
         ))}

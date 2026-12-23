@@ -829,7 +829,7 @@ export class Profiles {
         "This label's assignment changed. Refresh before assigning it.",
       );
     if (profileId) {
-      this.read(profileId);
+      const holder = this.read(profileId);
       if (
         this.sql
           .exec<{ count: number }>(
@@ -839,7 +839,9 @@ export class Profiles {
           )
           .one().count >= 20
       )
-        throw new InputError("A profile can have up to 20 labels.");
+        throw new InputError(
+          `${holder.person.name || holder.discord_name} has 20 labels already.`,
+        );
     }
     const name = text(label, 40) || "Skates";
     this.sql.exec(

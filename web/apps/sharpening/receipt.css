@@ -62,7 +62,12 @@
     inline-size: 78px;
     block-size: 78px;
   }
-  .grind-receipt__flip > svg {
+  .grind-receipt__none {
+    inline-size: 54px;
+    block-size: 54px;
+    stroke-width: 2.5;
+  }
+  .grind-receipt__flip > svg:not(.grind-receipt__none) {
     inline-size: 30px;
     block-size: 30px;
     stroke-width: 3;

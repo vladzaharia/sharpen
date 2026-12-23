@@ -1,4 +1,11 @@
-import { ArrowRight, Repeat, ScanLine, Send, Undo2 } from "lucide-react";
+import {
+  ArrowRight,
+  CircleSlash,
+  Repeat,
+  ScanLine,
+  Send,
+  Undo2,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button, Plate } from "../../../packages/ui/src";
 import { cycles, WALK_IN } from "../../../src/copy";
@@ -46,9 +53,9 @@ function ReceiptBody({ receipt, number, letter, session, zone }: Shown) {
     ],
   ];
   if (cut) {
-    if (receipt.actual) rows.push(["Actual", inches(receipt.actual)]);
+    if (receipt.actual) rows.push(["Cut", inches(receipt.actual)]);
     if (receipt.passes) rows.push(["Passes", receipt.passes]);
-    if (receipt.pairs) rows.push(["Pairs", receipt.pairs]);
+    if (receipt.pairs && receipt.pairs > 1) rows.push(["Pairs", receipt.pairs]);
     if (receipt.usage) rows.push(["Ring usage", cycles(receipt.usage)]);
   }
   return (
@@ -57,7 +64,7 @@ function ReceiptBody({ receipt, number, letter, session, zone }: Shown) {
         {cut && receipt.actual ? (
           <Ring id={receipt.actual} figures />
         ) : (
-          <Plate number={number} letter={letter} />
+          <CircleSlash className="grind-receipt__none" aria-hidden />
         )}
         <b>{cut ? "Sharpened" : "Not sharpened"}</b>
       </p>
@@ -258,7 +265,7 @@ export function CorrectTask({
               </span>
               <ArrowRight aria-label="to" />
               <span>
-                <Plate number={number} letter={shown.letter} />
+                <CircleSlash className="grind-receipt__none" aria-hidden />
                 <b>Not sharpened</b>
               </span>
             </div>

@@ -426,7 +426,12 @@ export function ScanReview({
   retry: () => void;
   onDenied: () => void;
   onClose: () => void;
-  onSaved: (sharpened: boolean, name: string, undo?: () => void) => void;
+  onSaved: (
+    sharpened: boolean,
+    name: string,
+    undo?: () => void,
+    cut?: string,
+  ) => void;
   /** An Undo pressed after this closed did not go through. A lost one can be sent `again`. */
   onUndoFailed: (error: Error, booked: boolean, again?: () => void) => void;
   onNext?: () => void;
@@ -467,7 +472,7 @@ export function ScanReview({
       }}
       onClose={onClose}
       onNext={onNext}
-      onDone={(outcome, said, name, completedAt) => {
+      onDone={(outcome, said, name, completedAt, cut) => {
         if (outcome !== "corrected") {
           kept.drafts.delete(player);
           kept.redraw();
@@ -489,6 +494,7 @@ export function ScanReview({
                   (error, again) => onUndoFailed(error, !!booked, again),
                 )
             : undefined,
+          cut,
         );
       }}
     />
