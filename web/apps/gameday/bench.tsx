@@ -1,5 +1,5 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { CalendarDays, CloudOff, Ellipsis, MapPin, Users } from "lucide-react";
+import { CalendarDays, CloudOff, Ellipsis, MapPin } from "lucide-react";
 import {
   type CSSProperties,
   createContext,
@@ -29,7 +29,7 @@ import { useTell } from "../frame";
 import { useGameAlerts } from "./alerts";
 import { calendarLink } from "./calendar-search";
 import type { Home } from "./data";
-import { ACTION, Face, gameLine, inAction, ourPaint } from "./day/parts";
+import { ACTION, Face, gameLine, inAction, ourPaint, TABS } from "./day/parts";
 import { firstName } from "./day/words";
 import dayStyles from "./day.css?url";
 import { DockStatus } from "./dock";
@@ -41,6 +41,7 @@ import { conflictWords } from "./lineup-model";
 import { isMarkConflict, MARK_WORDS } from "./ops";
 import { ConflictReview } from "./review";
 import styles from "./roll.css?url";
+import { betweenWays, type GameStep, stepAnchor } from "./steps";
 
 type Of = Pick<ScreenProps, "game">;
 /** The team and its clock, as the parts of the game day page read them. */
@@ -71,15 +72,39 @@ export function useTabLink({ game, guild }: ScreenProps) {
   return (tab: "roll" | "lineup" | "after" | "game") =>
     gameLink(search, guild, game, tab);
 }
-export function LineupAction(props: ScreenProps) {
+/** One press to the game's other pages, with the arrow keys between them. */
+export function Ways({
+  props,
+  tabs,
+}: {
+  props: ScreenProps;
+  tabs: GameStep[];
+}) {
   const to = useTabLink(props);
   return (
-    <Link className={ACTION} {...to("lineup")}>
-      {inAction(
-        <Users aria-hidden />,
-        props.game.lineupEnabled === false ? "Replies" : "Lineup",
-      )}
-    </Link>
+    <nav className="rally-ways" aria-label="This game" onKeyDown={betweenWays}>
+      <Actions>
+        {tabs.map((tab) => {
+          const { Icon, words } = TABS[tab];
+          return (
+            <Link
+              key={tab}
+              className={ACTION}
+              data-way={tab}
+              {...(tab !== "lineup" && stepAnchor(tab))}
+              {...to(tab)}
+            >
+              {inAction(
+                <Icon aria-hidden />,
+                tab === "lineup" && props.game.lineupEnabled === false
+                  ? "Replies"
+                  : words,
+              )}
+            </Link>
+          );
+        })}
+      </Actions>
+    </nav>
   );
 }
 
@@ -391,8 +416,11 @@ export function ShutBlock({
           <Button variant="primary" className="rally-roll__main" disabled>
             {name}
           </Button>
+          <Ways
+            props={props}
+            tabs={["lineup", name === "Roll call" ? "after" : "roll"]}
+          />
           <Actions>
-            <LineupAction {...props} />
             <BenchDetails />
           </Actions>
         </div>

@@ -5,9 +5,7 @@
     box-sizing: border-box;
     grid-template-rows: minmax(0, 1fr);
     min-block-size: calc(
-      var(--screen, 100dvh) -
-      var(--nav, 0px) -
-      var(--safe-bottom, 0px)
+      var(--screen, 100dvh) - var(--nav, 0px) - var(--safe-bottom, 0px)
     );
   }
   .rally-calendar > .gd-home:has(> .calendar-schedule) {

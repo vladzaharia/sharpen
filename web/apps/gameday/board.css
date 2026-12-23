@@ -469,6 +469,17 @@
     background: linear-gradient(transparent, var(--ground));
     pointer-events: none;
   }
+  /* The ways share the row with the main action: the ice gives up no height. */
+  .rally-board__bar > .rally-ways {
+    flex: 0 0 auto;
+  }
+  .rally-board__bar .ui-actions-row {
+    flex-wrap: nowrap;
+    margin: 0;
+  }
+  .rally-board__bar .ui-actions-row__item > span {
+    white-space: nowrap;
+  }
   .rally-board__bar > .button {
     flex: 0 0 auto;
     min-block-size: var(--thumb);
@@ -739,6 +750,9 @@
     }
   }
   @media (max-width: 379px) {
+    .rally-board__bar > .rally-ways {
+      flex-basis: 100%;
+    }
     .rally-board__bench {
       column-gap: 2px;
     }

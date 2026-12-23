@@ -141,7 +141,7 @@ export const useGameLink = (game: { id: string; teamId?: string }) => {
     gameLink(search, guild, { id: game.id, teamId: home.team.id }, tab);
 };
 
-const TABS: Record<GameStep, { Icon: LucideIcon; words: string }> = {
+export const TABS: Record<GameStep, { Icon: LucideIcon; words: string }> = {
   lineup: { Icon: Rows3, words: "Lineup" },
   roll: { Icon: ClipboardCheck, words: "Roll call" },
   after: { Icon: Trophy, words: "Wrap-up" },

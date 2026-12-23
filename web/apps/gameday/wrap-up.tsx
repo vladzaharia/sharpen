@@ -45,13 +45,13 @@ import {
   BenchDetails,
   BenchPage,
   homeOf,
-  LineupAction,
   lineOf,
   Meanwhile,
   paintOf,
   playedOn,
   Queue,
   ShutBlock,
+  Ways,
 } from "./bench";
 import { calendarLink } from "./calendar-search";
 import { useHome } from "./data";
@@ -760,7 +760,6 @@ export function WrapUp(props: ScreenProps) {
           <Poster cap={0.1} lines={["Nobody", "is in"]} />
           <div className="rally-roll__foot">
             <Actions>
-              <LineupAction {...props} />
               <BenchDetails />
             </Actions>
           </div>
@@ -874,6 +873,9 @@ export function WrapUp(props: ScreenProps) {
                 }
               >
                 {body[job]()}
+                {job === open && (
+                  <Ways props={props} tabs={["lineup", "roll"]} />
+                )}
               </Block>
             );
           })}

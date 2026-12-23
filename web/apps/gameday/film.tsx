@@ -169,7 +169,8 @@ export function GameFilm({
                           {zones.length > 0 && (
                             <p>
                               Located time
-                              {r.located !== undefined && ` ${r.located}%`} ·{" "}
+                              {r.located !== undefined &&
+                                ` ${r.located}%`} ·{" "}
                               {zones
                                 .map(
                                   (z) =>

@@ -82,8 +82,7 @@
       min-block-size: min(2lh + 12px, var(--draft-room) - 14px);
       /* The leading closes before the second line of a draft is cut. */
       line-height: min(
-        var(--leading) *
-        1em,
+        var(--leading) * 1em,
         max(1.1em, (var(--draft-room) - 26px) / 2)
       );
     }

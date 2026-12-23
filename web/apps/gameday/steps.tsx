@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from "react";
 import { ROLL_CALL_BEFORE } from "../../../src/team/timing";
 import { useSessionClock } from "../../session-clock";
 import type { Game } from "./ops";
@@ -16,6 +17,23 @@ export const isGameStep = (value: unknown): value is GameStep =>
 export const stepAnchor = (step: Exclude<GameStep, "lineup">) => ({
   "data-tour": step === "roll" ? "gd-step-roll" : "gd-step-after",
 });
+
+/** Left and right move between Lineup, Roll call and Wrap-up; Home and End reach the ends. */
+export function betweenWays(event: KeyboardEvent<HTMLElement>) {
+  const ways = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>("[data-way]"),
+  ];
+  const at = ways.indexOf(event.target as HTMLElement);
+  const next = {
+    ArrowLeft: at - 1,
+    ArrowRight: at + 1,
+    Home: 0,
+    End: ways.length - 1,
+  }[event.key];
+  if (at < 0 || next === undefined) return;
+  event.preventDefault();
+  ways[Math.max(0, Math.min(next, ways.length - 1))]?.focus();
+}
 
 const MINUTE = 60;
 /** Roll call is the step from 90 minutes before the start, and a game with no end time lasts 90 minutes. */

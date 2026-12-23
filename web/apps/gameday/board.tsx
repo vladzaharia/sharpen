@@ -26,7 +26,7 @@ import { useTourPlan } from "../../tour/context";
 import { Button, Empty, IconButton, Pending } from "../../ui";
 import { usePageChange } from "../../use-page-search";
 import { scopedSearch } from "../../workspace";
-import { BenchPage, ChangeGame, paintOf, Queue } from "./bench";
+import { BenchPage, ChangeGame, paintOf, Queue, Ways } from "./bench";
 import { LineBench, RestBench } from "./board/bench";
 import { EmptyIce, LineIce } from "./board/ice";
 import { nextOf, statusOf, swapsOf } from "./board/model";
@@ -535,6 +535,7 @@ export function Lineup(props: ScreenProps) {
           </div>
         )}
         <div className="rally-board__bar">
+          {!inBar && <Ways props={props} tabs={["roll", "after"]} />}
           {inBar ? (
             <>
               <SwapsInBar swaps={swaps} people={people} />
