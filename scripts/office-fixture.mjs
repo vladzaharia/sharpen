@@ -960,6 +960,48 @@ const rules = {
   csrf: "fixture-csrf",
 };
 
+/** The next post as the server answers it: a card, and when what follows goes out. */
+const postExample = () => {
+  const at = Math.floor(Date.now() / 1000) + 2 * 86_400;
+  return {
+    timeZone: "America/Los_Angeles",
+    guildId: "100000000000000002",
+    post: {
+      at,
+      channelId: null,
+      parts: [
+        {
+          type: "box",
+          accent: 0x28a0e6,
+          parts: [
+            { type: "text", text: "## Blue Team vs Wolves\nSaturday 12:00 PM" },
+            { type: "separator" },
+            {
+              type: "text",
+              text: "**In** 0 · **Out** 0\n-# Lineup not out yet",
+            },
+            {
+              type: "buttons",
+              buttons: [
+                { label: "In", style: 3 },
+                { label: "Out", style: 4 },
+                { label: "Sub", style: 2 },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    out: [0, 1, 2].map((week) => ({
+      key: `post-${week}`,
+      label: "Fri, Dec 12",
+      at: at + week * 7 * 86_400,
+      channelId: null,
+      messageId: null,
+    })),
+  };
+};
+
 /** Answers every read of a signed-in manager's Front Office. */
 export async function officeReads(page) {
   const servers = [{ id: guildId, name: "North Shore", ...administrator }];
@@ -974,6 +1016,7 @@ export async function officeReads(page) {
     "/api/tours": () => ({ available: [], progress: {} }),
     "/api/dashboard": () => fixture,
     "/api/settings": (query) =>
+      (query.has("example") ? postExample() : undefined) ??
       officeRead(query, fixture, fixture.enabledModules) ??
       (query.has("sync") ? [] : settingsFixture),
     "/api/team/overview": () => ({

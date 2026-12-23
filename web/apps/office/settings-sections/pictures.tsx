@@ -277,7 +277,7 @@ export function sectionPicture(
                   body: <Weekly data={data} values={values} />,
                 }
               : undefined;
-  if ("announcementChannelId" in values)
+  if ("announcementDaysBefore" in values)
     return {
       title: POST_EXAMPLE.title,
       body: null,
@@ -289,7 +289,7 @@ export function sectionPicture(
           }}
           saved={ownOf(data)}
           channels={data.channels}
-          channel={String(values.announcementChannelId ?? "")}
+          channel={String(values.announcementChannelId || "")}
         />
       ),
     };
@@ -315,6 +315,7 @@ export function sectionPicture(
         }}
         saved={ownOf(data)}
         channels={data.channels}
+        below={drawn.body}
         fallback={<Beside {...drawn} />}
       />
     ),

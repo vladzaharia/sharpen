@@ -19,7 +19,7 @@ const keyed = <T,>(items: T[]) =>
 function Emoji({ name }: { name: string }) {
   return (
     <img
-      className="office-post__emoji"
+      className="office-post-example__emoji"
       src={`/emojis/files/${name.replace(/_[a-f\d]{6}$/, "")}.png`}
       alt=""
       onError={(event) => {
@@ -48,7 +48,7 @@ const Words = ({ text }: { text: string }) => (
       const mark = item.match(/^(#{1,3}|-#) (.*)$/);
       const kind = !mark ? "line" : mark[1] === "-#" ? "small" : "head";
       return (
-        <p key={key} className={`office-post__${kind}`}>
+        <p key={key} className={`office-post-example__${kind}`}>
           {rich(mark ? (mark[2] ?? "") : item)}
         </p>
       );
@@ -65,7 +65,7 @@ function Part({ part }: { part: ExamplePart }): ReactNode {
     case "box":
       return (
         <div
-          className="office-post__box"
+          className="office-post-example__box"
           style={
             part.accent === undefined
               ? undefined
@@ -81,14 +81,14 @@ function Part({ part }: { part: ExamplePart }): ReactNode {
       return <Words text={part.text} />;
     case "section":
       return (
-        <div className="office-post__section">
+        <div className="office-post-example__section">
           <Words text={part.text} />
           {part.image && <Picture {...part.image} />}
         </div>
       );
     case "gallery":
       return (
-        <div className="office-post__gallery">
+        <div className="office-post-example__gallery">
           {keyed(part.images).map(({ item, key }) => (
             <Picture key={key} {...item} />
           ))}
@@ -98,7 +98,7 @@ function Part({ part }: { part: ExamplePart }): ReactNode {
       return <hr />;
     case "buttons":
       return (
-        <div className="office-post__buttons">
+        <div className="office-post-example__buttons">
           {keyed(part.buttons).map(({ item, key }) => (
             <span key={key} data-style={item.style}>
               {item.emoji && <Emoji name={item.emoji} />}
@@ -109,7 +109,7 @@ function Part({ part }: { part: ExamplePart }): ReactNode {
       );
     case "select":
       return (
-        <div className="office-post__select">
+        <div className="office-post-example__select">
           <span>{part.label}</span>
           <ChevronDown aria-hidden="true" />
         </div>
@@ -128,7 +128,7 @@ const Sent = ({
   data: PostExample;
 }) =>
   sent.length > 0 && (
-    <section className="office-post__out">
+    <section className="office-post-example__out">
       <h2>{POST_EXAMPLE.out}</h2>
       <ul>
         {sent.map((post) => (
@@ -168,6 +168,7 @@ export function Example({
   channels,
   channel,
   out,
+  below,
   fallback = null,
 }: {
   values: Record<string, string>;
@@ -181,6 +182,8 @@ export function Example({
   /** Stands under the post in place of the answer's own times. */
   out?: ReactNode;
   fallback?: ReactNode;
+  /** Stands after the times. */
+  below?: ReactNode;
 }) {
   const { guild } = useWorkspace();
   const read = useQuery({
@@ -201,7 +204,7 @@ export function Example({
   return (
     <Touches of={POST_EXAMPLE.title} title={POST_EXAMPLE.title}>
       <Styles href={css} />
-      <div className="office-post">
+      <div className="office-post-example">
         {data?.post && (
           <figure aria-label={POST_EXAMPLE.name}>
             {name && <figcaption># {name}</figcaption>}
@@ -209,6 +212,7 @@ export function Example({
           </figure>
         )}
         {out ?? (data && <Sent sent={data.out} data={data} />)}
+        {below}
       </div>
     </Touches>
   );
