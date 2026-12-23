@@ -26,7 +26,6 @@ import { QueryFailure } from "../../dashboard";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { Place } from "../../shell/place";
 import { Styles } from "../../shell/styles";
-import { PlayerSheet } from "../../team/player-sheet";
 import { usePageDetail, usePageQuery } from "../../use-page-search";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -39,6 +38,7 @@ import {
   PersonCellStyles,
   TeamCell,
 } from "./parts/person-cells";
+import { PersonPane } from "./person";
 import { PlayerFilters } from "./player-filters";
 import css from "./players.css?url";
 import {
@@ -527,7 +527,7 @@ function Players({
         />
       )}
       {openRow && !joinRow && (
-        <PlayerSheet
+        <PersonPane
           key={selectionKey(openRow)}
           row={openRow}
           data={data}

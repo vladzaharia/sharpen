@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { clock, gameDateTime } from "../../../src/core/game-clock";
 import type { TeamPage } from "../../../src/team/page";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
+import { ApiError, get, workspaceKey } from "../../client";
 import type { MessagesData } from "../../team/messages";
 import { useWorkspace } from "../../workspace";
 import { weekday } from "../calendar/dates";
@@ -39,3 +40,21 @@ export function gameTime(startsAt: number, timeZone = DEFAULT_TIMEZONE) {
     : weekday(at);
   return `${day} ${clock(startsAt, timeZone)}`;
 }
+
+/** One team with its members, read by the team page and by a person's pane. */
+export const teamQuery = (guild: string, teamId: string) =>
+  queryOptions({
+    queryKey: [...workspaceKey(guild), "team", teamId],
+    queryFn: async ({ signal }) => {
+      const page = await get<TeamData>("/api/team/team", {
+        guild,
+        values: { id: teamId },
+        signal,
+      });
+      if (page.team.id !== teamId || (page.guildId && page.guildId !== guild))
+        throw new Error("Team unavailable.");
+      return page;
+    },
+    retry: (count, error) =>
+      !(error instanceof ApiError && error.status < 500) && count < 2,
+  });

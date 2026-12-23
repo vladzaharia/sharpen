@@ -26,7 +26,6 @@ import {
   get,
   openOutside,
   type Teams,
-  workspaceKey,
 } from "../../client";
 import { QueryContent, QueryFailure } from "../../dashboard";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
@@ -43,7 +42,13 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import mark from "../hone/mark.css?url";
 import { OfficePane, PaneRows } from "./parts/office-pane";
 import css from "./team.css?url";
-import { type Act, gameTime, type TeamData, useNextGames } from "./team-data";
+import {
+  type Act,
+  gameTime,
+  type TeamData,
+  teamQuery,
+  useNextGames,
+} from "./team-data";
 import { type Open, TeamDialog } from "./team-dialog";
 import { HonePlus, PlusMark, RankingSources } from "./team-film";
 import { TeamLineups } from "./team-lineups";
@@ -62,21 +67,7 @@ export function TeamPane({
   const mine = useOwnProfilePath(guild);
   const search = useSearch({ strict: false });
   const teams = useTeams();
-  const query = useQuery({
-    queryKey: [...workspaceKey(guild), "team", teamId],
-    queryFn: async ({ signal }) => {
-      const page = await get<TeamData>("/api/team/team", {
-        guild,
-        values: { id: teamId },
-        signal,
-      });
-      if (page.team.id !== teamId || (page.guildId && page.guildId !== guild))
-        throw new Error("Team unavailable.");
-      return page;
-    },
-    retry: (count, error) =>
-      !(error instanceof ApiError && error.status < 500) && count < 2,
-  });
+  const query = useQuery(teamQuery(guild, teamId));
   const known = teams.data?.teams.find((team) => team.id === teamId);
   if (query.data && !query.isError)
     return (
