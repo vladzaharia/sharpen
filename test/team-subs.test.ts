@@ -557,6 +557,27 @@ describe("sub asks", () => {
   // The queued sub DM is a stand-in; its Accept and Decline controls come with the Discord side.
   beforeEach(() => allowNoControl());
 
+  it("does not ask a sub who saved time away while waiting", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      const now = startsAt - 86400;
+      const input = {
+        kind: "skater" as const,
+        mode: "order" as const,
+        personIds: ["s1", "s2"],
+      };
+      const ask = startAsk(sql, as("cap"), gameId, input, now, QUIET);
+      sql.exec(
+        "INSERT INTO time_away (id, person_id, first_day, last_day, starts_at, ends_at, at) VALUES ('a1', 's2', '', '', 0, 9999999999, 0)",
+      );
+      expect(notices(sql).map((notice) => notice.user_id)).toEqual(["d-s1"]);
+      replyAsk(sql, ask.id, "s1", "decline", now + 1, QUIET);
+      expect(notices(sql).map((notice) => notice.user_id)).not.toContain(
+        "d-s2",
+      );
+    });
+  });
+
   it("only Captains and Alternates start or stop an ask", async () => {
     const { inside } = await server();
     await inside(({ sql, gameId, startsAt }) => {
