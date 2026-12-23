@@ -175,7 +175,9 @@ export async function skateLog({ browser, origin, output }) {
     assert.match(first.id, /^[a-f0-9-]{36}$/);
     await page.reload();
     // The game was before the shop's last sharpening, linked or not.
-    await shown(page, /^0 of 1 skate$/).first().waitFor();
+    await shown(page, /^0 of 1 skate$/)
+      .first()
+      .waitFor();
     assert.equal(await shown(page, "Due", { exact: true }).count(), 0);
 
     // A sharpening is put under the pair it was for.
@@ -191,7 +193,9 @@ export async function skateLog({ browser, origin, output }) {
     await cuts.filter({ hasText: "5/8" }).click();
     await button("Link sharpening", link).click();
     await toast(page, /linked to Home ice/);
-    await shown(page, /^0 of 1 skate$/).first().waitFor();
+    await shown(page, /^0 of 1 skate$/)
+      .first()
+      .waitFor();
     assert.equal(await shown(page, "Due", { exact: true }).count(), 0);
     // Twice the same: a linked sharpening is not offered again.
     await button("Link sharpening").first().click();
@@ -219,7 +223,9 @@ export async function skateLog({ browser, origin, output }) {
     }
     await addPair(add, "Backup", "6");
     await toast(page, "Backup added");
-    await shown(page, /^0 of 6 skates$/).first().waitFor();
+    await shown(page, /^0 of 6 skates$/)
+      .first()
+      .waitFor();
 
     // A shortcut preselects the pair and writes nothing until it is submitted.
     await page.goto(`${url}&skates=log&pair=${first.id}`);
@@ -279,7 +285,9 @@ export async function skateLog({ browser, origin, output }) {
     assert.equal(await button("Log a skate", form).isDisabled(), true);
     await button("Close", form).click();
     await form.waitFor({ state: "hidden" });
-    await shown(page, /^1 of 1 skate$/).first().waitFor();
+    await shown(page, /^1 of 1 skate$/)
+      .first()
+      .waitFor();
     assert.deepEqual(
       (await pageLog()).entries.map((entry) => entry.kind),
       ["game"],
@@ -352,7 +360,9 @@ async function unread({ browser, origin, output }) {
     state.sharpeningFail = true;
     await page.goto(url);
     await page.getByRole("button", { name: /try again/i }).waitFor();
-    await shown(page, /^1 of 6 skates$/).first().waitFor();
+    await shown(page, /^1 of 6 skates$/)
+      .first()
+      .waitFor();
     await page
       .getByRole("button", { name: "Skate log", exact: true })
       .first()

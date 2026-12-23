@@ -1011,7 +1011,9 @@ async function assertStates(browser, origin, output) {
       const them = page.getByRole("table", { name: "Leaders of Ice Hogs" });
       if (name === "opponent" || name === "published") {
         await page
-          .getByRole("button", { name: /Ice Hogs (Their top scorer|Game prep)/ })
+          .getByRole("button", {
+            name: /Ice Hogs (Their top scorer|Game prep)/,
+          })
           .click();
         await them.waitFor();
         assert.deepEqual(
