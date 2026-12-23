@@ -990,13 +990,6 @@ function record(context: TeamContext, gameId: string, change: Change) {
         nudge: kind !== "gd" && kind !== "lc",
       };
     }
-    if (reply) {
-      sql.exec(
-        "UPDATE posts SET sent_hash = NULL WHERE id = ?",
-        cardPostId(game.id),
-      );
-      return privateMessage(reply, i);
-    }
     // The ticket shows the answer. Only what it cannot say is said beside it, to this player alone.
     const offer = result?.offer ?? null;
     const place =
@@ -1008,6 +1001,14 @@ function record(context: TeamContext, gameId: string, change: Change) {
         ? clashWith(sql, seat.personId, game, now, seat.who.rank)
         : undefined;
     const privately = !!((i.message?.flags ?? 0) & 64);
+    // The change's own short words stand only where there is nothing else to say or ask.
+    if (reply) {
+      sql.exec(
+        "UPDATE posts SET sent_hash = NULL WHERE id = ?",
+        cardPostId(game.id),
+      );
+      if (!offer && !clash && !place) return privateMessage(reply, i);
+    }
     if (!offer && !clash) {
       if (place)
         return privateMessage(
@@ -1197,15 +1198,17 @@ function arrive(context: TeamContext, minutes: number, requires?: Answer) {
     told: (game, personId) => {
       const cas = others(core, game, personId);
       const who = name(people(core.storage.sql).get(personId)?.name ?? "");
-      tellCaptains(
-        core,
-        game,
-        cas,
-        `late:${game.id}:${personId}`,
-        minutes
-          ? `${who} is running late, ${lateMinutesWords(minutes).replace(/ late$/, "")}`
-          : `${who} is on time after all`,
-      );
+      // Somebody on the waitlist is not expected, late or not.
+      if (waitlistPlace(core.storage.sql, game.id, personId) === null)
+        tellCaptains(
+          core,
+          game,
+          cas,
+          `late:${game.id}:${personId}`,
+          minutes
+            ? `${who} is running late, ${lateMinutesWords(minutes).replace(/ late$/, "")}`
+            : `${who} is on time after all`,
+        );
       const said = minutes
         ? `You are ${lateMinutesWords(minutes)}`
         : "You are on time";

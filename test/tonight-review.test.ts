@@ -70,3 +70,19 @@ describe.skipIf(brokenMode)("a message said twice", () => {
     }).build();
   });
 });
+
+describe.skipIf(brokenMode)("In, and late into a full game", () => {
+  it("says the place on the waitlist, and tells no Captain", async () => {
+    await stored(tonight, async (bench) => {
+      await bench.inServer((_, sql) =>
+        sql.exec("UPDATE team_game_settings SET max_skaters = 1"),
+      );
+      await bench.press("tm:game:northshore:late", "Rae");
+      await bench.press("tm:game:northshore:inlate", "Rae");
+      await bench.submit({ minutes: "20" }, "Rae");
+      expect(JSON.stringify(bench.out.at(-1)?.message)).toMatch(/waitlist/i);
+      await later(bench);
+      expect(nonces(bench, "Kim", "Rae is running late")).toHaveLength(0);
+    }).build();
+  });
+});
