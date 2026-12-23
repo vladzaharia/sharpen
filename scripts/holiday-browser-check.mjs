@@ -175,7 +175,7 @@ async function checks(name) {
   );
 
   await parts.run(
-    `${name}: the toast stands clear of the main button and goes at a press`,
+    `${name}: the toast stands clear of the main button until it is pressed`,
     async () => {
       // A game that has started, where Next has its one main button.
       const { context, page, errors } = await open(holidays, {
@@ -195,11 +195,13 @@ async function checks(name) {
         const under = button.getBoundingClientRect();
         return over.bottom <= under.top + 1 || over.top >= under.bottom - 1;
       });
-      // With the page's clock stopped, only the press can take it away.
+      // With the page's clock stopped, only a press can take it away. It offers Undo, so a
+      // press on the page leaves it there.
       await context.clock.pauseAt(
         (await page.evaluate(() => Date.now())) + 500,
       );
       await page.mouse.click(195, 200);
+      await said.locator(".toast-title").click();
       await said.waitFor({ state: "detached" });
       assert.deepEqual(errors, []);
       await context.close();
