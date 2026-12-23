@@ -1,7 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { Button, Group, ListRow, RowList } from "../../../packages/ui/src";
-import { timeParts } from "../player/next/words";
+import { clock } from "../player/shared";
 import { calendarDay } from "./dates";
 import { ModeSlab } from "./filters";
 import { JumpToDate } from "./head";
@@ -136,7 +136,7 @@ export function ComingRow({
       }
       name={`${look.versus ? "vs " : ""}${look.name}`}
       meta={look.off ?? look.states?.[0]?.text}
-      fact={timeParts(startsAt, zone).time}
+      fact={clock(startsAt, zone)}
       open={open}
     />
   );

@@ -30,13 +30,14 @@ import { usePageDetail } from "../../use-page-search";
 import type { IceSession } from "../player/api";
 import { DirectionsAction } from "../player/next/parts";
 import { useNeedsSignal } from "../player/next/signal";
-import { dayWord, timeParts } from "../player/next/words";
-import { useIceTrip } from "../player/trip";
+import { dayWord } from "../player/next/words";
+import { clock } from "../player/shared";
 import { clockFrom } from "./dates";
 import { IceBeside } from "./ice-beside";
 import beside from "./ice-beside.css?url";
 import { iceExpired, useIceChoice, useIceOnline } from "./ice-choice";
 import { iceClock, iceLabels, iceRole, iceVenue } from "./ice-listings";
+import { useSkateTrip } from "./ice-search";
 import type { DayLook } from "./model";
 import { IceGuide } from "./row";
 import { GoalNet, Stick } from "./signs";
@@ -113,8 +114,7 @@ export function IceDay({
   const { visitor } = iceClock(session, timeZone);
   const { title, subtitle } = iceLabels(session);
   const day = dayWord(startsAt, now, timeZone);
-  const time = timeParts(startsAt, timeZone);
-  const planned = useIceTrip(session);
+  const planned = useSkateTrip(session);
   const trip = found?.trip ?? planned;
   const going =
     mine &&
@@ -127,7 +127,7 @@ export function IceDay({
     <>
       <Poster
         lede={expired ?? (going ? `${day}, ${going}` : day)}
-        lines={[expired ? day : time.time]}
+        lines={[expired ? day : clock(startsAt, timeZone)]}
         width={expired ? 1 : 0.6}
         cap={found && !expired ? 0.125 : undefined}
         aside={

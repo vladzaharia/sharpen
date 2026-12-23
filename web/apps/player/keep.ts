@@ -7,6 +7,7 @@ import type {
   PlayerGame,
   PlayerGameRow,
   PlayerHome,
+  PlayerIce,
   PlayerSchedule,
   SharpeningOffer,
   StreamItem,
@@ -394,6 +395,42 @@ const scheduleFields = (data: Read<PlayerSchedule>) => ({
   })),
   regions: teams(data.regions),
 });
+const iceFields = (data: Read<PlayerIce>) => ({
+  ...envelope(data),
+  ...pick(data, [
+    "from",
+    "to",
+    "now",
+    "timeZone",
+    "iceTimeZone",
+    "status",
+    "types",
+  ]),
+  ...words(data, ["areaName"]),
+  sessions: each(data.sessions, ice),
+  arenas: each(data.arenas, (arena) => ({
+    ...pick(arena, ["rinkId", "region"]),
+    ...words(arena, ["name"]),
+    listings: each(arena.listings, (listing) => ({
+      ...pick(listing, ["kind", "url"]),
+      weeks: each(listing.weeks, (week) =>
+        pick(week, ["monday", "through", "stale"]),
+      ),
+    })),
+  })),
+  regions: teams(data.regions),
+});
+/** Rink times as last read, so their age still shows after a reload without a signal. */
+export const keepIce: Keep<Read<PlayerIce>, ReturnType<typeof iceFields>> = {
+  of: "person",
+  teams: () => [],
+  names: false,
+  version: 1,
+  fields: iceFields,
+  restore: (kept) => ({ ...kept, ...token }),
+  until: (_, confirmed) => untilOwn(confirmed),
+};
+
 /** Counts and the reader's own answers; nobody else is named, no MVP either. */
 export const keepSchedule: Keep<
   Read<PlayerSchedule>,

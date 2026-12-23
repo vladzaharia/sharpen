@@ -3,6 +3,7 @@ import type { Plan } from "../../../src/mobile/model";
 import { carAt, minuteAt, nightOf, sceneryOf, timeAt } from "./road-map";
 import {
   answerAsk,
+  changedWords,
   daylight,
   holdsSpot,
   lookAt,
@@ -213,5 +214,31 @@ describe("a trip whose game changed", () => {
     expect(holdsSpot(false, { ...row, reconfirm: true })).toBe(false);
     expect(holdsSpot(false, { ...row, mine: { status: "maybe" } })).toBe(false);
     expect(holdsSpot(true, undefined)).toBe(true);
+  });
+});
+
+describe("a trip that is no longer ahead", () => {
+  const row = {
+    state: "scheduled" as const,
+    startsAt: at("21:30") / 1000,
+    timeZone: "America/Los_Angeles",
+    place: "Twin Rinks",
+    opponent: "Wolves",
+    kind: "game",
+  };
+  it("says which game and what became of it", () => {
+    expect(changedWords(undefined, row)).toMatchObject({
+      name: "vs Wolves",
+      moved: true,
+      lines: ["Thu Dec 17", "9:30 PM"],
+      aside: "Twin Rinks",
+    });
+    expect(changedWords({ cancelled: true }, row)?.lines).toEqual([
+      "Cancelled",
+    ]);
+    expect(changedWords({ cancelled: false, final: true })?.lines).toEqual([
+      "Final",
+    ]);
+    expect(changedWords()).toBeUndefined();
   });
 });
