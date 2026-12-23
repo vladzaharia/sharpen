@@ -280,6 +280,9 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
     .first()
     .waitFor();
   assert.equal(writes.length, before + 1);
+  // The list was read again where it stands: the search stays, and focus is on what opened.
+  await actionsFor(first).and(page.locator(":focus")).waitFor();
+  assert.equal(await search.inputValue(), first.name);
   await search.fill("");
   await decide(last, "Mark done");
   const other = by("dialog", `Mark ${last.name}’s request done?`);
