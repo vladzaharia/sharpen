@@ -19,6 +19,7 @@ import { recordVerified } from "../src/core/slots";
 import { TeamLogos } from "../src/core/team-logos";
 import { press, text, view } from "../src/discord/parts";
 import { privateMessage } from "../src/discord-ui";
+import { SEND_MESSAGES, VIEW_CHANNEL } from "../src/install-permissions";
 import {
   contrast,
   paint,
@@ -194,6 +195,18 @@ const firstWrite = (reply: () => Response) => {
       return usual(url, init);
     done = true;
     return reply();
+  });
+};
+/** What the bot may do in every channel. */
+const allowed = (permissions: bigint) => {
+  const usual = outbound.getMockImplementation() as typeof fetch;
+  outbound.mockImplementation(async (url, init) => {
+    const path = String(url);
+    if (init?.method !== "GET") return usual(url, init);
+    if (path.endsWith("/roles"))
+      return Response.json([{ id: guildId, permissions: `${permissions}` }]);
+    if (path.includes("/members/")) return Response.json({ roles: [] });
+    return Response.json({ id: channelId, guild_id: guildId, type: 0 });
   });
 };
 const posts = () =>
@@ -449,6 +462,7 @@ describe("the card's picture", () => {
     expectLogs("picture_refused");
     await seed();
     answered();
+    allowed(VIEW_CHANNEL | SEND_MESSAGES);
     firstWrite(() => Response.json({ code: 50013 }, { status: 403 }));
     await pass();
     expect(calls()).toHaveLength(2);
@@ -463,7 +477,6 @@ describe("the card's picture", () => {
   it.each([
     [400, { code: 50035 }],
     [413, {}],
-    [403, {}],
   ])(
     "is sent in words after any %i to a file, and tried again with the next edit",
     { timeout: 60_000 },
@@ -479,6 +492,33 @@ describe("the card's picture", () => {
       await change();
       await pass();
       expect(calls()[2]?.[1].body).toBeInstanceOf(FormData);
+    },
+  );
+
+  it.each([
+    ["the bot cannot see the channel", { code: 50001 }, 0n],
+    ["the bot may not post there", { code: 50013 }, VIEW_CHANNEL],
+    ["Discord names no reason", {}, VIEW_CHANNEL | SEND_MESSAGES],
+  ])(
+    "is not tried again in words when %s",
+    {
+      timeout: 60_000,
+    },
+    async (_, body, rights) => {
+      expectLogs("post_unavailable");
+      await seed();
+      answered();
+      allowed(rights);
+      firstWrite(() => Response.json(body, { status: 403 }));
+      await pass();
+      await pass();
+      expect(calls()).toHaveLength(1);
+      expect(await posts()).toMatchObject([{ active: 0, message_id: null }]);
+      expect(
+        await inServer((core) =>
+          core.storage.kv.get(`picture-refused:${channelId}`),
+        ),
+      ).toBeUndefined();
     },
   );
 
