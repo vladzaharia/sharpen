@@ -3387,11 +3387,10 @@ try {
     await page.getByRole("button", { name: "Clear filters" }).click();
     assert.equal(await playerRows.count(), playersFixture.players.length);
     await page.getByRole("button", { name: "Review 2 matches" }).click();
-    // The review is a sheet where the list takes the width, and stands at the side of a desktop.
-    const acceptDialog = page.getByRole(
-      device === "desktop" ? "region" : "dialog",
-      { name: "Confirm 2 matches?" },
-    );
+    // A task is a sheet where the list takes the width, and stands at the side of a desktop.
+    const task = (name) =>
+      page.getByRole(device === "desktop" ? "region" : "dialog", { name });
+    const acceptDialog = task("Confirm 2 matches?");
     await acceptDialog.getByText("All teams", { exact: true }).waitFor();
     const matches = acceptDialog.getByRole("list", { name: "Matches" });
     // Team and evidence stand on one line under each name.
@@ -3520,7 +3519,7 @@ try {
     await page
       .getByRole("menuitem", { name: "Import positions", exact: true })
       .click();
-    const importDialog = page.getByRole("dialog", { name: "Import positions" });
+    const importDialog = task("Import positions");
     await importDialog.waitFor();
     assert.equal(
       await importDialog.getByRole("button", { name: "Import" }).isDisabled(),
