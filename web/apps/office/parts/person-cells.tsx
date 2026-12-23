@@ -1,0 +1,56 @@
+import type { ReactNode } from "react";
+import { TeamCrest } from "../../../office-roster";
+import { Styles } from "../../../shell/styles";
+import css from "./office-parts.css?url";
+
+export type CellTeam = {
+  id: string;
+  name: string;
+  logo_emoji_id: string | null;
+};
+
+/** The styles of the cells below. A page with a table of people draws it once. */
+export const PersonCellStyles = () => <Styles href={css} />;
+
+/** A name that opens its row, with what is to be decided beside it. The row
+ * itself is the stop for the keys. */
+export function NameCell({
+  name,
+  word,
+  under,
+  onOpen,
+}: {
+  name: string;
+  word?: { word: string; quiet?: boolean } | null;
+  /** Shown under the name where the table is too narrow for its column. */
+  under?: ReactNode;
+  onOpen(): void;
+}) {
+  return (
+    <span className="office-name">
+      <button type="button" tabIndex={-1} onClick={onOpen}>
+        {name}
+      </button>
+      {word && <em data-quiet={word.quiet || undefined}>{word.word}</em>}
+      {!word && under && <small>{under}</small>}
+    </span>
+  );
+}
+
+/** Crest and name. Only the crest is seen where the table is narrow. */
+export function TeamCell({ teams }: { teams: readonly CellTeam[] }) {
+  if (!teams.length) return <span className="office-none">None</span>;
+  return (
+    <span className="office-team">
+      {teams.map((team) => (
+        <span key={team.id} title={team.name}>
+          <TeamCrest team={team} />
+          <span>{team.name}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export const orNone = (text?: string | null) =>
+  text || <span className="office-none">None</span>;
