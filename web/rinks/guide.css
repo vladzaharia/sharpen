@@ -350,16 +350,26 @@
     --pad: var(--layer-start);
     --pad-r: var(--layer-end);
     min-block-size: 0;
-    margin: var(--under) calc(var(--layer-end) * -1) 0
-      calc(var(--layer-start) * -1);
+    margin: var(--under, calc(-15px - 100cqi * var(--tan)))
+      calc(var(--layer-end) * -1) 0 calc(var(--layer-start) * -1);
     container-type: inline-size;
   }
   .rinks-guide--side > .rinks-guide__plan {
     flex: none;
-    block-size: 300px;
+    block-size: calc(360px + var(--rise));
+    /* Clear of the head, which cuts into it. */
+    padding-block-start: calc(var(--rise) + 8px);
   }
   .rinks-guide--side:has([data-portrait]) > .rinks-guide__plan {
-    block-size: 400px;
+    block-size: calc(430px + var(--rise));
+  }
+  /* The pane is cut on its left, so the buttons stand at its right. */
+  @media (min-width: 68.75em) {
+    .rinks-guide--side .rinks-plan__zoom {
+      inset-inline: auto 0;
+      grid-auto-flow: row;
+      transform-origin: 100% 100%;
+    }
   }
   .rinks-guide__about {
     display: grid;

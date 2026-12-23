@@ -30,12 +30,10 @@ export function scaleOf(box: HTMLElement, drawing: Drawing, kind: SceneKind) {
     // Every flag stands clear of the cut, and the water runs on to it.
     return Math.min(
       (w / width) * (w < 640 ? 1.03 : 1.09),
-      w < 420
-        ? Math.max(h / 955, box.clientHeight / 950)
-        : box.clientHeight / 985,
+      w < 420 ? (h - 20) / 930 : box.clientHeight / 985,
     );
   // A floor never starts at the very edge of its field.
-  const high = kind === "floor" ? h - (w < 480 ? 8 : 36) : h;
+  const high = kind === "floor" ? h - (w < 560 ? 8 : 36) : h;
   const k = Math.min(w / width, high / height);
   if (kind !== "aerial") return k;
   const shot = shotOf(drawing);
@@ -96,13 +94,16 @@ export class Camera {
     map.style.height = `${height}px`;
     map.style.setProperty("--u", `${scale}px`);
     map.style.setProperty("--s", scale.toFixed(4));
-    map.style.marginLeft = region ? "" : `${Math.max(0, (w - width) / 2)}px`;
+    map.style.marginLeft = `${Math.max(0, (w - width) / 2)}px`;
     map.style.marginTop = region ? "" : `${Math.max(0, (h - height) / 2)}px`;
     map.style.marginBottom = region
       ? ""
       : `${Math.max(0, box.clientHeight - h)}px`;
     this.whole = this.fitted;
-    view.scrollTo(eye.x * width - w / 2, eye.y * height - h / 2);
+    view.scrollTo(
+      region && width <= w ? 0 : eye.x * width - w / 2,
+      eye.y * height - h / 2,
+    );
     view.toggleAttribute(
       "data-loose",
       (!region && width > w + 2) || height > box.clientHeight + 2,

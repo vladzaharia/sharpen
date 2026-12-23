@@ -98,6 +98,9 @@
   .shell-header__side:not([data-paint]) .shell-header__mark > img {
     opacity: 1;
   }
+  .shell-header__side[data-over-dark] .shell-header__mark > img {
+    content: var(--mark-night);
+  }
   .shell-header__app {
     display: none;
     font: inherit;

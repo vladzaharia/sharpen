@@ -76,7 +76,10 @@ function sharingApp(path: string, search: string) {
     /^\/apps\/player\/(?:games|players|rink-guides)\/[\w-]{1,100}$/.test(path)
   )
     return "player";
-  if (rallyTeam.test(path) || /^\/apps\/gameday(?:(?:\/rink-guides)?\/[\w-]{1,100})?$/.test(path))
+  if (
+    rallyTeam.test(path) ||
+    /^\/apps\/gameday(?:(?:\/rink-guides)?\/[\w-]{1,100})?$/.test(path)
+  )
     return "gameday";
   const owner = ownerOf(path + search);
   // Exclude printed scan URLs and the platform operator console.
