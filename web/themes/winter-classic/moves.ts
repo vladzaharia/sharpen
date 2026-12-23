@@ -216,7 +216,7 @@ export const moves: Moves = {
     for (const [at, height] of [
       [0, 5],
       [12, 3],
-    ]) {
+    ] as const) {
       const line = along(k, y + at, height, c.snow);
       k.play(
         line,
