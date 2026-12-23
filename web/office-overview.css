@@ -103,15 +103,15 @@
     background: var(--danger);
   }
   @container list-rows (inline-size >= 32rem) {
-    .week-quiet__syncs .office-source {
+    .office-week__quiet-syncs .office-source {
       grid-template-columns: minmax(0, 1fr) 28% 6rem;
     }
-    .week-quiet__syncs .office-trace {
+    .office-week__quiet-syncs .office-trace {
       grid-column: 2;
       grid-row: 1;
       block-size: 12px;
     }
-    .week-quiet__syncs .office-source-status {
+    .office-week__quiet-syncs .office-source-status {
       grid-column: 3;
       text-align: end;
     }

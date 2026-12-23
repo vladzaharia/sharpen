@@ -61,7 +61,7 @@ function Frame({
     <>
       <Styles href={css} />
       <Place id="/dashboard" title={title} fact={fact} paint="black" low wide>
-        <div className="week">{children}</div>
+        <div className="office-week">{children}</div>
       </Place>
     </>
   );
@@ -80,9 +80,9 @@ function Ghost() {
   return (
     <div role="status" aria-label="Loading">
       <div aria-hidden="true">
-        {bones([46, 58, 38], "week-ghost")}
+        {bones([46, 58, 38], "office-week__ghost")}
         <Group name="This week">
-          {bones([72, 64, 80], "week-ghost week-ghost--lanes")}
+          {bones([72, 64, 80], "office-week__ghost office-week__ghost--lanes")}
         </Group>
       </div>
     </div>
@@ -190,7 +190,7 @@ export function OfficeWeek() {
       : undefined;
   const paused = manager?.paused ?? false;
   const strip = paused && (
-    <p className="week-paused" role="status">
+    <p className="office-week__paused" role="status">
       {SERVER_PAUSED}
     </p>
   );
@@ -383,7 +383,10 @@ export function OfficeWeek() {
           )}
           {waiting && !lost ? (
             <div role="status" aria-label="Loading">
-              {bones([72, 64, 80], "week-ghost week-ghost--lanes")}
+              {bones(
+                [72, 64, 80],
+                "office-week__ghost office-week__ghost--lanes",
+              )}
             </div>
           ) : (
             !empty && (

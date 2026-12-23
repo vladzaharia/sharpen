@@ -292,7 +292,7 @@ export function Fixes({
     }
   };
   return (
-    <ul className="week-fixes">
+    <ul className="office-week__fixes">
       {jobs.map((job, n) => (
         <Fault key={jobId(job)} tone={jobTone(job)} {...face(job, n === 0)} />
       ))}

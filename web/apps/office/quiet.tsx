@@ -88,7 +88,7 @@ export function Quiet({
       ? syncs.failed
       : 0;
   return (
-    <div className="week-quiet">
+    <div className="office-week__quiet">
       <Rows
         name="Totals"
         rows={[
@@ -184,7 +184,7 @@ export function Quiet({
       )}
       {server && (
         <Group
-          className="week-quiet__syncs"
+          className="office-week__quiet-syncs"
           name="Recent syncs"
           action={
             <Link
@@ -205,7 +205,7 @@ export function Quiet({
                 compact
               />
             ) : (
-              <p className="week-quiet__none" role="status">
+              <p className="office-week__quiet-none" role="status">
                 {reading ? "Loading" : "No sync history"}
               </p>
             ))}

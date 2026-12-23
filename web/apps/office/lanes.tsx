@@ -77,41 +77,41 @@ export function Lanes({
     .flatMap((lane) => lane.items.map((item) => ({ lane, item })))
     .sort((a, b) => a.item.at - b.item.at);
   return (
-    <div className="week-lanes">
-      <div className="week-lanes__grid">
-        <div className="week-lanes__axis" aria-hidden="true">
+    <div className="office-week__lanes">
+      <div className="office-week__lanes-grid">
+        <div className="office-week__lanes-axis" aria-hidden="true">
           {days.map((day) => (
             <span key={day} data-today={day === today || undefined}>
               {weekday(day)} <b>{dayNumber(day)}</b>
             </span>
           ))}
         </div>
-        <ul className="week-lanes__body">
+        <ul className="office-week__lanes-body">
           {lanes.map((lane) => (
-            <li className="week-lane" key={lane.id}>
-              <strong className="week-lane__name">
+            <li className="office-week__lane" key={lane.id}>
+              <strong className="office-week__lane-name">
                 {lane.mark}
                 <span>{lane.name}</span>
               </strong>
               {days.map((day) => (
-                <div className="week-lane__day" key={day}>
+                <div className="office-week__lane-day" key={day}>
                   {lane.items
                     .filter((item) => calendarDay(item.at, zone) === day)
                     .map((item) => (
                       <item.open.type
                         {...(item.open.props as object)}
                         key={item.id}
-                        className="week-lane__item"
+                        className="office-week__lane-item"
                         data-moved={item.moved != null || undefined}
                         style={{ "--through": throughDay(item.at, zone) }}
                       >
                         <span className="sr-only">
                           {weekday(day)} {dayNumber(day)}
                         </span>
-                        <b className="week-lane__at">
+                        <b className="office-week__lane-at">
                           <Time item={item} zone={zone} />
                         </b>
-                        <span className="week-lane__who">
+                        <span className="office-week__lane-who">
                           {item.mark}
                           <span>{item.name}</span>
                         </span>
@@ -124,14 +124,14 @@ export function Lanes({
           ))}
         </ul>
         <div
-          className="week-lanes__now"
+          className="office-week__lanes-now"
           aria-hidden="true"
           style={{ "--through": throughDay(now, zone) } as React.CSSProperties}
         >
-          <span className="week-lanes__chip">{clock(now, zone)}</span>
+          <span className="office-week__lanes-chip">{clock(now, zone)}</span>
         </div>
       </div>
-      <div className="week-lanes__rows">
+      <div className="office-week__lanes-rows">
         <RowList label="This week" cells={{ lead: true, fact: true }}>
           {rows.map(({ lane, item }) => {
             const day = calendarDay(item.at, zone);
@@ -139,14 +139,14 @@ export function Lanes({
               <ListRow
                 key={`${lane.id} ${item.id}`}
                 lead={
-                  <span className="week-row__lead">
+                  <span className="office-week__row-lead">
                     <span
-                      className="week-row__day"
+                      className="office-week__row-day"
                       data-today={day === today || undefined}
                     >
                       <b>{dayNumber(day)}</b> <small>{weekday(day)}</small>
                     </span>
-                    <span className="week-row__mark" aria-hidden="true">
+                    <span className="office-week__row-mark" aria-hidden="true">
                       {item.mark ?? lane.mark}
                     </span>
                   </span>
@@ -156,7 +156,7 @@ export function Lanes({
                   .filter(Boolean)
                   .join(", ")}
                 fact={
-                  <b className="week-row__time">
+                  <b className="office-week__row-time">
                     <Time item={item} zone={zone} />
                   </b>
                 }
