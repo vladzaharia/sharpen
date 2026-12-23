@@ -17,8 +17,9 @@ import { createPortal } from "react-dom";
 import { Action } from "../../packages/ui/src/actions-row";
 import { Button, IconButton } from "../../packages/ui/src/buttons";
 import { topLayer, watchLayers } from "../../packages/ui/src/layer-stack";
-import { ConfirmDialog, Sheet } from "../../packages/ui/src/layers";
+import { ConfirmDialog } from "../../packages/ui/src/layers";
 import { type Paint, paintProps } from "../../packages/ui/src/paint";
+import { PageSheet } from "../apps/page-actions";
 import { useFrame } from "./frame";
 import { useBackCloses, useLayer, useSideQuestion } from "./layers";
 import side from "./side.css?url";
@@ -147,6 +148,7 @@ function holder() {
 function useMoving(wanted: Spot | null) {
   const [held] = useState(holder);
   const [placed, setPlaced] = useState(wanted);
+  const [stood, setStood] = useState(false);
   const slots = useRef<Partial<Record<Spot, Element>>>({});
   const latest = useRef(wanted);
   latest.current = wanted;
@@ -156,6 +158,7 @@ function useMoving(wanted: Spot | null) {
       if (latest.current !== spot) return;
       held.take(node);
       setPlaced(spot);
+      setStood(true);
     },
     [held],
   );
@@ -181,6 +184,7 @@ function useMoving(wanted: Spot | null) {
   return {
     held,
     placed,
+    stood,
     pane,
     sheet,
     in: (spot: Spot) => wanted === spot || (wanted !== null && placed === spot),
@@ -323,7 +327,7 @@ export function Touches({
           pane,
         )}
       {at.in("sheet") && (
-        <Sheet
+        <PageSheet
           title={title}
           paint={paint}
           fact={fact}
@@ -331,7 +335,7 @@ export function Touches({
           onClose={details.close}
         >
           <div className="shell-side__slot" ref={at.sheet} />
-        </Sheet>
+        </PageSheet>
       )}
     </>
   );
@@ -345,6 +349,10 @@ export type Leaving = (next: () => void) => void;
 export const Addressed = createContext<false | ((to: string) => boolean)>(
   false,
 );
+
+/** Whether the task around has its sheet or pane. What opens a layer of its own from inside waits
+ * for it, or the task's sheet would come later and stand over it. */
+export const Stands = createContext(true);
 
 export type TaskProps = {
   title: string;
@@ -387,6 +395,14 @@ function TaskFrame({
 }: TaskProps) {
   const { wide, pane } = useLastPane();
   const at = useMoving(wide ? "pane" : "sheet");
+  // A frame after its place: a sheet hides what is around it once it is drawn, and would hide a
+  // layer that opened with it.
+  const [stands, setStands] = useState(false);
+  useEffect(() => {
+    if (!at.stood) return;
+    const frame = requestAnimationFrame(() => setStands(true));
+    return () => cancelAnimationFrame(frame);
+  }, [at.stood]);
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
@@ -501,6 +517,14 @@ function TaskFrame({
     shown.observe(title);
     return () => shown.disconnect();
   }, [startedWide]);
+  // Another part of what is open took the pressed row with it: the new title has the focus.
+  const titled = useRef(title);
+  useLayoutEffect(() => {
+    if (titled.current === title) return;
+    titled.current = title;
+    if (inPane && document.activeElement === document.body)
+      heading.current?.focus({ preventScroll: true });
+  }, [title, inPane]);
   useLayoutEffect(
     () => () => {
       // Closed: back to what was pressed, unless something else has the focus by now.
@@ -521,7 +545,9 @@ function TaskFrame({
       <Styles href={side} />
       {/* A task inside a side's body keeps its own entry for Back. */}
       {createPortal(
-        <Addressed value={false}>{children}</Addressed>,
+        <Addressed value={false}>
+          <Stands value={stands}>{children}</Stands>
+        </Addressed>,
         at.held.own,
       )}
       {pane &&
@@ -558,7 +584,7 @@ function TaskFrame({
           pane,
         )}
       {at.in("sheet") && (
-        <Sheet
+        <PageSheet
           title={title}
           paint={paint}
           fact={fact}
@@ -570,7 +596,7 @@ function TaskFrame({
         >
           <div className="shell-side__slot" ref={at.sheet} />
           {discard}
-        </Sheet>
+        </PageSheet>
       )}
       {!at.in("sheet") && discard}
     </>

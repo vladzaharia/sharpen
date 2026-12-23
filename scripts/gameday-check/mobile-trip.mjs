@@ -264,8 +264,13 @@ export async function run(h, size) {
     await accountControls(page, (name) => h.shot(t, `mobile-${name}`));
     // The phone's copy of the schedule opens from the game's own page.
     await page.goto(`${h.url("/g1")}&tab=game`);
+    // Below the desktop width it stands behind Details.
+    if (size[1] < 1100) await button(page, "Details").click();
     await button(page, "Team schedule").click();
-    const sheet = page.getByRole("dialog");
+    const sheet = page.getByRole("dialog", {
+      name: "Team schedule",
+      exact: true,
+    });
     await sheet.getByText("Locker room 2 · Light jersey").waitFor();
     await button(sheet, "Add to calendar").waitFor();
     await button(sheet, "Follow team").waitFor();
@@ -308,26 +313,36 @@ export async function run(h, size) {
     await button(sheet, "Add to calendar").click();
     assert.equal((await command(page, "save")).plan, plan.id);
     await page.keyboard.press("Escape");
-    await button(page, "Notifications").waitFor();
+    await sheet.waitFor({ state: "hidden" });
+    if (size[1] < 1100) {
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "hidden" });
+    }
+    const local = page.getByRole("dialog");
+    const named = (name) => page.getByRole("dialog", { name, exact: true });
+    // Below the desktop width the settings are a sheet again once a part is shut.
+    await closeSettings(page);
     await (await openPhoneRows(await openAccount(page)))
       .getByRole("link", { name: "Notifications" })
       .click();
-    await sheet
+    await local
       .getByRole("switch", { name: "Schedule alerts", exact: true })
       .waitFor();
-    assert.equal(await sheet.getByText(/leave|trip/i).count(), 0);
+    assert.equal(await local.getByText(/leave|trip/i).count(), 0);
     await page.keyboard.press("Escape");
-    await button(page, "Calendar sync").waitFor();
+    await named("Notifications").waitFor({ state: "hidden" });
+    await closeSettings(page);
     await (await openPhoneRows(await openAccount(page)))
       .getByRole("link", { name: "Calendar sync" })
       .click();
-    await button(sheet, "Calendar choices").click();
-    await button(sheet, "Save calendar choices").waitFor();
+    await button(local, "Calendar choices").click();
+    await button(local, "Save calendar choices").waitFor();
     for (const kind of ["Games", "Practices", "Team events"])
-      await sheet.getByText(kind, { exact: true }).waitFor();
+      await local.getByText(kind, { exact: true }).waitFor();
     for (const kind of ["Public ice", "Sharpening", "Confirmed plans only"])
-      assert.equal(await sheet.getByText(kind, { exact: true }).count(), 0);
+      assert.equal(await local.getByText(kind, { exact: true }).count(), 0);
     await page.keyboard.press("Escape");
+    await named("Calendar sync").waitFor({ state: "hidden" });
 
     if (size[0] === "phone") {
       // The cached game can still be from a previous viewer. Neither a
@@ -335,10 +350,7 @@ export async function run(h, size) {
       const viewer = t.server.viewer;
       t.server.viewer = { ...viewer, discordId: "200000000000000002" };
       await page.goto(lineup);
-      await h
-        .step(t, "lineup")
-        .and(page.locator("[aria-current=step]"))
-        .waitFor();
+      await page.getByRole("region", { name: "Lineup", exact: true }).waitFor();
       await command(page, "sync");
       assert.equal(await follow.count(), 0);
       assert.equal(await bench.count(), 0);
@@ -356,10 +368,7 @@ export async function run(h, size) {
         .getByRole("navigation", { name: "Places" })
         .getByRole("link", { name: "Lineup", exact: true })
         .click();
-      await h
-        .step(t, "lineup")
-        .and(page.locator("[aria-current=step]"))
-        .waitFor();
+      await page.getByRole("region", { name: "Lineup", exact: true }).waitFor();
       assert.equal(await bench.count(), 0);
 
       const settings = `${h.url("/team/settings")}&team=t1`;
@@ -478,7 +487,10 @@ export async function run(h, size) {
       await legacy.page.goto(lineup);
       await button(legacy.page, "Bench sheet").waitFor();
       assert.equal(await button(legacy.page, "Follow trip").count(), 0);
-      await h.step(legacy, "roll").click();
+      await legacy.page
+        .getByRole("navigation", { name: "Places" })
+        .getByRole("link", { name: "Roll call", exact: true })
+        .click();
       // This client is the phone only: the pane is behind Details.
       await button(legacy.page, "Details").click();
       await button(legacy.page, "Follow roll call").click();
@@ -498,12 +510,14 @@ export async function run(h, size) {
     const { t: web } = await captain(h, size);
     try {
       await web.page.goto(lineup);
-      await h
-        .step(web, "lineup")
-        .and(web.page.locator("[aria-current=step]"))
+      await web.page
+        .getByRole("region", { name: "Lineup", exact: true })
         .waitFor();
       assert.equal(await button(web.page, "Bench sheet").count(), 0);
-      await h.step(web, "roll").click();
+      await web.page
+        .getByRole("navigation", { name: "Places" })
+        .getByRole("link", { name: "Roll call", exact: true })
+        .click();
       await web.page.getByRole("group", { name: "Roll call" }).waitFor();
       assert.equal(await button(web.page, "Follow roll call").count(), 0);
       assert.equal(await button(web.page, "Follow trip").count(), 0);
