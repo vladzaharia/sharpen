@@ -80,13 +80,12 @@ describe("a new session", () => {
   });
 
   it("refuses an hour that the clocks skip or repeat", () => {
-    const refusal = { time: expect.stringContaining("daylight-saving") };
-    expect(read({ date: "2030-03-10", time: "02:30" }).problems).toEqual(
-      refusal,
-    );
-    expect(read({ date: "2030-11-03", time: "01:30" }).problems).toEqual(
-      refusal,
-    );
+    expect(read({ date: "2030-03-10", time: "02:30" }).problems).toEqual({
+      time: "Clocks skip this time. Choose another.",
+    });
+    expect(read({ date: "2030-11-03", time: "01:30" }).problems).toEqual({
+      time: "This time occurs twice. Choose another.",
+    });
   });
 
   it("puts the clock’s own refusals at the time", () => {
