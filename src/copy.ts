@@ -587,7 +587,7 @@ export const TOUR_STEP_COPY = {
   },
   hollowsRing: { title: "Ring life", body: "Each ring shows its cycles left." },
   hollowsAvailability: {
-    title: "Manage availability",
+    title: "Hollows on offer",
     body: "Choose which hollows players can reserve.",
   },
   hollowsRecord: {
