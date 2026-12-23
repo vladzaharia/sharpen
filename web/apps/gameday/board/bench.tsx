@@ -1,4 +1,4 @@
-import { Armchair, Repeat } from "lucide-react";
+import { Repeat } from "lucide-react";
 import { Plate } from "../../../../packages/ui/src";
 import { firstName, markLetter } from "../day/words";
 import type { Game, Person } from "../ops";
@@ -123,7 +123,16 @@ export function RestBench({
   return (
     <div className="rally-board__bench rally-board__bench--rest" data-night="">
       <span className="rally-board__sign">
-        <Armchair aria-hidden />
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden
+        >
+          <path d="M3 4h18M3 9h18M2 14.5h20M5.5 4v10.5M18.5 4v10.5M5.5 14.5V21M18.5 14.5V21" />
+        </svg>
       </span>
       <div className="rally-board__rest">
         <Loose game={game} it={it} word="Spare" />

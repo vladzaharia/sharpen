@@ -1,9 +1,11 @@
-import { AtSign, MessageSquare, Phone } from "lucide-react";
+import { MessageCircle, MessageSquare, Phone, Smartphone } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { PHONE, PHONE_WHO_THEIRS } from "../../../src/copy";
 import { ApiError, embedded, get, openOutside, post } from "../../client";
 import { BlockButton, Blocked, useBlocked } from "../../shell/account/block";
+import { Styles } from "../../shell/styles";
 import { Button, Form, TextField, toast } from "../../ui";
+import styles from "./contact.css?url";
 
 /**
  * How to reach a player, in a player sheet: Call, Text and Discord, then one dim line with the number and the @name.
@@ -74,7 +76,7 @@ function Action({
   );
   return href ? (
     <a
-      className="gd-contact-action"
+      className="rally-contact__action"
       href={href}
       onClick={
         onPress
@@ -90,7 +92,7 @@ function Action({
       {body}
     </a>
   ) : (
-    <button type="button" className="gd-contact-action" disabled>
+    <button type="button" className="rally-contact__action" disabled>
       {body}
     </button>
   );
@@ -119,12 +121,6 @@ export function PhoneRow({
     personId,
     !!contact && !contact.phone && !contact.discordId,
   );
-  const line = [
-    read.phone ? shownPhone(read.phone) : null,
-    read.discordName ? `@${read.discordName}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
   const discord =
     read.discordId && /^\d{17,20}$/.test(read.discordId)
       ? `https://discord.com/users/${read.discordId}`
@@ -143,12 +139,15 @@ export function PhoneRow({
       }}
     />
   ) : (
-    <p className="gd-contact-line">
-      <span>{line}</span>
+    <p className="rally-contact__line">
+      <Smartphone aria-hidden />
+      <span>
+        {read.phone && <b>{shownPhone(read.phone)}</b>}
+        {read.discordName && <small>@{read.discordName}</small>}
+      </span>
       {contact && (
         <Button
-          variant="quiet"
-          className="gd-contact-edit"
+          className="rally-contact__edit"
           onClick={() => setEditing(true)}
         >
           {read.phone ? "Edit" : "Add number"}
@@ -158,14 +157,16 @@ export function PhoneRow({
   );
   if (blocked)
     return (
-      <div className="gd-contact" data-ready="">
+      <div className="rally-contact" data-ready="">
+        <Styles href={styles} />
         <Blocked guild={guild} entry={blocked} onUnblocked={readAgain} />
         {number}
       </div>
     );
   return (
-    <div className="gd-contact" data-ready={contact ? "" : undefined}>
-      <div className="gd-contact-actions">
+    <div className="rally-contact" data-ready={contact ? "" : undefined}>
+      <Styles href={styles} />
+      <div className="rally-contact__actions">
         <Action
           href={read.phone ? `tel:${read.phone}` : null}
           label="Call"
@@ -179,7 +180,7 @@ export function PhoneRow({
         <Action
           href={discord}
           label="Discord"
-          icon={<AtSign aria-hidden />}
+          icon={<MessageCircle aria-hidden />}
           onPress={
             discord && embedded ? () => void openOutside(discord) : undefined
           }
@@ -254,7 +255,7 @@ function EditPhone({
   }
   return (
     <Form
-      className="gd-contact-form"
+      className="rally-contact__form"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
@@ -269,8 +270,8 @@ function EditPhone({
         value={value}
         onChange={(event) => setValue(event.target.value)}
       />
-      <p className="gd-contact-who">{PHONE_WHO_THEIRS}</p>
-      <div className="gd-contact-buttons">
+      <p className="rally-contact__who">{PHONE_WHO_THEIRS}</p>
+      <div className="rally-contact__buttons">
         <Button variant="quiet" disabled={busy} onClick={() => onDone()}>
           Cancel
         </Button>

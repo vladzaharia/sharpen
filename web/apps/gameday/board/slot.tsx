@@ -63,7 +63,7 @@ export function FillSlot({
     >
       {move &&
         (from.length ? (
-          <RowList label="Move in">
+          <RowList label="Move in" cells={{ lead: true }}>
             {from.map((row) => {
               const person = people.get(row.personId ?? "");
               return (

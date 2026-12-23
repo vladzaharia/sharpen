@@ -143,8 +143,14 @@ export function TroubleStrip({
             ];
   return (
     <>
-      <div className="rally-board__trouble" data-night="" role="status">
-        <TriangleAlert aria-hidden />
+      <div
+        className="rally-board__bench rally-board__trouble"
+        data-night=""
+        role="status"
+      >
+        <span className="rally-board__sign">
+          <TriangleAlert aria-hidden />
+        </span>
         <span>{text}</span>
         {ways.map((way) => (
           <button

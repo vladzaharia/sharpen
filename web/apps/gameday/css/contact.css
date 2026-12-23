@@ -1,83 +1,9 @@
-/* The contact block of a player sheet: Call, Text and Discord, one dim line, and the number's own small form. */
-@layer screens {
-  .gd-contact {
-    display: grid;
-    gap: 8px;
-  }
-  .gd-contact-actions {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .gd-contact-action {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.25rem;
-    min-inline-size: 0;
-    min-block-size: 64px;
-    overflow-wrap: anywhere;
-    border: 0;
-    border-radius: var(--radius);
-    background: var(--raised);
-    color: var(--snow);
-    font: inherit;
-    font-size: var(--t-small);
-    font-weight: 700;
-    line-height: 1.2;
-    text-decoration: none;
-    cursor: pointer;
-  }
-  .gd-contact-action:disabled {
-    color: var(--muted);
-    cursor: not-allowed;
-  }
-  .gd-contact-action svg {
-    inline-size: 1.25rem;
-    block-size: 1.25rem;
-  }
-  .gd-contact-action:not(:disabled):hover {
-    background: var(--steel);
-  }
-  .gd-contact-line {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 0.25rem 0.5rem;
-    min-block-size: var(--control-height);
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--t-small);
-    font-variant-numeric: tabular-nums;
-  }
-  .gd-contact-line > span:empty {
-    display: none;
-  }
-  .gd-contact-edit {
-    min-block-size: var(--control-height);
-    padding-inline: 0.5rem;
-    font-size: var(--t-small);
-  }
-  .gd-contact-form {
-    display: grid;
-    gap: 8px;
-  }
+/* Fields for a phone number and a choice, and the way to a first player. */
+@layer features {
   .gd-contact-who {
     margin: 0;
     color: var(--muted);
     font-size: var(--t-small);
-  }
-  .gd-contact-buttons {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .gd-contact-action {
-      transition: background 120ms var(--ease);
-    }
   }
   .gd-phone-field {
     display: grid;
@@ -94,20 +20,5 @@
   .gd-empty-add {
     display: flex;
     justify-content: center;
-  }
-  /* The Approved control of a player the league roster leaves out. */
-  .gd-approval {
-    display: grid;
-    gap: 8px;
-  }
-  .gd-approval-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .gd-playoff {
-    display: flex;
-    align-items: center;
-    gap: 8px;
   }
 }

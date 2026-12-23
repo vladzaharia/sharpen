@@ -8,6 +8,7 @@ import { Pending } from "../../../ui";
 import { useGameAlerts } from "../alerts";
 import { type AnnouncementChange, waitingForGame } from "../announcement-queue";
 import { useRollRows } from "../attendance";
+import { paintOf } from "../bench";
 import { FillSlot } from "../board/slot";
 import type { Home } from "../data";
 import { DockStatus } from "../dock";
@@ -276,6 +277,7 @@ function PlaceLayer({ props }: { props: ScreenProps }): ReactNode {
         people={people}
         answers={answers}
         person={person}
+        paint={paintOf(props)}
         slot={row.slot}
         frozen={!time.lineupOpen}
         send={send}

@@ -1,0 +1,109 @@
+/* The contact block of a player sheet: Call, Text and Discord, one dim line, and the number's own small form. */
+@layer screens {
+  .rally-contact {
+    display: grid;
+    gap: 8px;
+  }
+  .rally-contact__actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .rally-contact__action {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-inline-size: 0;
+    min-block-size: 56px;
+    overflow-wrap: anywhere;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--snow);
+    font: inherit;
+    font-size: var(--t-small);
+    font-weight: 700;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .rally-contact__action:disabled {
+    color: var(--muted);
+    cursor: not-allowed;
+  }
+  .rally-contact__action svg {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+  }
+  .rally-contact__action:not(:disabled):hover {
+    background: var(--raised);
+  }
+  .rally-contact__line {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-block-size: 56px;
+    margin: 0;
+  }
+  .rally-contact__line > svg {
+    flex: none;
+    inline-size: 20px;
+    margin-inline: 8px 4px;
+    color: var(--muted);
+  }
+  .rally-contact__line > span {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .rally-contact__line b,
+  .rally-contact__line small {
+    display: block;
+  }
+  .rally-contact__line b {
+    font-variant-numeric: tabular-nums;
+  }
+  .rally-contact__line small {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .rally-contact > .button--danger {
+    justify-self: center;
+    background: none;
+    color: var(--danger);
+  }
+  .rally-contact__edit {
+    flex: none;
+  }
+  .rally-contact__form {
+    display: grid;
+    gap: 8px;
+  }
+  .rally-contact__who {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .rally-contact__buttons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  /* The Approved control of a player the league roster leaves out. */
+  .rally-contact__approval {
+    display: grid;
+    gap: 8px;
+  }
+  .rally-contact__approval-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .rally-contact__playoff {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+}

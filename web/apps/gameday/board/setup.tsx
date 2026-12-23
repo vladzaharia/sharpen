@@ -71,7 +71,7 @@ export function LineupSetup({
             onChange={(next) => void send(methodOp(game, next))}
           />
         )}
-        <RowList label="Lineup">
+        <RowList label="Lineup" cells={{ lead: true }}>
           {roster && roster.state !== "published" && (
             <ListRow
               lead={<Shuffle aria-hidden />}

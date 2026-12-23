@@ -256,12 +256,14 @@ export function Lineup(props: ScreenProps) {
               people={people}
               answers={it.answers}
               person={person}
+              paint={paintOf(props)}
               slot={enabled ? (seat?.slot ?? null) : null}
               frozen={!it.movable}
               send={send}
               online={online}
               onAnswer={(status) => void it.answer(person, status)}
               onMove={move}
+              onRoll={() => onStep("roll")}
               onClose={place.close}
             />
           )}
@@ -449,11 +451,13 @@ export function Lineup(props: ScreenProps) {
             ) : (
               issues.length > 0 && (
                 <div
-                  className="rally-board__trouble"
+                  className="rally-board__bench rally-board__trouble"
                   data-night=""
                   role="status"
                 >
-                  <TriangleAlert aria-hidden />
+                  <span className="rally-board__sign">
+                    <TriangleAlert aria-hidden />
+                  </span>
                   <span>{plural(issues.length, "issue")}</span>
                   <button type="button" onClick={() => setLayer("issues")}>
                     Review

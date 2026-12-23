@@ -48,6 +48,9 @@
     inline-size: var(--crest);
     block-size: var(--crest);
   }
+  .rally-board__say .rally-board__when .ui-segment {
+    font-size: inherit;
+  }
   .rally-board__when small {
     font-size: 0.45em;
   }
@@ -75,38 +78,10 @@
     gap: 14px 18px;
     padding: 20px var(--pad);
     border-block-start: 5px solid var(--ice-line);
-    background: var(--ice);
-    color: var(--ground);
+    --ice-line: var(--steel);
+    background: var(--surface);
+    color: var(--snow);
     --plate: 4rem;
-  }
-
-  /* The lines skate out together, from the center to their places. */
-  @media (prefers-reduced-motion: no-preference) {
-    [data-arrives] .ui-iced__spot {
-      animation: rally-board-out 520ms var(--ease) backwards;
-    }
-    [data-arrives] .ui-iced__place:nth-child(2) .ui-iced__spot {
-      animation-delay: 60ms;
-    }
-    [data-arrives] .ui-iced__place:nth-child(3) .ui-iced__spot {
-      animation-delay: 105ms;
-    }
-    [data-arrives] .ui-iced__place:nth-child(4) .ui-iced__spot {
-      animation-delay: 150ms;
-    }
-    [data-arrives] .ui-iced__place:nth-child(5) .ui-iced__spot {
-      animation-delay: 195ms;
-    }
-    [data-arrives] .ui-iced__place:nth-child(6) .ui-iced__spot {
-      animation-delay: 240ms;
-    }
-  }
-  @keyframes rally-board-out {
-    from {
-      opacity: 0;
-      translate: 0 34cqi;
-      scale: 0.7;
-    }
   }
 
   /* Who scored together, tied by a rope with the count on it. */
@@ -118,12 +93,11 @@
     overflow: visible;
     pointer-events: none;
     fill: none;
-    stroke: var(--block);
-    stroke-width: 1.5;
+    stroke: var(--ink);
+    stroke-width: 0.8;
     stroke-linecap: round;
   }
   .rally-board__ropes > path {
-    stroke-dasharray: 1;
   }
   .rally-board__why {
     position: absolute;
@@ -157,6 +131,12 @@
     align-items: center;
     gap: 0.4em;
   }
+  .rally-board__why .hone-mark {
+    flex: none;
+    inline-size: auto;
+    block-size: clamp(30px, 7.6cqi, 44px);
+    margin-block: -10px;
+  }
   .rally-board__why b {
     font: 900 min(max(1.25rem, 6.4cqi), 7cqi) / 0.95 var(--heading);
     font-stretch: 70%;
@@ -187,32 +167,20 @@
   }
   @keyframes rally-board-rope {
     from {
-      stroke-dashoffset: 1;
+      opacity: 0;
     }
   }
 
   /* Something to settle: black across the field, over the first bench. */
   .rally-board__trouble {
-    position: relative;
+    --paint: var(--danger);
+    --paint-ink: var(--ground);
     z-index: 1;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-block-size: var(--band);
-    padding: 0 var(--pad-r) 0 var(--pad);
-    background: var(--ground);
-    color: var(--snow);
-    font-weight: 650;
-    transform: skewY(var(--cut));
-    transform-origin: 0 0;
+    flex-wrap: nowrap;
+    border-block-end: 4px solid var(--paint);
+    font-weight: 700;
   }
-  .rally-board__trouble > svg {
-    flex: none;
-    inline-size: 20px;
-    block-size: 20px;
-    color: var(--warning);
-  }
-  .rally-board__trouble > span {
+  .rally-board__trouble > span:not(.rally-board__sign) {
     flex: 1;
     min-inline-size: 0;
     line-height: 1.15;
@@ -247,6 +215,15 @@
     inline-size: 18px;
     block-size: 18px;
   }
+  @media (max-width: 399px) {
+    .rally-board__trouble {
+      column-gap: 6px;
+      font-size: 0.9375rem;
+    }
+    .rally-board__trouble > button:not(.rally-board__x) {
+      padding-inline: 3px;
+    }
+  }
   .rally-board__queue {
     padding-inline: var(--pad) var(--pad-r);
   }
@@ -266,6 +243,8 @@
 
   /* A bench: a dark strip with its sign on a tab, and everyone on it a button. */
   .rally-board__bench {
+    --block: var(--waiting);
+    --ink: var(--snow);
     position: relative;
     display: flex;
     flex-wrap: wrap;
@@ -280,6 +259,8 @@
     transform-origin: 0 0;
   }
   .rally-board__bench--rest {
+    --paint: var(--raised);
+    --paint-ink: var(--snow);
     flex-wrap: nowrap;
   }
   .rally-board__bench::before {
@@ -532,15 +513,57 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
-  .rally-board__list > input {
-    inline-size: 100%;
+  .rally-board__list .list-row__fact {
+    color: var(--muted);
+    font: 500 var(--t-small) / 1.2 var(--body);
+    font-stretch: 100%;
+  }
+  .rally-board__ticks {
+    display: flex;
+    gap: 3px;
+    block-size: 16px;
+  }
+  .rally-board__ticks > i {
+    flex: 1;
+    background: var(--raised);
+    transform: skewX(calc(var(--cut) * 1.6));
+  }
+  .rally-board__ticks > [data-on] {
+    background: var(--accent);
+  }
+  .rally-board__find {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     min-block-size: 48px;
-    padding: 0 14px;
-    border: 2px solid var(--line-strong);
+    padding-inline: 14px;
     border-radius: var(--radius);
-    background: var(--ground);
+    background: var(--raised);
+    color: var(--muted);
+  }
+  .rally-board__find > svg {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+  }
+  .rally-board__find > input {
+    flex: 1;
+    min-inline-size: 0;
+    min-block-size: 48px;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: none;
     color: var(--snow);
     font: 500 max(1rem, 16px) / 1.2 var(--body);
+  }
+  .rally-board__find > input::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+  .rally-board__find:focus-within {
+    outline: 3px solid var(--focus);
+    outline-offset: -1px;
   }
   .rally-board__setup {
     display: grid;
@@ -681,17 +704,10 @@
     }
     /* A toast lies along the foot: the bar steps up on it. */
     .rally-board__bar {
-      transition: inset-block-end 260ms var(--ease);
+      transition: transform 260ms var(--ease);
     }
-    html:has(.toast-viewport .toast) .rally-board__bar {
-      inset-block-end: calc(
-        var(--nav) +
-        var(--safe-bottom) +
-        var(--band) +
-        100vw *
-        var(--tan) -
-        14px
-      );
+    .rally-board__bar:is(html:has(.toast-viewport .toast) *) {
+      transform: translateY(calc(0px - var(--band) - 100vw * var(--tan)));
       padding-block-end: 14px;
     }
   }

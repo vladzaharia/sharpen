@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
   BoardSlot,
   Iced,
@@ -7,9 +7,12 @@ import {
   Plate,
 } from "../../../../packages/ui/src";
 import { useBoardSlot } from "../../../../packages/ui/src/board";
+import { ICE } from "../../../../packages/ui/src/ice";
 import { firstName, markLetter } from "../day/words";
 import { arrival, type Game, type Person } from "../ops";
 import { type Line, type Spot, spotName } from "./model";
+
+const INKS = { "--ice-line": ICE.blue } as CSSProperties;
 
 type People = Map<string, Person>;
 const isMe = (game: Game, person?: Person) =>
@@ -127,7 +130,7 @@ export function LineIce({
       : [];
   });
   return (
-    <div className="rally-board__ice">
+    <div className="rally-board__ice" style={INKS}>
       <LineChange id={String(line?.number ?? 0)} label={label}>
         <Iced boards line={iced} colors={colors} label={label} />
       </LineChange>
@@ -139,7 +142,7 @@ export function LineIce({
 /** Ice with nobody on it. */
 export function EmptyIce({ game, bare }: { game: Game; bare?: boolean }) {
   return (
-    <div className="rally-board__ice">
+    <div className="rally-board__ice" style={INKS}>
       <Iced
         boards
         label={bare ? "Lineups off" : "No lineup yet"}

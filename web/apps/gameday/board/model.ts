@@ -80,6 +80,8 @@ export function placeWords({ slot, at, mark }: Spot) {
 }
 export const spotName = (spot: Spot) => {
   const { place, line } = placeWords(spot);
+  if (spot.at === "LD") return `${line}, left side`;
+  if (spot.at === "RD") return `${line}, right side`;
   return line ? `${line}, ${place.toLowerCase()}` : place;
 };
 

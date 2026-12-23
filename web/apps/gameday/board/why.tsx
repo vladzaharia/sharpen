@@ -10,14 +10,14 @@ const TOGETHER = {
   retrieval: "first passes",
   support: "clear outlets",
 } as const;
-/** Where a sweater stands, in feet of the drawn ice. */
+/** Where a rope leaves the sweater, in feet of the drawn ice. */
 const AT = {
-  LW: [14, 19],
-  C: [42.5, 14],
-  RW: [71, 19],
-  LD: [22, 43],
-  RD: [63, 43],
-  G: [42.5, 60],
+  LW: [22, 18],
+  C: [42.5, 24],
+  RW: [63, 18],
+  LD: [29, 37],
+  RD: [56, 37],
+  G: [42.5, 49],
 } as const;
 
 /** What the players of this line did together, tied to their sweaters. */
@@ -51,7 +51,7 @@ export function WhyTag({ game, line }: { game: Game; line?: Line }) {
     <>
       <svg className="rally-board__ropes" viewBox="0 0 85 75.5" aria-hidden>
         {ropes.map(([x, y]) => (
-          <path key={`${x}-${y}`} pathLength={1} d={`M${x} ${y}L42.5 28`} />
+          <path key={`${x}-${y}`} d={`M${x} ${y}L42.5 28`} />
         ))}
       </svg>
       <button

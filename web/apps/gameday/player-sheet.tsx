@@ -1,10 +1,14 @@
 import { ClipboardCheck, Plus } from "lucide-react";
 import { ListRow, Plate, RowList } from "../../../packages/ui/src";
+import type { Paint } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
 import { onIce, sameSpot, slotKind } from "../../../src/team/lineup-slots";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
+import { clock } from "../../team/format";
+import { Button } from "../../ui";
 import { HoneLink } from "../hone/entry";
+import { HoneMark } from "../hone/mark";
 import { ApprovedControl } from "./approval";
 import { boardOf, type Spot, spotName } from "./board/model";
 import { firstName, markLetter } from "./day/words";
@@ -40,12 +44,14 @@ function Where({
   people,
   slot,
   frozen,
+  late,
   onMove,
 }: {
   lineup: LineupGroup[];
   people: Map<string, Person>;
   slot: string;
   frozen: boolean;
+  late: (person: string) => boolean;
   onMove: (from: string, to: string) => void;
 }) {
   const board = boardOf(lineup);
@@ -56,7 +62,7 @@ function Where({
       <button
         key={spot.slot}
         type="button"
-        className="rally-player__put"
+        className="rally-player-sheet__put"
         aria-current={here || undefined}
         aria-label={[
           spotName(spot),
@@ -73,14 +79,14 @@ function Where({
           number={other?.number}
           letter={markLetter(other?.mark)}
           position={spot.mark}
-          state={other ? undefined : "open"}
+          state={other ? (late(other.id) ? "late" : undefined) : "open"}
         />
       </button>
     );
   };
   const off = (word: string, to: "spare" | "scratch", rows: Spot[]) => (
-    <span>
-      <b>{word}</b>
+    <div>
+      <h3>{word}</h3>
       {rows.map((row) => {
         const person = people.get(row.personId ?? "");
         return person && <Plate key={row.slot} number={person.number} />;
@@ -88,7 +94,7 @@ function Where({
       {slotKind(slot) !== to && (
         <button
           type="button"
-          className="rally-player__plus"
+          className="rally-player-sheet__plus"
           aria-label={word}
           disabled={frozen}
           onClick={() => onMove(slot, to)}
@@ -96,10 +102,10 @@ function Where({
           <Plus aria-hidden />
         </button>
       )}
-    </span>
+    </div>
   );
   return (
-    <div className="rally-player__where">
+    <div className="rally-player-sheet__where">
       {board.lines.map((line) => (
         <section key={line.name}>
           <h3>{line.name}</h3>
@@ -111,13 +117,13 @@ function Where({
           </div>
         </section>
       ))}
-      {board.goalies.length > 0 && (
-        <section>
-          <h3>Goal</h3>
-          <div>{board.goalies.map(put)}</div>
-        </section>
-      )}
-      <div className="rally-player__off">
+      <div className="rally-player-sheet__off">
+        {board.goalies.length > 0 && (
+          <div>
+            <h3>Goal</h3>
+            {board.goalies.map(put)}
+          </div>
+        )}
         {off("Spare", "spare", board.spares as Spot[])}
         {off("Scratch", "scratch", board.scratched as Spot[])}
       </div>
@@ -133,12 +139,14 @@ export function PlayerSheet({
   people,
   answers,
   person,
+  paint,
   slot,
   frozen,
   send,
   online,
   onAnswer,
   onMove,
+  onRoll,
   onClose,
 }: {
   game: Game;
@@ -147,25 +155,29 @@ export function PlayerSheet({
   people: Map<string, Person>;
   answers: Map<string, AnswerState>;
   person: Person;
+  paint?: Paint;
   slot: string | null;
   frozen: boolean;
   send: ScreenProps["send"];
   online: boolean;
   onAnswer: (status: AnswerStatus) => void;
   onMove: (from: string, to: string) => void;
+  onRoll?: () => void;
   onClose: () => void;
 }) {
   const answer = answers.get(person.id);
   const mark = effectiveMarks(game.attendance, ops, game.id, []).get(person.id);
   const saved = game.answers.find((item) => item.personId === person.id);
+  const marked = game.attendance.find((item) => item.personId === person.id);
   const status = answer?.status === "scratch" ? "out" : answer?.status;
   const late = saved?.runningLateAt ? arrival(saved) : null;
   return (
     <Task
       title={person.name}
       fact={late ?? (slot && onIce(slot) ? slotTitle(slot) : undefined)}
+      paint={paint}
       onClose={onClose}
-      className="rally-player"
+      className="rally-player-sheet"
     >
       <Styles href={styles} />
       {slot && (
@@ -174,6 +186,11 @@ export function PlayerSheet({
           people={people}
           slot={slot}
           frozen={frozen}
+          late={(id) =>
+            game.answers.some(
+              (item) => item.personId === id && !!item.runningLateAt,
+            )
+          }
           onMove={onMove}
         />
       )}
@@ -198,12 +215,20 @@ export function PlayerSheet({
         disabled={!online}
       />
       {((saved?.by && !answer?.queued) || mark?.status) && (
-        <RowList label="Replies and roll call">
+        <RowList
+          label="Replies and roll call"
+          cells={{ lead: true, action: true }}
+        >
           {mark?.status && (
             <ListRow
               lead={<ClipboardCheck aria-hidden />}
               name={markWord(mark.status) ?? ""}
-              meta="Roll call"
+              meta={
+                marked?.by && !mark.queued
+                  ? `Marked by ${marked.by}, ${clock(marked.at, game.timeZone)}`
+                  : "Roll call"
+              }
+              action={onRoll && <Button onClick={onRoll}>Roll call</Button>}
             />
           )}
           {saved?.by && !answer?.queued && (
@@ -218,9 +243,23 @@ export function PlayerSheet({
       <DisciplineLine discipline={person.discipline} />
       <PlayoffLine playoff={person.playoff} />
       {gameTeam(game)?.hone === "plus" && (
-        <HoneLink staff team={game.teamId} player={person.id} section="players">
-          Player coaching
-        </HoneLink>
+        <RowList label="Hone+" cells={{ lead: true }}>
+          <ListRow
+            lead={<HoneMark plus size={28} />}
+            name="Player coaching"
+            open={
+              <HoneLink
+                staff
+                team={game.teamId}
+                player={person.id}
+                section="players"
+                className=""
+              >
+                Player coaching
+              </HoneLink>
+            }
+          />
+        </RowList>
       )}
     </Task>
   );
