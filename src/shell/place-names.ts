@@ -57,7 +57,13 @@ const GRIND: Record<string, string> = {
   "/reports": "Reports",
 };
 const OFFICE: Record<string, string> = {
+  "/": "This week",
   "/dashboard": "This week",
+  "/setup": "Setup",
+  "/platform": "Servers",
+  "/platform/accounts": "Accounts",
+  "/platform/audit": "Audit",
+  "/platform/promotion": "Promotions",
   "/games": "Games",
   "/league": "League sync",
   "/sync-history": "Sync history",
@@ -92,6 +98,10 @@ const ONE: [RegExp, string][] = [
   [/^\/games\/./, "Game"],
   [/^\/teams\/./, "Team"],
   [/^\/events\/./, "Session"],
+  [/^\/league\/seasons\/./, "Season"],
+  [/^\/platform\/servers\/[^/]+\/credits$/, "Credits"],
+  [/^\/platform\/servers\/./, "Server"],
+  [/^\/platform\/accounts\/./, "Account"],
 ];
 
 /** A table's own word: a key from the address may be the name of something every object inherits. */
@@ -100,6 +110,7 @@ const at = (words: Record<string, string>, key: string) =>
 
 function known(app: Product, path: string, search: URLSearchParams) {
   const of = (key: string) => search.get(key) ?? "";
+  if (app === "launcher") return path === "/apps" ? "My apps" : undefined;
   if (app === "player") {
     if (path.startsWith(`${playerPaths.games}/`)) return "Game";
     if (path.startsWith(`${playerPaths.rinks}/`)) return "Rink guides";
@@ -125,6 +136,8 @@ function known(app: Product, path: string, search: URLSearchParams) {
     );
   }
   if (app === "sharpening") {
+    // A label's own address, which its code opens.
+    if (/^\/s\/./i.test(path)) return "Label";
     const page = path.replace(/^\/apps\/sharpening/, "");
     return page === "" && of("scan") === "find"
       ? "Find player"

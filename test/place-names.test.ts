@@ -76,6 +76,23 @@ describe("the name of a page that is on its way", () => {
     ).toEqual([]);
   });
 
+  it.each([
+    ["dashboard", "/", "This week"],
+    ["dashboard", "/setup", "Setup"],
+    ["dashboard", "/league/seasons/s1", "Season"],
+    ["dashboard", "/platform", "Servers"],
+    ["dashboard", "/platform/servers/100", "Server"],
+    ["dashboard", "/platform/servers/100/credits", "Credits"],
+    ["dashboard", "/platform/accounts", "Accounts"],
+    ["dashboard", "/platform/accounts/100", "Account"],
+    ["dashboard", "/platform/audit", "Audit"],
+    ["dashboard", "/platform/promotion", "Promotions"],
+    ["sharpening", "/s/0123456789AB", "Label"],
+    ["launcher", "/apps?from=app", "My apps"],
+  ] as const)("is the page's own on %s %s", (app, path, name) => {
+    expect(placeName(app, path)).toBe(name);
+  });
+
   it("is the app's where the address does not tell", () => {
     expect(placeName("player", "/apps/player/elsewhere")).toBe("Stride");
     expect(placeName("launcher", "/")).toBe("Sharpen");
