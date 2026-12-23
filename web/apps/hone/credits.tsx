@@ -167,8 +167,15 @@ function useBalances(scope: Omit<Scope, "team">, teams: CreditTeam[]) {
         }),
       enabled: !nobody(scope.guild, team.id),
       refetchOnMount: "always" as const,
+      // Asked even when the browser thinks it is offline: the failure tells.
+      networkMode: "always" as const,
     })),
-    combine: (all) => all.map(({ data }) => data),
+    // The time of a failure stays while the balance is asked again.
+    combine: (all) =>
+      all.map(({ data, errorUpdatedAt }) => ({
+        statement: data,
+        failed: !data && errorUpdatedAt > 0,
+      })),
   });
 }
 
@@ -206,7 +213,10 @@ export function CreditsRow({
   );
 }
 
-/** The way here from Settings. Without Hone+ it is there while there is a balance or any activity. */
+/**
+ * The way here from Settings. Without Hone+ it is there while there is a balance or any activity,
+ * or while the balance cannot be read.
+ */
 export function useCreditTeams(
   scope: Omit<Scope, "team">,
   teams: CreditTeam[],
@@ -214,14 +224,14 @@ export function useCreditTeams(
   const balances = useBalances(scope, teams);
   return teams.flatMap((team, i) => {
     if (nobody(scope.guild, team.id)) return [];
-    const statement = balances[i];
+    const { statement, failed } = balances[i] ?? {};
     const left = statement?.balance.available;
     const kept =
       !!statement &&
       (statement.balance.available > 0 ||
         statement.entries.length > 0 ||
         statement.months.length > 1);
-    return levelOf(team) === "plus" || kept ? [{ team, left }] : [];
+    return levelOf(team) === "plus" || kept || failed ? [{ team, left }] : [];
   });
 }
 

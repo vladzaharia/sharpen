@@ -64,7 +64,11 @@ export function ReviewAnalysis({
   return (
     <CostSheet
       title={own ? "Start analysis?" : "Start scouting?"}
-      fact={lines.length === 1 ? lines[0]?.name : levels[level]}
+      fact={
+        lines.length === 1
+          ? `${lines[0]?.name} · ${levels[level]}`
+          : levels[level]
+      }
       cost={sum("credits")}
       payer={review.payer}
       action={own ? "Start analysis" : "Start scouting"}

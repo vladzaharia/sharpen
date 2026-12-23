@@ -144,6 +144,13 @@ describe("Open ice film", () => {
     expect(archived).toContain("Goalie clips");
     expect(archived).not.toContain("Upload goalie clip");
   });
+  it("says who sees the analysis where it is ordered", () => {
+    const told =
+      "Your team can watch. Only you, your Captain and Alternates see your coaching.";
+    expect(markup(ice)).toContain(told);
+    expect(markup({ ...ice, requestable: false })).not.toContain(told);
+    expect(markup(replay)).not.toContain(told);
+  });
   it.each([
     ["Kraken Community Iceplex", "Rink 2", "iceplex", 2],
     ["KCI", "VMFH Rink 3", "iceplex", 3],
