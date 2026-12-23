@@ -76,8 +76,17 @@ export async function checkOfficeService(browser, origin, fixture, output) {
       if (body.action === "cancel-session") series.cancelled = true;
       return json({ saved: true });
     }
-    // The list of places asks for the teams; this check has none to name.
-    if (pathname === "/api/team/overview")
+    // The list of places counts teams, suspensions and games; this check has none to name.
+    if (
+      [
+        "/api/team/overview",
+        "/api/team/suspensions",
+        "/api/team/overview-games",
+        "/api/team/players",
+        "/api/team/league",
+        "/api/settings",
+      ].includes(pathname)
+    )
       return route.fulfill({ status: 403, json: { error: "Denied." } });
     failures.push(pathname);
     return route.abort();

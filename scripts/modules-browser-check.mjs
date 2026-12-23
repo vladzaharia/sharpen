@@ -81,6 +81,7 @@ try {
     ) {
       const server = { id: guild, name };
       let who = roles[role];
+      let changing = false;
       const context = await browser.newContext({
         viewport: { width, height },
         reducedMotion: "reduce",
@@ -115,6 +116,10 @@ try {
             : [];
       if (label.endsWith("-schedule")) listing.push({ ...second, ...staff });
       const actor = { id: "100000000000000010", name: "Vlad" };
+      page.on("response", (response) => {
+        if (new URL(response.url()).pathname === "/api/profile")
+          changing = false;
+      });
       page.on("request", (request) => {
         const { pathname } = new URL(request.url());
         if (!pathname.startsWith("/api/")) return;
@@ -123,6 +128,7 @@ try {
         if (
           (pathname === "/api/setup" && !manager) ||
           (pathname.startsWith("/api/team/") &&
+            !changing &&
             (!manager || !enabledModules.includes("team"))) ||
           (pathname === "/api/settings" && !manager && !operator) ||
           (pathname === "/api/tours" &&
@@ -347,6 +353,18 @@ try {
       await page.route(`${origin}/api/team/overview-games**`, (r) =>
         r.fulfill({ json: { teams: [], games: [], last: [] } }),
       );
+      // The menu counts the players who wait for a look.
+      await page.route(`${origin}/api/team/players**`, (r) =>
+        r.fulfill({
+          json: {
+            guildId: guild,
+            manager: true,
+            csrf: fixture.csrf,
+            players: [],
+            total: 0,
+          },
+        }),
+      );
       await page.route(`${origin}/api/team/league**`, (r) =>
         r.fulfill({
           json: { csrf: fixture.csrf, teams: [], held: [], features: {} },
@@ -394,6 +412,8 @@ try {
         reads,
         changeRole: (next) => {
           who = roles[next];
+          // What is read again with the profile is asked before the answer can say the role changed.
+          changing = true;
         },
       });
       assert.deepEqual(failures, [], `${size} ${label}: page errors`);
@@ -539,7 +559,12 @@ try {
               ".shell-bar__place, a.shell-everything__row",
             );
             await tabs.first().waitFor({ state: "attached" });
-            const before = await tabs.allTextContents();
+            // A tab's count arrives with the totals; its name and place do not change.
+            const names = async () =>
+              (await tabs.allTextContents()).map((text) =>
+                text.replace(/\s*\d+ to fix$/, ""),
+              );
+            const before = await names();
             held.resolve();
             await page
               .getByRole("heading", { name: "To fix", exact: true })
@@ -565,7 +590,7 @@ try {
                 "/api/team/players",
               ],
             );
-            assert.deepEqual(await tabs.allTextContents(), before);
+            assert.deepEqual(await names(), before);
             assert.equal(reads.includes("/api/dashboard"), false);
             const links = await menuLinks();
             for (const name of [
@@ -725,7 +750,21 @@ try {
         }
         await page.goBack();
         await page.waitForURL(address);
-        assert.ok(!reads.includes("/api/team/overview-games"));
+        // An open menu counts what waits; Sharpening pages read nothing else of the teams.
+        assert.deepEqual(
+          reads.filter(
+            (path) =>
+              path.startsWith("/api/team/") &&
+              ![
+                "/api/team/overview",
+                "/api/team/overview-games",
+                "/api/team/suspensions",
+                "/api/team/players",
+                "/api/team/league",
+              ].includes(path),
+          ),
+          [],
+        );
 
         if (!compact) {
           // The app switcher opens over the page; This week replaces it.
@@ -934,6 +973,8 @@ try {
           assert.deepEqual(await menuLinks(), [
             "This week",
             "Sync history",
+            // Teams keeps its place while it is off.
+            "Teams",
             "Roles",
             "Channels",
             "Settings",
@@ -1329,6 +1370,7 @@ try {
         assert.deepEqual(await menuLinks(), [
           "This week",
           "Sync history",
+          "Teams",
           "Roles",
           "Channels",
           "Settings",
@@ -1379,12 +1421,14 @@ try {
           .getByRole("heading", { name: "To fix", exact: true })
           .waitFor();
         const links = await menuLinks();
-        for (const name of ["Games", "Players", "Teams", "League sync"])
+        for (const name of ["Games", "Players", "League sync"])
           assert.equal(
             links.includes(name),
             false,
             `${size}: ${name} shown with Teams off`,
           );
+        // Teams keeps its place: its page turns the module on.
+        assert.ok(links.includes("Teams"), `${size}: no way back to Teams`);
         await shot("menu");
       },
     );
