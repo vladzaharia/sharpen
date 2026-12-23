@@ -3,7 +3,7 @@ import {
   ModalBuilder,
   TextInputBuilder,
 } from "@discordjs/builders";
-import { counted, TRAINING_TITLES } from "../../copy";
+import { counted } from "../../copy";
 import { pick, press } from "../../discord/parts";
 import { modalValue } from "../../discord-ui";
 import type { Exercise } from "../../training/away/catalog";
@@ -11,22 +11,17 @@ import { exerciseLabel } from "../../training/away/positions";
 import { workouts } from "../../training/away/presets";
 import {
   equipmentLabel,
-  exerciseRating,
   matchesWorkout,
   routine,
   selectExercises,
   type TrainingFilter,
   trainingOptions,
-  workload,
 } from "../../training/away/session";
 import { awaySkill, awaySkills } from "../../training/away/skills";
-import {
-  compareTraining,
-  positionName,
-  ratingText,
-} from "../../training/platform";
+import { compareTraining, positionName } from "../../training/platform";
 import { check, select, type Training } from "./discord-controls";
 import { panel, some } from "./discord-library";
+import { gearWords } from "./discord-routines";
 
 type Role = Exercise["role"];
 function roleOf(arg: string): Role {
@@ -100,7 +95,7 @@ const choice = (label: string, action: string, arg = "") => ({
 });
 const moveChoice = (x: Exercise, from?: string) => ({
   ...choice(x.title, "away-show", from ? `${x.id}_${from}` : x.id),
-  note: `${exerciseLabel(x)} · ${workload(x)} · ${ratingText(exerciseRating(x))} · ${equipmentLabel(x.equipment)}`,
+  note: `${exerciseLabel(x)}, ${counted(x.sets, "set")} of ${x.reps}, ${gearWords(x.equipment).toLowerCase()}`,
 });
 
 function workoutChoices(role: Role, filters: TrainingFilter) {
@@ -114,7 +109,7 @@ function workoutChoices(role: Role, filters: TrainingFilter) {
     .sort((a, b) => compareTraining(a, b, undefined, filters.query))
     .map(({ w, plan }) => ({
       ...choice(w.title, "away-show", w.id),
-      note: `${w.minutes} min · ${plan.position} · ${ratingText(plan.rating)} · ${plan.gear}`,
+      note: `${counted(w.minutes, "minute")}, ${gearWords(plan.gear).toLowerCase()}`,
     }));
 }
 
@@ -153,6 +148,9 @@ export function browse(c: Training, mode: Search, action: string, page = 0) {
       : home
         ? ""
         : total;
+  const named = home
+    ? shown.slice(0, 5).map((w) => `**${w.label}:** ${w.note}`)
+    : [];
   if (home && !active)
     shown.push({
       ...choice("Build a workout", "away-build"),
@@ -162,31 +160,32 @@ export function browse(c: Training, mode: Search, action: string, page = 0) {
     c.id(saved ? "away-saved" : "away-moves", `${role}.${to}`);
   return panel(c, {
     title: home
-      ? TRAINING_TITLES.away
+      ? `${total} for ${role}s`
       : saved
         ? "Saved exercises"
         : plans
           ? "Workouts"
           : `${positionName(role)} exercises`,
     lines: [
-      home ? positionName(role) : "",
       count,
       active
         ? `**${active.paused === undefined ? "In progress" : "Paused"}** · ${counted(active.done, "set")} completed`
         : "",
+      ...named,
     ],
     body: [
       shown.length
         ? pick(
             c.id("away-also"),
-            plans ? "Open a workout" : "Open an exercise",
+            home ? "Open one" : plans ? "Open a workout" : "Open an exercise",
             shown,
           )
         : undefined,
       some(
         active && press("goon", c.id("away-resume")),
-        at > 0 && press("newer", turn(at - 1)),
-        at < pages - 1 && press("older", turn(at + 1)),
+        at > 0 && press("newer", turn(at - 1), { label: "Earlier exercises" }),
+        at < pages - 1 &&
+          press("older", turn(at + 1), { label: "More exercises" }),
         press(
           plans && !home ? "findworkout" : "findmove",
           c.id("away-search", plans && !home ? "workouts" : role),
@@ -203,7 +202,7 @@ export function browse(c: Training, mode: Search, action: string, page = 0) {
 function menu(c: Training, role: Role) {
   const other = role === "skater" ? "goalie" : "skater";
   return panel(c, {
-    title: TRAINING_TITLES.away,
+    title: "Exercises, skills and your own",
     body: [
       pick(c.id("away-also"), "More on this list", [
         choice(`All ${role} exercises`, "away-moves", `${role}.0`),
@@ -211,7 +210,7 @@ function menu(c: Training, role: Role) {
         choice("Find workouts", "away-search", "workouts"),
         choice(`${positionName(other)} workouts`, "away-home", other),
         choice("Skills", "away-skills"),
-        choice("My plan", "away-plan"),
+        choice("My off-ice plan", "away-plan"),
         choice("My routines", "away-routines"),
         ...(c.practice.strength?.active
           ? []

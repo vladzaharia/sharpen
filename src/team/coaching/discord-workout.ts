@@ -25,6 +25,7 @@ import {
 import { positionName } from "../../training/platform";
 import { check, type Training } from "./discord-controls";
 import { panel, some } from "./discord-library";
+import { setsOf } from "./discord-routines";
 import {
   amount,
   entry,
@@ -65,11 +66,14 @@ function choose(
       ? c.id("away-insert", c.stamp(n))
       : c.id("away-swap", c.stamp(`${index}.${n}`));
   return panel(c, {
-    title: index === undefined ? "Add exercise" : "Replace exercise",
+    title:
+      index === undefined
+        ? `Add to ${escapeMarkdown(sheet.name === "My workout" ? "my workout" : sheet.name)}`
+        : `Replace ${movementFor(sheet.lines[index]?.id ?? "squat").title.toLowerCase()}`,
     body: [
       pick(
         c.id("away-pick", c.stamp(`${index ?? "new"}.${at}`)),
-        `${positionName(page.role)} exercises ${page.from + 1} to ${page.from + page.items.length}`,
+        `Exercises for ${page.role}s, ${page.from + 1} to ${page.from + page.items.length}`,
         page.items.map((x) => ({
           label: x.title,
           value: x.id,
@@ -77,8 +81,9 @@ function choose(
         })),
       ),
       some(
-        at > 0 && press("newer", to(at - 1)),
-        at < pages.length - 1 && press("older", to(at + 1)),
+        at > 0 && press("newer", to(at - 1), { label: "Earlier exercises" }),
+        at < pages.length - 1 &&
+          press("older", to(at + 1), { label: "More exercises" }),
       ),
     ],
     back:
@@ -88,85 +93,71 @@ function choose(
   });
 }
 
-const setLabel = (
-  c: Training,
-  id: Parameters<typeof movementFor>[0],
-  set: Attempt,
-  j: number,
-) =>
-  `Set ${j + 1} · ${doseText(movementFor(id), set, c.practice.strength?.unit ?? "kg")}`;
-
+/** The exercise under way: its sets and what can be changed about it. */
 function editor(c: Training, sheet: Workout, i: number) {
   const line = sheet.lines[i];
   check(line);
   const x = movementFor(line.id);
   const stamp = c.stamp(i);
-  const sets = line.sets.map((set, j) => ({
-    value: String(j),
-    label: setLabel(c, line.id, set, j),
-    note: `${set.kind ?? "Working"}${set.order ? " · Completed" : ""}`,
-  }));
+  const unit = c.practice.strength?.unit ?? "lb";
   const next = sheet.lines[i + 1];
+  const done = line.sets.some((s) => s.order);
   return panel(c, {
-    title: x.title,
+    title: `${x.title}, ${setsOf(x, line.sets, unit)}`,
     lines: [
-      `Rest ${line.rest}s`,
-      line.pair && next ? `Superset with ${movementFor(next.id).title}` : "",
+      `${line.rest} seconds of rest`,
+      line.pair && next
+        ? `Back to back with ${movementFor(next.id).title.toLowerCase()}`
+        : "",
       escapeText(line.note ?? ""),
-      ...sets.map((s) => `${s.label} · ${s.note}`),
+      ...line.sets.map((set, j) => {
+        const marks = [
+          set.kind === "Warm-up" ? "warm-up" : "",
+          set.order ? "done" : "",
+        ].filter(Boolean);
+        return marks.length ? `Set ${j + 1}: ${marks.join(", ")}` : "";
+      }),
     ],
     body: [
-      pick(c.id("away-dose", stamp), "Change this set", sets),
+      pick(c.id("away-also"), "Change this exercise", [
+        ...line.sets.map((set, j) => ({
+          ...choice(`Set ${j + 1}`, "away-dose", c.stamp(`${i}.${j}`)),
+          note: doseText(x, set, unit),
+        })),
+        ...(line.sets.length < limits.sets
+          ? [choice("Add a set", "away-more", stamp)]
+          : []),
+        ...(line.sets.length > 1
+          ? [
+              choice(
+                "Remove a set",
+                "away-cut",
+                c.stamp(`${i}.${line.sets.length - 1}`),
+              ),
+            ]
+          : []),
+        choice("Rest and notes", "away-config", stamp),
+        ...(i ? [choice("Move up", "away-up", stamp)] : []),
+        ...(i < sheet.lines.length - 1
+          ? [choice("Move down", "away-down", stamp)]
+          : []),
+        ...(done ? [] : [choice("Replace", "away-swap", stamp)]),
+        choice("Remove", "away-remove-x", stamp),
+      ]),
       some(
         press(
           "open",
           (c.open("Movement demo", { away: x.id }) as { url: string }).url,
           { label: "Movement demo" },
         ),
-        press("more", c.id("away-xmore", stamp)),
       ),
     ],
     back: c.id("away-resume"),
   });
 }
 
-/** What else can be done with an exercise. */
-function exerciseMore(c: Training, sheet: Workout, i: number) {
-  const line = sheet.lines[i];
-  check(line);
-  const stamp = c.stamp(i);
-  return panel(c, {
-    title: movementFor(line.id).title,
-    body: [
-      pick(c.id("away-also"), "More on this exercise", [
-        ...(line.sets.length < limits.sets
-          ? [choice("Add set", "away-more", stamp)]
-          : []),
-        choice("Rest and notes", "away-config", stamp),
-        ...(line.sets.length > 1
-          ? line.sets.map((set, j) =>
-              choice(
-                `Remove ${setLabel(c, line.id, set, j).toLowerCase()}`,
-                "away-cut",
-                c.stamp(`${i}.${j}`),
-              ),
-            )
-          : []),
-        ...(i ? [choice("Move up", "away-up", stamp)] : []),
-        ...(i < sheet.lines.length - 1
-          ? [choice("Move down", "away-down", stamp)]
-          : []),
-        ...(line.sets.some((s) => s.order)
-          ? []
-          : [choice("Replace exercise", "away-swap", stamp)]),
-        choice("Remove exercise", "away-remove-x", stamp),
-      ]),
-    ],
-    back: c.id("away-edit", stamp),
-  });
-}
-const pairOptions = ["Separate", "Superset"];
-const checkOptions = ["Planned", "Completed"];
+const pairOptions = ["Separate", "Back to back"];
+const checkOptions = ["Not yet", "Done"];
 export function editWorkout(c: Training, action: string) {
   const state = c.practice.strength;
   const run = state?.active;
@@ -236,7 +227,7 @@ export function editWorkout(c: Training, action: string) {
     case "away-edit":
       return editor(c, sheet, i);
     case "away-xmore":
-      return exerciseMore(c, sheet, i);
+      return editor(c, sheet, i);
     case "away-swap":
       return choose(c, sheet, setIndex, i);
     case "away-up":
@@ -273,7 +264,7 @@ export function editWorkout(c: Training, action: string) {
                 "pair",
                 `With ${movementFor(next.id).title}`.slice(0, 45),
                 pairOptions,
-                line.pair ? "Superset" : "Separate",
+                line.pair ? "Back to back" : "Separate",
               ),
             ]
           : []),
@@ -284,16 +275,16 @@ export function editWorkout(c: Training, action: string) {
         exercise: id,
         rest: amount(c, "rest"),
         note: entry(c, "note"),
-        pair: pairable && picked(c, "pair", pairOptions) === "Superset",
+        pair: pairable && picked(c, "pair", pairOptions) === "Back to back",
       });
       break;
     case "away-dose":
     case "away-fill":
     case "away-record": {
-      const j = Number(action === "away-dose" ? c.value : setIndex);
+      const j = Number(c.value ?? setIndex);
       const set = line.sets[j];
       check(set);
-      const unit = state.unit ?? "kg";
+      const unit = state.unit ?? "lb";
       const arg = c.stamp(`${i}.${j}`);
       if (action !== "away-record") {
         const target = measure(x);
@@ -316,24 +307,24 @@ export function editWorkout(c: Training, action: string) {
           ),
           field(
             "weight",
-            `Total load (${unit})`,
+            `Weight in ${unit === "lb" ? "pounds" : "kilograms"}`,
             8,
             weightText(set.grams, unit),
             false,
           ),
-          menu("kind", "Set type", kinds, set.kind ?? "Working"),
+          menu("kind", "Kind", kinds, set.kind ?? "Working"),
           menu(
             "status",
-            "Set status",
-            set.order ? ["Completed"] : checkOptions,
-            set.order || action === "away-fill" ? "Completed" : "Planned",
+            "Done?",
+            set.order ? ["Done"] : checkOptions,
+            set.order || action === "away-fill" ? "Done" : "Not yet",
           ),
         );
       }
       check(c.arg === arg);
       const weight = entry(c, "weight").replace(",", ".");
       check(!weight || /^\d+(?:\.\d{1,3})?$/.test(weight), "Check the load.");
-      const done = picked(c, "status", checkOptions) === "Completed";
+      const done = picked(c, "status", checkOptions) === "Done";
       check(!set.order || done);
       apply({
         move: done && !set.order ? "check" : "edit",

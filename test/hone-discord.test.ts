@@ -2685,8 +2685,8 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     expect(net.control("Goalie sessions").options).toHaveLength(21);
     expect(net.has("Upload goalie clip")).toBe(false);
     const away = await click(net.id("TrainAway"));
-    expect(away.text).toContain("Goalie");
-    expect(away.control("Open a workout").options).toHaveLength(21);
+    expect(away.text).toContain("goalies");
+    expect(away.control("Open one").options).toHaveLength(21);
     const plan = await click(net.id("Skill plan"));
     expect(plan.text).toContain("What to watch for");
     expect(plan.has("Upload goalie clip")).toBe(false);
@@ -2835,15 +2835,15 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     "opens every %s workout and returns from its exercise",
     async (role) => {
       const page = await trainingPage(role);
-      expect(page.text).toContain("TrainAway Training");
+      expect(page.text).toContain(`workouts for ${role}s`);
       expect(page.id("Back")).toBe(personal);
-      const workouts = (page.control("Open a workout").options ?? []).filter(
-        (o) => o.value.startsWith("away-show:"),
+      const workouts = (page.control("Open one").options ?? []).filter((o) =>
+        o.value.startsWith("away-show:"),
       );
       expect(workouts).toHaveLength(role === "skater" ? 14 : 20);
       for (const o of workouts) {
-        expect(o.description).toContain("intensity");
-        const plan = await choose(page, "Open a workout", me, o.value);
+        expect(o.description).toContain("minutes");
+        const plan = await choose(page, "Open one", me, o.value);
         expect(plan.id("Back")).toBe(`${personal}-away:${role}`);
         const how = plan.control("More on this workout").options?.[0];
         const move = await choose(plan, "More on this workout", me, how?.value);
@@ -2863,13 +2863,18 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     async (role, at, total) => {
       let page = await menu(await trainingPage(role), `All ${role} exercises`);
       expect(page.text).toContain(`${total} exercises`);
-      for (let n = 0; n < at; n++) page = await click(page.id("Next page"));
+      for (let n = 0; n < at; n++)
+        page = await click(page.id("More exercises"));
       const options = page.control("Open an exercise").options ?? [];
       expect(options).toHaveLength(Math.min(25, total - at * 25));
       for (const x of options) {
         const r = await choose(page, "Open an exercise", me, x.value);
         expect(r.text).toContain(x.label);
-        expect(r.text).toContain("Form check");
+        const watch = r
+          .control("More on this exercise")
+          .options?.find((o) => o.label === "What to watch for");
+        const cue = await choose(r, "More on this exercise", me, watch?.value);
+        expect(cue.text).toContain("Form check");
         expect(r.id("Back")).toBe(`${personal}-away-moves:${role}.${at}`);
         const url = r.url("Movement demo");
         expect(x.value).toContain(`:${url.searchParams.get("detail")}_`);
@@ -2898,10 +2903,12 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       me,
       "away-show:squat_moves.skater.0",
     );
-    const saved = await opened(x, "More on this exercise", "Save exercise");
+    const saved = await opened(x, "More on this exercise", "Save it");
     const unsave = () =>
-      saved.control("More on this exercise").options?.[0]?.label;
-    expect(unsave()).toBe("Unsave exercise");
+      saved
+        .control("More on this exercise")
+        .options?.find((o) => o.value.includes("save"))?.label;
+    expect(unsave()).toBe("Unsave it");
     expect((await state(peer)).strength).toBeUndefined();
     expect((await menu(skater, "Saved exercises")).text).toContain(
       "1 exercise",
@@ -2912,11 +2919,13 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const gone = await opened(
       saved,
       "More on this exercise",
-      "Unsave exercise",
+      "Unsave it",
     );
-    expect(gone.control("More on this exercise").options?.[0]?.label).toBe(
-      "Save exercise",
-    );
+    expect(
+      gone
+        .control("More on this exercise")
+        .options?.find((o) => o.value.includes("save"))?.label,
+    ).toBe("Save it");
   });
   it("connects all TrainAway skills to the same on-ice role and filters both workout lists", async () => {
     await seed();
@@ -2950,9 +2959,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const options = filtered.control("Open a workout").options ?? [];
     expect(options.length).toBeGreaterThan(1);
     for (const option of options)
-      expect(option.description).toContain(
-        "Beginner · Low intensity · No equipment",
-      );
+      expect(option.description).toContain("no gear");
     expect((await state()).strength).toBeUndefined();
   });
   it("confirms replacement and keeps private, ordered workouts across edits and duplicate presses", async () => {
@@ -2961,13 +2968,13 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const page = await click(`${personal}-away:skater`);
     const workout = await choose(
       page,
-      "Open a workout",
+      "Open one",
       me,
       "away-show:steady-start",
     );
     const planPage = `${personal}-away-plan`;
     expect((await click(planPage)).text).toContain("No exercises");
-    const first = await click(workout.id("Change"));
+    const first = await click(workout.id("Add to my plan"));
     const change = await click(first.id("Change"));
     const pickIn = (view: Page, action: string, id: string) => {
       const found = view
@@ -3005,15 +3012,15 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     expect(active.text).toContain("set 1 of");
     const goalie = await choose(
       await menu(page, "Goalie workouts"),
-      "Open a workout",
+      "Open one",
       me,
       "away-show:set-position",
     );
-    const confirm = await click(goalie.id("Change"));
-    expect(confirm.text).toContain("Replace your plan?");
+    const confirm = await click(goalie.id("Add to my plan"));
+    expect(confirm.text).toContain("Replace your off-ice plan?");
     await click(confirm.id("Back"));
     expect((await state()).strength?.plan).toEqual(ids);
-    await click(confirm.id("Replace plan"));
+    await click(confirm.id("Replace it"));
     expect((await state()).strength?.plan).not.toEqual(ids);
     expect((await state()).strength?.active?.key).toBe(planKey(ids));
     expect((await state(peer)).strength).toBeUndefined();
@@ -3032,7 +3039,12 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       (await click(personal)).id("Resume workout"),
     );
     const add = await click(emptyAgain.id("Add exercise"));
-    const active = await choose(add, "Skater exercises 1 to 25", me, "squat");
+    const active = await choose(
+      add,
+      "Exercises for skaters, 1 to 25",
+      me,
+      "squat",
+    );
     const renamed = await form(
       await also(await click(active.id("Pause")), "Edit workout"),
       {
@@ -3042,9 +3054,13 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     );
     const edit = await also(renamed, "Edit 1. Bodyweight squat");
     const exerciseAlso = async (page: Page, label: string) =>
-      opened(await click(page.id("More")), "More on this exercise", label);
-    const more = await exerciseAlso(edit, "Add set");
-    expect(more.control("Change this set").options).toHaveLength(3);
+      opened(page, "Change this exercise", label);
+    const more = await exerciseAlso(edit, "Add a set");
+    expect(
+      more
+        .control("Change this exercise")
+        .options?.filter((o) => /^Set \d/.test(o.label)),
+    ).toHaveLength(3);
     const cfg = await form(await exerciseAlso(more, "Rest and notes"), {
       rest: "45",
       note: "Slow",
@@ -3061,7 +3077,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
       count: "9",
       weight: "12.5",
       kind: "Warm-up",
-      status: "Completed",
+      status: "Done",
     });
     expect(done.text).toContain("Set 2 of 3");
     const paused = await click(done.id("Pause"));
@@ -3072,9 +3088,9 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const finished = await click(stoppedAgain.id("Log it"));
     expect(finished.text).toContain("After work, 1 of");
     expect(finished.text).toContain("is logged");
-    const log = await click(finished.id("Workout log"));
+    const log = await click(finished.id("Training log"));
     const entry = await choose(log, "Logged workouts");
-    expect(entry.text).toContain("12.5 kg × 9 reps");
+    expect(entry.text).toContain("12.5 lb × 9 reps");
     expect(entry.text).toContain("After work");
     const again = await click(entry.id("Do it again"));
     expect(again.text).toContain("set 1 of 1");
@@ -3094,7 +3110,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     await db((sql) => film(sql));
     const root = await click(`${personal}-away:goalie`);
     const preview = await form(
-      await choose(root, "Open a workout", me, "away-build:"),
+      await choose(root, "Open one", me, "away-build:"),
       {
         place: "Goalie · Home",
         time: "15 min",
@@ -3117,7 +3133,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const skater = await click(`${personal}-away:skater`);
     const workout = await choose(
       skater,
-      "Open a workout",
+      "Open one",
       me,
       "away-show:steady-start",
     );
@@ -3175,7 +3191,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const skater = await click(`${personal}-away:skater`);
     const workout = await choose(
       skater,
-      "Open a workout",
+      "Open one",
       me,
       "away-show:steady-start",
     );
@@ -3204,7 +3220,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     const last = await click(finalSet.id("Skip the rest"));
     const done = await click(last.id("Finish workout"));
     expect(done.text).toContain("Bodyweight squat, done in");
-    const log = await click(done.id("Workout log"));
+    const log = await click(done.id("Training log"));
     const entry = await choose(log, "Logged workouts");
     const remove = await click(entry.id("Remove from log"));
     expect((await state()).strength?.log).toHaveLength(1);

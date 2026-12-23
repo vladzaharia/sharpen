@@ -1,6 +1,7 @@
 import { counted } from "../../copy";
 import { pick, press } from "../../discord/parts";
 import { escapeMarkdown, escapeText } from "../../discord-layout";
+import type { Exercise } from "../../training/away/catalog";
 import {
   another,
   focuses,
@@ -16,6 +17,7 @@ import {
   trainingOptions,
 } from "../../training/away/session";
 import {
+  type Dose,
   doseText,
   type LoadUnit,
   limits,
@@ -39,14 +41,21 @@ const minutes = timeOptions.map((n) => `${n} min`);
 const equipment = ["Any", ...trainingOptions().equipment];
 const gear = equipment.map(equipmentLabel);
 
+/** "3 sets of 8 each side" */
+export function setsOf(x: Exercise, sets: readonly Dose[], unit: LoadUnit) {
+  const doses = sets.map((d) => doseText(x, d, unit).replace(/ reps$/, ""));
+  return doses.every((d) => d === doses[0])
+    ? `${counted(sets.length, "set")} of ${doses[0]}${sideWord(x)}`
+    : `${counted(sets.length, "set")}${sideWord(x)}`;
+}
+export const gearWords = (gear: string) =>
+  gear === "None" || gear === "No equipment"
+    ? "No gear"
+    : gear.replaceAll(" · ", ", ");
 export function overview(sheet: Workout, unit: LoadUnit) {
-  return sheet.lines.map((line, index) => {
+  return sheet.lines.map((line) => {
     const x = movementFor(line.id);
-    const sets = line.sets.map((d) => doseText(x, d, unit));
-    const summary = sets.every((s) => s === sets[0])
-      ? `${sets.length} × ${sets[0]}`
-      : counted(sets.length, "set");
-    return `${index + 1}. ${x.title} · ${summary}${sideWord(x)}${line.pair ? " · Superset" : ""}`;
+    return `${x.title}: ${setsOf(x, line.sets, unit)}${line.pair ? ", back to back with the next" : ""}`;
   });
 }
 function build(c: Training) {
@@ -131,15 +140,12 @@ function generator(c: Training, action: string) {
   }
   const more = sheet && another(request, variation);
   return panel(c, {
-    title: sheet?.name ?? "No workouts match",
+    title: sheet
+      ? `${sheet.name}, ${counted(plannedMinutes(sheet), "minute")}`
+      : "No workouts match",
     lines: [
-      `${place} · ${gear[kit]} · ${levels[level]} · ${effortLabels[intensity]} intensity`,
-      ...(sheet
-        ? [
-            `About ${plannedMinutes(sheet)} min`,
-            ...overview(sheet, c.practice.strength?.unit ?? "kg"),
-          ]
-        : []),
+      gearWords(equipment[kit] ?? "None"),
+      ...(sheet ? overview(sheet, c.practice.strength?.unit ?? "lb") : []),
     ],
     body: [
       targets.length > 1 &&
