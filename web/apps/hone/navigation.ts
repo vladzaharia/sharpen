@@ -135,12 +135,12 @@ export function useHoneHistory(guild: string, team: string) {
       }),
     [router],
   );
+  const parent = entry?.parent ? entries.current.get(entry.parent) : undefined;
   const nested: Nested = {
     protectPlan,
     current: entry?.inner,
-    previous: entry?.parent
-      ? entries.current.get(entry.parent)?.inner
-      : undefined,
+    previous: parent?.inner,
+    fromHome: parent ? parent.visit.page === "hub" : up === 0,
     open: (target, inner, from, mode) =>
       move(
         target,

@@ -316,7 +316,11 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
       <div className="hone-prep" ref={root} tabIndex={-1}>
         <Styles href={prep} />
         <fieldset className="hone-prep__field" disabled={props.busy}>
-          <PageBack onBack={back} disabled={props.busy} />
+          <PageBack
+            onBack={back}
+            disabled={props.busy}
+            listed={pages?.fromHome}
+          />
           <h1 className="sr-only">{title(page, staff)}</h1>
           {screen(page, surface, clip)}
         </fieldset>
