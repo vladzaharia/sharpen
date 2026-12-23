@@ -324,4 +324,10 @@ describe("the bar of a phone", () => {
       expect(at("/apps/gameday/g1", `?guild=1&tab=${tab}`)).toBeUndefined();
     },
   );
+  it("lights the main place while its work is open on the front page", () => {
+    const working = { ...bar, working: true };
+    expect(barPlace("/apps/gameday", "?guild=1", working, undefined)).toBe(
+      "main",
+    );
+  });
 });

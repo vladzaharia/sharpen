@@ -2,7 +2,13 @@ import type { Entry } from "./directory";
 
 /** The four places under 768 px. Everything is always last. Without `main` its room is kept: the
  * read that decides it is still on its way, and no place may change under a thumb. */
-export type Bar = { next: string; main?: Entry; training?: Entry };
+export type Bar = {
+  next: string;
+  main?: Entry;
+  training?: Entry;
+  /** The main place's work is open on a page whose address does not say so. */
+  working?: boolean;
+};
 
 const trimmed = (path: string) => path.replace(/\/+$/, "") || "/";
 
@@ -51,9 +57,10 @@ export function address(url: string, search?: string): string {
 export function barPlace(
   pathname: string,
   search: string,
-  { next, main, training }: Bar,
+  { next, main, training, working }: Bar,
   here: Entry | undefined,
 ): "next" | "main" | "training" | undefined {
+  if (working && main) return "main";
   if (address(pathname, search) === address(next)) return "next";
   // Some places are the main page in a mode, as all events are of the calendar.
   if (main && here && address(here.to) === address(main.to)) return "main";

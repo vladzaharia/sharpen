@@ -229,7 +229,7 @@ export function GrindFrame() {
           : []
       }
       jobs={jobs}
-      bar={bar}
+      bar={{ ...bar, working: direct || camera }}
       teams={NO_CRESTS}
       viewer={{ name: identity?.name, number: identity?.number }}
       where={where}
