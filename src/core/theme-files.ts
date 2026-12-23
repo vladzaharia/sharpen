@@ -6,5 +6,6 @@ export const themeFiles = new Set([
   "holidays",
   "new-year",
   "pride",
+  "valentine",
   "winter-classic",
 ]);
