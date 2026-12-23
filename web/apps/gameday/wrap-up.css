@@ -6,9 +6,9 @@
   .rally-wrap-up__score {
     margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
   }
-  /* Both halves are dark paint, and a lit digit is white on either. */
+  /* Both halves are dark paint in every look, and a lit digit is white on either. */
   .rally-wrap-up__score .ui-score-entry__half {
-    color: var(--snow);
+    color: white;
   }
   .rally-wrap-up__star {
     position: relative;
@@ -16,6 +16,15 @@
     display: grid;
     align-content: start;
     min-block-size: 82cqi;
+  }
+  /* Beside the sweater: what the league's sheet has for them. */
+  .rally-wrap-up__line {
+    position: absolute;
+    inset: auto auto 18px 0;
+    display: grid;
+    margin: 0;
+    font: 900 min(var(--t-poster, 2rem), 8.4cqi) / 1.05 var(--heading);
+    font-stretch: 78%;
   }
   .rally-wrap-up__sweater {
     --sweater: 100%;
@@ -57,11 +66,23 @@
   }
   /* The night's end leaves room for the sweater and the way on. */
   .rally-wrap-up__final .ui-score-entry {
-    --tall: 280px;
+    --tall: 200px;
   }
   .rally-wrap-up__final .ui-score-entry__half {
-    --crest: min(20cqi, 132px);
-    --wide: min(23cqi, 150px);
+    --crest: min(16cqi, 132px);
+    --wide: min(15cqi, 150px);
+  }
+  @media (max-width: 47.99em) {
+    .rally-wrap-up__final {
+      gap: 8px;
+    }
+    .rally-wrap-up__final .ui-score-entry__board {
+      row-gap: 4px;
+      padding-block: calc(var(--rise) + 2px);
+    }
+    .rally-wrap-up__facts {
+      margin-block-start: -18px;
+    }
   }
   .rally-wrap-up__facts > .ui-climb {
     font-size: 1.875rem;
@@ -92,6 +113,77 @@
     inset-block: auto -6px;
     inline-size: min(42cqi, 300px);
   }
+  .rally-wrap-up__facts li[data-waiting] {
+    visibility: hidden;
+  }
+  /* A line of ink on the slope of the page, a goal on it where the score changed. */
+  .rally-wrap-up__goals {
+    --puck: min(48px, (100cqi - (var(--goals) - 1) * 4px) / var(--goals));
+    position: relative;
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    margin: 10px 0 6px;
+    padding: 0;
+    list-style: none;
+    text-align: center;
+    transform: skewY(var(--cut));
+  }
+  .rally-wrap-up__goals::before {
+    position: absolute;
+    inset: calc(var(--puck) / 2 - 2px) 0 auto;
+    block-size: 4px;
+    background: var(--ink);
+    content: "";
+  }
+  .rally-wrap-up__goals > li {
+    position: relative;
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    gap: 4px;
+    min-inline-size: 0;
+  }
+  .rally-wrap-up__puck {
+    --plate: var(--puck);
+    display: grid;
+    place-items: center;
+    block-size: var(--puck);
+    max-inline-size: 100%;
+    transform: skewY(calc(var(--cut) * -1));
+  }
+  .rally-wrap-up__puck img,
+  .rally-wrap-up__puck svg {
+    max-inline-size: var(--puck);
+    max-block-size: var(--puck);
+  }
+  .rally-wrap-up__goals b {
+    font:
+      850 clamp(0.75rem, 26cqi / var(--goals), var(--t-body)) / 1 var(--heading);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .rally-wrap-up__goals [data-theirs] b {
+    font-weight: 600;
+  }
+  .rally-wrap-up__goals small {
+    display: none;
+  }
+  /* The rows stand on the block itself. */
+  .rally-wrap-up__penalties .player-panel {
+    background: none;
+    color: inherit;
+  }
+  .rally-wrap-up__penalties .player-panel small {
+    color: inherit;
+  }
+  .rally-wrap-up__penalties .penalty-section {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 16px;
+  }
   .rally-wrap-up__penalties {
     flex: 1 1 auto;
     display: flex;
@@ -105,7 +197,7 @@
     }
     .rally-wrap-up__final .rally-wrap-up__score,
     .rally-wrap-up__final .ui-score-entry {
-      --tall: clamp(350px, 100dvh - 440px, 640px);
+      --tall: clamp(330px, 100dvh - 464px, 640px);
     }
     .rally-wrap-up__final .rally-wrap-up__score {
       clip-path: polygon(
@@ -117,6 +209,19 @@
     }
     .rally-wrap-up__facts > .ui-climb {
       font-size: 2.5rem;
+    }
+    .rally-wrap-up__goals small {
+      display: block;
+      overflow: hidden;
+      max-inline-size: 100%;
+      font-weight: 700;
+      line-height: 1.2;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .rally-wrap-up__goals small + small {
+      margin-block-start: -4px;
+      font-weight: 500;
     }
     .rally-wrap-up__final:has(.ui-score-entry) {
       grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
@@ -146,7 +251,7 @@
     }
     .rally-wrap-up__final:has(.ui-score-entry) > .rally-wrap-up__sweater {
       position: static;
-      inline-size: 80%;
+      inline-size: min(80%, 32dvh);
       justify-self: center;
     }
   }
