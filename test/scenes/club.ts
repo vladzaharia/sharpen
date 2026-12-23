@@ -115,14 +115,16 @@ export const game =
     opponent = "Northshore",
     rink = "Rink 2",
     jersey = "dark",
+    kind = "game",
+    team = TEAM,
   } = {}): Add =>
   (bench) =>
     bench.inServer((core, sql) => {
       const [date, time] = at.split("T");
       sql.exec(
-        "INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, rink, jersey, source, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'America/Los_Angeles', ?, ?, ?, ?, ?, 'manual', 'scheduled', 0, 0)",
+        "INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, rink, jersey, kind, source, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'America/Los_Angeles', ?, ?, ?, ?, ?, ?, 'manual', 'scheduled', 0, 0)",
         id,
-        TEAM,
+        team,
         clock(at),
         clock(at) + 75 * 60,
         date,
@@ -130,6 +132,7 @@ export const game =
         opponent,
         rink,
         jersey,
+        kind,
       );
       planGamePosts(core, Math.floor(Date.now() / 1000));
     });
@@ -251,3 +254,48 @@ export const iceTimes =
     });
     if (sessions.some(({ going }) => going.length)) await bench.alarm();
   };
+
+/** The second club some of its players also skate for: the Barn Owls. */
+export const barnOwls: Add = (bench) =>
+  bench.inServer((_, sql) => {
+    sql.exec(
+      "INSERT INTO teams (id, name, label_color) VALUES ('barn-owls', 'Barn Owls', '#c9a66b')",
+    );
+    sql.exec(
+      "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('barn-owls', '100000000000000303', 'test', 0)",
+    );
+    sql.exec(
+      "UPDATE profiles SET roles = ? WHERE person_id = 'Bo'",
+      JSON.stringify([roles.team, "100000000000000303"]),
+    );
+    // What Discord sends with the press says the same.
+    const held = PEOPLE.Bo.roles;
+    PEOPLE.Bo.roles = [...held, "100000000000000303"];
+    bench.undo.push(() => {
+      PEOPLE.Bo.roles = held;
+    });
+  });
+
+/** The four games after the first: two weeks of the Ice Owls. */
+export const season: Add = async (bench) => {
+  await game()(bench);
+  await game({
+    id: "foghawks",
+    at: "2026-12-23T21:00",
+    opponent: "Fog Hawks",
+    rink: "Rink 1",
+  })(bench);
+  await game({
+    id: "practice",
+    at: "2026-12-29T20:15",
+    opponent: "",
+    rink: "Rink 1",
+    kind: "practice",
+  })(bench);
+  await game({
+    id: "ducks",
+    at: "2027-01-02T19:45",
+    opponent: "Puddle Ducks",
+    rink: "Rink 1",
+  })(bench);
+};

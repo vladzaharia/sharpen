@@ -481,3 +481,27 @@ onGameMerged(
     ),
   { tables: ["availability_log"] },
 );
+
+/** Takes back answers first given at `at`; one changed since is left as it is. Returns how many were taken. */
+export function takeBack(
+  sql: Sql,
+  personId: string,
+  gameIds: readonly string[],
+  at: number,
+  now: number,
+) {
+  let taken = 0;
+  for (const gameId of gameIds) {
+    const game = findGame(sql, gameId);
+    if (!answersOpen(game, now)) continue;
+    if (answerOf(sql, gameId, personId)?.set_at !== at) continue;
+    sql.exec(
+      "DELETE FROM availability WHERE game_id = ? AND person_id = ?",
+      gameId,
+      personId,
+    );
+    afterAnswer(sql, game, personId, now, false);
+    taken++;
+  }
+  return taken;
+}

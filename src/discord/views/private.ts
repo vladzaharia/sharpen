@@ -2,7 +2,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { escapeMarkdown } from "../../discord-layout";
 import type { Message } from "../../protocol";
-import { type CardGame, rankRoles, versus } from "../../team/card";
+import { type CardGame, GAME_SQL, rankRoles, versus } from "../../team/card";
 import type { TeamContext } from "../../team/discord-controls";
 import { gameWho } from "../../team/games";
 import {
@@ -61,11 +61,21 @@ export function seat(context: TeamContext, most: number = SKIP_GAMES) {
   if (!onTeam) return undefined;
   const now = Math.floor(Date.now() / 1000);
   const games = upcomingGames(sql, rank, now, most);
+  // A game under way, until the final: nothing to answer, still his night.
+  const live = sql
+    .exec<CardGame>(
+      `${GAME_SQL} WHERE games.status = 'scheduled' AND games.archived_at IS NULL AND teams.archived_at IS NULL AND games.starts_at <= ? AND games.ends_at > ? ORDER BY games.starts_at DESC, games.id`,
+      now,
+      now,
+    )
+    .toArray()
+    .find((game) => rank(game.team_id));
   return {
     personId,
     now,
     games,
-    answers: answersOf(sql, personId, games),
+    live,
+    answers: answersOf(sql, personId, live ? [live, ...games] : games),
     who: {
       personId,
       rank,
@@ -88,6 +98,9 @@ export const clock = (game: CardGame) =>
 /** "9:30 PM vs Northshore" */
 export const what = (game: CardGame) =>
   `${clock(game)} ${escapeMarkdown(versus(game))}`;
+/** "Thu, Dec 17, 9:30 PM" */
+export const typed = (game: CardGame) =>
+  `${say(game, { weekday: "short" })}, ${say(game, { month: "short", day: "numeric" })}, ${clock(game)}`;
 export const jersey = (game: CardGame) =>
   game.jersey === "dark"
     ? "Dark jersey"
