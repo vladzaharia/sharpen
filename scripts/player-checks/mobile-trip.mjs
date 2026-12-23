@@ -27,11 +27,13 @@ import {
   RULES,
   schedulePayload,
   setTextScale,
+  settle,
   sharpeningPayload,
   teams,
   zone,
 } from "./fixture.mjs";
 import { payload } from "./game.mjs";
+import { kept } from "./offline.mjs";
 
 const rule = RULES[0];
 const ruleId = digest(rule.rule_set_id, rule.key, rule.title, rule.url);
@@ -807,13 +809,6 @@ async function gameDay(t) {
   await page.goto(url("/games/g1"));
   // The trip is followed and opened from the game's details.
   await button(page, "Details").click();
-  const details = page.getByRole("dialog", { name: "Details", exact: true });
-  const trips = page.getByRole("dialog", { name: "Upcoming trips" });
-  const closeTrip = async () => {
-    await page.keyboard.press("Escape");
-    await trips.waitFor({ state: "detached" });
-    await details.waitFor();
-  };
   const follow = button(page, "Follow trip");
   const stop = button(page, "Stop following");
   await follow.waitFor();
@@ -824,20 +819,7 @@ async function gameDay(t) {
   assert.equal(start.plan, base.id);
   assert.equal(start.enabled, true);
   await button(page, "Trip").click();
-  await page
-    .getByRole("region", { name: "Trip", exact: true })
-    .waitFor()
-    .catch(async (e) => {
-      console.log(
-        "PROBE",
-        page.url(),
-        await page.locator("body").ariaSnapshot(),
-      );
-      await page.screenshot({
-        path: "/private/tmp/claude-501/-Users-vlad-Repos-sharpen/d714e7e7-5c5e-4adf-a581-7c9974e8dba0/scratchpad/probe.png",
-      });
-      throw e;
-    });
+  await page.getByRole("region", { name: "Trip", exact: true }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get("preference"), "trips");
   await time(page, "Head home", "");
   await button(page, "Stop following").click();
@@ -1184,14 +1166,102 @@ async function playerControls(page, shot) {
       new URL(publicUrl(path, origin), origin).href,
     );
   await external("Report", "/signin?report=abuse");
-  await button(page, "Blocked people").waitFor();
+  await page.getByRole("link", { name: "Blocked people" }).first().waitFor();
   await page.getByRole("link", { name: "Sign-in and account" }).click();
   await external("Delete account", "/signin?delete=account");
   await signInControls(page, shot);
   await linkControls(page, shot);
 }
 
+/** Without a signal the phone's saved copy shows the trip and leaves the phone app its whole plan. */
+async function savedCopy(options) {
+  const t = await open(options, 390, "iOS");
+  const { page, context, agenda, origin, url } = t;
+  const syncs = () =>
+    page.evaluate(() =>
+      window.phoneCalls
+        .filter((c) => c.action === "sync")
+        .map((c) => c.snapshot),
+    );
+  const whole = (snapshot) => {
+    assert.equal(snapshot.subAvailableUntil, agenda.subAvailableUntil);
+    assert.ok(snapshot.refresh);
+  };
+  const quiet = async (name) => {
+    await settle(page);
+    // Longer than any read or bridge reply takes.
+    await page.clock.fastForward(21_000);
+    await settle(page);
+    assert.deepEqual(await syncs(), [], name);
+    assert.equal(
+      await page.locator('[aria-busy="true"], .pending, .skeleton').count(),
+      0,
+      name,
+    );
+  };
+  try {
+    // Only the server sends this, never the saved copy.
+    agenda.subAvailableUntil = now + 86400;
+    // Only a signed-in page keeps what it reads.
+    await context.addCookies([
+      { name: "sharpen_marker", value: "a".repeat(22), url: origin },
+    ]);
+    await openTrip(page);
+    await time(page, "Leave", "6:15 PM");
+    await command(page, "sync");
+    await settle(page);
+    // The shop's sharpenings arrive after the plan and hand it over once more.
+    const first = await syncs();
+    assert.ok(first.length > 0);
+    first.forEach(whole);
+    for (let i = 0; ; i++) {
+      const answers = (await kept(page)).answers;
+      if (answers.some(({ key }) => JSON.parse(key).includes("device"))) break;
+      assert.ok(i < 100, "The trip is kept");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    const down = (route) => route.abort("internetdisconnected");
+    await page.route(`${origin}/api/**`, down);
+    await openTrip(page);
+    await time(page, "Leave", "6:15 PM");
+    await quiet("trip");
+    await button(page, "Drive time").click();
+    const apply = button(page, "Use for this trip");
+    await apply.waitFor();
+    assert.ok(await apply.isEnabled(), "Minutes can be saved without a signal");
+    await page.keyboard.press("Escape");
+    await apply.waitFor({ state: "detached" });
+    await snap(t, "offline-trip");
+    await page.goto(`${url("/schedule")}&kit=bag`);
+    await page.getByRole("group", { name: "In the bag" }).waitFor();
+    await quiet("bag");
+    await snap(t, "offline-bag");
+    await page.goto(`${url("/settings")}&preference=device`);
+    await page.getByRole("list", { name: "On this device" }).waitFor();
+    // The phone has said nothing about itself, so no control of its own shows.
+    assert.equal(await button(page, "Phone features").count(), 0);
+    await quiet("phone features");
+    await snap(t, "offline-features");
+    await openTrip(page);
+    await time(page, "Leave", "6:15 PM");
+    await quiet("trip again");
+    await context.setOffline(true);
+    await page.unroute(`${origin}/api/**`, down);
+    await context.setOffline(false);
+    await command(page, "sync");
+    await settle(page);
+    const back = await syncs();
+    // The shop's sharpenings may hand the same plan over a second time.
+    assert.equal(new Set(back.map((plan) => JSON.stringify(plan))).size, 1);
+    whole(back[0]);
+  } finally {
+    await context.close();
+    assert.deepEqual(t.errors, []);
+  }
+}
+
 export default async function run(options) {
+  await savedCopy(options);
   await calendarSearch(options);
   for (const [width, platform] of [
     [390, "iOS"],
