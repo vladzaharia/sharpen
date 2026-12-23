@@ -11,7 +11,6 @@ import {
   contrastingInk,
   isColor,
   productPalette,
-  THEMES,
 } from "../../../src/core/theme";
 import { Button, Fieldset } from "../../ui";
 
@@ -144,7 +143,7 @@ export function JerseyEditor({
                 color: colors["--snow"],
               }}
             >
-              <b>{THEMES[mode]}</b>
+              <b>{mode === "team-dark" ? "Dark" : "Light"}</b>
               {(Object.keys(APP_NAMES) as AppId[]).map((app) => (
                 <img
                   key={app}

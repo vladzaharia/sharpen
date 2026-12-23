@@ -1,5 +1,5 @@
-import { Link, useSearch } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { ArrowRight, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { moduleOn } from "../../../src/core/module-registry";
 import type { Team } from "../../../src/profiles";
@@ -46,9 +46,14 @@ function Changed({ draft }: { draft: TeamDraft }) {
       {value}
     </span>
   );
+  const same = (one: string, other: string) =>
+    one.toLowerCase() === other.toLowerCase();
   return (
     <div className="office-changed">
-      <Notice tone="warning">{TEAM_EDIT_CHANGED}</Notice>
+      <p role="alert">
+        <TriangleAlert size={18} aria-hidden />
+        {draft.current?.name ?? latest.name} changed while you were editing
+      </p>
       <table>
         <thead>
           <tr>
@@ -60,12 +65,18 @@ function Changed({ draft }: { draft: TeamDraft }) {
         <tbody>
           <tr>
             <th scope="row">Name</th>
-            <td>{latest.name}</td>
+            <td data-differs={latest.name !== draft.name.trim() || undefined}>
+              {latest.name}
+            </td>
             <td>{draft.name}</td>
           </tr>
           <tr>
             <th scope="row">Color</th>
-            <td>{color(latest.labelColor)}</td>
+            <td
+              data-differs={!same(latest.labelColor, draft.color) || undefined}
+            >
+              {color(latest.labelColor)}
+            </td>
             <td>{color(draft.color)}</td>
           </tr>
           <tr>
@@ -75,7 +86,7 @@ function Changed({ draft }: { draft: TeamDraft }) {
           </tr>
         </tbody>
       </table>
-      <div className="actions">
+      <div className="office-changed__choice">
         <Button onClick={() => draft.resume(false)}>Use saved</Button>
         <Button onClick={() => draft.resume(true)}>Keep mine</Button>
       </div>
@@ -96,7 +107,6 @@ function RemoveLogo({
   return (
     <ConfirmDialog
       title="Remove uploaded logo?"
-      tone="danger"
       confirm="Remove"
       cancel="Keep logo"
       busy={write.isPending}
@@ -132,25 +142,58 @@ function DeleteTeam({
   team,
   draft,
   onClose,
+  onLeave,
   onDeleted,
 }: {
   team: Team;
   draft: TeamDraft;
   onClose(): void;
+  onLeave(): void;
   onDeleted(): void;
 }) {
   const scope = useWorkspace();
   const search = useSearch({ strict: false });
+  const navigate = useNavigate();
   const { current, removed, stale, write } = draft;
   const name = current?.name ?? team.name;
   const held = write.error instanceof ApiError && write.error.status === 400;
+  if (held) {
+    const film = /\bfilm\b/i.test(write.error?.message ?? "");
+    const open = film || moduleOn(scope, "team");
+    return (
+      <ConfirmDialog
+        title={`${name} cannot be deleted yet`}
+        cancel={open ? "Close" : null}
+        confirm={film ? "Open film" : open ? "View games" : "Close"}
+        onClose={onClose}
+        onConfirm={() => {
+          if (!open) return onClose();
+          onLeave();
+          void navigate(
+            film
+              ? {
+                  to: "/teams/$teamId",
+                  params: { teamId: team.id },
+                  search: scopedSearch(search, scope.guild, { part: "film" }),
+                }
+              : {
+                  to: "/games",
+                  search: scopedSearch(search, scope.guild, { team: team.id }),
+                },
+          );
+        }}
+      >
+        <p>{write.error?.message}</p>
+      </ConfirmDialog>
+    );
+  }
   return (
     <ConfirmDialog
-      title={held ? `${name} cannot be deleted yet` : `Delete ${name}?`}
+      title={`Delete ${name}?`}
       tone="danger"
       confirm="Delete team"
-      cancel={held ? "Close" : "Keep team"}
-      disabled={stale || held}
+      cancel="Keep team"
+      disabled={stale}
       busy={write.isPending}
       error={write.error}
       onClose={onClose}
@@ -164,20 +207,7 @@ function DeleteTeam({
           {removed ? TEAM_EDIT_REMOVED : TEAM_EDIT_CHANGED}
         </Notice>
       )}
-      {!held && (
-        <p>
-          This deletes the team’s games. Player profiles keep the team name.
-        </p>
-      )}
-      {write.error && moduleOn(scope, "team") && (
-        <Link
-          className="button button--secondary"
-          to="/games"
-          search={scopedSearch(search, scope.guild, { team: team.id })}
-        >
-          View games
-        </Link>
-      )}
+      <p>This deletes the team’s games. Player profiles keep the team name.</p>
     </ConfirmDialog>
   );
 }
@@ -325,6 +355,7 @@ export function TeamForm({
           team={team}
           draft={draft}
           onClose={() => ask()}
+          onLeave={onClose}
           onDeleted={() => onSaved("Team deleted.", true)}
         />
       )}

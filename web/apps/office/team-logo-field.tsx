@@ -90,7 +90,11 @@ export function TeamLogoField({
               {leagueState === "pending" ? (
                 <InFlight>Fetching</InFlight>
               ) : (
-                state && <StatusBadge status={state} />
+                state && (
+                  <StatusBadge status={state}>
+                    {state === "failed" ? "Couldn't fetch" : undefined}
+                  </StatusBadge>
+                )
               )}
             </span>
           </label>
@@ -101,7 +105,7 @@ export function TeamLogoField({
                 void draft.act({ action: "team-logo-retry", teamId: team.id })
               }
             >
-              {leagueState === "fetch" ? "Fetch logo" : "Try again"}
+              {leagueState === "fetch" ? "Fetch logo" : "Retry"}
             </Button>
           )}
         </div>

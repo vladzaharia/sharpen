@@ -93,6 +93,25 @@
     font-size: var(--t-small);
     font-weight: 500;
   }
+  .office-changed > p {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-weight: 600;
+  }
+  .office-changed > p > svg,
+  .office-changed [data-differs] {
+    color: var(--warning);
+  }
+  .office-changed > p > svg {
+    flex: none;
+  }
+  .office-changed__choice {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
   .office-changed__color {
     display: inline-flex;
     align-items: center;
