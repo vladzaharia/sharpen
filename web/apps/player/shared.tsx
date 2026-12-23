@@ -1218,7 +1218,7 @@ export function SubReply({
             showGame ? undefined : turn ? "player-turn" : "player-deadline"
           }
         >
-          {subDeadline(ask, now, row.timeZone)}
+          {subDeadline(ask, now, row.timeZone, true)}
           {until.visitor && (
             <span className="calendar-visitor">{until.visitor}</span>
           )}

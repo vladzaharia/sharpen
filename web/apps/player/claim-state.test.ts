@@ -66,4 +66,11 @@ describe("the end of a sub request", () => {
       /^Answer by Fri 7:45\sPM$/u,
     );
   });
+
+  it("names the rink's zone on the card, where no heading says whose clock", () => {
+    const later = until + 86400;
+    expect(
+      subDeadline({ until: later, closesAt: later }, now, zone, true),
+    ).toMatch(/^Answer by Fri 7:45\sPM PT$/u);
+  });
 });

@@ -29,9 +29,13 @@ export function subDeadline(
   ask: { until: number; closesAt: number },
   now: number,
   zone: string,
+  zoned = false,
 ) {
   const { until } = ask;
   const day =
     dayKey(until, zone) === dayKey(now, zone) ? "" : `${weekday(until, zone)} `;
-  return `Answer by ${day}${clock(until, zone)}`;
+  const at = zoned
+    ? calendarTime({ startsAt: until, timeZone: zone, deviceZone: zone }).local
+    : clock(until, zone);
+  return `Answer by ${day}${at}`;
 }
