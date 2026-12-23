@@ -102,16 +102,6 @@ export async function pickTeam(page, name, from) {
 export async function showTeam(page, on, name) {
   const panel = await openAccount(page);
   const shown = panel.getByRole("region", { name: `Show on ${on}` });
-  // The office's menu shuts as the page takes the new team.
-  await shown.getByRole("button", { name }).click();
-  await panel.waitFor({ state: "hidden" });
-}
-
-/** Front Office narrows the page it is on: its teams stand on the card itself.
- * @param {import("playwright").Page} page @param {string} on @param {string} name */
-export async function showTeam(page, on, name) {
-  const panel = await openAccount(page);
-  const shown = panel.getByRole("region", { name: `Show on ${on}` });
   await shown.getByRole("button", { name }).click();
   await shown.getByRole("button", { name, pressed: true }).waitFor();
   await closeAccount(page);

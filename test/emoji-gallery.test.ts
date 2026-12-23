@@ -122,7 +122,7 @@ describe("public emoji gallery", () => {
     const links = async (query: string) => {
       const page = await SELF.fetch(`https://sharpen.here/emojis${query}`);
       return [...(await page.text()).matchAll(/<a\s[^>]*?href="([^"]*)"/g)].map(
-        (match) => match[1],
+        (match) => String(match[1]),
       );
     };
     const framed = await links("?frame_id=1");
