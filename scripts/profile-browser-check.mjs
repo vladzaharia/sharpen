@@ -5626,8 +5626,7 @@ try {
         await page
           .getByRole("link", { name: "Change game, Fog Hawks", exact: true })
           .waitFor();
-      }
-      else await onNext();
+      } else await onNext();
     }
     const officeGame = new URL(
       publicUrl(`/games/g-next?guild=${guildId}&part=lineup`, origin),
