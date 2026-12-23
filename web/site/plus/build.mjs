@@ -82,9 +82,8 @@ function worthKeeping(css, html) {
 const steps = (words) => words.steps.map((step) => `<li>${step}</li>`).join("");
 
 async function content() {
-  const { drawing, drill, sheet, skated, topic, workout } = await renderModule(
-    "../plus/drawings.ts",
-  );
+  const { drawing, drill, highlightNames, sheet, skated, topic, workout } =
+    await renderModule("../plus/drawings.ts");
   const early = topic("onTime");
   const net = topic("goalieSet");
   const scout = topic("scout2");
@@ -95,9 +94,10 @@ async function content() {
   const over = late.findIndex(([x]) => x < 75);
   const now = Math.round(late.length * 0.58);
   const clips = [
-    ["Zone entry", "clip-0", 480, 270, 2],
-    ["Shot", "clip-1", 480, 270, 5],
-    ["Goal", "clip-2", 480, 270, 7],
+    // Names the replay gives such moments.
+    [highlightNames.pass, "clip-0", 480, 270, 2],
+    [highlightNames.shot, "clip-1", 480, 270, 5],
+    [highlightNames.goal, "clip-2", 480, 270, 7],
   ];
   const lengths = [4, 5, 3, 5, 4, 6, 4, 5];
   const values = {
@@ -139,7 +139,7 @@ async function content() {
     clips: clips
       .map(
         ([name, src, w, h, shift], i) =>
-          `<label data-shift="${shift}"><input type="radio" name="clip" value="${i}"${i === 1 ? " checked" : ""}><img src="/hone/${src}.webp" width="${w}" height="${h}" alt="" loading="lazy" decoding="async"><span>${name}</span></label>`,
+          `<label data-shift="${shift}"><input type="radio" name="clip" value="${i}"${i === 1 ? " checked" : ""}><img src="/hone/${src}.webp" width="${w}" height="${h}" alt="" loading="lazy" decoding="async"><video width="768" height="432" muted playsinline preload="none" data-src="/hone/${src}.mp4" aria-hidden="true"></video><span>${name}</span></label>`,
       )
       .join(""),
     shifts: lengths
@@ -148,11 +148,12 @@ async function content() {
     rink: `<svg class="ice p-rink__ice" viewBox="-7 -2 214 89" role="img" aria-label="Number 8 skates from his own side of center, over the blue line and into the far corner." data-line='${JSON.stringify(late)}'><g transform="translate(6.7 0) skewX(-9)">${sheet}<path class="ice__other" d="${line(other)}"/><path class="ice__way" pathLength="100" d="${line(late)}"/><g class="p-over" transform="translate(${late[over]})"><circle r="2.6"/><text transform="skewX(9)" x="4" y="-4">${early.wrong}</text></g><g class="ice__man" data-me transform="translate(${late[now]})"><g transform="skewX(9)"><svg x="-7" y="-7" width="14" height="14" viewBox="0 0 200 200"><use href="#s-ice-owls-dark-8"/></svg></g></g></g></svg>`,
     lamps: '<li aria-label="Not skated"></li>'.repeat(5),
     "drill.title": drill.title,
-    "drill.facts": "8 minutes, 1 to 3 skaters, 1 puck",
-    "drill.target": "On 4 of 5 entries, let the puck cross before either wing.",
+    "drill.facts": `${drill.minutes} minutes, ${drill.min} to ${drill.max} skaters, ${drill.gear}`,
+    // The first sentence; the rest is for somebody already on the ice.
+    "drill.target": drill.target.split(/(?<=\.) /)[0],
     "workout.title": workout.title,
     "workout.facts": `${workout.minutes} minutes at home`,
-    "workout.list": "Squats, calf raises, bridges and dead bugs.",
+    "workout.list": workout.list,
   };
   return (html) =>
     html.replace(/\{\{([\w.]+)\}\}/g, (_, name) => {

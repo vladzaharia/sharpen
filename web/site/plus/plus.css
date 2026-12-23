@@ -171,9 +171,14 @@
 [data-noscript] :is(.p-again, .p-scrub, .p-toy, video) {
   display: none;
 }
-.p-film[data-playing] :is(.p-marks, .p-say, .p-again),
-.p-pair__film[data-playing] :is(.p-call, .p-again) {
+.p-film[data-playing] :is(.p-marks, .p-say),
+.p-pair__film[data-playing] .p-call {
   opacity: 0;
+}
+/* It steps aside while film plays, but never from under the keyboard. */
+[data-film][data-playing] .p-again:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
 }
 .p-hero:has([value="do"]:checked) .p-film :is(.p-say, .p-again),
 .p-hero:has([value="happened"]:checked) .p-draw .p-say {
@@ -261,6 +266,10 @@
   stroke: #fff;
   stroke-width: 0.8;
   stroke-dasharray: 0.1 2;
+}
+/* White on teal all but disappears. */
+:is(.p-draw, .p-pair__draw) .ice__pass {
+  stroke: #000;
 }
 .ice__way {
   stroke: currentColor;
@@ -368,6 +377,17 @@
   height: 100%;
   min-height: 0;
   object-fit: cover;
+}
+.p-clips video {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+  visibility: hidden;
+}
+.p-clips label[data-playing] video {
+  visibility: visible;
 }
 .p-clips label:not(:has(:checked)) img {
   filter: brightness(0.6);
@@ -647,7 +667,7 @@
 .p-lamps li {
   width: 46px;
   height: 26px;
-  background: #2d3438;
+  background: #5b666c;
   transform: skewX(var(--slant));
 }
 .p-lamps [data-is="good"] {
@@ -853,15 +873,9 @@
       height 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .p-steps:has([data-on]) li:not([data-on]) {
-    opacity: 0.45;
+    opacity: 0.65;
   }
   .p-switch label::before {
     transition: background-color 140ms;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .p-again,
-  .p-toy {
-    display: none;
   }
 }

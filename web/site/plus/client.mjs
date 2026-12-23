@@ -4,9 +4,8 @@ const EASE = "cubic-bezier(.2,.8,.2,1)";
 
 /** A drawn play runs once and stays where it ends. */
 const running = new WeakMap();
-function run(ice) {
-  if (!ice || still()) return;
-  cancelAnimationFrame(running.get(ice));
+/** How to draw a play at any moment of it, from 0 to 1. */
+function player(ice) {
   const ways = JSON.parse(ice.dataset.ways);
   const long = Math.min(4.6, Number(ice.dataset.seconds)) * 1000;
   const men = $$("[data-id]", ice).map((man) => [man, ways[man.dataset.id]]);
@@ -21,9 +20,7 @@ function run(ice) {
       (k) => way[i][k] + (way[i + 1][k] - way[i][k]) * (place - i),
     );
   };
-  const start = performance.now();
-  const frame = (time) => {
-    const t = Math.min(1, Math.max(0, (time - start) / long));
+  const pose = (t) => {
     for (const [man, way] of men)
       man.setAttribute("transform", `translate(${at(way, t)})`);
     const [x, y] = at(ways.p, t);
@@ -31,6 +28,17 @@ function run(ice) {
     puck.setAttribute("cy", y);
     const past = own.slice(0, Math.floor(t * (own.length - 1)) + 1);
     done.setAttribute("d", `M${[...past, at(own, t)].join("L")}`);
+  };
+  return { pose, long, steps };
+}
+function run(ice) {
+  if (!ice || still()) return;
+  cancelAnimationFrame(running.get(ice));
+  const { pose, long, steps } = player(ice);
+  const start = performance.now();
+  const frame = (time) => {
+    const t = Math.min(1, Math.max(0, (time - start) / long));
+    pose(t);
     steps.forEach((step, i) => {
       step.toggleAttribute("data-on", t >= i * 0.32);
     });
@@ -40,29 +48,51 @@ function run(ice) {
 }
 
 /** Film loads when it is about to be seen, plays once and stops on the mistake. */
-function load(film) {
+function load(film, asked) {
   const video = $("video", film);
   if (video.dataset.poster) video.poster = video.dataset.poster;
   delete video.dataset.poster;
-  if (still() || video.src) return;
+  // With reduced motion, only a press fetches film.
+  if (video.src || (still() && !asked)) return;
   video.src = video.dataset.src;
   video.preload = "auto";
 }
 function play(film) {
   const video = $("video", film);
-  load(film);
-  if (!video.src) return;
+  load(film, true);
   video.currentTime = 0;
   video.play().catch(() => film.removeAttribute("data-playing"));
 }
-for (const film of $$("[data-film]")) {
+/** The picture stands until the first frame is there, and comes back after. */
+function watch(film) {
   const video = $("video", film);
   video.addEventListener("playing", () =>
     film.setAttribute("data-playing", ""),
   );
-  for (const event of ["ended", "error"])
+  for (const event of ["ended", "error", "emptied"])
     video.addEventListener(event, () => film.removeAttribute("data-playing"));
-  $("[data-again]", film).addEventListener("click", () => play(film));
+}
+for (const film of $$("[data-film]")) {
+  watch(film);
+  const again = $("[data-again]", film);
+  $("video", film).addEventListener("playing", () => {
+    $("span", again).textContent = "Play again";
+  });
+  again.addEventListener("click", () => play(film));
+}
+
+/** The clips of a player: a press plays one, and only one plays. */
+const clips = $$(".p-clips label");
+for (const clip of clips) {
+  watch(clip);
+  $("input", clip).addEventListener("click", () => {
+    for (const other of clips) {
+      if (other === clip) continue;
+      $("video", other).pause();
+      other.removeAttribute("data-playing");
+    }
+    play(clip);
+  });
 }
 const near = new IntersectionObserver(
   (seen) => {
@@ -89,7 +119,7 @@ const seen = new IntersectionObserver(
 );
 const films = $$("[data-film]");
 addEventListener("load", () => {
-  for (const film of films) near.observe(film);
+  for (const film of [...films, ...clips]) near.observe(film);
   for (const part of [...films, ...$$("[data-seen]"), ...$$("[data-line]")])
     seen.observe(part);
 });
@@ -97,7 +127,7 @@ addEventListener("load", () => {
 for (const choice of $$('[name="moment"]'))
   choice.addEventListener("change", () => {
     if (choice.value === "do") run($(".p-draw .ice"));
-    else play($(".p-stage [data-film]"));
+    else if (!still()) play($(".p-stage [data-film]"));
   });
 for (const choice of $$('[name="scout"]'))
   choice.addEventListener("change", () =>
@@ -109,19 +139,33 @@ const rink = $("[data-line]");
 const line = JSON.parse(rink.dataset.line);
 const me = $("[data-me]", rink);
 const scrub = $("[data-scrub]");
+/** Where on the ice, in words, for somebody who hears the slider. */
+const whereIs = ([x]) => {
+  if (x > 100) return "On his own side of center";
+  if (x > 75) return "Past center";
+  return x >= 55 ? "Over the blue line" : "In the far corner";
+};
 const place = (part) => {
   const at = line[Math.round((part / 100) * (line.length - 1))];
   me.setAttribute("transform", `translate(${at})`);
-  scrub.style.setProperty("--at", `${part}%`);
+  scrub.setAttribute("aria-valuetext", whereIs(at));
 };
 scrub.addEventListener("input", () => place(Number(scrub.value)));
 place(Number(scrub.value));
+const way = $(".ice__way", rink);
 function draw() {
   if (still()) return;
-  $(".ice__way", rink).animate(
+  way.style.strokeDasharray = "";
+  way.animate(
     { strokeDasharray: ["0 100", "100 0"] },
     { duration: 1400, easing: EASE },
   );
+}
+
+// What will be drawn starts undrawn, so nothing is seen whole and then taken back.
+if (!still()) {
+  way.style.strokeDasharray = "0 100";
+  for (const part of $$("[data-seen]")) player($(".ice", part)).pose(0);
 }
 
 /** Five entries. The skater goes once the puck is over the line. */
@@ -134,6 +178,8 @@ const skater = $("s-sweater", toy);
 let turn = 0;
 let good = 0;
 let slide = null;
+/** The slide that holds the puck where it was last judged. */
+let held = null;
 /** Where the puck starts and where the line is, as shares of the width. */
 const FROM = 0.1;
 const LINE = 0.56;
@@ -147,10 +193,17 @@ function send() {
     }
   }
   const wide = lane.clientWidth;
+  held?.cancel();
   slide = puck.animate(
     { translate: ["0 0", `${wide * 1.05}px 0`] },
-    { duration: 1500 + Math.random() * 1300, easing: "linear" },
+    {
+      duration: 1500 + Math.random() * 1300,
+      // With reduced motion the puck steps across instead of sliding.
+      easing: still() ? "steps(10, end)" : "linear",
+      fill: "forwards",
+    },
   );
+  held = slide;
   slide.finished.then(
     () => slide && settle(),
     () => {},

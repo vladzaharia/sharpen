@@ -3,6 +3,7 @@
 import topics from "../../../src/team/coaching/topics.json" with {
   type: "json",
 };
+import { exercises } from "../../../src/training/away/catalog.ts";
 import { workouts } from "../../../src/training/away/presets.ts";
 import catalog from "../../../src/training/catalog.json" with { type: "json" };
 import { motion } from "../../../src/training/motion-data.ts";
@@ -111,4 +112,16 @@ export function skated(parts: unknown[][][]) {
   return { late: shift(2), other: shift(3), line: lineOf };
 }
 export const drill = known(catalog[0], "drill").summary;
-export const workout = workouts[0];
+const first = workouts[0];
+const names = first.exercises.map((id) =>
+  known(
+    exercises.find((exercise) => exercise.id === id),
+    id,
+  ).title.toLowerCase(),
+);
+const list = `${names.slice(0, -1).join(", ")} and ${names.at(-1)}.`;
+export const workout = {
+  ...first,
+  list: `${list[0]?.toUpperCase()}${list.slice(1)}`,
+};
+export { highlightNames } from "../../../src/team/coaching/replay-highlights.ts";

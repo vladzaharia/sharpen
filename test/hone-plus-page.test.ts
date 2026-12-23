@@ -3,11 +3,15 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import headers from "../public/_headers?raw";
 import robots from "../public/robots.txt?raw";
 import sitemap from "../public/sitemap.xml?raw";
 import { offlineList } from "../scripts/offline-worker.mjs";
 import { publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
+import { exercises } from "../src/training/away/catalog";
+import { workouts } from "../src/training/away/presets";
+import catalog from "../src/training/catalog.json";
 import docs from "../web/generated/docs.json";
 import page from "../web/generated/plus.html?raw";
 
@@ -55,9 +59,60 @@ describe("the Hone+ page for invited teams", () => {
 
   it("leads to the team and the guide on the product's own hosts", async () => {
     const html = await (await open(`${CANONICAL_ORIGIN}/hone+`)).text();
-    for (const address of ["/teams", "/docs/hone+"])
+    for (const address of ["/go", "/docs/hone+"])
       expect(html).toContain(`href="${publicUrl(address, CANONICAL_ORIGIN)}"`);
   });
+
+  it("names the controls a team with Hone+ finds", () => {
+    expect(page).toContain("Players open Hone+, then Reviews, in Stride.");
+    expect(page).toContain("adds a rink video. For a LiveBarn Pano recording");
+    expect(page).toContain("turn on LiveBarn Pano.");
+    expect(page).toContain(">Open Sharpen</a>");
+    expect(page).toContain("<h3>Bench cues</h3>");
+  });
+
+  it("gives each clip its own short film under the name of its moment", () => {
+    const clips = page.match(/<label data-shift.*?<\/label>/g) ?? [];
+    expect(clips.map((clip) => clip.match(/<span>(.*?)<\/span>/)?.[1])).toEqual(
+      ["Completed pass", "Shot", "Goal on video"],
+    );
+    for (const [i, clip] of clips.entries())
+      expect(clip).toContain(`data-src="/hone/clip-${i}.mp4"`);
+  });
+
+  it("says that the toy is a timing game played by eye", () => {
+    expect(page).toMatch(
+      /data-toy><legend class="vh">Timing game, played by eye<\/legend>/,
+    );
+  });
+
+  it("takes the drill and the workout from the training catalog", () => {
+    const [{ summary }] = catalog;
+    const [workout] = workouts;
+    const names = workout.exercises.map((id) =>
+      exercises.find((e) => e.id === id)?.title.toLowerCase(),
+    );
+    const list = `${names.slice(0, -1).join(", ")} and ${names.at(-1)}.`;
+    for (const words of [
+      summary.title,
+      `${summary.minutes} minutes, ${summary.min} to ${summary.max} skaters, ${summary.gear}`,
+      summary.target.slice(0, summary.target.indexOf(". ") + 1),
+      workout.title,
+      `${workout.minutes} minutes at home`,
+      list[0].toUpperCase() + list.slice(1),
+    ])
+      expect(page).toContain(words);
+  });
+
+  it.each(["/hone/*", "/brand/hone-plus-og.png"])(
+    "keeps the files at %s out of search",
+    (at) => {
+      const rule = headers
+        .split(/\n\s*\n/)
+        .find((b) => b.startsWith(`${at}\n`));
+      expect(rule).toContain("X-Robots-Tag: noindex");
+    },
+  );
 
   it("leaves film until it is about to be seen", () => {
     const films = page.match(/<video\b[^>]*>/g) ?? [];

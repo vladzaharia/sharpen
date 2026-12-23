@@ -19,7 +19,7 @@
           <noscript><img src="/hone/early.webp" width="1140" height="600" alt="Number 8 crosses the blue line ahead of the puck."></noscript>
           <svg class="p-marks" viewBox="0 0 1140 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path class="p-marks__line" d="M660 145 456 465"/><ellipse class="p-marks__ring" cx="477" cy="352" rx="40" ry="13"/><circle class="p-marks__puck" cx="607" cy="233" r="17"/></svg>
           <div class="p-say p-say--film"><p class="p-call">{{early.wrong}}</p><p>8 is over the line. The puck is not.</p></div>
-          <button class="btn p-again" type="button" data-again><s-icon name="rotate-ccw"/><span>Play again</span></button>
+          <button class="btn p-again" type="button" data-again><s-icon name="rotate-ccw"/><span>Play</span></button>
         </div>
         <div class="p-draw">
           {{early.ice}}
@@ -64,7 +64,7 @@
           <video width="768" height="432" muted playsinline preload="none" data-poster="/hone/net.webp" data-src="/hone/net.mp4" aria-label="A goalie is still sliding across when the shot comes."></video>
           <noscript><img src="/hone/net.webp" width="768" height="432" alt="A goalie is still sliding across when the shot comes."></noscript>
           <p class="p-call">{{net.wrong}}</p>
-          <button class="btn p-again" type="button" data-again><s-icon name="rotate-ccw"/><span>Play again</span></button>
+          <button class="btn p-again" type="button" data-again><s-icon name="rotate-ccw"/><span>Play</span></button>
         </div>
         <div class="p-pair__draw" data-paint="accent" data-seen>
           {{net.ice}}
@@ -81,7 +81,7 @@
       <div class="p-scout">
         <div class="p-scout__side">
           <p class="p-habit">{{scout.observed}}</p>
-          <div class="p-cue"><h3>Bench cue</h3><p>{{scout.action}}</p></div>
+          <div class="p-cue"><h3>Bench cues</h3><p>{{scout.action}}</p></div>
           <fieldset class="p-switch p-switch--small"><legend class="vh">Your high wing</legend>
             <label><input type="radio" name="scout" value="avoid" checked><span>{{scout.wrong}}</span></label>
             <label><input type="radio" name="scout" value="show"><span>{{scout.right}}</span></label>
@@ -96,10 +96,10 @@
         <h2 class="big" id="drill-h" style="--wide:17.6;--cap:20;--lh:0.86"><span>Fix it by Sunday</span></h2>
         <p class="p-lead">Practice from film opens drills for the play you just watched.</p>
       </div>
-      <div class="p-toy" data-toy>
+      <fieldset class="p-toy" data-toy><legend class="vh">Timing game, played by eye</legend>
         <div class="p-lane" aria-hidden="true"><i class="p-lane__red"></i><i class="p-lane__blue"></i><i class="p-lane__puck"></i><s-sweater team="ice-owls" kit="dark" n="8"/></div>
         <div class="p-toy__row"><ol class="p-lamps" aria-label="Five entries">{{lamps}}</ol><p class="p-toy__say" id="toy-say" role="status">Go once the puck is over the blue line.</p><button class="btn btn--main btn--big" type="button" data-go>Send the puck</button></div>
-      </div>
+      </fieldset>
       <div class="p-work">
         <div><h3>{{drill.title}}</h3><p>{{drill.facts}}</p><p>{{drill.target}}</p></div>
         <div><h3>{{workout.title}}</h3><p>{{workout.facts}}</p><p>{{workout.list}}</p></div>
@@ -110,10 +110,10 @@
       <h2 class="big" id="start-h" style="--wide:17.8;--cap:22;--lh:0.86"><span>Got the invite?</span></h2>
       <ol class="p-go">
         <li><h3>Switch it on</h3><p>A server administrator opens the team in Front Office. Under Lineup, turn on Allow Hone, then Hone+.</p></li>
-        <li><h3>Add the film</h3><p>A Captain or Alternate presses Manage film in Rally and adds a rink video or LiveBarn Pano. It uses the team’s credits.</p></li>
-        <li><h3>Watch your game</h3><p>Players open Training, then Reviews, in Stride. The team sees the game. Only you, your Captain and Alternates see your coaching.</p></li>
+        <li><h3>Add the film</h3><p>A Captain or Alternate presses Manage film in Rally and adds a rink video. For a LiveBarn Pano recording, turn on LiveBarn Pano. It uses the team’s credits.</p></li>
+        <li><h3>Watch your game</h3><p>Players open Hone+, then Reviews, in Stride. The team sees the game. Only you, your Captain and Alternates see your coaching.</p></li>
       </ol>
-      <div class="btns"><a class="btn btn--big p-black" href="/teams">Open your team</a><a class="btn btn--big p-plain" href="/docs/hone+">Read the guide</a></div>
+      <div class="btns"><a class="btn btn--big p-black" href="/go">Open Sharpen</a><a class="btn btn--big p-plain" href="/docs/hone+">Read the guide</a></div>
     </section>
   </main>
   <footer class="h-foot"><a href="/docs">Guides</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@sharpen.here">Support</a><a href="#top">Back to top<s-icon name="arrow-up"/></a></footer>
