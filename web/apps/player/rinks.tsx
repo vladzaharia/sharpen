@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
@@ -9,6 +10,7 @@ import {
 } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Group, ListRow, RowList } from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
 import { GOING } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import {
@@ -23,13 +25,16 @@ import { RinkPages } from "../../rinks/pages";
 import { eventVenue } from "../../rinks/place";
 import type { Reader, RowFact } from "../../rinks/reader";
 import { displayRoom } from "../../rinks/report";
+import { useRinkNavigation } from "../../rinks/section";
+import { RinkSide } from "../../rinks/side";
 import { playerPaths } from "../../routes";
-import { buttonClass, Pending } from "../../ui";
-import { usePageChange, usePageDetail } from "../../use-page-search";
+import type { SideProps } from "../../shell/area";
+import { Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarDay, calendarRange } from "../calendar/dates";
 import { scheduleTypes } from "./ahead";
 import {
+  gameQuery,
   homeQuery,
   iceQuery,
   type PlayerGameRow,
@@ -39,6 +44,7 @@ import {
 } from "./api";
 import { usePlayerIdentity } from "./app";
 import { calledOff } from "./calendar-look";
+import { roomContext } from "./game/room";
 import { crestOf, iso, numberOf } from "./next/parts";
 import {
   dayWord,
@@ -102,7 +108,7 @@ function useReader(): Reader | null {
   const icy = moduleOn(scope, "stick-puck");
   const types = scheduleTypes(scope);
   const now = useNow(scope.serverClock);
-  const zone = me?.timeZone ?? scope.server?.timeZone;
+  const zone = me?.timeZone;
   const today = calendarDay(now, zone ?? "America/Los_Angeles");
   const { from, to } = calendarRange({}, today);
   const home = useQuery({ ...homeQuery(guild), enabled: team });
@@ -111,7 +117,10 @@ function useReader(): Reader | null {
     enabled: team,
   });
   const ice = useQuery({
-    ...iceQuery(guild, { from: today, to: Temporal.PlainDate.from(today).add({ days: 6 }).toString() }),
+    ...iceQuery(guild, {
+      from: today,
+      to: Temporal.PlainDate.from(today).add({ days: 6 }).toString(),
+    }),
     enabled: icy,
   });
 
@@ -313,11 +322,13 @@ function Here({
           name="Ice here"
           className="rinks-panels__ice"
           none={
-            ice.reading || ice.rows.length ? undefined : "No ice in the next 7 days"
+            ice.reading || ice.rows.length
+              ? undefined
+              : "No ice in the next 7 days"
           }
           action={
             <Link
-              className={buttonClass({ variant: "quiet", size: "small" })}
+              className={buttonClass({ variant: "quiet" })}
               to={playerPaths.schedule}
               search={(current) =>
                 scopedSearch(current, guild, {
@@ -374,29 +385,19 @@ export function RinksPage() {
   const reader = useReader();
   const { guild } = useWorkspace();
   const { rink } = useParams({ strict: false }) as { rink?: string };
-  const { pad, section, topic } = useSearch({ strict: false });
+  const { pad } = useSearch({ strict: false });
   const navigate = useNavigate();
   const router = useRouter();
-  const change = usePageChange();
-  const detail = usePageDetail("section", ["topic"]);
+  const navigation = useRinkNavigation();
   const id = guideId(rink);
+  const search = scopedSearch({}, guild, {});
   if (rink && (!id || !rinkGuide(id)))
-    return (
-      <Navigate
-        to={playerPaths.rinks}
-        search={(current) => scopedSearch(current, guild, {})}
-        replace
-      />
-    );
+    return <Navigate to={playerPaths.rinks} search={search} replace />;
   if (!reader) return <Pending page />;
   const place = (to?: RinkGuideId) =>
     to
-      ? {
-          to: playerPaths.rink,
-          params: { rink: to },
-          search: scopedSearch({}, guild, {}),
-        }
-      : { to: playerPaths.rinks, search: scopedSearch({}, guild, {}) };
+      ? { to: playerPaths.rink, params: { rink: to }, search }
+      : { to: playerPaths.rinks, search };
   return (
     <RinkPages
       id={id}
@@ -404,20 +405,50 @@ export function RinksPage() {
       reader={reader}
       browse={(next) => void navigate(place(next))}
       hrefOf={(next) => router.buildLocation(place(next)).publicHref}
-      navigation={{
-        section,
-        topic,
-        show: (next, about) => {
-          if (next === "hockey" || next === "services")
-            detail.open(next, { topic: about });
-          else
-            change({
-              section: next === "map" ? undefined : next,
-              topic: about,
-            });
-        },
-        close: detail.close,
-      }}
+      navigation={navigation}
+    />
+  );
+}
+
+/** The guide of one rink beside a page. The game that is open gives it its look and its room,
+ * otherwise the reader's next one there does. */
+export function RinkBeside({ rest, onClose }: SideProps) {
+  const reader = useReader();
+  const { guild, serverClock } = useWorkspace();
+  const { data: me } = usePlayerIdentity();
+  const now = useNow(serverClock);
+  const { gameId } = useParams({ strict: false });
+  const { replyGame } = useSearch({ strict: false });
+  const [asked] = useState(gameId ?? replyGame);
+  const read = useQuery({
+    ...gameQuery(guild, asked ?? ""),
+    enabled: !!asked,
+  });
+  const navigate = useNavigate();
+  const game = read.data?.game.id === asked ? read.data : undefined;
+  return (
+    <RinkSide
+      rest={rest}
+      waiting={!reader || (!game && read.isLoading && !read.failureCount)}
+      reader={reader ?? undefined}
+      match={
+        game?.rink
+          ? {
+              rink: game.rink,
+              title: game.game.teamName,
+              context: roomContext(game),
+              look: gameLook(game.game, now, me),
+            }
+          : undefined
+      }
+      onClose={onClose}
+      onLarge={(rink, at) =>
+        void navigate({
+          to: playerPaths.rink,
+          params: { rink },
+          search: scopedSearch({}, guild, { ...at, side: undefined }),
+        })
+      }
     />
   );
 }

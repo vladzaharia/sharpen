@@ -30,3 +30,7 @@ export function isGrindPath(path: string): path is GrindPath {
 }
 
 export { playerPaths } from "../src/core/player-paths.ts";
+
+/** The rink guides inside Rally. Stride's are in `playerPaths`. */
+export const rallyRinks = "/apps/gameday/rink-guides";
+export const rallyRink = "/apps/gameday/rink-guides/$rink";

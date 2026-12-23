@@ -63,10 +63,7 @@ export function Alone({
   return (
     <FrameContext value={frame}>
       <Styles href={styles} />
-      <div
-        className="rinks-alone"
-        data-volume="loud"
-      >
+      <div className="rinks-alone" data-volume="loud">
         <header className="rinks-alone__bar">{bar}</header>
         <main className="rinks-alone__main" id="main">
           {children}

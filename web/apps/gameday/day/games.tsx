@@ -106,8 +106,7 @@ export function GamesPane() {
     ({ standing }) => standing.nudge.count > 0,
   );
   const placed = (game: Pick<Line, "id" | "rink">, text: string) => {
-    const place =
-      rallyPlaceLink(guild, team, game, "list", game.rink) ?? game.rink;
+    const place = rallyPlaceLink(game.rink) ?? game.rink;
     return (
       <>
         {text}

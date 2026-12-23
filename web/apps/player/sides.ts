@@ -2,6 +2,7 @@ import { lazyRouteComponent } from "@tanstack/react-router";
 import type { Search } from "../../router";
 import type { Sides } from "../../shell/area";
 
+const rink = lazyRouteComponent(() => import("./rinks"), "RinkBeside");
 const settings = lazyRouteComponent(() => import("./settings"), "SettingsSide");
 
 /** What opens beside a page of Stride. */
@@ -11,6 +12,7 @@ export function strideSides(team: boolean): Sides {
       settings: { title: "Settings", paint: "steel", Side: settings },
       credits: { title: "Credits", paint: "steel", Side: settings },
     }),
+    rink: { title: "Rink guide", paint: "accent", Side: rink },
     account: { title: "Sign-in and account", paint: "steel", Side: settings },
   };
 }

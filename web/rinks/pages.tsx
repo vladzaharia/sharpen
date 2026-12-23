@@ -1,8 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import {
-  type RinkGuideId,
-  rinkGuide,
-} from "../../src/core/rink-guides";
+import { type RinkGuideId, rinkGuide } from "../../src/core/rink-guides";
 import { useArrival } from "../shell/place";
 import { AllRinks } from "./all";
 import { Guide } from "./guide";

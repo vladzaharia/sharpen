@@ -303,13 +303,6 @@ function StrideCalendar({ home }: { home: boolean }) {
                 to: playerPaths.schedule,
                 search: scopedSearch(search, guild, {
                   ...selection,
-                  // Filling in the day of an address leaves the rink guide over it open.
-                  ...(replace && {
-                    venue: search.venue,
-                    pad: search.pad,
-                    venuePage: search.venuePage,
-                    venueTopic: search.venueTopic,
-                  }),
                 }),
                 replace,
                 // Filling in an address keeps what its entry says of the open plan.

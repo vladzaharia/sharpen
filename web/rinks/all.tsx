@@ -47,7 +47,7 @@ export function AllRinks({
 }) {
   const wide = useFrame().pane !== null;
   const page = useRef<HTMLDivElement>(null);
-  useHeaderInk(page);
+  useHeaderInk(page, true);
   const tonight = reader?.next;
   const [wanted, want] = useState("");
   const [near, setNear] = useState<RinkGuideId | null>(null);
@@ -89,9 +89,7 @@ export function AllRinks({
   return (
     <div
       ref={page}
-      className={
-        "rinks-guide rinks-all"
-      }
+      className={"rinks-guide rinks-all"}
       data-view="region"
       data-full={full || undefined}
     >

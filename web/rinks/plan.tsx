@@ -407,6 +407,7 @@ export function Plan({
   full = false,
   ref,
   onFull,
+  onLarge,
   onPick,
 }: {
   scene: Scene;
@@ -419,6 +420,8 @@ export function Plan({
   full?: boolean;
   ref?: Ref<PlanHandle>;
   onFull?: (full: boolean) => void;
+  /** Opens it as a place, where the plan is large. */
+  onLarge?: () => void;
   onPick: (id: string) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -517,6 +520,11 @@ export function Plan({
       {kind !== "region" && !torn && (
         // biome-ignore lint/a11y/useSemanticElements: a set of buttons, not a set of fields.
         <div className="rinks-plan__zoom" role="group" aria-label="Zoom">
+          {onLarge && (
+            <button type="button" aria-label="Open large" onClick={onLarge}>
+              <Maximize aria-hidden />
+            </button>
+          )}
           {onFull && (
             <button
               type="button"

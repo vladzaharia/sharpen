@@ -216,19 +216,6 @@
     flex: 1 1 8.5rem;
     min-inline-size: 0;
   }
-  .rinks-guide--missing {
-    min-block-size: 0;
-  }
-  .rinks-guide--missing > .ui-stack {
-    flex: none;
-    min-block-size: 0;
-  }
-  .rinks-guide--missing .rinks-guide__goto {
-    display: block;
-  }
-  .rinks-guide__bare {
-    display: none;
-  }
   .rinks-guide__facts {
     display: grid;
     gap: 2px;
@@ -354,118 +341,125 @@
     > .rinks-guide__steps:not([data-walking]) {
     display: none;
   }
+  /* Beside a page: the body of a phone, from edge to edge of the pane. */
+  .rinks-guide--side {
+    --head: 0px;
+    --nav: 0px;
+    --safe-top: 0px;
+    --safe-bottom: 0px;
+    --pad: var(--layer-start);
+    --pad-r: var(--layer-end);
+    min-block-size: 0;
+    margin: var(--under) calc(var(--layer-end) * -1) 0
+      calc(var(--layer-start) * -1);
+    container-type: inline-size;
+  }
+  .rinks-guide--side > .rinks-guide__plan {
+    flex: none;
+    block-size: 300px;
+  }
+  .rinks-guide--side:has([data-portrait]) > .rinks-guide__plan {
+    block-size: 400px;
+  }
+  .rinks-guide__about {
+    display: grid;
+    gap: 14px;
+    padding: 18px var(--pad-r) 0 var(--pad);
+  }
+
+  /* The sizes of the place. */
   @media (min-width: 48em) {
-    .rinks-guide__plan {
-      min-block-size: calc(370px + var(--head) + var(--safe-top));
-    }
-    .rinks-guide__rail {
-      min-block-size: 72px;
-      justify-content: flex-start;
-    }
-    .rinks-guide__rail > .ui-slab {
-      flex-basis: 200px;
-      margin-inline-end: 10px;
-    }
-    .rinks-guide__rail[data-bare] > .ui-slab {
-      flex-basis: 120px;
-    }
-    .rinks-guide__signs {
-      justify-content: flex-start;
-    }
-    .rinks-guide__signs > button {
-      flex: 0 1 84px;
-      min-block-size: 62px;
-    }
-    .rinks-guide__signs svg {
-      inline-size: 28px;
-      block-size: 28px;
-    }
-    .rinks-guide__goto {
-      column-gap: 28px;
-    }
-    .rinks-guide__goto > .button {
-      max-inline-size: 300px;
-    }
-    .rinks-guide__facts {
-      grid-template-columns: 1fr 1fr;
+    :where(.rinks-guide:not(.rinks-guide--side)) {
+      .rinks-guide__plan {
+        min-block-size: calc(370px + var(--head) + var(--safe-top));
+      }
+      .rinks-guide__rail {
+        min-block-size: 72px;
+        justify-content: flex-start;
+      }
+      .rinks-guide__rail > .ui-slab {
+        flex-basis: 200px;
+        margin-inline-end: 10px;
+      }
+      .rinks-guide__rail[data-bare] > .ui-slab {
+        flex-basis: 120px;
+      }
+      .rinks-guide__signs {
+        justify-content: flex-start;
+      }
+      .rinks-guide__signs > button {
+        flex: 0 1 84px;
+        min-block-size: 62px;
+      }
+      .rinks-guide__signs svg {
+        inline-size: 28px;
+        block-size: 28px;
+      }
+      .rinks-guide__goto {
+        column-gap: 28px;
+      }
+      .rinks-guide__goto > .button {
+        max-inline-size: 300px;
+      }
+      .rinks-guide__facts {
+        grid-template-columns: 1fr 1fr;
+      }
     }
   }
   @media (min-width: 68.75em) {
-    .rinks-guide--missing .ui-block__body {
-      gap: 24px;
-    }
-    /* A rink nobody has drawn. */
-    .rinks-guide__bare {
-      display: grid;
-      place-items: center;
-      block-size: clamp(190px, 27dvh, 340px);
-      margin-inline: calc(-1 * var(--pad));
-      background: var(--land);
-      clip-path: polygon(
-        0 calc(100cqi * var(--tan)),
-        100% 0,
-        100% calc(100% - 100cqi * var(--tan)),
-        0 100%
-      );
-    }
-    .rinks-guide__bare::before {
-      box-sizing: border-box;
-      inline-size: 65%;
-      block-size: 74%;
-      border: 3px dashed currentcolor;
-      border-radius: 48px;
-      content: "";
-      transform: skewY(var(--cut));
-    }
-    .rinks-guide__plan:is(.old-page__back ~ .rinks-guide > *) {
-      min-block-size: calc(var(--plan) + 40px);
-      padding-block-start: 40px;
-    }
-    .rinks-guide {
-      --plan: min(400px, 44dvh);
-      min-block-size: var(--screen);
-    }
-    .rinks-guide[data-block="game"] {
-      --plan: min(500px, 54dvh);
-    }
-    .rinks-guide__plan {
-      min-block-size: var(--plan);
-      padding-block-start: 0;
-    }
-    .rinks-guide__steps small {
-      display: block;
-    }
-    .rinks-guide__rail > .ui-slab {
-      flex-basis: 200px;
-    }
-    .rinks-guide__way {
-      display: grid;
-      grid-template-columns: minmax(0, 0.86fr) minmax(0, 1fr);
-      gap: 0 32px;
-      align-items: start;
-    }
-    .rinks-guide__way > .rinks-guide__goto {
-      flex-direction: column;
-      gap: 16px;
-      align-items: stretch;
-    }
-    .rinks-guide__way .button {
-      flex: none;
-      inline-size: 100%;
-    }
-    .rinks-guide__way > .rinks-guide__steps {
-      grid-row: 1 / span 3;
-      grid-column: 2;
-    }
-    .rinks-guide__by {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-      gap: 14px;
-      align-items: center;
+    :where(.rinks-guide:not(.rinks-guide--side)) {
+      .rinks-guide__plan:is(.old-page__back ~ .rinks-guide > *) {
+        min-block-size: calc(var(--plan) + 40px);
+        padding-block-start: 40px;
+      }
+      &.rinks-guide {
+        --plan: min(400px, 44dvh);
+        min-block-size: var(--screen);
+      }
+      &[data-block="game"] {
+        --plan: min(500px, 54dvh);
+      }
+      .rinks-guide__plan {
+        min-block-size: var(--plan);
+        padding-block-start: 0;
+      }
+      .rinks-guide__steps small {
+        display: block;
+      }
+      .rinks-guide__rail > .ui-slab {
+        flex-basis: 200px;
+      }
+      .rinks-guide__way {
+        display: grid;
+        grid-template-columns: minmax(0, 0.86fr) minmax(0, 1fr);
+        gap: 0 32px;
+        align-items: start;
+      }
+      .rinks-guide__way > .rinks-guide__goto {
+        flex-direction: column;
+        gap: 16px;
+        align-items: stretch;
+      }
+      .rinks-guide__way .button {
+        flex: none;
+        inline-size: 100%;
+      }
+      .rinks-guide__way > .rinks-guide__steps {
+        grid-row: 1 / span 3;
+        grid-column: 2;
+      }
+      .rinks-guide__by {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+        gap: 14px;
+        align-items: center;
+      }
     }
   }
   @media (min-width: 68.75em) and (max-width: 83.74em) {
-    .rinks-guide__steps > :not([data-state="now"]) small {
-      display: none;
+    :where(.rinks-guide:not(.rinks-guide--side)) {
+      .rinks-guide__steps > :not([data-state="now"]) small {
+        display: none;
+      }
     }
   }
   @media (prefers-reduced-motion: reduce) {

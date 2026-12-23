@@ -1,8 +1,12 @@
 import { type RefObject, useLayoutEffect } from "react";
 
 /** On a phone the header takes the colors of the plan under it. */
-export function useHeaderInk(guide: RefObject<HTMLElement | null>) {
+export function useHeaderInk(
+  guide: RefObject<HTMLElement | null>,
+  page: boolean,
+) {
   useLayoutEffect(() => {
+    if (!page) return;
     const own = guide.current;
     const shell = own?.closest<HTMLElement>(".shell-shell");
     const plan = own?.querySelector("[data-paint=black]");
@@ -26,5 +30,5 @@ export function useHeaderInk(guide: RefObject<HTMLElement | null>) {
         side.style.removeProperty("--block");
       }
     };
-  }, [guide]);
+  }, [guide, page]);
 }

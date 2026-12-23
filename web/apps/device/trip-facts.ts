@@ -33,7 +33,6 @@ export function factsOf({
   const [rink] = row
     ? placeFacts({ game: row, hero } as Parameters<typeof placeFacts>[0], {
         className: "device-trip__place",
-        origin: "schedule",
       })
     : [];
   const place: Fact[] = rink

@@ -1,8 +1,10 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { createContext, type ReactNode, useContext, useState } from "react";
+import { sideOfRink } from "../../rinks/browse";
 import { GuideLabel, RinkActions } from "../../rinks/report";
 import { serverNowMs } from "../../server-clock";
+import { SideLink } from "../../shell/area";
 import { Sheet } from "../../ui";
 import type { Op } from "../queue-store";
 import { useGameAlerts } from "./alerts";
@@ -65,7 +67,6 @@ const GameControls = createContext<{
 
 /** What every state of one game says about itself, whichever part of it is shown. */
 export function GameShell({
-  rink,
   game,
   back,
   loading,
@@ -73,7 +74,6 @@ export function GameShell({
   children,
 }: {
   game?: Game;
-  rink?: boolean;
   back: RallyBack;
   loading: boolean;
   information: boolean;
@@ -85,7 +85,7 @@ export function GameShell({
         team: gameTeam(game),
         back,
         loading,
-        title: rink ? "Rink guide" : information ? "Game details" : "Game",
+        title: information ? "Game details" : "Game",
       }}
     >
       {children}
@@ -180,12 +180,12 @@ export function GameFrame({
             rink={game.rink}
             context={rallyRoom(game, props.guild)}
             link={
-              <Link
-                {...gameLink(search, props.guild, game, "rink")}
+              <SideLink
+                side={sideOfRink(game.rink) ?? ""}
                 className="button button--secondary"
               >
                 <GuideLabel />
-              </Link>
+              </SideLink>
             }
           />
         )}

@@ -1,12 +1,10 @@
-import { useLocation, useSearch } from "@tanstack/react-router";
+import { useLocation } from "@tanstack/react-router";
 import { ChevronLeft, Share2 } from "lucide-react";
 import {
   createContext,
-  lazy,
   type ReactElement,
   type ReactNode,
   type RefObject,
-  Suspense,
   useContext,
   useLayoutEffect,
   useRef,
@@ -29,7 +27,6 @@ import { SideArea, type Sides } from "../shell/area";
 import type { Tool } from "../shell/header";
 import { Place, useArrival } from "../shell/place";
 import { Shell, type ShellProps } from "../shell/shell";
-import { Pending } from "../ui";
 import { useHeaderMenu } from "./header-menu";
 import { IconUnlock } from "./icon-unlock";
 import { NamedPage } from "./named";
@@ -42,8 +39,6 @@ import {
   useAppChooser,
   useAppTheme,
 } from "./shell";
-
-const RinkBrowser = lazy(() => import("../rinks/browser"));
 
 const NOBODY: Job[] = [];
 
@@ -115,7 +110,6 @@ export function AppFrame({
   sides?: Sides;
 }) {
   const { app } = shell;
-  const guide = useSearch({ strict: false, select: ({ venue }) => !!venue });
   const { theme, granted } = useAppTheme({ app, themeTeams, themeTeamId });
   const signal = useSignal();
   const chooser = useAppChooser(app, theme);
@@ -137,14 +131,6 @@ export function AppFrame({
           jobs={jobs}
           signal={signal}
           tools={[...tools, ...share]}
-          over={
-            guide &&
-            (app === "player" || app === "gameday") && (
-              <Suspense fallback={<Pending page />}>
-                <RinkBrowser />
-              </Suspense>
-            )
-          }
           switcher={
             stays
               ? undefined

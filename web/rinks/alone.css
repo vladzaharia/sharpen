@@ -119,9 +119,7 @@
       );
     }
     /* Beside the drawing the links stand on the page's own ground. */
-    .rinks-alone:is([data-scheme="light"] *)
-      .rinks-alone__nav
-      > a {
+    .rinks-alone:is([data-scheme="light"] *) .rinks-alone__nav > a {
       color: var(--snow);
     }
     .rinks-alone__bar > .rinks-alone__nav {

@@ -18,9 +18,9 @@ import { publicUrl } from "../../src/hosts";
 import { useFrame } from "../shell/frame";
 import { Touches } from "../shell/side";
 import { Styles } from "../shell/styles";
-import { useHeaderInk } from "./header-ink";
 import { ComeBy } from "./directions";
 import styles from "./guide.css?url";
+import { useHeaderInk } from "./header-ink";
 import { surveys } from "./maps/surveys";
 import { type GuideNavigation, sharePath } from "./navigation";
 import old from "./old.css?url";
@@ -144,6 +144,8 @@ export function Guide({
   game,
   own,
   foot,
+  side = false,
+  onLarge,
 }: {
   guide: RinkGuide;
   initialSheet?: number;
@@ -155,6 +157,10 @@ export function Guide({
   own?: ReactNode;
   /** Under the facts, where there is no app around it. */
   foot?: ReactNode;
+  /** It stands beside a page: the body of a phone, the facts under the block. */
+  side?: boolean;
+  /** The same guide as a place, with its plan large. */
+  onLarge?: () => void;
 }) {
   const { id } = guide;
   const survey = surveys[id];
@@ -165,9 +171,9 @@ export function Guide({
     room: game?.room,
     navigation,
   });
-  const wide = useFrame().pane !== null;
+  const wide = useFrame().pane !== null && !side;
   const page = useRef<HTMLDivElement>(null);
-  useHeaderInk(page);
+  useHeaderInk(page, !side);
   const plan = useRef<PlanHandle>(null);
   const [full, setFull] = useState(false);
   const [opened, open] = useState<Panel>();
@@ -177,7 +183,7 @@ export function Guide({
     opened ??
     (section === "hockey"
       ? "hockey"
-      : !wide && section === "services"
+      : !wide && !side && section === "services"
         ? "rink"
         : undefined);
   function close() {
@@ -185,6 +191,10 @@ export function Guide({
     if (section === "hockey" || section === "services") navigation?.close();
   }
   function turn(next: Panel) {
+    if (side && next === "rink")
+      return page.current
+        ?.querySelector(".rinks-guide__about")
+        ?.scrollIntoView();
     const kept =
       next === "hockey"
         ? "hockey"
@@ -236,7 +246,7 @@ export function Guide({
         : "Other door"}
     </Action>
   );
-  const theRink = !wide && (
+  const theRink = !wide && !side && (
     <Action sign={<RinkSign name="building" />} onClick={() => turn("rink")}>
       The rink
     </Action>
@@ -564,7 +574,7 @@ export function Guide({
   return (
     <div
       ref={page}
-      className="rinks-guide"
+      className={side ? "rinks-guide rinks-guide--side" : "rinks-guide"}
       data-view={way.scene.kind}
       data-block={current}
       data-full={full || undefined}
@@ -573,9 +583,11 @@ export function Guide({
       <Styles href={styles} />
       <Styles href={old} />
       <Styles href={panels} />
-      <h1 className="sr-only" tabIndex={-1}>
-        {game ? `${game.title}, ${guide.name}` : guide.name}
-      </h1>
+      {!side && (
+        <h1 className="sr-only" tabIndex={-1}>
+          {game ? `${game.title}, ${guide.name}` : guide.name}
+        </h1>
+      )}
       <section className="rinks-guide__plan" aria-label="Plan">
         <div className="rinks-guide__land" data-paint="black" />
         <Plan
@@ -586,7 +598,8 @@ export function Guide({
             tall,
           }}
           full={full}
-          onFull={setFull}
+          onFull={side ? undefined : setFull}
+          onLarge={onLarge}
           onPick={way.pick}
           walker={game?.number ?? <RinkSign name="walk" />}
           credit={<Credit way={way} />}
@@ -600,6 +613,7 @@ export function Guide({
           {blocks}
         </Stack>
       </div>
+      {side && <div className="rinks-guide__about">{about}</div>}
       {wide && (
         <Touches of={id} title={guide.name}>
           {about}
