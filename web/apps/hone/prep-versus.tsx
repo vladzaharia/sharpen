@@ -183,7 +183,9 @@ export function Match({
               <div className="hone-prep__weigh">
                 <p>
                   <span>This line</span>
-                  <span>Whole team</span>
+                  <span>
+                    <strong>{data.name}</strong> Whole team
+                  </span>
                 </p>
                 <ul>
                   {rows.map((row) => (

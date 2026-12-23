@@ -3,45 +3,37 @@ import {
   Crosshair,
   Film,
   ListChecks,
-  Shield,
   Swords,
 } from "lucide-react";
 import {
   Action,
   Actions,
   Button,
-  Climb,
   ListRow,
-  Poster,
   RowList,
   SegmentTime,
   Strip,
 } from "../../../packages/ui/src";
 import { paintProps } from "../../../packages/ui/src/paint";
-import { Slab } from "../../../packages/ui/src/slab";
 import {
-  benchCall,
   benchReads,
   directGames,
   forGame,
-  goalieCounters,
   sharedCounters,
 } from "../../../src/team/coaching/reads";
-import { type Metric, topics } from "../../../src/team/coaching/topics";
+import type { Metric } from "../../../src/team/coaching/topics";
 import type { HoneGame } from "../../../src/team/coaching/view";
 import { useTop } from "../../shell/stage";
 import { clock, dayLabel, plural } from "../../team/format";
-import { DrillPreview } from "./lesson/preview";
-import { posterLines } from "./library-words";
+import { Bench } from "./prep-bench";
 import { Board } from "./prep-board";
 import { paintOf } from "./prep-paint";
 import { Nothing } from "./prep-rink";
-import { chosen, type Read, result, role } from "./prep-words";
+import { type Read, result } from "./prep-words";
 import { Control } from "./review/control";
 import { GameCues } from "./review/focus";
 import { matchup, type Surface, scout } from "./review/model";
 import { GameRink } from "./review/personal";
-import { drillFor } from "./training-choice";
 
 /** Only a league game is played against a club that can be scouted. */
 const opponentOf = ({ kind, opponent }: HoneGame) =>
@@ -94,6 +86,7 @@ export function Prep({
       <Bench
         items={items}
         selected={selected}
+        theirs={game.color}
         choose={choose}
         surface={surface}
         leave={() => go(0)}
@@ -242,101 +235,6 @@ function Sheet({
             />
           )}
     </Board>
-  );
-}
-
-/** One call at a time in letters that are read from the bench. */
-function Bench({
-  surface,
-  items,
-  selected,
-  choose,
-  leave,
-}: {
-  surface: Surface;
-  items: Read[];
-  selected?: Metric | null;
-  choose(key: Metric): void;
-  leave(): void;
-}) {
-  useTop("danger");
-  const read = chosen(items, selected);
-  if (!read) return null;
-  const at = items.indexOf(read);
-  const { finding, subject } = read;
-  const { key } = finding;
-  const topic = topics[key];
-  const keeper = subject.kind === "scout" ? goalieCounters[key] : undefined;
-  const drill = drillFor(key);
-  // The first sentence is the call, the rest is read under it.
-  const short = benchCall(key);
-  const [first = short] = short.split(/(?<=\.) /);
-  const call = first.replace(/\.$/, "");
-  const more =
-    short.slice(first.length).trim() ||
-    (short === topic.action ? "" : topic.action);
-  return (
-    <section
-      {...paintProps("danger")}
-      className="hone-prep__bench"
-      aria-label="Bench cues"
-    >
-      <Climb wide>
-        <span className="hone-prep__club">
-          {role(key)}
-          <small>
-            {subject.kind === "scout" ? "Their" : "Our"}{" "}
-            {topic.name.toLowerCase()}
-          </small>
-        </span>
-      </Climb>
-      <div className="hone-prep__call" key={key} aria-live="polite">
-        <Poster as="h2" lines={posterLines(call)} />
-        {more && <p>{more}</p>}
-        {keeper && (
-          <button
-            type="button"
-            className="hone-prep__keeper"
-            onClick={() =>
-              subject.kind === "scout" &&
-              surface.open({
-                name: "film",
-                subject: { ...subject, goalie: true },
-                key,
-              })
-            }
-          >
-            <Shield aria-hidden />
-            <span>
-              <strong>Goalie</strong> {keeper.action}
-            </span>
-          </button>
-        )}
-      </div>
-      {drill && (
-        <div className="hone-prep__board-ice">
-          <DrillPreview x={drill.x} className="hp-route" />
-        </div>
-      )}
-      <div className="hone-prep__jobs">
-        {items.length > 1 && (
-          <Slab
-            label="Cues"
-            value={String(at)}
-            options={items.map((item, i) => ({
-              value: String(i),
-              label: String(i + 1),
-              say: `${i + 1}, ${benchCall(item.finding.key)}`,
-            }))}
-            onChange={(to) => {
-              const next = items[Number(to)];
-              if (next) choose(next.finding.key);
-            }}
-          />
-        )}
-        <Button onClick={leave}>Close</Button>
-      </div>
-    </section>
   );
 }
 

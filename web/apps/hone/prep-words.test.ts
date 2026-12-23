@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { type Metric, topics } from "../../../src/team/coaching/topics";
 import type { HoneData } from "../../../src/team/coaching/view";
-import { out } from "./prep-words";
+import { play, drawn as staged } from "./prep-play";
+import { out, picks, place, plates, type Read } from "./prep-words";
+import { answerWords } from "./replay/answer-words";
 
 const roster = [
   { id: "a", name: "Kim Lee", number: "19" },
@@ -49,5 +52,64 @@ describe("who is out", () => {
     expect(line.name).toBe("Kim · Jo · Alex Wu");
     expect(at(line)).toEqual({ a: "C", b: "LW", c: "RW" });
     expect(at(out(drawn(), ["a", "b"]))).toEqual({ a: "LD", b: "RD" });
+  });
+});
+
+describe("the bench", () => {
+  const keys = Object.keys(topics) as Metric[];
+  const read = (key: Metric) => ({ finding: { key } }) as unknown as Read;
+
+  it("numbers only two calls for one place", () => {
+    const wings = keys.filter((key) => place(key) === "Wing").slice(0, 2);
+    const back = keys.find((key) => place(key) === "Defense");
+    if (!back) throw new Error("No call for the defense");
+    expect(picks([...wings, back].map(read))).toEqual([
+      "Wing 1",
+      "Wing 2",
+      "Defense",
+    ]);
+  });
+
+  it("draws the answer to their habit and everyone in it", () => {
+    for (const key of keys.filter((k) => topics[k].kind === "scout")) {
+      const answer = answerWords({ key, matched: true }, false).play;
+      const shown = play(key);
+      expect(!!shown, key).toBe(!!answer);
+      if (!answer || !shown) continue;
+      expect(shown, key).toEqual(staged(answer.scene));
+      expect(shown.skaters.map((s) => s.id).toSorted()).toEqual(
+        Object.keys(answer.scene.tracks)
+          .filter((id) => id !== "p")
+          .toSorted(),
+      );
+      const [x, y, w, h] = shown.view;
+      for (const { at: spot } of shown.skaters) {
+        expect(spot[0]).toBeGreaterThan(x);
+        expect(spot[0]).toBeLessThan(x + w);
+        expect(spot[1]).toBeGreaterThan(y);
+        expect(spot[1]).toBeLessThan(y + h);
+      }
+    }
+  });
+
+  it("lights those a call is for, and shows no line without a lineup", () => {
+    const wing = keys.find((key) => place(key) === "Wing");
+    if (!wing) throw new Error("No call for a wing");
+    expect(plates(drawn(), wing)).toEqual([]);
+    const [line] = plates(
+      drawn([
+        ["L1C", "Jo Park"],
+        ["L1W1", "Alex Wu"],
+        ["L1W2", "Kim Lee"],
+        ["P1L", "Moe Ray"],
+      ]),
+      wing,
+    );
+    expect(line?.rows.flat().map(({ who, on }) => [who, on])).toEqual([
+      ["Alex Wu", true],
+      ["Jo Park", false],
+      ["Kim Lee", true],
+      ["Moe Ray", false],
+    ]);
   });
 });

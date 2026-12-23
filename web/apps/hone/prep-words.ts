@@ -23,6 +23,29 @@ export function role(key: Metric) {
   return motion[topics[key].scheme]?.show.role.replace(/^[A-Z0-9]+ · /, "");
 }
 
+/** For whom a call is, in a word that is read at a glance. */
+export function place(key: Metric) {
+  const focus = motion[topics[key].scheme]?.show.focus ?? "";
+  const word = {
+    W: "Wing",
+    D: "Defense",
+    F: "Forecheck",
+    G: "Goalie",
+    C: "Center",
+  }[focus.charAt(0)];
+  return word ?? role(key) ?? topics[key].name;
+}
+
+/** The words of the choices. Only two calls for one place are numbered. */
+export function picks(items: readonly Read[]) {
+  const words = items.map((item) => place(item.finding.key));
+  return words.map((word, i) =>
+    words.indexOf(word) === words.lastIndexOf(word)
+      ? word
+      : `${word} ${words.slice(0, i + 1).filter((w) => w === word).length}`,
+  );
+}
+
 function moment(
   finding: Finding,
   clip: ClipMarker,
@@ -221,4 +244,69 @@ export const chosen = (items: readonly Read[], key?: Metric | null) =>
 /** The next opponent first, or else the one that was met last. */
 export function firstOpponent(data: Surface["data"], ids: readonly string[]) {
   return ids.find((id) => id === data.next?.opponent) ?? ids[0];
+}
+
+export type Plate = {
+  name: string;
+  rows: { slot: string; number: string; who: string; on: boolean }[][];
+};
+/** What a lit number is said to be. */
+export const calledOn = "called";
+
+/** The next game's lines as the lineup has them, the ones a call is for lit. */
+export function plates(data: HoneData, key: Metric): Plate[] {
+  const labels =
+    data.draft &&
+    hubNames(data.draft, data.team, data.next?.id, data.draftRoster);
+  if (!labels) return [];
+  const word = place(key);
+  const lit = (slot: string) => {
+    const kind = slotKind(slot);
+    const center = slot.endsWith("C");
+    return word === "Wing"
+      ? kind === "line" && /W\d$/.test(slot)
+      : word === "Center"
+        ? kind === "line" && center
+        : word === "Forecheck"
+          ? kind === "line"
+          : word === "Defense"
+            ? kind === "pair"
+            : word === "Goalie" && kind === "goal";
+  };
+  // The center stands between his wings.
+  const order = (slot: string) =>
+    slot.endsWith("W1") ? 0 : slot.endsWith("C") ? 1 : 2;
+  const places = [...labels]
+    .filter(([slot]) => ["line", "pair", "goal"].includes(slotKind(slot)))
+    .map(([slot, label]) => {
+      const who = label.replace(/^#\S+ /, "");
+      const worn =
+        /^#(\S+) /.exec(label)?.[1] ??
+        data.practice.roster.find((p) => p.name === who)?.number;
+      return { slot, number: worn || first(who), who, on: lit(slot) };
+    });
+  const row = (kind: "line" | "pair" | "goal", n?: number) =>
+    places
+      .filter(
+        ({ slot }) =>
+          slotKind(slot) === kind && (n === undefined || slotLine(slot) === n),
+      )
+      .sort(
+        (a, b) => order(a.slot) - order(b.slot) || a.slot.localeCompare(b.slot),
+      );
+  const numbers = [
+    ...new Set(
+      places
+        .filter(({ slot }) => slotKind(slot) !== "goal")
+        .map(({ slot }) => slotLine(slot)),
+    ),
+  ].sort((a, b) => a - b);
+  const goal = row("goal");
+  return [
+    ...numbers.map((n) => ({
+      name: row("line", n).length ? `Line ${n}` : `Pair ${n}`,
+      rows: [row("line", n), row("pair", n)].filter((r) => r.length),
+    })),
+    ...(goal.length ? [{ name: "Goalie", rows: [goal] }] : []),
+  ];
 }

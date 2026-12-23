@@ -728,11 +728,22 @@
   }
   .hone-prep__weigh > p {
     display: flex;
+    align-items: end;
     justify-content: space-between;
     gap: 12px;
     margin: 0;
     font-size: var(--t-meta);
     font-weight: 700;
+  }
+  /* Both counts are ours, so our club stands over the second. */
+  .hone-prep__weigh > p > :last-child {
+    text-align: end;
+  }
+  .hone-prep__weigh strong {
+    display: block;
+    font: 850 1.125rem / 1.1 var(--heading);
+    font-stretch: 78%;
+    text-wrap: balance;
   }
   .hone-prep__weigh button {
     display: grid;
@@ -791,37 +802,94 @@
     }
   }
 
-  /* Read from the far end of the bench. */
+  /* Read from the far end of the bench: the whole screen is the call. */
   .hone-prep__bench {
+    position: fixed;
+    inset: 0;
     box-sizing: border-box;
-    display: grid;
-    grid-template-rows: auto auto 1fr auto;
-    gap: 16px;
-    padding: calc(var(--head) + var(--safe-top) + 50cqi * var(--tan))
-      var(--pad-r) 14px var(--pad);
+    inline-size: 100%;
+    max-inline-size: none;
+    block-size: 100%;
+    max-block-size: none;
+    margin: 0;
+    padding: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    container-type: inline-size;
+    border: 0;
     background: var(--block);
     color: var(--ink);
   }
+  .hone-prep__calls {
+    position: relative;
+    display: grid;
+    grid-template:
+      "whom" auto "call" auto "play" minmax(300px, 1fr) "jobs" auto
+      / minmax(0, 1fr);
+    gap: 16px;
+    box-sizing: border-box;
+    min-block-size: 100%;
+    padding: calc(var(--safe-top) + 14px) var(--pad-r)
+      calc(var(--safe-bottom) + 14px) var(--pad);
+    overflow: clip;
+    outline: none;
+  }
+  .hone-prep__calls[data-lines] {
+    grid-template:
+      "whom" auto "call" auto "play" minmax(220px, 1fr) "lines" auto
+      "jobs" auto / minmax(0, 1fr);
+  }
+  .hone-prep__whom {
+    display: flex;
+    grid-area: whom;
+    align-items: start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .hone-prep__whom > :first-child {
+    flex: 1;
+    min-inline-size: 0;
+    padding-block-start: calc(22cqi * var(--tan));
+  }
+  .hone-prep__whom > button {
+    border-color: transparent;
+    background: none;
+    color: inherit;
+  }
+  .hone-prep__whom > button svg {
+    inline-size: 28px;
+    block-size: 28px;
+  }
   .hone-prep__club {
-    font: 900 1.5rem / 1 var(--heading);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font: 900 1.375rem / 1.05 var(--heading);
     font-stretch: 78%;
   }
+  .hone-prep__club > svg {
+    flex: none;
+    inline-size: 28px;
+    block-size: 28px;
+  }
   .hone-prep__club small {
+    display: inline-block;
     margin-inline-start: 10px;
     font-size: 1rem;
     font-weight: 700;
   }
   .hone-prep__call {
     display: grid;
+    grid-area: call;
     gap: 14px;
     align-content: start;
+    min-inline-size: 0;
   }
   .hone-prep__call > p {
-    max-inline-size: 34rem;
+    max-inline-size: 26em;
     margin: 0;
-    font-size: 1.375rem;
-    font-weight: 700;
-    line-height: 1.25;
+    font: 780 1.5rem / 1.15 var(--heading);
+    font-stretch: 84%;
     text-wrap: pretty;
   }
   .hone-prep__keeper {
@@ -841,18 +909,103 @@
   .hone-prep__keeper svg {
     flex: none;
   }
-  .hone-prep__board-ice {
-    align-self: end;
-    min-inline-size: 0;
-    max-inline-size: 40rem;
+  /* The sheet runs on past its place, to the right and down to the page's end. */
+  .hone-prep__play {
+    grid-area: play;
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    min-block-size: 0;
+    overflow: visible;
+    clip-path: inset(0 -100vw -100vh);
+    fill: none;
+    stroke: currentColor;
+    pointer-events: none;
+  }
+  .hone-prep__lines {
+    opacity: 0.36;
+  }
+  .hone-prep__lines [data-out],
+  .hone-prep__lines [data-crease] {
+    fill: currentColor;
+    fill-opacity: 0.55;
+  }
+  .hone-prep__lines [data-out] {
+    stroke: none;
+  }
+  .hone-prep__lines [data-dots],
+  .hone-prep__trail {
+    stroke-linecap: round;
+  }
+  .hone-prep__trail {
+    opacity: 0.5;
+  }
+  .hone-prep__run path,
+  .hone-prep__pass {
+    stroke-linejoin: round;
+  }
+  .hone-prep__run [data-tip],
+  .hone-prep__puck {
+    fill: currentColor;
+  }
+  .hone-prep__puck {
+    stroke: var(--snow);
+  }
+  .hone-prep__plates {
+    position: relative;
+    display: grid;
+    grid-area: lines;
+    grid-template-columns: repeat(auto-fit, minmax(6.25rem, 1fr));
+    align-content: end;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-prep__plates > li {
+    display: grid;
+    gap: 6px;
+    align-content: center;
+    justify-items: center;
+    padding: 10px 8px;
+    background: var(--ink);
+    clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+    color: var(--block);
+    font: 780 1rem / 1 var(--heading);
+  }
+  .hone-prep__numbers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    justify-content: center;
+  }
+  .hone-prep__numbers > b {
+    display: grid;
+    place-items: center;
+    min-inline-size: 1.55em;
+    min-block-size: 1.7em;
+    border-radius: 6px;
+    font-size: 1.0625rem;
+    font-weight: 900;
+  }
+  .hone-prep__numbers > b[data-on] {
+    background: var(--block);
+    color: var(--ink);
   }
   .hone-prep__jobs {
-    display: flex;
-    gap: 10px;
-  }
-  .hone-prep__jobs > .ui-slab {
-    flex: 1;
+    position: sticky;
+    inset-block-end: calc(var(--safe-bottom) + 14px);
+    grid-area: jobs;
     min-inline-size: 0;
+  }
+  .hone-prep__jobs .ui-slab__option {
+    padding-inline: 2px;
+    font: 780 min(1rem, 3.5cqi) / 1.1 var(--heading);
+    font-stretch: 68%;
+  }
+  /* Letters too large for one row lie at the end and hide nothing. */
+  .hone-prep__jobs:has(.ui-slab[data-tall]) {
+    position: static;
   }
 
   @media (max-height: 790px) and (max-width: 47.99em) {
@@ -869,6 +1022,35 @@
     }
     .hone-prep__habits button {
       min-block-size: 52px;
+    }
+    .hone-prep__club {
+      font-size: 1.75rem;
+    }
+    .hone-prep__call > p {
+      font-size: 2.125rem;
+    }
+    .hone-prep__jobs .ui-slab__option {
+      font-stretch: 78%;
+      font-size: 1.25rem;
+    }
+    .hone-prep__calls[data-lines] {
+      grid-template:
+        "whom whom" auto "call call" auto "play lines" minmax(300px, 1fr)
+        "jobs jobs" auto / minmax(0, 1.9fr) minmax(0, 1fr);
+    }
+    .hone-prep__plates {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hone-prep__plates > li {
+      gap: 10px;
+      padding: 16px 28px;
+      font-size: 1.25rem;
+    }
+    .hone-prep__numbers {
+      gap: 8px;
+    }
+    .hone-prep__numbers > b {
+      font-size: 1.75rem;
     }
     .hone-prep__habits .hone-prep__name {
       font-size: 1.125rem;
@@ -1021,17 +1203,24 @@
     .hone-prep__weigh b {
       font-size: 2rem;
     }
-    .hone-prep__bench {
-      grid-template: auto 1fr auto / minmax(0, 1.2fr) minmax(0, 1fr);
+    .hone-prep__calls {
+      grid-template:
+        "whom whom" auto "call play" auto ". play" 1fr "jobs jobs" auto
+        / minmax(0, 1.25fr) minmax(0, 1fr);
       column-gap: 40px;
     }
-    .hone-prep__bench > :first-child,
-    .hone-prep__jobs {
-      grid-column: 1 / -1;
+    .hone-prep__calls[data-lines] {
+      grid-template:
+        "whom whom" auto "call play" 1fr "lines play" auto "jobs jobs" auto
+        / minmax(0, 1.4fr) minmax(0, 1fr);
     }
-    .hone-prep__board-ice {
-      align-self: center;
-      max-inline-size: none;
+    .hone-prep__plates {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      justify-content: start;
+    }
+    .hone-prep__play {
+      clip-path: inset(0 -100vw -100vh 0);
     }
   }
   @media (prefers-reduced-motion: no-preference) {
