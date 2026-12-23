@@ -1,4 +1,4 @@
-import { useLocation, useRouter } from "@tanstack/react-router";
+import { useLocation, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   type KeyboardEvent,
   type MouseEvent,
@@ -102,6 +102,14 @@ const Row = memo(function Row({
   const router = useRouter();
   const { show } = useLayer(entry.sheet ?? "");
   const { name, fact, sign, sheet } = entry;
+  // What is open beside the page is marked as well.
+  const beside = useRouterState({
+    select: ({ location }) => (location.search as { side?: string }).side,
+  });
+  const open =
+    entry.to.startsWith("?") &&
+    !!beside &&
+    new URLSearchParams(entry.to).get(SIDE) === beside;
   return (
     <li
       role={id && "presentation"}
@@ -114,7 +122,7 @@ const Row = memo(function Row({
         {...(id && { id, role: "option", tabIndex: -1, "aria-selected": top })}
         className="shell-everything__row"
         href={router.buildLocation(placeAt(router, entry.to)).publicHref}
-        aria-current={here ? "page" : undefined}
+        aria-current={here ? "page" : open ? "true" : undefined}
         aria-haspopup={sheet && !id ? "dialog" : undefined}
         onClick={(event) => {
           onPick(entry, event);

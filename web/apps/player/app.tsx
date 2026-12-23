@@ -24,7 +24,6 @@ import {
   Suspense,
   useContext,
   useMemo,
-  useState,
 } from "react";
 import { POSITION_NAMES } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
@@ -40,6 +39,7 @@ import { playerPaths } from "../../routes";
 import { serverNowMs } from "../../server-clock";
 import { useBlockedCount } from "../../shell/account/block";
 import { PlayerAccount } from "../../shell/account/stride";
+import { useSide } from "../../shell/area";
 import { AppMark } from "../../shell/header";
 import { useTourPlan } from "../../tour/context";
 import { Pending } from "../../ui";
@@ -63,7 +63,7 @@ import { headerOf } from "./header";
 import { strideJobs } from "./jobs";
 import { useJobsRead, useKept } from "./next/data";
 import { strideFacts } from "./notices";
-import { StrideNotices, useNoticeCount } from "./notices-sheet";
+import { useNoticeCount } from "./notices-sheet";
 import { crestsOf, gamesAhead, strideBar, stridePlaces } from "./places";
 import styles from "./player.css?url";
 import { usePreferredTeam } from "./preferred-team";
@@ -248,7 +248,7 @@ export function StrideFrame() {
     [next.read, held, next.now],
   );
   const plans = useMemo(() => read && strideFacts(read, read.now), [read]);
-  const [noticesOpen, setNoticesOpen] = useState(false);
+  const side = useSide();
   const count = useNoticeCount(guild, read);
   const place = me?.kind === "goalie" ? "G" : me?.positions[0];
   const position = place && POSITION_NAMES[place];
@@ -363,8 +363,8 @@ export function StrideFrame() {
         teamOn
           ? {
               count,
-              open: noticesOpen,
-              onPress: () => setNoticesOpen(true),
+              open: side.name === "messages",
+              onPress: () => side.open("messages"),
             }
           : undefined
       }
@@ -397,13 +397,6 @@ export function StrideFrame() {
     >
       <link rel="stylesheet" href={styles} precedence="player" />
       {teamOn && <HoneStyles open={onHone} />}
-      {noticesOpen && (
-        <StrideNotices
-          guild={guild}
-          enabled={!me || registered}
-          onClose={() => setNoticesOpen(false)}
-        />
-      )}
       <PageTells value={tell}>
         <PlayerIdentity.Provider value={spot}>
           <AnswersContext.Provider value={answers}>

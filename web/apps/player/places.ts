@@ -200,7 +200,7 @@ export function stridePlaces(
       "team",
       "icon:ban",
       BLOCKED_PEOPLE,
-      link(playerPaths.blocked),
+      "?side=blocked",
       "report block unblock",
       now.blocked ? String(now.blocked) : undefined,
     );

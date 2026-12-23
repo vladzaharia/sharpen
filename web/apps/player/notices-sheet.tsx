@@ -7,13 +7,15 @@ import type { PlayerHome } from "../../../src/player/views";
 import { Crest } from "../../brand";
 import { profileQuery } from "../../client";
 import { playerPaths } from "../../routes";
+import type { SideProps } from "../../shell/area";
 import { Task } from "../../shell/side";
+import { useWorkspace } from "../../workspace";
 import {
   type Reader,
   useDismissal,
   useDismissed,
 } from "../announcement-dismissal";
-import { homeQuery, type Read } from "./api";
+import { homeQuery, meQuery, type Read } from "./api";
 import { strideNotices } from "./notices";
 import styles from "./notices.css?url";
 import { clubSearch, opponentTeam, ownTeam } from "./shared";
@@ -38,8 +40,21 @@ export function useNoticeCount(guild: string, read?: Read<PlayerHome>) {
   return read ? strideNotices(read, local, read.now).length : 0;
 }
 
-/** Opened from the bell. The header itself reads nothing, so this does. */
-export function StrideNotices({
+/** Opened from the bell, beside whichever page. */
+export function NoticesSide({ onClose }: SideProps) {
+  const { guild } = useWorkspace();
+  const me = useQuery(meQuery(guild)).data;
+  return (
+    <StrideNotices
+      guild={guild}
+      enabled={!me || !!me.personId}
+      onClose={onClose}
+    />
+  );
+}
+
+/** The header itself reads nothing, so this does. */
+function StrideNotices({
   guild,
   enabled,
   onClose,
@@ -85,7 +100,6 @@ export function StrideNotices({
                   params={{ gameId: game.id }}
                   search={clubSearch(guild)}
                   aria-label={note ? undefined : `Answer, ${text}`}
-                  onClick={onClose}
                 >
                   {note ? "See game" : "Answer"}
                 </Link>
