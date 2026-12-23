@@ -180,7 +180,9 @@ function besidePhones(html) {
     )
       return;
     let first = at;
-    while (/^(?:p|ol|ul|table)$/.test(parts[first - 1]?.name ?? "")) first--;
+    // A table arrives wrapped in its own box, which counts as words too.
+    const words = /^<(?:p|ol|ul|table|div class="tbl)[\s>"]/;
+    while (first > 0 && words.test(html.slice(parts[first - 1].start))) first--;
     if (first === at || parts[first].start < done) return;
     out += `${html.slice(done, parts[first].start)}<div class="beside"><div>${html.slice(parts[first].start, part.start)}</div>${html.slice(part.start, part.end)}</div>`;
     done = part.end;
