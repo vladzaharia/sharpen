@@ -44,6 +44,7 @@
     max-width: 760px;
   }
   .office-platform .platform-faults,
+  .office-platform .platform-cases,
   .office-platform .platform-log {
     margin: 0;
     padding: 0;
@@ -114,6 +115,22 @@
     text-align: right;
     overflow-wrap: anywhere;
     color: var(--muted);
+  }
+  /* Too narrow for both: the value goes under its name, not broken beside it. */
+  @container platform (max-width: 420px) {
+    .office-platform .platform-copy {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0 16px;
+      padding-block: 4px;
+    }
+    .office-platform .platform-copy code {
+      grid-row: 2;
+      text-align: start;
+    }
+    .office-platform .platform-copy > :last-child {
+      grid-area: 1 / 2 / span 2;
+    }
   }
   .office-platform .platform-paused {
     flex-basis: 100%;
@@ -306,5 +323,40 @@
       grid-column: 2;
       text-align: right;
     }
+  }
+  .office-platform .platform-case {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding-block: 16px;
+  }
+  .office-platform .platform-case:first-child {
+    padding-top: 0;
+  }
+  .office-platform .platform-case + .platform-case {
+    border-top: 1px solid var(--rule);
+  }
+  .office-platform .platform-case :is(h2, p) {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .office-platform .platform-case h2 {
+    font-size: 1.0625rem;
+  }
+  .office-platform .platform-case .platform-words {
+    white-space: pre-wrap;
+  }
+  .office-platform .platform-answer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+  }
+  .office-platform .platform-answer > :first-child {
+    flex: 1 1 14rem;
+    max-width: 24rem;
+    margin-right: auto;
   }
 }

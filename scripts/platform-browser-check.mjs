@@ -9,6 +9,7 @@ import {
 } from "./browser-media.mjs";
 import { chromium, webkit } from "./browsers.mjs";
 import { checkGrants } from "./credit-checks.mjs";
+import { checkInboxes } from "./inbox-checks.mjs";
 import { targetSize } from "./office-navigation.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -181,6 +182,10 @@ for (const [platform, unknown] of [
   ["/api/platform/servers/100000000000000009/credits", "/api/nothing-here"],
   ["/api/platform/accounts", "/api/nothing-here"],
   ["/api/platform/accounts/100000000000000061", "/api/nothing-here"],
+  ["/platform/reports", "/nothing-here"],
+  ["/platform/deletions", "/nothing-here"],
+  ["/api/platform/reports", "/api/nothing-here"],
+  ["/api/platform/deletions", "/api/nothing-here"],
 ]) {
   const [a, b] = await Promise.all([
     fetch(`${origin}${platform}`, { redirect: "manual" }),
@@ -195,11 +200,13 @@ for (const [platform, unknown] of [
   );
 }
 
-// `node scripts/platform-browser-check.mjs [servers|accounts|promotions] [width name]`
+// `node scripts/platform-browser-check.mjs [servers|accounts|inboxes|promotions] [width name]`
 // runs one page's part alone; with nothing named, all of them at every width.
 const [only, atWidth] = process.argv.slice(2);
 assert.ok(
-  [undefined, "all", "servers", "accounts", "promotions"].includes(only),
+  [undefined, "all", "servers", "accounts", "inboxes", "promotions"].includes(
+    only,
+  ),
   `No part is named ${only}`,
 );
 const runs = (part) => !only || only === "all" || only === part;
@@ -1365,6 +1372,8 @@ try {
       await noOverflow("no account");
       await shot("missing");
     }
+    if (runs("inboxes"))
+      await checkInboxes(page, { origin, output, name, noOverflow });
     if (runs("promotions")) {
       if (await pane.isVisible()) await closeSide();
       await goTo("Promotions");
