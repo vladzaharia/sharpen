@@ -491,7 +491,7 @@ export async function submitOp(
     else settle.release(merged.opId);
     if (await queue.update(merged)) {
       if (!settles) await queue.replay();
-      return;
+      return merged.opId;
     }
     // Another tab sent that operation first; this mark goes in as a new one.
     settle.release(merged.opId);
@@ -499,6 +499,7 @@ export async function submitOp(
   const opId = deps.newId();
   if (settles) settle.hold(opId);
   await queue.enqueue(deps.stamp(payload, queue.ops()), opId);
+  return opId;
 }
 
 /** Where a row's mark is: on the server, waiting, on the wire, held, or in conflict. */

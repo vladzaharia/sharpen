@@ -16,6 +16,7 @@ import {
 } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
 import { Slab } from "../../../packages/ui/src/slab";
+import { ALERT_NOT_SAVED } from "../../../src/copy";
 import { useLayer } from "../../shell/layers";
 import { DetailsPlace } from "../../shell/place";
 import { plural } from "../../team/format";
@@ -215,9 +216,17 @@ export function RollMarks({
     }
     setConfirming(true);
     try {
-      await send({ action: "attendance-confirm", gameId: game.id });
-      feel("success");
-      toast(total, "success", { scope: "roll" });
+      const sent = await send({
+        action: "attendance-confirm",
+        gameId: game.id,
+      });
+      if (sent === "unsaved") return;
+      if (sent === "waits")
+        toast(ALERT_NOT_SAVED, "neutral", { scope: "roll" });
+      else {
+        feel("success");
+        toast(total, "success", { scope: "roll" });
+      }
       onDone?.();
     } finally {
       setConfirming(false);

@@ -30,7 +30,7 @@ import { feel } from "../../../packages/ui/src/feel";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { winner } from "../../../packages/ui/src/score-entry";
 import { Slab } from "../../../packages/ui/src/slab";
-import { resultAction, UNOFFICIAL } from "../../../src/copy";
+import { ALERT_NOT_SAVED, resultAction, UNOFFICIAL } from "../../../src/copy";
 import { DetailsPlace } from "../../shell/place";
 import { Styles } from "../../shell/styles";
 import { useTourPlan } from "../../tour/context";
@@ -129,7 +129,7 @@ function ResultBody({
   const save = async (score: Score) => {
     setAsking(false);
     setWon(true);
-    void send({
+    const sent = await send({
       action: "result-enter",
       gameId: game.id,
       goalsFor: String(score.home),
@@ -137,8 +137,10 @@ function ResultBody({
       decidedIn: ended,
       expected: seen,
     });
-    toast(words(score), "success", { scope: "result" });
-    if (winner(score) === "home" && board.current)
+    if (sent === "waits")
+      toast(ALERT_NOT_SAVED, "neutral", { scope: "result" });
+    if (sent === "saved") toast(words(score), "success", { scope: "result" });
+    if (sent === "saved" && winner(score) === "home" && board.current)
       await outcome(board.current, { kind: "win", hold: 1200 });
     else feel("light");
     onSaved();
@@ -233,18 +235,28 @@ function MvpBody({
   const sweater = useRef<HTMLDivElement>(null);
   const colors = useKit(props);
   const chosen = candidates.find((person) => person.id === pick);
+  const saving = useRef(false);
   const set = (personId: string | null) =>
-    void send({
+    send({
       action: "mvp-set",
       gameId: game.id,
       personId,
       expectedVersion: seen,
     });
   const save = async () => {
-    if (!chosen) return;
-    if (chosen.id !== mvp?.id) set(chosen.id);
-    toast(`${firstName(chosen.name)} is MVP`, "success", { scope: "mvp" });
-    if (sweater.current)
+    if (!chosen || saving.current) return;
+    saving.current = true;
+    // The one already shown is saved, unless it still waits here.
+    const sent =
+      chosen.id !== mvp?.id
+        ? await set(chosen.id)
+        : ops.some(({ payload }) => (payload as Payload).action === "mvp-set")
+          ? "waits"
+          : "saved";
+    if (sent === "waits") toast(ALERT_NOT_SAVED, "neutral", { scope: "mvp" });
+    if (sent === "saved")
+      toast(`${firstName(chosen.name)} is MVP`, "success", { scope: "mvp" });
+    if (sent === "saved" && sweater.current)
       await outcome(sweater.current, {
         kind: "mvp",
         hold: 850,
@@ -344,7 +356,7 @@ function MvpBody({
           onClose={() => setClear(false)}
           onConfirm={() => {
             setClear(false);
-            set(null);
+            void set(null);
             onSaved();
           }}
         >

@@ -84,7 +84,7 @@ export function useGameAlerts({
   time: { lineupOpen: boolean };
   online: boolean;
   ops: { payload: object }[];
-  send: (payload: Payload) => Promise<void>;
+  send: (payload: Payload) => Promise<unknown>;
   onStep: (step: GameStep) => void;
   step: GameStep;
 }) {
@@ -343,7 +343,7 @@ export function LineupAlert({
   game: Game;
   canAct: boolean;
   dealt: boolean;
-  send: (payload: Payload) => Promise<void>;
+  send: (payload: Payload) => Promise<unknown>;
   onStep: (step: GameStep) => void;
   onDismiss: () => void;
 }) {
