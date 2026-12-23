@@ -27,7 +27,6 @@ import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { PlaceSign } from "../../../shell/sign";
 import { plural } from "../../../team/format";
-import { toast } from "../../../ui";
 import { gameOutcome, skatersWords } from "../game-facts";
 import { inGoal, openGoal, skatersIn } from "../jobs";
 import { type Day, type JobOf, type Look, useDay, useNight } from "./context";
@@ -43,6 +42,7 @@ import {
   TabAction,
   useGameLink,
 } from "./parts";
+import { PutIn } from "./put-in";
 import { Tonight } from "./tonight";
 import {
   firstName,
@@ -74,8 +74,6 @@ export function AcceptedBody({ job, turn }: { job: Accepted; turn: Turn }) {
   const { props, findGoalie } = useNight();
   const { game, placement } = job;
   const { ops, conflicts, sendInOrder, time } = props;
-  const [busy, setBusy] = useState(false);
-  const published = game.roster?.state === "published";
   const open = useGameLink(game);
   const goal = openGoal(game);
   const goalie = placement.kind === "goalie";
@@ -88,25 +86,6 @@ export function AcceptedBody({ job, turn }: { job: Accepted; turn: Turn }) {
       ({ payload }) => (payload as { action: string }).action === "roster-move",
     ) ||
     conflicts.some(({ kind }) => kind === "roster" || kind === "answer");
-  /** In goal and out to the team in one write. */
-  const putIn = async (to: string) => {
-    if (serverNowMs(game.serverClock) >= game.startsAt * 1000) return;
-    setBusy(true);
-    try {
-      const answer = (await sendInOrder({
-        action: published ? "roster-update" : "roster-publish",
-        gameId: game.id,
-        expectedRevision: game.roster?.revision ?? null,
-        put: { personId: placement.personId, to },
-      })) as { saved?: boolean } | undefined;
-      if (answer?.saved)
-        toast(published ? "Lineup updated" : "Lineup published");
-    } catch (error) {
-      toast((error as Error).message, "error");
-    } finally {
-      setBusy(false);
-    }
-  };
   const person = game.people.find(({ id }) => id === placement.personId);
   const sweater = (
     <Sweater
@@ -139,15 +118,13 @@ export function AcceptedBody({ job, turn }: { job: Accepted; turn: Turn }) {
       />
       <Foot className="rally-day__foot">
         {place ? (
-          <Button
-            variant="primary"
-            size="big"
-            wide
-            disabled={blocked || busy}
-            onClick={() => void putIn(place)}
-          >
-            {`Put ${firstName(placement.name)} in and ${published ? "update" : "publish"}`}
-          </Button>
+          <PutIn
+            game={game}
+            person={placement}
+            to={place}
+            send={sendInOrder}
+            blocked={blocked}
+          />
         ) : (
           <Link className={main} {...open("lineup")}>
             Review lineup

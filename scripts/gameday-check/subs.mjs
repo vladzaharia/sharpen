@@ -863,6 +863,67 @@ export async function run(h, size) {
   }
 
   {
+    // A sub who accepted and stands nowhere is put in from the finder, with the button Next has.
+    const fake = server(h);
+    fake.state.asks = [
+      {
+        askId: "a2",
+        kind: "goalie",
+        position: null,
+        mode: "order",
+        of: 1,
+        stopsAt: now + 4 * 3600,
+        endedAt: now - 60,
+        state: "filled",
+        askedPeople: [{ ...fake.who("s1"), state: "yes", at: now - 60 }],
+        current: null,
+        upPersonId: null,
+        next: [],
+        skipped: [],
+        acceptedBy: fake.who("s1"),
+        asked: 1,
+      },
+    ];
+    const t = await open(size, (s) => {
+      const g = lineupGame();
+      g.roster.slots = g.roster.slots.map((x) =>
+        x.slot === "G1" ? { ...x, personId: null, vacatedBy: "p6" } : x,
+      );
+      g.roster.slots.push({
+        slot: "UN1",
+        personId: "s1",
+        position: "G",
+        locked: false,
+      });
+      g.people = [
+        ...g.people,
+        { id: "s1", name: "Remy", number: "30", issues: [] },
+      ];
+      g.answers.push({
+        personId: "s1",
+        status: "in",
+        sub: { kind: "goalie", position: null },
+      });
+      s.games = [g];
+    });
+    await fake.install(t);
+    await t.page.goto(`${url("/team/find-sub")}&game=g1&kind=goalie`);
+    const sheet = task(t, "Find goalie");
+    const put = sheet.getByRole("button", { name: "Put Remy in and update" });
+    await put.waitFor();
+    await noOverflow(t, "find sub put in");
+    await shot(t, "find-sub-put-in");
+    await put.click();
+    await put.waitFor({ state: "hidden" });
+    assert.deepEqual(
+      t.writes.map(({ action, put: to }) => [action, to]),
+      [["roster-update", { personId: "s1", to: "G1" }]],
+    );
+    assert.deepEqual(t.errors, []);
+    await t.context.close();
+  }
+
+  {
     // A skater seat lists only the skaters who fit; the lineup's open seat links here.
     const fake = server(h);
     const t = await open(size, later);
