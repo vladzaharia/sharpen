@@ -6252,6 +6252,12 @@ export class Workshop extends DurableObject<Env> {
           ? gameDayWithOffer(this.ctx.storage, notice.id, notice.message)
           : undefined;
         if (carried) notice.message = carried.message;
+        // Counted before the send: a restart in the middle of it must not read as never tried.
+        sql.exec(
+          "UPDATE notices SET attempts = ? WHERE id = ?",
+          notice.attempts + 1,
+          notice.id,
+        );
         const sent = await discordRequest<{ id?: string; channel_id?: string }>(
           "POST",
           `/channels/${channelId}/messages`,
@@ -6308,8 +6314,9 @@ export class Workshop extends DurableObject<Env> {
             notice.user_id,
           );
           sql.exec(
-            "UPDATE notices SET next_attempt = ? WHERE id = ?",
+            "UPDATE notices SET next_attempt = ?, attempts = ? WHERE id = ?",
             Date.now(),
+            notice.attempts,
             notice.id,
           );
         } else if (
@@ -6320,8 +6327,9 @@ export class Workshop extends DurableObject<Env> {
           undeliverable();
         else
           sql.exec(
-            "UPDATE notices SET next_attempt = ?, attempts = attempts + 1 WHERE id = ?",
+            "UPDATE notices SET next_attempt = ?, attempts = ? WHERE id = ?",
             Date.now() + this.retry(error, notice.attempts),
+            notice.attempts + 1,
             notice.id,
           );
       }
@@ -12157,6 +12165,7 @@ export class Workshop extends DurableObject<Env> {
           message_id: null,
           generation: post.generation + 1,
           repost: 0,
+          attempts: 0,
           send_channel: post.channel_id,
           published_revision: -1,
         };
