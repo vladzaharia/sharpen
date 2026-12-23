@@ -535,16 +535,6 @@ export function EventsPage({ team, guild, today }: ViewProps) {
             >
               {game.opponent}
             </Link>
-            {!off && !gone && (
-              <button
-                type="button"
-                className="rally-events-page__swap"
-                disabled={pending}
-                onClick={() => edit()}
-              >
-                Change game
-              </button>
-            )}
           </li>
         )}
       </ul>
