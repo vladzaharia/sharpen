@@ -1767,6 +1767,57 @@ describe("moves and cancellations", () => {
     },
   );
 
+  it.each([
+    ["a player", pc],
+    ["a sub", guest],
+  ])(
+    "tells %s who noted them in the moved DM, in place of the noted one",
+    async (_, who) => {
+      await seed();
+      const g = await game(GAME);
+      await answerAll(g);
+      await subIn(g, true);
+      await inServer((_, sql) =>
+        sql.exec(
+          "UPDATE availability SET set_by = 'pb' WHERE game_id = ? AND person_id = ?",
+          g,
+          who.id,
+        ),
+      );
+      await inServer((core) =>
+        queueAnsweredFor(
+          core,
+          g,
+          who.id,
+          "in",
+          { name: "pb", rank: "captain" },
+          AFTER,
+        ),
+      );
+      const answered = (await notices()).find((id) =>
+        id.includes(":answered:"),
+      );
+      await moveTo(g, GAME + 86400, "2030-01-04");
+      expect(await held(answered ?? "")).toBe("drop");
+      const id = movedId(g, GAME + 86400, "r", who);
+      expect(await held(id)).toBe("send");
+      expect(await messageOf(id)).toContain("pb marked you In. Still in?");
+    },
+  );
+
+  it("names nobody in the moved DM of a player's own answer", async () => {
+    await seed();
+    const g = await game(GAME);
+    await answer(g, pc.id, "in");
+    await inServer((_, sql) =>
+      sql.exec("UPDATE availability SET set_by = person_id"),
+    );
+    await moveTo(g, GAME + 86400, "2030-01-04");
+    const id = movedId(g, GAME + 86400, "r", pc);
+    expect(await held(id)).toBe("send");
+    expect(await messageOf(id)).not.toContain("marked you");
+  });
+
   it("drops a moved DM when the game moved again or the player answered, and a cancelled one after a restore", async () => {
     await seed();
     const g = await game(GAME);

@@ -535,6 +535,8 @@ export function movedMessage(
   cardUrl: string | undefined,
   mine: MovedState = null,
   askId?: string,
+  /** Who answered for them, where someone did. */
+  notedBy?: string,
 ): Message {
   const kind = reask ? "mr" : "mv";
   const answered = reask && mine !== null && !mine.reconfirm;
@@ -545,6 +547,10 @@ export function movedMessage(
     const [emoji, state] = STATES[mine.status];
     lines.push(`${textEmoji(emoji)} ${state}`);
   }
+  if (notedBy && mine)
+    lines.push(
+      `${textEmoji(STATES[mine.status][0])} ${escapeMarkdown(notedBy)} marked you ${{ in: "In", maybe: "Maybe", out: "Out" }[mine.status]}. Still in?`,
+    );
   const button = (action: "still-in" | "in" | "out", label: string) =>
     ({
       type: 2,

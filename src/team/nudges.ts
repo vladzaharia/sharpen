@@ -721,6 +721,14 @@ function changeReady(
         cardUrl(core, guildId, game.id),
         mine,
         who.askId,
+        reask && mine && mine.set_by !== who.personId
+          ? sql
+              .exec<{ name: string }>(
+                "SELECT name FROM people WHERE id = ?",
+                mine.set_by,
+              )
+              .toArray()[0]?.name
+          : undefined,
       ),
     ),
     noticeId,
@@ -1117,8 +1125,10 @@ function answeredForHolds(sql: Sql, gameId: string, discordId: string) {
     )
     .toArray()[0]?.person_id;
   if (!game || !personId) return false;
-  if (teamMemberIds(sql, game.team_id).includes(personId)) return true;
   const mine = answerOf(sql, gameId, personId);
+  // After a change of date the moved DM asks them again, and says who noted them.
+  if (mine?.reconfirm && mine.status !== "out") return false;
+  if (teamMemberIds(sql, game.team_id).includes(personId)) return true;
   return !!guestOf(sql, gameId, personId) && !!mine && mine.set_by !== personId;
 }
 
