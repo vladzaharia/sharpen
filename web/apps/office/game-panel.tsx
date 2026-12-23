@@ -107,7 +107,11 @@ export function GamePanel({ id }: { id: string }) {
           close={close}
         />
       ) : (
-        <OfficePane title="Game" onClose={close} className="office-game">
+        <OfficePane
+          title={query.isPending ? "\u00a0" : "Game"}
+          onClose={close}
+          className="office-game"
+        >
           {query.isPending ? (
             <Pending />
           ) : (

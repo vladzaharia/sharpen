@@ -84,9 +84,7 @@ function Ghost() {
     <div role="status" aria-label="Loading">
       <div aria-hidden="true">
         {bones([46, 58, 38], "office-week__ghost")}
-        <Group name="This week">
-          {bones([72, 64, 80], "office-week__ghost office-week__ghost--lanes")}
-        </Group>
+        {bones([72, 64, 80], "office-week__ghost office-week__ghost--lanes")}
       </div>
     </div>
   );
@@ -398,7 +396,13 @@ export function OfficeWeek() {
     access.teams && games,
     access.sharpening && work,
   ]);
-  if (!jobs.length && answered === "reading")
+  // A read that can add a job, or the pause notice, would push the week down: all are waited for.
+  if (
+    answered === "reading" ||
+    (reads && access.teams && review.isLoading) ||
+    (reads && access.server && settings.isLoading) ||
+    league.isLoading
+  )
     return (
       <Frame title={weekTitle(jobs, answered)}>
         {strip}
