@@ -55,7 +55,7 @@ export const rollLook = ({ game, roll }: RollJob, { home }: Day): Look => ({
 
 /** The roll call's tour begins on its own page: from the day's page it is offered, and leads there. */
 export function useRollTour(props: ScreenProps) {
-  const { game, time } = props;
+  const { game, time, step } = props;
   const { missing } = useRollRows(props);
   const open =
     game.status === "scheduled" &&
@@ -71,6 +71,11 @@ export function useRollTour(props: ScreenProps) {
           lead: { to: `/apps/gameday/${game.id}`, search: { tab: "roll" } },
         }
       : undefined,
+  );
+  // The overview is not offered either once people arrive.
+  useTourPlan(
+    "gameday-captain",
+    open && missing.length && step === "roll" ? { offer: false } : undefined,
   );
 }
 

@@ -55,8 +55,10 @@ const NARROW = `(max-width: ${DOCK_WIDTH}px)`;
 const anchorOf = (tour: TourDescriptor | null, index: number) => {
   const step = tour?.steps[index];
   if (!step) return null;
-  const name = stepAnchor(step, matchMedia(NARROW).matches);
-  const node = target(name);
+  const narrow = matchMedia(NARROW).matches;
+  // Between a phone and a desktop a page may show either of the two.
+  const node =
+    target(stepAnchor(step, narrow)) ?? target(stepAnchor(step, !narrow));
   if (!node || !step.within || node.closest(DIALOG)) return node ?? null;
   return step.within === "pane" && node.closest("[data-tour-pane]")
     ? node
