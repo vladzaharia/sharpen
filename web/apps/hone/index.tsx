@@ -464,7 +464,14 @@ function Workspace({ guild, team, staff }: Props) {
           staff={staff}
           scrimmage={page === "scrimmages"}
           initialGame={game}
-          select={(game) => select({ page: "replays", game })}
+          // A scrimmage has no other games: its way on is the list.
+          select={(game) =>
+            select(
+              page === "scrimmages"
+                ? { page: "scrimmages" }
+                : { page: "replays", game },
+            )
+          }
           at={at ?? 0}
           number={detail}
           playerView={playerView}
