@@ -37,7 +37,6 @@ if (use("captain") && process.env.DOCS_APPROVAL_ONLY) {
   process.env.DOCS_MORE_ONLY = "1";
   await gameday(kinds);
   await gamedayApproval(kinds);
-  await shared.h.browser.close();
 } else if (use("captain")) {
   await gameday(kinds);
   await captainTraining();
@@ -58,5 +57,7 @@ if (use("hone-plus")) {
   await honePlus(browser);
   await browser.close();
 }
+// The harness opens its browser when it is imported; left open, it keeps the script running.
+await (await import("./gameday-harness.mjs")).browser.close();
 const bytes = written.reduce((sum, item) => sum + item.bytes, 0);
 console.log(`${written.length} shots, ${Math.round(bytes / 1024)} KB`);

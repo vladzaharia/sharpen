@@ -38,7 +38,6 @@ import { CANONICAL_ORIGIN } from "../../src/origin.ts";
 import { downloadLinks, platformMark } from "../download-links.ts";
 import { emojiDefs } from "../site/emoji.mjs";
 import { icon as lineIcon } from "../site/home/parts.mjs";
-import { icePlayback, renderIceScene, sceneStyles } from "../site/ice/art.mjs";
 import { buildDevelopment } from "./development/build.mjs";
 import { frame, marks, plain, start } from "./frame.mjs";
 import { homeStyles, prune } from "./look.mjs";
@@ -159,6 +158,36 @@ const compact = (code, loader) =>
 const ui = await buildUi();
 const generated = join(ROOT, "web/generated");
 const stage = mkdtempSync(join(generated, ".guide-"));
+/** A phone picture that follows words stands beside them, not alone under them. */
+function besidePhones(html) {
+  const parts = [];
+  let depth = 0;
+  let start = 0;
+  for (const tag of html.matchAll(/<(\/?)([a-z][\w-]*)[^<>]*?(\/?)>/g)) {
+    const [text, close, name, self] = tag;
+    const alone = self || /^(?:br|hr|img|input|source|wbr)$/.test(name);
+    if (depth === 0) start = tag.index;
+    if (!alone) depth += close ? -1 : 1;
+    if (depth === 0)
+      parts.push({ name, start, end: tag.index + text.length, open: text });
+  }
+  let out = "";
+  let done = 0;
+  parts.forEach((part, at) => {
+    if (
+      part.name !== "figure" ||
+      !/class="shot phone"/.test(html.slice(part.start, part.end).split(">")[0])
+    )
+      return;
+    let first = at;
+    while (/^(?:p|ol|ul|table)$/.test(parts[first - 1]?.name ?? "")) first--;
+    if (first === at || parts[first].start < done) return;
+    out += `${html.slice(done, parts[first].start)}<div class="beside"><div>${html.slice(parts[first].start, part.start)}</div>${html.slice(part.start, part.end)}</div>`;
+    done = part.end;
+  });
+  return out + html.slice(done);
+}
+
 async function renderer() {
   const outfile = join(stage, "frame.mjs");
   try {
@@ -176,7 +205,7 @@ async function renderer() {
     rmSync(stage, { recursive: true, force: true });
   }
 }
-const { replay, symbols, messageExamples } = await renderer();
+const { faceoff, symbols, messageExamples } = await renderer();
 const {
   pages: examples,
   files,
@@ -500,7 +529,7 @@ const clockFaces = postcss
   .parse(readFileSync(join(DIR, "../../packages/ui/src/segment.css"), "utf8"))
   .nodes.filter((node) => node.type === "atrule" && node.name === "font-face")
   .join("\n");
-// A drawn scene and the download buttons still use the package's tokens and buttons.
+// The download buttons still use the package's tokens and buttons.
 const articleStyles = postcss.parse(
   guideStyles(ui.stylesFor(["tokens-old", "tokens", "buttons"])),
 );
@@ -572,16 +601,9 @@ for (const page of pages) {
   const scripts = page.scripts ?? [];
   if (scripts.length !== (dev ? 2 : 0))
     fail(page.file, "unexpected example scripts");
-  const shown = new Set();
   const { html: withEmoji, used } = dev
     ? { html: page.body, used: new Set() }
     : expandEmoji(page.file, messageExamples(page.body));
-  function draw(name) {
-    shown.add(name);
-    const drawing = expandEmoji(page.file, renderIceScene(name));
-    for (const emoji of drawing.used) used.add(emoji);
-    return `<div class="guide-scene" data-replay-scene>${drawing.html}${replay(name)}</div>`;
-  }
   // Keep example source and server-rendered React untouched. Only extract the headings.
   let body, toc;
   if (dev) {
@@ -600,8 +622,8 @@ for (const page of pages) {
         />([^<]*)</g,
         (_, t) => `>${t.replace(/(\d:\d\d) (AM|PM)\b/g, "$1\u00a0$2")}<`,
       )
-      .replace(/\{\{scene:([a-z-]+)\}\}/g, (_, name) => draw(name));
-    body = text;
+      .replaceAll("{{rink:faceoff}}", faceoff);
+    body = besidePhones(text);
   }
   const hidden = page.group === UNLISTED;
   const order = hidden ? unlisted : sequence;
@@ -624,8 +646,7 @@ for (const page of pages) {
   // An example brings its own base rules; the frame around it keeps the site's.
   const look = homeStyles(shell, dev ? EXAMPLES : "");
   const whole = dev ? shell.replace("{{slot:body}}", () => body) : shell;
-  const packaged =
-    !dev && (shown.size > 0 || body.includes('class="download-links"'));
+  const packaged = !dev && body.includes('class="download-links"');
   const fill = {
     title: home ? "Sharpen guides" : `${esc(page.title)} | Sharpen guides`,
     description: esc(page.description),
@@ -651,7 +672,6 @@ for (const page of pages) {
           prune(discord, whole, { script, within: ".dc" }),
         body.includes('class="download-links"') && downloads,
         body.includes("ice-digits") && clockFaces,
-        shown.size && sceneStyles(shown),
         page.css,
         hidden && PLUS_STYLE,
       ]
@@ -660,11 +680,7 @@ for (const page of pages) {
       "css",
     ),
     script: compact(
-      shown.size
-        ? `${script}\n${icePlayback}\ndocument.addEventListener("DOMContentLoaded", () => window.sharpenIce.mount());`
-        : page.bookmarks
-          ? `if (!${page.bookmarks}) { ${script} }`
-          : script,
+      page.bookmarks ? `if (!${page.bookmarks}) { ${script} }` : script,
       "js",
     ),
     sheet: page.sheet ? exampleStyles(page, page.sheet) : "",

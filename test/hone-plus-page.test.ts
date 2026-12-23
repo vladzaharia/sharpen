@@ -63,6 +63,13 @@ describe("the Hone+ page for invited teams", () => {
       expect(html).toContain(`href="${publicUrl(address, CANONICAL_ORIGIN)}"`);
   });
 
+  it("opens the guide from both of its guide links", async () => {
+    const links = [...page.matchAll(/href="([^"]*\/docs\/hone\+[^"]*)"/g)];
+    expect(links).toHaveLength(2);
+    for (const [, link] of links)
+      expect((await SELF.fetch(link ?? "")).status, link).toBe(200);
+  });
+
   it("names the controls a team with Hone+ finds", () => {
     expect(page).toContain("Players open Hone+, then Reviews, in Stride.");
     expect(page).toContain("adds a rink video. For a LiveBarn Pano recording");

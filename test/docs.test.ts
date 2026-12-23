@@ -502,44 +502,16 @@ describe("the guides under /docs", () => {
       );
   });
 
-  it("shares the current artwork and playback only with illustrated guides", () => {
-    const kit = pages["/docs/kit"] ?? "";
-    const artwork = variables(/\.ice-art\s*\{([^}]*)\}/.exec(kit)?.[1] ?? "");
-    expect(artwork["--clock"]).toBe(APP_ACCENT);
-    expect(artwork["--ice"]).toBe(APP_SNOW);
-    expect(artwork["--rafters"]).toBe(APP_INK);
-    expect(artwork["--display"]).toContain("Archivo");
-    expect(artwork["--text"]).toContain("Inter");
-    expect(rootVars(kit)["--font-jersey"]).not.toBe(artwork["--font-jersey"]);
+  it("draws no people, and a rink where a guide explains a faceoff", () => {
     for (const html of Object.values(pages)) {
-      const drawings = html.match(/<figure class="ice-art"/g) ?? [];
-      expect(html.includes("sharpenIce")).toBe(drawings.length > 0);
-      expect(html.match(/<button[^>]+data-replay=/g) ?? []).toHaveLength(
-        drawings.length,
-      );
-      expect(html).not.toContain("/fonts/big-shoulders-latin.woff2");
+      expect(html).not.toContain('class="ice-art"');
+      expect(html).not.toContain("sharpenIce");
     }
-  });
-
-  it("keeps motions attached to the right Guide scenes", () => {
-    const lineups = pages["/docs/captain/lineups"];
-    const subs = pages["/docs/captain/subs"];
-    const messages = pages["/docs/admin/messages"];
-    const kit = pages["/docs/kit"];
-    for (const [chapter, motion] of [
-      [lineups, "draw-reel"],
-      [subs, "missing-keeper"],
-      [messages, "close-sign"],
-    ] as const) {
-      expect(chapter).toContain(`@keyframes ${motion}`);
-      for (const other of [lineups, subs, messages]) {
-        if (other !== chapter)
-          expect(other).not.toContain(`@keyframes ${motion}`);
-      }
+    for (const path of ["/docs/captain/lineups", "/docs/hone+/player"]) {
+      expect(pages[path]).toContain('<div class="rink-play">');
+      expect(pages[path]).toContain('class="ice__pass"');
+      expect(pages[path]).toContain('class="ice__done"');
     }
-    for (const motion of ["turn-latch", "locker-lift-rack", "wheel-turn"])
-      expect(kit).toContain(`@keyframes ${motion}`);
-    expect(kit).not.toContain("@keyframes two-passes");
   });
 
   it("ships interactive menu styles only with the component guide", async () => {
