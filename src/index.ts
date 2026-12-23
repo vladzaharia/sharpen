@@ -489,7 +489,8 @@ async function route(
       const { docsHashes, docsHtml, docsResource } = await import("./docs");
       const resource = await docsResource(path, url.origin, env.ASSETS);
       if (resource) return resource;
-      const trimmed = path.replace(/\/+$/, "");
+      // A plus sign typed or pasted as %2B leads to the same page.
+      const trimmed = path.replace(/\/+$/, "").replace(/%2B/gi, "+");
       const hashes = docsHashes(trimmed);
       if (hashes) {
         if (trimmed !== path)
@@ -502,8 +503,12 @@ async function route(
           url.origin,
           installUrl(env.DISCORD_APPLICATION_ID),
         );
-        if (html !== null)
-          return hashedPage(html, hashes, url.origin, false, DOCS_EXTRA);
+        if (html !== null) {
+          const page = hashedPage(html, hashes, url.origin, false, DOCS_EXTRA);
+          if (/^\/docs\/hone\+(\/|$)/.test(path))
+            page.headers.set("X-Robots-Tag", "noindex");
+          return page;
+        }
       }
       if (/^\/docs\//.test(path) && browserNavigation(request))
         return supportPage(env, "missing", missingPage, url.origin, 404);

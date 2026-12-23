@@ -25,6 +25,7 @@ import { outbound } from "./setup";
 const origin = "https://sharpen.example";
 const pages = docs.pages as Record<string, string>;
 const paths = Object.keys(pages);
+const unlisted = (path: string) => path.startsWith("/docs/hone+");
 // Check the instructions themselves, excluding sidebar, search terms and next-page links.
 const article = (path: string) =>
   /<article\b[^>]*>([\s\S]*?)<\/article>/.exec(pages[path] ?? "")?.[1] ?? "";
@@ -92,8 +93,9 @@ describe("the guides under /docs", () => {
     expect(paths).not.toContain("/docs/training");
     const privateText =
       /\bHone\s*(?:\+|plus\b|&plus;|&#(?:43|x2b);)|\bLiveBarn\b|\/docs\/training\b|\bOn-ice drills\b|#(?:training|film-reports|game-film)\b/i;
+    // The unlisted Hone+ guide is the one place that names them.
     for (const [path, page] of Object.entries(pages)) {
-      expect(page, path).not.toMatch(privateText);
+      if (!unlisted(path)) expect(page, path).not.toMatch(privateText);
     }
     expect(JSON.stringify(docs.index)).not.toMatch(privateText);
     expect(studies).not.toMatch(privateText);
@@ -713,7 +715,7 @@ describe("the guides under /docs", () => {
         .replace(/&amp;/g, "&")
         .replace(/&#39;|&rsquo;/g, "'")
         .replace(/\s+/g, " ");
-    const problems = (html: string) => {
+    const problems = (html: string, names: RegExp[] = []) => {
       const all = visible(html)
         .split(/(?<=[.!?])\s+/)
         .map((sentence) => sentence.trim());
@@ -722,7 +724,8 @@ describe("the guides under /docs", () => {
         if (!/\bHone\b/.test(sentence)) return;
         if (approved.test(sentence)) return;
         let rest = sentence;
-        for (const label of labels) rest = rest.replace(label, " ");
+        for (const label of [...names, ...labels])
+          rest = rest.replace(label, " ");
         if (/\bHone\b/.test(rest) || explains.test(rest)) {
           found.push(sentence);
           return;
@@ -759,7 +762,10 @@ describe("the guides under /docs", () => {
     let named = 0;
     for (const [path, html] of Object.entries(pages)) {
       if (/\bHone\b/.test(visible(html))) named += 1;
-      expect(problems(html), path).toEqual([]);
+      // On the unlisted guide the product's name is a label; its sentence is
+      // still read for explanations.
+      const names = unlisted(path) ? [/\bHone\+/g] : [];
+      expect(problems(html, names), path).toEqual([]);
     }
     expect(named).toBeGreaterThan(0);
   });
@@ -793,7 +799,8 @@ describe("the guides under /docs", () => {
       expect(response.status, path).toBe(200);
       expect(html).toContain(`rel="canonical" href="${url.href}"`);
       expect(html).toContain(`property="og:url" content="${url.href}"`);
-      expect(html).toContain(`href="${base}/start/apps"`);
+      // The unlisted guide's menu holds only its own pages.
+      if (!unlisted(path)) expect(html).toContain(`href="${base}/start/apps"`);
       expect(html).toContain('class="h-logo" href="https://sharpen.here/"');
       for (const [, href] of html.matchAll(/<a\b[^>]*\shref="([^"]+)"/g)) {
         const { hostname } = new URL(href ?? "", url);

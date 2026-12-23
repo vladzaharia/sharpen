@@ -64,6 +64,14 @@ const GROUPS = [
   ["development", "Development"],
 ];
 const GROUP_NAMES = new Map(GROUPS);
+// The Hone+ guide is public and unlisted: it links only to itself, and no list names it.
+const UNLISTED = "plus";
+const UNLISTED_NAMES = new Map([[UNLISTED, "Hone+"]]);
+/** The H+ sign on its black, as web/apps/hone/mark.tsx draws it. */
+const PLUS_MARK =
+  '<p class="hplus"><svg viewBox="0 0 131 80" role="img" aria-label="Hone+"><g transform="matrix(1 0 -.225 1 18 0)"><path d="M0 6 6 0H21V74L15 80H0Z"/><path d="M16 30H49V50H16Z"/><path transform="translate(43)" d="M0 6 6 0H21V74L15 80H0Z"/></g><path d="M99 21 104 16H115V32H131V43L126 48H115V59L110 64H99V48H83V37L88 32H99Z"/></svg></p>';
+const PLUS_STYLE =
+  ".hplus{display:inline-flex;padding:10px 14px;background:#000;color:#12e8ca}.hplus svg{width:auto;height:28px;fill:currentColor}";
 const FIELDS = ["title", "description", "group", "order"];
 /** The pages outside /docs that a guide may link to. */
 const SITE_ROUTES = new Set([
@@ -120,6 +128,7 @@ function readPage(file) {
   if (
     meta.group !== "home" &&
     meta.group !== "none" &&
+    meta.group !== UNLISTED &&
     !GROUP_NAMES.has(meta.group)
   )
     fail(
@@ -218,6 +227,8 @@ const groups = GROUPS.map(([key, name]) => ({
   name,
   pages: listed(key),
 })).filter((g) => g.pages.length);
+const unlisted = listed(UNLISTED);
+const unlistedNavigation = [{ key: UNLISTED, name: "Hone+", pages: unlisted }];
 /** Reading order for previous and next: the home, then each guide in sidebar order. */
 const sequence = [byPath.get("/docs"), ...groups.flatMap((g) => g.pages)];
 // The two source documents are direct links, outside the article sequence and sitemap.
@@ -594,20 +605,24 @@ for (const page of pages) {
       .replace(/\{\{scene:([a-z-]+)\}\}/g, (_, name) => draw(name));
     body = text;
   }
-  const at = sequence.indexOf(page);
+  const hidden = page.group === UNLISTED;
+  const order = hidden ? unlisted : sequence;
+  const at = order.indexOf(page);
   const shell = (
     home
       ? start({ page, groups: homeNavigation, every: navigation })
       : frame({
           page,
-          groups: navigation,
-          names: GROUP_NAMES,
+          groups: hidden ? unlistedNavigation : navigation,
+          names: hidden ? UNLISTED_NAMES : GROUP_NAMES,
           toc,
-          prev: sequence[at - 1],
-          next: at < 0 ? undefined : sequence[at + 1],
+          prev: order[at - 1],
+          next: at < 0 ? undefined : order[at + 1],
           hasShots: !dev && body.includes('class="zoom"'),
         })
-  ).replace("{{slot:body}}", () => (dev ? "{{slot:body}}" : body));
+  ).replace("{{slot:body}}", () =>
+    dev ? "{{slot:body}}" : (hidden ? PLUS_MARK : "") + body,
+  );
   // An example brings its own base rules; the frame around it keeps the site's.
   const look = homeStyles(shell, dev ? EXAMPLES : "");
   const whole = dev ? shell.replace("{{slot:body}}", () => body) : shell;
@@ -623,7 +638,9 @@ for (const page of pages) {
       ? `<link rel="alternate" type="text/markdown" href="${esc(page.markdown)}">`
       : "",
     robots:
-      page.group === "none" ? '<meta name="robots" content="noindex">\n' : "",
+      page.group === "none" || hidden
+        ? '<meta name="robots" content="noindex">\n'
+        : "",
     style: compact(
       [
         packaged && articleStyles.toString(),
@@ -635,6 +652,7 @@ for (const page of pages) {
         body.includes("ice-digits") && clockFaces,
         shown.size && sceneStyles(shown),
         page.css,
+        hidden && PLUS_STYLE,
       ]
         .filter(Boolean)
         .join("\n"),
@@ -692,7 +710,7 @@ for (const page of pages) {
     ...(page.sheet ? { sheet: page.sheet.src } : {}),
   };
   built[page.path] = html;
-  if (page.group !== "none") index.push(page.path);
+  if (page.group !== "none" && !hidden) index.push(page.path);
 }
 
 // Every internal link and #fragment lands somewhere.
@@ -827,5 +845,19 @@ function save(name, contents) {
 }
 save(
   "docs.json",
-  JSON.stringify({ pages: built, index, csp, files, archive, starter, tags }),
+  JSON.stringify({
+    pages: built,
+    index,
+    csp,
+    // What the offline worker may name.
+    offline: Object.fromEntries(
+      Object.entries(csp).filter(
+        ([path]) => byPath.get(path)?.group !== UNLISTED,
+      ),
+    ),
+    files,
+    archive,
+    starter,
+    tags,
+  }),
 );

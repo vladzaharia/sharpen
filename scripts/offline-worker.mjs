@@ -223,7 +223,7 @@ export function offlineWorkers() {
       async handler(_, bundle) {
         const guides = JSON.parse(
           readFileSync(join(root, "web/generated/docs.json"), "utf8"),
-        ).csp;
+        ).offline;
         for (const app of [...Object.keys(APP_SOURCES), "docs"]) {
           const { bytes, mediaBytes, ...config } = offlineList(
             app,
