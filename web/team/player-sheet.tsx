@@ -19,6 +19,7 @@ import {
   hasHistory,
   LeaguePane,
   LinkAccountPane,
+  Loses,
   MergePane,
 } from "../apps/office/links";
 import {
@@ -258,6 +259,7 @@ export function PlayerSheet({
         <LeaguePane
           row={row}
           teams={teams}
+          timeZone={data.timeZone}
           busy={busy}
           onUnlink={(player) => ask({ kind: "unlink", player })}
           onClose={close}
@@ -301,7 +303,7 @@ export function PlayerSheet({
             onClose={() => ask({ kind: "history" })}
             title={undoMergeTitle(row.merge.name || "the account")}
             confirm={UNDO_MERGE}
-            tone="danger"
+            cancel="Keep merged"
             onConfirm={() =>
               run(
                 {
@@ -312,10 +314,6 @@ export function PlayerSheet({
               )
             }
           >
-            <strong>
-              {name}
-              {row.number ? ` #${row.number}` : ""}
-            </strong>
             <p>{undoMergeBody(row.merge.name || "The account")}</p>
           </ConfirmDialog>
         )}
@@ -360,6 +358,7 @@ export function PlayerSheet({
             onClose={() => ask({ kind: "account", chosen: linking.discordId })}
             title={linkAccountTitle(linking.name || "the account", name)}
             confirm="Link"
+            cancel="Back"
             onConfirm={() =>
               run(
                 {
@@ -377,8 +376,14 @@ export function PlayerSheet({
               )
             }
           >
-            {replacing && <p>{linkAccountReplaces(replacing)}</p>}
-            {passOver.length > 0 && <p>Passes over {passOver.join(", ")}.</p>}
+            <Loses
+              lines={[
+                ...(replacing ? [linkAccountReplaces(replacing)] : []),
+                ...(passOver.length > 0
+                  ? [`Passes over ${passOver.join(", ")}.`]
+                  : []),
+              ]}
+            />
           </ConfirmDialog>
         )}
       </>
@@ -575,10 +580,10 @@ export function PlayerSheet({
           {...confirmProps}
           title={`Add ${name} as a separate player?`}
           confirm="Add as player"
-          tone="danger"
+          cancel="Back"
           onConfirm={add}
         >
-          <p>Passes over {passOver.join(", ")}.</p>
+          <Loses lines={[`Passes over ${passOver.join(", ")}.`]} />
         </ConfirmDialog>
       )}
       {intent?.kind === "remove" && personId && (
@@ -604,7 +609,6 @@ export function PlayerSheet({
           title={`${replaces ? "Move" : "Link"} ${chipText(moving)}?`}
           confirm={replaces ? "Move link" : "Confirm"}
           cancel={replaces ? "Keep current" : "Cancel"}
-          tone="danger"
           onConfirm={() => link(moving, !!replaces)}
         >
           <dl className="roster-facts">

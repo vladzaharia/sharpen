@@ -1,5 +1,5 @@
 import { CircleAlert } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { Plate } from "../../../../packages/ui/src";
 import { Task, type TaskProps } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
@@ -22,6 +22,18 @@ export function OfficePane({
   className = "",
   ...task
 }: TaskProps & { refusal?: ReactNode }) {
+  // A step that takes the pressed row away leaves the focus nowhere: its title takes it.
+  const mark = useRef<HTMLSpanElement>(null);
+  const shown = useRef(task.title);
+  useEffect(() => {
+    if (shown.current === task.title) return;
+    shown.current = task.title;
+    if (document.activeElement !== document.body) return;
+    mark.current
+      ?.closest(".shell-side")
+      ?.querySelector("h2")
+      ?.focus({ preventScroll: true });
+  });
   return (
     <Task
       {...task}
@@ -36,6 +48,7 @@ export function OfficePane({
       }
     >
       <Styles href={css} />
+      <span hidden ref={mark} />
       {task.children}
     </Task>
   );
@@ -54,18 +67,29 @@ export type PaneRow = {
   onPress?: () => void;
   /** The row can be chosen but not now; it says why under the name. */
   blocked?: boolean;
+  /** Makes the row a link to another site. */
+  href?: string;
+  /** The row takes something away. */
+  danger?: boolean;
 };
 
 /** Names in a pane, each with a line and what stands at its end. */
 export function PaneRows({
   label,
   rows,
+  dense,
 }: {
   label: string;
   rows: readonly PaneRow[];
+  /** One-line facts, nothing to press. */
+  dense?: boolean;
 }) {
   return (
-    <ul className="office-pane__rows" aria-label={label}>
+    <ul
+      className="office-pane__rows"
+      data-dense={dense || undefined}
+      aria-label={label}
+    >
       {rows.map((row) => {
         const body = (
           <>
@@ -83,8 +107,21 @@ export function PaneRows({
           </>
         );
         return (
-          <li key={row.key} data-blocked={row.blocked || undefined}>
-            {row.onPress || row.blocked ? (
+          <li
+            key={row.key}
+            data-blocked={row.blocked || undefined}
+            data-danger={row.danger || undefined}
+          >
+            {row.href ? (
+              <a
+                className="office-pane__press"
+                href={row.href}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {body}
+              </a>
+            ) : row.onPress || row.blocked ? (
               <button
                 type="button"
                 className="office-pane__press"

@@ -257,10 +257,10 @@ export function JoinPane({
   });
   const side = (person: Person, stays: boolean): PaneRow => ({
     key: person.personId,
-    number: person.number,
+    number: person.number || undefined,
     name: person.name || "Player",
     under: [
-      [person.account && "Discord account", games(person)]
+      [person.account && "Has the Discord account", games(person)]
         .filter(Boolean)
         .join(", "),
     ],
@@ -270,23 +270,18 @@ export function JoinPane({
     <OfficePane
       title="Review join"
       busy={write.isPending}
-      onClose={onClose}
+      onClose={back}
       refusal={write.error?.message}
       footer={
-        <>
-          <Button disabled={write.isPending} onClick={back}>
-            Back
+        stale ? (
+          <Button variant="primary" onClick={again}>
+            Review join
           </Button>
-          {stale ? (
-            <Button variant="primary" onClick={again}>
-              Review join
-            </Button>
-          ) : (
-            <Button variant="primary" disabled={!ready} onClick={join}>
-              {JOIN_ACTION}
-            </Button>
-          )}
-        </>
+        ) : (
+          <Button variant="primary" disabled={!ready} onClick={join}>
+            {JOIN_ACTION}
+          </Button>
+        )
       }
     >
       {!mustKeep && (
@@ -317,6 +312,7 @@ export function JoinPane({
         <>
           <h3 className="office-pane__group">Moves</h3>
           <PaneRows
+            dense
             label="Moves"
             rows={(
               [
