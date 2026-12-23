@@ -186,7 +186,7 @@ export default function Subs({ team, guild }: ViewProps) {
       <div className="rally-subs">{children}</div>
     </Task>
   );
-  if (read.error || (!read.data && read.isPaused))
+  if (!read.data && (read.error || read.isPaused))
     return page(
       <Failure
         error={readFailure(read.error, online, "Couldn’t load subs.")}

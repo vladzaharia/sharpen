@@ -372,6 +372,31 @@ export async function run(h, size) {
     assert.deepEqual(t.errors, []);
     await t.context.close();
   }
+  {
+    // Called off and past its start: there is no roll to call from the lineup.
+    const t = await open(size, (s) => {
+      s.games = [
+        lineupGame({
+          status: "cancelled",
+          startsAt: now - 600,
+          information,
+        }),
+      ];
+    });
+    const p = t.page;
+    await p.goto(`${url("/g1")}&team=t1&tab=game`);
+    const side = await pane(p);
+    await side
+      .getByRole("link", { name: "Rulebook" })
+      .waitFor({ timeout: 5000 });
+    await shut(p);
+    await openBlock(p, /lineup/i);
+    assert.equal(
+      await page(p).getByRole("link", { name: "Roll call" }).count(),
+      0,
+    );
+    await t.context.close();
+  }
   if (desktop) return;
   // This game is the bar's Lineup: opened from outside, a phone's header has no Back on it, and
   // the other team's name leads to the same return address.

@@ -87,5 +87,10 @@ describe("a player's line on the sheet", () => {
   });
   it("keeps two of one name apart by their numbers", () => {
     expect(sheetLine(goalRows, { name: "Kim Lee", number: "77" })).toEqual([]);
+    const assisted = [{ ...goalRows[0]!, assistNumerals: ["4", ""] }];
+    expect(sheetLine(assisted, { name: "Sam Fox", number: "4" })).toEqual([
+      "1 assist",
+    ]);
+    expect(sheetLine(assisted, { name: "Sam Fox", number: "12" })).toEqual([]);
   });
 });

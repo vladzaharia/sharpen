@@ -37,12 +37,17 @@ export function sheetLine(
   rows: readonly GoalRow[] = [],
   { name, number }: { name: string; number?: string | null },
 ) {
+  // Two players of one name are told apart by their numbers, where both are known.
+  const worn = (numeral?: string) =>
+    !numeral || !number || numeral === number.trim();
   const goals = rows.filter(
-    (row) =>
-      row.scorer === name &&
-      (!row.numeral || !number || row.numeral === number.trim()),
+    (row) => row.scorer === name && worn(row.numeral),
   ).length;
-  const assists = rows.filter((row) => row.assists.includes(name)).length;
+  const assists = rows.filter((row) =>
+    row.assists.some(
+      (who, at) => who === name && worn(row.assistNumerals?.[at]),
+    ),
+  ).length;
   return [
     goals > 0 && plural(goals, "goal"),
     assists > 0 && plural(assists, "assist"),

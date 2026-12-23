@@ -428,6 +428,78 @@ export async function run(h, size) {
     await page.context.close();
   }
 
+  // An added event that no read holds is opened once: another one opened after it stays.
+  if (size[0] === "desktop") {
+    const page = await open(
+      size,
+      (s) => {
+        s.now = now;
+      },
+      away,
+    );
+    const p = page.page;
+    await p.clock.install({ time: now * 1000 });
+    const coming = [
+      ["e1", "Team dinner", "2026-12-20"],
+      ["e2", "Skate night", "2026-12-22"],
+    ].map(([id, title, day]) => ({
+      ...seed(id, title, `${day}T18:00:00-08:00`, `${day}T20:00:00-08:00`),
+      answers: [],
+      counts: { in: 0, maybe: 0, out: 0 },
+    }));
+    await serve(page, { events: [...coming] });
+    await p.route(`${h.origin}${PATH}**`, (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({
+            json: {
+              events: coming,
+              mayManage: true,
+              timeZone: "America/Los_Angeles",
+              csrf: "csrf",
+              guildId: h.guildId,
+              viewer: page.server.viewer,
+            },
+          })
+        : route.fallback(),
+    );
+    await p.route(`${h.origin}/api/gameday/players**`, (route) =>
+      route.fulfill({
+        json: {
+          count: 0,
+          groups: [],
+          csrf: "csrf",
+          guildId: h.guildId,
+          viewer: page.server.viewer,
+        },
+      }),
+    );
+    await p.goto(url("/team/events"));
+    await p.getByRole("button", { name: "Add event" }).first().click();
+    const form = task(page, "Add event");
+    await form.getByLabel("Title").fill("Old night");
+    await form.getByLabel("Date", { exact: true }).fill("2026-12-28");
+    await form.getByLabel("Start").fill("19:00");
+    await form.getByLabel("End, PT").fill("21:00");
+    await form.getByRole("button", { name: "Add event" }).click();
+    await form.waitFor({ state: "hidden" });
+    await p.waitForURL(/detail|event/);
+    await p.getByText("Skate night").last().click();
+    const band = p.locator(".rally-events-page__band h2");
+    await band.filter({ hasText: /skate\s*night/i }).waitFor({ timeout: 5000 });
+    // The jump back took one frame after the choice.
+    await p.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => requestAnimationFrame(done)),
+          ),
+        ),
+    );
+    await p.clock.runFor(500);
+    assert.match(await band.textContent(), /skate\s*night/i);
+    await page.context.close();
+  }
+
   // A read that failed is not an event that is gone.
   {
     const page = await open(

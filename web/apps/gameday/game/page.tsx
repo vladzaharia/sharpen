@@ -45,6 +45,7 @@ import styles from "./game.css?url";
 import { LineupBody, WhoIsIn } from "./lineup";
 import { announced, skatersOf } from "./places";
 import { StartBody } from "./start";
+import { RulebookLink } from "../../rulebook-link";
 import { LastTime, Leaders } from "./them";
 import { lineupTitle, standOf } from "./words";
 
@@ -217,7 +218,7 @@ export function GameDetails(props: ScreenProps) {
     const line = {
       sign: (<Users aria-hidden />) as ReactElement,
       name: title,
-      fact: own.roster ? plural(skatersOf(places), "skater") : undefined,
+      fact: own.roster ? plural(forwards + defenders, "skater") : undefined,
     };
     parts.push({
       id: "lineup",
@@ -243,7 +244,7 @@ export function GameDetails(props: ScreenProps) {
               name={own.lineupEnabled === false ? "Replies" : "Edit lineup"}
             />
           ) : (
-            <Way to={to("roll")} name="Roll call" />
+            !off && <Way to={to("roll")} name="Roll call" />
           )}
         </>
       ),
@@ -318,6 +319,7 @@ export function GameDetails(props: ScreenProps) {
                 </Link>
               </>
             )}
+            <RulebookLink game team={own.teamId} />
             {own.cardUrl && (
               <a
                 className={buttonClass({})}
