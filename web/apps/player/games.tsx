@@ -176,6 +176,7 @@ export function GamesPage() {
         >
           <div className="calendar-results__hero-slab">
             <Slab
+              views
               label="Games"
               options={segment === "upcoming" ? [UPCOMING, ...VIEWS] : VIEWS}
               value={segment}

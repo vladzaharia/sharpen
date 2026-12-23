@@ -292,6 +292,7 @@ export function FindIcePage({
       {!shut && (
         <div className="calendar-schedule__head-tools">
           <Slab
+            views
             label="When"
             options={[...WHEN]}
             value={(trip ? "" : period) as "week"}

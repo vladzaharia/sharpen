@@ -321,15 +321,6 @@
     text-align: start;
   }
   /* Large text on a phone: the name, the time and the state each take a line. */
-  @container (inline-size < 14rem) {
-    .calendar-schedule__days
-      .ui-strip[data-form="stripe"]
-      .ui-strip__line:has(.calendar-schedule__day-states) {
-      grid-template:
-        "sign name" auto "sign when" auto "sign states" auto / auto
-        minmax(0, 1fr);
-    }
-  }
   .calendar-schedule__days
     .ui-strip[data-form="stripe"]
     .calendar-schedule__day-states {
@@ -341,6 +332,31 @@
     :is(.calendar-schedule__day-when, .calendar-schedule__day-score) {
     grid-area: when;
     align-self: center;
+  }
+  /* Large text on a phone: the name, the time and the state each take a line. */
+  @container (inline-size < 14rem) {
+    .calendar-schedule__days
+      .ui-strip[data-form="stripe"]
+      .ui-strip__line.ui-strip__line {
+      grid-template:
+        "sign name" auto "sign when" auto "sign states" auto / auto
+        minmax(0, 1fr);
+    }
+    .calendar-schedule__days
+      .ui-strip[data-form="stripe"]
+      .ui-strip__line.ui-strip__line
+      .ui-strip__name {
+      grid-area: name;
+    }
+    .calendar-schedule__days
+      .ui-strip[data-form="stripe"]
+      :is(.calendar-schedule__day-when, .calendar-schedule__day-score) {
+      justify-self: start;
+      justify-items: start;
+    }
+    .calendar-schedule__days .calendar-schedule__day-when > span {
+      text-align: start;
+    }
   }
   .calendar-schedule__days .ui-stack__block[data-form="stripe"] {
     flex: 1 0 auto;
