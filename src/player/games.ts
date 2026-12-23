@@ -53,12 +53,12 @@ import {
   leaders,
 } from "../team/stats";
 import { fixtureHome, teamMarks } from "../team/team-marks";
+import { lateFrom } from "../team/ticket/times";
 import { ASK_STOP_BEFORE } from "../team/timing";
 import { benchCount, waitingFor, waitlistPlace } from "../team/waitlist";
 import { people, whoIsIn } from "../team/whos-in";
 import { opponentLines } from "./opponent";
 import { openOffers } from "./sharpening";
-import { lateFrom } from "../team/ticket/times";
 import type {
   GameDayFlag,
   GameState,

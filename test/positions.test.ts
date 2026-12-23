@@ -101,10 +101,12 @@ const submit = (
     message: { flags: 64 } as never,
     data: {
       custom_id,
-      components: Object.entries(values).map(([id, value]): ModalComponent => ({
-        type: 18,
-        component: { type: 3, custom_id: id, values: [value] },
-      })),
+      components: Object.entries(values).map(
+        ([id, value]): ModalComponent => ({
+          type: 18,
+          component: { type: 3, custom_id: id, values: [value] },
+        }),
+      ),
     },
   });
 const all = (c: string, w: string, d: string) => ({ C: c, W: w, D: d });

@@ -25,9 +25,9 @@ import { deletedTwice } from "./ticket/answers";
 import { calledOffTicket } from "./ticket/changed";
 import { finalTicket } from "./ticket/final";
 import {
+  mergeUnsent,
   NIGHT_STATES,
   nightTicket,
-  mergeUnsent,
   splitTicket,
   weekLine,
 } from "./ticket/night";
