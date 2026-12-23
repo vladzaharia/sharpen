@@ -44,6 +44,7 @@ import pairStyles from "./pair.css?url";
 import { grindPlaces } from "./places";
 import receiptStyles from "./receipt.css?url";
 import lifeStyles from "./ring-life.css?url";
+import scanStyles from "./scan.css?url";
 import { cutWords } from "./stock-parts";
 import { GrindPlans } from "./work-tours";
 
@@ -259,6 +260,7 @@ export function GrindFrame() {
       <Styles href={pairStyles} />
       <Styles href={receiptStyles} />
       <Styles href={lifeStyles} />
+      <Styles href={scanStyles} />
       {direct ? (
         <GrindPlans />
       ) : (

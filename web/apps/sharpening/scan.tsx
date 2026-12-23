@@ -1,0 +1,441 @@
+import {
+  Camera,
+  Check,
+  CircleAlert,
+  CircleHelp,
+  CloudOff,
+  Hash,
+  Image,
+  LogIn,
+  type LucideIcon,
+  QrCode,
+  RefreshCw,
+  ScanLine,
+  Search,
+  TriangleAlert,
+  Undo2,
+  X,
+} from "lucide-react";
+import {
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useState,
+} from "react";
+import { Action, Button, Plate, Poster } from "../../../packages/ui/src";
+import { WALK_IN } from "../../../src/copy";
+import { sessionReview } from "../../../src/sharpening/work";
+import type { EventRoster, LabelDetails } from "../../client";
+import { SignIn } from "../../workspace";
+import { useBenchState } from "./bench/context";
+import { Glove } from "./bench/pair";
+import { orderedReservations } from "./roster";
+import type { FaultKind } from "./scan-code";
+
+export type CamView =
+  | { kind: "off" | "idle" | "looking" }
+  | { kind: "fault"; fault: FaultKind; said?: string }
+  | { kind: "foreign"; code: string; guild: string; name: string }
+  | { kind: "unassigned"; label: LabelDetails }
+  | {
+      kind: "held";
+      player: string;
+      name: string;
+      sharpened: boolean;
+      undo?: () => void;
+    };
+export type ScanActs = {
+  again: () => void;
+  cancel: () => void;
+  code: () => void;
+  photo: () => void;
+  find: () => void;
+  assign: () => void;
+  stop: () => void;
+  open: (code: string, guild: string) => void;
+};
+
+type Way = "again" | "next" | "code" | "photo" | "find" | "signin";
+type Screen = {
+  sign: LucideIcon;
+  lines: string[];
+  line?: ReactNode;
+  ways: Way[];
+};
+const WORDS: Record<Exclude<Way, "signin">, string> = {
+  again: "Try again",
+  next: "Scan next",
+  code: "Enter code",
+  photo: "Photo",
+  find: "Find",
+};
+export const FAULTS: Record<FaultKind, Screen> = {
+  blocked: {
+    sign: Camera,
+    lines: ["Camera blocked"],
+    line: "Allow camera access in the browser.",
+    ways: ["again", "code"],
+  },
+  nocamera: { sign: Camera, lines: ["No camera"], ways: ["code", "photo"] },
+  discord: { sign: Camera, lines: ["No camera here"], ways: [] },
+  unknown: {
+    sign: CircleHelp,
+    lines: ["Unknown label"],
+    ways: ["again", "code"],
+  },
+  unavailable: {
+    sign: CircleAlert,
+    lines: ["Label unavailable"],
+    ways: ["again", "code"],
+  },
+  lookup: { sign: TriangleAlert, lines: ["Lookup failed"], ways: ["again"] },
+  notsharpen: {
+    sign: QrCode,
+    lines: ["Not a", "Sharpen label"],
+    line: "Use a Sharpen QR label.",
+    ways: ["again"],
+  },
+  toobig: {
+    sign: Image,
+    lines: ["Image too large"],
+    line: "Choose an image under 12 MB.",
+    ways: ["photo", "again"],
+  },
+  noqr: {
+    sign: Image,
+    lines: ["No QR code", "found"],
+    ways: ["photo", "again"],
+  },
+  revoked: {
+    sign: CircleAlert,
+    lines: ["Label revoked"],
+    line: "This QR code was revoked.",
+    ways: ["next", "find"],
+  },
+  operator: {
+    sign: CircleAlert,
+    lines: ["Operator access", "required"],
+    ways: ["again"],
+  },
+  signin: { sign: LogIn, lines: ["Sign in again"], ways: ["signin"] },
+};
+
+/** The picture of the camera between the two cuts, with the mark a label is held in. */
+export function CamPicture({
+  look,
+  ready,
+  sign: Sign,
+  video,
+  children,
+}: {
+  look: "aim" | "wait" | "looking" | "wrong" | "held";
+  ready?: boolean;
+  /** Stands in the middle where there is no picture. */
+  sign?: LucideIcon;
+  video?: RefObject<HTMLVideoElement | null>;
+  children?: ReactNode;
+}) {
+  return (
+    <div
+      className="grind-scan__cam"
+      data-look={look}
+      data-ready={ready || undefined}
+    >
+      {video && <video ref={video} playsInline muted autoPlay aria-hidden />}
+      <span className="grind-scan__aim" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <i />
+        {look === "aim" && <span className="grind-scan__line" />}
+      </span>
+      {Sign && (
+        <span className="grind-scan__sign" aria-hidden="true">
+          <Sign />
+        </span>
+      )}
+      {children}
+    </div>
+  );
+}
+
+/** A fact in large words, and what can be done about it. */
+export function Said({
+  lines,
+  line,
+  children,
+}: {
+  lines: string[];
+  line?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="grind-scan__said">
+      <div role="status">
+        <Poster as="p" lines={lines} cap={0.1} />
+        {line && <p>{line}</p>}
+      </div>
+      <div className="grind-scan__ways">{children}</div>
+    </div>
+  );
+}
+
+/** The body of the scanner's block on the bench. */
+export function ScanBody({
+  view,
+  video,
+  ready,
+  signal,
+  roster,
+  acts,
+  onStand,
+}: {
+  view: CamView;
+  video: RefObject<HTMLVideoElement | null>;
+  /** The camera shows a picture. */
+  ready: boolean;
+  signal: boolean;
+  roster?: EventRoster;
+  acts: ScanActs;
+  /** The camera opens with this block and stops with it. */
+  onStand: (here: boolean) => void;
+}) {
+  useLayoutEffect(() => {
+    onStand(true);
+    return () => onStand(false);
+  }, [onStand]);
+  const bench = useBenchState();
+  const lost = !signal && view.kind !== "held";
+  const fault = view.kind === "fault" ? FAULTS[view.fault] : undefined;
+  const offered: string[] = fault?.ways ?? [];
+  const noLabel = signal ? undefined : "Labels need a signal";
+  const noFind = signal ? undefined : "Finding a player needs a signal";
+
+  const look = lost
+    ? "wrong"
+    : view.kind === "held"
+      ? "held"
+      : view.kind === "looking"
+        ? "looking"
+        : view.kind === "idle"
+          ? ready
+            ? "aim"
+            : "wait"
+          : "wrong";
+  const sign = lost
+    ? CloudOff
+    : view.kind === "held"
+      ? view.sharpened
+        ? Check
+        : X
+      : view.kind === "looking"
+        ? ready
+          ? undefined
+          : RefreshCw
+        : fault
+          ? fault.sign
+          : view.kind === "foreign"
+            ? CircleAlert
+            : view.kind === "unassigned"
+              ? QrCode
+              : undefined;
+  return (
+    <div className="grind-scan" data-view={lost ? "lost" : view.kind}>
+      <CamPicture
+        look={look}
+        ready={ready && look !== "wrong"}
+        sign={sign}
+        video={video}
+      >
+        {look === "wait" && (
+          <span className="grind-scan__wait" role="status">
+            Starting camera…
+          </span>
+        )}
+      </CamPicture>
+      {lost ? (
+        <Said lines={["Scanning waits"]} line="Labels need a signal.">
+          <Button variant="primary" size="big" onClick={bench.add}>
+            {WALK_IN}
+          </Button>
+        </Said>
+      ) : view.kind === "looking" ? (
+        <Said lines={["Looking up label"]}>
+          <Button size="big" onClick={acts.cancel}>
+            Cancel
+          </Button>
+        </Said>
+      ) : view.kind === "held" ? (
+        <Held view={view} roster={roster} onNext={acts.again} />
+      ) : view.kind === "foreign" ? (
+        <Said lines={[view.name]} line="This label uses a different server.">
+          <Button
+            variant="primary"
+            size="big"
+            onClick={() => acts.open(view.code, view.guild)}
+          >
+            Open result
+          </Button>
+          <Button size="big" onClick={acts.again}>
+            Scan next
+          </Button>
+        </Said>
+      ) : view.kind === "unassigned" ? (
+        <Said
+          lines={["Unassigned label"]}
+          line={
+            <code>
+              {view.label.label.code.slice(0, 6)}
+              <wbr />
+              {view.label.label.code.slice(6)}
+            </code>
+          }
+        >
+          <Button variant="primary" size="big" onClick={acts.assign}>
+            Assign label
+          </Button>
+          <Button size="big" onClick={acts.again}>
+            Scan next
+          </Button>
+        </Said>
+      ) : (
+        fault && (
+          <Said
+            lines={fault.lines}
+            line={
+              view.kind === "fault" && view.fault === "lookup"
+                ? view.said
+                : fault.line
+            }
+          >
+            {fault.ways.map((way, index) =>
+              way === "signin" ? (
+                <SignIn key={way} />
+              ) : (
+                <Button
+                  key={way}
+                  variant={index ? "secondary" : "primary"}
+                  size="big"
+                  onClick={acts[way === "next" ? "again" : way]}
+                >
+                  {WORDS[way]}
+                </Button>
+              ),
+            )}
+          </Said>
+        )
+      )}
+      <Glove>
+        {!offered.includes("code") && (
+          <Action
+            sign={<Hash aria-hidden />}
+            blocked={noLabel}
+            onClick={acts.code}
+          >
+            Code
+          </Action>
+        )}
+        {!offered.includes("photo") && (
+          <Action
+            sign={<Image aria-hidden />}
+            blocked={noLabel}
+            onClick={acts.photo}
+          >
+            Photo
+          </Action>
+        )}
+        {!offered.includes("find") && (
+          <Action
+            sign={<Search aria-hidden />}
+            blocked={noFind}
+            onClick={acts.find}
+          >
+            Find
+          </Action>
+        )}
+        <Action sign={<X aria-hidden />} onClick={acts.stop}>
+          Stop
+        </Action>
+      </Glove>
+    </div>
+  );
+}
+
+/** Between two labels: whose pair is done, how far the session is, and who is next. */
+function Held({
+  view,
+  roster,
+  onNext,
+}: {
+  view: Extract<CamView, { kind: "held" }>;
+  roster?: EventRoster;
+  onNext: () => void;
+}) {
+  const [undone, setUndone] = useState(false);
+  // The roster may not have been read again yet.
+  const count = roster && sessionReview(roster);
+  const waits =
+    roster?.reservations.some(
+      ({ user_id, completed_at }) => user_id === view.player && !completed_at,
+    ) && !undone;
+  const done = count && Math.min(count.total, count.reviewed + (waits ? 1 : 0));
+  const next =
+    roster &&
+    orderedReservations(roster).find(
+      ({ completed_at, user_id }) =>
+        !completed_at && (undone || user_id !== view.player),
+    );
+  return (
+    <div className="grind-scan__ran">
+      <div role="status">
+        <Poster
+          as="p"
+          lines={[view.name, view.sharpened ? "sharpened" : "not sharpened"]}
+          cap={0.1}
+        />
+      </div>
+      {count && (
+        <div className="grind-scan__how">
+          <span className="grind-scan__ticks" aria-hidden="true">
+            {Array.from({ length: count.total }, (_, place) => (
+              <i
+                // biome-ignore lint/suspicious/noArrayIndexKey: a tick is its place
+                key={place}
+                data-done={place < (done ?? 0) || undefined}
+                data-new={place === (done ?? 0) - 1 || undefined}
+              />
+            ))}
+          </span>
+          <p>
+            <span>
+              {done} of {count.total} done
+            </span>
+            {next && (
+              <span>
+                Next <Plate number={next.number} /> {next.name}
+              </span>
+            )}
+          </p>
+        </div>
+      )}
+      <div className="grind-scan__ways">
+        {view.undo && (
+          <Button
+            size="big"
+            disabled={undone}
+            onClick={() => {
+              setUndone(true);
+              view.undo?.();
+              onNext();
+            }}
+          >
+            <Undo2 aria-hidden /> Undo
+          </Button>
+        )}
+        <Button variant="primary" size="big" onClick={onNext}>
+          <ScanLine aria-hidden /> Scan next
+        </Button>
+      </div>
+    </div>
+  );
+}
