@@ -30,6 +30,7 @@ export function savedRegistration(sql: SqlStorage, discordId: string) {
 
 /** The team of the player's next game, or the first one while nothing is scheduled. */
 function nextTeam(sql: SqlStorage, teams: readonly Membership[], now: number) {
+  if (teams.length < 2) return teams[0];
   const next = sql
     .exec<{ team_id: string }>(
       `SELECT team_id FROM games

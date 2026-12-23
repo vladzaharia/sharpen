@@ -343,11 +343,12 @@ try {
     // The list at the side names each team, so a wide screen reads them once.
     // A phone does not until its list is opened.
     const listed = width >= 768 ? ["/api/team/overview"] : [];
+    // Only the group of the page stands open, so its rows wait closed.
     if (listed.length)
       await page
         .locator(".shell-everything__row[href*='/teams/']")
         .first()
-        .waitFor();
+        .waitFor({ state: "attached" });
     assert.deepEqual(
       officeReads
         .filter(
