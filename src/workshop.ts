@@ -503,8 +503,8 @@ import { dmGuild, dmRows } from "./team/dm";
 import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
 import { memberEvent } from "./team/event-answers";
 import { ianaZone } from "./team/league/zone";
-import { teamMemberIds } from "./team/whos-in";
 import { levelSends } from "./team/reminders";
+import { teamMemberIds } from "./team/whos-in";
 import "./team/suspension-refresh";
 import { saveDefault, serverDefault } from "./team/defaults";
 import {
@@ -6834,7 +6834,8 @@ export class Workshop extends DurableObject<Env> {
     const seen = prior();
     if (seen) return seen.in_place ? { type: 6 } : deferredPrivate;
     let member:
-      (MemberStatus & { nick?: string | null; roles?: string[] }) | null;
+      | (MemberStatus & { nick?: string | null; roles?: string[] })
+      | null;
     try {
       member = await discordRequest(
         "GET",
@@ -7441,7 +7442,9 @@ export class Workshop extends DurableObject<Env> {
         statistics(
           this.statistics(),
           (stats[1] === "member" ? "people" : stats[1]) as
-            "overview" | "hollows" | "people",
+            | "overview"
+            | "hollows"
+            | "people",
           stats[1] === "member" ? i.data?.values?.[0] : undefined,
         ),
         i,
@@ -7720,7 +7723,11 @@ export class Workshop extends DurableObject<Env> {
       const message = catalogueMessage(
         this.stock(),
         (catalogue?.[1] ?? "common") as
-          "common" | "radius" | "fire" | "radius-more" | "radius-last",
+          | "common"
+          | "radius"
+          | "fire"
+          | "radius-more"
+          | "radius-last",
         this.profiles.read(actor.id).current_hollow,
       );
       return privateMessage(message, i);

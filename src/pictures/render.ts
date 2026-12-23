@@ -11,8 +11,8 @@ import { moved } from "./faces/moved";
 import { filled, hole, room, started, time } from "./faces/night";
 import { season } from "./faces/season";
 import { pair, rack, ring, swap } from "./faces/sharpening";
-import { week } from "./faces/week";
 import { sweaterBack } from "./faces/sweater";
+import { week } from "./faces/week";
 import { yours } from "./faces/yours";
 import type { PictureClub, PictureSpec } from "./spec";
 
