@@ -11,6 +11,7 @@ import { lineupSettings } from "../smartmatch/method";
 import { type DraftRoster, draftLabels } from "../smartmatch/reasons";
 import { type GameLine, gameLines } from "../stats";
 import { type Evidence, reviewEvidence } from "./evidence";
+import { type FilmSide, filmSides } from "./film-sides";
 import { iceReviewSql } from "./ice-sql";
 import { linkedFixture, resolvedOpponent } from "./identity";
 import { learningState, practiceOrder } from "./learning";
@@ -71,6 +72,8 @@ export type HoneData = {
   draftRoster?: DraftRoster;
   evidence?: Evidence;
   scrimmages?: ScrimmageHistory;
+  /** The end the viewer said is theirs, by film. */
+  filmSides?: Record<string, FilmSide>;
   replays?: ReplayListing[];
   reviews?: Recap[];
   reviewVersions?: Record<string, string>;
@@ -378,6 +381,8 @@ export function honeView(
     if (archive) data.scrimmages = archive;
     const replays = gameReplays(sql, a, going);
     if (replays.length) data.replays = replays;
+    // Scrimmage films ask too. Without a linked person no answer can be kept.
+    if (a.personId) data.filmSides = filmSides(sql, a);
     data.evidence = report;
     data.reviews = reviews;
     if (!a.review) {

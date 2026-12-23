@@ -17,6 +17,7 @@ import {
   exerciseRating,
   loggedSheet,
   type StrengthState,
+  trainingOptions,
 } from "../src/training/away/session";
 import {
   elapsedSeconds,
@@ -314,5 +315,24 @@ describe("On-demand workouts", () => {
       suggest(defaultRequest, required(another(defaultRequest, 0))),
     );
     expect(suggest({ ...defaultRequest, focus: "missing" })).toBeUndefined();
+  });
+
+  it("fills a workout for every choice the build page offers", () => {
+    const empty: unknown[] = [];
+    // The shortest time and the easiest ceilings leave the least to pick from.
+    for (const role of ["skater", "goalie"] as const)
+      for (const place of ["Home", "Gym"] as const)
+        for (const equipment of trainingOptions(role).equipment)
+          for (const level of [1, 2, 3] as const)
+            for (const intensity of [1, 2, 3] as const) {
+              const request = {
+                ...{ role, place, equipment, level, intensity },
+                minutes: timeOptions[0],
+              };
+              for (const focus of [undefined, ...focuses(request)])
+                if (!suggest({ ...request, focus }))
+                  empty.push({ ...request, focus });
+            }
+    expect(empty).toEqual([]);
   });
 });

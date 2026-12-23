@@ -12,7 +12,12 @@ export type Inner = {
 };
 export type Move = "push" | "replace" | "tab";
 export type Nested = {
-  protectPlan: (confirm: () => Promise<boolean>) => () => void;
+  /** Asks before another page is opened. `session` also asks for one of
+   * practice itself, which a draft of the plan survives and a timer does not. */
+  protectPlan: (
+    confirm: () => Promise<boolean>,
+    session?: boolean,
+  ) => () => void;
   current?: Inner;
   previous?: Inner;
   open: (target: Visit, inner: Inner, from: Inner, move?: Move) => void;

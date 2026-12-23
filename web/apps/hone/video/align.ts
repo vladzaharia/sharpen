@@ -56,6 +56,9 @@ async function trace(
   media.preload = "auto";
   const url = URL.createObjectURL(blob);
   const samples: number[][] = [[], [], []];
+  // WebKit on Linux draws transparent pixels from a video outside the document.
+  media.style.cssText = "position:fixed;inline-size:0;block-size:0";
+  document.body.appendChild(media);
   try {
     const ready = wait(media, "loadeddata", signal);
     media.src = url;
@@ -84,6 +87,7 @@ async function trace(
   } finally {
     media.removeAttribute("src");
     media.load();
+    media.remove();
     URL.revokeObjectURL(url);
   }
 }

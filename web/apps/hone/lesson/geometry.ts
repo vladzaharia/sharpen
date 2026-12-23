@@ -120,6 +120,19 @@ export function trace(frames: Route, from: number, to: number, width: number) {
 
 type Actor = { id: string; frames: Route };
 
+/** The one the reader is: A in the words of a drill, or the goalie. */
+export function leadOf(scene: Scene) {
+  const { focus, tracks } = scene;
+  if (focus === "G") return "G";
+  if (tracks.A) return "A";
+  return focus === "p"
+    ? Object.keys(tracks).find((id) => id !== "p" && !id.startsWith("-"))
+    : focus;
+}
+/** The reader's sweater is the largest on the ice. */
+export const sizeOf = (scene: Scene, id: string) =>
+  id === leadOf(scene) ? 1.25 : 0.92;
+
 /** Feet on a 200 by 85 rink. The same 5:3 crop stays fixed for the whole
  * sequence, leaving a marker's width of space around every moving point. */
 function bounds(scene: Scene, actors: Actor[]) {
@@ -130,7 +143,10 @@ function bounds(scene: Scene, actors: Actor[]) {
       frames.map(([, a, b]) => [a, b] as const),
     ),
     ...(scene.cones ?? []),
+    ...(scene.targetRing ? [scene.targetRing] : []),
   ];
+  // Room for the largest sweater on either side, in the 500 of the drawing.
+  const room = Math.max(34, 33 * (scene.markerScale ?? 1));
   const xs = points.map(([a]) => a);
   const ys = points.map(([, b]) => b);
   const left = Math.min(...xs);
@@ -140,11 +156,11 @@ function bounds(scene: Scene, actors: Actor[]) {
   const width = Math.max(
     w,
     h * aspect,
-    (right - left) / 0.889,
-    (aspect * (bottom - top)) / 0.817,
+    (right - left) / (1 - room / 250),
+    (aspect * (bottom - top)) / (1 - room / 150),
   );
   const height = width / aspect;
-  const margin = width * 0.055;
+  const margin = (width * room) / 500;
   return {
     x: round(clamp(x + (w - width) / 2, right + margin - width, left - margin)),
     y: round(
@@ -198,12 +214,14 @@ function labels(scene: Scene, actors: Actor[], box: ReturnType<typeof bounds>) {
       (a, b) => Number(b.id === scene.focus) - Number(a.id === scene.focus),
     );
   for (const [index, { id, points }] of skaters.entries()) {
+    const size = sizeOf(scene, id);
     const xs = points.map(([x]) => x);
     const ys = points.map(([, y]) => y);
-    const left = Math.min(...xs) - 26;
-    const right = 500 / scale - Math.max(...xs) - 26;
-    const top = Math.min(...ys) - 21;
-    const bottom = 300 / scale - Math.max(...ys) - (id === "G" ? 25 : 20);
+    const left = Math.min(...xs) - 26 * size;
+    const right = 500 / scale - Math.max(...xs) - 26 * size;
+    const top = Math.min(...ys) - 21 * size;
+    const bottom =
+      300 / scale - Math.max(...ys) - (id === "G" ? 25 : 20) * size;
     const obstacles: [number, number, number, number][] = [];
     const earlier = skaters.slice(0, index);
     for (const [i, [x, y]] of points.entries()) {
@@ -212,13 +230,14 @@ function labels(scene: Scene, actors: Actor[], box: ReturnType<typeof bounds>) {
           obstacles.push([a - x, b - y, w, h]);
       };
       const disk = puck?.[i];
-      if (disk) add(disk, 14 + puckRadius, 10 + puckRadius);
-      for (const cone of cones) add(cone, 20, 17);
+      if (disk) add(disk, 14 * size + puckRadius, 10 * size + puckRadius);
+      for (const cone of cones) add(cone, 8 + 14 * size, 6 + 12 * size);
       for (const other of earlier) {
         const point = other.points[i];
         if (!point) continue;
         const [dx, dy] = result.get(other.id) ?? [0, 0];
-        add([point[0] + dx, point[1] + dy], 38, 32);
+        const both = (size + sizeOf(scene, other.id)) / 2;
+        add([point[0] + dx, point[1] + dy], 38 * both, 32 * both);
       }
     }
     let best = -Infinity;
@@ -245,6 +264,86 @@ function labels(scene: Scene, actors: Actor[], box: ReturnType<typeof bounds>) {
   return result;
 }
 
+export type Area = { x: number; y: number; w: number; h: number };
+const PLATE = 28;
+const plateOf = (text: string) => 20 + text.length * 9;
+/** From the side a plate stands on, so a longer number never moves it. */
+export function plate(
+  place: { x: number; y: number; from: "left" | "middle" | "right" },
+  text: string,
+) {
+  const width = plateOf(text);
+  const back = { left: 0, middle: width / 2, right: width }[place.from];
+  return { x: place.x - back, y: place.y, width, height: PLATE };
+}
+
+/** A call stands where its words lie on nobody and on no way, through the
+ * whole play: in the corner it was given if that is free. */
+function plates(
+  scene: Scene,
+  actors: Actor[],
+  box: ReturnType<typeof bounds>,
+  places: Map<string, Point>,
+) {
+  const scale = scene.markerScale ?? 1;
+  const taken = actors.flatMap(({ id, frames }) => {
+    const size = scale * (id === "p" ? 1 : sizeOf(scene, id));
+    const [dx, dy] = places.get(id) ?? [0, 0];
+    return Array.from({ length: 101 }, (_, time): Area & { time: number } => {
+      const [x, y] = at(frames, time);
+      return {
+        time,
+        x: (x - box.x) / box.unit + dx * scale,
+        y: (y - box.y) / box.unit + dy * scale,
+        w: id === "p" ? 9 : 27 * size,
+        h: id === "p" ? 9 : 24 * size,
+      };
+    });
+  });
+  for (const [x, y] of scene.cones ?? [])
+    taken.push({
+      time: -1,
+      x: (x - box.x) / box.unit,
+      y: (y - box.y) / box.unit,
+      w: 9,
+      h: 9,
+    });
+  return (scene.calls ?? []).map((call) => {
+    const spots = [10, 263, 48, 225, 86, 187, 136].flatMap((y) =>
+      (["left", "right", "middle"] as const).map((from) => ({
+        x: { left: 9, middle: 250, right: 491 }[from],
+        y,
+        from,
+      })),
+    );
+    const own = spots.findIndex(
+      ({ y, from }) =>
+        y === (call.corner.startsWith("top") ? 10 : 263) &&
+        call.corner.endsWith(from),
+    );
+    let best = spots[Math.max(0, own)];
+    let least = Infinity;
+    for (const [i, spot] of spots.entries()) {
+      const area = plate(spot, `${call.text}00`);
+      const [cx, cy] = [area.x + area.width / 2, area.y + PLATE / 2];
+      const cost =
+        (i === own ? 0 : 1 + i / 10) +
+        taken.reduce(
+          (sum, { x, y, w, h, time }) =>
+            Math.abs(cx - x) < area.width / 2 + w && Math.abs(cy - y) < 14 + h
+              ? sum + (time >= call.from && time <= call.to ? 12 : 3)
+              : sum,
+          0,
+        );
+      if (cost < least) {
+        least = cost;
+        best = spot;
+      }
+    }
+    return { ...call, place: best ?? { x: 9, y: 10, from: "left" as const } };
+  });
+}
+
 export function layout(scene: Scene, numbered = true) {
   const actors = Object.entries(scene.tracks).map(([id, track]) => ({
     id,
@@ -269,6 +368,7 @@ export function layout(scene: Scene, numbered = true) {
     skaters,
     box,
     places,
+    calls: numbered ? plates(scene, actors, box, places) : [],
     facing,
     puck: actors.find(({ id }) => id === "p")?.frames,
   };

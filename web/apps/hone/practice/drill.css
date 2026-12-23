@@ -3,7 +3,6 @@
   .hp-drill,
   .hp-drill-grid,
   .hp-stage,
-  .hp-group,
   .hp-clock-actions,
   .hp-instructions,
   .hp-turns {
@@ -25,75 +24,12 @@
   .hp-stage {
     container: hp-stage / inline-size;
   }
-  .hp-group {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: stretch;
-  }
-  .hp-people {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm) var(--space);
-    grid-column: 1 / -1;
-    min-inline-size: 0;
-  }
-  .hp-people > :first-child:not(strong) {
-    flex: 1 1 12rem;
-    min-inline-size: 0;
-  }
-  .hp-duration {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-xs);
-    font-size: var(--text-action);
-    font-variant-numeric: tabular-nums;
-    color: var(--muted);
-    white-space: nowrap;
-  }
-  .hp-group > .button {
-    min-block-size: var(--control-height);
-    padding-inline: var(--space-sm);
-  }
-  .hp-add[aria-pressed="true"] {
-    color: var(--accent);
-    background: var(--selected);
-  }
-  @container hp-stage (inline-size < 21rem) {
-    .hp-group {
-      grid-template-columns: minmax(0, 1fr) var(--control-height);
-    }
-    .hp-add > span {
-      display: none;
-    }
-  }
-  @container hp-stage (inline-size < 14rem) {
-    .hp-go svg {
-      display: none;
-    }
-  }
-  @container hp-stage (inline-size >= 32rem) {
-    .hp-group:has(.hp-people > strong:only-of-type):not(:has(.ui-binary)) {
-      grid-template-columns: minmax(0, 1fr) 8.5rem 10.75rem;
-    }
-    .hp-people:has(> strong):not(:has(.ui-binary)) {
-      grid-column: auto;
-      justify-content: start;
-    }
-  }
   .hp-drill .hp-teaching,
-  .hp-drill .hp-key,
   .hp-drill .hp-clock {
     gap: var(--space-sm);
   }
-  .hp-drill .hp-key > p,
   .hp-reminder {
     font-size: var(--text-lg);
-  }
-  .hp-drill .hp-key > .hp-line {
-    display: flex;
-    justify-content: flex-start;
-    gap: var(--space-sm) var(--space);
   }
   .hp-instructions h3 {
     margin-block-start: var(--space-sm);

@@ -154,27 +154,6 @@
     stroke-width: 6;
     transition: color 220ms;
   }
-  .home-apps__collar {
-    top: calc(170px + var(--collar-y));
-    left: calc(70px + (100% - 70px) * var(--axis) - var(--collar-w) / 2);
-    inline-size: var(--collar-w);
-    overflow: visible;
-  }
-  .home-apps__tag {
-    fill: var(--pipe);
-    opacity: 0.85;
-  }
-  .home-apps__rib {
-    color: var(--rib);
-    fill: currentColor;
-    transition: color 220ms;
-  }
-  .home-apps__ribs {
-    fill: none;
-    stroke: var(--black);
-    stroke-width: 1.6;
-    opacity: 0.35;
-  }
 
   /* ---------- Name and number ---------- */
   .home-apps__you {

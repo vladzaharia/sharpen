@@ -56,6 +56,16 @@
     font-stretch: 66%;
     font-style: normal;
   }
+  /* A plan with no start times keeps no column for them. */
+  .ui-plan[data-scale]:not(:has(time)) > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .ui-plan[data-scale]:not(:has(time)) div {
+    grid-column: 1;
+  }
+  .ui-plan[data-scale]:not(:has(time)) em {
+    grid-column: 2;
+  }
   .ui-plan[data-scale] > li[data-state="done"],
   .ui-plan[data-scale] > li[data-state="free"] {
     color: var(--dim, var(--muted));

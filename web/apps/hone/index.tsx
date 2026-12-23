@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
+import { ChevronLeft } from "lucide-react";
 import {
   lazy,
   Suspense,
@@ -10,7 +11,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button, Empty, toast } from "../../../packages/ui/src";
+import { Action, Actions, Button, toast } from "../../../packages/ui/src";
+import { TRAINING } from "../../../src/copy";
+import { trainingName } from "../../../src/shell/level";
 import type { LearningJump } from "../../../src/team/coaching/learning-types";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
 import {
@@ -21,19 +24,24 @@ import {
 } from "../../../src/team/coaching/practice-reads";
 import { keyOf } from "../../../src/team/coaching/report-key";
 import { isMetric } from "../../../src/team/coaching/topics";
-import { endpoint, post, request } from "../../client";
+import { ApiError, endpoint, post, request } from "../../client";
 import { PageBack } from "../../shell/back";
-import { Failure, Pending } from "../../ui";
+
+import { clock } from "../../team/format";
+import { Failure } from "../../ui";
+
 import { usePhone } from "../device/context";
 import { scrollerOf } from "../scroller";
 import { type HubData, honeQuery, type Screen } from "./data";
 import { Hub } from "./hub";
+import { Reading, Standing, Unread } from "./hub/states";
 import { draftExample, learningVisit } from "./learning";
 import { filmLink, viewPosition } from "./links";
 import { useHoneHistory } from "./navigation";
 import { HonePages } from "./pages";
 import { ReplayAccess } from "./replay/access";
 import { readReplayFile } from "./replay/media";
+import { FilmSides } from "./replay/sides";
 import type { FilmExample, ReviewProps } from "./review/model";
 import { WatchTraining } from "./watch";
 
@@ -45,6 +53,9 @@ const Learn = lazy(async () => ({
 }));
 const Away = lazy(async () => ({
   default: (await import("./away")).TrainAway,
+}));
+const AwayWait = lazy(async () => ({
+  default: (await import("./workouts/pending")).AwayWait,
 }));
 const Practice = lazy(async () => ({
   default: (await import("./practice")).Practice,
@@ -72,6 +83,10 @@ type Props = {
   guild: string;
   team: string;
   staff: boolean;
+  /** What the menu calls this place before the team’s page is read. */
+  name?: string;
+  /** The team's own color. */
+  color?: string;
 };
 
 export function Hone(props: Props) {
@@ -84,7 +99,7 @@ export function Hone(props: Props) {
   );
 }
 
-function Workspace({ guild, team, staff }: Props) {
+function Workspace({ guild, team, staff, name, color }: Props) {
   const options = honeQuery(guild, team, staff);
   const query = useQuery(options);
   const client = useQueryClient();
@@ -180,15 +195,43 @@ function Workspace({ guild, team, staff }: Props) {
     )
       scrollerOf(pane.current)?.scrollTo(0, 0);
   }, [surface, pane]);
-  if (query.error)
-    return <Failure error={query.error} retry={() => void query.refetch()} />;
-  if (
-    !query.isFetchedAfterMount ||
-    !data ||
-    data.guildId !== guild ||
-    data.team !== team
-  )
-    return <Pending />;
+  const retry = () => void query.refetch();
+  const read = data?.guildId === guild && data.team === team;
+  // Workouts keep what was read when a newer read does not come, unless refused.
+  const refused = query.error instanceof ApiError && query.error.status < 500;
+  const kept = page === "away" && read && !refused;
+  if (query.error && !kept) {
+    if (page !== "away" || refused)
+      return (
+        <Unread
+          error={query.error}
+          name={
+            query.data
+              ? trainingName(query.data.plus ? "plus" : "basic")
+              : (name ?? TRAINING)
+          }
+          retry={retry}
+        />
+      );
+    return (
+      <Suspense fallback={<Reading />}>
+        <AwayWait
+          {...{ detail, retry }}
+          back={back}
+          error={new Error("Workouts did not load")}
+        />
+      </Suspense>
+    );
+  }
+  const waiting =
+    page === "away" ? (
+      <Suspense fallback={<Reading />}>
+        <AwayWait {...{ detail, retry }} back={back} />
+      </Suspense>
+    ) : (
+      <Reading />
+    );
+  if (!query.isFetchedAfterMount || !data || !read) return waiting;
   const write = async (
     body: object,
     requestId = crypto.randomUUID() as string,
@@ -234,6 +277,7 @@ function Workspace({ guild, team, staff }: Props) {
   };
   const shared = {
     data,
+    color,
     jump,
     staff,
     go,
@@ -416,6 +460,18 @@ function Workspace({ guild, team, staff }: Props) {
           receivedAt={query.dataUpdatedAt}
           role={visit.role ?? data.practice.position}
           resume={filters?.away}
+          stale={
+            query.error ? (
+              <Failure
+                error={
+                  new Error(
+                    `Not updated since ${clock(query.dataUpdatedAt / 1000)}`,
+                  )
+                }
+                retry={retry}
+              />
+            ) : undefined
+          }
           ice={(id, away) => {
             navigate({ page: "path", detail: id }, { away });
           }}
@@ -459,31 +515,41 @@ function Workspace({ guild, team, staff }: Props) {
       (page === "replays" || (page === "scrimmages" && at !== undefined))
     ) {
       return (
-        <Replays
-          data={data}
-          staff={staff}
-          scrimmage={page === "scrimmages"}
-          initialGame={game}
-          // A scrimmage has no other games: its way on is the list.
-          select={(game) =>
-            select(
-              page === "scrimmages"
-                ? { page: "scrimmages" }
-                : { page: "replays", game },
-            )
-          }
-          at={at ?? 0}
-          number={detail}
-          playerView={playerView}
-          onBack={back}
-          bookmark={bookmark}
-          learn={(detail, fromReplay) =>
-            navigate({ page: "focus", detail, fromReplay })
-          }
-          practice={(page, detail, fromReplay) =>
-            navigate({ page, detail, fromReplay })
-          }
-        />
+        <FilmSides
+          value={{
+            sides: data.filmSides,
+            save: data.filmSides
+              ? (game, side) => write({ action: "film-side", game, side })
+              : undefined,
+            busy,
+          }}
+        >
+          <Replays
+            data={data}
+            staff={staff}
+            scrimmage={page === "scrimmages"}
+            initialGame={game}
+            // A scrimmage has no other games: its way on is the list.
+            select={(game) =>
+              select(
+                page === "scrimmages"
+                  ? { page: "scrimmages" }
+                  : { page: "replays", game },
+              )
+            }
+            at={at ?? 0}
+            number={detail}
+            playerView={playerView}
+            onBack={back}
+            bookmark={bookmark}
+            learn={(detail, fromReplay) =>
+              navigate({ page: "focus", detail, fromReplay })
+            }
+            practice={(page, detail, fromReplay) =>
+              navigate({ page, detail, fromReplay })
+            }
+          />
+        </FilmSides>
       );
     }
     if (page === "scrimmages" && plus && data.scrimmages?.sessions.length)
@@ -559,12 +625,24 @@ function Workspace({ guild, team, staff }: Props) {
             : example;
       if ((page === "example" || visit.film !== undefined) && !selected)
         return (
-          <div className="app-content">
-            <Empty>Clip unavailable</Empty>
+          <Standing lines={["Clip", "unavailable"]}>
+            {clipSources(data, staff).length > 0 && (
+              <Button
+                variant="primary"
+                size="big"
+                onClick={() => select({ page: "review" }, "replace")}
+              >
+                View remaining clips
+              </Button>
+            )}
             <PageBack onBack={back}>
-              <Button onClick={back}>Back</Button>
+              <Actions>
+                <Action sign={<ChevronLeft />} onClick={back}>
+                  Back
+                </Action>
+              </Actions>
             </PageBack>
-          </div>
+          </Standing>
         );
       return review(
         {
@@ -591,7 +669,7 @@ function Workspace({ guild, team, staff }: Props) {
       >
         <WatchTraining data={data} staff={staff} send={send} busy={busy}>
           <HonePages.Provider value={nested}>
-            <Suspense fallback={<Pending />}>{screen()}</Suspense>
+            <Suspense fallback={waiting}>{screen()}</Suspense>
           </HonePages.Provider>
         </WatchTraining>
       </ReplayAccess>

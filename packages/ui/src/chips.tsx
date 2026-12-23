@@ -3,6 +3,9 @@ import { ToggleGroup } from "@base-ui/react/toggle-group";
 import { type ComponentProps, type ReactElement, useId } from "react";
 import { type Blockable, sayBlocked } from "./blocked.js";
 
+// The toggle below makes up a value of its own for an empty one.
+const held = (value: string) => value || "\0";
+
 /** Filters: any number of them, or with `single` one at most. */
 export function Chips<V extends string>({
   label,
@@ -26,7 +29,7 @@ export function Chips<V extends string>({
       aria-disabled={blocked ? true : undefined}
       aria-describedby={blocked && note}
       multiple={!single}
-      value={value}
+      value={value.map(held)}
       onValueChange={(next) => {
         if (blocked) sayBlocked(blocked);
         // In the order of the options, so two equal filters are equal.
@@ -34,14 +37,14 @@ export function Chips<V extends string>({
           onChange(
             options
               .map((option) => option.value)
-              .filter((option) => next.includes(option)),
+              .filter((option) => next.includes(held(option))),
           );
       }}
     >
       {options.map((option) => (
         <BaseToggle
           key={option.value}
-          value={option.value}
+          value={held(option.value)}
           className="ui-chips__chip"
           aria-disabled={blocked ? true : undefined}
         >

@@ -558,7 +558,7 @@ async function deadEnds(browser, origin) {
     await page.waitForURL((url) => url.pathname === "/apps/player");
   }
   await page.goto(`${playerUrl(origin, "/hone")}&team=gone`);
-  await main.locator("h3", { hasText: "Training" }).waitFor();
+  await main.getByRole("heading", { name: /No team\s*selected/i }).waitFor();
   await page.context().close();
 }
 

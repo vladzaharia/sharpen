@@ -1995,7 +1995,8 @@
     body {
       background: var(--background);
     }
-    body > :not(.print-sheet) {
+    /* Only while a sheet of labels is waiting; any other page prints itself. */
+    body:has(> .print-sheet:not(:empty)) > :not(.print-sheet) {
       display: none;
     }
     .print-sheet {

@@ -49,8 +49,16 @@ export const outlet = {
   steps: [30, 34, 37].map((seconds, i) => ({
     seconds,
     title: ["Scan", "Show a target", "Receive"][i] ?? "Outlet",
-    read: "The defender closes on the wall.",
-    action: "Move into the short lane.",
+    read: [
+      "The puck is on its way around the wall.",
+      "The defender closes on the wall.",
+      "The short lane is open.",
+    ][i],
+    action: [
+      "Look over your shoulder before it arrives.",
+      "Turn and show your blade.",
+      "Move into the short lane.",
+    ][i],
     marks: [],
   })),
 };
