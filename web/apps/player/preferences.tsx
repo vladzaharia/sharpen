@@ -19,7 +19,7 @@ import {
   SUB_REQUEST_WORDS,
   SUB_REQUESTS,
   subAt,
-  TEST_DM,
+  TEST_DM_SEND,
   TEST_DM_SENT,
   testDmWait,
 } from "../../../src/copy";
@@ -201,7 +201,7 @@ function Reminders({ data }: { data: Mine }) {
             if (outcome.ok) outcome.notify(TEST_DM_SENT);
           }}
         >
-          {TEST_DM}
+          {TEST_DM_SEND}
         </Button>
       </div>
       <span className="sr-only" role="status">

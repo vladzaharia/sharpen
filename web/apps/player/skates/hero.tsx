@@ -154,7 +154,7 @@ export function Hero({ asking }: { asking: string }) {
   } else if (pair && used !== null)
     ice = {
       say: dueWords(used, pair.interval),
-      by: `${used} of ${pair.interval}`,
+      by: `${used} of ${plural(pair.interval, "skate")}`,
     };
   else if (cutDay) ice = { say: "Your last cut", by: cutDay };
   else ice = { say: "Never cut here" };

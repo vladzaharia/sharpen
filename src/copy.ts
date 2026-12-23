@@ -1178,6 +1178,8 @@ export const RULES = "Rules";
 export const RULEBOOK = "Rulebook";
 /** The Test DM control and its answer, as Discord's profile card and the Player app word them. */
 export const TEST_DM = "Test DM";
+/** The button that sends it, on Discord and on the web. */
+export const TEST_DM_SEND = "Send me a test DM";
 export const TEST_DM_SENT = "Test DM sent";
 /** The refusal of a second Test DM within a minute: when to try again, in words. */
 export const testDmWait = (seconds: number) =>
