@@ -463,6 +463,7 @@ function TaskFrame({
           <section
             className={`shell-side shell-side--task ${className ?? ""}`}
             aria-labelledby={id}
+            data-tour-pane=""
           >
             <header
               className="layer-heading"

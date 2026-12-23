@@ -137,7 +137,9 @@ export async function stride({
       true,
     );
     assert.equal(await button(page, "Messages").count(), 0);
-    assert.ok(await button(page, "Edit positions").isVisible());
+    assert.ok(
+      await page.getByRole("list", { name: "Sub positions" }).isVisible(),
+    );
     assert.ok(state.reads.every((r) => r.surface === "player"));
     assert.deepEqual(
       state.writes.map((w) => [w.status, w.step]),
@@ -228,8 +230,13 @@ async function start(page, label) {
 }
 
 async function finish(page) {
+  // The next page offers other tours, so this record lands first.
+  const saved = page.waitForResponse((response) =>
+    response.request().postData()?.includes('"status":"done"'),
+  );
   await button(coach(page), "Done").click();
   await coach(page).waitFor({ state: "detached" });
+  await saved;
 }
 
 async function joinAndReserve({ page, player, open, shot, width }) {
@@ -248,7 +255,8 @@ async function joinAndReserve({ page, player, open, shot, width }) {
   await page.keyboard.press("Enter");
   await checkCue(page, "player-jersey", "2 of 3");
   const form = page.locator(".stride-register");
-  assert.equal(await form.locator(".coach").count(), 1);
+  // A sheet holds the card; the side pane leaves it outside.
+  assert.equal(await form.locator(".coach").count(), width < 1100 ? 1 : 0);
   await shot("jersey");
   await button(cue, "Next").click();
   await checkCue(page, "player-team", "3 of 3");

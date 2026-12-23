@@ -490,9 +490,8 @@ export default function TourEngine({
         watching.observe(anchor);
         watched = anchor;
       }
-      const owner = state.tour?.steps[state.index]?.within
-        ? anchor.closest(DIALOG)
-        : null;
+      // A page a phone shows as a sheet holds the card too, or the sheet keeps the focus and presses.
+      const owner = anchor.closest(DIALOG);
       if (owner !== host) {
         setHost(owner);
         return;
