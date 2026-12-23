@@ -577,6 +577,22 @@
     --paint-sign: var(--danger);
   }
 
+  [data-paint="danger"][data-loud] {
+    --paint: #ff5064;
+    --paint-ink: #000000;
+    --paint-dim: #47161c;
+    --paint-on: #000000;
+    --paint-on-ink: #ff5064;
+    --paint-off: #ff7383;
+    --paint-off-ink: #000000;
+    --paint-held: #ff5064;
+    --paint-edge: #ff5064;
+    --paint-focus: #000000;
+    --paint-solid-edge: #000000;
+    --paint-solid-rim: 4px;
+    --paint-solid-seam: #ff5064;
+  }
+
   [data-scheme="light"] [data-paint="team"] {
     --paint-sign: var(--line-strong);
   }

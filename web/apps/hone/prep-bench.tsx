@@ -79,6 +79,7 @@ export function Bench({
     <dialog
       ref={dialog}
       {...paintProps("danger")}
+      data-loud
       className="hone-prep__bench"
       aria-label="Bench cues"
     >
