@@ -4,18 +4,19 @@
 import { chromium, webkit } from "./browsers.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
+/** Each page and the name that its banner paints. */
 const pages = [
-  "/apps/player",
-  "/apps/gameday",
-  "/apps/sharpening",
-  "/dashboard",
-  "/apps?from=app",
+  ["/apps/player", "Next"],
+  ["/apps/gameday", "Next"],
+  ["/apps/sharpening", "Tonight’s session"],
+  ["/dashboard", "This week"],
+  ["/apps?from=app", "My apps"],
 ];
 
 for (const engine of [webkit, chromium]) {
   const browser = await engine.launch();
   await Promise.all(
-    pages.flatMap((path) =>
+    pages.flatMap(([path, name]) =>
       [390, 1440].map(async (width) => {
         const page = await browser.newPage({
           viewport: { width, height: 844 },
@@ -41,6 +42,11 @@ for (const engine of [webkit, chromium]) {
           { polling: 50 },
         );
         if (!held) throw new Error(`${path}: no script was held`);
+        const said = await page
+          .locator(".first-frame .pending__name")
+          .textContent();
+        if (said !== name)
+          throw new Error(`${path}: painted ${said}, expected ${name}`);
         painted.resolve();
         await page.close();
       }),
