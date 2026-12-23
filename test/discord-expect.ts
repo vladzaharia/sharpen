@@ -6,7 +6,9 @@ import { messageViolations } from "./message-rules";
 
 export function expectRich(message: Message) {
   expect(messageViolations(message), "Discord message rules").toEqual([]);
-  const [first, ...rest] = message.components ?? [];
+  const parts = message.components ?? [];
+  // A view of the private place may carry its picture above its heading.
+  const [first, ...rest] = parts[0]?.type === 12 ? parts.slice(1) : parts;
   if (first?.type === 10 && first.content.startsWith("### ")) {
     // A view of the private place is headed and ends in its row of ways on.
     expect(rest.at(-1)?.type).toBe(1);

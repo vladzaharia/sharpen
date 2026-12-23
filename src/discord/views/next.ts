@@ -173,7 +173,10 @@ export function nightRow(context: TeamContext, game: CardGame) {
             label: "Announcements & events",
           }),
         ]),
-    ...(roomEntry(game, guild, context.dm) as Button[]),
+    // The room is for the ice to come: a game that is over offers no way in.
+    ...(game.ends_at > Date.now() / 1000
+      ? (roomEntry(game, guild, context.dm) as Button[])
+      : []),
   ] as unknown as Buttons;
   return more.length ? [row(more)] : [];
 }
@@ -310,9 +313,7 @@ function started(context: TeamContext, mine: Seat, game: CardGame) {
   return view({
     picture: gamePicture(context.core, game),
     body: [
-      text(
-        `### Started at ${clock(game)} ${escapeMarkdown(versus(game))}${game.rink ? `, ${escapeMarkdown(game.rink)}` : ""}`,
-      ),
+      text(`### Started at ${clock(game)} ${escapeMarkdown(versus(game))}`),
       ...lines([
         ...placed(context, mine, game).facts,
         whenAndWear(game)[1],

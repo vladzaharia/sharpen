@@ -626,8 +626,8 @@ describe("Discord delivery", () => {
     expect(webhooks()).toHaveLength(sent);
   });
   it("deactivates a first post the channel rejects instead of retrying", async () => {
-    // The picture is left out once before the post is given up.
-    expectLogs("picture_refused", "post_unavailable");
+    // A refusal that names no file is not the picture's: no second try in words.
+    expectLogs("post_unavailable");
     await registeredHandle(creation());
     await runInDurableObject(workshop(), (_instance, state) => {
       state.storage.sql.exec("DELETE FROM replies");
@@ -640,16 +640,16 @@ describe("Discord delivery", () => {
     );
     await due();
     await runDurableObjectAlarm(workshop());
-    expect(channelPosts()).toHaveLength(2);
+    expect(channelPosts()).toHaveLength(1);
     expect(await rows<{ active: number }>("SELECT active FROM posts")).toEqual([
       { active: 0 },
     ]);
     await due();
     await runDurableObjectAlarm(workshop());
-    expect(channelPosts()).toHaveLength(2);
+    expect(channelPosts()).toHaveLength(1);
   });
   it("tells the requester when the first post is rejected", async () => {
-    expectLogs("picture_refused", "post_unavailable");
+    expectLogs("post_unavailable");
     await registeredHandle(creation());
     await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.sql.exec("DELETE FROM replies"),
@@ -661,8 +661,8 @@ describe("Discord delivery", () => {
     );
     await due();
     await runDurableObjectAlarm(workshop());
-    expect(webhooks()).toHaveLength(3);
-    expect(String(webhooks()[2]?.[1]?.body)).toContain(
+    expect(webhooks()).toHaveLength(2);
+    expect(String(webhooks()[1]?.[1]?.body)).toContain(
       "That channel is closed to Sharpen",
     );
     expect(await rows<{ active: number }>("SELECT active FROM posts")).toEqual([
