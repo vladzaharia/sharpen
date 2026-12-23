@@ -12019,7 +12019,7 @@ export class Workshop extends DurableObject<Env> {
     const { ring, clock } = arrival.value;
     // What was already tried is never held: by morning Discord no longer knows its nonce.
     const tried = !!post.send_channel || post.attempts > 0;
-    if (!post.message_id && !post.original && !kind.chosenTime && !tried) {
+    if (!post.message_id && !post.original && !tried) {
       const morning = waitsUntil(ring, clock);
       if (morning) {
         this.ctx.storage.sql.exec(
@@ -12084,7 +12084,7 @@ export class Workshop extends DurableObject<Env> {
       }
     }
     // A repost waits as a whole, before the DELETE: the old card stays up for the night.
-    if (reposting && post.message_id && !kind.chosenTime && !post.attempts) {
+    if (reposting && post.message_id && !post.attempts) {
       const morning = waitsUntil(ring, clock);
       if (morning) {
         this.ctx.storage.sql.exec(

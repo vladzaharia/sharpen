@@ -23,7 +23,7 @@ import type { Core, Post, PostKind } from "../core/module";
 import { candidates, teamChannel } from "../core/slots";
 import { DiscordError, discordRequest } from "../discord";
 import { refuse, says } from "../discord/refusals";
-import type { NoticeRing } from "../discord/rings";
+import type { NoticeRing, PostRing } from "../discord/rings";
 import {
   escapeMarkdown,
   forServer,
@@ -913,7 +913,7 @@ export function alertMessage(
 const alertIdOf = (post: Post) => post.id.slice("ca:".length);
 
 /** How an alert arrives. */
-const alertRing = (kind: AlertKind): NoticeRing =>
+const alertRing = (kind: AlertKind): NoticeRing & PostRing =>
   kind === "late-out"
     ? "captain.dropout"
     : kind === "late-in"

@@ -5,6 +5,7 @@ import type { Module } from "../src/core/module";
 import {
   type Clock,
   type NoticeRing,
+  type PostRing,
   RINGS,
   type Ring,
   type RingId,
@@ -21,7 +22,7 @@ const NIGHT = new Date("2030-01-02T07:00:00Z");
 const MORNING = Date.parse("2030-01-02T16:00:00Z");
 const role = "100000000000000077";
 const post = {
-  ring: "ticket.announced" as RingId,
+  ring: "ticket.announced" as PostRing,
   startsAt: undefined as number | undefined,
 };
 const working: Module = {
@@ -60,10 +61,9 @@ function discord() {
   });
 }
 const isNotice = (ring: RingId): ring is NoticeRing =>
-  /^(?:dm|captain|league|setup)\./.test(ring);
+  /^(?:dm\.|captain\.|setup\.welcome)/.test(ring);
 /** Queues one message with this ring, as a direct message or as a post. */
 async function queue(ring: RingId, startsAt?: number) {
-  post.ring = ring;
   post.startsAt = startsAt;
   await runInDurableObject(workshop(), async (instance, { storage }) => {
     storage.sql.exec("DELETE FROM posts");
@@ -78,12 +78,14 @@ async function queue(ring: RingId, startsAt?: number) {
         startsAt: startsAt ?? null,
         at: 0,
       });
-    else
+    else {
+      post.ring = ring;
       storage.sql.exec(
         "INSERT INTO posts (id, channel_id, module, kind, expires_at, publish_at, next_attempt, revision, active) VALUES ('ring:post', ?, 'team', 'test-card', ?, 0, 0, 1, 1)",
         channelId,
         Date.now() + 30 * 86_400_000,
       );
+    }
     await (instance as unknown as { schedule(): Promise<void> }).schedule();
   });
 }

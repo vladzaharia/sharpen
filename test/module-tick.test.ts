@@ -40,8 +40,7 @@ const control = {
   mentions: undefined as string[] | undefined,
 };
 const kind: PostKind = {
-  ring: "ticket.announced",
-  chosenTime: true,
+  ring: "change.unreached",
   render: () => deliveryMessage("Card"),
   phase: () => control.phase,
   edges: () => [],

@@ -1,5 +1,6 @@
 import { CA_ONLY, SUB } from "../copy";
 import { enqueueNotice } from "../core/delivery";
+import { quietSpan } from "../core/quiet-hours";
 import { richMessage } from "../discord-layout";
 import { InputError } from "../errors";
 import { type Answerer, answer, answersOpen } from "./availability";
@@ -12,12 +13,7 @@ import type { quietTimes } from "./posts";
 import { dmBlocked } from "./profile";
 import { usesPositions } from "./smartmatch/method";
 import { opponentMembers, subCandidates, teamSubs } from "./subs";
-import {
-  ASK_STOP_BEFORE,
-  askStep,
-  QUIET_ASK_BEFORE,
-  quietSpan,
-} from "./timing";
+import { ASK_STOP_BEFORE, askStep, QUIET_ASK_BEFORE } from "./timing";
 import { benchCount } from "./waitlist";
 
 export { acceptedSpot } from "./sub-seat";

@@ -1,5 +1,5 @@
+import { quietSpan } from "../core/quiet-hours";
 import { type AllowedMentions, noMentions } from "../protocol";
-import { quietSpan } from "../team/timing";
 
 export type Ring = {
   /** Who hears it. "nobody" is also never named: its mentions are shown and ring no one. */
@@ -24,7 +24,8 @@ export const RINGS = {
   "ticket.night": { who: "nobody", sound: "silent", night: "wait" },
   "ticket.again": { who: "nobody", sound: "silent", night: "wait" },
   "ice.week": { who: "nobody", sound: "silent", night: "wait" },
-  "ice.session": { who: "nobody", sound: "silent", night: "wait" },
+  // A person chose when it goes up.
+  "ice.session": { who: "nobody", sound: "silent", night: "ring" },
   "team.word": { who: "nobody", sound: "silent", night: "wait" },
   "team.question": { who: "nobody", sound: "silent", night: "wait" },
   "change.unreached": { who: "players", sound: "ring", night: "ring" },
@@ -62,10 +63,17 @@ export const RINGS = {
 } as const satisfies Record<string, Ring>;
 
 export type RingId = keyof typeof RINGS;
+/** The rings a post in a channel can have. What a captain hears comes in a channel or as a direct message. */
+export type PostRing = Exclude<RingId, `dm.${string}` | "setup.welcome">;
 /** The rings a direct message can have. */
 export type NoticeRing = Exclude<
   RingId,
-  `ticket.${string}` | `ice.${string}` | `team.${string}` | "change.unreached"
+  | `ticket.${string}`
+  | `ice.${string}`
+  | `team.${string}`
+  | `league.${string}`
+  | "change.unreached"
+  | "setup.steps"
 >;
 
 const SILENT = 1 << 12;
