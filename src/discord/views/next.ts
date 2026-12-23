@@ -569,7 +569,7 @@ export function nextView(context: TeamContext, shown: Shown = {}) {
     body: [
       text("### No games yet"),
       row([
-        press("open", idOf(context, "sub-prefs"), {
+        press("subs", idOf(context, "sub-prefs"), {
           label: "Get asked to sub",
         }),
       ]),

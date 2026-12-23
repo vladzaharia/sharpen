@@ -36,10 +36,10 @@ export const four = (context: TeamContext, on: Tab): Buttons =>
   );
 /** The row of a view one level down. */
 export const under = (context: TeamContext, back: Tab): Buttons => {
-  const next = press("next", idOf(context, "next"));
-  // A button reading "Next" carries no emoji: it would read as paging.
-  if ("emoji" in next) delete next.emoji;
-  return [press("back", idOf(context, back)), next];
+  return [
+    press("back", idOf(context, back)),
+    press("next", idOf(context, "next")),
+  ];
 };
 
 export const answerTo = (context: TeamContext, message: Message) => {

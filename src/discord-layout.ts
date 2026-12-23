@@ -287,6 +287,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
     "ask-available",
     "ask-order",
     "sub-list",
+    "sub-prefs",
   ]),
   // Stopping the asking cancels no session, and no other emoji means it.
   ["stop-asking", () => undefined],

@@ -109,6 +109,7 @@ export const ACTIONS = {
   post: ["Post it again", "main"],
   drop: ["Can't make it", "plain"],
   reminders: ["Reminders", "plain"],
+  subs: ["Sub requests", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 
@@ -129,8 +130,8 @@ export function press(
       ...(emoji && { emoji }),
     };
   }
-  // "Open the game" says neither word of the manage emoji; Next and the question before a drop carry none.
-  const icon = ["open", "next", "leave", "stay"].includes(action)
+  // "Open the game" says neither word of the manage emoji; the question before a drop carries none.
+  const icon = ["open", "leave", "stay"].includes(action)
     ? undefined
     : actionEmoji(to);
   const emoji = icon && componentEmoji(icon);

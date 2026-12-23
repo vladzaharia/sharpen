@@ -296,7 +296,7 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
         ? webUrl(gameRinkPath(game.id), guildId)
         : undefined,
       rows,
-      next: "tm:me:-:my-games",
+      next: "tm:me:-:next",
     },
   );
 }

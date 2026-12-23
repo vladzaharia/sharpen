@@ -282,7 +282,7 @@ function nightView(
       nights(context, mine, true),
       row([
         ...answers,
-        press("open", idOf(context, "note", game.id), { label: "Add a note" }),
+        press("note", idOf(context, "note", game.id)),
       ] as unknown as Parameters<typeof row>[0]),
       ...nightRow(context, game),
     ],

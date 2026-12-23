@@ -57,7 +57,7 @@ export const clashView = (
         press("out", neither, { label: "Neither" }),
       ]),
     ],
-    ways: [press("next", "tm:me:-:my-games")],
+    ways: [press("next", "tm:me:-:next")],
   });
 
 /** Out or Maybe from a player others wait for, or whose place in the lines is out. */
