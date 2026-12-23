@@ -2752,10 +2752,10 @@ describe("Skills, coaching and TrainAway in private messages", () => {
         expect(path.text).toContain(o.label);
         const first = await choose(path, "Practice a drill");
         expect((await click(first.id("Back"))).text).toBe(path.text);
-        expect(path.id("Skills")).toMatch(
+        expect(path.id("Back")).toMatch(
           new RegExp(`train-${title === "OnIce" ? "skills" : "goalies"}$`),
         );
-        expect(p.id("Training")).toBe(personal);
+        expect(p.id("Back")).toBe(personal);
         expect(first.url("Open it").searchParams.get("detail")).toMatch(
           title === "OnIce" ? /s$/ : /g$/,
         );

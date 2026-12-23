@@ -587,7 +587,7 @@ describe("Player training from scrimmage reports in Discord", () => {
     expect(empty.has("My focus")).toBe(false);
     const noReport = await click(empty.id("Coaching"));
     expect(noReport.text).toContain("No observations yet");
-    expect(noReport.has("OnIce")).toBe(true);
+    expect(noReport.id("Back")).toContain("train-skills");
     await db((sql) => report(sql, latest));
     const home = await training();
     const pending = await click(home.id("Coaching"));

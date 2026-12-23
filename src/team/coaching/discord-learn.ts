@@ -1,5 +1,6 @@
 import { counted, TRAINING_TITLES } from "../../copy";
 import { dayLabel } from "../../core/game-clock";
+import { pick, press } from "../../discord/parts";
 import { escapeMarkdown } from "../../discord-layout";
 import type { MessageRows } from "../../protocol";
 import { exercise } from "../../training/away/session";
@@ -9,7 +10,7 @@ import { development } from "./development";
 import { check, keyOf, row, type Training } from "./discord-controls";
 import { recordingFocus, scrimmageCoaching } from "./discord-focus";
 import { drillLinks, observation } from "./discord-game";
-import { drillOption, lesson } from "./discord-library";
+import { drillOption, lesson, panel, some } from "./discord-library";
 import { lineup } from "./discord-lineup";
 import { sessionMenu } from "./discord-plan";
 import { scrimmageAction } from "./discord-scrimmages";
@@ -25,6 +26,9 @@ import {
 import { comparisonGames, count, sampleLabel } from "./reads";
 import { topics } from "./topics";
 
+/** The https address of a link to the site. */
+const address = (link: object) => (link as { url: string }).url;
+
 function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
   check(!c.staff && c.data.hone && c.data.plus);
   const path = development(c.practice, role);
@@ -32,9 +36,9 @@ function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
   const { skill, options, steps, step, count, watch, next } = path;
   const drill = previewDrill(step.i, step);
   check(drill);
-  return c.page(
-    skill.title,
-    [
+  return panel(c, {
+    title: skill.title,
+    lines: [
       empty
         ? role === "goalie"
           ? "No goalie footage reviewed"
@@ -46,81 +50,62 @@ function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
       `**What to watch for** ${watch}`,
       `${count} of ${steps.length} drills practiced`,
     ],
-    [
-      c.select(
-        "goal",
+    body: [
+      pick(
+        c.id("goal", c.stamp(role)),
         "Skill to build",
-        options.map((o) => ({
-          label: o.skill.title,
-          value: o.skill.id,
-          default: skill.id === o.skill.id,
-        })),
-        c.stamp(role),
+        options.map((o) => ({ label: o.skill.title, value: o.skill.id })),
+        skill.id,
       ),
-      row(
-        c.button("drill", "Open drill", `${step.i}.${step.detail}`, 1),
-        c.button("skill", "All drills", skill.id),
-        c.button("away-show", "TrainAway", skill.away),
+      some(
+        press("opendrill", c.id("drill", `${step.i}.${step.detail}`)),
+        count === steps.length &&
+          press("nextskill", c.id("goal", c.stamp(`${role}.${next.id}`))),
+        press("alldrills", c.id("skill", skill.id)),
+        press("trainaway", c.id("away-show", skill.away)),
       ),
-      row(
-        ...(empty && role === c.practice.position ? c.switchReviews() : []),
-        ...(count === steps.length
-          ? [c.button("goal", "Next skill", c.stamp(`${role}.${next.id}`))]
-          : []),
-        role === "goalie"
-          ? c.button("goalies", "All skills")
-          : c.button("skills", "OnIce"),
-        c.home,
-      ),
+      some(...(empty && role === c.practice.position ? c.switchReviews() : [])),
     ],
-  );
+    back: c.id(role === "goalie" ? "goalies" : "skills"),
+  });
 }
 
 function skillMenu(c: Training, goalie: boolean) {
-  const rows: MessageRows = [];
   const paths = skills.filter((p) => p.goalie === goalie);
+  const groups = [];
   for (let i = 0; i < paths.length; i += 20) {
     const group = paths.slice(i, i + 20);
-    rows.push(
-      c.select(
-        "skill",
+    groups.push(
+      pick(
+        c.id("skill", i || ""),
         i === 0 ? "Choose a skill" : `Skills ${i + 1} to ${i + group.length}`,
         group.map((p) => ({
           label: p.title,
           value: p.id,
-          description: counted(p.steps.length, "drill"),
+          note: counted(p.steps.length, "drill"),
         })),
-        i || "",
       ),
     );
   }
-  rows.push(...sessionMenu(c, undefined, goalie));
   const plus = c.data.hone && c.data.plus;
   const group = goalie ? "goalie" : "skater";
-  if (plus)
-    rows.push(
-      row(
-        c.button(
-          "coaching",
-          goalie ? "Goalie coaching" : "Coaching",
-          goalie ? "g" : "",
-        ),
-        ...(!c.staff
-          ? [
-              c.button("away", "TrainAway", group),
-              c.button("develop", "Skill plan", group),
-            ]
-          : []),
+  return panel(c, {
+    title: goalie ? "Goaltending" : TRAINING_TITLES.onice,
+    body: [
+      ...groups,
+      ...sessionMenu(c, undefined, goalie),
+      some(
+        plus &&
+          press("coachhome", c.id("coaching", goalie ? "g" : ""), {
+            label: goalie ? "Goalie coaching" : undefined,
+          }),
+        plus && !c.staff && press("trainaway", c.id("away", group)),
+        plus && !c.staff && press("skillplan", c.id("develop", group)),
+        press("drilllibrary", c.id("library", goalie ? "g" : "s")),
       ),
-    );
-  rows.push(
-    row(
-      c.button("library", "Drill library", goalie ? "g" : "s"),
-      c.plan,
-      c.home,
-    ),
-  );
-  return c.page(goalie ? "Goaltending" : TRAINING_TITLES.onice, [], rows);
+    ],
+    planned: true,
+  });
 }
 
 function path(c: Training, drill: boolean) {
@@ -137,19 +122,19 @@ function path(c: Training, drill: boolean) {
   }
   const moves = steps.map(({ option }) => option);
   const offIce = !c.staff && c.data.hone && c.data.plus && exercise(p.away);
-  return c.page(
-    p.title,
-    [
+  return panel(c, {
+    title: p.title,
+    lines: [
       p.cue,
       ...moves.map((x, i) => `${i + 1}. ${x.label} · ${x.description}`),
       offIce ? `**Off ice** ${offIce.title}` : "",
     ],
-    [
+    body: [
       c.select("skill-drill", "Practice a drill", moves, p.id),
-      ...(offIce ? [row(c.button("away-show", "TrainAway", offIce.id))] : []),
-      row(c.button(p.goalie ? "goalies" : "skills", "Skills")),
+      some(offIce && press("trainaway", c.id("away-show", offIce.id))),
     ],
-  );
+    back: c.id(p.goalie ? "goalies" : "skills"),
+  });
 }
 
 type Profile = ReturnType<typeof profiles>[number];
@@ -215,9 +200,9 @@ function reports(c: Training, action: string) {
         goalie ? "goalie" : trainingPosition(c.data, false),
         true,
       );
-    return c.page(
-      goalie ? "Goalie coaching" : "Coaching",
-      [
+    return panel(c, {
+      title: goalie ? "Goalie coaching" : "Coaching",
+      lines: [
         reports
           ? counted(reports, "scrimmage")
           : all.length
@@ -226,15 +211,12 @@ function reports(c: Training, action: string) {
               ? "No goalie footage reviewed"
               : "No observations yet",
       ],
-      [
+      body: [
         ...reportMenu(c, all, prefix),
-        row(
-          ...(reports ? [c.button("scrimmages", "Scrimmages")] : []),
-          goalie ? c.button("goalies", "Goalies") : c.button("skills", "OnIce"),
-          c.home,
-        ),
+        some(Boolean(reports) && press("scrimmagelist", c.id("scrimmages"))),
       ],
-    );
+      back: c.id(goalie ? "goalies" : "skills"),
+    });
   }
   const token = prefix + keyOf(target.subject);
   const requested = action === "coach-date" ? c.value : game;
@@ -343,17 +325,22 @@ function reports(c: Training, action: string) {
     );
   }
   if (all.length > 1) rows.push(...reportMenu(c, all, prefix, target));
-  rows.push(
-    row(
-      ...c.switchReviews(),
-      ...(clipSources(c.data, c.staff).length
-        ? [c.open("Reviewed clips", "watch")]
-        : []),
-      c.open("Full coaching", goalie ? "goalies" : "coaching"),
-      c.home,
-    ),
-  );
-  return c.page(goalie ? "Goalie coaching" : "Coaching", lines, rows);
+  return panel(c, {
+    title: goalie ? "Goalie coaching" : "Coaching",
+    lines,
+    body: [
+      ...rows,
+      some(
+        ...c.switchReviews(),
+        Boolean(clipSources(c.data, c.staff).length) &&
+          press("reviewedclips", address(c.open("Reviewed clips", "watch"))),
+        press(
+          "fullcoaching",
+          address(c.open("Full coaching", goalie ? "goalies" : "coaching")),
+        ),
+      ),
+    ],
+  });
 }
 
 export function learnAction(c: Training, action: string) {

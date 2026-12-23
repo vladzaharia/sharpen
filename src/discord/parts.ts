@@ -214,6 +214,16 @@ export const ACTIONS = {
   removeexercise: ["Remove exercise", "danger"],
   buildworkout: ["Build workout", "plain"],
   deleteroutine: ["Delete routine", "danger"],
+  opendrill: ["Open drill", "main"],
+  alldrills: ["All drills", "plain"],
+  trainaway: ["TrainAway", "plain"],
+  nextskill: ["Next skill", "plain"],
+  coachhome: ["Coaching", "plain"],
+  skillplan: ["Skill plan", "plain"],
+  drilllibrary: ["Drill library", "plain"],
+  reviewedclips: ["Reviewed clips", "plain"],
+  fullcoaching: ["Full coaching", "plain"],
+  scrimmagelist: ["Scrimmages", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 
