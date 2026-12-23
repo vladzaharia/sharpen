@@ -60,6 +60,7 @@ import {
   profileRows,
   usePersonProfile,
 } from "./parts/person-profile";
+import { playerFacts } from "./player-facts";
 import {
   chipText,
   leagueKey,
@@ -174,6 +175,7 @@ export function PersonPane({
   const stale = error instanceof ApiError && error.field === "matches";
   const confirmProps = { busy, error, disabled: stale, onClose: close };
   const name = playerName(row);
+  const playing = playerFacts(row, data.timeZone);
   const { personId, discord } = row;
   const leagueOnly = !personId;
   const target = row.links[0]?.ref;
@@ -731,6 +733,16 @@ export function PersonPane({
             )}
           </div>
         ))}
+        {playing.length > 0 && (
+          <dl className="roster-facts">
+            {playing.map(([term, value]) => (
+              <div key={term}>
+                <dt>{term}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         {row.suggestions.length > 0 && (
           <section data-tour="office-match-evidence">
             <h3 className="office-pane__group">

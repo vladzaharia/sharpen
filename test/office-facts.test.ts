@@ -7,6 +7,7 @@ import { personFacts, teamFacts } from "../src/team/list-people";
 import { overviewGames } from "../src/team/overview-games";
 import type { Rank } from "../src/team/ranks";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { playerFacts } from "../web/apps/office/player-facts";
 import { lacksGoalie } from "../web/apps/office/short";
 import { bookingsLost, teamDeleteWords } from "../web/apps/office/takes";
 import { namespace } from "./helpers";
@@ -280,5 +281,23 @@ describe("what a delete takes with it", () => {
     expect(games.filter(lacksGoalie)).toHaveLength(2);
     expect([seats(9, ["g"])].filter(lacksGoalie)).toHaveLength(0);
     expect([{}, { seats: null }].filter(lacksGoalie)).toHaveLength(0);
+  });
+
+  it("says a player's next game, what they answered and this season's lines", () => {
+    const startsAt = Date.UTC(2026, 11, 18, 4) / 1000;
+    const next = { startsAt, opponent: "Wolves", answer: null, asked: true };
+    const stats = { games: 3, goals: 1, assists: 0 };
+    expect(playerFacts({ next, stats }, ZONE)).toEqual([
+      ["Next game", "Wolves, Thu, Dec 17 · No reply"],
+      ["Games this season", "3"],
+      ["Goals", "1"],
+      ["Assists", "0"],
+    ]);
+    expect(
+      playerFacts({ next: { ...next, asked: false }, stats: null }, ZONE),
+    ).toEqual([["Next game", "Wolves, Thu, Dec 17 · Not asked"]]);
+    // No game, no records, or a row read without them: nothing is made up.
+    expect(playerFacts({ next: null, stats: null }, ZONE)).toEqual([]);
+    expect(playerFacts({}, ZONE)).toEqual([]);
   });
 });

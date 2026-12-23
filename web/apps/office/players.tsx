@@ -39,6 +39,7 @@ import {
   TeamCell,
 } from "./parts/person-cells";
 import { PersonPane } from "./person";
+import { REPLIES } from "./player-facts";
 import { PlayerFilters } from "./player-filters";
 import css from "./players.css?url";
 import {
@@ -84,8 +85,6 @@ function Letters({ letters }: { letters: PlayerRow["letters"] }) {
     </b>
   ));
 }
-
-const REPLIES = { in: "In", maybe: "Maybe", out: "Out" };
 
 /** What they said for their next game; nothing while nobody has been asked. */
 function Reply({ next }: { next: PlayerRow["next"] }) {
