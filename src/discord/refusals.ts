@@ -115,6 +115,15 @@ export const REASONS = {
     say: () => "That button is out of date. Nothing was saved",
     next: "back",
   },
+  played: {
+    say: () => "That game is played. Nothing was saved",
+    next: "back",
+  },
+  cancelled: {
+    say: (f: { day: string; postponed?: boolean }) =>
+      `${f.day} is ${f.postponed ? "postponed" : "cancelled"}. Nobody needs your answer`,
+    next: ["next"],
+  },
   game_gone: {
     say: () => "That game is gone. Nothing was saved",
     next: "back",

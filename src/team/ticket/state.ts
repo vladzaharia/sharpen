@@ -62,6 +62,13 @@ const over = (status: string) => status === "final" || status === "forfeit";
 const night = (facts: TicketFacts) =>
   nightFrom(facts.startsAt, facts.timeZone, facts.linesOut);
 
+/** The night's ticket, in every state from there to the end; a practice keeps its week's. */
+export const isNight = (facts: TicketFacts, now: number) =>
+  !facts.practice && now >= night(facts);
+
+export const ticketMoved = (state: TicketState) =>
+  state === "moved_time" || state === "new_date";
+
 /** Every spot for a skater is taken. Without a maximum a game is never full. */
 export const isFull = ({ skaters }: Pick<TicketFacts, "skaters">) =>
   skaters.max !== null && skaters.in >= skaters.max;

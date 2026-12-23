@@ -125,6 +125,7 @@ export function guideMessage(
           hollow = hollows.get(part.accessory.media.url);
         break;
       case 12:
+      case 14:
         return;
       default:
         throw new Error(`Unexpected Discord component in Guide: ${part.type}`);

@@ -35,7 +35,7 @@ const scenes: Scene[] = [
   {
     page: "01",
     title: "A spot opens",
-    message: movedUpMessage(game, guild, undefined),
+    message: movedUpMessage(game, guild),
   },
 ];
 

@@ -1,20 +1,37 @@
+import { enqueueNotice } from "../core/delivery";
 import type { Core, Post, PostKind } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
 import { teamPostChannel } from "../core/slots";
-import { gamePicture, withPicture } from "../pictures/game";
+import { gamePicture } from "../pictures/game";
 import { orWords } from "../pictures/post";
-import type { AllowedMentions } from "../protocol";
+import type { AllowedMentions, Message } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
 import {
   type CardGame,
-  calledOffCard,
-  cardMessage,
-  MOVED_SECONDS,
+  lineupLines,
+  markPerson,
+  publishedShown,
+  rankRoles,
+  teamMemberIds,
 } from "./card";
 import { cardPostId } from "./card-post";
-import { finalCard } from "./result";
+import { effectiveRank } from "./ranks";
+import { readRoster } from "./roster";
 import { gameSettings } from "./settings";
+import { deletedTwice } from "./ticket/answers";
+import { calledOffTicket } from "./ticket/changed";
+import { finalTicket } from "./ticket/final";
+import { nightTicket } from "./ticket/night";
+import {
+  editedUntil,
+  isNight,
+  ticketEdges,
+  ticketFacts,
+  ticketState,
+} from "./ticket/state";
+import { weekTicket } from "./ticket/week";
 import { quietAdjust } from "./timing";
+import { whoIsIn } from "./whos-in";
 
 const DAY = 24 * 60 * 60;
 /** A card is planned this long before it opens, like `session_series` (design 8.4). */
@@ -286,12 +303,51 @@ const gameOf = (core: Core, post: Post): CardGame | undefined =>
     )
     .toArray()[0];
 
-/** When a posted card stops showing the Moved line (epoch seconds; 0 when it never moved). */
-const movedLineUntil = (game: CardGame) =>
-  game.moved_at && game.previous_starts_at ? game.moved_at + MOVED_SECONDS : 0;
+const teamRoleIds = (core: Core, game: CardGame) =>
+  gameSettings(core.storage.sql, game.team_id).ping_role
+    ? core.storage.sql
+        .exec<{ role_id: string }>(
+          "SELECT role_id FROM team_roles WHERE team_id = ?",
+          game.team_id,
+        )
+        .toArray()
+        .map((row) => row.role_id)
+    : [];
 
-const calledOff = (game: CardGame) =>
-  game.status === "cancelled" || game.status === "postponed";
+/** The ticket of a game as it is now, in whatever state that is; null for a game nobody can answer or read about. */
+export function gameTicket(
+  core: Core,
+  game: CardGame,
+  now: number,
+): Message | null {
+  const { sql } = core.storage;
+  const facts = ticketFacts(sql, game);
+  const state = ticketState(facts, now);
+  if (state === "cancelled" || state === "postponed")
+    return calledOffTicket(core, game);
+  if (state === "final" || state === "sheet") return finalTicket(core, game);
+  if (isNight(facts, now)) return nightTicket(core, game, now);
+  const roster = readRoster(sql, game.id);
+  return weekTicket({
+    game,
+    state,
+    who: whoIsIn(sql, game.id, ""),
+    lines:
+      roster?.state === "published"
+        ? lineupLines(publishedShown(roster), markPerson(core, game.team_id))
+        : undefined,
+    face: orWords(() => gamePicture(core, game)),
+    first: !sql
+      .exec(
+        "SELECT 1 FROM posts WHERE kind = ? AND id <> ? AND rowid < COALESCE((SELECT rowid FROM posts WHERE id = ?), 9e18) LIMIT 1",
+        KIND,
+        cardPostId(game.id),
+        cardPostId(game.id),
+      )
+      .toArray().length,
+    roles: teamRoleIds(core, game),
+  });
+}
 
 /** The Who's in card (design 8.5): one message per game, edited in place by every answer. */
 export const gameCard: PostKind = {
@@ -304,44 +360,70 @@ export const gameCard: PostKind = {
   startsAt: (core, post) => gameOf(core, post)?.starts_at,
   render(core, post) {
     const game = gameOf(core, post);
-    if (!game) return null;
-    if (calledOff(game)) return calledOffCard(core, game);
-    if (game.status === "final" || game.status === "forfeit")
-      return finalCard(core, game);
-    if (game.status !== "scheduled") return null;
-    const card = cardMessage(core, game, Date.now() / 1000, { logo: false });
-    return withPicture(
-      card,
-      orWords(() => gamePicture(core, game)),
-    );
+    const now = Date.now() / 1000;
+    // Two weeks after the game its message stays as it is, and its buttons still answer.
+    return game && now < editedUntil({ endsAt: game.ends_at })
+      ? gameTicket(core, game, now)
+      : null;
   },
   phase(core, post) {
     const game = gameOf(core, post);
-    if (game && calledOff(game)) return "called-off";
-    if (game && (game.status === "final" || game.status === "forfeit"))
-      return "final";
+    if (!game) return "gone";
     const now = Date.now() / 1000;
-    const moved = game ? movedLineUntil(game) > now : false;
-    return `${game && now >= game.starts_at ? "closed" : "open"}${moved ? ":moved" : ""}`;
+    if (now >= editedUntil({ endsAt: game.ends_at })) return "kept";
+    const facts = ticketFacts(core.storage.sql, game);
+    return `${ticketState(facts, now)}${isNight(facts, now) ? ":night" : ""}`;
   },
   edges(core, post) {
     const game = gameOf(core, post);
-    if (!game || calledOff(game)) return [];
-    const at = [game.starts_at, movedLineUntil(game)].map((s) => s * 1000);
-    return at.filter((ms) => ms > Date.now());
+    return game
+      ? ticketEdges(ticketFacts(core.storage.sql, game), Date.now() / 1000).map(
+          (at) => at * 1000,
+        )
+      : [];
   },
   mentions(core, post): AllowedMentions {
     const game = gameOf(core, post);
-    const roles =
-      game && gameSettings(core.storage.sql, game.team_id).ping_role
-        ? core.storage.sql
-            .exec<{ role_id: string }>(
-              "SELECT role_id FROM team_roles WHERE team_id = ?",
-              game.team_id,
-            )
-            .toArray()
-            .map((row) => row.role_id)
-        : [];
+    const roles = game ? teamRoleIds(core, game) : [];
     return roles.length ? { parse: [], roles } : { parse: [] };
   },
+  deletedTwice(core, post) {
+    const game = gameOf(core, post);
+    const guildId = core.storage.kv.get<string>("guild-id");
+    if (!game || !guildId) return;
+    const { sql } = core.storage;
+    const roles = rankRoles(core);
+    const at = Date.now();
+    for (const personId of teamMemberIds(sql, game.team_id)) {
+      if (effectiveRank(sql, roles, personId, game.team_id) !== "captain")
+        continue;
+      for (const { discord_id } of sql
+        .exec<{ discord_id: string }>(
+          "SELECT discord_id FROM profiles WHERE person_id = ?",
+          personId,
+        )
+        .toArray())
+        enqueueNotice(core.storage, {
+          id: `game:${game.id}:gone:${post.generation}:${discord_id}`,
+          userId: discord_id,
+          ring: "captain.gone",
+          startsAt: game.starts_at,
+          module: TEAM_KEY,
+          at,
+          message: deletedTwice(
+            game.team_name,
+            game,
+            ticketFacts(sql, game).answers,
+            `tm:dm:${guildId}:${game.id}:post-again`,
+          ),
+        });
+    }
+  },
 };
+
+/** Puts a ticket that was deleted twice back in its channel. One that stands is left alone. */
+export const postAgain = (sql: Pick<SqlStorage, "exec">, gameId: string) =>
+  sql.exec(
+    "UPDATE posts SET active = 1, lost = 0, message_id = NULL, generation = generation + 1, published_revision = -1, attempts = 0, next_attempt = 0, last_error = NULL WHERE id = ? AND active = 0 AND lost > 1",
+    cardPostId(gameId),
+  ).rowsWritten > 0;

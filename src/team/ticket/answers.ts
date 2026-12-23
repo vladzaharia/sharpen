@@ -1,0 +1,203 @@
+/** What one player sees after a press on the ticket, when the ticket itself cannot say it. */
+import { ordinal, TIMING_CHOICES } from "../../copy";
+import {
+  alert,
+  F,
+  type Fact,
+  fact,
+  form,
+  name,
+  only,
+  press,
+  row,
+  sentence,
+  text,
+  view,
+} from "../../discord/parts";
+import type { EmojiName } from "../../emojis";
+import { outgoing, PICTURE_FILE } from "../../pictures/spec";
+import type { Message, MessageRows } from "../../protocol";
+import type { CardGame } from "../card";
+import { gameDay, gameWords, kitFact, type TicketGame } from "./week";
+
+const NTH = "first second third fourth fifth sixth seventh eighth ninth tenth";
+const nth = (place: number) => NTH.split(" ")[place - 1] ?? ordinal(place);
+
+type Day = Pick<CardGame, "starts_at" | "time_zone">;
+
+export const waitlisted = (game: Day, place: number, leave: string) =>
+  only(
+    sentence({
+      mark: "waitlist",
+      say: `You are ${nth(place)} on the waitlist for ${gameDay(game)}`,
+      note: "If a spot opens it is yours, and you get a message",
+      buttons: [press("leavelist", leave)],
+    }),
+  );
+
+/** Out or Maybe from a player others wait for, or whose place in the lines is out. */
+export const giveUp = (
+  waiting: readonly string[],
+  spot: string | undefined,
+  to: { leave: string; stay: string },
+) =>
+  only(
+    sentence({
+      say: `Give up your spot?${waiting.length ? ` ${waiting.length} ${waiting.length === 1 ? "is" : "are"} waiting` : ""}`,
+      note: waiting[0] ? `${name(waiting[0])} gets it at once` : spot,
+      buttons: [press("leave", to.leave), press("stay", to.stay)],
+    }),
+  );
+
+const SAID: Record<string, string> = {
+  in: "You are in",
+  maybe: "You are a maybe",
+  out: "You are out",
+};
+export type Mine = {
+  status: string;
+  late: boolean;
+  lateMinutes: number | null;
+  leavesEarly: boolean;
+  note: string;
+  /** Where they stand on the waitlist, when every spot was taken. */
+  place?: number | null;
+};
+export const moreView = (
+  game: TicketGame,
+  mine: Mine | null,
+  {
+    duties = [],
+    guide,
+    rows = [],
+    next,
+  }: {
+    duties?: readonly (readonly [EmojiName, string])[];
+    /** The rink guide's control, where the club has one. */
+    guide?: string;
+    rows?: MessageRows;
+    next: string;
+  },
+) => {
+  const facts: (Fact | false)[] = [
+    ...duties.map(([emoji, words]): Fact => [emoji, "", words]),
+    kitFact(game),
+    !!mine?.late && [
+      "answer_late",
+      "",
+      mine.lateMinutes ? `${mine.lateMinutes} minutes late` : "Running late",
+    ],
+    !!mine?.leavesEarly && ["answer_early", "", "Leaving early"],
+    !!mine?.note && ["note", "Your note", name(mine.note)],
+  ];
+  const words = facts
+    .filter((one): one is Fact => !!one)
+    .map((one) => (typeof one === "string" ? one : fact(...one)))
+    .join("\n");
+  const note = press("note", `tm:game:${game.id}:note`, {
+    label: mine?.note ? "Change your note" : "Add a note",
+  });
+  return view({
+    body: [
+      text(
+        `### ${mine?.place ? `You are ${nth(mine.place)} on the waitlist` : mine ? SAID[mine.status] : "You have not answered"}: ${gameWords(game)}`,
+      ),
+      ...(words ? [text(words)] : []),
+      row(guide ? [note, press("guide", guide)] : [note]),
+      ...rows,
+    ],
+    ways: [press("next", next)],
+  });
+};
+
+export const noteForm = (
+  id: string,
+  mine: { status?: string; timing?: string; note?: string } | null,
+) => {
+  const choose = (
+    field: string,
+    label: string,
+    options: readonly (readonly [string, string])[],
+    now: string,
+  ) =>
+    F.choose(
+      field,
+      label,
+      options.map(([value, words]) => ({
+        value,
+        label: words,
+        on: value === now,
+      })),
+    );
+  return form(id, "Add a note", [
+    choose(
+      "answer",
+      "Your answer",
+      [
+        ["in", "In"],
+        ["maybe", "Maybe"],
+        ["out", "Out"],
+      ],
+      mine?.status ?? "in",
+    ),
+    choose("timing", "Timing", TIMING_CHOICES, mine?.timing ?? "on_time"),
+    {
+      ...F.write("note", "Note", { max: 60, value: mine?.note ?? "" }),
+      description: "Everyone who can read the team's channel sees it",
+    },
+  ]);
+};
+
+/** To the Captain: the ticket was deleted a second time and does not come back by itself. */
+export const deletedTwice = (
+  team: string,
+  game: Day,
+  answered: number,
+  again: string,
+) =>
+  alert({
+    say: `${name(team)}: the ticket for ${gameDay(game)} was deleted twice`,
+    facts: answered
+      ? [
+          [
+            "answer_in",
+            "",
+            answered === 1
+              ? "1 answer is kept"
+              : `${answered} answers are kept`,
+          ],
+        ]
+      : [],
+    buttons: [press("post", again)],
+  });
+
+/** A ticket pressed is answered with the ticket as it is now. No picture can be sent along, so the one it carries stays. */
+export function redrawn(message: Message, pressed: unknown): Message {
+  const seen = (
+    pressed as {
+      components?: { type: number; items?: { media?: { url?: string } }[] }[];
+    }
+  )?.components?.find((part) => part.type === 12)?.items?.[0]?.media?.url;
+  const url = seen?.startsWith("https://") ? seen : undefined;
+  const { attachments: _none, ...sent } = outgoing(
+    message,
+    !!url,
+  ) as Message & {
+    attachments?: unknown;
+  };
+  return {
+    ...sent,
+    components: (sent.components ?? []).map((part) =>
+      url && part.type === 12
+        ? {
+            ...part,
+            items: part.items.map((item) =>
+              item.media.url === `attachment://${PICTURE_FILE}`
+                ? { ...item, media: { url } }
+                : item,
+            ),
+          }
+        : part,
+    ),
+  } as Message;
+}

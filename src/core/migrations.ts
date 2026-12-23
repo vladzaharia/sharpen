@@ -436,6 +436,16 @@ export const CORE_MIGRATIONS: Migration[] = [
       );
     },
   },
+  {
+    // A deleted post comes back once, and an edit that would change nothing is not sent.
+    name: "core-0019-settled-posts",
+    run: (sql) =>
+      addColumns(sql, "posts", [
+        ["edited_at", "INTEGER"],
+        ["lost", "INTEGER NOT NULL DEFAULT 0"],
+        ["sent_hash", "TEXT"],
+      ]),
+  },
 ];
 
 /**

@@ -2,7 +2,6 @@ import {
   LabelBuilder,
   ModalBuilder,
   StringSelectMenuBuilder,
-  TextInputBuilder,
 } from "@discordjs/builders";
 import {
   DUTY_NAMES,
@@ -15,11 +14,11 @@ import {
   RUNNING_LATE_GAME_DAY,
   sameDayWords,
   TEST_DM_SENT,
-  TIMING_CHOICES,
   WAITLIST,
 } from "../copy";
 import { runMutation } from "../core/ledger";
-import { says } from "../discord/refusals";
+import { only, press, row, sentence } from "../discord/parts";
+import { refused, says } from "../discord/refusals";
 import { escapeMarkdown, playerGameLink, richMessage } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, textEmoji } from "../emojis";
@@ -31,7 +30,6 @@ import {
   ANSWERS,
   type Answer,
   type Answerer,
-  type AnswerRow,
   answerOf,
   answersOpen,
   isLate,
@@ -41,8 +39,8 @@ import {
 import {
   answerRow,
   type CardGame,
-  calledOffWord,
   GAME_SQL,
+  gameExtrasRows,
   gameName,
   lineupRowFor,
   people,
@@ -50,6 +48,7 @@ import {
   rankRoles,
   versus,
 } from "./card";
+import { cardPostId } from "./card-post";
 import type { TeamContext, TeamHandler } from "./discord";
 import { dmRows, refusalRows } from "./dm";
 import {
@@ -87,19 +86,25 @@ import {
 } from "./my-games";
 import { cardUrl, isToday } from "./nudges";
 import { withOffer } from "./offer-discord";
-import {
-  answerWithOffer,
-  DROP_OUT_ASKED,
-  dropOutSpot,
-  type ShownOffer,
-} from "./offer-store";
+import { answerWithOffer, dropOutSpot, type ShownOffer } from "./offer-store";
 import { personOf, playerKind, skaterPositions } from "./positions";
+import { gameTicket, postAgain } from "./posts";
 import { effectiveRank, isOnTeam, type Rank } from "./ranks";
 import { teamRoom } from "./rink/room";
+import { roomEntry } from "./rink/room-controls";
 import { publishedSpot, readRoster, slotKind } from "./roster";
 import { usesPositions } from "./smartmatch/method";
 import { gameStatsHandler } from "./stats-discord";
-import { seatOf, waitlistPlace } from "./waitlist";
+import {
+  giveUp,
+  moreView,
+  noteForm,
+  redrawn,
+  waitlisted,
+} from "./ticket/answers";
+import { clock, dayDate } from "./ticket/times";
+import { gameDay } from "./ticket/week";
+import { seatOf, waitingFor, waitlistPlace } from "./waitlist";
 
 type Sql = SqlStorage;
 const find = (sql: Sql, gameId: string) =>
@@ -174,7 +179,7 @@ export function confirmation(
   const again = gameButton(game.id, "in", "In");
   const [positions] = positionsRow().components;
   // The player's positions follow In and lead when none are saved. Seam: T38c adds the sharpening offer container after an In.
-  const row: MessageRows[number]["components"] = {
+  const controls: MessageRows[number]["components"] = {
     in: !matching
       ? [note, out]
       : unranked
@@ -184,7 +189,9 @@ export function confirmation(
     out: [again, note],
   }[status] as MessageRows[number]["components"];
   if (clash)
-    row.push(gameButton(clash.id, "out-other", outOtherLabel(clash, game)));
+    controls.push(
+      gameButton(clash.id, "out-other", outOtherLabel(clash, game)),
+    );
   // The player who holds a duty for this game can hand it on; the version they were shown rides in the id.
   const held = status === "in" ? dutiesOf(sql, game.id, personId) : [];
   const hand: MessageRows[number]["components"] = [];
@@ -200,7 +207,7 @@ export function confirmation(
     );
   if (manage) hand.push(gameButton(game.id, "manage", "Manage game"));
   // Discord allows five buttons to a row: the answer controls stay together, then duties and Manage.
-  const rows: MessageRows = [{ type: 1, components: row }];
+  const rows: MessageRows = [{ type: 1, components: controls }];
   for (let at = 0; at < hand.length; at += 5)
     rows.push({ type: 1, components: hand.slice(at, at + 5) });
   const open = playerGameLink(game.id, guildId);
@@ -219,11 +226,12 @@ export function confirmation(
   );
 }
 
-/** Drop out? (design 8.7): leaving a published lineup asks first; Stay In keeps the answer and the spot. */
+/** Leaving a spot others wait for, or one in lines that are out, asks first; Keep my spot keeps the answer and the spot. */
 function dropConfirm(
   context: TeamContext,
   game: CardGame,
-  spot: NonNullable<ReturnType<typeof publishedSpot>>,
+  waiting: readonly string[],
+  spot: ReturnType<typeof publishedSpot>,
   status: Answer,
 ) {
   const id = (action: string, arg = "") =>
@@ -231,50 +239,154 @@ function dropConfirm(
       ? `tm:dm:${guildOf(context)}:${context.target.subject}:${action}`
       : `tm:game:${game.id}:${action}${arg}`;
   return privateMessage(
-    richMessage(
-      DROP_OUT_ASKED,
-      [`${gameName(game)} · <t:${game.starts_at}:R>`, spotLine(spot)],
-      [
-        {
-          type: 1,
-          components: [
-            {
-              type: 2,
-              style: 4,
-              label: "Drop out",
-              custom_id: id(
-                status === "maybe" && context.dm ? "drop-maybe" : "drop",
-                `:${status}`,
-              ),
-            },
-            { type: 2, style: 2, label: "Stay in", custom_id: id("in") },
-          ],
-        },
-      ],
-      [],
-      0x747f8d,
+    giveUp(waiting, spot ? spotLine(spot) : undefined, {
+      leave: id(
+        status === "maybe" && context.dm ? "drop-maybe" : "drop",
+        `:${status}`,
+      ),
+      stay: id("in"),
+    }),
+    context.i,
+  );
+}
+
+/** Who gets the spot of a player who is In and leaves it, by name, in order. */
+function waitingBehind(sql: Sql, game: CardGame, personId: string) {
+  if (
+    answerOf(sql, game.id, personId)?.status !== "in" ||
+    waitlistPlace(sql, game.id, personId)
+  )
+    return [];
+  const kind = seatOf(sql, personId, game.team_id);
+  const names = people(sql);
+  return waitingFor(sql, game.id, { kind }).map(
+    (one) => names.get(one.personId)?.name ?? "A player",
+  );
+}
+
+/** A press on the game's own ticket in the channel, which answers it by itself. */
+const onTicket = (context: TeamContext, gameId: string) =>
+  !context.dm &&
+  context.target.scope !== "me" &&
+  !!context.i.message?.id &&
+  !((context.i.message.flags ?? 0) & 64) &&
+  !!context.core.storage.sql
+    .exec(
+      "SELECT 1 FROM posts WHERE id = ? AND message_id = ?",
+      cardPostId(gameId),
+      context.i.message.id,
+    )
+    .toArray().length;
+
+/** More, for one player: what the ticket does not say about them, and everything they can still do. */
+function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
+  const { core } = context;
+  const sql = core.storage.sql;
+  const mine = answerOf(sql, game.id, seat.personId);
+  const place =
+    mine?.status === "in" ? waitlistPlace(sql, game.id, seat.personId) : null;
+  const held = dutiesOf(sql, game.id, seat.personId);
+  const [guide] = roomEntry(game, context.i.guild_id ?? "", false);
+  const rank = seat.who.rank(game.team_id);
+  const own: MessageRows[number]["components"] = [
+    ...held.map((duty) =>
+      gameButton(
+        game.id,
+        `cant-do-it:${duty}.${dutyVersion(sql, game.id, duty)}`,
+        held.length > 1
+          ? `Can't do ${DUTY_NAMES[duty].toLowerCase()}`
+          : "Can't do it",
+      ),
     ),
+    ...(rank === "captain" || rank === "alternate"
+      ? [gameButton(game.id, "manage", "Manage game")]
+      : []),
+  ];
+  const rows: MessageRows = usesPositions(sql, game.team_id)
+    ? [positionsRow()]
+    : [];
+  for (let at = 0; at < own.length; at += 5)
+    rows.push({ type: 1, components: own.slice(at, at + 5) });
+  return moreView(
+    game,
+    mine && {
+      status: mine.status,
+      late: isLate(mine.timing),
+      lateMinutes: mine.running_late_minutes,
+      leavesEarly: leavesEarly(mine.timing),
+      note: mine.note,
+      place,
+    },
+    {
+      duties: held.map((duty) => [
+        `duty_${duty}` as EmojiName,
+        duty === "beer"
+          ? "Beer is on you"
+          : `${DUTY_NAMES[duty]} duty is yours`,
+      ]),
+      guide:
+        guide && "custom_id" in guide ? String(guide.custom_id) : undefined,
+      rows: [...rows, ...gameExtrasRows(core, game)],
+      next: "tm:me:-:my-games",
+    },
+  );
+}
+
+function openMore(context: TeamContext) {
+  const checked = check(context, gameOf(context), Date.now() / 1000);
+  return "error" in checked
+    ? checked.error
+    : privateMessage(moreFor(context, checked.game, checked.seat));
+}
+
+/** Post it again, for a ticket that was deleted twice. A second press finds it standing and changes nothing. */
+function repost(context: TeamContext) {
+  const sql = context.core.storage.sql;
+  const game = find(sql, gameOf(context));
+  if (!game) return refuse(says("game_gone", {}));
+  if (!captainSeat(context, game.team_id))
+    return refuse(says("not_on", { team: game.team_name }));
+  return runMutation(
+    context.core.storage,
+    "mutations",
+    `tm-int:${context.i.id}`,
+    () => {
+      postAgain(sql, game.id);
+      return {
+        type: 7,
+        data: only(
+          sentence({
+            say: `The ticket for ${gameDay(game)} goes up again`,
+            buttons: [
+              press(
+                "calendar",
+                myGamesId({ dm: context.dm, guildId: guildOf(context) }),
+              ),
+            ],
+          }),
+        ),
+      };
+    },
   );
 }
 
 const refuse = (title: string, rows: MessageRows = dmRows()) =>
   privateReply(title, rows);
 
-/** An In refused for a suspension: the status as the title, the game it covers, and the way on. */
-const suspendedCard = (error: SuspendedError, startsAt: number, dm: boolean) =>
+/** An In refused for a suspension: the game, that nothing was saved, and how far along it is. */
+const suspendedCard = (
+  error: SuspendedError,
+  game: CardGame,
+  dm: boolean,
+  guildId: string,
+) =>
   privateMessage(
-    richMessage(
-      `${textEmoji("susp_active")} ${error.message}`,
-      [
-        `${
-          error.issue.of == null
-            ? "Until the league rules"
-            : `Game ${error.issue.game ?? 1} of ${error.issue.of}`
-        } · <t:${startsAt}:f>`,
-      ],
-      refusalRows(dm),
-      [],
-      0x747f8d,
+    refused(
+      `You are suspended for ${gameDay(game)}. Your answer was not saved`,
+      [row([press("calendar", myGamesId({ dm, guildId }))])],
+      error.issue.of == null
+        ? "Until the league rules"
+        : `Game ${error.issue.game ?? 1} of ${error.issue.of}`,
     ),
   );
 
@@ -316,31 +428,41 @@ function check(context: TeamContext, gameId: string, now: number): Checked {
   const seat = standing(context, context.actor);
   if (!seat?.who.rank(game.team_id))
     return { error: refuse(says("not_on", { team: game.team_name })) };
+  if (game.status === "final" || game.status === "forfeit")
+    return { error: refuse(says("played", {}), refusalRows(context.dm)) };
   if (game.status === "cancelled" || game.status === "postponed")
     return {
-      error: refuse(`Game ${calledOffWord(game).toLowerCase()}`, [
-        ...(seat.who.rank(game.team_id) === "captain" ||
-        seat.who.rank(game.team_id) === "alternate"
-          ? [
-              {
-                type: 1 as const,
-                components: [
-                  {
-                    type: 2 as const,
-                    style: 2 as const,
-                    label: "Manage game",
-                    custom_id: `tm:game:${game.id}:manage`,
-                  },
-                ],
-              },
-            ]
-          : []),
-        ...refusalRows(context.dm),
-      ]),
+      error: refuse(
+        says("cancelled", {
+          day: dayDate(game.starts_at, game.time_zone),
+          postponed: game.status === "postponed",
+        }),
+        [
+          ...(seat.who.rank(game.team_id) === "captain" ||
+          seat.who.rank(game.team_id) === "alternate"
+            ? [
+                {
+                  type: 1 as const,
+                  components: [
+                    {
+                      type: 2 as const,
+                      style: 2 as const,
+                      label: "Manage game",
+                      custom_id: `tm:game:${game.id}:manage`,
+                    },
+                  ],
+                },
+              ]
+            : []),
+          ...refusalRows(context.dm),
+        ],
+      ),
     };
   if (!answersOpen({ ...game, archived_at: null }, now))
     return {
-      error: refuse(says("started", { time: `<t:${game.starts_at}:t>` })),
+      error: refuse(
+        says("started", { time: clock(game.starts_at, game.time_zone) }),
+      ),
     };
   return { game, seat };
 }
@@ -428,7 +550,12 @@ function record(context: TeamContext, gameId: string, change: Change) {
         change.status,
         confirmed,
       );
-      if (spot) return dropConfirm(context, game, spot, change.status);
+      const waiting =
+        change.status === "in" || confirmed
+          ? []
+          : waitingBehind(sql, game, seat.personId);
+      if (spot || waiting.length)
+        return dropConfirm(context, game, waiting, spot ?? null, change.status);
       result = answerWithOffer(core.storage, seat.who, now, {
         gameId,
         ...answer,
@@ -436,7 +563,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
       });
     } catch (error) {
       if (error instanceof SuspendedError)
-        return suspendedCard(error, game.starts_at, context.dm);
+        return suspendedCard(error, game, context.dm, guildOf(context));
       if (!(error instanceof InputError)) throw error;
       return refuse(error.message);
     }
@@ -491,6 +618,31 @@ function record(context: TeamContext, gameId: string, change: Change) {
         nudge: kind !== "gd" && kind !== "lc",
       };
     }
+    // The ticket shows the answer. Only what it cannot say is said beside it, to this player alone.
+    const offer = result?.offer ?? null;
+    const place =
+      change.status === "in"
+        ? waitlistPlace(sql, game.id, seat.personId)
+        : null;
+    const clash =
+      change.status === "in" &&
+      clashWith(sql, seat.personId, game, now, seat.who.rank);
+    const privately = !!((i.message?.flags ?? 0) & 64);
+    if (!offer && !clash) {
+      if (place)
+        return privateMessage(
+          waitlisted(game, place, `tm:game:${game.id}:out`),
+          i,
+        );
+      if (onTicket(context, game.id)) {
+        sql.exec(
+          "UPDATE posts SET sent_hash = NULL WHERE id = ?",
+          cardPostId(game.id),
+        );
+        return { ticketFor: game.id };
+      }
+      if (i.type === 5 && privately) return { moreFor: seat.personId };
+    }
     const rank = seat.who.rank(game.team_id);
     const shown = confirmation(
       sql,
@@ -504,7 +656,8 @@ function record(context: TeamContext, gameId: string, change: Change) {
     );
     return {
       ...shown,
-      data: withOffer(shown.data, context, result?.offer ?? null, now),
+      ...(change.confirmed && privately ? { type: 7 } : {}),
+      data: withOffer(shown.data, context, offer, now),
     };
   };
   const receipt = runMutation(
@@ -514,6 +667,20 @@ function record(context: TeamContext, gameId: string, change: Change) {
     recordOnce,
   );
   if ("myGamesFor" in receipt) return myGamesView(context, receipt);
+  if ("ticketFor" in receipt) {
+    const game = find(sql, gameId);
+    const shown = game && gameTicket(core, game, Date.now() / 1000);
+    return shown
+      ? { type: 7, data: redrawn(shown, i.message) }
+      : refuse(says("game_gone", {}));
+  }
+  if ("moreFor" in receipt) {
+    const game = find(sql, gameId);
+    const seat = standing(context, context.actor);
+    return game && seat && seat.personId === receipt.moreFor
+      ? { type: 7, data: moreFor(context, game, seat) }
+      : refuse(says("game_gone", {}));
+  }
   if (!("gameDayFor" in receipt)) return receipt;
   const seat = standing(context, context.actor);
   const game = find(sql, gameId) as DmGame | undefined;
@@ -544,65 +711,6 @@ function record(context: TeamContext, gameId: string, change: Change) {
         room,
       );
   return { type: 7, data: withOffer(data, context, gameOffer, now) };
-}
-
-/** The Note modal: the answer, when the player arrives and leaves, and a short note. */
-function noteModal(
-  game: CardGame,
-  current: AnswerRow | null,
-  submitId: string,
-) {
-  const select = (
-    id: string,
-    label: string,
-    options: readonly (readonly [string, string])[],
-    chosen: string,
-  ) =>
-    new LabelBuilder().setLabel(label).setStringSelectMenuComponent(
-      new StringSelectMenuBuilder()
-        .setCustomId(id)
-        .setRequired(true)
-        .addOptions(
-          options.map(([value, text]) => ({
-            label: text,
-            value,
-            default: value === chosen,
-          })),
-        ),
-    );
-  return {
-    type: 9,
-    data: new ModalBuilder()
-      .setCustomId(submitId)
-      .setTitle(`Note ${versus(game)}`.slice(0, 45))
-      .addLabelComponents(
-        select(
-          "answer",
-          "Answer",
-          [
-            ["in", "In"],
-            ["maybe", "Maybe"],
-            ["out", "Out"],
-          ],
-          current?.status ?? "in",
-        ),
-        select(
-          "timing",
-          "Timing",
-          TIMING_CHOICES,
-          current?.timing ?? "on_time",
-        ),
-        new LabelBuilder().setLabel("Note").setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("note")
-            .setStyle(1)
-            .setRequired(false)
-            .setMaxLength(60)
-            .setValue(current?.note ?? ""),
-        ),
-      )
-      .toJSON(),
-  };
 }
 
 /** Always rebuild private room lines for the teams the presser can still see. */
@@ -640,21 +748,24 @@ function openNote(context: TeamContext) {
   const checked = check(context, gameOf(context), Date.now() / 1000);
   if ("error" in checked) return checked.error;
   const { game, seat } = checked;
-  return noteModal(
-    game,
-    answerOf(core.storage.sql, game.id, seat.personId),
+  return noteForm(
     context.dm
       ? `tm:dm:${guildOf(context)}:${target.subject}:note-submit`
       : `tm:game:${game.id}:note-submit`,
+    answerOf(core.storage.sql, game.id, seat.personId),
   );
 }
 
 function submitNote(context: TeamContext) {
   const { i } = context;
-  const status = modalValue(i, "answer")?.values?.[0] as Answer;
+  const chosen = (id: string) => {
+    const field = modalValue(i, id);
+    return field?.values?.[0] ?? field?.value;
+  };
+  const status = chosen("answer") as Answer;
   if (!ANSWERS.includes(status))
     throw new InputError("Choose In, Maybe or Out.");
-  const timing = modalValue(i, "timing")?.values?.[0] as Timing | undefined;
+  const timing = chosen("timing") as Timing | undefined;
   return record(context, gameOf(context), {
     status,
     late: isLate(timing ?? "on_time"),
@@ -887,6 +998,7 @@ export const GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
       status: context.target.arg === "maybe" ? "maybe" : "out",
       confirmed: true,
     }),
+  more: openMore,
   note: openNote,
   "note-submit": submitNote,
   sync: gameSync,
@@ -947,6 +1059,7 @@ export const DM_GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
           ? "maybe"
           : "in",
     }),
+  "post-again": repost,
   late: openLate,
   "late-submit": submitLate,
   drop: (context) =>

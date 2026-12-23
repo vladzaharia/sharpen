@@ -483,7 +483,7 @@ describe("answers", () => {
     );
     expect(
       text(await workshop().handle(click(`tm:game:${cancelled}:in`))),
-    ).toContain("Game cancelled");
+    ).toContain("is cancelled. Nobody needs your answer");
     expect(
       text(await workshop().handle(click(`tm:game:${past}:in`))),
     ).toContain("Your answer was not saved");
@@ -565,10 +565,8 @@ describe("the card", () => {
     });
     const body = text(card);
     expect(body).toContain("Blue Team vs Wolves");
-    expect(body).toContain("Skaters 1");
-    expect(body).toContain("Need ");
-    expect(body).not.toContain("Out 0");
-    expect(body).not.toContain("No reply 0");
+    expect(body).toContain("**1 in:** Skater");
+    expect(body).not.toContain("0 out");
     expect(body).toContain(`tm:game:${id}:in`);
   });
 
@@ -595,11 +593,10 @@ describe("the card", () => {
         savePositions(sql, who, positions, "self", who);
       });
     await save({ kind: "goalie" });
-    expect(await render()).toMatch(/Goalies? ·/);
+    expect(await render()).toContain("**1 in:** Skater in goal");
     await save({ kind: "skater", C: 1, W: null, D: null });
     const skater = await render();
-    expect(skater).not.toMatch(/Goalies? ·/);
-    expect(skater).toMatch(/Cent(er|ers) ·/);
+    expect(skater).toContain("**1 in:** Skater up front");
   });
 
   it("shows Cancelled when its game is cancelled", async () => {
@@ -692,7 +689,10 @@ describe("a card's picture", () => {
     expect(parts[at]).toMatchObject({
       items: [{ media: { url: "attachment://ticket.png" }, description: alt }],
     });
-    expect(parts[at + 1]?.type).toBe(17);
+    expect(parts[at + 1]).toMatchObject({
+      type: 10,
+      content: "### Thu 9:30 PM vs Wolves. In or out?",
+    });
     expect(text(card)).not.toContain('"accessory":{"type":11');
   });
 
