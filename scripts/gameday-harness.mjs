@@ -492,7 +492,7 @@ export async function open(
           return route.fulfill({
             status: 409,
             json: {
-              error: payload.anyway ? "Issues changed." : "Publish anyway?",
+              error: payload.anyway ? "Issues changed" : "Publish anyway?",
               code: "issues",
               hash: gate.hash,
               lines: gate.lines,
