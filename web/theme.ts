@@ -18,7 +18,14 @@ import {
   nextUnlock,
   prideStripe,
 } from "../src/core/editions";
-import { chosen, holidayOn, marked, today, worn } from "../src/core/holidays";
+import {
+  chosen,
+  holidayOn,
+  marked,
+  soon,
+  today,
+  worn,
+} from "../src/core/holidays";
 import { entryApp } from "../src/core/sweater";
 import {
   holidayCookie,
@@ -35,8 +42,10 @@ import {
 } from "../src/core/theme";
 import { internalPath } from "../src/hosts";
 import { pageLook } from "../src/shell/look";
+import { themeSheet } from "../src/shell/theme-sheet";
 import { volumeOf } from "../src/shell/volume";
 import { installed, send } from "./apps/device/bridge";
+import { keepThemes, putOn, wear } from "./themes/wear";
 
 type Choices = Record<Preference, Theme> & { pack: IconPack };
 /** The two cookies as they were, so that Undo can put them back. */
@@ -215,6 +224,9 @@ function applyLook(look: Look, path = internalPath(new URL(location.href))) {
     "data-th-day",
   ] as const)
     if (!attributes[name]) root.removeAttribute(name);
+  const wearing = attributes["data-worn"];
+  wear(wearing, themeSheet(wearing));
+  keepThemes([wearing, soon(visitDay())]);
   if (choice === "pride")
     root.style.setProperty("--pride-marker", `url("${prideStripe}")`);
   else root.style.removeProperty("--pride-marker");
@@ -359,6 +371,7 @@ export function useProductTheme(app: Product, activeTeam?: TeamPalette | null) {
         if (kept.theme) saveTheme(kept.theme);
         if (kept.mark) saveMark(kept.mark);
         setSaved((last) => ({ ...last, theme }));
+        putOn(theme);
       }
       // Undo puts both cookies back, whatever a choice wrote into them.
       if (changes.standing) {

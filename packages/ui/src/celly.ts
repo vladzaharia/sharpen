@@ -178,6 +178,16 @@ function draw(now: number) {
 export const pale = (color: string) =>
   /^#(?:[ef]{3}|(?:[ef].){3})$/i.test(color);
 
+type Worn = (element: Element, kind: CellyKind) => Motion | undefined;
+let worn: Worn | undefined;
+/** For a special theme, which throws its own pieces instead of the strips. */
+export function cellyThrough(play: Worn): () => void {
+  worn = play;
+  return () => {
+    if (worn === play) worn = undefined;
+  };
+}
+
 /** Cut strips in the team's colours, thrown from the element along the slope.
  * Once for an outcome, never for a save. Nothing under them is held up. */
 export function celly(
@@ -185,6 +195,8 @@ export function celly(
   { kind, colors }: CellyOptions,
 ): Motion {
   feel("success", element);
+  const themed = worn?.(element, kind);
+  if (themed) return themed;
   if (unseen() || volumeOf(element) === "calm")
     return { finished: Promise.resolve(), stop() {} };
   const style = getComputedStyle(element);

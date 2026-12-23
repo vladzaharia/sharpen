@@ -77,6 +77,17 @@ export function nextFirstDay(id: Edition, from: Temporal.PlainDate) {
   )?.first;
 }
 
+const SOON = 3;
+/** The holiday that begins within three days: its files are fetched ahead. */
+export function soon(date: Temporal.PlainDate) {
+  return [...windows(date.year), ...windows(date.year + 1)].find(
+    ({ first }) => {
+      const { days } = date.until(first);
+      return days > 0 && days <= SOON;
+    },
+  )?.id;
+}
+
 /* The cookie is `<id>.<first day as YYYYMMDD>.<seen or off>`, one for each
  * window that still runs, and nothing about who holds it. A window is named by
  * its first day because Thanksgiving comes twice a year. */

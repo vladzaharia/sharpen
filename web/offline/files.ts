@@ -20,6 +20,8 @@ export type WorkerConfig = {
   /** Fetched after installing; a failure does not matter. */
   media: string[];
   mediaVersion: string;
+  /** The files of each special theme. The worn one is kept, and the next. */
+  themes?: Record<string, string[]>;
   /** The SHA-256 of each file and picture, by path. */
   hashes: Record<string, string>;
   /** The Content-Type of each, by path. */
@@ -145,13 +147,20 @@ export function storable(response: ResponseFacts, as: "page" | "file") {
  */
 export function complete(
   html: string,
-  { app, files, mark }: Pick<WorkerConfig, "app" | "files" | "mark">,
+  {
+    app,
+    files,
+    mark,
+    themes,
+  }: Pick<WorkerConfig, "app" | "files" | "mark" | "themes">,
 ) {
   return (
     html.includes(mark) &&
     (app === "docs" ||
       (html.match(/\/assets\/[^"'\s()<>?#\\]+/g) ?? []).every((path) =>
-        files.includes(path),
+        [files, ...Object.values(themes ?? {})].some((list) =>
+          list.includes(path),
+        ),
       ))
   );
 }

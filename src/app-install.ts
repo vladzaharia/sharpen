@@ -17,6 +17,7 @@ import {
   ownerOf,
 } from "./hosts";
 import { pageLook } from "./shell/look";
+import { themeLink } from "./shell/theme-sheet";
 import { volumeOf } from "./shell/volume";
 import { dashboardPage } from "./web-routes";
 
@@ -161,7 +162,7 @@ export async function appDocument(
     .on("title", {
       element(title) {
         title.before(
-          `<meta name="theme-color" content="${ground}">${productHead(id, hosted)}`,
+          `<meta name="theme-color" content="${ground}">${productHead(id, hosted)}${themeLink(look.attributes["data-worn"])}`,
           { html: true },
         );
         title.setInnerContent(PRODUCT_NAMES[id]);
