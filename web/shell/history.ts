@@ -871,14 +871,8 @@ export function shellHistory(
     leavePage() {
       const page = at.floor ?? at.index - at.ids.length;
       if (!page) return false;
-      const by = page - 1 - (at.index - at.ids.length);
-      const go = () => travel(by, undefined);
-      const answer = at.side && guard?.(plain(""));
-      if (!answer) go();
-      else
-        void Promise.resolve(answer).then((stay) => {
-          if (!stay) go();
-        });
+      // The landing asks about unsaved words, as for any step that leaves them.
+      travel(page - 1 - (at.index - at.ids.length), undefined);
       return true;
     },
     guardSide(stays) {

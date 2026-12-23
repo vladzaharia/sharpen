@@ -33,6 +33,19 @@ describe("a page's own Back", () => {
     expect(history.location.href).toBe("/list");
   });
 
+  it("asks once about unsaved words in the side", async () => {
+    const history = await visit();
+    let asked = 0;
+    history.guardSide(() => {
+      asked++;
+      return Promise.resolve(false);
+    });
+    history.leavePage();
+    for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+    expect(asked).toBe(1);
+    expect(history.location.href).toBe("/list");
+  });
+
   it("leaves the browser's Back at one step", async () => {
     const history = await visit();
     history.back();
