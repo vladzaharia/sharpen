@@ -310,9 +310,11 @@ export async function rally({
     // The goalie finder opens from the board: its tour is offered there.
     await button(page, "Goal, open").click();
     await start("Find a goalie");
-    await cue("gd-goalie-options", "1 of 2");
+    await cue("gd-goalie-gap", "1 of 3");
     await next();
-    await cue("gd-goalie-mode", "2 of 2");
+    await cue("gd-goalie-options", "2 of 3");
+    await next();
+    await cue("gd-goalie-mode", "3 of 3");
     await uncovered("gd-goalie-mode");
     await done();
     assert.equal(
@@ -421,9 +423,11 @@ export async function rally({
       await button(page, "Goal, open").click();
       await page.getByRole("radio", { name: "In order" }).check();
       await chooseTour(page, "Find a goalie");
-      await checkCue(page, "gd-goalie-options", "1 of 2");
+      await checkCue(page, "gd-goalie-gap", "1 of 3");
       await next();
-      await cue("gd-goalie-order", "2 of 2");
+      await cue("gd-goalie-options", "2 of 3");
+      await next();
+      await cue("gd-goalie-order", "3 of 3");
       await done();
 
       const { state: subs, who } = server.bench;
@@ -442,11 +446,10 @@ export async function rally({
       ];
       await show("lineup");
       await button(page, "Goal, open").click();
-      await target(page, "gd-goalie-filled").waitFor();
-      await chooseTour(page, "Find a goalie");
-      await cue("gd-goalie-filled");
+      // The sheet says it itself: who said yes, and the way on.
+      await page.getByText("Accepted", { exact: true }).waitFor();
       assert.equal(await button(page, "Start asking").count(), 0);
-      await done();
+      await unavailable("Find a goalie");
       subs.asks = [];
 
       server.current = { ...draft("G1"), startsAt: now + 15 * 60 };

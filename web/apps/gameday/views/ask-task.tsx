@@ -53,8 +53,7 @@ const SOURCE = {
 
 type Props = {
   title: string;
-  /** Without it the task is a page of its own. */
-  onClose?: () => void;
+  onClose: () => void;
   kind: "skater" | "goalie";
   position: string | null;
   zone: string;
@@ -99,7 +98,7 @@ type Props = {
 /** Holds the line of the fact, so the title stands still when the time to ask by is read. */
 export const NO_FACT = "\u00a0";
 
-/** Ask for a sub: how, whom and in what order, and then how each answered. Beside the page, or as a page of its own. */
+/** Ask for a sub: how, whom and in what order, and then how each answered. */
 export function AskTask(props: Props) {
   const { accepted, asking, closed, until, mode, onClose } = props;
   const shown = accepted ?? asking;
@@ -176,8 +175,9 @@ export function AskTask(props: Props) {
       {props.children}
     </div>
   );
-  return onClose ? (
+  return (
     <Task
+      tour={props.tour ? "gd-goalie-gap" : undefined}
       title={props.title}
       paint="trouble"
       fact={fact}
@@ -186,34 +186,8 @@ export function AskTask(props: Props) {
     >
       {body}
     </Task>
-  ) : (
-    <AskPage title={props.title} fact={fact} tour={props.tour}>
-      {body}
-      {foot}
-    </AskPage>
   );
 }
-
-/** The same task as a page: the seat it is for, and until when it can be asked. */
-export const AskPage = ({
-  title,
-  fact,
-  tour,
-  children,
-}: {
-  title: string;
-  fact?: string;
-  tour?: boolean;
-  children: ReactNode;
-}) => (
-  <section className="gd-ask-page">
-    <header>
-      <h2 data-tour={tour ? "gd-goalie-gap" : undefined}>{title}</h2>
-      {fact && <span>{fact}</span>}
-    </header>
-    {children}
-  </section>
-);
 
 /** The plate of a person, after his turn when they are asked in order. */
 const Lead = ({
@@ -339,13 +313,7 @@ function Answers({ ask, title, numeral, zone, now }: Props & { ask: AskLine }) {
     who.personId === ask.upPersonId && !!ask.current && ask.current.until > now;
   const said = (who: AskedPerson) => {
     if (ask.acceptedBy?.personId === who.personId)
-      return (
-        <span
-          data-tour={ask.kind === "goalie" ? "gd-goalie-filled" : undefined}
-        >
-          <Badge tone="success">{SUB_ACCEPTED}</Badge>
-        </span>
-      );
+      return <Badge tone="success">{SUB_ACCEPTED}</Badge>;
     return up(who) ? SUB_UP_NOW : SUB_ANSWER[who.state];
   };
   const rows = [

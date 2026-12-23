@@ -130,13 +130,6 @@ export const RALLY_TOURS: readonly TourDescriptor[] = [
         title: "Next in line",
         body: "Ask one by one.",
       },
-      {
-        route: game,
-        anchor: "gd-goalie-filled",
-        kind: "point",
-        title: "Goalie found",
-        body: "Confirm their lineup spot.",
-      },
     ],
   },
   {
