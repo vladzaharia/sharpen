@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
+import { adoptWait } from "../packages/ui/src/wait";
 import { nativeClient } from "../src/core/native-client";
 import { entryApp } from "../src/core/sweater";
 import { internalPath } from "../src/hosts";
@@ -162,6 +163,7 @@ if (root) {
     sheet.dataset.precedence = "foundation";
   guardEdge();
   askAhead(queryClient, new URL(location.href));
+  adoptWait(root);
   createRoot(root).render(
     <ComponentProvider onLayer={onLayer} onFeel={feel}>
       <QueryClientProvider client={queryClient}>

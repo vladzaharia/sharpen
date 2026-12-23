@@ -84,6 +84,28 @@
       --aisle: max(300px, min(18.75rem, 34vw));
     }
   }
+  /* The banner of a wait stands in the same box in every frame, whatever holds it. */
+  :is(.first-frame, .shell-shell__main) .pending--page {
+    position: absolute;
+    inset: calc(var(--head) + var(--safe-top)) 0 auto;
+  }
+  .first-frame > .pending--page {
+    inline-size: auto;
+    inset-inline-start: calc(var(--rail) + var(--aisle));
+  }
+  /* The header is over the aisle here, so a page starts at the very top. */
+  @media (min-width: 68.75em) {
+    :root:not([data-volume="calm"])
+      :is(.first-frame, .shell-shell__main)
+      .pending--page {
+      inset-block-start: 0;
+    }
+    :root:not([data-volume="calm"])
+      :is(.first-frame, .shell-shell__main)
+      .pending__slab {
+      --top: 0px;
+    }
+  }
 
   /* The header scrolls away with an old page and nothing else stands over its top. Its fixed
      parts keep clear of the bar. */

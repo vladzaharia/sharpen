@@ -112,49 +112,150 @@
       margin-inline-start: 0;
     }
   }
-  /* Ghosts stand where the rows will: a sign, a name, a rule under each. */
+  /* A blade's cut runs along and leaves its line behind. */
   .pending {
+    --cut-line: var(--accent);
+
     display: grid;
     align-content: center;
     min-inline-size: min(100%, 8rem);
     min-block-size: var(--control-height);
   }
-  .pending--page {
-    align-content: start;
+  :root:not([data-worn], [data-volume="calm"], [data-scheme="light"]) .pending {
+    --cut-line: var(--lime);
   }
-  .pending__row {
-    display: flex;
-    align-items: center;
-    gap: 14px;
+  [data-paint] .pending {
+    --cut-line: currentColor;
   }
-  .pending__row::after {
-    content: "";
-    block-size: 0.8em;
-    inline-size: min(40%, 14rem);
-    border-radius: 2px;
-    background: currentColor;
-    opacity: 0.28;
-  }
-  .pending:not(.pending--page) > .pending__row::after {
+  .pending__cut {
+    display: block;
+    overflow: clip;
     inline-size: min(100%, 14rem);
+    block-size: calc(2px + 2px * var(--lip, 1));
+    transform: skewY(var(--cut));
   }
-  .pending--page > .pending__row {
-    min-block-size: 60px;
-    border-block-end: 1px solid var(--rule, var(--line));
+  .pending__cut > i {
+    display: block;
+    block-size: 100%;
+    background: var(--cut-line);
   }
-  .pending--page > .pending__row::before {
+  /* The banner of a page: its slab stands where the page's own will. */
+  .pending--page {
+    container-type: inline-size;
+    align-content: start;
+    justify-items: stretch;
+    inline-size: 100%;
+    min-block-size: 0;
+  }
+  .pending__slab {
+    --rise: calc(100cqi * var(--tan));
+    --top: var(--rise);
+
+    box-sizing: border-box;
+    display: grid;
+    align-content: end;
+    min-block-size: calc(var(--rise) + 9rem);
+    padding: calc(var(--rise) + 18px) var(--pad-r, 24px) 18px var(--pad, 16px);
+    background-color: var(--block);
+    color: var(--ink);
+    clip-path: polygon(
+      0 var(--top),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .pending__name {
+    font:
+      900
+      min(
+        calc((100cqi - var(--pad, 16px) - var(--pad-r, 24px)) / var(--run, 4)),
+        11rem
+      )
+      / 0.8 var(--heading);
+    font-stretch: 62%;
+    letter-spacing: -0.014em;
+    word-spacing: 0.055em;
+    white-space: nowrap;
+    text-rendering: geometricPrecision;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .pending__name:empty::before {
+    content: var(--app-name, "");
+  }
+  .pending__name[data-run="2"] {
+    --run: 2;
+  }
+  .pending__name[data-run="3"] {
+    --run: 3;
+  }
+  .pending__name[data-run="4"] {
+    --run: 4;
+  }
+  .pending__name[data-run="5"] {
+    --run: 5;
+  }
+  .pending__name[data-run="6"] {
+    --run: 6;
+  }
+  .pending__name[data-run="7"] {
+    --run: 7;
+  }
+  .pending__name[data-run="8"] {
+    --run: 8;
+  }
+  .pending__name[data-run="9"] {
+    --run: 9;
+  }
+  .pending--page > .pending__cut {
+    inline-size: 100%;
+    block-size: calc(2px + 4px * var(--lip, 1));
+    margin-block-start: var(--gap);
+    transform-origin: 0 0;
+  }
+  /* The blade itself, ahead of its line. */
+  .pending--page > .pending__cut > i::after {
     content: "";
-    inline-size: 34px;
-    block-size: 34px;
-    border-radius: 2px;
-    background: currentColor;
-    opacity: 0.28;
+    display: block;
+    block-size: 100%;
+    inline-size: 1.75rem;
+    margin-inline-start: auto;
+    background: var(--snow);
   }
-  .pending--page > .pending__row:nth-child(3)::after {
-    inline-size: min(30%, 11rem);
+  /* The calm page is level and unpainted: its name stands as its heading does. */
+  [data-volume="calm"] .pending__slab {
+    min-block-size: 0;
+    padding-block: 18px;
+    clip-path: none;
   }
-  .pending--page > .pending__row:nth-child(4)::after {
-    inline-size: min(24%, 9rem);
+  [data-volume="calm"] .pending__name {
+    font: 850 var(--t-title) / 1.1 var(--heading);
+    font-stretch: 78%;
+    letter-spacing: -0.018em;
+  }
+  /* Where the banner stood, for the moment in which the page comes out from under it. */
+  .pending-leave {
+    position: fixed;
+    z-index: 4;
+    inset-block: 0;
+    overflow: clip;
+    pointer-events: none;
+  }
+  .pending-leave > * {
+    position: absolute;
+    inset-inline: 0;
+    will-change: transform, opacity;
+  }
+  .pending-leave--calm,
+  .pending-leave > :is(.pending-leave__head, .pending-leave__rest) {
+    background: var(--ground);
+  }
+  .pending-leave__head {
+    inset-block-start: 0;
+  }
+  .pending-leave__rest {
+    inset-block-end: 0;
   }
   .in-flight {
     display: inline-flex;
@@ -206,26 +307,48 @@
     .in-flight > svg {
       animation: sharpen-in-flight-turn var(--motion-spin) infinite;
     }
-    .pending__row {
-      animation: ui-pending 1.2s var(--ease) infinite alternate;
+    .pending__cut > i {
+      animation: ui-pending-cut 1.6s 200ms infinite both;
+    }
+    .pending__slab {
+      animation: ui-pending-in 200ms 200ms var(--ease) both;
     }
     .notice--success > svg {
       animation: sharpen-pop var(--motion-pop) var(--motion-ease);
     }
   }
-  @keyframes ui-pending {
+  /* Only a wait that is felt is seen. */
+  @media (prefers-reduced-motion: reduce) {
+    .pending > :is(.pending__slab, .pending__cut) {
+      animation: ui-pending-in 1ms 200ms both;
+    }
+  }
+  @keyframes ui-pending-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes ui-pending-cut {
+    from {
+      transform: translateX(-101%);
+      animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1);
+    }
+    58%,
+    66% {
+      transform: none;
+      animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.6);
+    }
     to {
-      opacity: 0.5;
+      transform: translateX(101%);
     }
   }
   @media (forced-colors: active) {
-    .pending > .pending__row::before,
-    .pending--page > .pending__row::before,
-    .pending > .pending__row::after,
-    .pending--page > .pending__row::after {
+    .pending__slab {
+      color: CanvasText;
+    }
+    .pending__cut > i {
       forced-color-adjust: none;
-      background: GrayText;
-      opacity: 1;
+      background: Highlight;
     }
     .warning,
     .notice,
