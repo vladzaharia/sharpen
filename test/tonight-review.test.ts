@@ -226,3 +226,39 @@ describe.skipIf(brokenMode)("More after puck drop", () => {
     }).build();
   });
 });
+
+describe.skipIf(brokenMode)(
+  "the week's line while the ticket goes up again",
+  () => {
+    it("stays as it was, whatever changes meanwhile", async () => {
+      await stored(
+        club("2026-12-14T09:00", game(), answers({ Bo: "in" })),
+        async (bench) => {
+          await bench.alarm();
+          await posted(bench, "2026-12-17T18:10");
+          const week = () =>
+            bench.inServer((_, sql) =>
+              sql
+                .exec<{ active: number; published_phase: string }>(
+                  "SELECT active, published_phase FROM posts WHERE kind = 'game-week'",
+                )
+                .one(),
+            );
+          const before = await week();
+          expect(before.published_phase).toMatch(/^short:/);
+          await bench.inServer((_, sql) => {
+            sql.exec(
+              "UPDATE posts SET message_id = NULL, attempts = 1, next_attempt = ? WHERE kind = 'game-card' AND subject = 'northshore'",
+              Date.now() + 600_000,
+            );
+            sql.exec(
+              "UPDATE posts SET revision = revision + 1, next_attempt = 0 WHERE kind = 'game-week'",
+            );
+          });
+          await later(bench);
+          expect(await week()).toEqual(before);
+        },
+      ).build();
+    });
+  },
+);

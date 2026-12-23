@@ -313,11 +313,15 @@ function lineupFacts(
     );
 }
 
-type Card = { channel_id: string; message_id: string | null };
+type Card = {
+  channel_id: string;
+  message_id: string | null;
+  active: number;
+};
 const cardOf = (core: Core, gameId: string) =>
   core.storage.sql
     .exec<Card>(
-      "SELECT channel_id, message_id FROM posts WHERE id = ?",
+      "SELECT channel_id, message_id, active FROM posts WHERE id = ?",
       cardPostId(gameId),
     )
     .toArray()[0];
@@ -341,6 +345,13 @@ export function weekLine(
       // Until the second ticket has its id, the first one stays as it was.
       if (!card?.message_id) return "full";
       return `short:${card.message_id}:${isNight(factsOf(core, game), Date.now() / 1000)}:${dayClock(game.starts_at, game.time_zone)}:${words(game)}`;
+    },
+    // While the second ticket is on its way there is nothing to point down to.
+    waits(core, post) {
+      const game = gameOf(core, post);
+      if (!game || Date.now() / 1000 >= keptFrom(game)) return false;
+      const card = cardOf(core, game.id);
+      return !!card?.active && !card.message_id;
     },
     render(core, post) {
       const game = gameOf(core, post);

@@ -11452,6 +11452,14 @@ export class Workshop extends DurableObject<Env> {
       post.pin !== 1
     )
       return;
+    if (this.kind(post).waits?.({ storage: this.ctx.storage }, post)) {
+      this.ctx.storage.sql.exec(
+        "UPDATE posts SET next_attempt = ? WHERE id = ?",
+        Date.now() + 60_000,
+        post.id,
+      );
+      return;
+    }
     // Every post links into its own server, whatever its kind.
     const rendered = callKind(() =>
       forServer(this.ctx.storage, () =>
