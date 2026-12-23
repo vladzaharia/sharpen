@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { backControl, pickTeam } from "../account-controls.mjs";
+import { days } from "../calendar-lines.mjs";
 
 /** Shared links and team changes must never silently change the recipient of the next action. */
 export async function run(h, size) {
@@ -184,10 +185,14 @@ export async function run(h, size) {
     await shot(t, "scope-games-unavailable");
     failure = "";
     await failurePanel.getByRole("button", { name: "Try again" }).click();
-    await page.locator(".calendar-link").getByText("Wolves").waitFor();
+    await days(page)
+      .getByRole("heading", { level: 2, name: /Wolves/ })
+      .waitFor();
     failure = "events";
     await page.reload();
-    await page.locator(".calendar-link").getByText("Wolves").waitFor();
+    await days(page)
+      .getByRole("heading", { level: 2, name: /Wolves/ })
+      .waitFor();
     await failurePanel.getByText("Couldn’t load events.").waitFor();
     await noOverflow(t, "events unavailable");
     await shot(t, "scope-events-unavailable");

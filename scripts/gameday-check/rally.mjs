@@ -4,6 +4,7 @@ import {
   closeAccount,
   openClubs,
 } from "../account-controls.mjs";
+import { days } from "../calendar-lines.mjs";
 
 /** Home says who is here and leads to roll call; the board there and the lineup are interactive,
  * with the same game, player and server. */
@@ -228,7 +229,9 @@ export async function run(h, size) {
     await show.getByRole("button", { name: /^All \d/ }).click();
     await closePane();
     await h.toPlace(p, "Calendar");
-    await p.locator(".calendar-link").getByText("Wolves").waitFor();
+    await days(p)
+      .getByRole("heading", { level: 2, name: /Wolves/ })
+      .waitFor();
     assert.deepEqual(t.errors, []);
     await t.context.close();
   }

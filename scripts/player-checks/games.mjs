@@ -162,25 +162,36 @@ export default async function ({ browser, origin, output }) {
       ),
     ),
   );
-  // Each alternative remains a complete target when large text wraps the group.
+  // Views keep one row at large text, turned sideways: each is a complete target once in sight.
   await setTextScale(page, 200);
   await settle(page);
   assert.ok(
     await targets.evaluateAll((inputs) =>
       inputs.every((input) => {
         const label = input.closest("label");
+        label.scrollIntoView({ block: "nearest", inline: "nearest" });
         const rect = label.getBoundingClientRect();
         const parent = label.parentElement.getBoundingClientRect();
         return (
           rect.height >= 44 &&
           rect.top >= parent.top &&
           rect.bottom <= parent.bottom &&
-          rect.left >= 0 &&
-          rect.right <= innerWidth &&
-          label.scrollWidth <= label.clientWidth + 1
+          rect.left >= Math.max(0, parent.left) - 1 &&
+          rect.right <= Math.min(innerWidth, parent.right) + 1 &&
+          label.scrollWidth <= label.clientWidth + 1 &&
+          document.elementFromPoint(
+            rect.left + rect.width / 2,
+            rect.top + rect.height / 2,
+          ) === input
         );
       }),
     ),
+  );
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    "Only the row turns sideways, never the page",
   );
   await setTextScale(page, null);
   await settle(page);
