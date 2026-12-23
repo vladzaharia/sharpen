@@ -160,3 +160,47 @@ describe.skipIf(brokenMode)("the buttons of a ticket with the lines out", () => 
     ).build();
   });
 });
+
+describe.skipIf(brokenMode)("I'm here", () => {
+  const offered = async (bench: Bench, sql: string) => {
+    await bench.at("2026-12-17T21:35");
+    await bench.press("tm:game:northshore:out", "Rae");
+    await bench.inServer((_, db) => db.exec(sql));
+    await bench.press("tm:game:northshore:here", "Rae");
+    return JSON.stringify(bench.out.at(-1)?.message);
+  };
+
+  for (const [when, change, said] of [
+    ["the final", "UPDATE games SET status = 'final'", "played"],
+    ["a cancellation", "UPDATE games SET status = 'cancelled'", "cancelled"],
+    [
+      "he left the team",
+      "UPDATE team_roles SET role_id = 'gone' WHERE team_id = 'ice-owls'",
+      "not on",
+    ],
+  ] as const)
+    it(`tells nobody after ${when}`, async () => {
+      await stored(tonight, async (bench) => {
+        const reply = await offered(bench, change);
+        expect(reply).toContain(said);
+        expect(reply).not.toContain("told");
+      }).build();
+    });
+
+  it("is not offered once a practice is over", async () => {
+    await stored(
+      club(
+        "2026-12-17T09:00",
+        game({ at: "2026-12-17T18:00", kind: "practice" }),
+      ),
+      async (bench) => {
+        await bench.alarm();
+        await bench.at("2026-12-17T23:30");
+        await bench.press("tm:game:northshore:out", "Rae");
+        expect(JSON.stringify(bench.out.at(-1)?.message)).not.toContain(
+          "tm:game:northshore:here",
+        );
+      },
+    ).build();
+  });
+});

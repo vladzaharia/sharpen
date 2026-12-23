@@ -579,7 +579,6 @@ export function captainSeat(context: TeamContext, teamId: string) {
 
 type Checked =
   { game: CardGame; seat: Standing } | { error: ReturnType<typeof refuse> };
-/** The game and the player, or the card that explains why they cannot answer. */
 /** A press on a game that is played offers the answers to the next one, where there is one. */
 function played(context: TeamContext, game: CardGame, now: number) {
   const next = context.core.storage.sql
@@ -607,7 +606,10 @@ function played(context: TeamContext, game: CardGame, now: number) {
 
 /** An answer after the puck dropped: nothing is saved, and whoever is at the rink can still say so. */
 function started(context: TeamContext, game: CardGame, personId: string) {
-  const first = captainName(others(context.core, game, personId));
+  // Once it is over there is no rink to be at.
+  const first =
+    Date.now() / 1000 < game.ends_at &&
+    captainName(others(context.core, game, personId));
   return privateMessage(
     refused(
       says("started", { time: clock(game.starts_at, game.time_zone) }),
@@ -634,9 +636,13 @@ const tellHere: TeamHandler = (context) =>
     `tm-int:${context.i.id}`,
     () => {
       const { core } = context;
+      const now = Date.now() / 1000;
       const game = find(core.storage.sql, gameOf(context));
-      const personId = standing(context, context.actor)?.personId;
-      if (!game || !personId) return refuse(says("game_gone", {}));
+      if (!game) return refuse(says("game_gone", {}));
+      const at = onTeam(context, game, now);
+      if (at.error) return at.error;
+      const { personId } = at.seat;
+      if (now >= game.ends_at) return started(context, game, personId);
       const cas = others(core, game, personId);
       if (!cas.length) return refuse("No Captain to tell yet");
       const key = `here:${game.id}:${personId}`;
@@ -657,10 +663,8 @@ const tellHere: TeamHandler = (context) =>
     },
   );
 
-function check(context: TeamContext, gameId: string, now: number): Checked {
-  const sql = context.core.storage.sql;
-  const game = find(sql, gameId);
-  if (!game) return { error: refuse(says("game_gone", {})) };
+/** Whoever asks still plays for the team, and the game is still on. */
+function onTeam(context: TeamContext, game: CardGame, now: number) {
   const seat = standing(context, context.actor);
   if (!seat?.who.rank(game.team_id))
     return { error: refuse(says("not_on", { team: game.team_name })) };
@@ -683,6 +687,17 @@ function check(context: TeamContext, gameId: string, now: number): Checked {
         ],
       ),
     };
+  return { seat };
+}
+
+/** The game and the player, or the card that explains why they cannot answer. */
+function check(context: TeamContext, gameId: string, now: number): Checked {
+  const sql = context.core.storage.sql;
+  const game = find(sql, gameId);
+  if (!game) return { error: refuse(says("game_gone", {})) };
+  const at = onTeam(context, game, now);
+  if (at.error) return { error: at.error };
+  const { seat } = at;
   if (!answersOpen({ ...game, archived_at: null }, now))
     return { error: started(context, game, seat.personId) };
   return { game, seat };
