@@ -1,5 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { CircleAlert } from "lucide-react";
 import { useState } from "react";
+import { Slab } from "../../../packages/ui/src/slab";
 import {
   ADD_ANYWAY,
   CHOOSE_POSITION,
@@ -12,50 +14,16 @@ import {
   PLAYER_NAME_MAX,
   POSITION_NAMES,
   playerAdded,
-} from "../../../../src/copy";
-import { ApiError, post } from "../../../client";
-import { Button, Form, Notice, TextField, toast } from "../../../ui";
-import { PageSheet } from "../../page-actions";
-import { useTeamText } from "../../team-text";
-import { todayKey } from "../game-actions";
+} from "../../../src/copy";
+import { ApiError, post } from "../../client";
+import { Task } from "../../shell/side";
+import { Button, Form, Notice, TextField, toast } from "../../ui";
+import { useTeamText } from "../team-text";
+import { todayKey } from "./game-actions";
 
 type Kind = keyof typeof PLAYER_KIND_NAMES;
 type Skating = "C" | "W" | "D";
 const SKATING = ["C", "W", "D"] as const;
-
-/** One choice of a few, in the kit's segmented control. */
-function Choice<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-  error,
-}: {
-  label: string;
-  value: T | null;
-  options: readonly { value: T; label: string }[];
-  onChange: (value: T) => void;
-  error?: string | null;
-}) {
-  return (
-    <fieldset className="gd-choice">
-      <legend className="sr-only">{label}</legend>
-      <div className="segmented">
-        {options.map((option) => (
-          <Button
-            key={option.value}
-            variant="secondary"
-            aria-pressed={value === option.value}
-            onClick={() => onChange(option.value)}
-          >
-            {option.label}
-          </Button>
-        ))}
-      </div>
-      {error && <p className="field-error">{error}</p>}
-    </fieldset>
-  );
-}
 
 /**
  * Add player: someone with no Discord account or league record yet. Skater or Goalie first, then a Skater's first position.
@@ -121,31 +89,46 @@ export function AddPlayer({
       setFailure(
         error instanceof ApiError && error.status > 0
           ? { message: error.message, field: error.field }
-          : { message: "You are offline." },
+          : { message: "No signal." },
       );
       setBusy(false);
     }
   }
   const known = ["name", "jersey", "phone", "kind", "position", "force"];
+  const other = failure && !known.includes(failure.field ?? "");
+  const typed = !!(name.trim() || jersey || phone);
   return (
-    <PageSheet
+    <Task
       title={PLAYER_ADD}
+      paint="accent"
       busy={busy}
+      unsaved={typed}
       onClose={onClose}
+      className="rally-roster__add"
       footer={
-        <Button
-          type="submit"
-          form="gd-add-player"
-          variant="primary"
-          disabled={busy}
-        >
-          {PLAYER_ADD}
-        </Button>
+        <>
+          {other && (
+            <p className="rally-roster__add-refused" role="alert">
+              <CircleAlert size={20} strokeWidth={2.6} aria-hidden />
+              <span>{failure.message}</span>
+            </p>
+          )}
+          <Button
+            type="submit"
+            form="gd-add-player"
+            variant="primary"
+            size="big"
+            wide
+            disabled={busy}
+          >
+            {PLAYER_ADD}
+          </Button>
+        </>
       }
     >
       <Form
         id="gd-add-player"
-        className="stack"
+        className="rally-roster__add-form"
         onSubmit={(event) => {
           event.preventDefault();
           void send(false);
@@ -159,16 +142,16 @@ export function AddPlayer({
           autoComplete="off"
           onChange={(event) => setName(event.target.value)}
         />
-        <TextField
-          label={PLAYER_JERSEY_LABEL}
-          error={on("jersey")}
-          value={jersey}
-          inputMode="numeric"
-          maxLength={2}
-          autoComplete="off"
-          onChange={(event) => setJersey(event.target.value)}
-        />
-        <div className="gd-phone-field">
+        <div className="rally-roster__add-pair">
+          <TextField
+            label={PLAYER_JERSEY_LABEL}
+            error={on("jersey")}
+            value={jersey}
+            inputMode="numeric"
+            maxLength={2}
+            autoComplete="off"
+            onChange={(event) => setJersey(event.target.value)}
+          />
           <TextField
             label={PHONE}
             error={on("phone")}
@@ -178,29 +161,39 @@ export function AddPlayer({
             value={phone}
             onChange={(event) => setPhone(event.target.value)}
           />
-          <p className="gd-contact-who">{PHONE_WHO_THEIRS}</p>
         </div>
-        <Choice<Kind>
-          label="Skater or Goalie"
-          value={kind}
-          options={(Object.keys(PLAYER_KIND_NAMES) as Kind[]).map((value) => ({
-            value,
-            label: PLAYER_KIND_NAMES[value],
-          }))}
-          onChange={setKind}
-          error={on("kind")}
-        />
-        {kind === "skater" && (
-          <Choice<Skating>
-            label="Skater position"
-            value={position}
-            options={SKATING.map((value) => ({
-              value,
-              label: POSITION_NAMES[value],
-            }))}
-            onChange={setPosition}
-            error={on("position")}
+        <p className="rally-roster__add-who">{PHONE_WHO_THEIRS}</p>
+        <div>
+          <Slab
+            label="Skater or Goalie"
+            value={kind}
+            options={(Object.keys(PLAYER_KIND_NAMES) as Kind[]).map(
+              (value) => ({ value, label: PLAYER_KIND_NAMES[value] }),
+            )}
+            onChange={setKind}
           />
+          {on("kind") && <p className="field-error">{on("kind")}</p>}
+        </div>
+        {kind === "skater" && (
+          <div>
+            <Slab
+              label="Skater position"
+              value={position}
+              options={SKATING.map((value) => ({
+                value,
+                label: POSITION_NAMES[value],
+              }))}
+              onChange={(next) => {
+                setPosition(next);
+                if (failure?.field === "position") setFailure(null);
+              }}
+            />
+            {on("position") && (
+              <p className="field-error" role="alert">
+                {on("position")}
+              </p>
+            )}
+          </div>
         )}
         {failure?.field === "force" && (
           <Notice tone="warning">
@@ -210,11 +203,8 @@ export function AddPlayer({
             </Button>
           </Notice>
         )}
-        {failure && !known.includes(failure.field ?? "") && (
-          <Notice tone="error">{failure.message}</Notice>
-        )}
       </Form>
       {sharing.dialog}
-    </PageSheet>
+    </Task>
   );
 }

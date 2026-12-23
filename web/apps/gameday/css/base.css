@@ -347,6 +347,16 @@
   .gd-page {
     container: rally / inline-size;
   }
+  /* The team and the rulebook paint their own field up to the header. */
+  .rally-page.rally-field.old-page--own {
+    padding-block-start: 0;
+  }
+  .rally-page.rally-field > .gd-home {
+    display: contents;
+  }
+  .rally-field:has(.rally-rulebook) .old-page__back {
+    display: none;
+  }
   .rally-page.old-page--own > .gd-home {
     padding-inline: max(1rem, env(safe-area-inset-left))
       max(1rem, env(safe-area-inset-right));

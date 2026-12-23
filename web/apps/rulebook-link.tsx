@@ -5,7 +5,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { BookOpen } from "lucide-react";
-import { useLayoutEffect } from "react";
+import { type ReactNode, useLayoutEffect } from "react";
 import { RULEBOOK } from "../../src/copy";
 import type { Search } from "../router";
 import { playerPaths } from "../routes";
@@ -43,10 +43,21 @@ export function RulebookLink({
   team,
   game = false,
   tab,
+  className = "button button--secondary rulebook-link",
+  children = (
+    <>
+      <BookOpen size={18} aria-hidden />
+      {RULEBOOK}
+    </>
+  ),
+  ...props
 }: {
   team?: string;
   game?: boolean;
   tab?: string;
+  /** A row that opens gives the link its own look and name. */
+  className?: string;
+  children?: ReactNode;
 }) {
   const { guild } = useWorkspace();
   const current = useSearch({ strict: false });
@@ -80,15 +91,15 @@ export function RulebookLink({
     : { to: playerPaths.rules };
   return (
     <Link
+      {...props}
       {...destination}
       ref={team && game ? undefined : rulebookTarget}
       state={{ rulebookFrom: from }}
       search={scopedSearch(current, guild, team ? { team } : {})}
-      className="button button--secondary rulebook-link"
+      className={className}
       title={RULEBOOK}
     >
-      <BookOpen size={18} aria-hidden />
-      {RULEBOOK}
+      {children}
     </Link>
   );
 }

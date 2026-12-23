@@ -1,0 +1,170 @@
+/* The team on its rail, one player, and the form that adds one. The field, the
+ * rail and the card are the season's own (web/apps/player/season.css). */
+@layer screens {
+  .rally-roster.stride-season {
+    margin-block-start: 0;
+  }
+  .rally-roster .stride-season__hero {
+    --bar: calc(var(--head) + var(--safe-top) + 48px);
+  }
+  /* Slanted with the racks, from the page's own edge. */
+  .rally-roster__counts {
+    margin: var(--rise) var(--pad-r) 0 var(--pad);
+    font-weight: 700;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .rally-roster__mark {
+    font-weight: 800;
+  }
+  .rally-roster .stride-season__rail-rack .rally-roster__mark {
+    font-weight: 800;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+  .rally-roster__mark[data-mark="contact"] {
+    text-decoration-style: dotted;
+  }
+
+  /* ---------- how to reach them ---------- */
+  .rally-roster__reach {
+    margin-block-start: 4px;
+  }
+  .rally-roster__reach .gd-contact {
+    gap: 4px;
+  }
+  .rally-roster__reach .gd-contact-actions {
+    gap: 8px;
+  }
+  .rally-roster__reach .gd-contact-action {
+    flex-direction: row;
+    gap: 8px;
+    min-block-size: 60px;
+    padding-inline: 6px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--black);
+    color: var(--white);
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 82%;
+  }
+  .rally-roster__reach .gd-contact-action:first-child {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .rally-roster__reach .gd-contact-action:disabled {
+    opacity: 0.45;
+  }
+  @media (hover: hover) {
+    .rally-roster__reach .gd-contact-action:not(:disabled):hover {
+      background: var(--black);
+      filter: brightness(1.12);
+    }
+    .rally-roster__reach .gd-contact-action:first-child:not(:disabled):hover {
+      background: var(--accent);
+    }
+  }
+  .rally-roster__reach .gd-contact-line {
+    justify-content: space-between;
+    color: inherit;
+    font-size: var(--t-body);
+    font-weight: 700;
+  }
+  .rally-roster__reach .gd-contact-who {
+    color: inherit;
+    font-size: var(--t-small);
+  }
+  .rally-roster__reach .gd-contact .button--quiet {
+    padding-inline: 0;
+    background: none;
+    color: inherit;
+    font-size: var(--t-small);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* ---------- what is kept about them ---------- */
+  .rally-roster__beside {
+    display: grid;
+    gap: 26px;
+  }
+  .rally-roster__facts {
+    margin: 0;
+  }
+  .rally-roster__facts > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-block-size: 48px;
+    border-block-start: 1px solid var(--line);
+  }
+  .rally-roster__facts > div:first-child {
+    border-block-start: 0;
+  }
+  .rally-roster__facts :is(dt, dd) {
+    margin: 0;
+    font-size: var(--t-body);
+  }
+  .rally-roster__facts dt {
+    font-weight: 700;
+  }
+  .rally-roster__facts dd {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+  .rally-roster__beside .gd-remove .button {
+    inline-size: 100%;
+    min-block-size: 48px;
+  }
+
+  /* ---------- adding one ---------- */
+  .rally-roster__add-form {
+    display: grid;
+    gap: 16px;
+  }
+  .rally-roster__add-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 12px;
+  }
+  .rally-roster__add-who {
+    margin: -8px 0 0;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .rally-roster__add-refused {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 12px;
+    font-weight: 700;
+  }
+  .rally-roster__add-refused > svg {
+    flex: none;
+    color: var(--ice-red);
+  }
+  @media (min-width: 1100px) {
+    .rally-roster .stride-season__hero {
+      --bar: 72px;
+    }
+    .rally-roster__counts {
+      margin-block-start: calc(var(--rise) * 0.8);
+    }
+  }
+  @container (max-width: 17rem) {
+    .rally-roster__reach .gd-contact-actions {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
+
+@layer screens {
+  .rally-roster .stride-season__card-named:focus {
+    outline: none;
+  }
+}

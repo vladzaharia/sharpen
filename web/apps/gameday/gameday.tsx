@@ -78,6 +78,7 @@ import {
 import { RallyPage } from "./page";
 import { RallyQueues, useRallyQueues } from "./queues";
 import { RollCall } from "./roll";
+import { Settings } from "./settings";
 import { defaultStep, type GameStep, isGameStep, useGameTime } from "./steps";
 import { useTeam } from "./team";
 import { WrapUp } from "./wrap-up";
@@ -178,6 +179,8 @@ export function GameDay() {
         <GameScreen key={`${guild}:${gameId}`} id={gameId} />
       ) : view === "games" || view === "add-player" ? (
         <LegacyTeamView key={view} view={view} />
+      ) : view === "settings" ? (
+        <Settings />
       ) : view ? (
         <TeamView key={`${guild}:${view}`} view={view} />
       ) : (
@@ -193,6 +196,8 @@ function TeamView({ view }: { view: string }) {
   const online = useOnline();
   const list = useToday(guild);
   const calendar = view === "calendar";
+  /** They paint their own field up to the header. */
+  const field = view === "players" || view === "rules";
   const detail = view === "find-sub" || view === "discipline";
   // Reconfirm the captain's grant on a fresh entry. A failed request must
   // never leave a private team's name, menu or actions on screen.
@@ -226,13 +231,11 @@ function TeamView({ view }: { view: string }) {
       title={title}
       // These screens have a heading of their own.
       kind={
-        !load ||
-        calendar ||
-        view === "hone" ||
-        view === "subs" ||
-        view === "settings"
+        !load || calendar || view === "hone" || view === "subs"
           ? "own"
-          : "low"
+          : field
+            ? "bare"
+            : "low"
       }
       back={
         detail || (!team && !list.isLoading && !waiting)
@@ -251,7 +254,9 @@ function TeamView({ view }: { view: string }) {
       team={team}
       themeTeamId={types && !types.includes("team") ? null : team?.id}
       teamLoading={list.isLoading || waiting}
-      className={calendar ? "rally-calendar" : undefined}
+      className={
+        calendar ? "rally-calendar" : field ? "rally-field" : undefined
+      }
     >
       <div className="gd-home">{children}</div>
     </RallyPage>
