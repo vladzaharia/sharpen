@@ -289,7 +289,7 @@ export function editWorkout(c: Training, action: string) {
           c,
           "away-record",
           arg,
-          `Set ${j + 1} · ${x.title}`.slice(0, 45),
+          `${x.title}, set ${j + 1}`.slice(0, 45),
           field(
             "count",
             target.timed

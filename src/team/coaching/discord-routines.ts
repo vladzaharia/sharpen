@@ -43,7 +43,11 @@ const gear = equipment.map(equipmentLabel);
 
 /** "3 sets of 8 each side" */
 export function setsOf(x: Exercise, sets: readonly Dose[], unit: LoadUnit) {
-  const doses = sets.map((d) => doseText(x, d, unit).replace(/ reps$/, ""));
+  const doses = sets.map((d) =>
+    doseText(x, d, unit)
+      .replace(/ reps\b/, "")
+      .replace(sideWord(x), ""),
+  );
   return doses.every((d) => d === doses[0])
     ? `${counted(sets.length, "set")} of ${doses[0]}${sideWord(x)}`
     : `${counted(sets.length, "set")}${sideWord(x)}`;

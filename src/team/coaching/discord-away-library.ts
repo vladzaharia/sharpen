@@ -95,7 +95,7 @@ const choice = (label: string, action: string, arg = "") => ({
 });
 const moveChoice = (x: Exercise, from?: string) => ({
   ...choice(x.title, "away-show", from ? `${x.id}_${from}` : x.id),
-  note: `${exerciseLabel(x)}, ${counted(x.sets, "set")} of ${x.reps}, ${gearWords(x.equipment).toLowerCase()}`,
+  note: `${exerciseLabel(x)}, ${counted(x.sets, "set")} of ${x.reps.replace(/ reps\b/, "")}, ${gearWords(x.equipment).toLowerCase()}`,
 });
 
 function workoutChoices(role: Role, filters: TrainingFilter) {

@@ -194,7 +194,6 @@ export const ACTIONS = {
   skiprest: ["Skip the rest", "plain"],
   more15: ["15 seconds more", "plain"],
   endit: ["End workout", "plain"],
-  logsets: ["Log completed sets", "plain"],
   finishworkout: ["Finish workout", "main"],
   addexercise: ["Add exercise", "main"],
   moveup: ["Move up", "plain"],

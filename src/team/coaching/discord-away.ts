@@ -8,6 +8,7 @@ import {
   forPosition,
   otherPosition,
 } from "../../training/away/positions";
+import { workouts } from "../../training/away/presets";
 import {
   activeSheet,
   currentSet,
@@ -42,7 +43,7 @@ import { gearWords, routines } from "./discord-routines";
 import { editWorkout } from "./discord-workout";
 
 const sets = (x: { sets: number; reps: string }) =>
-  `${counted(x.sets, "set")} of ${x.reps}`;
+  `${counted(x.sets, "set")} of ${x.reps.replace(/ reps\b/, "")}`;
 /** The parts of an exercise that are read before or after, not while doing it. */
 const parts = {
   need: "What you need",
@@ -53,7 +54,7 @@ function partLines(x: Exercise, part: keyof typeof parts) {
   const other = otherPosition(x);
   if (part === "need")
     return [
-      `${gearWords(x.equipment)}. ${exerciseLabel(x)}, ${x.focus.toLowerCase()}, ${ratingText(exerciseRating(x)).toLowerCase()}`,
+      `${gearWords(x.equipment)}. ${exerciseLabel(x)}, ${x.focus.toLowerCase()}, ${ratingText(exerciseRating(x)).replace(" · ", ", ").toLowerCase()}`,
       `**Muscles:** ${x.muscles}`,
       x.why,
       other ? `**${other.focus}:** ${other.why}` : "",
@@ -182,6 +183,14 @@ const ownPlan = (c: Training) => {
   const key = planKey(c.practice.strength?.plan ?? []);
   return key ? routine(key) : undefined;
 };
+/** A plan taken from a ready-made workout keeps its name. */
+const planName = (plan: Routine) =>
+  workouts.find(
+    (w) =>
+      routine(w.id)
+        ?.moves.map((m) => m.id)
+        .join() === plan.moves.map((m) => m.id).join(),
+  )?.title ?? "Off-ice plan";
 function myPlan(c: Training, done?: string) {
   const plan = ownPlan(c);
   const active = c.practice.strength?.active;
@@ -260,7 +269,9 @@ function doneTitle(
 const doneLines = (sheet: Workout, unit: LoadUnit) =>
   sheet.lines.map((line) => {
     const x = movementFor(line.id);
-    const sets = line.sets.map((d) => doseText(x, d, unit));
+    const sets = line.sets.map((d) =>
+      doseText(x, d, unit).replace(sideWord(x), ""),
+    );
     const summary = sets.every((s) => s === sets[0])
       ? `${sets.length} × ${sets[0]}`
       : counted(sets.length, "set");
@@ -589,7 +600,7 @@ export function awayAction(c: Training, action: string) {
         return panel(c, {
           title: "Replace your off-ice plan?",
           lines: [
-            `**Yours:** ${routine(mine.key)?.title ?? "Off-ice plan"}, ${counted(mine.moves.length, "exercise")}`,
+            `**Yours:** ${planName(mine)}, ${counted(mine.moves.length, "exercise")}`,
             `**New:** ${proposed.title}, ${counted(proposed.moves.length, "exercise")}`,
           ],
           body: [

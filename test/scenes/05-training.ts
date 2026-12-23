@@ -81,25 +81,33 @@ const first = (bench: Bench, start = "") =>
   )?.[1] ?? "";
 const planTaken = async (bench: Bench) => {
   await workout(bench);
-  await bench.press("Change", "Bo");
+  await bench.press("Add to my plan", "Bo");
 };
 const entry = async (bench: Bench) => {
   await done(bench);
-  await bench.press("Workout log", "Bo");
+  await bench.press("Training log", "Bo");
   return bench.press(id("away-entry"), "Bo", [first(bench)]);
 };
 
+/** Every set of First strides, one press each. */
 const done = async (bench: Bench) => {
+  await begun(bench);
+  for (let set = 1; set < 8; set++) await bench.press("Set done", "Bo");
+  bench.at("2026-12-18T12:42");
+  return bench.press("Finish workout", "Bo");
+};
+/** One set, then logged from the pause. */
+const partDone = async (bench: Bench) => {
   await begun(bench);
   await bench.press("Set done", "Bo");
   await bench.press("Pause", "Bo");
-  await bench.press("Log completed sets", "Bo");
-  bench.at("2026-12-18T12:42");
-  return bench.press(id("away-finish"), "Bo");
+  bench.at("2026-12-18T12:25");
+  return bench.press("Log it", "Bo");
 };
 
 const editing = async (bench: Bench) => {
   await begun(bench);
+  await bench.press("Pause", "Bo");
   return also(bench, first(bench, "away-edit:"));
 };
 const routine = async (bench: Bench) => {
@@ -111,12 +119,13 @@ const routine = async (bench: Bench) => {
 
 const scenes: Scene[] = [
   scene("Changing an exercise", editing),
-  scene("More on this exercise", async (bench) => {
+  scene("Correcting a set", async (bench) => {
     await editing(bench);
-    return bench.press("More", "Bo");
+    return also(bench, first(bench, "away-dose:"));
   }),
   scene("Adding an exercise", async (bench) => {
     await begun(bench);
+    await bench.press("Pause", "Bo");
     return also(bench, first(bench, "away-insert:"));
   }),
   scene("A routine", routine),
@@ -163,6 +172,7 @@ const scenes: Scene[] = [
   scene("A set", begun),
   scene("Rest", async (bench) => {
     await begun(bench);
+    await bench.press("Set done", "Bo");
     return bench.press("Set done", "Bo");
   }),
   scene("Paused", async (bench) => {
@@ -171,9 +181,20 @@ const scenes: Scene[] = [
     return bench.press("Pause", "Bo");
   }),
   scene("Done", done),
+  scene("Done in part", partDone),
+  scene("Saved as a routine", async (bench) => {
+    await done(bench);
+    await bench.press("Save as a routine", "Bo");
+    return bench.submit({ name: "Sunday legs" }, "Bo");
+  }),
+  scene("Off the ice, a workout under way", async (bench) => {
+    await begun(bench);
+    await home(bench);
+    return bench.press(id("away"), "Bo");
+  }),
   scene("Workout log", async (bench) => {
     await done(bench);
-    return bench.press("Workout log", "Bo");
+    return bench.press("Training log", "Bo");
   }),
   scene("A logged workout", entry),
   scene("Remove from log", async (bench) => {
@@ -194,6 +215,15 @@ const scenes: Scene[] = [
   scene("An exercise", async (bench) => {
     await workout(bench);
     return also(bench, first(bench));
+  }),
+  scene("What you need", async (bench) => {
+    await workout(bench);
+    await also(bench, first(bench));
+    return also(bench, first(bench, "away-part:"));
+  }),
+  scene("Finding an exercise", async (bench) => {
+    await offIce(bench);
+    return bench.press("Find an exercise", "Bo");
   }),
   scene("Skills", async (bench) => {
     await offIce(bench);
@@ -218,16 +248,16 @@ const scenes: Scene[] = [
     await home(bench);
     await bench.press(id("away"), "Bo");
     await also(bench, "away-show:edge-control");
-    return bench.press("Change", "Bo");
+    return bench.press("Add to my plan", "Bo");
   }),
   scene("Remove an exercise", async (bench) => {
     await editing(bench);
-    await bench.press("More", "Bo");
     return also(bench, first(bench, "away-remove-x:"));
   }),
   scene("End without logging", async (bench) => {
     await begun(bench);
     await bench.press("Set done", "Bo");
+    await bench.press("Pause", "Bo");
     return also(bench, first(bench, "away-end:"));
   }),
   scene("A drill", opened),
