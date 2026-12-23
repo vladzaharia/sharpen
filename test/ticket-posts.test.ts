@@ -6,9 +6,12 @@ import {
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { Core } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
+import type { CardGame } from "../src/team/card";
+import { type GameRow, onChanged } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { cardPostId, planGamePosts } from "../src/team/posts";
-import { SETTLE_MS } from "../src/team/ticket/times";
+import { ticketFacts, ticketState } from "../src/team/ticket/state";
+import { dayClock, SETTLE_MS } from "../src/team/ticket/times";
 import { channelId, guildId, interaction, nextId, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -234,6 +237,12 @@ it("a deleted ticket comes back once; the second time the Captain can post it ag
   await wake();
   expect(ticketPosts()).toHaveLength(2);
   expect(await post()).toMatchObject({ active: 1, lost: 1 });
+  // Only the first post rings the team.
+  expect(
+    ticketPosts().map(
+      (one) => JSON.parse(one.body).allowed_mentions.roles ?? [],
+    ),
+  ).toEqual([[role], []]);
 
   refusals = [say(404, 10008)];
   await press(3, "in");
@@ -285,4 +294,234 @@ it("two weeks after the game its message stays as it is", async () => {
   const before = edits().length;
   await later(DAY * 1000);
   expect(edits()).toHaveLength(before);
+});
+
+/** The league's own change of a game: the row is written, then everything a change implies. */
+const leagueSays = (set: { status?: string; starts_at?: number }) =>
+  inServer((_, sql) => {
+    const before = sql
+      .exec<GameRow>("SELECT * FROM games WHERE id = 'g1'")
+      .one();
+    const next = { ...before, ...set };
+    sql.exec(
+      "UPDATE games SET status = ?, starts_at = ?, ends_at = ? WHERE id = 'g1'",
+      next.status,
+      next.starts_at,
+      next.starts_at + 3600,
+    );
+    onChanged(sql, "g1", before, Math.floor(Date.now() / 1000));
+  });
+
+it.each(["postponed", "cancelled"])(
+  "a %s game that gets a new date over two weeks later has its ticket again",
+  async (status) => {
+    await posted();
+    await leagueSays({ status });
+    await later(17 * DAY * 1000);
+    expect(await post()).toMatchObject({ active: 0 });
+    const before = edits().length;
+    await leagueSays({
+      status: "scheduled",
+      starts_at: Math.floor(Date.now() / 1000) + 10 * DAY,
+    });
+    expect(await post()).toMatchObject({ active: 1 });
+    await later(SETTLE_MS);
+    expect(edits().length).toBeGreaterThan(before);
+    expect(edits().at(-1)?.body).toContain("In or out?");
+  },
+);
+
+const HOUR = 3600;
+const start = () =>
+  inServer(
+    (_, sql) =>
+      sql
+        .exec<{ starts_at: number }>(
+          "SELECT starts_at FROM games WHERE id = 'g1'",
+        )
+        .one().starts_at,
+  );
+const move = async (by: number) => {
+  await leagueMoves((await start()) + by);
+  await later(SETTLE_MS);
+};
+const leagueMoves = (to: number) =>
+  inServer((_, sql) => {
+    sql.exec(
+      "INSERT INTO game_changes (game_id, at, source, field, before, after, actor_id) SELECT id, ?, 'league', 'time', starts_at, ?, 'test' FROM games WHERE id = 'g1'",
+      Math.floor(Date.now() / 1000),
+      to,
+    );
+    const before = sql
+      .exec<GameRow>("SELECT * FROM games WHERE id = 'g1'")
+      .one();
+    sql.exec(
+      "UPDATE games SET starts_at = ?1, ends_at = ?1 + 3600, previous_starts_at = starts_at, moved_at = ?2 WHERE id = 'g1'",
+      to,
+      Math.floor(Date.now() / 1000),
+    );
+    onChanged(sql, "g1", before, Math.floor(Date.now() / 1000));
+  });
+const facts = () =>
+  inServer((_, sql) => {
+    const game = sql
+      .exec<CardGame>("SELECT * FROM games WHERE id = 'g1'")
+      .one();
+    const given = ticketFacts(sql, game);
+    return {
+      from: given.moved?.from,
+      state: ticketState(given, Date.now() / 1000),
+    };
+  });
+const shown = () => edits().at(-1)?.body ?? "";
+
+it("a game moved twice still says the day the ticket said before", async () => {
+  await posted();
+  const first = await start();
+  await later(HOUR * 1000);
+  await move(DAY);
+  await later(HOUR * 1000);
+  await move(HOUR);
+  expect(await facts()).toEqual({ from: first, state: "new_date" });
+  expect(shown()).toContain(`Was:** ${dayClock(first, "America/Los_Angeles")}`);
+});
+
+it("a time corrected before the ticket was posted says nothing", async () => {
+  await posted();
+  await later(HOUR * 1000);
+  await move(HOUR);
+  // As though the ticket went up only after the correction.
+  await inServer((_, sql) => {
+    sql.exec(
+      "UPDATE posts SET publish_at = ? WHERE id = ?",
+      Date.now() + 1000,
+      cardPostId("g1"),
+    );
+  });
+  expect((await facts()).from).toBeUndefined();
+});
+
+it("a game moved and moved back says nothing", async () => {
+  await posted();
+  await later(HOUR * 1000);
+  await move(DAY);
+  await move(-DAY);
+  expect(await facts()).toEqual({ from: undefined, state: "announced" });
+  expect(shown()).not.toContain("Was:");
+});
+
+it("a new rink after a new time keeps what the time was", async () => {
+  await posted();
+  const first = await start();
+  await later(HOUR * 1000);
+  await move(HOUR);
+  await inServer((_, sql) => {
+    const before = sql
+      .exec<GameRow>("SELECT * FROM games WHERE id = 'g1'")
+      .one();
+    sql.exec("UPDATE games SET rink = 'North Rink' WHERE id = 'g1'");
+    sql.exec(
+      "INSERT INTO game_changes (game_id, at, source, field, before, after, actor_id) VALUES ('g1', ?, 'league', 'rink', 'South Rink', 'North Rink', 'test')",
+      Math.floor(Date.now() / 1000) + 1,
+    );
+    onChanged(sql, "g1", before, Math.floor(Date.now() / 1000));
+  });
+  await later(SETTLE_MS);
+  expect(shown()).toContain(`Was:** ${dayClock(first, "America/Los_Angeles")}`);
+  expect(shown()).toContain("North Rink");
+});
+
+it("a full game that just moved still says every spot is taken", async () => {
+  await posted(1);
+  await press(1, "in");
+  await later(HOUR * 1000);
+  await move(HOUR);
+  expect((await facts()).state).toBe("moved_time");
+  expect(shown()).toContain("Every spot is taken");
+});
+
+it("answers that keep coming hold the edit back for 15 seconds at most", async () => {
+  await posted();
+  await press(1, "in");
+  for (let n = 2; n <= 5; n++) {
+    await later(3000);
+    await press(n, "in");
+  }
+  expect(edits()).toHaveLength(0);
+  await later(3000);
+  expect(edits()).toHaveLength(1);
+});
+
+it("a note typed with Out is stored when the spot is given up", async () => {
+  await posted(1);
+  await press(1, "in");
+  await press(2, "in");
+  const asked = JSON.stringify(
+    await workshop().handle(
+      interaction({
+        id: nextId(),
+        type: 5,
+        data: {
+          custom_id: "tm:game:g1:note-submit",
+          components: [
+            { type: 18, component: { custom_id: "answer", values: ["out"] } },
+            { type: 18, component: { custom_id: "note", value: "Flu" } },
+          ],
+        },
+        member: {
+          user: { id: player(1), username: "x" },
+          roles: [role],
+          permissions: "0",
+        },
+      } as never),
+    ),
+  );
+  expect(asked).toContain("Give up your spot?");
+  expect(asked).not.toContain("Flu");
+  await press(1, "drop:out");
+  expect(
+    await inServer((_, sql) =>
+      sql
+        .exec(
+          "SELECT status, note FROM availability WHERE game_id = 'g1' AND person_id = 'p1'",
+        )
+        .one(),
+    ),
+  ).toEqual({ status: "out", note: "Flu" });
+});
+
+it("Post it again says a game long over is played", async () => {
+  await posted();
+  await inServer((_, sql) => {
+    sql.exec(
+      "INSERT INTO team_rank_overrides (team_id, person_id, rank, set_by, set_at) VALUES ('t1', 'p1', 'captain', 'test', 0)",
+    );
+    sql.exec("UPDATE posts SET active = 0, lost = 2");
+  });
+  vi.setSystemTime(NOON + 17 * DAY * 1000);
+  const reply = await workshop().handleDm(
+    interaction({
+      id: nextId(),
+      type: 3,
+      guild_id: undefined,
+      member: undefined,
+      user: { id: player(1), username: "x" },
+      data: { custom_id: `tm:dm:${guildId}:g1:post-again` },
+    } as never),
+  );
+  expect(JSON.stringify(reply)).toContain("That game is played");
+  expect(await post()).toMatchObject({ active: 0 });
+});
+
+it("what a ticket reads is found by an index", async () => {
+  await posted();
+  const plans = await inServer((_, sql) =>
+    [
+      "SELECT MAX(at) FROM game_changes WHERE game_id = 'g1' AND field = 'rink'",
+      "SELECT 1 FROM sub_asks WHERE game_id = 'g1'",
+    ].map((query) =>
+      JSON.stringify(sql.exec(`EXPLAIN QUERY PLAN ${query}`).toArray()),
+    ),
+  );
+  for (const plan of plans) expect(plan).toContain("INDEX");
 });

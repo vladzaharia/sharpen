@@ -25,6 +25,7 @@ import { finalTicket } from "./ticket/final";
 import { nightTicket } from "./ticket/night";
 import {
   editedUntil,
+  isFull,
   isNight,
   ticketEdges,
   ticketFacts,
@@ -339,7 +340,7 @@ export function gameTicket(
   now: number,
 ): Message | null {
   const { sql } = core.storage;
-  const facts = ticketFacts(sql, game);
+  const facts = ticketFacts(sql, game, now);
   const state = ticketState(facts, now);
   if (state === "cancelled" || state === "postponed")
     return calledOffTicket(core, game);
@@ -349,6 +350,8 @@ export function gameTicket(
   return weekTicket({
     game,
     state,
+    full: isFull(facts),
+    was: facts.moved?.from,
     who: whoIsIn(sql, game.id, ""),
     lines:
       roster?.state === "published"

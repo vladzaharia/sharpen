@@ -55,6 +55,12 @@ describe("the state of a ticket", () => {
     ["noon of the day", full, noon, "tonight"],
     ["noon, spots open", {}, noon, "tonight_open"],
     [
+      "noon, no maximum",
+      { skaters: { in: 30, max: null } },
+      noon,
+      "tonight_open",
+    ],
+    [
       "the lines go out that morning",
       { ...full, linesOut: noon - 2 * HOUR },
       noon - 2 * HOUR,
@@ -132,6 +138,9 @@ describe("the state of a ticket", () => {
     expect(practice({ answers: 0 }, week)).toBe("announced");
     expect(practice(full, week)).toBe("full");
     expect(practice({ ...full, ...noGoalie }, noon)).toBe("tonight");
+    expect(practice({ skaters: { in: 30, max: null } }, noon)).toBe(
+      "tonight_open",
+    );
     expect(practice({ ...full, room: "3" }, noon)).toBe("room");
     expect(practice({ ...full, room: "3" }, START + DAY)).toBe("room");
     expect(practice({ ...full, status: "final" }, START + DAY)).toBe("tonight");
@@ -155,6 +164,18 @@ describe("the state of a ticket", () => {
     const early = at("2026-12-17T19:00:00Z");
     expect(nightFrom(early, zone)).toBe(at("2026-12-17T02:00:00Z"));
     expect(nightFrom(at("2026-12-17T23:00:00Z"), zone)).toBe(noon);
+  });
+
+  it.each([
+    // [puck drop, lines out, night], summer and winter
+    ["2026-07-17T04:30Z", "2026-07-14T19:00Z", "2026-07-16T19:00Z"],
+    ["2026-12-18T05:30Z", "2026-12-15T20:00Z", "2026-12-17T20:00Z"],
+    ["2026-07-18T18:00Z", "2026-07-14T19:00Z", "2026-07-18T01:00Z"],
+    ["2026-12-19T19:00Z", "2026-12-15T20:00Z", "2026-12-19T02:00Z"],
+    ["2026-07-17T04:30Z", "2026-07-16T16:00Z", "2026-07-16T16:00Z"],
+    ["2026-12-18T05:30Z", "2026-12-17T17:00Z", "2026-12-17T17:00Z"],
+  ])("begins the night of %s with lines at %s at %s", (start, lines, from) => {
+    expect(nightFrom(at(start), zone, at(lines))).toBe(at(from));
   });
 
   it("changes by itself only at the moments it names", () => {

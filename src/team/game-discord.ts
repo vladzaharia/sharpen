@@ -98,6 +98,7 @@ import {
   redrawn,
   waitlisted,
 } from "./ticket/answers";
+import { editedUntil } from "./ticket/state";
 import { clock, dayDate, weekday } from "./ticket/times";
 import { gameDay } from "./ticket/week";
 import { seatOf, waitingFor, waitlistPlace } from "./waitlist";
@@ -290,6 +291,8 @@ function repost(context: TeamContext) {
   if (!game) return refuse(says("game_gone", {}));
   if (!captainSeat(context, game.team_id))
     return refuse(says("not_on", { team: game.team_name }));
+  if (Date.now() / 1000 >= editedUntil({ endsAt: game.ends_at }))
+    return refuse(says("played", {}), refusalRows(context.dm));
   return runMutation(
     context.core.storage,
     "mutations",
@@ -450,6 +453,56 @@ function setter(
 /** The game a press is about: a DM subject can lead with the kind of DM it came from. */
 const gameOf = (context: TeamContext) => dmSubject(context.target.subject).id;
 
+/** How long what was typed with an answer waits for "Give up your spot?". */
+const NOTE_HELD = 60 * 60;
+
+/** Keeps what was typed until the player confirms: it is too long and too private for a button's id. */
+function holdNote(
+  sql: Sql,
+  userId: string,
+  gameId: string,
+  { status, note, late, early }: Change,
+  now: number,
+) {
+  if (note === undefined) return;
+  sql.exec(
+    "INSERT OR REPLACE INTO pending_notes (user_id, game_id, status, note, late, early, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    userId,
+    gameId,
+    status,
+    note,
+    late ? 1 : 0,
+    early ? 1 : 0,
+    now + NOTE_HELD,
+  );
+}
+
+/** What was held for this player and game, once; only for the answer it was typed with. */
+function takeNote(
+  sql: Sql,
+  userId: string,
+  gameId: string,
+  status: Answer,
+  now: number,
+) {
+  const held = sql
+    .exec<{
+      status: string;
+      note: string;
+      late: number;
+      early: number;
+      expires_at: number;
+    }>(
+      "DELETE FROM pending_notes WHERE user_id = ? AND game_id = ? RETURNING status, note, late, early, expires_at",
+      userId,
+      gameId,
+    )
+    .toArray()[0];
+  return held && held.status === status && held.expires_at > now
+    ? { note: held.note, late: !!held.late, early: !!held.early }
+    : undefined;
+}
+
 /** Records the answer and wakes the card; a repeat of the same answer writes nothing. */
 function record(context: TeamContext, gameId: string, change: Change) {
   const { core, i } = context;
@@ -500,8 +553,11 @@ function record(context: TeamContext, gameId: string, change: Change) {
         change.status === "in" || confirmed
           ? []
           : waitingBehind(sql, game, seat.personId);
-      if (spot || waiting.length)
+      if (spot || waiting.length) {
+        holdNote(sql, context.actor.id, gameId, change, now);
         return dropConfirm(context, game, waiting, spot ?? null, change.status);
+      }
+      const held = takeNote(sql, context.actor.id, gameId, change.status, now);
       const other = andOut ? check(context, andOut, now) : undefined;
       if (other && !("error" in other))
         answerWithOffer(core.storage, other.seat.who, now, {
@@ -510,6 +566,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
         });
       result = answerWithOffer(core.storage, seat.who, now, {
         gameId,
+        ...(confirmed ? held : {}),
         ...answer,
         ...(context.dm ? { source: "dm" as const } : {}),
       });

@@ -3,6 +3,7 @@
  * whoever draws, edits or answers asks here. `ticketEdges` names the moments at which the answer changes by itself.
  */
 import type { CardGame } from "../card";
+import { cardPostId } from "../card-post";
 import { readRoster } from "../roster";
 import { gameSettings } from "../settings";
 import { benchCount } from "../waitlist";
@@ -39,8 +40,11 @@ export type TicketFacts = {
   startsAt: number;
   endsAt: number;
   timeZone: string;
-  /** The last move in time, and where the game was. */
-  moved: { at: number; from: number } | null;
+  /**
+   * The last move in time, and what the ticket said before it moved. `since` is the move that `from` is read from,
+   * when it is an earlier one.
+   */
+  moved: { at: number; from: number; since?: number } | null;
   rinkMovedAt: number | null;
   /** Players who said something, whatever it was. */
   answers: number;
@@ -50,7 +54,7 @@ export type TicketFacts = {
   needs: { players: number; goalies: number };
   linesOut: number | null;
   room: string;
-  /** Somebody who was asked for this game said yes. */
+  /** A goalie who was asked for this game is in. */
   filled: boolean;
   /** The Captain chose to play without a goalie. */
   withoutGoalie: boolean;
@@ -107,9 +111,7 @@ export function ticketState(facts: TicketFacts, now: number): TicketState {
       if (facts.filled) return "filled";
       if (facts.withoutGoalie && !facts.goalies.in) return "without_goalie";
     }
-    return facts.skaters.max !== null && !isFull(facts)
-      ? "tonight_open"
-      : "tonight";
+    return isFull(facts) ? "tonight" : "tonight_open";
   }
   if (isFull(facts)) return "full";
   return facts.answers ? "answered" : "announced";
@@ -121,9 +123,11 @@ export const editedUntil = (facts: Pick<TicketFacts, "endsAt">) =>
 
 /** The moments still to come at which `ticketState` may answer differently, or the ticket stops. */
 export function ticketEdges(facts: TicketFacts, now: number): number[] {
-  const moves = [facts.moved?.at, facts.rinkMovedAt].flatMap((at) =>
-    at ? [at + MOVED_FOR] : [],
-  );
+  const moves = [
+    facts.moved?.at,
+    facts.moved?.since,
+    facts.rinkMovedAt,
+  ].flatMap((at) => (at ? [at + MOVED_FOR] : []));
   const live =
     facts.status === "scheduled"
       ? [night(facts), facts.startsAt, ...moves]
@@ -136,11 +140,24 @@ export function ticketEdges(facts: TicketFacts, now: number): number[] {
 type Sql = Pick<SqlStorage, "exec">;
 
 /** What is stored of a game, as `ticketState` takes it. */
-export function ticketFacts(sql: Sql, game: CardGame): TicketFacts {
+export function ticketFacts(
+  sql: Sql,
+  game: CardGame,
+  now = Date.now() / 1000,
+): TicketFacts {
   const settings = gameSettings(sql, game.team_id);
   const bench = benchCount(sql, game.id);
   const one = <T extends Record<string, SqlStorageValue>>(query: string) =>
     sql.exec<T>(query, game.id).one();
+  // What the ticket said before: the oldest move still news that was made after it went up.
+  const was = sql
+    .exec<{ since: number; from: number }>(
+      "SELECT c.at AS since, CAST(c.before AS INTEGER) AS \"from\" FROM game_changes c JOIN posts p ON p.id = ? WHERE c.game_id = ? AND c.field = 'time' AND c.at > ? AND p.message_id IS NOT NULL AND c.at * 1000 > p.publish_at ORDER BY c.at, c.id LIMIT 1",
+      cardPostId(game.id),
+      game.id,
+      now - MOVED_FOR,
+    )
+    .toArray()[0];
   return {
     practice: game.kind === "practice",
     status: game.status,
@@ -148,8 +165,8 @@ export function ticketFacts(sql: Sql, game: CardGame): TicketFacts {
     endsAt: game.ends_at,
     timeZone: game.time_zone,
     moved:
-      game.moved_at && game.previous_starts_at
-        ? { at: game.moved_at, from: game.previous_starts_at }
+      game.moved_at && was && was.from !== game.starts_at
+        ? { at: game.moved_at, from: was.from, since: was.since }
         : null,
     // The first rink a game gets is news, not a move.
     rinkMovedAt: one<{ at: number | null }>(
