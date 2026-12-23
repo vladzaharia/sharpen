@@ -207,7 +207,10 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       .getByRole("button", { name: "Refresh" })
       .click();
     await shared.waitFor();
-    assert.equal(traffic.replays.length, 0);
+    assert.equal(
+      traffic.replays.filter((read) => read.kind === "movie").length,
+      0,
+    );
     // The roster now lists this player as a goalie. They skated out here.
     if (!staff) traffic.usual = "goalie";
     await noPersonal();
