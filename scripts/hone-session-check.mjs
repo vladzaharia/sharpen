@@ -255,6 +255,25 @@ export function checkSharing(capture) {
     await title(/^Drill 1 of/);
     await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
     await capture(t, `${staff ? "rally" : "stride"}-session-stays`);
+    // A read that does not come leaves the session on the screen.
+    const reads = /\/api\/(gameday|player)\/hone\?/;
+    await page.route(reads, (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ status: 503, json: { error: "Try again later." } })
+        : route.fallback(),
+    );
+    const failed = page.waitForResponse((r) => r.status() === 503);
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("visibilitychange")),
+    );
+    await (await failed).finished();
+    await page.evaluate(
+      () =>
+        new Promise((done) => requestAnimationFrame(() => setTimeout(done))),
+    );
+    await title(/^Drill 1 of/);
+    await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    await page.unroute(reads);
     assert.deepEqual(
       traffic.writes.map((w) => w.action === "practice" && w.change.op),
       ["build", "edit", "edit", "share", "copy", "unshare"],

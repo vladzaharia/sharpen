@@ -41,7 +41,13 @@ test("a page loaded again finds the drill, the round and the time by now", () =>
   keepSession(kept, "a");
   at(2);
   const back = keptSession("a");
-  expect(back).toMatchObject({ skate: kept.skate, offset: 2, started: start });
+  // The same id, so that its log is the same one however often it is sent.
+  expect(back).toMatchObject({
+    id: kept.id,
+    skate: kept.skate,
+    offset: 2,
+    started: start,
+  });
   expect(back?.run).toMatchObject({ step: 0, rest: false });
   expect(leftOf(back?.run ?? kept.run, Date.now())).toBe((first - 2) * minute);
 });

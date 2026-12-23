@@ -594,6 +594,27 @@ describe("Shared practice privacy", () => {
       await workshop().honePanel(coach, "gameday", "t", send),
     ).toMatchObject({ result: { practice: { shared: [], revision: 3 } } });
   });
+
+  it("logs a session once when two tabs send it", async () => {
+    await workshop().bootstrap(guildId);
+    await run(() => {});
+    const player = { id: "a", roles: [], name: "Peer", permissions: "0" };
+    const requestId = crypto.randomUUID();
+    const log = (revision: number) =>
+      workshop().honePanel(player, "player", "t", {
+        action: "practice",
+        requestId,
+        revision,
+        change: { op: "complete", drills: [6], people: 1, goalie: false },
+      });
+    await log(0);
+    await log(0);
+    const after = await log(1);
+    expect(after).toMatchObject({ result: { practice: { revision: 1 } } });
+    expect(
+      (after as { result: { practice: { log: [] } } }).result.practice.log,
+    ).toHaveLength(1);
+  });
 });
 
 describe("Withdrawal when someone blocks a teammate", () => {

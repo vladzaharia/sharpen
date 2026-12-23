@@ -1,10 +1,18 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { previewDrill } from "../../../src/training/practice";
+import { StageContext } from "../../shell/stage";
 import { DrillNotes } from "./drill-page";
 import type { Editor, Skate } from "./practice/session";
 import { Runner } from "./runner";
+import { RunnerDone } from "./runner-done";
 
+vi.mock("./library.css?url", () => ({ default: "/library.css" }));
+vi.mock("./film/still.css?url", () => ({ default: "/still.css" }));
+vi.mock("./film/plus.css?url", () => ({ default: "/plus.css" }));
+vi.mock("./film/drills.css?url", () => ({ default: "/drills.css" }));
+vi.mock("./film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("./film/ruler.css?url", () => ({ default: "/ruler.css" }));
 vi.mock("./runner.css?url", () => ({ default: "/runner.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 
@@ -77,5 +85,34 @@ describe("A running session", () => {
       expect(html).toContain("Session unavailable");
       expect(html).not.toMatch(/Ari|Pause|Done/);
     }
+  });
+});
+
+describe("A logged session", () => {
+  it("checks off the drills that were done and no others", () => {
+    const stage = {
+      setTop: noop,
+      setLit: noop,
+      setQuiet: noop,
+      name: noop,
+      arrive: noop,
+    };
+    const html = renderToStaticMarkup(
+      <StageContext value={stage}>
+        <RunnerDone
+          skate={{ drills: [31, 7], goalie: true, people: 3, participants: [] }}
+          finished={8}
+          done={1}
+          side={null}
+          back={noop}
+          again={noop}
+          log={noop}
+        />
+      </StageContext>,
+    );
+    const title = (i: number) =>
+      previewDrill(i, { count: 3, net: true })?.title ?? "";
+    expect(html).toContain(title(31));
+    expect(html).not.toContain(title(7));
   });
 });
