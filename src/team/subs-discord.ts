@@ -184,7 +184,7 @@ function findPanel(
   }
   const candidates = askable(sql, game, code, now, context.actor.id);
   const reachable = candidates.filter(
-    (candidate) => !candidate.off && !candidate.away,
+    (candidate) => !candidate.off && !candidate.out,
   );
   for (const candidate of candidates.slice(0, 12))
     lines.push(
@@ -196,7 +196,7 @@ function findPanel(
           ? subUntil(`<t:${candidate.availableUntil}:t>`)
           : "",
         candidate.clash ? "Same day" : "",
-        candidate.away ? ASK_AWAY : "",
+        candidate.out ? ASK_AWAY : "",
         candidate.off ? "Sub requests off" : "",
       ]
         .filter(Boolean)
@@ -306,7 +306,7 @@ const ask =
             mode,
             availableOnly,
             personIds: askable(sql, game, code, now, context.actor.id)
-              .filter((candidate) => !candidate.off && !candidate.away)
+              .filter((candidate) => !candidate.off && !candidate.out)
               .map((candidate) => candidate.personId),
           },
           now,

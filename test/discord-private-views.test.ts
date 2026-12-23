@@ -817,7 +817,7 @@ describe("time away", () => {
         subCandidates(sql, id, { kind: "skater" }, nowSeconds()).find(
           (one) => one.personId === "kim",
         ),
-      ).toMatchObject({ away: true });
+      ).toMatchObject({ out: true });
     });
   });
 

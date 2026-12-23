@@ -21,7 +21,7 @@ export type Candidate = {
   /** Sub requests are Off: listed, never asked. */
   off: boolean;
   /** In their own time away: listed, never asked. */
-  away?: true;
+  out?: true;
   /** Shared only for an open game that starts within the player's window. */
   availableUntil?: number;
   /** Other matching skater vacancies while sharing with any team. */
@@ -402,7 +402,7 @@ export function subCandidates(
   const away = awayAt(sql, game.starts_at);
   return out.map((c) =>
     away.has(c.personId)
-      ? { ...c, away: true as const, availableUntil: undefined }
+      ? { ...c, out: true as const, availableUntil: undefined }
       : c,
   );
 }
