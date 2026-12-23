@@ -1899,7 +1899,11 @@ async function savedInRally(t, traffic) {
   assert.equal(await button(page, "Repeat workout").count(), 0);
   await capture(t, "rally-history-away");
   await button(page, "Back").click();
-  await button(page, "Remove Bodyweight squat from log").click();
+  await page
+    .getByRole("list", { name: "Saved in Rally" })
+    .getByRole("button", { name: "Bodyweight squat", exact: true })
+    .click();
+  await button(page, "Remove").click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Remove", exact: true })
