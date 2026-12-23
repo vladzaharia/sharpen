@@ -1,4 +1,5 @@
 import { POSITION_NAMES, teamOffRefusal } from "../copy";
+import { runMutation } from "../core/ledger";
 import { pick, text, view } from "../discord/parts";
 import { answerTo, idOf, subjectOf, under } from "../discord/views/private";
 import { modalValue, privateReply } from "../discord-ui";
@@ -113,6 +114,13 @@ function save(context: TeamContext, person: string, order: Position[]) {
 
 /** `<slot>:ranks-pick`: one choice changed; the others close up behind it. */
 export function pickRank(context: TeamContext) {
+  const { core, i } = context;
+  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () =>
+    changeRank(context),
+  );
+}
+
+function changeRank(context: TeamContext) {
   const person = gate(context);
   const at = Number(subjectOf(context)) - 1;
   const value = context.i.data?.values?.[0] as Position | "none" | undefined;

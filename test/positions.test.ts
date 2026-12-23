@@ -345,6 +345,17 @@ describe("Positions in Discord", () => {
       message: { flags: 64 } as never,
     });
 
+  it("changes nothing when a choice is delivered a second time", async () => {
+    await registerPlayer();
+    await teamsOn();
+    const first = choose(1, "C");
+    await workshop().handle(first);
+    await workshop().handle(choose(1, "D"));
+    const kept = await stored();
+    await workshop().handle(first);
+    expect(await stored()).toEqual(kept);
+  });
+
   it("lists each choice, saves one at a time and answers the older buttons and form", async () => {
     await registerPlayer();
     await teamsOn();
