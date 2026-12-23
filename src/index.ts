@@ -19,7 +19,7 @@ import rinksideHashes from "../web/generated/rinkside-csp.json";
 import sitePage from "../web/generated/site.html?raw";
 import siteHashes from "../web/generated/site-csp.json";
 import terms from "../web/generated/terms.html?raw";
-import { hostApp, workerPath } from "../web/offline/files";
+import { hostApp, movedApp, workerPath } from "../web/offline/files";
 import { activitySignIn } from "./accounts/activity";
 import { clearEndedSoon } from "./accounts/cleanup";
 import { emailStep } from "./accounts/email-routes";
@@ -109,6 +109,7 @@ import { gamedayBenchRoute } from "./gameday-bench-routes";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import {
   authUrl,
+  formerGuidesHost,
   type HostRole,
   hostMode,
   hostRole,
@@ -130,7 +131,7 @@ import { playerRoute } from "./player-routes";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { bodyText, isJsonRequest, jsonObject } from "./request-body";
-import { rinkPage } from "./rink-page";
+import { rinkCrawlFile, rinkPage } from "./rink-page";
 import { ownAccount, signedServer } from "./server-brand";
 
 export { brandKey, signedServer } from "./server-brand";
@@ -328,6 +329,11 @@ async function verifySection(
 export function hostRedirect(request: Request, url: URL): Response | null {
   const role = hostRole(url.hostname);
   if (!role) return new Response("Not found", { status: 404 });
+  if (formerGuidesHost(url.hostname) && url.pathname !== "/health")
+    return Response.redirect(
+      `${originOf(url.origin, "docs")}${url.pathname}${url.search}`,
+      301,
+    );
   if (request.method !== "GET") return null;
   const path = internalPath(url);
   // Old bookmarks carry the drill and setup in the fragment. Never pass
@@ -341,7 +347,7 @@ export function hostRedirect(request: Request, url: URL): Response | null {
     return Response.redirect(new URL(target, url.origin).href, 301);
   }
   if (hostMode(url.hostname) === "single") return null;
-  if (ownerOf(url.pathname) === "docs") {
+  if (["docs", "rinks"].includes(ownerOf(url.pathname))) {
     const target = publicUrl(
       url.pathname.replace(/\/+$/, "") + url.search,
       url.origin,
@@ -366,10 +372,7 @@ export function hostRedirect(request: Request, url: URL): Response | null {
   }
   if (url.pathname === "/signin")
     return role === "auth" ? null : there("auth", "/", 301);
-  if (
-    ["/terms", "/privacy", "/bot"].includes(url.pathname) ||
-    /^\/rinks(?:\/|$)/.test(url.pathname)
-  )
+  if (["/terms", "/privacy", "/bot"].includes(url.pathname))
     return role === "apex" ? null : there("apex", url.pathname, 301);
   // A host's own long form goes to its root.
   if (
@@ -400,8 +403,13 @@ const WORKER_FILE = /^\/sw-[a-z]+\.js$/;
 /** Each host serves its own app's worker, revalidated every time so an update or the way out arrives. */
 async function offlineWorker(url: URL, assets: Fetcher) {
   const app = hostApp(url.hostname);
-  const file =
-    app && url.pathname === workerPath(app) && (await assets.fetch(url.href));
+  // An address that no longer has pages serves the script that removes its worker.
+  const moved = movedApp(url.hostname);
+  const source =
+    moved && url.pathname === workerPath(moved)
+      ? new URL("/sw-retire.js", url).href
+      : app && url.pathname === workerPath(app) && url.href;
+  const file = source && (await assets.fetch(source));
   if (!file || !/javascript/.test(file.headers.get("Content-Type") ?? ""))
     return new Response("Not found", { status: 404 });
   const response = new Response(file.body, file);
@@ -483,6 +491,8 @@ async function route(
         `User-agent: *\nAllow: /\n\nSitemap: ${publicUrl("/docs/sitemap.xml", CANONICAL_ORIGIN)}\n`,
         { headers: { "Content-Type": "text/plain; charset=utf-8" } },
       );
+    const crawl = rinkCrawlFile(path);
+    if (crawl) return crawl;
     if (url.pathname === "/robots.txt" || url.pathname === "/sitemap.xml")
       return env.ASSETS.fetch(request);
     if (ownerOf(path) === "docs") {
@@ -509,9 +519,15 @@ async function route(
         return supportPage(env, "missing", missingPage, url.origin, 404);
     }
   }
+  // The rinks host answers every path but the shared ones and files with a rink page.
+  if (
+    request.method === "GET" &&
+    (role === "rinks"
+      ? !/^\/(?:api|auth|health)(?:\/|$)|\./.test(url.pathname)
+      : role === "apex" && ownerOf(url.pathname) === "rinks")
+  )
+    return rinkPage(request, env.ASSETS);
   if (request.method === "GET" && role === "apex") {
-    if (/^\/rinks(?:\/|$)/.test(url.pathname))
-      return rinkPage(request, env.ASSETS);
     if (url.pathname === "/motion/hone")
       return marketingPage(env, url.origin, {
         preview: {

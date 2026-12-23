@@ -193,14 +193,14 @@ describe("the marketing page at /", () => {
       expect(section?.match(/<div><h3>/g)).toHaveLength(
         id === "dashboard" ? 4 : 3,
       );
-      expect(section).toContain(`href="https://docs.sharpen.here/${guide}"`);
+      expect(section).toContain(`href="https://guides.sharpen.here/${guide}"`);
     }
     const lineup = html.match(
       /<section [^>]*id="lineup"[^>]*>[\s\S]*?<\/section>/,
     )?.[0];
     expect(lineup).toContain('id="hone"');
     expect(lineup).toContain(
-      'href="https://docs.sharpen.here/captain/game-day">Hone can suggest a lineup</a>',
+      'href="https://guides.sharpen.here/captain/game-day">Hone can suggest a lineup</a>',
     );
     expect(html).not.toMatch(/Hone\s*(\+|Plus)|hone-plus/i);
     const destinations = [...html.matchAll(/<a\b[^>]*\shref="([^"]+)"/g)].map(
@@ -211,17 +211,18 @@ describe("the marketing page at /", () => {
         "",
         "auth.sharpen.here",
         "discord.com",
-        "docs.sharpen.here",
+        "guides.sharpen.here",
+        "rinks.sharpen.here",
         "sharpen.here",
         "testflight.apple.com",
         "vladzaharia.github.io",
       ].sort(),
     );
     for (const url of [
-      "https://docs.sharpen.here/",
-      "https://docs.sharpen.here/admin/ice-times",
-      "https://docs.sharpen.here/player/team#duties",
-      "https://docs.sharpen.here/start/apps",
+      "https://guides.sharpen.here/",
+      "https://guides.sharpen.here/admin/ice-times",
+      "https://guides.sharpen.here/player/team#duties",
+      "https://guides.sharpen.here/start/apps",
     ])
       expect(html).toContain(`href="${url}"`);
   });

@@ -181,7 +181,7 @@ describe("the offline list", () => {
 
 describe("the guides", () => {
   it("can save every page of the sitemap", async () => {
-    const origin = "https://docs.sharpen.here";
+    const origin = "https://guides.sharpen.here";
     const paths = [
       ...(await docsSitemap().text()).matchAll(/<loc>([^<]*)</g),
     ].map(([, address]) => new URL(String(address)).pathname);

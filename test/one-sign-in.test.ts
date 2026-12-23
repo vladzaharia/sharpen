@@ -37,7 +37,8 @@ const HOSTS = [
   "rally.sharpen.here",
   "stride.sharpen.here",
   "grind.sharpen.here",
-  "docs.sharpen.here",
+  "guides.sharpen.here",
+  "rinks.sharpen.here",
 ];
 const at = (host: string, path: string) => `https://${host}${path}`;
 let address = 7;
