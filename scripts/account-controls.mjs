@@ -104,7 +104,10 @@ export async function showTeam(page, on, name) {
   const shown = panel.getByRole("region", { name: `Show on ${on}` });
   await shown.getByRole("button", { name }).click();
   await shown.getByRole("button", { name, pressed: true }).waitFor();
+  const chosen = page.url();
   await closeAccount(page);
+  // Shutting the card steps back to the page, which keeps what was chosen.
+  await page.waitForURL(chosen);
 }
 
 /** A place of the app: in the side, or through Everything where only the bar stands.

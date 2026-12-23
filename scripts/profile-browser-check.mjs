@@ -32,6 +32,7 @@ import {
   officeBar,
   officeDestinations,
   officeLink,
+  openOffice,
   openOfficeGroup,
 } from "./office-navigation.mjs";
 import { checkOfficePeople } from "./office-people-check.mjs";
@@ -106,18 +107,17 @@ let unadded = [];
 let unadded2 = [];
 // Whether the signed-in reader is a manager: the League nav item and page are theirs.
 let teamsManager = true;
-// Each staff destination marks exactly one tab, and one link inside that group.
+// Each staff destination marks exactly one place. The bottom bar of a phone lights only its
+// own places, so the whole list is what says where a person is.
 async function currentDestination(page) {
-  const bar = officeBar(page);
-  const current = bar.locator("a[aria-current=page],button[data-active]");
-  assert.equal(await current.count(), 1);
-  const name = (await current.textContent()).trim();
-  if (await bar.locator("a[aria-current=page]").count()) return name;
-  const menu = await openOfficeGroup(page, name);
-  const marked = menu.locator("a[aria-current=page]");
+  const places = await openOffice(page);
+  const marked = places.locator("a[aria-current=page]");
   assert.equal(await marked.count(), 1);
   const label = (await marked.textContent()).trim();
-  await closeOfficeMenu(menu);
+  await closeOfficeMenu(places);
+  assert.ok(
+    (await page.locator(".shell-bar [aria-current=page]").count()) <= 1,
+  );
   return label;
 }
 // Whether Players is in the navigation for the signed-in reader.
@@ -2836,7 +2836,8 @@ try {
           .getByRole("heading", { name: "Ice Owls", exact: true })
           .waitFor();
         await page.getByRole("list", { name: "Members" }).waitFor();
-        assert.equal(await currentDestination(page), "Team list");
+        // The fixture's office read names no teams, so their list stays marked.
+        assert.equal(await currentDestination(page), "Teams");
         // The rank menu is offered only on rows of members who are on the team with an account.
         assert.equal(await page.getByRole("combobox").count(), 1);
         assert.equal(
