@@ -346,6 +346,8 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
   componentDidUpdate(_: StackProps, was: Scene<Job>, before: Before | null) {
     const root = this.root.current;
     const { jobs, open, gone, turn } = this.state;
+    // Once shut it comes into view again. Not yet drawn is not shut.
+    if (was.open !== null && this.state.open === null) this.sighted = null;
     if (!before || !root) return this.sight();
     for (const motion of this.running) motion.stop();
     this.running = [];
@@ -413,7 +415,6 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
   /** The open one comes into view once it is drawn and nothing moves any more. */
   private sight() {
     const { open } = this.state;
-    if (open === null) this.sighted = null;
     cancelAnimationFrame(this.frame);
     this.frame = 0;
     if (!this.props.inView?.ready || open === null || open === this.sighted)
