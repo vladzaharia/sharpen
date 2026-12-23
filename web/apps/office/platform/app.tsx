@@ -121,7 +121,7 @@ function Frame() {
         level={undefined}
         entries={ENTRIES}
         marked={here?.id}
-        bar={{ next: "/platform", main: ENTRIES[1] }}
+        bar={{ next: "/platform", first: ENTRIES[0], main: ENTRIES[1] }}
         teams={new Map()}
         viewer={{}}
         where={{

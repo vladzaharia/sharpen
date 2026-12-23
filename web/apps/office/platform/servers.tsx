@@ -170,7 +170,11 @@ function useServerWrite(
     onError: async (error, { action }) => {
       if (accessRefused(error)) {
         // Retire the open action and its values before checking current access.
-        await client.resetQueries({ queryKey });
+        // The list beside it names servers too, so it is read again with it.
+        await Promise.all([
+          client.resetQueries({ queryKey }),
+          client.invalidateQueries({ queryKey: serversQuery().queryKey }),
+        ]);
         // A stale form can be refused even when the fresh read succeeds.
         if (client.getQueryData(queryKey)) toast(error.message, "error", scope);
       } else if (action === "hone") {
