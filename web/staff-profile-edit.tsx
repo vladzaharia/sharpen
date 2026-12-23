@@ -130,9 +130,14 @@ export function EditProfile({
   const [number, setNumber] = useState(profile.person.number);
   const [team, setTeam] = useState(initial);
   const [custom, setCustom] = useState(initial === OTHER ? savedTeam : "");
-  const [preferred, setPreferred] = useState(
-    profile.preferred_hollow ?? profile.current_hollow ?? "",
-  );
+  const picked = profile.preferred_hollow ?? profile.current_hollow ?? "";
+  const [preferred, setPreferred] = useState(picked);
+  const unsaved =
+    name !== savedName ||
+    number !== profile.person.number ||
+    team !== initial ||
+    custom !== (initial === OTHER ? savedTeam : "") ||
+    preferred !== picked;
   const selected =
     team === OTHER
       ? custom.trim()
@@ -155,6 +160,7 @@ export function EditProfile({
       layer={layer}
       busy={busy}
       disabled={unchanged || !valid}
+      unsaved={unsaved}
       onClose={onClose}
       onSave={() =>
         write.mutate(

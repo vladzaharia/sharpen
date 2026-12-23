@@ -932,6 +932,91 @@ async function checkHomeSide(size, viewport) {
     .waitFor();
   await page.screenshot({ path: `${output}/home-side-register-${size}.png` });
 
+  // A pick alone is asked about before it is lost, with and without the team module.
+  const asking = page.getByRole("dialog", { name: "Discard changes?" });
+  const hollows = [
+    { id: "half", label: '1/2"' },
+    { id: "five8", label: '5/8"' },
+  ];
+  const kept = async (leave) => {
+    await leave();
+    await asking.getByRole("button", { name: "Cancel" }).click();
+    await asking.waitFor({ state: "detached" });
+    assert.equal(side(), "profile");
+  };
+  const newcomer = wearing(first, "Ice Owls");
+  newcomer.identity.unregistered = true;
+  for (const [title, label, mock] of [
+    [
+      "My profile",
+      "Hollow",
+      {
+        apps: both,
+        enabledModules: ["sharpening"],
+        hollows,
+        profileExtra: { registered_at: null },
+      },
+    ],
+    [
+      "Register",
+      "Preferred hollow",
+      {
+        apps: [player(newcomer, wearing(second, "Harbor Hockey"))],
+        meFields: { registered: false },
+      },
+    ],
+  ]) {
+    await mockPlayer(page, origin, mock);
+    await page.goto(home);
+    if (title === "Register")
+      await page.getByRole("link", { name: "Register", exact: true }).click();
+    else {
+      await playerName(page, "Kim", "19").waitFor();
+      await fromHeader();
+    }
+    const form = sheet ? page.getByRole("dialog", { name: title }) : task;
+    await form.getByRole("combobox", { name: label }).click();
+    await page.getByRole("option").last().click();
+    await kept(() =>
+      form.getByRole("button", { name: "Close", exact: true }).click(),
+    );
+    await kept(() => page.goBack());
+    if (!sheet)
+      await kept(async () => {
+        await switcher(page).click();
+        await picker(page)
+          .getByRole("button", { name: /Harbor Hockey/ })
+          .click();
+      });
+    assert.equal(new URL(page.url()).searchParams.get("guild"), first);
+  }
+
+  // A side nobody draws leaves the address.
+  await mockPlayer(page, origin, { apps: both });
+  await page.goto(`${home}&side=x`);
+  await playerName(page, "Kim", "19").waitFor();
+  await page.waitForURL((url) => !url.searchParams.has("side"));
+
+  // A read that fails behind the form leaves what is typed where it is.
+  await page.goto(`${home}&side=profile`);
+  await name.waitFor();
+  await name.fill("Kim Two");
+  const down = /\/api\/(apps|profile|player\/me)(\?|$)/;
+  await page.route(down, (route) =>
+    route.fulfill({ status: 503, json: { error: "Unavailable." } }),
+  );
+  // Both reads are past their fresh time, so coming back asks again.
+  await page.clock.install();
+  await page.clock.fastForward("01:00");
+  const failed = page.waitForResponse(
+    (response) => down.test(response.url()) && response.status() === 503,
+  );
+  await resume(page);
+  await failed;
+  await page.waitForLoadState("networkidle");
+  assert.equal(await name.inputValue(), "Kim Two");
+  await page.unroute(down);
+
   // With no server there is nothing to open, and the name is dropped.
   await mockPlayer(page, origin, { apps: [] });
   await page.goto(`${origin}/apps?from=app&side=profile`);

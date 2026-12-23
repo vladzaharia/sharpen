@@ -16,6 +16,8 @@ export type FormLayer = ComponentType<{
   title: string;
   onClose: () => void;
   busy: boolean;
+  /** Something was entered that is not saved, a pick as well as typed words. */
+  unsaved?: boolean;
   footer: ReactNode;
   children: ReactNode;
 }>;
@@ -28,6 +30,7 @@ export function ProfileForm({
   layer,
   busy,
   disabled,
+  unsaved,
   onSave,
   onClose,
   children,
@@ -38,6 +41,8 @@ export function ProfileForm({
   layer?: FormLayer;
   busy: boolean;
   disabled: boolean;
+  /** For a `layer` of its own; a dialog and a sheet see typed words themselves. */
+  unsaved?: boolean;
   onSave: () => void;
   onClose: () => void;
   children: ReactNode;
@@ -66,6 +71,7 @@ export function ProfileForm({
       onClose={onClose}
       busy={busy}
       footer={footer}
+      {...(layer && { unsaved })}
     >
       <Form
         id={form}

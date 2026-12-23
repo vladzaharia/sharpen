@@ -93,18 +93,13 @@ const EditLayer: FormLayer = ({
   title: string;
   onClose: () => void;
   busy: boolean;
+  unsaved?: boolean;
   footer: ReactNode;
   children: ReactNode;
 }) => {
-  const { fact, leaving } = useHomeSide();
+  const { title, fact, leaving } = useHomeSide();
   return (
-    <Task
-      {...task}
-      title={MY_PROFILE}
-      paint="steel"
-      fact={fact}
-      leaving={leaving}
-    >
+    <Task {...task} title={title} paint="steel" fact={fact} leaving={leaving}>
       {children}
     </Task>
   );

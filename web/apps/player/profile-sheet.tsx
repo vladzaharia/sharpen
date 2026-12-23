@@ -124,7 +124,7 @@ function Profile({ me, onClose, host }: Props & { me: Read<PlayerMe> }) {
 
   return (
     <Task
-      title={MY_PROFILE}
+      title={host?.title ?? MY_PROFILE}
       paint={look.hero}
       className={`stride-register stride-profile-sheet ${form.stale ? "stride-register--stale" : ""}`}
       onClose={onClose}
