@@ -46,6 +46,17 @@ test("a minute more runs on, stays held, and wakes a clock on zero", () => {
   expect(more(over, 5 * minute).end).toBe(6 * minute);
 });
 
+test("a clock set forward or back never gives more than the drill", () => {
+  const run = skate(0, 5, 10 * minute);
+  expect(leftOf(run, 0)).toBe(5 * minute);
+  expect(settle(run, [5, 6], 0)).toMatchObject({ step: 0, end: 5 * minute });
+  expect(settle(run, [5, 6], 60 * minute)).toMatchObject({
+    step: 0,
+    rest: false,
+    missed: true,
+  });
+});
+
 test("a turn seen a moment late is taken", () => {
   const run = skate(0, 5, 0);
   expect(settle(run, [5, 6], 4 * minute)).toBe(run);

@@ -32,8 +32,8 @@ const count = (step: number, rest: boolean, total: number, now: number) => ({
 export const skate = (step: number, minutes: number, now: number): Run =>
   count(step, false, minutes * minute, now);
 
-export const leftOf = ({ left, end }: Run, now: number) =>
-  end === undefined ? left : Math.max(0, end - now);
+export const leftOf = ({ left, total, end }: Run, now: number) =>
+  end === undefined ? left : Math.min(total, Math.max(0, end - now));
 
 export const hold = (run: Run, now: number): Run =>
   run.end === undefined
@@ -69,7 +69,10 @@ export function turn(run: Run, minutes: readonly number[], now: number): Run {
 /** The clock as it is found. A turn somebody saw is taken; after a longer
  * sleep the session stands at the drill where it was left. */
 export function settle(run: Run, minutes: readonly number[], now: number): Run {
-  if (run.end === undefined || run.end > now) return run;
+  if (run.end === undefined) return run;
+  // A clock set back never leaves more than the drill had.
+  if (run.end - now > run.total) return { ...run, end: now + run.total };
+  if (run.end > now) return run;
   if (now - run.end <= MISSED) return turn(run, minutes, run.end);
   if (!run.rest) return { ...run, left: 0, end: undefined, missed: true };
   const due = skate(run.step, minutes[run.step] ?? 0, now);
@@ -115,8 +118,7 @@ export function useRun(
       if (document.hidden) return;
       const at = Date.now();
       setNow(at);
-      if (at < end) return;
-      if (at - end <= MISSED) latest.current.onZero();
+      if (at >= end && at - end <= MISSED) latest.current.onZero();
       setRun((run) => settle(run, latest.current.minutes, at));
     };
     const timer = window.setInterval(tick, 250);
