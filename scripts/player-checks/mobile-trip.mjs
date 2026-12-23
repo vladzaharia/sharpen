@@ -785,7 +785,7 @@ async function bagAndRink(t) {
     ).includes("/games/g2"),
   );
   await page.goto(`${url("/schedule")}&kit=bag&trip=game-removed`);
-  await page.getByText("That plan changed").waitFor();
+  await page.getByText("That game changed").waitFor();
   assert.equal(
     await page.getByRole("group", { name: "In the bag" }).count(),
     0,
