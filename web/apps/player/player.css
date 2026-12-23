@@ -12,3 +12,21 @@
 @import "./css/profile.css";
 @import "./css/games.css";
 @import "./css/game-note.css";
+
+@layer features {
+  .stride-held {
+    position: fixed;
+    z-index: 50;
+    inset: auto var(--pad-r)
+      var(
+        --app-nav-clearance,
+        calc(var(--nav, 0px) + env(safe-area-inset-bottom))
+      )
+      var(--pad);
+    max-inline-size: 30rem;
+    margin: 0 auto 8px;
+    padding: 8px 12px;
+    background: var(--steel);
+    border-radius: 8px;
+  }
+}

@@ -10,6 +10,7 @@ import {
   guildId,
   homePayload,
   meFields,
+  mePayload,
   mockPlayer,
   PINNED_NOW,
   playerUrl,
@@ -39,6 +40,14 @@ async function open(
   await fixtureMedia(page);
   const state = await mockPlayer(page, origin, { scenario, ...more.mock });
   state.sharpening ??= sharpeningPayload(state.now);
+  if (more.held) {
+    const gate = Promise.withResolvers();
+    context.release = gate.resolve;
+    await page.route(more.held, async (route) => {
+      await gate.promise;
+      await route.fallback();
+    });
+  }
   if (edit)
     await page.route(
       (url) => url.pathname === "/api/player",
@@ -185,6 +194,8 @@ export default async function ({ browser, origin, output }) {
     }
 
   await answers(browser, origin);
+  await lateReads(browser, origin);
+  await heldAnswer(browser, origin);
   await movedUnseen(browser, origin);
   await nobody(browser, origin);
   await rinkPressable(browser, origin);
@@ -251,6 +262,49 @@ async function answers(browser, origin) {
   await press("Add note");
   await page.getByRole("dialog").getByRole("textbox").waitFor();
   assert.deepEqual(errors, []);
+  await context.close();
+}
+
+/** The reads that land after the page keep what somebody is writing. */
+async function lateReads(browser, origin) {
+  const roster = mePayload().teams.map((team) => ({ ...team, hone: "plus" }));
+  const { page, context, main } = await open(browser, origin, 390, {
+    mock: { meFields: { teams: roster } },
+    held: /\/api\/player\/me\?/,
+  });
+  await main.getByText("Add note", { exact: true }).first().click();
+  const note = page.getByRole("dialog").getByRole("textbox");
+  await note.fill("Bringing the pucks");
+  const film = page.waitForResponse((response) =>
+    response.url().includes("/api/player/hone?"),
+  );
+  context.release();
+  await (await film).finished();
+  await page.waitForLoadState("networkidle");
+  assert.equal(await note.inputValue(), "Bringing the pucks");
+  await context.close();
+}
+
+/** An answer that is refused for now stays, and says what to do about it. */
+async function heldAnswer(browser, origin) {
+  const { page, state, context, main } = await open(browser, origin, 390);
+  let refuses = true;
+  await page.route(
+    (url) => url.pathname === "/api/player/action",
+    (route) =>
+      refuses
+        ? route.fulfill({ status: 403, json: { error: "Not on this team." } })
+        : route.fallback(),
+  );
+  await main.getByText("Running late", { exact: true }).first().click();
+  await main.getByText("10", { exact: true }).first().click();
+  await page.getByRole("alert").getByText("Not on this team.").waitFor();
+  refuses = false;
+  const done = actionDone(page, (action) => action.action === "running-late");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await done;
+  await page.getByText("Not on this team.").waitFor({ state: "detached" });
+  assert.equal(state.actions.at(-1).minutes, 10);
   await context.close();
 }
 

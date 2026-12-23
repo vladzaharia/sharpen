@@ -13,6 +13,7 @@ import {
   type StrideJob,
   type SubJob,
   strideJobs,
+  withHeld,
 } from "../jobs";
 import { useTripOf } from "../trip";
 import type { Home } from "./context";
@@ -63,11 +64,14 @@ export function useHomeState(data: Read<PlayerHome>, me?: PlayerMe): Home {
   );
 }
 
-export function useJobs(last?: StrideJob): StrideJob[] {
+export function useJobs(last?: StrideJob, held?: OfferJob): StrideJob[] {
   const { data, now } = useHome();
   const [kept] = useKept();
   return useMemo(
-    () => [...strideJobs(data, kept, now), ...(last ? [last] : [])],
-    [data, kept, now, last],
+    () => [
+      ...strideJobs(data, withHeld(kept, held, now), now),
+      ...(last ? [last] : []),
+    ],
+    [data, kept, held, now, last],
   );
 }

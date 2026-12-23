@@ -14,9 +14,10 @@ import { trainingTeam } from "./jobs";
 import { Join } from "./join";
 import { HomeProvider } from "./next/context";
 import { useHomeState, useKept } from "./next/data";
+import { StrideNext } from "./next/stage";
 import styles from "./next.css?url";
-import { NextBasic } from "./next-basic";
-import { NextPlus } from "./next-plus";
+import { useDrillLast } from "./next-basic";
+import { useFilmLast } from "./next-plus";
 import { GameClock } from "./shared";
 
 /** The first page of Stride: what to do now, answered where it stands. */
@@ -66,6 +67,23 @@ function Loaded({ data }: { data: Read<PlayerHome> }) {
   const state = useHomeState(data, me);
   const [kept] = useKept();
   const { hero, stream } = state.data;
+  const next = stream
+    .flatMap((item) => ("game" in item ? [item.game] : []))
+    .sort((a, b) => a.startsAt - b.startsAt);
+  const team = trainingTeam(me, data.teams, [
+    preferredTeamId,
+    hero?.game.teamId,
+    ...next.map(({ teamId }) => teamId),
+  ]);
+  const goalie = me?.kind === "goalie";
+  const plus = !!(team && me?.personId && levelOf(team) === "plus");
+  // Read here, so that the page stays the one it is while the reads land.
+  const film = useFilmLast(
+    plus ? team?.id : undefined,
+    me?.personId ?? "",
+    goalie,
+  );
+  const drill = useDrillLast(team?.id, goalie, plus);
   // Somebody the club does not know yet, or without a team, has something else to do first,
   // once they have read how their last invitation ended.
   if (
@@ -80,23 +98,10 @@ function Loaded({ data }: { data: Read<PlayerHome> }) {
         <Join teams={data.teams} />
       </HomeProvider>
     );
-  const next = stream
-    .flatMap((item) => ("game" in item ? [item.game] : []))
-    .sort((a, b) => a.startsAt - b.startsAt);
-  const team = trainingTeam(me, data.teams, [
-    preferredTeamId,
-    hero?.game.teamId,
-    ...next.map(({ teamId }) => teamId),
-  ]);
-  const goalie = me?.kind === "goalie";
   return (
     <HomeProvider value={state}>
       {unread}
-      {team && me?.personId && levelOf(team) === "plus" ? (
-        <NextPlus team={team.id} person={me.personId} goalie={goalie} />
-      ) : (
-        <NextBasic team={team?.id} goalie={goalie} />
-      )}
+      <StrideNext last={film ?? drill} />
     </HomeProvider>
   );
 }

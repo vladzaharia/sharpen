@@ -112,15 +112,15 @@ export function PlayerCoach({
 }
 
 function useAuthorizedFilm(
-  team: string,
+  team: string | undefined,
   staff: boolean,
   game?: string,
   enabled = true,
 ) {
   const { guild } = useWorkspace();
   const q = useQuery({
-    ...honeQuery(guild, team, staff, game),
-    enabled,
+    ...honeQuery(guild, team ?? "", staff, game),
+    enabled: enabled && !!team,
   });
   const data = q.data;
   if (!enabled) return null;
@@ -140,7 +140,7 @@ function useAuthorizedFilm(
 }
 
 export function useCurrentFilmAccess(
-  team: string,
+  team: string | undefined,
   staff: boolean,
   game?: string,
   /** False for a team without Hone+: nothing is asked. */

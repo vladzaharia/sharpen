@@ -88,6 +88,16 @@ export function momentOf(
   return hero?.stage === "day" || !game.mine ? "game" : undefined;
 }
 
+/** An offer that ends while it stands open is kept, so that its ending can be said there. */
+export const withHeld = (
+  kept: Kept,
+  held: OfferJob | undefined,
+  now: number,
+) =>
+  held && !kept[held.id] && held.offer.expiresAt <= now
+    ? { ...kept, [held.id]: held }
+    : kept;
+
 /** The game that is played today comes first and cannot be put off. A final and a clash lead
  * it, and are put away. */
 export function strideJobs(
@@ -178,18 +188,24 @@ export function strideJobs(
   return jobs;
 }
 
-/** Two games too close to play both. Each names the other, and that is one job. */
+const isIn = ({ guest, mine }: PlayerGameRow) =>
+  guest ? guest.state === "accepted" : mine?.status === "in";
+
+/** Two games too close to play both, both answered In as they are shown. Each names the other,
+ * and that is one job. */
 function clashOf(nights: Night[], now: number): StrideJob | undefined {
   for (const { game } of nights) {
     const other = game.clashWith;
     if (
       !other ||
+      !isIn(game) ||
       game.state !== "scheduled" ||
       game.startsAt <= now ||
       other.startsAt <= now
     )
       continue;
     const row = nights.find((night) => night.game.id === other.id)?.game;
+    if (row && !isIn(row)) continue;
     const pair: [PlayerGameRow, PlayerGameRow | undefined] =
       row && row.startsAt < game.startsAt ? [row, game] : [game, row];
     return {
