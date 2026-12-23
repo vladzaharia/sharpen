@@ -163,17 +163,18 @@ export const moreView = (
   const note = press("note", `tm:game:${game.id}:note`, {
     label: mine?.note ? "Change your note" : "Add a note",
   });
-  const controls = [
-    ...(noted ? [note] : []),
-    ...(guide ? [press("guide", guide)] : []),
-  ];
+  const link = guide ? press("guide", guide) : undefined;
   return view({
     body: [
       text(
         `### ${mine?.place ? `You are ${nth(mine.place)} on the waitlist` : mine ? SAID[mine.status] : "You have not answered"}: ${gameWords(game)}`,
       ),
       ...(words ? [text(words)] : []),
-      ...(controls.length ? [row(controls)] : []),
+      ...(noted
+        ? [row(link ? [note, link] : [note])]
+        : link
+          ? [row([link])]
+          : []),
       ...rows,
     ],
     // Piece 5's row (Next, Calendar, Training, Everything) goes here.

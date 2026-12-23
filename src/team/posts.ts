@@ -5,6 +5,7 @@ import { moduleOn, modulesOf } from "../core/module-registry";
 import { teamPostChannel } from "../core/slots";
 import { gamePicture } from "../pictures/game";
 import { orWords } from "../pictures/post";
+import { runningLateOpen } from "../player/games";
 import type { AllowedMentions, Message } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
 import {
@@ -37,7 +38,6 @@ import {
   ticketState,
 } from "./ticket/state";
 import { gameDayFrom } from "./ticket/times";
-import { runningLateOpen } from "../player/games";
 import { weekTicket } from "./ticket/week";
 import { quietAdjust } from "./timing";
 import { whoIsIn } from "./whos-in";
