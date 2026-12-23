@@ -20,6 +20,7 @@ import { publicUrl } from "../src/hosts";
 import worker from "../src/index";
 import { rinkPage } from "../src/rink-page";
 import { pageLook } from "../src/shell/look";
+import { themeLink } from "../src/shell/theme-sheet";
 import { SEATTLE } from "../src/stick-puck/packs";
 
 // A day with no holiday on: pages are asserted in the chosen theme.
@@ -222,6 +223,16 @@ describe("public rink pages", () => {
     expect(html).not.toContain("Stride");
     expect(html).toContain('property="og:site_name" content="Sharpen"');
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+  it.each([
+    ["a chosen theme", "sharpen_theme=pride", "2027-04-15T20:00:00Z"],
+    ["the day's holiday", "", "2027-06-01T20:00:00Z"],
+  ])("wears %s on the rinks' host", async (_, cookie, now) => {
+    vi.setSystemTime(Date.parse(now));
+    for (const path of ["/", "/iceplex"]) {
+      const { html } = await visit(path, "GET", rinks, cookie);
+      expect(html, path).toContain(themeLink("pride"));
+    }
   });
   it("redirects the old and misplaced addresses, with the query", async () => {
     for (const host of [origin, "https://stride.sharpen.here"]) {

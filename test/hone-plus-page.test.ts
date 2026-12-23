@@ -61,6 +61,7 @@ describe("the Hone+ page for invited teams", () => {
     const html = await (await open(`${CANONICAL_ORIGIN}/hone+`)).text();
     for (const address of ["/go", "/docs/hone+"])
       expect(html).toContain(`href="${publicUrl(address, CANONICAL_ORIGIN)}"`);
+    expect(html).not.toContain("docs.sharpen.here");
   });
 
   it("opens the guide from both of its guide links", async () => {
@@ -71,6 +72,27 @@ describe("the Hone+ page for invited teams", () => {
         (await SELF.fetch(publicUrl(link ?? "", CANONICAL_ORIGIN))).status,
         link,
       ).toBe(200);
+  });
+
+  it("serves the guide on the guides' host and asks not to be indexed", async () => {
+    const guides = publicUrl("/docs/hone+", CANONICAL_ORIGIN);
+    expect(guides).toBe("https://guides.sharpen.here/hone+");
+    const response = await open(guides);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
+  });
+
+  it.each([
+    "https://guides.sharpen.here/hone%2B",
+    "https://guides.sharpen.here/hone%2b/",
+    "https://guides.sharpen.here/hone+/",
+    "https://docs.sharpen.here/hone+",
+  ])("leads %s to the guide", async (address) => {
+    const response = await open(`${address}?from=rink`);
+    expect(response.status).toBe(301);
+    expect(response.headers.get("Location")).toBe(
+      "https://guides.sharpen.here/hone+?from=rink",
+    );
   });
 
   it("names the controls a team with Hone+ finds", () => {
@@ -151,6 +173,12 @@ describe("every place that lists pages", () => {
       expect(text).toContain(new URL(CANONICAL_ORIGIN).hostname);
       expect(text).not.toMatch(name);
     }
+  });
+
+  it("leaves Hone+ out of what the guides keep offline", () => {
+    const kept = Object.keys(docs.offline);
+    expect(kept.length).toBeGreaterThan(10);
+    expect(kept.filter((at) => name.test(at))).toEqual([]);
   });
 
   it("leaves Hone+ out of llms.txt and every guide's menu, search and links", () => {

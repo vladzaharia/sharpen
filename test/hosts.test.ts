@@ -14,6 +14,7 @@ import {
   internalPath,
   originOf,
   ownerOf,
+  productionOrigins,
   publicUrl,
 } from "../src/hosts";
 import worker, { hostRedirect } from "../src/index";
@@ -158,8 +159,10 @@ describe("hosts answer", () => {
     return response.headers.get("Location");
   };
 
-  it("answers /health on every host", async () => {
-    for (const host of HOSTS) {
+  it("answers /health on every origin the deploy checks, without a redirect", async () => {
+    const checked = productionOrigins().map((at) => new URL(at).hostname);
+    expect(checked).toContain("docs.sharpen.here");
+    for (const host of new Set([...checked, ...HOSTS])) {
       const ctx = createExecutionContext();
       const response = await worker.fetch(
         new Request(`https://${host}/health`, { redirect: "manual" }),
@@ -243,6 +246,48 @@ describe("hosts answer", () => {
       expect(trusted).not.toContain(`https://${host}.sharpen.here`);
     expect(trusted).toContain("https://sharpen.here");
     expect(trusted).toContain("https://stride.sharpen.here");
+  });
+
+  it.each(["guides.sharpen.here", "rinks.sharpen.here"])(
+    "answers 404 to every API address and write on %s",
+    async (host) => {
+      for (const [method, path] of [
+        ["GET", "/api"],
+        ["GET", "/api/session"],
+        ["HEAD", "/api/session"],
+        ["GET", "/api/emojis"],
+        ["POST", "/api/logout"],
+        ["POST", "/"],
+        ["PUT", "/"],
+        ["PATCH", "/everett"],
+        ["DELETE", "/everett"],
+        ["POST", "/interactions"],
+        ["POST", "/auth/logout"],
+      ] as const) {
+        const response = await get(`https://${host}${path}`, { method });
+        expect(response.status, `${method} ${path}`).toBe(404);
+        expect(response.headers.getSetCookie()).toEqual([]);
+      }
+    },
+  );
+
+  it("serves a rink page that is not stored, sets no cookie and cannot be framed", async () => {
+    const framed: Record<string, string>[] = [
+      {},
+      { "Sec-Fetch-Dest": "iframe" },
+    ];
+    for (const path of ["/", "/everett", "/everett?frame_id=1"])
+      for (const headers of framed) {
+        const response = await get(`https://rinks.sharpen.here${path}`, {
+          headers,
+        });
+        expect(response.status, path).toBe(200);
+        expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+        expect(response.headers.getSetCookie()).toEqual([]);
+        expect(response.headers.get("Content-Security-Policy")).toContain(
+          "frame-ancestors 'none'",
+        );
+      }
   });
 
   it("does not redirect framed requests, APIs, POSTs or the activity login", async () => {
