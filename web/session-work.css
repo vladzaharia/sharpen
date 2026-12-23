@@ -888,9 +888,6 @@
       flex: 1 1 max-content;
     }
   }
-  .page-heading:has([data-tour="hollows-record"]) .actions > .button {
-    flex-grow: 1;
-  }
   #ring-form .ring-choice .check-row {
     flex-wrap: wrap;
   }
