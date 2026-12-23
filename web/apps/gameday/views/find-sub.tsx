@@ -149,7 +149,7 @@ export function FindSubPanel({
         payload.game === gameId &&
         payload.kind === kind &&
         (payload.position ?? null) === position) ||
-      (payload.action === "ask-stop" &&
+      ((payload.action === "ask-stop" || payload.action === "ask-reply") &&
         asks.some((ask) => ask.askId === payload.askId))
     );
   });
@@ -307,6 +307,21 @@ export function FindSubPanel({
             : undefined
         }
         stop={stop}
+        said={(ask, personId, reply) =>
+          void queue.run({
+            action: "ask-reply",
+            askId: ask.askId,
+            personId,
+            reply,
+          })
+        }
+        unsaid={(personId) =>
+          !online ||
+          payloads.some(
+            (payload) =>
+              payload.action === "ask-reply" && payload.personId === personId,
+          )
+        }
         next={next}
       >
         {held}
