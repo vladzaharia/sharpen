@@ -390,6 +390,7 @@ function PeopleList({
               key="name"
               profile={profile}
               search={scopedSearch(search, guild, {
+                ...filters(q, registered, offset),
                 player: profile.discord_id,
               })}
             />,

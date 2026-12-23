@@ -219,7 +219,8 @@
       :is(th, td):is(:nth-child(3), :nth-child(5)) {
       display: none;
     }
-    .office-games__table[data-teams] :is(.office-games__club, .office-games__rink) {
+    .office-games__table[data-teams]
+      :is(.office-games__club, .office-games__rink) {
       display: inline;
     }
   }
