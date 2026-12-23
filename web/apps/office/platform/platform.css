@@ -10,7 +10,12 @@
   @media (min-width: 68.75em) {
     .office-platform.platform-page:is([data-wing="over"] *) {
       max-width: calc(
-        100vw - var(--aisle) - var(--wing) - var(--lean) - 2 * var(--pad, 28px)
+        100vw -
+        var(--aisle) -
+        var(--wing) -
+        var(--lean) -
+        2 *
+        var(--pad, 28px)
       );
     }
   }
