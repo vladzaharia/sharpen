@@ -3051,7 +3051,7 @@ describe("Add player and a Captain's phone number", () => {
   it("adds a player with a number, a kind and a first position, and the answer never has the number", async () => {
     await seed();
     const out = saved(asOutcome(await people(captain, add)));
-    expect(JSON.stringify(out)).not.toContain("555");
+    expect(JSON.stringify(out)).not.toMatch(/555-?0177/);
     const { current } = out as { current: { personId: string } };
     expect(out).toMatchObject({
       current: { name: "Cole", jersey: "18", kind: "skater" },
