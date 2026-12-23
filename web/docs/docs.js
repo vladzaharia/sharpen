@@ -10,9 +10,18 @@
   // A guide opened or left out of sight has its cut skipped. Nobody waits for that
   // answer, and the browser would report it as a failure of the page.
   for (const type of ["pageswap", "pagereveal"])
-    addEventListener(type, ({ viewTransition }) =>
-      viewTransition?.ready.catch(() => {}),
-    );
+    addEventListener(type, ({ activation, viewTransition }) => {
+      viewTransition?.ready.catch(() => {});
+      // An app beside the guides has no cut of its own and would report ours as its failure.
+      const to = activation?.entry?.url;
+      if (
+        to &&
+        /^\/(apps|dashboard|profiles?|signin|teams)(\/|$)/.test(
+          new URL(to).pathname,
+        )
+      )
+        viewTransition?.skipTransition();
+    });
 
   const $ = (selector, within = document) => within.querySelector(selector);
   const $$ = (selector, within = document) => [

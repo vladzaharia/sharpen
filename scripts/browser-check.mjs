@@ -1335,7 +1335,7 @@ try {
       equipment.id,
     );
     await page.goto(`${origin}/emojis`, { waitUntil: "networkidle" });
-    await page.locator("#emoji-grid li").first().waitFor();
+    await page.locator("#emoji-grid li:not(.is-wait)").first().waitFor();
     assert.ok((await page.locator("#emoji-grid li").count()) >= 41);
     assert.equal(
       await page.evaluate(
@@ -1384,7 +1384,7 @@ try {
     assert.match(await failure.textContent(), /^Emojis did not load/);
     assert.equal(await page.locator("#emoji-grid li").count(), 0);
     await refresh.click();
-    await page.locator("#emoji-grid li").first().waitFor();
+    await page.locator("#emoji-grid li:not(.is-wait)").first().waitFor();
     assert.equal(await page.locator("#emoji-grid li").count(), 17);
     for (const policy of ["terms", "privacy"]) {
       await page.goto(`${origin}/${policy}`);

@@ -751,7 +751,8 @@ for (const { name, title } of beside) {
     whole = plain({
       title,
       account: {
-        href: publicUrl("/dashboard", CANONICAL_ORIGIN),
+        // The page also opens inside Discord, on one host. The Worker fills in the app's own.
+        href: "/dashboard",
         label: APP_NAMES.dashboard,
       },
       crumb: development,
