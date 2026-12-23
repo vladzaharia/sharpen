@@ -13,7 +13,7 @@ import {
   testDmWait,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
-import { name, press, stubs } from "../discord/parts";
+import { cut, name, press, stubs } from "../discord/parts";
 import { escapeMarkdown, keepOrder, richMessage } from "../discord-layout";
 import {
   componentEmoji,
@@ -425,7 +425,7 @@ export function movedUpMessage(
     .filter(Boolean)
     .join(", ");
   return stubs({
-    say: `${name(game.team_name)}: a spot opened. You are in ${dayClock(game.starts_at, game.time_zone)}`,
+    say: `${name(cut(game.team_name, 20))}: a spot opened. You are in ${dayClock(game.starts_at, game.time_zone)}`,
     items: [
       {
         say: `${name(game.team_name)} ${game.opponent ? `vs ${name(game.opponent)}` : versus(game)}`,

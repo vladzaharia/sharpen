@@ -729,10 +729,10 @@ describe("moved-up DM", () => {
     await runDurableObjectAlarm(workshop());
     await runDurableObjectAlarm(workshop());
     const sent = calls.filter(
-      (c) => c.url.endsWith("/messages") && c.body.includes("waitlist"),
+      (c) => c.url.endsWith("/messages") && c.body.includes("a spot opened"),
     );
     expect(sent).toHaveLength(1);
-    expect(sent[0]?.body).toContain("You're in");
+    expect(sent[0]?.body).toContain("You are in");
     await inServer(({ sql }) => expect(movedUpNotices(sql)).toEqual([]));
   });
 
@@ -764,7 +764,7 @@ describe("moved-up DM", () => {
     await runDurableObjectAlarm(workshop());
     expect(
       calls.filter(
-        (c) => c.url.endsWith("/messages") && c.body.includes("waitlist"),
+        (c) => c.url.endsWith("/messages") && c.body.includes("a spot opened"),
       ),
     ).toHaveLength(1);
   });

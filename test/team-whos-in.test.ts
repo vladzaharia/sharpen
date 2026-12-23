@@ -342,9 +342,9 @@ describe("who is in", () => {
     const seated = await press(ids[0] as string);
     expect(seated).toContain("You're in");
     expect(seated).not.toContain("Waitlist");
-    for (const [index, place] of ["1st", "2nd", "3rd"].entries()) {
+    for (const [index, place] of ["first", "second", "third"].entries()) {
       const receipt = await press(ids[index + 1] as string);
-      expect(receipt).toContain(`Waitlist · ${place}`);
+      expect(receipt).toContain(`You are ${place} on the waitlist`);
       expect(receipt).not.toContain("You're in");
       expect(receipt).toContain(`tm:game:${g}:out`);
     }
@@ -431,7 +431,7 @@ describe("who is in", () => {
     expect(shown).not.toContain("Gus *the* wall is a maybe");
   });
 
-  it("the In reply names the goalie waitlist for a goalie", async () => {
+  it("a goalie past the last goalie spot is told their place on the waitlist", async () => {
     await seed();
     await inServer((sql) => saveGameSettings(sql, "t1", { max_goalies: 1 }));
     const g = await game();
@@ -444,7 +444,7 @@ describe("who is in", () => {
       );
     await press(goalies[0] as string);
     expect(await press(goalies[1] as string)).toContain(
-      "Goalie waitlist · 1st",
+      "You are first on the waitlist",
     );
   });
 
