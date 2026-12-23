@@ -226,7 +226,7 @@ export async function checkLeagueControls({
       await entry.click();
       await file.setInputFiles(picked);
       await seasons.click();
-      const ask = page.getByRole("alertdialog", { name: "Discard changes?" });
+      const ask = page.getByRole("dialog", { name: "Discard changes?" });
       await ask.getByRole("button", { name: "Cancel" }).click();
       await form.waitFor();
       await seasons.click();
@@ -235,6 +235,45 @@ export async function checkLeagueControls({
         (url) => url.searchParams.get("part") === "seasons",
       );
       await form.waitFor({ state: "hidden" });
+
+      // Another server is picked with a button, and unsaved words are asked about once.
+      const other = "100000000000000009";
+      const grants = {
+        administrator: true,
+        manager: true,
+        operator: true,
+        scheduler: true,
+        enabledModules: ["team", "sharpening", "stick-puck"],
+      };
+      const lists = /\/api\/(profile-)?servers(\?.*)?$/;
+      const two = (route) =>
+        route.fulfill({
+          json: {
+            servers: [
+              { id: guildId, name: "North Shore", ...grants },
+              { id: other, name: "South Bay", ...grants },
+            ],
+          },
+        });
+      await page.route(lists, two);
+      await page.goto(`${url}&part=upload`);
+      await file.setInputFiles(picked);
+      const pick = async () => {
+        const south = page.getByRole("button", { name: /South Bay/ });
+        if (!(await south.isVisible())) {
+          await button("My account").click();
+          await page.getByRole("button", { name: /^Switch club/ }).click();
+        }
+        await south.click();
+      };
+      await pick();
+      await ask.getByRole("button", { name: "Cancel" }).click();
+      assert.equal(new URL(page.url()).searchParams.get("guild"), guildId);
+      await pick();
+      await button("Discard", ask).click();
+      await page.waitForURL((now) => now.searchParams.get("guild") === other);
+      assert.equal(await ask.count(), 0);
+      await page.unroute(lists, two);
     }
   } finally {
     lock.resolve();

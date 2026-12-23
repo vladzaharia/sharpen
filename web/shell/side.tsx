@@ -382,8 +382,9 @@ export function Task(props: TaskProps) {
   );
 }
 
-/** A link beside the pane leaves the page without closing the task, so it is asked about
- * here. A step the task takes itself, as after a save, is not a press on such a link. */
+/** A link beside the pane leaves the page without closing the task, and so does picking
+ * another server, which is a button: both are asked about here. A step the task takes itself,
+ * as after a save, is neither. */
 function LinkQuestion({
   own,
   stays,
@@ -406,7 +407,12 @@ function LinkQuestion({
   }, [own]);
   useBlocker({
     enableBeforeUnload: unsaved,
-    shouldBlockFn: () => (link.current ? stays() : false),
+    shouldBlockFn: ({ current, next }) =>
+      link.current ||
+      (current.search as { guild?: string }).guild !==
+        (next.search as { guild?: string }).guild
+        ? stays()
+        : false,
   });
   return null;
 }
