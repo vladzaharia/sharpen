@@ -134,6 +134,7 @@ function preset(c: Training, action: string) {
       lines: [
         `**Yours:** ${counted(plan.drills.length, "drill")}, ${counted(plan.minutes, "minute")}`,
         `**New:** ${counted(drills.length, "drill")}, ${counted(minutes, "minute")}`,
+        plan.participants.length ? "This clears your player choices." : "",
       ],
       body: [some(press("replaceplan", c.id("use", token("use"))))],
       back: c.id("session", index),
