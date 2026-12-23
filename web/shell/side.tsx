@@ -331,8 +331,11 @@ export function Touches({
   );
 }
 
-/** The address holds what is drawn inside, so Back needs nothing from it. */
-export const Addressed = createContext(false);
+/** The address holds what is drawn inside, so Back needs nothing from it. The value says whether
+ * a step to another side takes it away. */
+export const Addressed = createContext<false | ((to: string) => boolean)>(
+  false,
+);
 
 export type TaskProps = {
   title: string;
@@ -400,7 +403,8 @@ function TaskFrame({
   // While busy it stays, and Back keeps its place.
   const addressed = useContext(Addressed);
   useBackCloses(inPane && !addressed, () => (busy ? false : leave()));
-  useSideQuestion(addressed, () => {
+  useSideQuestion(!!addressed, (to) => {
+    if (addressed && !addressed(to)) return false;
     if (busy) return true;
     if (!(unsaved ?? typed())) return false;
     ask();
@@ -540,8 +544,8 @@ function TaskFrame({
           fact={fact}
           footer={footer}
           busy={busy}
-          addressed={addressed}
-          className={`shell-side--sheet ${className ?? ""}`}
+          addressed={!!addressed}
+          className={`shell-side--sheet ${addressed ? "shell-side--tall" : ""} ${className ?? ""}`}
           onClose={leave}
         >
           <div className="shell-side__slot" ref={at.sheet} />

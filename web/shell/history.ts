@@ -38,7 +38,8 @@ type Blocker = Parameters<RouterHistory["block"]>[0];
 type Options = Parameters<RouterHistory["push"]>[2];
 /** Closes a layer. `false` says that it stays, because it is busy. */
 export type Close = () => unknown;
-export type Stays = () => boolean | Promise<boolean>;
+/** `to` is the side that would stand there, or "". */
+export type Stays = (to: string) => boolean | Promise<boolean>;
 export type Move = {
   /** Where the page now shown lies from the one before. */
   direction: "back" | "forward" | "same";
@@ -99,6 +100,8 @@ type Step =
       path: string;
       state?: HistoryState;
       followed?: boolean;
+      /** Close went back, and nothing answered. */
+      tried?: boolean;
     }
   | { kind: "go"; by: number; ignoreBlocker: boolean }
   /** `tried` going back, where nothing answered. */
@@ -122,6 +125,9 @@ const sideOf = (path: string) =>
   fieldsOf(new URL(path, "http://page").search)
     .find(isSide)
     ?.slice(SIDE.length + 1) ?? "";
+/** That side as it is read, without the address's own writing. */
+const plain = (side: string) =>
+  new URLSearchParams(`${SIDE}=${side}`).get(SIDE) ?? "";
 /** The same page with another side, or none. */
 function withSide(path: string, side: string) {
   const [, page = "", search = "", hash = ""] =
@@ -133,11 +139,11 @@ function withSide(path: string, side: string) {
 /** Whether two addresses show the same page, whatever stands beside it. A `#` is a point of it. */
 export function isSamePlace(one: string, other: string) {
   const place = (path: string) => {
-    const { origin, pathname, search } = new URL(
-      withSide(path, ""),
-      "http://page",
-    );
-    return origin + pathname + search;
+    const { origin, pathname, searchParams } = new URL(path, "http://page");
+    searchParams.delete(SIDE);
+    // The order of the fields says nothing. One written twice keeps its own.
+    searchParams.sort();
+    return `${origin}${pathname}?${searchParams}`;
   };
   return place(one) === place(other);
 }
@@ -414,6 +420,7 @@ export function shellHistory(
       return take({
         kind: "replace",
         path: withSide(at.location.href, ""),
+        tried: step.tried,
       });
     }
     const { path } = step;
@@ -427,12 +434,14 @@ export function shellHistory(
         waiting = { step };
         return;
       }
-      // The page alone, right below this entry: a link to it closes the side.
+      // The page alone, right below this entry: a step to it closes the side. Written in place it
+      // would lie there twice, and one Back would do nothing.
       if (
-        !inPlace &&
         !side &&
         at.below === "" &&
-        path === withSide(at.location.href, "")
+        !step.tried &&
+        new URL(path, "http://page").hash === at.location.hash &&
+        (!inPlace || ownState(step.state) === NO_STATE)
       )
         return take({ kind: "close" });
       const from = at;
@@ -580,7 +589,8 @@ export function shellHistory(
         })
       )
         return true;
-    return guard && at.side && sideOf(next.href) !== at.side ? guard() : false;
+    const side = sideOf(next.href);
+    return guard && at.side && side !== at.side ? guard(plain(side)) : false;
   }
 
   function navigate(
@@ -599,7 +609,7 @@ export function shellHistory(
     const answer =
       !options?.ignoreBlocker &&
       (aside || !blockers.length
-        ? !!at.side && sideOf(path) !== at.side && guard?.()
+        ? !!at.side && sideOf(path) !== at.side && guard?.(plain(sideOf(path)))
         : objected(
             locationOf(path, state ?? {}, index),
             kind === "push" ? "PUSH" : "REPLACE",
@@ -721,7 +731,7 @@ export function shellHistory(
           mark("replace", from, spot.ids);
         move = { direction: "same", drawn: browser.drawn() };
       } else {
-        const answer = asksSide && (asking || guard?.());
+        const answer = asksSide && (asking || guard?.(plain(spot.side)));
         if (answer) {
           const href = withSide(from.location.href, spot.side);
           const location = { ...from.location, href };

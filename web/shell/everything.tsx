@@ -24,6 +24,7 @@ import { Find } from "./find";
 import { useFrame } from "./frame";
 import {
   allGroups,
+  besideIn,
   type Folds,
   foundGroups,
   type Group,
@@ -91,6 +92,7 @@ const Row = memo(function Row({
   id,
   within,
   here,
+  open,
   top,
   onPick,
 }: {
@@ -100,20 +102,14 @@ const Row = memo(function Row({
   /** The name of its group, for an answer that stands without a heading. */
   within?: string;
   here: boolean;
+  /** It is open beside the page. */
+  open: boolean;
   top: boolean;
   onPick: Pick;
 }) {
   const router = useRouter();
   const { show } = useLayer(entry.sheet ?? "");
   const { name, fact, sign, sheet } = entry;
-  // What is open beside the page is marked as well.
-  const beside = useRouterState({
-    select: ({ location }) => (location.search as { side?: string }).side,
-  });
-  const open =
-    entry.to.startsWith("?") &&
-    !!beside &&
-    new URLSearchParams(entry.to).get(SIDE) === beside;
   return (
     <li
       role={id && "presentation"}
@@ -208,6 +204,11 @@ export function Everything({
         : allGroups(app, level, entries),
     [app, level, entries, answers, query, finding],
   );
+  // What is open beside the page is marked as well.
+  const marked = useRouterState({
+    select: ({ location }) =>
+      besideIn(groups, (location.search as { side?: string }).side),
+  });
   const total = groups.reduce((sum, group) => sum + group.entries.length, 0);
   const folds = view === "pane" && !finding;
   const opened = openGroups(
@@ -605,6 +606,7 @@ export function Everything({
                         id={finding ? answerId(index) : undefined}
                         within={finding && !side ? group.name : undefined}
                         here={entry.id === here?.id}
+                        open={entry === marked}
                         top={finding && index === active}
                         onPick={pick}
                       />
