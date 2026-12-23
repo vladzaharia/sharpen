@@ -88,8 +88,10 @@ describe("the volume of a page", () => {
       expect(volumeOf("player", `${path}?team=t1&tab=extra-usage`)).toBe(
         "loud",
       );
+    // Rally's settings stand over its first page, which stays loud whatever the tab.
+    expect(volumeOf("gameday", "/apps/gameday/team/settings")).toBe("loud");
     expect(
-      volumeOf("gameday", "/apps/gameday/team/settings?tab=extra-usage-old"),
+      volumeOf("sharpening", "/apps/sharpening/settings?tab=extra-usage-old"),
     ).toBe("calm");
     expect(volumeOf("dashboard", "/settings?tab=extra-usage")).toBe("calm");
   });
