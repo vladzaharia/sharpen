@@ -376,11 +376,11 @@ function TeamList({
     };
     const action = pending.length ? (
       <Button
-        aria-label={`Review ${pending.length} for ${team.name}`}
+        aria-label={`Review ${plural(pending.length, "link")} for ${team.name}`}
         disabled={busy || accepting}
         onClick={() => accept(pending)}
       >
-        Review {pending.length}
+        Review {plural(pending.length, "link")}
       </Button>
     ) : reinstall ? (
       outside(reinstall, "Reinstall", "button button--secondary")
@@ -547,8 +547,8 @@ function TeamList({
               }
             >
               {strong.length > 100
-                ? "Review 100 suggestions"
-                : plural(strong.length, "suggestion")}
+                ? "Review 100 suggested links"
+                : plural(strong.length, "suggested link")}
             </Button>
           )}
           {unlinked[0] && (

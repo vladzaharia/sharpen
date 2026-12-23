@@ -1591,7 +1591,7 @@ try {
         await page.getByRole("list", { name: "Teams" }).waitFor();
         await screenshot("teams-table");
         await page
-          .getByRole("button", { name: "Review 2 for Fog Hawks" })
+          .getByRole("button", { name: "Review 2 links for Fog Hawks" })
           .click();
         const review = page.getByRole("dialog", { name: "Link Fog Hawks?" });
         await review.getByText("@Fog Hawks", { exact: true }).waitFor();
@@ -4634,9 +4634,10 @@ try {
       await page.goto(origin + entry);
       // The Front Office's own address refuses in place; every other page of it leads home.
       const refused = entry === "/dashboard";
-      await (refused
-        ? page.getByText("Staff access required", { exact: true })
-        : page.getByRole("region", { name: "My profile", exact: true })
+      await (
+        refused
+          ? page.getByText("Staff access required", { exact: true })
+          : page.getByRole("region", { name: "My profile", exact: true })
       )
         .waitFor()
         .catch(async (error) => {
