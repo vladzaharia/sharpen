@@ -147,7 +147,8 @@
       min-block-size: 640px;
       overflow: clip;
     }
-    .shell-shell[data-wing="beside"] {
+    /* A side opened over a full page takes a column too: nothing lies under it. */
+    .shell-shell:is([data-wing="beside"], [data-wing="over"]) {
       grid-template-columns: var(--aisle) minmax(0, 1fr) var(--wing);
     }
     .shell-shell__places {
@@ -166,10 +167,12 @@
       outline-offset: -3px;
     }
     /* One long cut down the right edge of the page. */
-    .shell-shell[data-wing="beside"] > .shell-shell__main {
+    .shell-shell:is([data-wing="beside"], [data-wing="over"])
+      > .shell-shell__main {
       clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%);
     }
-    .shell-shell:not([data-wing="beside"]) > .shell-shell__main {
+    .shell-shell:not([data-wing="beside"], [data-wing="over"])
+      > .shell-shell__main {
       --pad-r: var(--pad);
     }
     .shell-shell__lit {
