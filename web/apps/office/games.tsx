@@ -36,6 +36,7 @@ import css from "./games.css?url";
 import { GameFilters } from "./games-filters";
 import type { GamesView } from "./games-list";
 import { GamesTable } from "./games-table";
+import { lacksGoalie } from "./short";
 
 function Frame({
   fact,
@@ -277,6 +278,7 @@ function Games({
   // One pane stands at a time.
   if (adding && gameId) setAdding(false);
   const needle = term.toLowerCase();
+  const goalie = filters.goalie;
   const dates = useMemo(() => {
     if (page)
       return { upcoming: page.upcoming, past: page.past, shown: data.games };
@@ -294,18 +296,22 @@ function Games({
     const inTime = rows.filter((game) => game.ends_at >= now === upcoming);
     const mine = (game: (typeof rows)[number]) =>
       !team || game.team_id === team;
-    const counts = new Map<string, number>([["", inTime.length]]);
-    for (const game of inTime)
+    const lacking = upcoming ? inTime.filter(mine).filter(lacksGoalie) : [];
+    const listed =
+      upcoming && goalie === "none" ? inTime.filter(lacksGoalie) : inTime;
+    const counts = new Map<string, number>([["", listed.length]]);
+    for (const game of listed)
       counts.set(game.team_id, (counts.get(game.team_id) ?? 0) + 1);
-    const shown = inTime.filter(mine);
-    const other = rows.filter(mine).length - shown.length;
+    const shown = listed.filter(mine);
+    const other = rows.filter(mine).length - inTime.filter(mine).length;
     return {
       upcoming: upcoming ? shown.length : other,
       past: upcoming ? other : shown.length,
       shown: upcoming ? shown : shown.reverse(),
       counts,
+      lacking: lacking.length,
     };
-  }, [data.games, page, now, team, season, needle, upcoming]);
+  }, [data.games, page, now, team, season, needle, upcoming, goalie]);
   const shown = dates.shown;
   const nextId =
     (!page || page.number === 1) &&
@@ -391,6 +397,8 @@ function Games({
           season={season}
           chooseSeason={chooseSeason}
           counts={dates.counts}
+          lacking={dates.lacking}
+          goalie={goalie === "none"}
           busy={pending}
           apply={apply}
         />
@@ -400,11 +408,16 @@ function Games({
       ) : shown.length === 0 ? (
         <Empty
           action={
-            (needle || team || season) && hasGames ? (
+            (needle || team || season || goalie) && hasGames ? (
               <Button
                 onClick={() => {
                   setDraft({ q, text: "" });
-                  apply({ team: undefined, season: "", q: undefined });
+                  apply({
+                    team: undefined,
+                    season: "",
+                    q: undefined,
+                    goalie: undefined,
+                  });
                 }}
               >
                 Clear filters

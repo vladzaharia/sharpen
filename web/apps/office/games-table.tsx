@@ -19,6 +19,7 @@ import {
   marksOf,
   resultWords,
 } from "./games-list";
+import { lacksGoalie } from "./short";
 
 function When({
   game,
@@ -114,13 +115,11 @@ function Opponent({
               {mark.word}
             </b>
           ))}
-          {game.seats &&
-            game.seats.skaters !== null &&
-            !game.seats.goalies.length && (
-              <b className="office-games__short" data-tone="danger">
-                {NO_GOALIE}
-              </b>
-            )}
+          {lacksGoalie(game) && (
+            <b className="office-games__short" data-tone="danger">
+              {NO_GOALIE}
+            </b>
+          )}
           {team && <span className="office-games__club">{team.name}</span>}
           {rink && (
             <span className="office-games__rink">

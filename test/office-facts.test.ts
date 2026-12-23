@@ -7,6 +7,7 @@ import { personFacts, teamFacts } from "../src/team/list-people";
 import { overviewGames } from "../src/team/overview-games";
 import type { Rank } from "../src/team/ranks";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
+import { lacksGoalie } from "../web/apps/office/short";
 import { bookingsLost, teamDeleteWords } from "../web/apps/office/takes";
 import { namespace } from "./helpers";
 
@@ -264,5 +265,20 @@ describe("what a delete takes with it", () => {
     expect(bookingsLost(all, one, false)).toBe(2);
     expect(bookingsLost(all, one, true)).toBe(3);
     expect(bookingsLost(all, session("none", 9, 0), false)).toBe(0);
+  });
+
+  it("counts the games with nobody in net, and only from seats it was given", () => {
+    const seats = (skaters: number | null, goalies: string[]) => ({
+      seats: { skaters, goalies },
+    });
+    const games = [
+      seats(9, []),
+      seats(12, ["g"]),
+      seats(null, []),
+      seats(0, []),
+    ];
+    expect(games.filter(lacksGoalie)).toHaveLength(2);
+    expect([seats(9, ["g"])].filter(lacksGoalie)).toHaveLength(0);
+    expect([{}, { seats: null }].filter(lacksGoalie)).toHaveLength(0);
   });
 });

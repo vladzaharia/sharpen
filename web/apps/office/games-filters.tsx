@@ -1,5 +1,6 @@
 import { SearchField, SelectField, Toggle } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
+import { NO_GOALIE } from "../../../src/copy";
 import type { Search } from "../../router";
 import type { GamesView } from "./games-list";
 
@@ -13,6 +14,8 @@ export function GameFilters({
   season,
   chooseSeason,
   counts,
+  lacking,
+  goalie,
   busy,
   apply,
 }: {
@@ -25,11 +28,15 @@ export function GameFilters({
   chooseSeason: boolean;
   /** How many games a team has here, when the whole list is at hand. */
   counts?: ReadonlyMap<string, number>;
+  /** Games coming up with nobody in net, counted like the team chips. */
+  lacking?: number;
+  goalie?: boolean;
   busy: boolean;
   apply: (changes: Search) => void;
 }) {
   const chips = data.teams.length > 1 && data.teams.length < 4;
   const select = data.teams.length > 3;
+  const short = upcoming && counts && (goalie || Boolean(lacking));
   return (
     <div className="office-games__filters" aria-busy={busy || undefined}>
       <SearchField
@@ -81,18 +88,30 @@ export function GameFilters({
           />
         )}
       </div>
-      {chips && (
+      {(chips || short) && (
         <fieldset aria-label="Show">
-          {[{ id: "", name: "All" }, ...data.teams].map((item) => (
+          {chips &&
+            [{ id: "", name: "All" }, ...data.teams].map((item) => (
+              <Toggle
+                key={item.id}
+                pressed={team === item.id}
+                onPressedChange={() => apply({ team: item.id || undefined })}
+              >
+                {item.name}
+                {counts && <small>{counts.get(item.id) ?? 0}</small>}
+              </Toggle>
+            ))}
+          {short && (
             <Toggle
-              key={item.id}
-              pressed={team === item.id}
-              onPressedChange={() => apply({ team: item.id || undefined })}
+              pressed={Boolean(goalie)}
+              onPressedChange={(on) =>
+                apply({ goalie: on ? "none" : undefined })
+              }
             >
-              {item.name}
-              {counts && <small>{counts.get(item.id) ?? 0}</small>}
+              {NO_GOALIE}
+              <small>{lacking ?? 0}</small>
             </Toggle>
-          ))}
+          )}
         </fieldset>
       )}
     </div>
