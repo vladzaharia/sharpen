@@ -1646,7 +1646,7 @@ async function checkHealth(platform, staff) {
     await button(page, "Pause").click();
     await button(page, "Resume").waitFor();
     await context.clock.fastForward("00:45");
-    await button(page, "Resume").click();
+    await button(page, "Go on").click();
     await button(page, "Pause").waitFor();
     await context.clock.fastForward("01:25");
     await button(page, "Finish workout").click();
@@ -1914,8 +1914,10 @@ async function checkWatch(staff) {
 /** A running session asks before the menu or the browser's Back takes it away,
  * and staying keeps it with its time. @param {Harness} t */
 async function asksBeforeLeaving({ page, context }) {
-  const time = page.getByRole("timer");
+  const time = page.locator(".hone-runner__time .ui-segment");
+  await button(page, "Pause").click();
   const full = await time.getAttribute("aria-label");
+  await button(page, "Go on").click();
   await context.clock.fastForward("00:05");
   await button(page, "Pause").click();
   const left = await time.getAttribute("aria-label");

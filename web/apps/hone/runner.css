@@ -77,7 +77,14 @@
   }
   .hone-runner__march i {
     flex: var(--m) 1 0;
-    background: color-mix(in srgb, currentColor 22%, transparent);
+    position: relative;
+  }
+  .hone-runner__march i::after {
+    position: absolute;
+    inset: 0;
+    background: currentColor;
+    content: "";
+    opacity: 0.22;
   }
   .hone-runner__march i::before {
     content: "";
