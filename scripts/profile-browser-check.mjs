@@ -3661,7 +3661,7 @@ try {
       .getByRole("button", { name: "Jane Doe" })
       .count();
     await page.getByRole("button", { name: "Add player", exact: true }).click();
-    const addDialog = page.getByRole("dialog", { name: "Add player" });
+    const addDialog = task("Add player");
     await addDialog.waitFor();
     await screenshot("players-add");
     assert.equal(
