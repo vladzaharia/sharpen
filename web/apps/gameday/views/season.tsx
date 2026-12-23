@@ -182,7 +182,7 @@ export default function Season({ team, guild }: ViewProps) {
         field={field}
         tabs={<SeasonTabs value={segment} />}
         line={line}
-        ghosts={<Pending page />}
+        ghosts={<Pending />}
         read={{ data, error, retry: () => void read.refetch() }}
         shown={leaders ? null : keptResults(data, last, games.isPending)}
         waiting={(games.isPending && !error) || missing}

@@ -143,6 +143,8 @@ export const fixed = {
   black: "#000000",
   white: "#ffffff",
   tile: "#20272b",
+  /** What a blade leaves behind: the line of a wait. */
+  lime: "#c9fa3d",
 };
 /** What a picture of the rink is painted with: the sheet, its marks, a call and the roads of a play. */
 export const rink = {

@@ -63,7 +63,7 @@ import { Bare, Hero } from "./skates/hero";
 import { HomeDeck } from "./skates/home";
 import { askingOf, RequestDeck } from "./skates/request";
 import { ReserveDeck } from "./skates/reserve";
-import { EmptyStall, EverythingElse, PageRows, Stall } from "./skates/rest";
+import { EverythingElse, PageRows, Stall } from "./skates/rest";
 import { type LogState, useSkateLog } from "./skates/use-skate-log";
 import { unreadZone } from "./skates/zone";
 import styles from "./skates.css?url";
@@ -106,17 +106,12 @@ export function SharpeningPage() {
           retry={() => void query.refetch()}
         />
       ) : (
-        <>
-          <Place id="skates" title={TITLE} paint="black" bare>
-            {/* A bare place runs under the header, so the wait stands clear of it. */}
-            <div className="stride-skates__wait">
-              <Pending page />
-            </div>
-          </Place>
-          <Beside>
-            <EmptyStall />
-          </Beside>
-        </>
+        <Place id="skates" title={TITLE} paint="black" bare>
+          {/* A bare place runs under the header, so the wait stands clear of it. */}
+          <div className="stride-skates__wait">
+            <Pending page />
+          </div>
+        </Place>
       )}
     </>
   );

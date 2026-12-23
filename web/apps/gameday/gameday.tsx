@@ -239,19 +239,20 @@ function TeamView({ view }: { view: string }) {
   const frame = (
     children: ReactNode,
     title = loaded.data?.title ?? VIEW_NAMES[view] ?? "Page not found",
+    waits = false,
   ) => (
     <RallyPage
       title={title}
-      // These screens have a heading of their own.
+      // These screens have a heading of their own, and so does a page that waits.
       kind={
-        !load || calendar || view === "hone" || view === "duties"
+        waits || !load || calendar || view === "hone" || view === "duties"
           ? "own"
           : field
             ? "bare"
             : "low"
       }
       back={
-        !team && !list.isLoading && !waiting
+        !waits && !team && !list.isLoading && !waiting
           ? {
               to: "/apps/gameday",
               search: scopedSearch(search, guild, { team: undefined }),
@@ -268,7 +269,11 @@ function TeamView({ view }: { view: string }) {
       themeTeamId={types && !types.includes("team") ? null : team?.id}
       teamLoading={list.isLoading || waiting}
       className={
-        calendar ? "rally-calendar" : field ? "rally-field" : undefined
+        calendar
+          ? "rally-calendar"
+          : field && !waits
+            ? "rally-field"
+            : undefined
       }
     >
       <div className="gd-home">{children}</div>
@@ -299,7 +304,7 @@ function TeamView({ view }: { view: string }) {
         {teams.length ? "Team not found." : "No teams."}
       </Empty>,
     );
-  if (!View || !today || !team) return frame(<Pending page />);
+  if (!View || !today || !team) return frame(<Pending page />, undefined, true);
   return frame(
     <RallyQueues
       guild={guild}
