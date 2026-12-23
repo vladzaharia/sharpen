@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -44,6 +45,9 @@ function carryAssets() {
 }
 
 async function upload() {
+  // A rollback runs this driver on an older commit, which has no such check.
+  if (existsSync("scripts/check-emojis.ts"))
+    run(process.execPath, ["scripts/check-emojis.ts"], buildEnv);
   // Read the local deploy file only after the build. Exported variables take precedence.
   const local = await fs.readFile(".env", "utf8").catch((error) => {
     if (error.code !== "ENOENT") throw error;

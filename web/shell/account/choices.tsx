@@ -125,10 +125,15 @@ export function ClubRack({
               <path d="M46 20V15C46 12 52 12 52 7A6 6 0 0 0 40 7M46 20 84 36H8Z" />
             </svg>
             {identity?.number ? (
-              <Sweater number={identity.number} name={identity.name} />
+              <Sweater
+                number={identity.number}
+                name={identity.name}
+                colors={identity.jersey?.jerseyColors?.home}
+              />
             ) : (
               <Sweater
                 side="front"
+                colors={identity?.jersey?.jerseyColors?.home}
                 crest={{ name: name ?? "", logoUrl: icon }}
               />
             )}

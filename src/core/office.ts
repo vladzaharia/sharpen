@@ -17,3 +17,21 @@ export function officeAccess(viewer: StaffGrants & EnabledModules) {
     ice: administrator && moduleOn(viewer, "stick-puck"),
   };
 }
+
+/** What the office's home lists under Needs attention, and how many of each. */
+export function officeAttention(data: {
+  server?: { unavailable: readonly unknown[]; teams?: { held?: number } };
+  sharpening?: {
+    requests: number;
+    failedPanels: number;
+    lowRings: number | null;
+  };
+}) {
+  return {
+    unavailable: data.server?.unavailable.length ?? 0,
+    held: data.server?.teams?.held ?? 0,
+    requests: data.sharpening?.requests ?? 0,
+    failedPanels: data.sharpening?.failedPanels ?? 0,
+    lowRings: data.sharpening?.lowRings ?? 0,
+  };
+}

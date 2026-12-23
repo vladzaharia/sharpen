@@ -130,10 +130,10 @@ const KIND_WORD: Record<string, string> = {
   practice: "practice",
 };
 /** "Blue Team vs Wolves"; without an opponent, "Blue Team practice". */
-export const gameName = (game: CardGame) =>
+export const gameName = (game: CardGame, text = escapeMarkdown) =>
   game.opponent
-    ? `${escapeMarkdown(game.team_name)} vs ${escapeMarkdown(game.opponent)}`
-    : `${escapeMarkdown(game.team_name)} ${KIND_WORD[game.kind] ?? "game"}`;
+    ? `${text(game.team_name)} vs ${text(game.opponent)}`
+    : `${text(game.team_name)} ${KIND_WORD[game.kind] ?? "game"}`;
 
 /** The opponent half of a game's name, for a button ("Out vs Pucks"). */
 export const versus = (game: Pick<CardGame, "opponent" | "kind">) =>

@@ -567,7 +567,8 @@ describe("the card's picture", () => {
       };
       const left = () =>
         expect(run({ draw })).rejects.toThrow("did not finish");
-      const wait = (minutes: number) => vi.advanceTimersByTime(minutes * 60_000);
+      const wait = (minutes: number) =>
+        vi.advanceTimersByTime(minutes * 60_000);
 
       await lost();
       wait(9);

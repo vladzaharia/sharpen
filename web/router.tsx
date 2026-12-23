@@ -204,7 +204,7 @@ const labelScan = createRoute({
 const apps = createRoute({
   getParentRoute: () => root,
   path: "/apps",
-  component: lazyRouteComponent(() => import("./apps/launcher"), "Launcher"),
+  component: lazyRouteComponent(() => import("./apps/home/apps"), "MyApps"),
 });
 const gameday = createRoute({
   getParentRoute: () => root,

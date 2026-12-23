@@ -474,23 +474,30 @@ describe("the guides under /docs", () => {
   it("uses the launcher colors and interface marks across the guides", async () => {
     for (const [path, html] of Object.entries(pages)) {
       const guide = rootVars((await sheetText(path)) + html);
-      expect(guide["--ground"], path).toContain(appGround("launcher"));
+      // The page's own ground stands outside the kit's layer, so it wins.
+      const ground = /\}:root\{--ground:\s*#(\w)(\w)(\w);/.exec(html) ?? [];
+      expect(
+        `#${ground
+          .slice(1)
+          .map((digit) => digit.repeat(2))
+          .join("")}`,
+        path,
+      ).toBe(appGround("launcher"));
       expect(guide["--snow"], path).toContain(APP_SNOW);
       expect(guide["--accent"], path).toContain(APP_ACCENT);
       expect(html).toContain("data-sharpen-ui");
       expect(html).toContain(
         `name="theme-color" content="${appGround("launcher")}"`,
       );
-      expect(html).toContain(`src="${interfaceMarkPath("launcher", "snow")}"`);
+      expect(html.match(/class="h-logo"/g), path).toHaveLength(1);
       expect(html).toContain('href="/app-icons/launcher/favicon.svg"');
       expect(html).toContain('href="/fonts/archivo-latin.woff2"');
       expect(html).toContain('href="/fonts/inter-latin.woff2"');
     }
-    for (const path of ["/docs", "/docs/start/apps"])
-      for (const app of Object.keys(APP_NAMES) as AppId[])
-        expect(pages[path]).toContain(
-          `src="${interfaceMarkPath(app, "snow")}"`,
-        );
+    for (const app of Object.keys(APP_NAMES) as AppId[])
+      expect(pages["/docs/start/apps"]).toContain(
+        `src="${interfaceMarkPath(app, "snow")}"`,
+      );
   });
 
   it("shares the current artwork and playback only with illustrated guides", () => {
@@ -513,22 +520,23 @@ describe("the guides under /docs", () => {
   });
 
   it("keeps motions attached to the right Guide scenes", () => {
-    const locker = pages["/docs/start"];
-    const bench = pages["/docs/captain"];
-    const sharpener = pages["/docs/player/sharpening"];
+    const lineups = pages["/docs/captain/lineups"];
+    const subs = pages["/docs/captain/subs"];
+    const messages = pages["/docs/admin/messages"];
     const kit = pages["/docs/kit"];
     for (const [chapter, motion] of [
-      [locker, "turn-latch"],
-      [bench, "locker-lift-rack"],
-      [sharpener, "wheel-turn"],
+      [lineups, "draw-reel"],
+      [subs, "missing-keeper"],
+      [messages, "close-sign"],
     ] as const) {
       expect(chapter).toContain(`@keyframes ${motion}`);
-      expect(kit).toContain(`@keyframes ${motion}`);
-      for (const other of [locker, bench, sharpener]) {
+      for (const other of [lineups, subs, messages]) {
         if (other !== chapter)
           expect(other).not.toContain(`@keyframes ${motion}`);
       }
     }
+    for (const motion of ["turn-latch", "locker-lift-rack", "wheel-turn"])
+      expect(kit).toContain(`@keyframes ${motion}`);
     expect(kit).not.toContain("@keyframes two-passes");
   });
 
@@ -786,7 +794,7 @@ describe("the guides under /docs", () => {
       expect(html).toContain(`rel="canonical" href="${url.href}"`);
       expect(html).toContain(`property="og:url" content="${url.href}"`);
       expect(html).toContain(`href="${base}/start/apps"`);
-      expect(html).toContain('class="lockup" href="https://sharpen.here/"');
+      expect(html).toContain('class="h-logo" href="https://sharpen.here/"');
       for (const [, href] of html.matchAll(/<a\b[^>]*\shref="([^"]+)"/g)) {
         const { hostname } = new URL(href ?? "", url);
         expect(["apex", "docs", "auth"], `${path}: ${href}`).toContain(
@@ -799,6 +807,11 @@ describe("the guides under /docs", () => {
       );
     }
     expect((await fetchPage("/missing-guide", base)).response.status).toBe(404);
+    const missing = await SELF.fetch(`${base}/missing-guide`, {
+      headers: { Accept: "text/html", "Sec-Fetch-Mode": "navigate" },
+    });
+    expect(missing.status).toBe(404);
+    expect(await missing.text()).toContain('class="h-logo"');
     const dev = await fetchPage(
       "/start/apps",
       "http://docs.sharpen.localhost:8787",
