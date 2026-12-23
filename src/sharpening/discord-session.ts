@@ -85,7 +85,7 @@ export function renderSession(
     over?: boolean;
   }) =>
     ticket({
-      face: rackPicture(config, bookings, zone, given.word, !!given.over),
+      face: rackPicture(config, bookings, place, given.word, !!given.over),
       say: given.say,
       note: given.note,
       facts: given.facts,

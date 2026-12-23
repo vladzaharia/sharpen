@@ -313,14 +313,6 @@ describe("the sharpener's queue", () => {
     expect(overview).toContain("Since January");
     expect(overview).toContain("**Cycles:** 16");
     expect(overview).toContain("**Skaters:** 2");
-    expect(overview).toContain("**Reserved:** 2");
-    expect(overview).toContain("**Cancelled:** 0");
-    expect(overview).not.toContain("**Low rings:**");
-    expect(overview).toContain("Open the dashboard");
-    await stored(
-      "UPDATE hollows SET cycles_used = cycle_capacity WHERE id = 'radius-1_2'",
-    );
-    expect(await see("sharpen:stats:overview")).toContain("**Low rings:** 1");
     expect(await see("sharpen:stats:hollows")).toContain(
       "1/2″ does most of the work",
     );
@@ -338,8 +330,9 @@ describe("the sharpener's queue", () => {
     const after = await press(`sharpen:done:${session}:${players[0]}`);
     expect(after).toContain(" #17");
     expect(after).not.toContain(" #<");
-    expect(after).toContain("1/2″, sharpened");
-    expect(after).not.toContain('"settled"');
+    // The pair just done is said once, with its Undo; the rest waits behind a press.
+    expect(after).not.toContain("1/2″, sharpened");
+    expect(after).toContain('"settled"');
   });
 
   it("keeps a long run of settled pairs behind a press", async () => {

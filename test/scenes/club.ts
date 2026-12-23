@@ -195,12 +195,16 @@ export const sharpening =
       "32",
     );
     if (config)
-      await bench.inServer((_, sql) =>
+      await bench.inServer((_, sql) => {
         sql.exec(
           "UPDATE sessions SET config = json_patch(config, ?)",
           JSON.stringify(config),
-        ),
-      );
+        );
+        // The post went out with the command; it is written again from what stands now.
+        sql.exec(
+          "UPDATE posts SET revision = revision + 1 WHERE kind = 'session'",
+        );
+      });
     // Two days ahead of the session, at its own hour.
     bench.at("2026-12-15T20:00");
     await bench.alarm();

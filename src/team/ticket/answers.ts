@@ -16,7 +16,7 @@ import {
   text,
   view,
 } from "../../discord/parts";
-import type { EmojiName } from "../../emojis";
+import { type EmojiName, textEmoji } from "../../emojis";
 import { outgoing, PICTURE_FILE } from "../../pictures/spec";
 import type { Message, MessageRows } from "../../protocol";
 import type { CardGame } from "../card";
@@ -93,6 +93,17 @@ const SAID: Record<string, string> = {
   in: "You are in",
   maybe: "You are a maybe",
   out: "You are out",
+};
+/** The answer and the kit above an offer, whose two buttons are the only ones. */
+export const answered = (game: TicketGame, status: string): Message => {
+  const kit = kitFact(game);
+  const said = `${textEmoji("complete")} **${SAID[status]}: ${gameWords(game)}**`;
+  // Not a builder's message: the offer brings the controls before it is sent.
+  return {
+    flags: 1 << 15,
+    components: [text(kit ? `${said}\n${kit[2]}` : said)],
+    allowed_mentions: { parse: [] },
+  };
 };
 export type Mine = {
   status: string;

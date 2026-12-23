@@ -6149,6 +6149,25 @@ export class Workshop extends DurableObject<Env> {
   ): void {
     enqueueNotice(this.ctx.storage, { id, userId, message, ring, ...when });
   }
+  /** The next posted session with a free slot that anyone may book. */
+  private nextOpenSession(now: number): SessionConfig | undefined {
+    const next = this.ctx.storage.sql
+      .exec<{ config: string; message_id: string }>(
+        "SELECT config, message_id FROM sessions JOIN posts ON sessions.id = posts.id WHERE posts.active = 1 AND posts.message_id IS NOT NULL AND json_extract(config, '$.startsAt') > ? AND COALESCE(json_extract(config, '$.cancelled'), 0) = 0 ORDER BY json_extract(config, '$.startsAt')",
+        now,
+      )
+      .toArray()
+      .find((row) => {
+        const candidate: SessionConfig = JSON.parse(row.config);
+        return (
+          !candidate.bookingRoleId &&
+          phase(candidate, now) === "open" &&
+          this.bookings(candidate.id).length < candidate.capacity
+        );
+      });
+    return next ? JSON.parse(next.config) : undefined;
+  }
+
   // A request is fulfilled once its hollow can be booked; the requester hears about it once.
   // The request stays until its notice is sent or given up (`noticeDone`), so a notice dropped
   // because the hollow went out of stock again leaves the request waiting.
@@ -6168,23 +6187,7 @@ export class Workshop extends DurableObject<Env> {
       .toArray()
       .filter((r) => open.has(r.hollow_id))) {
       const now = Math.floor(Date.now() / 1000);
-      const next = this.ctx.storage.sql
-        .exec<{ config: string; message_id: string }>(
-          "SELECT config, message_id FROM sessions JOIN posts ON sessions.id = posts.id WHERE posts.active = 1 AND posts.message_id IS NOT NULL AND json_extract(config, '$.startsAt') > ? AND COALESCE(json_extract(config, '$.cancelled'), 0) = 0 ORDER BY json_extract(config, '$.startsAt')",
-          now,
-        )
-        .toArray()
-        .find((row) => {
-          const candidate: SessionConfig = JSON.parse(row.config);
-          return (
-            !candidate.bookingRoleId &&
-            phase(candidate, now) === "open" &&
-            this.bookings(candidate.id).length < candidate.capacity
-          );
-        });
-      const session: SessionConfig | undefined = next
-        ? JSON.parse(next.config)
-        : undefined;
+      const session = this.nextOpenSession(now);
       this.notify(
         `request:${request.hollow_id}:${request.user_id}:${request.created_at}`,
         request.user_id,
@@ -6193,10 +6196,7 @@ export class Workshop extends DurableObject<Env> {
           this.settings().timeZone,
           this.serverBrand()?.name,
           guildId,
-          session && {
-            at: session.startsAt,
-            url: `https://discord.com/channels/${session.guildId}/${session.channelId}/${next?.message_id}`,
-          },
+          session && { at: session.startsAt, id: session.id },
         ),
         "dm.hollow",
         { startsAt: null },
@@ -6869,9 +6869,13 @@ export class Workshop extends DurableObject<Env> {
         reopen(this.ctx.storage.sql, actor.id, form, Date.now()) ??
         reply(says("form_gone", {}))
       );
-    const viewable = String(interaction.data?.custom_id).endsWith(":sessions")
-      ? await this.visibleChannelsIn(guildId, actor)
-      : undefined;
+    // What lists or books a session is checked against the channels this member can see.
+    const viewable =
+      /:(sessions|slot|slot-submit|reserve|reserve-submit|reserve-confirm|revise-hollow)$/.test(
+        String(interaction.data?.custom_id),
+      )
+        ? await this.visibleChannelsIn(guildId, actor)
+        : undefined;
     let response: object;
     try {
       response = this.ctx.storage.transactionSync(() => {
@@ -7216,7 +7220,7 @@ export class Workshop extends DurableObject<Env> {
         return privateMessage(
           richMessage(
             "Confirmation cancelled",
-            [this.escape(config.description)],
+            [this.escape(config.description)].filter(Boolean),
             [
               {
                 type: 1,
@@ -8508,7 +8512,7 @@ export class Workshop extends DurableObject<Env> {
   }
   private sessionPlace(config: SessionConfig) {
     const zone = this.settings().timeZone;
-    return { zone, game: sessionGame(this.ctx.storage.sql, config, zone) };
+    return { zone, ...sessionGame(this.ctx.storage.sql, config, zone) };
   }
   private sessionUrl(config: SessionConfig) {
     return (
@@ -8664,6 +8668,7 @@ export class Workshop extends DurableObject<Env> {
         outcome,
         this.serverBrand()?.name,
         this.serverId(),
+        this.nextOpenSession(Math.floor(Date.now() / 1000)),
       ),
       "dm.hollow",
       { startsAt: null },

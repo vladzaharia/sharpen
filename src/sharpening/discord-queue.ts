@@ -51,8 +51,6 @@ const called = (pair: Pair) => pair.player_name || pair.user_name || "Player";
 const said = (pair: Pair) => name(called(pair));
 const worn = (pair: Pair) =>
   pair.player_number ? ` #${name(pair.player_number)}` : "";
-/** More settled pairs than this wait behind a press. */
-const SETTLED_SHOWN = 5;
 const size = (pair: Pair) => hollowSize(pair.hollow_id ?? "");
 export const passesFor = (pair: Pair, passes: number) =>
   pair.hollow_change ? CHANGE_PASSES : passes;
@@ -123,7 +121,6 @@ export function bench(
   const settled = [...queue.bookings, ...queue.walkIns].filter(
     (pair) => pair.completed_at,
   );
-  const listSettled = allSettled || settled.length <= SETTLED_SHOWN;
   const change = next.hollow_id !== queue.machine;
   const x = size(next);
   const togo = `${rest.length + 1} to go`;
@@ -182,7 +179,7 @@ export function bench(
               ),
             ]
           : []),
-        ...(listSettled && settled.length
+        ...(allSettled && settled.length
           ? [
               text(
                 settled
@@ -207,7 +204,7 @@ export function bench(
           { label: "Rings", value: "rings" },
           { label: "Hollow requests", value: "requests" },
           { label: "Cancel session", value: "cancel" },
-          ...(listSettled
+          ...(allSettled || !settled.length
             ? []
             : [
                 {
@@ -837,11 +834,6 @@ export function statistics(
                 ["hollow_change", "Hollow changes", String(stats.changes)],
                 ["pos_s", "Skaters", String(stats.skaters)],
                 ["skipped", "Not sharpened", String(stats.skipped)],
-                ["reserved", "Reserved", String(stats.reserved)],
-                ["cancel", "Cancelled", String(stats.cancelled)],
-                ...(stats.lowRings
-                  ? [["ring_low", "Low rings", String(stats.lowRings)] as const]
-                  : []),
               ],
             ];
   return only(
@@ -857,10 +849,7 @@ export function statistics(
             look: view === tab && !member ? "main" : "plain",
           }),
         ) as [Button, Button, Button],
-        [
-          press("rings", "hollows:rings:all"),
-          press("dashboard", webUrl("/dashboard")),
-        ],
+        [press("rings", "hollows:rings:all")],
       ],
     }),
   );

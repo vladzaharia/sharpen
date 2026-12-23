@@ -62,7 +62,7 @@ export function sharpeningModule(host: SharpeningHost): Module {
             nowSeconds(),
             {
               zone: host.zone(),
-              game: sessionGame(core.storage.sql, config, host.zone()),
+              ...sessionGame(core.storage.sql, config, host.zone()),
             },
             host.stock(),
           )

@@ -99,6 +99,7 @@ import { publishedSpot, readRoster, slotKind, slotLine } from "./roster";
 import { usesPositions } from "./smartmatch/method";
 import { gameStatsHandler } from "./stats-discord";
 import {
+  answered,
   clashView,
   giveUp,
   type Line,
@@ -1106,7 +1107,9 @@ function record(context: TeamContext, gameId: string, change: Change) {
         ? clashFor(game, find(sql, clash.id) as CardGame)
         : place
           ? waitlisted(game, place, `tm:game:${game.id}:out`)
-          : moreFor(context, find(sql, game.id) as CardGame, seat),
+          : offer
+            ? answered(find(sql, game.id) as CardGame, change.status)
+            : moreFor(context, find(sql, game.id) as CardGame, seat),
       i,
     );
     return { ...shown, data: withOffer(shown.data, context, offer, now) };
