@@ -68,9 +68,7 @@ export async function run(h, size) {
   await t.page.goto(url("/team/players"));
   // The team stands on its rail: how many, then each position's share.
   await t.page.getByText(`${full.length} players`).waitFor();
-  await t.page
-    .getByText("Centers 3, Wings 2, Defense 3, Goalies 2")
-    .waitFor();
+  await t.page.getByText("Centers 3, Wings 2, Defense 3, Goalies 2").waitFor();
   const rows = t.page.locator(".stride-season__rail a[data-player]");
   assert.equal(await rows.count(), full.length);
   assert.equal(await t.page.locator("[data-me]").count(), 1);
@@ -85,7 +83,10 @@ export async function run(h, size) {
   assert.equal(await t.page.getByText("Alternate").count(), 1);
   // A player with contact and no suspension has no mark.
   assert.equal(
-    await rows.filter({ hasText: "Kim" }).locator(".rally-roster__mark").count(),
+    await rows
+      .filter({ hasText: "Kim" })
+      .locator(".rally-roster__mark")
+      .count(),
     0,
   );
   await noOverflow(t, "players");

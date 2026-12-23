@@ -56,7 +56,11 @@ export async function run(h, size) {
       t.page.getByRole("heading", { level: 2, name: new RegExp(`^${name}`) });
     await named("Bob").waitFor();
     const remove = t.page.getByRole("button", { name: "Remove from team" });
-    assert.equal(await remove.count(), 0, "a player who is not removable has no Remove");
+    assert.equal(
+      await remove.count(),
+      0,
+      "a player who is not removable has no Remove",
+    );
     await t.page.getByRole("button", { name: "All 2" }).click();
     await t.page.getByRole("link", { name: /Kim/ }).click();
     await remove.waitFor();

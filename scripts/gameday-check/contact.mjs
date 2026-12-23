@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
 
+/** Opens a player's page from the rail: how to reach them stands under their sweater. */
+const reach = async (t, name) => {
+  await t.page.getByRole("link", { name: new RegExp(name) }).click();
+  return t.page.locator(".rally-roster__reach");
+};
+
 const player = (id, name, number, positions) => ({
   personId: id,
   name,
@@ -94,13 +100,11 @@ export async function run(h, size) {
     const t = await open(size);
     const seen = serve(t, origin, contact);
     await t.page.goto(url("/team/players"));
-    await t.page
-      .getByRole("heading", { name: /Blue Team/, level: 2 })
-      .waitFor();
+    await t.page.getByRole("link", { name: /Alex/ }).waitFor();
     assert.equal(seen.phone, 0, "no contact read before a sheet opens");
-    await t.page.getByRole("button", { name: /Alex/ }).click();
-    const sheet = t.page.getByRole("dialog", { name: "Alex" });
-    await sheet.getByText("(206) 555-0117 · @alex").waitFor();
+    const sheet = await reach(t, "Alex");
+    await sheet.getByText("(206) 555-0117", { exact: true }).waitFor();
+    await sheet.getByText("@alex", { exact: true }).waitFor();
     assert.equal(seen.phone, 1);
     const found = await buttons(sheet);
     assert.equal(found.Call.href, `tel:${NUMBER}`);
@@ -160,8 +164,7 @@ export async function run(h, size) {
     const t = await open(size);
     serve(t, origin, contact);
     await t.page.goto(url("/team/players"));
-    await t.page.getByRole("button", { name: /Alex/ }).click();
-    const sheet = t.page.getByRole("dialog", { name: "Alex" });
+    const sheet = await reach(t, "Alex");
     await sheet.getByText("@alex", { exact: true }).waitFor();
     await sheet.getByRole("button", { name: "Add number" }).waitFor();
     const found = await buttons(sheet);
@@ -189,8 +192,7 @@ export async function run(h, size) {
     const t = await open(size);
     serve(t, origin, contact);
     await t.page.goto(url("/team/players"));
-    await t.page.getByRole("button", { name: /Kim/ }).click();
-    const sheet = t.page.getByRole("dialog", { name: "Kim" });
+    const sheet = await reach(t, "Kim");
     await sheet.getByText("(206) 555-0117", { exact: true }).waitFor();
     const found = await buttons(sheet);
     assert.equal(found.Discord.enabled, false);
@@ -223,8 +225,7 @@ export async function run(h, size) {
       };
     });
     await t.page.goto(url("/team/players"));
-    await t.page.getByRole("button", { name: /Ned/ }).click();
-    const sheet = t.page.getByRole("dialog", { name: "Ned" });
+    const sheet = await reach(t, "Ned");
     await sheet.getByRole("button", { name: "Add number" }).click();
     await sheet
       .getByText("Their Captains, Alternates and managers see it.")
@@ -255,7 +256,9 @@ export async function run(h, size) {
     });
     serve(t, origin, contact);
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await h.row(t, "Alex Wu").click();
+    await (await h.openList(t))
+      .getByRole("button", { name: /Alex Wu/ })
+      .click();
     const sheet = t.page.getByRole("dialog", { name: "Alex Wu" });
     await sheet.getByText("@alex").waitFor();
     const found = await buttons(sheet);

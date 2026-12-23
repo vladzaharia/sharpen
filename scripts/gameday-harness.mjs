@@ -1178,8 +1178,7 @@ export const guide = async (t, name) => {
         !(
           node.closest(
             ".stride-season__card-sweater, .stride-person__crew li",
-          ) &&
-          document.documentElement.scrollWidth <= width
+          ) && document.documentElement.scrollWidth <= width
         ) &&
         getComputedStyle(node).position !== "fixed"
       )

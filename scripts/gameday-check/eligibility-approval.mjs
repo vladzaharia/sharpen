@@ -23,14 +23,10 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await t.page
-      .locator(".player-row-label", { hasText: "Riley Fox" })
-      .getByText("Not on roster")
-      .waitFor();
-    await t.page
-      .getByRole("button", { name: /Riley Fox/ })
-      .first()
-      .click();
+    const list = await h.openList(t);
+    const riley = list.locator(".list-row", { hasText: "Riley Fox" });
+    await riley.getByText("Not on roster").waitFor();
+    await riley.getByRole("button", { name: /Riley Fox/ }).click();
     const sheet = t.page.getByRole("dialog", { name: "Riley Fox" });
     await sheet.getByRole("button", { name: "Approve" }).click();
     await sheet.getByText("Note, shown to Captains and Alternates").waitFor();
@@ -67,9 +63,8 @@ export async function run(h, size) {
       s.games = [lineupGame({ people: withOffRoster(people), approvals: [] })];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await t.page
+    await (await h.openList(t))
       .getByRole("button", { name: /Kim Lee/ })
-      .first()
       .click();
     const sheet = t.page.getByRole("dialog", { name: "Kim Lee" });
     await sheet.waitFor();
@@ -146,9 +141,8 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await t.page
+    await (await h.openList(t))
       .getByRole("button", { name: /Riley Fox/ })
-      .first()
       .click();
     const short = t.page.getByRole("dialog", { name: "Riley Fox" });
     await short.getByText("3 of 5 games").waitFor();
@@ -158,18 +152,16 @@ export async function run(h, size) {
     await noOverflow(t, "playoff-short");
     await shot(t, "playoff-short");
     await t.page.keyboard.press("Escape");
-    await t.page
+    await (await h.openList(t))
       .getByRole("button", { name: /Sam Ortiz/ })
-      .first()
       .click();
     const exempt = t.page.getByRole("dialog", { name: "Sam Ortiz" });
     await exempt.getByText("Exempt").waitFor();
     assert.equal(await exempt.getByText(/of \d+ games?/).count(), 0);
     await shot(t, "playoff-exempt");
     await t.page.keyboard.press("Escape");
-    await t.page
+    await (await h.openList(t))
       .getByRole("button", { name: /Kim Lee/ })
-      .first()
       .click();
     const met = t.page.getByRole("dialog", { name: "Kim Lee" });
     await met.waitFor();
