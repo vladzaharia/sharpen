@@ -789,6 +789,8 @@ export function deleteGame(sql: Sql, who: Who, id: string) {
   for (const table of GAME_DEPENDENTS)
     if (tableExists(sql, table))
       sql.exec(`DELETE FROM ${table} WHERE game_id = ?`, id);
+  if (tableExists(sql, "hone_film_sides"))
+    sql.exec("DELETE FROM hone_film_sides WHERE game = ?", id);
   const now = Math.floor(Date.now() / 1000);
   // A game an upload made stays, archived: the file still names it, and the next upload must not bring it back.
   if (game.game_ref?.startsWith("upload:"))
@@ -845,6 +847,8 @@ export function removeTeamGames(sql: Sql, teamId: string) {
         sql.exec(`DELETE FROM ${table} WHERE game_id = ?`, id);
     sql.exec("DELETE FROM game_changes WHERE game_id = ?", id);
   }
+  if (tableExists(sql, "hone_film_sides"))
+    sql.exec("DELETE FROM hone_film_sides WHERE team_id = ?", teamId);
   sql.exec(
     "UPDATE games SET opponent_team_id = NULL WHERE opponent_team_id = ?",
     teamId,
