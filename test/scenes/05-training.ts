@@ -45,6 +45,19 @@ const planned = async (bench: Bench) => {
   }
 };
 
+/** The club has Hone+, and Bo has begun a ready-made workout. */
+const begun = async (bench: Bench) => {
+  await bench.inServer((_, sql) => {
+    sql.exec(
+      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES('ice-owls',1,1)",
+    );
+  });
+  await home(bench);
+  await bench.press(id("away"), "Bo");
+  await bench.press(id("away-show"), "Bo", ["steady-start"]);
+  return bench.press("Start workout", "Bo");
+};
+
 const scenes: Scene[] = [
   scene("Without Hone+: Training: The morning after", home),
   scene("My plan, nothing yet", (bench) => more(bench, "plan")),
@@ -63,6 +76,16 @@ const scenes: Scene[] = [
     await more(bench, "plan");
     await bench.press(id("more"), "Bo", ["finish"]);
     return bench.press(id("complete"), "Bo");
+  }),
+  scene("A set", begun),
+  scene("Rest", async (bench) => {
+    await begun(bench);
+    return bench.press("Set done", "Bo");
+  }),
+  scene("Paused", async (bench) => {
+    await begun(bench);
+    await bench.press("Set done", "Bo");
+    return bench.press("Pause", "Bo");
   }),
   scene("A drill", opened),
   scene("Another part of it", async (bench) => {

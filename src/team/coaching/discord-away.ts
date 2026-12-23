@@ -282,12 +282,26 @@ function active(c: Training) {
       : "",
     note,
   ];
+  const movement = measure(x);
+  const picture = {
+    face: "set",
+    alt: `${x.title}, ${doseText(x, set, unit)}, set ${n} of ${line.sets.length}`,
+    data: {
+      us: usClub(c),
+      name: x.title,
+      big: String(set.value),
+      word: movement.timed ? "seconds" : "reps",
+      set: n,
+      sets: line.sets.length,
+    },
+  } as const;
   if (left > 0)
     return panel(c, {
       title: `Rest, then ${x.title.toLowerCase()}, set ${n} of ${line.sets.length}`,
+      picture,
       lines: [
         ...of,
-        `**Go:** <t:${c.data.now + left}:T>`,
+        `**Go:** <t:${c.data.now + left}:T>, after ${left} seconds`,
         `**Set ${n} of ${line.sets.length}:** ${doseText(x, set, unit)}`,
       ],
       body: [
@@ -301,21 +315,9 @@ function active(c: Training) {
       ],
       back,
     });
-  const movement = measure(x);
   return panel(c, {
     title: `${x.title}, set ${n} of ${line.sets.length}`,
-    picture: {
-      face: "set",
-      alt: `${x.title}, ${doseText(x, set, unit)}, set ${n} of ${line.sets.length}`,
-      data: {
-        us: usClub(c),
-        name: x.title,
-        big: String(set.value),
-        word: movement.timed ? "seconds" : "reps",
-        set: n,
-        sets: line.sets.length,
-      },
-    },
+    picture,
     lines: [
       ...of,
       set.kind && set.kind !== "Working" ? `**Kind:** ${set.kind}` : "",
