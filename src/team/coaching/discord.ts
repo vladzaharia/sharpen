@@ -304,6 +304,10 @@ export function training(
           target: {
             ...target,
             action: `${staff ? "group" : "train"}-${chosen}`,
+            // These open a list: the plan's stamp is not a page number.
+            ...(["log", "shared", "library"].includes(chosen) && {
+              arg: undefined,
+            }),
           },
         } as TeamContext,
         teamId,
