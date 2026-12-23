@@ -59,7 +59,16 @@ export const unknownControl = () =>
 export const teamOwns = (i: Interaction) =>
   ((i.type === 2 || i.type === 4) && i.data?.name === "rules") ||
   (i.type === 2 &&
-    ["team", "next", "calendar", "everything"].includes(i.data?.name ?? "")) ||
+    [
+      "team",
+      "next",
+      "calendar",
+      "everything",
+      "Stats",
+      "Ask to sub",
+      "Answer for them",
+      "Take as an answer",
+    ].includes(i.data?.name ?? "")) ||
   ((i.type === 3 || i.type === 5) &&
     (i.data?.custom_id ?? "").startsWith("tm:"));
 

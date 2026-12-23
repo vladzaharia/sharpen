@@ -2,7 +2,8 @@ import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { TEAMS_OFF, TEAMS_UNAVAILABLE } from "../copy";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
-import { text, view } from "../discord/parts";
+import { press, row, text, view } from "../discord/parts";
+import { refuse } from "../discord/refusals";
 import { CALENDAR_HANDLERS, calendarView } from "../discord/views/calendar";
 import {
   everythingHandlers,
@@ -51,6 +52,7 @@ import {
 } from "./game-discord";
 import { GAME_EXTRAS_HANDLERS } from "./game-extras-discord";
 import { alertSync } from "./league/discord";
+import { teamMembership } from "./league/matching";
 import { ANSWER_FOR, MANAGE_HANDLERS } from "./manage-discord";
 import { TO_NEXT } from "./my-games";
 import { noThanks } from "./offer-discord";
@@ -88,6 +90,7 @@ import {
 import { scheduleAlert } from "./schedule-alerts";
 import { filmHandler, leadersHandler, statsHandler } from "./stats-discord";
 import { DM_SUB_HANDLERS, SUB_HANDLERS } from "./subs-discord";
+import { people } from "./whos-in";
 
 export {
   parseTeamId,
@@ -196,6 +199,67 @@ const manage: TeamHandler = ({ core, i, actor, access }) => {
   );
   return (i.message?.flags ?? 0) & 64 ? { type: 7, data: reply.data } : reply;
 };
+
+/** Who writes for the member's first team, by first name, for a refusal's line. */
+function writers(core: Core, actor: Actor) {
+  const sql = core.storage.sql;
+  const team = memberTeams(core, actor)[0];
+  const roles = rankRoles(core);
+  if (!team) return "a Captain or an Alternate";
+  // A rank given by hand counts even without a roster entry.
+  const candidates = new Set([
+    ...teamMembership(sql, team.id).map((member) => member.personId),
+    ...sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM team_rank_overrides WHERE team_id = ?",
+        team.id,
+      )
+      .toArray()
+      .map((given) => given.person_id),
+  ]);
+  const known = people(sql);
+  const names = [...candidates].flatMap((personId) => {
+    const rank = effectiveRank(sql, roles, personId, team.id);
+    const person = known.get(personId);
+    return person && (rank === "captain" || rank === "alternate")
+      ? [escapeMarkdown(person.name.split(" ")[0] ?? person.name)]
+      : [];
+  });
+  const who = names.join(" and ");
+  return names.length && names.length < 3 && who.length <= 25
+    ? who
+    : "a Captain or an Alternate";
+}
+
+/**
+ * The long-press entries. Discord lists them for everybody, so each answers a
+ * player with what they can do: a season, or who may answer for others.
+ */
+const HELD_ENTRIES: Partial<Record<string, TeamHandler>> = {
+  Stats: (context) => {
+    const subject = personOf(
+      context.core.storage.sql,
+      context.i.data?.target_id ?? "",
+    );
+    return statsHandler({
+      ...context,
+      target: { ...context.target, subject: subject ?? "unknown" },
+    });
+  },
+  "Ask to sub": forOthers,
+  "Answer for them": forOthers,
+  "Take as an answer": forOthers,
+};
+function forOthers(context: TeamContext) {
+  if (written(context.core, context.actor).length) return manage(context);
+  return privateMessage(
+    refuse(
+      "answer_others",
+      { who: writers(context.core, context.actor) },
+      { rows: [row([press("next", "tm:me:-:next")])] },
+    ),
+  );
+}
 
 const ownViews = (
   context: TeamContext,
@@ -473,6 +537,8 @@ export function routeTeam(
       dm,
       target: { scope: "me" as const, subject: "-" },
     };
+    const entry = HELD_ENTRIES[i.data?.name ?? ""];
+    if (entry) return entry(context);
     const shown =
       SLASH_VIEWS[i.data?.name ?? ""] ?? (seat(context) ? nextView : undefined);
     if (!shown) return teamCommand(core, actor, access.manager);

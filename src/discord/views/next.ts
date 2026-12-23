@@ -5,7 +5,6 @@ import {
   StringSelectMenuBuilder,
 } from "@discordjs/builders";
 import { sameDayWords } from "../../copy";
-import { escapeMarkdown } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
 import { textEmoji } from "../../emojis";
 import { InputError } from "../../errors";

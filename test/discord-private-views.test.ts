@@ -238,3 +238,59 @@ describe("a day typed for time away", () => {
     expect(readDay("Feb 30", today)).toBeUndefined();
   });
 });
+
+describe("the long-press entries", () => {
+  const held = async (name: string, target: string) =>
+    JSON.stringify(
+      await workshop().handle(
+        interaction({ member, type: 2, data: { name, target_id: target } }),
+      ),
+    );
+
+  it("answer a player: a season, or who may answer for others", async () => {
+    expect(await held("Stats", userId)).toContain("tm:me:-:my-games");
+    for (const name of ["Ask to sub", "Answer for them", "Take as an answer"])
+      expect(await held(name, userId)).toContain(
+        "Only a Captain or an Alternate can answer for others",
+      );
+    await inServer((sql) => {
+      sql.exec("INSERT INTO people (id, name) VALUES ('kim', 'Kim Lee')");
+      sql.exec(
+        "INSERT INTO team_rank_overrides (team_id, person_id, rank, set_by, set_at) VALUES ('t2', 'kim', 'alternate', 'test', 0)",
+      );
+      sql.exec("INSERT INTO people (id, name) VALUES ('nik', 'Nik')");
+      sql.exec(
+        "INSERT INTO team_rank_overrides (team_id, person_id, rank, set_by, set_at) VALUES ('t1', 'nik', 'captain', 'test', 0)",
+      );
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000077', 'nik', ?)",
+        JSON.stringify([role]),
+      );
+    });
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000078', 'kim', ?)",
+        JSON.stringify([second]),
+      ),
+    );
+    // The first team is the one named: Barn Owls, by name.
+    expect(await held("Ask to sub", userId)).toContain(
+      "Only Kim can answer for others",
+    );
+  });
+
+  it("gives a Captain the Captain's view", async () => {
+    await inServer((sql) =>
+      sql.exec("UPDATE teams SET name = 'Hawks' WHERE id = 't2'"),
+    );
+    await game(2);
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO team_rank_overrides (team_id, person_id, rank, set_by, set_at) VALUES ('t1', 'me', 'captain', 'test', 0)",
+      ),
+    );
+    const reply = await held("Take as an answer", userId);
+    expect(reply).not.toContain("can answer for others");
+    expect(reply).toContain("tm:game:");
+  });
+});

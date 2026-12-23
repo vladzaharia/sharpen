@@ -57,6 +57,10 @@ export const REASONS = {
     say: () => "Settings are on the dashboard. Nothing changed",
     next: "back",
   },
+  answer_others: {
+    say: (f: { who: string }) => `Only ${f.who} can answer for others`,
+    next: "back",
+  },
   server_only: {
     say: () => "Sessions live in the server. Nothing was made",
     next: "back",
