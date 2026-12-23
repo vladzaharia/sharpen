@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
+import { themeFiles } from "../src/core/theme-files.ts";
 
 // Each special theme is one style sheet, named by what is in it, beside the
 // chunk its moves become. The server and the client both read its name here.
@@ -31,6 +32,12 @@ for (const name of await readdir("public/assets"))
     !Object.values(sheets).includes(`/assets/${name}`)
   )
     await rm(`public/assets/${name}`);
+const drawn = Object.keys(sheets).sort().join(", ");
+const named = [...themeFiles].sort().join(", ");
+if (drawn !== named)
+  throw new Error(
+    `web/themes/ holds ${drawn}, and src/core/theme-files.ts names ${named}.`,
+  );
 const file = "web/generated/themes.json";
 const data = JSON.stringify(sheets);
 if ((await readFile(file, "utf8").catch(() => null)) !== data)
