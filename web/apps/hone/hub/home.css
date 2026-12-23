@@ -18,7 +18,7 @@
     background: var(--block);
     color: var(--ink);
   }
-  .hone-home__state > :not(.pending) {
+  .hone-home__state > * {
     inline-size: 100%;
     max-inline-size: 35rem;
   }
@@ -33,9 +33,6 @@
       var(--safe-bottom) -
       92px
     );
-  }
-  .hone-home__state--reading {
-    padding-block-start: calc(var(--head) + var(--safe-top) + 16px);
   }
   .hone-home > .ui-stack {
     --foot: 92px;

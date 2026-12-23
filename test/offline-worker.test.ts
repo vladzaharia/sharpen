@@ -11,7 +11,8 @@ const FILES: Record<string, string> = {
   "/assets/page-2.js": "page",
   "/fonts/inter.woff2": "font",
 };
-const SHELL = '<!doctype html><script src="/assets/app-1.js"></script>';
+const SHELL =
+  '<!doctype html><script src="/assets/app-1.js"></script><span class="pending__name" data-run="4"></span>';
 
 /** Caches that list their names in the order they were made, as a browser's do. */
 function cacheStorage() {
@@ -148,6 +149,18 @@ afterEach(() => vi.unstubAllGlobals());
 
 const versions = () =>
   [...store.all.keys()].filter((name) => name.startsWith(`${PREFIX}v:`));
+
+describe("the frame of a saved page", () => {
+  it("is given out with the name of the place it waits for", async () => {
+    const current = await start("1");
+    await current.run("install");
+    failing.add("/apps/player/schedule");
+    const page = await current.get("/apps/player/schedule", "navigate");
+    expect(await page?.text()).toMatch(
+      /<span class="pending__name" data-run="\d">Calendar<\/span>/,
+    );
+  });
+});
 
 describe("tidying", () => {
   it("leaves a version that came after the worker's own", async () => {
