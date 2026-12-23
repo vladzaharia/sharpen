@@ -228,6 +228,18 @@
     height: 100%;
     aspect-ratio: 85 / 200;
   }
+  /* Upright, the rink and its zones share the width: the ends lie under both. */
+  :not(.hone-rink__stage)
+    > .hone-rink__map--heat:has(> :is(.hone-rink__ends, .hone-rink__ask)) {
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr);
+    column-gap: 4px;
+  }
+  :not(.hone-rink__stage)
+    > .hone-rink__map--heat
+    > :is(.hone-rink__ends, .hone-rink__ask) {
+    grid-area: 2 / 1 / auto / -1;
+  }
   .hone-rink__zones {
     flex: 1;
     min-width: 0;
