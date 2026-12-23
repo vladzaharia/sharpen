@@ -3044,3 +3044,10 @@
 :root[data-covered] body > :not(.session-cover) * {
   visibility: hidden;
 }
+
+@layer features {
+  /* An unknown address has no frame around it: it keeps its own margin. */
+  .not-found {
+    padding: max(24px, env(safe-area-inset-top)) 24px 24px;
+  }
+}

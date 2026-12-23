@@ -624,10 +624,10 @@ function LabelAccess({
 export function NotFound() {
   const staff = hasDashboardShell(useWorkspace());
   return (
-    <>
+    <div className="not-found">
       <PageHeading title="Page not found" />
       <Empty action={<Onward staff={staff} />}>This page does not exist.</Empty>
-    </>
+    </div>
   );
 }
 
