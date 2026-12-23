@@ -106,7 +106,7 @@ export function SuspensionForm({
         <Button
           type="submit"
           form={id}
-          className="discipline-wide"
+          className="office-discipline__wide"
           variant="primary"
           disabled={busy || missing || !!changed}
         >
@@ -116,8 +116,8 @@ export function SuspensionForm({
     >
       <Styles href={css} />
       {changed && current && (
-        <section className="discipline-stale" role="alert">
-          <p className="discipline-none">
+        <section className="office-discipline__stale" role="alert">
+          <p className="office-discipline__none">
             <CircleAlert aria-hidden size={20} />
             Somebody changed this suspension
           </p>
@@ -141,7 +141,7 @@ export function SuspensionForm({
               ))}
             </tbody>
           </table>
-          <div className="discipline-two">
+          <div className="office-discipline__two">
             <Button disabled={busy} onClick={() => take(false)}>
               Use saved
             </Button>
@@ -153,7 +153,7 @@ export function SuspensionForm({
       )}
       <form
         id={id}
-        className="discipline-form"
+        className="office-discipline__form"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
@@ -195,7 +195,7 @@ export function SuspensionForm({
               }}
             />
             {lost && (
-              <p className="discipline-error" role="alert">
+              <p className="office-discipline__error" role="alert">
                 <CircleAlert aria-hidden size={16} />
                 {lost}
               </p>

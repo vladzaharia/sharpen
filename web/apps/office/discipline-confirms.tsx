@@ -124,7 +124,7 @@ export function Asked({
             <AppealDeadline deadline={row.appealDeadline} today={today} />
           </p>
         )}
-        <p className="discipline-none">
+        <p className="office-discipline__none">
           <CircleAlert aria-hidden size={20} />
           This cannot be taken back.
         </p>

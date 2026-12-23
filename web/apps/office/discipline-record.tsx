@@ -72,11 +72,11 @@ function Row({
   const body = (
     <>
       {sign}
-      <span className="discipline-who">
+      <span className="office-discipline__who">
         <b>{name}</b>
         {under && <small>{under}</small>}
       </span>
-      {end && <span className="discipline-end">{end}</span>}
+      {end && <span className="office-discipline__end">{end}</span>}
     </>
   );
   return (
@@ -84,7 +84,7 @@ function Row({
       {onPress ? (
         <button
           type="button"
-          className="discipline-press"
+          className="office-discipline__press"
           onClick={onPress}
           disabled={disabled}
           aria-expanded={expanded}
@@ -164,7 +164,7 @@ export function RecordPane({
       : undefined;
   const suspend = member && (
     <Button
-      className="discipline-wide"
+      className="office-discipline__wide"
       variant={warning ? "primary" : "secondary"}
       disabled={busy}
       onClick={() => edit({ personId })}
@@ -185,7 +185,7 @@ export function RecordPane({
         (warning ? (
           <>
             <Button
-              className="discipline-wide"
+              className="office-discipline__wide"
               disabled={busy}
               onClick={() => ask({ kind: "dismiss", id: warning.id })}
             >
@@ -195,7 +195,7 @@ export function RecordPane({
           </>
         ) : only ? (
           <Button
-            className="discipline-wide"
+            className="office-discipline__wide"
             disabled={busy}
             onClick={() => ask({ kind: "lift", id: only.id, row: only })}
           >
@@ -209,7 +209,7 @@ export function RecordPane({
       <Styles href={css} />
       {ticks && (
         <div
-          className="discipline-ticks"
+          className="office-discipline__ticks"
           role="img"
           aria-label={`${ticks.done} of ${ticks.of} served`}
         >
@@ -233,13 +233,13 @@ export function RecordPane({
       )}
       {warnings.map((row) => (
         <section key={row.id}>
-          <h3 className="discipline-head">
+          <h3 className="office-discipline__head">
             Likely suspension
             <small>
               {row.opponent}, {day(row.localDate)}
             </small>
           </h3>
-          <ul className="discipline-rows discipline-rows--dense">
+          <ul className="office-discipline__rows office-discipline__rows--dense">
             {row.penalties.map((line) => (
               <Row
                 key={`${line.period}-${line.clock}-${line.infraction}`}
@@ -254,7 +254,9 @@ export function RecordPane({
                   .join(", ")}
                 end={
                   line.sheetDiffers ? (
-                    <span className="discipline-warn">Sheet differs</span>
+                    <span className="office-discipline__warn">
+                      Sheet differs
+                    </span>
                   ) : (
                     PENALTY_SOURCE_NAMES[line.source]
                   )
@@ -274,8 +276,8 @@ export function RecordPane({
       ))}
       {dismissed.length > 0 && (
         <section>
-          <h3 className="discipline-head">Likely suspension</h3>
-          <ul className="discipline-rows">
+          <h3 className="office-discipline__head">Likely suspension</h3>
+          <ul className="office-discipline__rows">
             {dismissed.map((row) => (
               <Row
                 key={row.id}
@@ -316,14 +318,14 @@ export function RecordPane({
         <Fragment key={row.id}>
           {row.served.length > 0 && (
             <section>
-              <h3 className="discipline-head">
+              <h3 className="office-discipline__head">
                 {GAMES_SERVED}
                 <small>
                   {row.served.filter((game) => game.state === "served").length}
                   {row.openEnded ? "" : ` of ${row.games}`} served
                 </small>
               </h3>
-              <ul className="discipline-rows">
+              <ul className="office-discipline__rows">
                 {row.served.map((served) => {
                   const game = data.games[served.gameId];
                   return (
@@ -334,7 +336,7 @@ export function RecordPane({
                       end={
                         data.manager ? (
                           <SelectField
-                            className="discipline-mark"
+                            className="office-discipline__mark"
                             label={
                               game
                                 ? `${game.opponent}, ${day(game.localDate)}`
@@ -366,8 +368,8 @@ export function RecordPane({
             </section>
           )}
           <section>
-            <h3 className="discipline-head">Suspension</h3>
-            <ul className="discipline-rows">
+            <h3 className="office-discipline__head">Suspension</h3>
+            <ul className="office-discipline__rows">
               <Row
                 sign={<Calendar aria-hidden size={20} />}
                 name={day(row.onDate)}
@@ -433,8 +435,8 @@ export function RecordPane({
       ))}
       {covered.length > 0 && (
         <section>
-          <h3 className="discipline-head">Next games</h3>
-          <ul className="discipline-rows discipline-rows--dense">
+          <h3 className="office-discipline__head">Next games</h3>
+          <ul className="office-discipline__rows office-discipline__rows--dense">
             {covered.map((id) => (
               <Row
                 key={id}
@@ -447,15 +449,15 @@ export function RecordPane({
       )}
       {record && (
         <section>
-          <h3 className="discipline-head">12 months</h3>
-          <ul className="discipline-rows discipline-rows--dense">
+          <h3 className="office-discipline__head">12 months</h3>
+          <ul className="office-discipline__rows office-discipline__rows--dense">
             <Row name={THREE_PENALTY_GAMES} end={record.threePenalty} />
             <Row name={MAJORS} end={String(record.majors)} />
           </ul>
         </section>
       )}
       {member && (
-        <ul className="discipline-rows" aria-label="Player">
+        <ul className="office-discipline__rows" aria-label="Player">
           <Row
             sign={<User aria-hidden size={20} />}
             name={`${name}${member.number ? ` ${member.number}` : ""}, ${teamName}`}
@@ -470,15 +472,15 @@ export function RecordPane({
       )}
       {before.length > 0 && (
         <section>
-          <h3 className="discipline-head">
+          <h3 className="office-discipline__head">
             {active.length ? "Before" : "Suspensions"}
           </h3>
-          <ul className="discipline-rows">
+          <ul className="office-discipline__rows">
             {before.map((row) => (
               <li key={row.id}>
                 <button
                   type="button"
-                  className="discipline-press"
+                  className="office-discipline__press"
                   aria-expanded={shown.includes(row.id)}
                   onClick={() =>
                     setShown(
@@ -488,7 +490,7 @@ export function RecordPane({
                     )
                   }
                 >
-                  <span className="discipline-who">
+                  <span className="office-discipline__who">
                     <b>
                       {day(row.onDate)},{" "}
                       {lengthOf(row.openEnded ? null : row.games)}
@@ -496,7 +498,7 @@ export function RecordPane({
                     {row.state === "lifted" && <small>{liftedWhy(row)}</small>}
                   </span>
                   {row.state === "active" && (
-                    <span className="discipline-end">Served</span>
+                    <span className="office-discipline__end">Served</span>
                   )}
                 </button>
                 {data.manager && row.state === "lifted" && (

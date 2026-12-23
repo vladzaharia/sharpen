@@ -37,7 +37,10 @@ export function DisciplineFact({ teamId }: { teamId: string }) {
   const deadline =
     ruling?.appealable && !ruling.appealSentOn ? ruling.appealDeadline : null;
   return (
-    <span className="discipline-fact" data-tour="office-discipline-review">
+    <span
+      className="office-discipline__fact"
+      data-tour="office-discipline-review"
+    >
       <Styles href={css} />
       {counted(data.reviews.length, "league change")}
       {deadline && <AppealDeadline deadline={deadline} today={today} />}
@@ -168,7 +171,7 @@ export function TeamDiscipline({
       footer={
         data.manager && (
           <Button
-            className="discipline-wide"
+            className="office-discipline__wide"
             disabled={action.busy || members.length === 0}
             onClick={() => edit({})}
           >
@@ -187,9 +190,9 @@ export function TeamDiscipline({
         />
       )}
       <section data-tour="office-discipline-records">
-        <h3 className="discipline-head">Last 12 months</h3>
+        <h3 className="office-discipline__head">Last 12 months</h3>
         {people.length ? (
-          <ul className="discipline-rows" aria-label="Discipline">
+          <ul className="office-discipline__rows" aria-label="Discipline">
             {people.map((row) => {
               const number = members.find(
                 (m) => m.personId === row.personId,
@@ -206,7 +209,7 @@ export function TeamDiscipline({
                 <li key={row.personId}>
                   <button
                     type="button"
-                    className="discipline-press"
+                    className="office-discipline__press"
                     onClick={() => {
                       action.reset();
                       detail.open(row.personId);
@@ -217,11 +220,11 @@ export function TeamDiscipline({
                     ) : (
                       <User aria-hidden size={20} />
                     )}
-                    <span className="discipline-who">
+                    <span className="office-discipline__who">
                       <b>{row.name}</b>
                       {counts && <small>{counts}</small>}
                       {row.deadline ? (
-                        <small className="discipline-warn">
+                        <small className="office-discipline__warn">
                           <AppealDeadline
                             deadline={row.deadline}
                             today={today}
@@ -232,16 +235,16 @@ export function TeamDiscipline({
                       )}
                     </span>
                     {row.owed ? (
-                      <span className="discipline-end discipline-danger">
+                      <span className="office-discipline__end office-discipline__danger">
                         {row.owed}
                       </span>
                     ) : row.likely ? (
-                      <span className="discipline-end discipline-warn">
+                      <span className="office-discipline__end office-discipline__warn">
                         Likely suspension
                       </span>
                     ) : (
                       row.lifted && (
-                        <span className="discipline-end">Lifted</span>
+                        <span className="office-discipline__end">Lifted</span>
                       )
                     )}
                   </button>

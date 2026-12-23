@@ -80,7 +80,7 @@ export function LeagueChanges({
         <WasNow
           was={show(row.field, row.yours)}
           now={
-            <span className="discipline-warn">
+            <span className="office-discipline__warn">
               {show(row.field, row.league)}
             </span>
           }
@@ -118,11 +118,11 @@ export function LeagueChanges({
   if (!rows.length && !applying) return null;
   return (
     <section data-tour="office-league-ruling">
-      <h3 className="discipline-head">
+      <h3 className="office-discipline__head">
         {rows.length === 1 ? "League change" : "League changes"}
         {rows.length > 1 && <small>{rows.length}</small>}
       </h3>
-      <ul className="discipline-rows">
+      <ul className="office-discipline__rows">
         {rows.map((row) => {
           const number = member(row)?.number;
           const missing = isChoice(row.field) && !row.options?.length;
@@ -130,7 +130,7 @@ export function LeagueChanges({
           return (
             <li
               key={row.id}
-              className="discipline-change"
+              className="office-discipline__change"
               data-choice={choice || undefined}
               data-only={only ? true : undefined}
             >
@@ -140,14 +140,14 @@ export function LeagueChanges({
                 ) : (
                   <User aria-hidden size={20} />
                 ))}
-              <span className="discipline-who">
+              <span className="office-discipline__who">
                 {!only && <b>{nameOf(row)}</b>}
-                <small className="discipline-what">{what(row)}</small>
+                <small className="office-discipline__what">{what(row)}</small>
               </span>
               {missing ? (
-                <span className="discipline-end">No matches</span>
+                <span className="office-discipline__end">No matches</span>
               ) : (
-                <span className="discipline-decide">
+                <span className="office-discipline__decide">
                   {!choice && (
                     <Button disabled={busy} onClick={() => decide(row, "keep")}>
                       {KEEP_OURS}
@@ -194,7 +194,7 @@ export function LeagueChanges({
           }}
         >
           {applying.field === "games" || applying.field === "date" ? (
-            <dl className="discipline-versus">
+            <dl className="office-discipline__versus">
               <div>
                 <dt>
                   {ruling(applying)?.teamId === data.teamId
