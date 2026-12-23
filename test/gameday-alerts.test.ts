@@ -116,6 +116,24 @@ describe("alert model", () => {
     ]);
   });
 
+  it("cuts a league note only before ours, whatever the source's words hold", () => {
+    const [need] = needsOf(
+      snap({
+        leagueChanges: [
+          {
+            ...change,
+            title: "Game rink differs",
+            note: "Rink 3 · Sheet B · Ours Rink 2 · past",
+          },
+        ],
+      }),
+    );
+    expect([need?.title, need?.note]).toEqual([
+      "Rink 3 · Sheet B",
+      "Ours Rink 2 · past",
+    ]);
+  });
+
   it("words a lineup alert after the player, and without one when the player is gone", () => {
     const game = {
       people: [{ id: "m12", name: "Moe", number: "12" }],

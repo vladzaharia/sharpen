@@ -36,12 +36,20 @@ const readerOf = (game: Game, home?: boolean) => ({
     : gameKey(game.guildId, game.id),
 });
 
-/** The unread announcement over Rally's home. */
-export function RallyNotice({ game, now }: { game: Game; now: number }) {
+/** The unread announcement, a line of the page it is about. */
+export function RallyNotice({
+  game,
+  now,
+  home,
+}: {
+  game: Game;
+  now: number;
+  home?: boolean;
+}) {
   return (
     <AnnouncementNotice
       gameId={game.id}
-      reader={readerOf(game, true)}
+      reader={readerOf(game, home)}
       announcements={game.announcements}
       now={now}
       timeZone={game.timeZone}
@@ -52,19 +60,13 @@ export function RallyNotice({ game, now }: { game: Game; now: number }) {
 const CELLS = { lead: true, action: true, menu: true };
 
 /** Everything the team has been told about this game, with the ways to add to it and to change it. */
-export function RallyAnnouncements({
-  game,
-  now,
-  home,
-}: {
-  game: Game;
-  now: number;
-  home?: boolean;
-}) {
+export function RallyAnnouncements({ game, now }: { game: Game; now: number }) {
   const {
     announcements: { offline, drafts },
   } = useRallyQueues();
   const [chosen, setChosen] = useState<AnnouncementChange>();
+  /** The edit a removal was asked from. */
+  const [kept, setKept] = useState<AnnouncementChange>();
   const target = {
     gameId: game.id,
     team: game.teamId,
@@ -88,13 +90,6 @@ export function RallyAnnouncements({
   return (
     <Group name="Announcements">
       <Styles href={styles} />
-      <AnnouncementNotice
-        gameId={game.id}
-        reader={readerOf(game, home)}
-        announcements={game.announcements}
-        now={now}
-        timeZone={game.timeZone}
-      />
       <div className="rally-announcement-form__told">
         {notes.length + pending.length > 0 ? (
           <RowList label="Announcements" cells={CELLS}>
@@ -176,11 +171,14 @@ export function RallyAnnouncements({
             if (!chosen && review)
               void drafts.remove(offline.store, review.opId);
             setChosen(undefined);
+            setKept(undefined);
           }}
+          onKeep={kept && (() => setChosen(kept))}
           onRemove={
             active.action === "announcement-edit"
               ? () => {
                   const { text: _, ...rest } = active;
+                  setKept(active);
                   setChosen({ ...rest, action: "announcement-remove" });
                 }
               : undefined

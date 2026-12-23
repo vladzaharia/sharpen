@@ -1,14 +1,18 @@
 @layer screens {
   /* The black line across the block: what the lineup lacks, and the way to mend it. */
-  /* What is not saved, under the header and over everything it is about. */
+  /* What is not saved and what the team was told, under the header and over
+     everything it is about. Lines of the page: they lie over nothing. */
   .rally-day__save {
     padding: calc(var(--safe-top) + var(--head) + 100vw * var(--tan))
       max(var(--gutter), env(safe-area-inset-right)) 0
       max(var(--gutter), env(safe-area-inset-left));
     background: var(--ground);
   }
+  .rally-day__save:not(:has(> :not([hidden]))) {
+    display: none;
+  }
   /* The line has cleared the header, so the first block does not again. */
-  .rally-day__save ~ .shell-next__jobs {
+  .rally-day__save:has(> :not([hidden])) ~ :is(.shell-next__jobs, .rally-game) {
     --head: 0px;
     --safe-top: 0px;
     /* The stack keeps what is left, so its controls stay in sight. */
@@ -18,7 +22,8 @@
     .rally-day__save {
       padding-block-start: var(--safe-top);
     }
-    .rally-day__save ~ .shell-next__jobs {
+    .rally-day__save:has(> :not([hidden]))
+      ~ :is(.shell-next__jobs, .rally-game) {
       --screen: calc(100svh - 46px);
     }
   }

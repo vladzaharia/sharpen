@@ -13,7 +13,9 @@ import {
   type CSSProperties,
   type ReactNode,
   useContext,
+  useEffect,
   useLayoutEffect,
+  useRef,
   useState,
 } from "react";
 import {
@@ -35,9 +37,11 @@ import {
   EVENT_CANCELLED_BADGE,
   EVENT_EDIT,
   EVENT_TO_SEND,
+  eventChangedKeep,
 } from "../../../src/copy";
 import { clock } from "../../../src/core/game-clock";
 import { Crest, clubCrest } from "../../brand";
+import { RinkPlace } from "../../rinks/place";
 import { useFrame } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { useStage } from "../../shell/stage";
@@ -46,7 +50,12 @@ import { dayLabel } from "../../team/format";
 import { Button, toast } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { calendarDay } from "../calendar/dates";
-import { type EventRow, type ListedEvent, noReply } from "./event-model";
+import {
+  type EventRow,
+  type ListedEvent,
+  noReply,
+  todayWord,
+} from "./event-model";
 import { useTeamEvents } from "./events";
 import styles from "./events-page.css?url";
 import { gameLink } from "./game-links";
@@ -187,7 +196,16 @@ export function EventsPage({ team, guild, today }: ViewProps) {
     team: team.id,
     timeZone: zone,
     serverClock,
+    onSaved: () => {
+      if (adding.current) setAdded(true);
+    },
   });
+  const adding = useRef(false);
+  const [added, setAdded] = useState(false);
+  const addEvent = () => {
+    adding.current = true;
+    events.add();
+  };
   const past = useTeamEvents({
     guild,
     team: team.id,
@@ -208,16 +226,43 @@ export function EventsPage({ team, guild, today }: ViewProps) {
   const rows = [...events.rows].sort(
     (a, b) => a.event.startsAt - b.event.startsAt,
   );
-  const shown =
-    rows.find(({ event }) => event.id === chosen.value) ??
-    rows.find(({ event }) => !event.cancelled) ??
-    rows[0];
+  const asked = [...rows, ...past.rows].find(
+    ({ event }) => event.id === chosen.value,
+  );
+  // A link to an event that is neither coming nor lately gone.
+  const missing = Boolean(chosen.value && !asked && !events.busy && !past.busy);
+  const shown = asked ?? rows.find(({ event }) => !event.cancelled) ?? rows[0];
   const ended = past.rows
     .filter(
       ({ event }) =>
-        !event.cancelled && !rows.some((row) => row.event.id === event.id),
+        !event.cancelled &&
+        event.id !== asked?.event.id &&
+        !rows.some((row) => row.event.id === event.id),
     )
     .sort((a, b) => b.event.startsAt - a.event.startsAt);
+
+  // What opened the add form is gone or says nothing: the event takes the keys.
+  const closed = added && !events.layers;
+  useEffect(() => {
+    if (!closed) return;
+    let frame = 0;
+    const go = () => {
+      if (document.querySelector("[data-leaving]")) {
+        frame = requestAnimationFrame(go);
+        return;
+      }
+      const heading = document.querySelector<HTMLElement>(
+        ".rally-events-page__band h2",
+      );
+      if (!heading) return;
+      heading.tabIndex = -1;
+      heading.focus();
+      adding.current = false;
+      setAdded(false);
+    };
+    frame = requestAnimationFrame(go);
+    return () => cancelAnimationFrame(frame);
+  }, [closed]);
 
   const tell = useContext(RallyTells);
   // Rows of a read still on its way say nothing about how many are coming.
@@ -256,7 +301,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
       <Group name={name}>
         <RowList
           label={name}
-          cells={{ lead: true, fact: true, badge: true, last: !went }}
+          cells={{ lead: true, fact: true, badge: true, last: true }}
         >
           {items.map(({ event, pending }) => (
             <ListRow
@@ -284,9 +329,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
                 ) : undefined
               }
               open={
-                went ? undefined : (
-                  <button type="button" onClick={() => chosen.open(event.id)} />
-                )
+                <button type="button" onClick={() => chosen.open(event.id)} />
               }
             />
           ))}
@@ -294,7 +337,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
       </Group>
     );
   const add = (
-    <Action sign={<Plus aria-hidden />} onClick={events.add}>
+    <Action sign={<Plus aria-hidden />} onClick={addEvent}>
       {EVENT_ADD}
     </Action>
   );
@@ -337,7 +380,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
         <Poster as="h2" lines={["No events", "yet"]} cap={0.19} />
         <EmptyTable players={players.data?.count} />
         <div className="rally-events-page__stand">
-          <Button variant="primary" size="big" wide onClick={events.add}>
+          <Button variant="primary" size="big" wide onClick={addEvent}>
             <Plus aria-hidden /> {EVENT_ADD}
           </Button>
         </div>
@@ -346,6 +389,12 @@ export function EventsPage({ team, guild, today }: ViewProps) {
     );
 
   const { event, pending } = shown;
+  // It is over: there is nothing left to change.
+  const gone = !rows.includes(shown);
+  const edit = () => {
+    adding.current = false;
+    events.edit(event.id);
+  };
   const listed = event as ListedEvent;
   const { game } = event;
   const off = event.cancelled;
@@ -359,13 +408,18 @@ export function EventsPage({ team, guild, today }: ViewProps) {
   const lede = off
     ? EVENT_CANCELLED_BADGE
     : day === today.date
-      ? "Tonight"
+      ? todayWord(event.startsAt, zone)
       : dayLabel(event.startsAt, zone);
+  /** A time, with its day where the game has moved to another one. */
+  const when = (at: number) =>
+    game && calendarDay(game.startsAt, zone) !== day
+      ? `${dayLabel(at, zone)}, ${shortTime(at, zone)}`
+      : shortTime(at, zone);
   const facts = [
     event.place && {
       key: "place",
       sign: <MapPin aria-hidden />,
-      text: event.place,
+      text: <RinkPlace rink={event.place}>{event.place}</RinkPlace>,
     },
     {
       key: "until",
@@ -389,20 +443,25 @@ export function EventsPage({ team, guild, today }: ViewProps) {
       )}
       {list("Coming up", others)}
       {list("Past", ended, true)}
+      {past.failure}
     </>
   );
   return page(
     off ? "steel" : "snow",
     <>
-      {(moved || dead) && game && (
+      {missing && (
+        <p className="rally-events-page__trouble" role="alert">
+          <TriangleAlert aria-hidden data-night />
+          <span>Event not found</span>
+        </p>
+      )}
+      {(moved || dead) && game && !gone && (
         <p className="rally-events-page__trouble" role="alert">
           <TriangleAlert aria-hidden data-night />
           <span>
-            {dead
-              ? "The game is off"
-              : `Game now ${shortTime(game.startsAt, zone)}`}
+            {dead ? "The game is off" : `Game now ${when(game.startsAt)}`}
           </span>
-          <button type="button" onClick={() => events.edit(event.id)}>
+          <button type="button" onClick={() => edit()}>
             Edit
           </button>
           {moved && !dead && (
@@ -415,10 +474,12 @@ export function EventsPage({ team, guild, today }: ViewProps) {
                   setKeeping(false);
                   if (outcome?.kind === "refused")
                     toast(outcome.message, "error");
+                  if (outcome?.kind === "conflict")
+                    toast(eventChangedKeep(outcome.by), "error");
                 });
               }}
             >
-              Keep {shortTime(event.startsAt, zone)}
+              Keep {when(event.startsAt)}
             </button>
           )}
         </p>
@@ -453,6 +514,16 @@ export function EventsPage({ team, guild, today }: ViewProps) {
             >
               {game.opponent}
             </Link>
+            {!off && !gone && (
+              <button
+                type="button"
+                className="rally-events-page__swap"
+                disabled={pending}
+                onClick={() => edit()}
+              >
+                Change game
+              </button>
+            )}
           </li>
         )}
       </ul>
@@ -462,32 +533,34 @@ export function EventsPage({ team, guild, today }: ViewProps) {
         silent={
           roster && listed.answers && noReply(roster, listed.answers).length
         }
-        onReplies={off || pending ? undefined : () => events.replies(event.id)}
+        onReplies={
+          off || pending || gone ? undefined : () => events.replies(event.id)
+        }
       />
       <div className="rally-events-page__stand">
-        {!off && (
+        {!off && !gone && (
           <Button
             variant="primary"
             size="big"
             wide
             disabled={pending}
-            onClick={() => events.edit(event.id)}
+            onClick={() => edit()}
           >
             <Pencil aria-hidden /> {EVENT_EDIT}
           </Button>
         )}
         <Actions>
           {add}
-          {!off && (
+          {!off && !gone && !game && (
             <Action
               sign={<CalendarClock aria-hidden />}
               disabled={pending}
-              onClick={() => events.edit(event.id)}
+              onClick={() => edit()}
             >
-              {game ? "Change game" : "Add game"}
+              Add game
             </Action>
           )}
-          {!off && (
+          {!off && !gone && (
             <Action
               sign={<CalendarX2 aria-hidden />}
               disabled={pending}

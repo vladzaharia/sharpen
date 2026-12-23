@@ -363,6 +363,8 @@ describe("duties", () => {
       turn(sql, "s6", GAME - 8 * 86400, "cy", "cancelled");
       inSeason(sql, "s1", "old");
       for (const id of ["s2", "s3", "g1"]) inSeason(sql, id, "new");
+      // Put away once played: still a turn, so the season still lists it.
+      sql.exec("UPDATE games SET archived_at = ? WHERE id = 's2'", GAME);
       const { turns, season } = shown(sql);
       expect(
         turns

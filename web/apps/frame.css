@@ -129,11 +129,6 @@
       padding-block-start: calc(var(--head) + var(--safe-top));
     }
   }
-  .shell-shell__main > .game-notice {
-    position: sticky;
-    inset-block-end: var(--app-nav-clearance);
-    margin: 0;
-  }
 }
 @layer features {
   .old-page--own.app-content {

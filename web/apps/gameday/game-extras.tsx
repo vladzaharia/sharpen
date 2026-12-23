@@ -80,7 +80,11 @@ function useMayRead({ game, guild }: ScreenProps) {
 
 export function GameNoticeFor({ props }: { props: ScreenProps }) {
   return useMayRead(props) ? (
-    <RallyNotice game={props.game} now={props.time.nowMs / 1000} />
+    <RallyNotice
+      game={props.game}
+      now={props.time.nowMs / 1000}
+      home={props.home}
+    />
   ) : null;
 }
 
@@ -92,7 +96,7 @@ export function GameExtras({
   props: ScreenProps;
   said?: ReactNode;
 }) {
-  const { game, home, time } = props;
+  const { game, time } = props;
   const { team } = useRallyQueues();
   if (!useMayRead(props)) return null;
   const now = time.nowMs / 1000;
@@ -112,7 +116,7 @@ export function GameExtras({
       )}
       {said ?? (
         <>
-          <RallyAnnouncements game={game} now={now} home={home} />
+          <RallyAnnouncements game={game} now={now} />
           <GameEvents game={game} now={now} />
         </>
       )}

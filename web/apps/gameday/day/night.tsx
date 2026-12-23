@@ -157,15 +157,15 @@ export function GameNight({
   return (
     <DayProvider value={day}>
       {/* The shell says there is no signal; this says what of the game is not saved. */}
-      {(props.ops.length > 0 || props.conflicts.length > 0) && (
-        <div className="rally-day__save">
+      <div className="rally-day__save">
+        {(props.ops.length > 0 || props.conflicts.length > 0) && (
           <DockStatus
             home
             sync={{ ...props, onReview: () => setReviewing(true) }}
           />
-        </div>
-      )}
-      <GameNoticeFor props={props} />
+        )}
+        <GameNoticeFor props={props} />
+      </div>
       <RallyNext jobs={jobs} />
       {reviewing && props.conflicts.length > 0 && (
         <ConflictReview

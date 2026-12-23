@@ -12,31 +12,26 @@ export function gameNotice(page) {
     async shows(text) {
       await region.getByText(text, { exact: true }).waitFor();
       await dismiss.waitFor();
-      // A Playwright click would auto-scroll a misplaced action. The first
-      // line and Dismiss must already be visible above navigation and toasts.
+      // A Playwright click would auto-scroll a misplaced action. The line and
+      // Dismiss are in sight, in the page's flow and over nothing.
       const visible = await region.evaluate((card) => {
         const hit = (node, { x, y, width, height }) =>
           node.contains(
             document.elementFromPoint(x + width / 2, y + height / 2),
           );
-        const text = card.querySelector("p");
-        const range = document.createRange();
-        range.selectNodeContents(text);
-        const button = card.querySelector("button");
+        const button = [...card.querySelectorAll("button")].find(
+          (node) => node.textContent.trim() === "Dismiss",
+        );
         const box = button.getBoundingClientRect();
-        // The bar of a phone. Wider it is not drawn and takes no room.
-        const nav = document
-          .querySelector('nav[aria-label="Places"]')
-          .getBoundingClientRect();
         return {
-          message: hit(text, range.getClientRects()[0]),
+          message: hit(card, card.querySelector("p").getBoundingClientRect()),
           dismiss: hit(button, box) && box.left >= 0 && box.right <= innerWidth,
-          bottom:
-            box.bottom > innerHeight / 2 &&
-            box.bottom <= (nav.top > innerHeight / 2 ? nav.top : innerHeight),
+          flow: !["fixed", "sticky", "absolute"].includes(
+            getComputedStyle(card).position,
+          ),
         };
       });
-      assert.deepEqual(visible, { message: true, dismiss: true, bottom: true });
+      assert.deepEqual(visible, { message: true, dismiss: true, flow: true });
     },
   };
 }

@@ -257,19 +257,17 @@ export async function run(h, size) {
   await section.getByText("Sam Ortiz").waitFor();
   assert.ok(!(await section.textContent()).includes(game.note));
   const old = await edit(other, first);
-  // A sheet is over the notice; the side pane stands beside it.
-  if (size[0] === "desktop") {
-    for (const part of [old.getByRole("textbox"), button(old, "Save")])
-      assert.ok(
-        await part.evaluate((node) => {
-          const { x, y, width, height } = node.getBoundingClientRect();
-          return node.contains(
-            document.elementFromPoint(x + width / 2, y + height / 2),
-          );
-        }),
-        "The notice covers the composer",
-      );
-  } else await otherNotice.region.waitFor({ state: "hidden" });
+  // The notice is a line of the page: it lies over no part of the composer.
+  for (const part of [old.getByRole("textbox"), button(old, "Save")])
+    assert.ok(
+      await part.evaluate((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return node.contains(
+          document.elementFromPoint(x + width / 2, y + height / 2),
+        );
+      }),
+      "The notice covers the composer",
+    );
   const draft = "Use the west entrance. Locker room 4.";
   const altText = old.getByRole("textbox", { name: "Message" });
   await old.getByText("Visible to Blue Team members").waitFor();

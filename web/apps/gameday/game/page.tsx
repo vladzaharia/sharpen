@@ -22,7 +22,7 @@ import { apart, dayWord, isPractice, teamPaint, titleOf } from "../day/words";
 import { useDuties } from "../duties";
 import type { ScreenProps } from "../frame";
 import { useGameActions } from "../game-actions";
-import { GameExtras } from "../game-extras";
+import { GameExtras, GameNoticeFor } from "../game-extras";
 import { heroMatchup } from "../hero";
 import type { DayGame } from "../jobs";
 import { CameBody, hasNight, NightBody } from "./after";
@@ -271,6 +271,9 @@ export function GameDetails(props: ScreenProps) {
         }
       >
         <Styles href={styles} />
+        <div className="rally-day__save">
+          <GameNoticeFor props={props} />
+        </div>
         <div className="rally-game" style={ON_ICE}>
           <Stack
             label={titleOf(own)}

@@ -1584,6 +1584,8 @@ export const eventChanged = (by: string | null) =>
   `${by ?? "Someone"} changed this. Save to keep yours.`;
 export const eventCancelledElsewhere = (by: string | null) =>
   `${by ?? "Someone"} cancelled this event.`;
+export const eventChangedKeep = (by: string | null) =>
+  `${by ?? "Someone"} changed this event. Check it, then keep it again.`;
 export const eventChangedCancel = (by: string | null) =>
   `${by ?? "Someone"} changed this event. Check it, then cancel again.`;
 

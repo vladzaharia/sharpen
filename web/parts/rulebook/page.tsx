@@ -21,7 +21,7 @@ import { useLinkedEntries, type useRuleLink } from "../../team/rule-link";
 import { Pending } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { frontFacts } from "./facts";
-import { BookFrame, Nothing, Sheet } from "./frame";
+import { BookFrame, Nothing } from "./frame";
 import { FactPage, FactStrip } from "./front";
 import {
   Books,
@@ -61,6 +61,8 @@ export function RulebookPage({
   const navigate = useNavigate();
   const to = useRuleTo();
   const [chosen, setChosen] = useState("");
+  // Opened on a rule by a shared link: only that waits for a fresh read.
+  const [arrived] = useState(() => !!target);
   // "/" jumps to the search field, unless a field already has the keys.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -80,15 +82,6 @@ export function RulebookPage({
   }, []);
   // Back at the list, the keys are on the rule it was left for.
   const left = useRef<string>(undefined);
-  useEffect(() => {
-    if (target) left.current = target;
-    else if (left.current) {
-      document
-        .querySelector<HTMLElement>(`[data-rule="${left.current}"]`)
-        ?.focus();
-      left.current = undefined;
-    }
-  }, [target]);
   const linked = useLinkedEntries(data?.entries, target);
   const matching = useMemo(
     () => searchRules(data?.entries ?? [], target ? "" : text),
@@ -105,12 +98,32 @@ export function RulebookPage({
         : [],
     [data],
   );
+  useEffect(() => {
+    if (target) left.current = target;
+    else if (left.current) {
+      document
+        .querySelector<HTMLElement>(`[data-rule="${left.current}"]`)
+        ?.focus();
+      // The fact stays the one shown after the next redraw too.
+      const read = facts.find((fact) => ruleKey(fact.rule) === left.current);
+      if (read) setChosen(read.name);
+      left.current = undefined;
+    }
+  }, [target, facts]);
   const stand = { Frame, back };
   const failed = read.error || read.isPaused;
-  // A shared rule is shown from a fresh read alone: the book may have changed.
+  // A shared rule is shown from a fresh read: the book may have changed. Without
+  // a signal the loaded one opens.
+  const unreachable =
+    !online ||
+    read.isPaused ||
+    (read.isError && !(read.error instanceof ApiError));
   if (
     !data ||
-    (target && (!read.isFetchedAfterMount || read.isError || read.isPaused))
+    (arrived &&
+      target &&
+      !unreachable &&
+      (!read.isFetchedAfterMount || read.isError))
   ) {
     // One quiet waiting state: there may be no book, so it names none.
     if (!failed) return <Pending page />;

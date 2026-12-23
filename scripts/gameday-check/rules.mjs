@@ -120,9 +120,12 @@ export async function run(h, size) {
   await rows.first().waitFor();
   assert.equal(await rows.count(), 2);
   await shot(t, "rules-topic");
+  // Without a signal a rule of the list still opens.
+  await t.page.context().setOffline(true);
   await rows.filter({ hasText: "Penalty lengths" }).click();
   await t.page.getByRole("heading", { name: "Penalty lengths" }).waitFor();
   await t.page.getByText("(edited)").waitFor();
+  await t.page.context().setOffline(false);
   await t.page.goBack();
   await rows.first().waitFor();
   await t.page.goBack();
