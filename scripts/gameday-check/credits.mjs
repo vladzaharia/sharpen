@@ -6,13 +6,17 @@ export async function run(h, size) {
     t.server.teams[0].hone = "plus";
     const url = `${h.url("/team/settings")}&team=t1&tab=extra-usage`;
     await t.page.goto(url);
-    await checkUsage(t.page, false, `${h.output}/team-credits-${size[0]}`);
+    // The page beside the settings is titled Credits, so its band names the team.
+    const named = t.server.teams[0].name;
+    const path = `${h.output}/team-credits-${size[0]}`;
+    await checkUsage(t.page, false, path, named);
     await h.noOverflow(t, "Team credits");
     t.server.teams[0].coaching = false;
     await t.page.reload();
-    await t.page
-      .getByRole("heading", { name: "Account", exact: true })
-      .waitFor();
+    // Without the grant the address opens the list of settings, with no way into Credits.
+    const rows = t.page.getByRole("list", { name: "Settings" });
+    await rows.getByRole("link", { name: "Account" }).waitFor();
+    assert.equal(await rows.getByRole("link", { name: /^Credits/ }).count(), 0);
     assert.equal(await t.page.locator(".hone-credits").count(), 0);
     assert.deepEqual(t.errors, []);
   } finally {
