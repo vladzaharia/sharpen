@@ -71,7 +71,7 @@ const press = async (action: string, subject = "-", values?: string[]) => {
   );
   // A view with a picture is queued and drawn afterwards.
   const queued = await inServer((sql) =>
-    sql.exec("SELECT * FROM replies").toArray(),
+    sql.exec("SELECT * FROM replies ORDER BY rowid DESC LIMIT 1").toArray(),
   );
   return JSON.stringify([reply, queued]);
 };
@@ -94,6 +94,38 @@ describe("private views", () => {
     expect(await press("next")).toContain("No games yet");
     expect(await press("calendar")).toContain("No games yet");
     expect(await press("everything")).toContain("Everything of yours");
+  });
+
+  it("shows the rink and, when known, the locker room", async () => {
+    const id = await game(2);
+    await inServer((sql) =>
+      sql.exec("UPDATE games SET rink = 'Kraken Iceplex' WHERE id = ?", id),
+    );
+    const bare = await press("next");
+    expect(bare).toContain("Kraken Iceplex");
+    expect(bare).not.toContain("Locker room");
+    await inServer((sql) =>
+      sql.exec("UPDATE games SET locker_room = 'LR5' WHERE id = ?", id),
+    );
+    expect(await press("next")).toContain("Locker room 5");
+  });
+
+  it("gives a Captain Manage in Everything, and nobody else", async () => {
+    // Team names as one word each: the rules read a list of choices as copy.
+    await inServer((sql) => {
+      sql.exec("UPDATE teams SET name = 'Owls' WHERE id = 't1'");
+      sql.exec("UPDATE teams SET name = 'Hawks' WHERE id = 't2'");
+    });
+    expect(await press("everything")).not.toContain('"manage"');
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO team_rank_overrides (team_id, person_id, rank, set_by, set_at) VALUES ('t1', 'me', 'captain', 'test', 0)",
+      ),
+    );
+    expect(await press("everything")).toContain('"manage"');
+    expect(await press("open-view", "-", ["manage"])).toContain(
+      "tm:game:t1:add",
+    );
   });
 
   it("asks about one night, then deals three together", async () => {

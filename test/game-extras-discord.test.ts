@@ -40,7 +40,11 @@ const member = (who: Actor) => ({
   permissions: who.permissions,
 });
 const team = (who: Actor) =>
-  interaction({ member: member(who), data: { name: "team" } });
+  interaction({
+    type: 3,
+    member: member(who),
+    data: { custom_id: "tm:me:-:team" },
+  });
 const press = (who: Actor, custom_id: string, values?: string[]) =>
   interaction({
     type: 3,

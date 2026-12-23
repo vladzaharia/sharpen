@@ -4,21 +4,42 @@ import {
   ModalBuilder,
   StringSelectMenuBuilder,
 } from "@discordjs/builders";
+import { sameDayWords } from "../../copy";
 import { escapeMarkdown } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
+import { textEmoji } from "../../emojis";
 import { InputError } from "../../errors";
 import { gamePicture } from "../../pictures/game";
-import { type Answer, answer } from "../../team/availability";
-import { type CardGame, GAME_SQL, versus } from "../../team/card";
+import {
+  type Answer,
+  answer,
+  isLate,
+  leavesEarly,
+} from "../../team/availability";
+import { type CardGame, GAME_SQL, gameName, versus } from "../../team/card";
 import type { TeamContext, TeamHandler } from "../../team/discord-controls";
 import { spotLine } from "../../team/dm-messages";
+import { DM_GAME_HANDLERS, GAME_HANDLERS } from "../../team/game-discord";
+import { clashWith } from "../../team/my-games";
+import { teamRooms } from "../../team/rink/room";
+import { privatePlaceLine, roomEntry } from "../../team/rink/room-controls";
 import { publishedSpot } from "../../team/roster";
-import { fact, names, press, row, text, view } from "../parts";
+import {
+  type Button,
+  type Buttons,
+  fact,
+  names,
+  press,
+  row,
+  text,
+  view,
+} from "../parts";
 import {
   answerTo,
   clock,
   day,
   four,
+  guildOf,
   idOf,
   jersey,
   type Seat,
@@ -48,13 +69,49 @@ function whoIs(context: TeamContext, gameId: string, status: Answer) {
   return people.length ? names(people) : "";
 }
 
-function ask(context: TeamContext, game: CardGame, done?: string) {
+/** Where the game is, the room, a clash, and late or early, as far as they are known. */
+function known(context: TeamContext, mine: Seat, game: CardGame) {
+  const sql = context.core.storage.sql;
+  const own = mine.answers.get(game.id);
+  const room = teamRooms(sql, [game.id], mine.now).get(game.id);
+  const clash =
+    own?.status === "out"
+      ? undefined
+      : clashWith(sql, mine.personId, game, mine.now, mine.who.rank);
+  return [
+    privatePlaceLine(game, room),
+    jersey(game),
+    own && isLate(own.timing) && `${textEmoji("answer_late")} Running late`,
+    own &&
+      leavesEarly(own.timing) &&
+      `${textEmoji("answer_early")} Leaves early`,
+    clash && sameDayWords(gameName(clash), `<t:${clash.starts_at}:t>`),
+  ];
+}
+
+/** Note, the night's announcements and events, and the locker room. */
+function tools(context: TeamContext, game: CardGame) {
+  const guild =
+    context.core.storage.kv.get<string>("guild-id") ?? guildOf(context);
+  return row([
+    press("open", idOf(context, "note", game.id), { label: "Note" }),
+    ...(context.dm
+      ? []
+      : [
+          press("open", `tm:game:${game.id}:gameday:${guild}`, {
+            label: "Announcements & events",
+          }),
+        ]),
+    ...(roomEntry(game, guild, context.dm) as Button[]),
+  ] as unknown as Buttons);
+}
+
+function ask(context: TeamContext, mine: Seat, game: CardGame, done?: string) {
   const to = (status: Answer) => idOf(context, `next-${status}`, game.id);
   const yes = whoIs(context, game.id, "in");
   const maybe = whoIs(context, game.id, "maybe");
   const facts = [
-    game.rink && fact("venue", "Rink", escapeMarkdown(game.rink)),
-    jersey(game),
+    ...known(context, mine, game),
     yes && fact("answer_in", "In", yes),
     maybe && fact("answer_maybe", "Maybe", maybe),
   ].filter(Boolean);
@@ -69,6 +126,7 @@ function ask(context: TeamContext, game: CardGame, done?: string) {
         press("maybe", to("maybe")),
         press("out", to("out")),
       ]),
+      tools(context, game),
     ],
     ways: four(context, "next"),
   });
@@ -86,11 +144,9 @@ function settled(
     status === "out"
       ? null
       : publishedSpot(context.core.storage.sql, game.id, mine.personId);
-  const facts = [
-    spot && spotLine(spot),
-    game.rink && fact("venue", "Rink", escapeMarkdown(game.rink)),
-    jersey(game),
-  ].filter(Boolean);
+  const facts = [spot && spotLine(spot), ...known(context, mine, game)].filter(
+    Boolean,
+  );
   const [first, second] = (["in", "maybe", "out"] as const)
     .filter((other) => other !== status)
     .map((other) => press(other, idOf(context, `next-${other}`, game.id)));
@@ -103,6 +159,7 @@ function settled(
       ),
       ...(facts.length ? [text(facts.join("\n"))] : []),
       row([first as never, second as never]),
+      tools(context, game),
     ],
     ways: four(context, "next"),
   });
@@ -138,7 +195,12 @@ export function nextView(context: TeamContext, { done, about }: Shown = {}) {
   if (!mine)
     return view({
       done,
-      body: [text("### No team here yet, so no next game")],
+      body: [
+        text("### No team here yet, so no next game"),
+        ...(context.dm
+          ? []
+          : [row([press("open", "profile:view", { label: "My profile" })])]),
+      ],
       ways,
     });
   const asked = about
@@ -147,10 +209,10 @@ export function nextView(context: TeamContext, { done, about }: Shown = {}) {
   if (asked)
     return mine.answers.has(asked.id)
       ? settled(context, mine, asked, done)
-      : ask(context, asked, done);
+      : ask(context, mine, asked, done);
   const open = unanswered(mine);
   if (open.length >= TOGETHER) return together(context, open, done);
-  if (open[0]) return ask(context, open[0], done);
+  if (open[0]) return ask(context, mine, open[0], done);
   const playing = mine.games.find(
     (game) => mine.answers.get(game.id)?.status !== "out",
   );
@@ -208,6 +270,25 @@ const answerNext =
     const mine = seat(context);
     if (!mine) return respond(context);
     const id = gameIn(context);
+    // Giving up a published spot is confirmed first, by the card's own panel.
+    if (
+      status !== "in" &&
+      publishedSpot(context.core.storage.sql, id, mine.personId) &&
+      mine.answers.get(id)?.status === "in"
+    ) {
+      const handler = context.dm
+        ? DM_GAME_HANDLERS[status]
+        : GAME_HANDLERS[status];
+      if (handler)
+        return handler({
+          ...context,
+          target: {
+            scope: context.dm ? "dm" : "game",
+            subject: context.dm ? `mg:${id}` : id,
+            action: status,
+          },
+        });
+    }
     const { refused } = save(context, mine, [[id, status]]);
     const game = context.core.storage.sql
       .exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, id)

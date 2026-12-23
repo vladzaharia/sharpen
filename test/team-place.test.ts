@@ -12,7 +12,6 @@ import {
   nudgeMessage,
 } from "../src/team/dm-messages";
 import { addGame, editGame, type Who } from "../src/team/games";
-import { myGamesMessage } from "../src/team/my-games";
 import { placeLine } from "../src/team/place";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { guildId, namespace } from "./helpers";
@@ -127,30 +126,6 @@ describe("rink and locker room on Discord surfaces", () => {
       const bare = text(nudgeMessage(game, guildId, null));
       expect(bare).toContain("Kraken Iceplex");
       expect(bare).not.toContain("Locker room");
-    }));
-
-  it("shows both in My Games, and no locker room when empty", () =>
-    inServer(({ sql, game }) => {
-      sql.exec(
-        "UPDATE games SET starts_at = ?, ends_at = ? WHERE id = ?",
-        NOW + 86400,
-        NOW + 90000,
-        game.id,
-      );
-      const list = () =>
-        text(
-          myGamesMessage(
-            sql,
-            "p1",
-            () => "player",
-            { dm: false, guildId },
-            NOW,
-          ),
-        );
-      expect(list()).toContain("Kraken Iceplex");
-      expect(list()).not.toContain("Locker room");
-      sql.exec("UPDATE games SET locker_room = 'LR5' WHERE id = ?", game.id);
-      expect(list()).toContain("Locker room 5");
     }));
 });
 

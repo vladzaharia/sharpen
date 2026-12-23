@@ -100,6 +100,16 @@ const click = (customId: string, who = member, id?: string) =>
     message: { id: "100000000000000050", flags: 64 },
     data: { custom_id: customId },
   });
+/** The reply, with what was queued to be drawn and put in its place. */
+const shown = async (
+  i: Parameters<ReturnType<typeof workshop>["handle"]>[0],
+) => {
+  const reply = await workshop().handle(i);
+  const queued = await inServer((_, sql) =>
+    sql.exec("SELECT * FROM replies ORDER BY rowid DESC LIMIT 1").toArray(),
+  );
+  return JSON.stringify(reply) + queued.map((row) => row.response).join("");
+};
 const answers = () =>
   inServer((_, sql) =>
     sql
@@ -127,37 +137,31 @@ const modalSubmit = (customId: string, values: string[], id?: string) =>
     },
   } as never);
 
-describe("My games", () => {
-  it("lists the next five games across teams with the answer and the controls", async () => {
+describe("a player's games, from a My games button", () => {
+  it("shows Calendar's nights across the player's own teams, and no other team's", async () => {
     await seed();
-    const base = nowSeconds() + DAY;
-    const ids = [];
-    for (let n = 0; n < 6; n++) ids.push(await game(base + n * DAY));
-    const reply = text(await workshop().handle(click("tm:me:-:my-games")));
-    expect(reply).toContain("My games");
-    expect(reply).toContain("Blue Team vs Wolves");
-    expect(reply).toContain(`tm:me:${ids[4]}:in`);
-    expect(reply).not.toContain(`tm:me:${ids[5]}:in`);
-    expect(reply).toContain("No answer yet");
-    expect(reply).toContain("tm:me:-:games");
-    expect(reply).toContain("tm:me:-:ranks");
-    // The player is on Blue Team only (role 31); Purple games are not listed.
-    expect(reply).not.toContain("Purple Team vs");
+    const g = await game(nowSeconds() + DAY);
+    await game(nowSeconds() + 2 * DAY, "t2", "Seals");
+    const reply = await shown(click("tm:me:-:calendar"));
+    expect(reply).toContain(g);
+    expect(reply).not.toContain("Seals");
+    expect(reply).toContain("Not answered");
+    expect(reply).toContain("tm:me:-:away");
+    expect(reply).toContain("tm:me:-:several");
+    expect(await shown(click("tm:me:-:my-games"))).toContain("In or out?");
   });
 
-  it("answering edits the same message into My games, and a repeat writes nothing", async () => {
+  it("an answer on an older message turns it into Next, and a repeat writes nothing", async () => {
     await seed();
     const g = await game(nowSeconds() + DAY);
     const press = click(`tm:me:${g}:maybe`);
     const first = (await workshop().handle(press)) as unknown as {
       type: number;
-      data: object;
     };
-    expect(first.type).toBe(7);
-    expect(text(first)).toContain("My games");
-    expect(text(first)).toContain("Maybe");
+    expect([6, 7]).toContain(first.type);
+    expect(await shown(press)).toContain("You are a maybe");
     await workshop().handle(click(`tm:me:${g}:out`));
-    expect(text(await workshop().handle(press))).toBe(text(first));
+    await workshop().handle(press);
     expect(await answers()).toEqual([
       { game_id: g, person_id: "me", status: "out", source: "card" },
     ]);
@@ -177,32 +181,33 @@ describe("My games", () => {
         g,
       ),
     );
-    const reply = text(await workshop().handle(click("tm:me:-:my-games")));
+    const reply = await shown(click("tm:me:-:my-games"));
     expect(reply).toContain("You're on Line 2");
     expect(reply).toContain("Wing");
     // The game with no lineup out keeps the answer word.
-    expect(reply).toContain("In");
+    expect(reply).toContain("You are in");
     expect(reply.match(/You're on Line/g)).toHaveLength(1);
   });
 
-  it("says the answer once: its buttons are only the other answers, and Reminders is on the server too", async () => {
+  it("offers only the other answers, and Reminders is in Everything", async () => {
     await seed();
     const g = await game(nowSeconds() + DAY);
     await workshop().handle(click(`tm:me:${g}:maybe`));
-    const reply = text(await workshop().handle(click("tm:me:-:my-games")));
-    expect(reply).toContain(`tm:me:${g}:in"`);
-    expect(reply).toContain(`tm:me:${g}:out"`);
-    expect(reply).not.toContain(`tm:me:${g}:maybe"`);
-    expect(reply).toContain("tm:me:-:reminders");
-    const modal = text(await workshop().handle(click("tm:me:-:reminders")));
+    const reply = await shown(click("tm:me:-:my-games"));
+    expect(reply).toContain(`tm:me:${g}:next-in"`);
+    expect(reply).toContain(`tm:me:${g}:next-out"`);
+    expect(reply).not.toContain(`tm:me:${g}:next-maybe"`);
+    expect(reply).toContain(`tm:me:${g}:note"`);
+    expect(await shown(click("tm:me:-:everything"))).toContain('"reminders"');
+    const modal = await shown(click("tm:me:-:reminders"));
     expect(modal).toContain("tm:me:-:reminders-submit");
   });
 
   it("says so when there are no games", async () => {
     await seed();
-    const reply = text(await workshop().handle(click("tm:me:-:my-games")));
+    const reply = await shown(click("tm:me:-:my-games"));
     expect(reply).toContain("No games yet");
-    expect(reply).not.toContain("tm:me:-:games");
+    expect(reply).toContain("tm:me:-:sub-prefs");
   });
 
   it("is unreachable with teams off", async () => {
@@ -210,9 +215,7 @@ describe("My games", () => {
     await runInDurableObject(workshop(), (_, state) => {
       turnTeamsOff(state.storage);
     });
-    expect(text(await workshop().handle(click("tm:me:-:my-games")))).toContain(
-      "Teams are off",
-    );
+    expect(await shown(click("tm:me:-:my-games"))).toContain("Teams are off");
   });
 
   it("one player cannot read or change another's answers through a crafted id", async () => {
@@ -224,10 +227,9 @@ describe("My games", () => {
       await workshop()
         .handle(click(id))
         .catch(() => undefined);
-    const mine = text(await workshop().handle(click("tm:me:-:my-games")));
-    // My games shows the caller's own answer only.
-    expect(mine).toContain("No answer yet");
-    expect(mine).not.toContain("Rival");
+    const mine = await shown(click("tm:me:-:my-games"));
+    // The view asks the caller, whose own answer is still open.
+    expect(mine).toContain("In or out?");
     expect(await answers()).toEqual([
       { game_id: g, person_id: "rival", status: "in", source: "card" },
     ]);
@@ -243,10 +245,10 @@ describe("My games", () => {
     await seed();
     const base = nowSeconds() + DAY;
     const one = await game(base);
-    const close = await game(base + CLASH - 1, "t1", "Pucks");
-    const edge = await game(base + CLASH + 1 + DAY, "t1", "Owls");
+    const close = await game(base + CLASH - 1, "t1", "Wolves");
+    const edge = await game(base + CLASH + 1 + DAY, "t1", "Northshore");
     await workshop().handle(click(`tm:me:${one}:in`));
-    const reply = text(await workshop().handle(click(`tm:me:${close}:maybe`)));
+    const reply = await shown(click(`tm:me:${close}:maybe`));
     expect(reply).toContain("Same day");
     expect(reply).toContain("Blue Team vs Wolves");
     await inServer((_, sql) => {
@@ -273,9 +275,7 @@ describe("My games", () => {
     });
     // Out of the first game removes the clash.
     await workshop().handle(click(`tm:me:${one}:out`));
-    expect(
-      text(await workshop().handle(click("tm:me:-:my-games"))),
-    ).not.toContain("Same day");
+    expect(await shown(click("tm:me:-:my-games"))).not.toContain("Same day");
   });
 });
 
@@ -353,7 +353,8 @@ describe("Skip games", () => {
     const press = modalSubmit("tm:me:-:away-submit", [a], "100000000000000077");
     const one = text(await workshop().handle(press));
     await workshop().handle(click(`tm:me:${a}:in`));
-    expect(text(await workshop().handle(press))).toBe(one);
+    expect(one).toContain("Calendar");
+    await workshop().handle(press);
     expect(await answers()).toEqual([
       { game_id: a, person_id: "me", status: "in", source: "card" },
     ]);
@@ -380,9 +381,7 @@ describe("Skip games", () => {
     expect(await answers()).toEqual([
       { game_id: a, person_id: "me", status: "out", source: "away" },
     ]);
-    expect(text(await workshop().handle(click("tm:me:-:my-games")))).toContain(
-      "Out",
-    );
+    expect(await shown(click("tm:me:-:my-games"))).toContain("You are out");
   });
 });
 
@@ -492,6 +491,10 @@ describe("Test DM and the profile", () => {
     await seed();
     const g = await game(nowSeconds() + DAY);
     outbound.mockImplementation(async () => Response.json({ roles: [role] }));
+    const queued = () =>
+      inServer((_, sql) =>
+        sql.exec("SELECT * FROM replies ORDER BY rowid DESC LIMIT 1").toArray(),
+      );
     const dm = (custom_id: string) => {
       const {
         guild_id: _g,
@@ -500,19 +503,27 @@ describe("Test DM and the profile", () => {
       } = interaction({ type: 3, data: { custom_id } });
       return { ...rest, user: { id: userId, username: "Skater" } };
     };
+    const own = (custom_id: string) => ({
+      ...dm(custom_id),
+      message: { id: "100000000000000050", flags: 64 },
+    });
     const open = (await workshop().handleDm(
       dm(`tm:dm:${guildId}:-:my-games`),
       "https://sharpen.example",
     )) as unknown as { type: number };
-    expect(open.type).toBe(4);
-    expect(text(open)).toContain(`tm:dm:${guildId}:mg:${g}:in`);
+    expect([4, 5, 6]).toContain(open.type);
+    expect(JSON.stringify([open, await queued()])).toContain(
+      `tm:dm:${guildId}:mg:${g}:next-in`,
+    );
     const answered = (await workshop().handleDm(
-      dm(`tm:dm:${guildId}:mg:${g}:in`),
+      own(`tm:dm:${guildId}:mg:${g}:in`),
       "https://sharpen.example",
     )) as unknown as { type: number };
-    expect(answered.type).toBe(7);
-    expect(text(answered)).toContain("My games");
-    expect(text(answered)).toContain(`tm:dm:${guildId}:mg:${g}:out`);
+    expect([6, 7]).toContain(answered.type);
+    expect(JSON.stringify([answered, await queued()])).toContain("You are in");
+    expect(JSON.stringify([answered, await queued()])).toContain(
+      `tm:dm:${guildId}:mg:${g}:next-out`,
+    );
     expect(await answers()).toEqual([
       { game_id: g, person_id: "me", status: "in", source: "dm" },
     ]);

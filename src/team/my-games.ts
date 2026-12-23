@@ -1,33 +1,18 @@
 import {
-  ContainerBuilder,
   LabelBuilder,
   ModalBuilder,
   StringSelectMenuBuilder,
-  TextDisplayBuilder,
 } from "@discordjs/builders";
 import { Temporal } from "@js-temporal/polyfill";
-import { sameDayWords } from "../copy";
-import { COMPONENTS_V2, keepOrder, messageRows } from "../discord-layout";
-import { componentEmoji, textEmoji } from "../emojis";
+import { COMPONENTS_V2 } from "../discord-layout";
+import { componentEmoji } from "../emojis";
 import { InputError } from "../errors";
-import { type Message, type MessageRows, noMentions } from "../protocol";
-import {
-  type Answer,
-  type Answerer,
-  type AnswerRow,
-  answer,
-  isLate,
-  leavesEarly,
-} from "./availability";
-import { type CardGame, GAME_SQL, gameName, versus } from "./card";
-import { refusalRows } from "./dm";
-import { spotLine } from "./dm-messages";
+import { type Message, noMentions } from "../protocol";
+import { type Answerer, type AnswerRow, answer } from "./availability";
+import { type CardGame, GAME_SQL, versus } from "./card";
 import { dmBlocked } from "./profile";
 import type { Rank } from "./ranks";
 import { reminderLevel } from "./reminders";
-import { teamRooms } from "./rink/room";
-import { privatePlaceLine, roomEntry } from "./rink/room-controls";
-import { publishedSpot } from "./roster";
 
 /** Two games this close are a clash (design 8.6). */
 export const CLASH = 3 * 60 * 60;
@@ -151,28 +136,12 @@ export function answersOf(
   return own;
 }
 
-const STATE: Record<Answer, [string, string]> = {
-  in: ["answer_in", "In"],
-  maybe: ["answer_maybe", "Maybe"],
-  out: ["answer_out", "Out"],
-};
-
 export type Where = { dm: boolean; guildId: string };
 export const meId = (where: Where, subject: string, action: string) =>
   where.dm
     ? `tm:dm:${where.guildId}:${subject === "-" ? "-" : `mg:${subject}`}:${action}`
     : `tm:me:${subject}:${action}`;
 export const myGamesId = (where: Where) => meId(where, "-", "my-games");
-
-const button = (customId: string, label: string, style: 1 | 2 = 2) =>
-  ({ type: 2, style, label, custom_id: customId }) as const;
-
-/** Whether the player is on a team that is not archived. */
-const onATeam = (sql: Sql, rank: (teamId: string) => Rank | null) =>
-  sql
-    .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
-    .toArray()
-    .some((team) => rank(team.id));
 
 /** A duplicate press acknowledges the answers it saved. Re-read the games,
  * membership and rooms each time so the receipt contains no room reports. */
@@ -192,102 +161,12 @@ export function myGamesReceipt(sql: Sql, personId: string, ids: string[]) {
   };
 }
 
-/** My Games (design 8.8): the next five games across the player's teams, each with its answer and the controls to change it. Answering edits this message in place. */
-export function myGamesMessage(
-  sql: Sql,
-  personId: string,
-  rank: (teamId: string) => Rank | null,
-  where: Where,
-  now: number,
-  saved: ReturnType<typeof myGamesReceipt>["answers"] = [],
-): Message {
-  const games = upcomingGames(sql, rank, now, MY_GAMES);
-  const mine = answersOf(sql, personId, games);
-  const rooms = teamRooms(
-    sql,
-    games.map((game) => game.id),
-    now,
-  );
-  const container = new ContainerBuilder().setAccentColor(0x28a07c);
-  container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(
-      games.length ? "## My games" : "## My games\nNo games yet",
-    ),
-  );
-  for (const game of games) {
-    const row = saved.find((r) => r.game_id === game.id) ?? mine.get(game.id);
-    const [emoji, word] = row
-      ? STATE[row.status]
-      : (["answer_none", "No answer yet"] as const);
-    const flags = row
-      ? [
-          isLate(row.timing) ? `${textEmoji("answer_late")} Running late` : "",
-          leavesEarly(row.timing)
-            ? `${textEmoji("answer_early")} Leaves early`
-            : "",
-        ].filter(Boolean)
-      : [];
-    // A player placed in the published lineup sees the spot in place of the answer word.
-    const spot =
-      row?.status === "out" ? null : publishedSpot(sql, game.id, personId);
-    const place = privatePlaceLine(game, rooms.get(game.id));
-    const lines = [
-      `**${gameName(game)}** · <t:${game.starts_at}:f>`,
-      ...(place ? [place] : []),
-      [
-        spot ? spotLine(spot) : `${textEmoji(emoji as never)} ${word}`,
-        ...flags,
-      ].join(" · "),
-    ];
-    // A game already marked Out is not in a clash.
-    const clash =
-      row?.status === "out"
-        ? undefined
-        : clashWith(sql, personId, game, now, rank);
-    if (clash)
-      lines.push(sameDayWords(gameName(clash), `<t:${clash.starts_at}:t>`));
-    container.addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(lines.join("\n")),
-    );
-    const buttons: MessageRows = [
-      {
-        type: 1,
-        // The answer is said once, in the row's text; the buttons are the other answers.
-        components: [
-          ...(["in", "maybe", "out"] as const)
-            .filter((status) => row?.status !== status)
-            .map((status) =>
-              button(meId(where, game.id, status), STATE[status][1]),
-            ),
-          ...roomEntry(game, where.guildId, where.dm),
-        ],
-      },
-    ];
-    for (const rowOut of messageRows(keepOrder(buttons)))
-      container.addActionRowComponents(rowOut);
-  }
-  const tools: MessageRows = [
-    {
-      type: 1,
-      components: [
-        ...(games.length
-          ? [button(meId(where, "-", "games"), "Skip games")]
-          : []),
-        button(meId(where, "-", "ranks"), "Positions"),
-        button(meId(where, "-", "reminders"), "Reminders"),
-        button(meId(where, "-", "sub-prefs"), "Sub requests"),
-        ...(onATeam(sql, rank)
-          ? [button(meId(where, "-", "duties"), "Duties")]
-          : []),
-      ],
-    },
-    ...refusalRows(where.dm),
-  ];
-  for (const rowOut of messageRows(keepOrder(tools)))
-    container.addActionRowComponents(rowOut);
+/** The card's answer handlers redraw through this; the router puts Next in its place. */
+export const TO_NEXT: never[] = [];
+export function myGamesMessage(..._seen: unknown[]): Message {
   return {
     flags: COMPONENTS_V2,
-    components: [container.toJSON()],
+    components: TO_NEXT,
     allowed_mentions: noMentions,
   };
 }

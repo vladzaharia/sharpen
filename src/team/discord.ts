@@ -9,7 +9,7 @@ import {
   everythingView,
 } from "../discord/views/everything";
 import { NEXT_HANDLERS, nextView } from "../discord/views/next";
-import { answerTo, four } from "../discord/views/private";
+import { answerTo, four, seat } from "../discord/views/private";
 import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import type { Interaction, Message, MessageRows } from "../protocol";
@@ -52,6 +52,7 @@ import {
 import { GAME_EXTRAS_HANDLERS } from "./game-extras-discord";
 import { alertSync } from "./league/discord";
 import { ANSWER_FOR, MANAGE_HANDLERS } from "./manage-discord";
+import { TO_NEXT } from "./my-games";
 import { noThanks } from "./offer-discord";
 import { dmPhoneChange, dmPhoneClear, dmPhoneSubmit } from "./phone-discord";
 import {
@@ -173,11 +174,41 @@ function openTraining(context: TeamContext) {
   );
 }
 
-const ownViews = (context: TeamContext) =>
-  context.dm ? DM_HANDLERS : ME_HANDLERS;
+/** The teams this member captains or is an alternate of. */
+function written(core: Core, actor: Actor) {
+  const sql = core.storage.sql;
+  const personId = personOf(sql, actor.id);
+  if (!personId) return [];
+  const roles = rankRoles(core);
+  return memberTeams(core, actor).filter((team) => {
+    const rank = effectiveRank(sql, roles, personId, team.id, actor.roles);
+    return rank === "captain" || rank === "alternate";
+  });
+}
+
+/** Manage: the Captain's view of a team they write for. */
+const manage: TeamHandler = ({ core, i, actor, access }) => {
+  const reply = teamCommand(
+    core,
+    actor,
+    access.manager,
+    written(core, actor)[0]?.id,
+  );
+  return (i.message?.flags ?? 0) & 64 ? { type: 7, data: reply.data } : reply;
+};
+
+const ownViews = (
+  context: TeamContext,
+): Partial<Record<string, TeamHandler>> => {
+  if (context.dm) return DM_HANDLERS;
+  return written(context.core, context.actor).length
+    ? { ...ME_HANDLERS, manage }
+    : ME_HANDLERS;
+};
 /** The private place: the same handlers in a server and in a direct message. */
 const VIEW_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...NEXT_HANDLERS,
+  "my-games": (context) => answerTo(context, nextView(context)),
   ...CALENDAR_HANDLERS,
   ...everythingHandlers(ownViews),
 };
@@ -317,7 +348,8 @@ function teamPicker(
   return rows;
 }
 
-/** `/team`: the next game of the member's team with its answer buttons; with several teams, a select picks which. */
+/** A team's next game with a Captain's controls (Everything, Manage). `/team` also
+ * shows it to a member no player is linked to yet, so answering can link one. */
 function teamCommand(
   core: Core,
   actor: Actor,
@@ -433,8 +465,6 @@ export function routeTeam(
   }
   if (!on) return refuseOff(TEAMS_OFF);
   if (i.type === 2) {
-    const shown = SLASH_VIEWS[i.data?.name ?? ""];
-    if (!shown) return teamCommand(core, actor, access.manager);
     const context = {
       core,
       i,
@@ -443,6 +473,9 @@ export function routeTeam(
       dm,
       target: { scope: "me" as const, subject: "-" },
     };
+    const shown =
+      SLASH_VIEWS[i.data?.name ?? ""] ?? (seat(context) ? nextView : undefined);
+    if (!shown) return teamCommand(core, actor, access.manager);
     return answerTo(context, shown(context));
   }
   const target = parseTeamId(i.data?.custom_id ?? "");
@@ -465,5 +498,12 @@ export function routeTeam(
         : DM_HANDLERS[action]
       : SCOPE_HANDLERS[target.scope];
   if (!handler) throw unknownControl();
-  return handler({ core, i, actor, access, dm, target });
+  const context = { core, i, actor, access, dm, target };
+  const reply = handler(context) as { data?: { components?: unknown } };
+  if (reply.data?.components !== TO_NEXT) return reply;
+  // An answer pressed on an older My Games message: Next takes its place.
+  const about = target.subject.replace(/^mg:/, "");
+  const next =
+    about === "-" ? calendarView(context) : nextView(context, { about });
+  return answerTo(context, next);
 }

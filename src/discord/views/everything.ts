@@ -9,6 +9,8 @@ const VIEWS = [
   { value: "sub-prefs", label: "Sub requests", team: false },
   { value: "reminders", label: "Reminders", team: true },
   { value: "duties", label: "Duties", team: true },
+  // Listed only for a Captain or an Alternate: nobody else is given the action.
+  { value: "manage", label: "Manage", team: true },
 ] as const;
 const lastKey = (context: TeamContext) => `views:${context.actor.id}`;
 const lastUsed = (context: TeamContext) =>
