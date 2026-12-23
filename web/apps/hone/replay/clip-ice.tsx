@@ -5,6 +5,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   type ReplayIndex,
@@ -23,6 +24,15 @@ import { validIndex } from "./timeline";
 
 type Part = { start: number; ticks: ReplayTick[] };
 type Stretch = { id: string; start: number; end: number };
+
+function onSignal(change: () => void) {
+  addEventListener("online", change);
+  addEventListener("offline", change);
+  return () => {
+    removeEventListener("online", change);
+    removeEventListener("offline", change);
+  };
+}
 
 /** What was read stays as long as the right to read it does. */
 const read = new WeakMap<ReadReplay, Map<string, Part[]>>();
@@ -69,6 +79,7 @@ export function ClipIce({
   children?: ReactNode;
 }) {
   const load = useContext(ReadContext);
+  const online = useSyncExternalStore(onSignal, () => navigator.onLine);
   const { source } = film;
   const [saved, save] = useState<{ source: typeof source; parts: Part[] }>();
   const known = load && read.get(load)?.get(keyOf(source));
@@ -110,9 +121,11 @@ export function ClipIce({
     [parts, source, number, color],
   );
   if (parts && !map && !children) return null;
+  // Without a signal the positions may never come.
+  const still = !map && (parts || !online) ? children : undefined;
   return (
     <div className="hone-home__ice" data-map={map ? "" : undefined}>
-      {parts && !map ? children : <Sheet film={film} map={map} label={label} />}
+      {still || <Sheet film={film} map={map} label={label} />}
     </div>
   );
 }
@@ -130,8 +143,8 @@ function Sheet({
   const seconds = useFilmValue(film, (state) => state.seconds);
   return (
     <svg
-      role="img"
-      aria-label={label}
+      // An empty sheet is no play yet, so it has no name.
+      {...(map ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
       viewBox={`0 ${-view.edge} ${view.width} ${view.height}`}
       preserveAspectRatio="xMidYMid slice"
     >

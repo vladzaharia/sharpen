@@ -100,16 +100,20 @@ export function clipMap(
       };
     });
   if (!skaters.length) return;
-  const length = ({ runs }: OnIce) =>
-    runs.reduce((sum, run) => sum + run.length, 0);
-  const focus = skaters
-    .filter(({ team }) => team === "focus")
-    .sort((a, b) => length(b) - length(a))[0];
+  // Lost and found again he has another track: all of them are one line.
+  const tracks = skaters.filter(({ team }) => team === "focus");
+  const focus = tracks[0] && {
+    ...tracks[0],
+    runs: tracks
+      .flatMap(({ runs }) => runs)
+      .sort((a, b) => (a[0]?.[0] ?? 0) - (b[0]?.[0] ?? 0)),
+  };
   // The one the clip is about lies on top.
   return {
-    skaters: skaters.sort(
-      (a, b) => Number(a.team === "focus") - Number(b.team === "focus"),
-    ),
+    skaters: [
+      ...skaters.filter(({ team }) => team !== "focus"),
+      ...(focus ? [focus] : []),
+    ],
     ...(focus && { focus }),
   };
 }
