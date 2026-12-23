@@ -32,7 +32,7 @@ import gameLineStyles from "./game-line.css?url";
 import { atEvent, controlLabels } from "./game-log";
 import { Stage } from "./glass";
 import glassStyles from "./glass.css?url";
-import { IceMap } from "./ice-map";
+import { IceMap, Missed } from "./ice-map";
 import { JerseyFrames } from "./jersey-frames";
 import jerseyStyles from "./jersey-frames.css?url";
 import { angleName, Keys, MiniBar } from "./keys";
@@ -297,7 +297,15 @@ export function NoFilm({
 }
 
 /** The film page: the picture, what controls it, and the ways to watch. */
-export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
+export function Room({
+  desk,
+  heading,
+  unmarked,
+}: {
+  desk: Desk;
+  heading?: Heading;
+  unmarked?: () => void;
+}) {
   const { state, net, log, session, bookmark, own, index, studying } = desk;
   const asked = useAsked(desk);
   const [steps, setSteps] = useState<HTMLElement | null>(null);
@@ -614,6 +622,11 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
             choose={desk.chooseMapJersey}
             catalog={desk.catalog}
             loading={desk.loadingJerseys}
+            missed={
+              desk.shirt !== undefined
+                ? desk.retryPositions
+                : desk.retryJerseys
+            }
             mode={way}
             settings={open === "settings"}
             now={now}
@@ -766,6 +779,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
             />
           )}
           <Keys desk={desk} open={open} set={set} playerView={playerView} />
+          {unmarked && <Missed what="Highlights" retry={unmarked} />}
         </div>
         {view === "answer" && (
           // biome-ignore lint/a11y/useSemanticElements: buttons, not a form

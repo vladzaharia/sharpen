@@ -328,7 +328,11 @@ export function useDesk({
   const canPick = !fixed && !state.loading && !state.ended;
   const paused = canPick && !state.playing;
   const readings = own && overlay && paused ? jerseys : undefined;
-  const { catalog, loading: loadingJerseys } = useSightings(
+  const {
+    catalog,
+    loading: loadingJerseys,
+    retry: retryJerseys,
+  } = useSightings(
     own && (overlay || map) && !!index.lens,
     id,
     load,
@@ -390,7 +394,7 @@ export function useDesk({
   // "In view" stays chosen away from the map, so the jersey stays read.
   const showPlayer =
     own && !!index.lens && (map || readFilter(eventFilter).view === "visible");
-  const observations = useMotion(
+  const { rows: observations, retry: retryPositions } = useMotion(
     id,
     load,
     index,
@@ -1178,6 +1182,8 @@ export function useDesk({
     readings,
     catalog,
     loadingJerseys,
+    retryJerseys,
+    retryPositions,
     skater,
     mine,
     myColor,

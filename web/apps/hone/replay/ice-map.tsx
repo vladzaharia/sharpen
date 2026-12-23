@@ -730,6 +730,18 @@ function Jerseys({
 
 const jerseyName = (key: number) => printLabel(key).replace(/^#\d+ · /, "");
 
+/** Something that stopped asking for itself, and the way to ask again. */
+export function Missed({ what, retry }: { what: string; retry(): void }) {
+  return (
+    <div className="hone-room__missed" role="alert">
+      <p>{what} unavailable</p>
+      <button type="button" className="button" onClick={retry}>
+        Try again
+      </button>
+    </div>
+  );
+}
+
 export function IceMap({
   paths,
   findPuck,
@@ -740,6 +752,7 @@ export function IceMap({
   points,
   catalog,
   loading,
+  missed,
   mode,
   now,
   seek,
@@ -763,6 +776,8 @@ export function IceMap({
   points?: MotionPoint[];
   catalog: Map<number, number[]>;
   loading: boolean;
+  /** What the map stands on did not come: asks for it again. */
+  missed?: () => void;
   mode: string;
   now: number;
   seek: Seek;
@@ -856,7 +871,12 @@ export function IceMap({
       ) : (
         <>
           {who()}
-          {shirt !== undefined ? (
+          {missed ? (
+            <Missed
+              what={shirt !== undefined ? "Positions" : "Jerseys"}
+              retry={missed}
+            />
+          ) : shirt !== undefined ? (
             <InFlight>Loading positions</InFlight>
           ) : loading ? (
             <InFlight>Loading jerseys</InFlight>
