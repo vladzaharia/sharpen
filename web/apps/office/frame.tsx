@@ -46,7 +46,6 @@ import {
   isCurrent,
   teamScoped,
 } from "../../navigation";
-import { syncOverview } from "../../office-home";
 import { ownProfilePath } from "../../own-profile";
 import type { Search } from "../../router";
 import { DoorFace, door, ProfileDoor } from "../../shell/account/doors";
@@ -65,6 +64,7 @@ import styles from "./frame.css?url";
 import { jobCount } from "./jobs";
 import { officeHere, officePlaces } from "./places";
 import { useSuspended } from "./suspended-data";
+import { failedSyncs } from "./sync-words";
 import { useOfficeJobs } from "./use-jobs";
 
 const NO_CRESTS = new Map<string, never>();
@@ -225,17 +225,20 @@ export function OfficeFrame({
   const { jobs, counting } = useOfficeJobs(seen);
   const toFix = counting ? 0 : jobCount(jobs);
   const toDecide = home.data?.server?.teams?.held;
-  const failed = history.data
-    ? syncOverview(history.data).sources.filter(
-        (source) => source.status === "Failed",
-      ).length
-    : 0;
+  const { failed, leagueFailed } = failedSyncs(history.data ?? []);
   const facts = useMemo(
     () =>
       overview.isSuccess
-        ? { ...overview.data, suspended, toDecide, failed }
+        ? { ...overview.data, suspended, toDecide, failed, leagueFailed }
         : undefined,
-    [overview.isSuccess, overview.data, suspended, toDecide, failed],
+    [
+      overview.isSuccess,
+      overview.data,
+      suspended,
+      toDecide,
+      failed,
+      leagueFailed,
+    ],
   );
 
   // Discord's own parameters stay with every link inside its window.

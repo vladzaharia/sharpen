@@ -4,6 +4,7 @@ import {
   officeHere,
   officePlaces,
 } from "../web/apps/office/places";
+import { failedSyncs } from "../web/apps/office/sync-words";
 import { dashboardOpens } from "../web/navigation";
 import { allGroups } from "../web/shell/groups";
 
@@ -159,5 +160,44 @@ describe("the menu's To fix count and a module that is off", () => {
       person({ administrator: true, manager: true, enabledModules: [] }),
     );
     expect(off.find((entry) => entry.name === "Teams")?.to).toContain("/teams");
+  });
+});
+
+describe("what failed, in the menu", () => {
+  const attempt = (outcome: "Failed" | "Updated") => ({
+    id: "1",
+    at: 1,
+    outcome,
+  });
+  const source = (id: string, outcome: "Failed" | "Updated" = "Failed") => ({
+    id,
+    name: "Source",
+    task: "Work",
+    attempts: [attempt(outcome)],
+  });
+  const fact = (history: Parameters<typeof failedSyncs>[0], path: string) =>
+    officePlaces(administrator, link, {
+      ...facts,
+      ...failedSyncs(history),
+    }).entries.find((entry) => entry.id === `office ${path}`)?.fact?.text;
+
+  it("counts every failed source beside Sync history", () => {
+    const history = [
+      source("members"),
+      source(JSON.stringify(["socal", "kraken", "games"])),
+      source(JSON.stringify(["t1", "roster"])),
+      source(JSON.stringify(["t1", "results"]), "Updated"),
+    ];
+    expect(fact(history, "/sync-history")).toBe("3 failed");
+    expect(fact(history, "/league")).toBe("1 failed");
+  });
+
+  it("puts nothing beside League sync when the league is fine", () => {
+    const history = [
+      source("members"),
+      source(JSON.stringify(["socal", "kraken", "games"])),
+    ];
+    expect(fact(history, "/sync-history")).toBe("2 failed");
+    expect(fact(history, "/league")).toBeUndefined();
   });
 });

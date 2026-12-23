@@ -2,6 +2,7 @@ import type { Temporal } from "@js-temporal/polyfill";
 import { gameDateTime } from "../../../src/core/game-clock";
 import type { Attempt, SyncSource } from "../../../src/sync-history";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
+import { syncOverview } from "../../office-home";
 import { clock, dayLabel, plural } from "../../team/format";
 import type { LeagueTeam } from "./league-changes";
 
@@ -26,6 +27,17 @@ export function sourceParts(id: string) {
     if (Array.isArray(parts)) return { team: null, kind: "rink" };
   } catch {}
   return { team: null, kind: id };
+}
+
+/** What failed, as Sync history lists it, and how much of that came from a league. */
+export function failedSyncs(history: readonly SyncSource[]) {
+  const rows = syncOverview(history).sources.filter(
+    (row) => row.status === "Failed",
+  );
+  const league = rows.filter(
+    (row) => !["rink", "members"].includes(sourceParts(row.id).kind),
+  );
+  return { failed: rows.length, leagueFailed: league.length };
 }
 
 export const feedOf = (

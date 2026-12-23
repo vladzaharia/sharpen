@@ -101,8 +101,10 @@ export type OfficeFacts = {
   teams: AppTeam[];
   /** League changes waiting for an answer. */
   toDecide?: number;
-  /** League syncs that failed. */
+  /** Syncs that failed, as Sync history lists them. */
   failed?: number;
+  /** Those of them that came from a league. */
+  leagueFailed?: number;
   suspended?: number;
 };
 
@@ -143,9 +145,13 @@ export function officePlaces(
         facts?.toDecide && {
           fact: { text: `${facts.toDecide} to decide`, tone: "warn" as const },
         }),
-      ...(key === "/league" &&
+      ...(key === "/sync-history" &&
         facts?.failed && {
           fact: { text: `${facts.failed} failed`, tone: "bad" as const },
+        }),
+      ...(key === "/league" &&
+        facts?.leagueFailed && {
+          fact: { text: `${facts.leagueFailed} failed`, tone: "bad" as const },
         }),
     });
   }
