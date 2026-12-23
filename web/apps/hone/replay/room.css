@@ -231,6 +231,7 @@
   .hone-room__panel:is(.hone-room[data-clip]:not([data-full]) *) {
     --block: var(--film);
     --ink: var(--film-ink);
+    --dim: var(--film-dim);
     --rule: var(--film-rule);
     --muted: var(--film-dim);
     position: static;
@@ -605,6 +606,7 @@
     .hone-room :is(.hone-room__panel--clips, .hone-room__panel--games) {
       --block: var(--film);
       --ink: var(--film-ink);
+      --dim: var(--film-dim);
       color: var(--ink);
       --rule: var(--film-rule);
       --muted: var(--film-dim);
@@ -671,6 +673,7 @@
         *
     ) {
       --ink: var(--film-ink);
+      --dim: var(--film-dim);
       --block: var(--film);
       color: var(--ink);
     }
@@ -687,6 +690,7 @@
     }
     .hone-room__modes:is(.hone-room[data-set] *) {
       --ink: var(--film-ink);
+      --dim: var(--film-dim);
       --block: var(--film);
       color: var(--ink);
     }

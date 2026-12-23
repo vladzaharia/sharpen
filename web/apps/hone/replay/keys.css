@@ -137,6 +137,7 @@
   }
   .hone-keys__console {
     --ink: var(--film-ink);
+    --dim: var(--film-dim);
     --block: var(--film);
     --digits: normal;
     --focus: var(--film-ink);
