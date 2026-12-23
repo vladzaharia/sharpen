@@ -11,7 +11,7 @@
   }
   /* What somebody else did meanwhile: black across the block, with its two answers. */
   /* A receipt is given its room: the bar at the end of the page stays clear of it. */
-  .rally-day.rally-roll {
+  .rally-roll.rally-day {
     padding-block-end: var(--toast, 0px);
   }
   .rally-roll__meanwhile {
