@@ -13,7 +13,7 @@
      band. */
   --th-edge:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 216 30'%3E%3CclipPath id='a'%3E%3Cpath d='M0 4h216v26H0z'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23a)'%3E%3Ccircle cx='27' cy='7' r='22' fill='%23ff8a2b'/%3E%3Ccircle cx='27' cy='7' r='17.2' fill='%23f7f8ff'/%3E%3Ccircle cx='27' cy='7' r='12.4' fill='%23ff8a2b'/%3E%3Ccircle cx='27' cy='7' r='7.6' fill='%232b1fd1'/%3E%3Ccircle cx='81' cy='7' r='22' fill='%23ff8a2b'/%3E%3Ccircle cx='81' cy='7' r='17.2' fill='%23f7f8ff'/%3E%3Ccircle cx='81' cy='7' r='12.4' fill='%23ff8a2b'/%3E%3Ccircle cx='81' cy='7' r='7.6' fill='%232b1fd1'/%3E%3Ccircle cx='135' cy='7' r='19.8' fill='none' stroke='%23ff8a2b' stroke-width='4.4'/%3E%3Ccircle cx='189' cy='7' r='22' fill='%23ff8a2b'/%3E%3Ccircle cx='189' cy='7' r='17.2' fill='%23f7f8ff'/%3E%3Ccircle cx='189' cy='7' r='12.4' fill='%23ff8a2b'/%3E%3Ccircle cx='189' cy='7' r='7.6' fill='%232b1fd1'/%3E%3C/g%3E%3Cpath fill='%23b7b8ff' d='M0 0h216v7H0z'/%3E%3C/svg%3E")
-      0 0 / auto calc(100% + 1.5px) repeat-x,
+    0 0 / auto calc(100% + 1.5px) repeat-x,
     linear-gradient(#b7b8ff 24.4%, #2b1fd1 0);
   --th-edge-h: 30px;
   --th-letters: #f7f8ff;
@@ -54,7 +54,7 @@
   --th-rim: 4px;
   --th-edge:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 216 30'%3E%3CclipPath id='a'%3E%3Cpath d='M0 4h216v26H0z'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23a)'%3E%3Ccircle cx='27' cy='7' r='22' fill='%23ff8a2b'/%3E%3Ccircle cx='27' cy='7' r='17.2' fill='%23f7f8ff'/%3E%3Ccircle cx='27' cy='7' r='12.4' fill='%23ff8a2b'/%3E%3Ccircle cx='27' cy='7' r='7.6' fill='%232b1fd1'/%3E%3Ccircle cx='81' cy='7' r='22' fill='%23ff8a2b'/%3E%3Ccircle cx='81' cy='7' r='17.2' fill='%23f7f8ff'/%3E%3Ccircle cx='81' cy='7' r='12.4' fill='%23ff8a2b'/%3E%3Ccircle cx='81' cy='7' r='7.6' fill='%232b1fd1'/%3E%3Ccircle cx='135' cy='7' r='19.8' fill='none' stroke='%23ff8a2b' stroke-width='4.4'/%3E%3Ccircle cx='189' cy='7' r='22' fill='%23ff8a2b'/%3E%3Ccircle cx='189' cy='7' r='17.2' fill='%23f7f8ff'/%3E%3Ccircle cx='189' cy='7' r='12.4' fill='%23ff8a2b'/%3E%3Ccircle cx='189' cy='7' r='7.6' fill='%232b1fd1'/%3E%3C/g%3E%3Cpath fill='%232b1fd1' d='M0 0h216v7H0z'/%3E%3C/svg%3E")
-      0 0 / auto calc(100% + 1.5px) repeat-x,
+    0 0 / auto calc(100% + 1.5px) repeat-x,
     linear-gradient(#2b1fd1 24.4%, #b7b8ff 0);
   --th-letters: #0c0740;
   --th-empty: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 150'%3E%3Cpath fill='%232b1fd1' d='M306 10h14v140h-14zM0 28L320 0v14L0 42z'/%3E%3Ccircle cx='236' cy='90' r='59' fill='%23ff8a2b'/%3E%3Ccircle cx='236' cy='90' r='47.79' fill='%23f7f8ff'/%3E%3Ccircle cx='236' cy='90' r='35.99' fill='%23ff8a2b'/%3E%3Ccircle cx='236' cy='90' r='24.78' fill='%23f7f8ff'/%3E%3Ccircle cx='236' cy='90' r='12.98' fill='%232b1fd1'/%3E%3C/svg%3E");

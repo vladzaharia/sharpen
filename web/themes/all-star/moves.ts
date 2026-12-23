@@ -348,10 +348,9 @@ export const moves: Moves = {
     const up = k.height / 2 - radius * (k.wide ? 0.36 : 0.7);
     const hits = [360, 480, 600, 760];
     const color = (q: number) => (q ? ((rings - q) % 2 ? SNOW : HIT) : BLUE);
-    const middles = CORNERS.map(([i, j]): Point => [
-      k.width / 2 + i * across,
-      k.height / 2 + j * up,
-    ]);
+    const middles = CORNERS.map(
+      ([i, j]): Point => [k.width / 2 + i * across, k.height / 2 + j * up],
+    );
     middles.forEach(([x, y], corner) => {
       const hit = hits[corner] ?? 0;
       const whole = sheet(

@@ -12,9 +12,9 @@
      band: an eyelet lies over each one, and the plain field under them all. */
   --th-edge:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 66 30'%3E%3Ccircle cx='33' cy='15' r='8.4' fill='%234a0520'/%3E%3Ccircle cx='33' cy='15' r='7.4' fill='%23ff9ab4'/%3E%3Ccircle cx='33' cy='15' r='3.8' fill='%233c0419'/%3E%3C/svg%3E")
-      calc(var(--th-edge-h) * -1.1) 0 / auto 100% repeat-x,
+    calc(var(--th-edge-h) * -1.1) 0 / auto 100% repeat-x,
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 66 30'%3E%3Cg fill='none'%3E%3Cpath stroke='%23fff1ee' stroke-width='7' d='M0 15C8 15 8 6.5 17 6.5S38 23.5 49 23.5S58 15 66 15'/%3E%3Cpath stroke='%23d21f55' stroke-width='4.2' d='M0 15C8 15 8 6.5 17 6.5S38 23.5 49 23.5S58 15 66 15'/%3E%3Cpath stroke='%23fff1ee' stroke-width='1.8' d='M0 15C8 15 8 6.5 17 6.5S38 23.5 49 23.5S58 15 66 15'/%3E%3Cpath stroke='%234a0520' stroke-width='10' d='M27 19.5L39 10.5'/%3E%3Cpath stroke='%23fff1ee' stroke-width='7' d='M0 15C8 15 8 23.5 17 23.5S38 6.5 49 6.5S58 15 66 15'/%3E%3Cpath stroke='%23d21f55' stroke-width='4.2' d='M0 15C8 15 8 23.5 17 23.5S38 6.5 49 6.5S58 15 66 15'/%3E%3Cpath stroke='%23fff1ee' stroke-width='1.8' d='M0 15C8 15 8 23.5 17 23.5S38 6.5 49 6.5S58 15 66 15'/%3E%3C/g%3E%3C/svg%3E")
-      0 0 / auto 100% repeat-x,
+    0 0 / auto 100% repeat-x,
     linear-gradient(#7a0c38 0 0);
   --th-edge-h: 30px;
   --th-letters: #fff1ee;
@@ -48,9 +48,9 @@
   --th-rim: 4px;
   --th-edge:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 66 30'%3E%3Ccircle cx='33' cy='15' r='8.4' fill='%23ffd3dc'/%3E%3Ccircle cx='33' cy='15' r='7.4' fill='%235c0628'/%3E%3Ccircle cx='33' cy='15' r='3.8' fill='%23fff3f3'/%3E%3C/svg%3E")
-      calc(var(--th-edge-h) * -1.1) 0 / auto 100% repeat-x,
+    calc(var(--th-edge-h) * -1.1) 0 / auto 100% repeat-x,
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 66 30'%3E%3Cg fill='none'%3E%3Cpath stroke='%23b3123f' stroke-width='7' d='M0 15C8 15 8 6.5 17 6.5S38 23.5 49 23.5S58 15 66 15'/%3E%3Cpath stroke='%23ffd3dc' stroke-width='4.2' d='M0 15C8 15 8 6.5 17 6.5S38 23.5 49 23.5S58 15 66 15'/%3E%3Cpath stroke='%23b3123f' stroke-width='1.8' d='M0 15C8 15 8 6.5 17 6.5S38 23.5 49 23.5S58 15 66 15'/%3E%3Cpath stroke='%23ffd3dc' stroke-width='10' d='M27 19.5L39 10.5'/%3E%3Cpath stroke='%23b3123f' stroke-width='7' d='M0 15C8 15 8 23.5 17 23.5S38 6.5 49 6.5S58 15 66 15'/%3E%3Cpath stroke='%23ffd3dc' stroke-width='4.2' d='M0 15C8 15 8 23.5 17 23.5S38 6.5 49 6.5S58 15 66 15'/%3E%3Cpath stroke='%23b3123f' stroke-width='1.8' d='M0 15C8 15 8 23.5 17 23.5S38 6.5 49 6.5S58 15 66 15'/%3E%3C/g%3E%3C/svg%3E")
-      0 0 / auto 100% repeat-x,
+    0 0 / auto 100% repeat-x,
     linear-gradient(#ffd3dc 0 0);
   --th-letters: #000;
   --th-day: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 0 128 112'%3E%3Cpath fill='%23ff7d9f' d='M67.8 99.3C95.2 69.6 120.9 52.5 119.1 30C117.6 11.6 103.4 2.7 88.3 3.9C76.5 4.9 68 13.6 61.9 26.1C54 14.7 44.2 7.4 32.3 8.4C17.3 9.6 4.6 20.6 6.1 39.1C7.9 61.5 36 74.3 67.8 99.3z'/%3E%3CclipPath id='a'%3E%3Cpath d='M63.8 107.3 65.1 106.6 66.5 105.6 67.9 104.5 69.2 103.3 70.5 101.9 74.6 97.6 78.6 93.4 82.6 89.4 86.5 85.5 90.3 81.8 85 76.4 81.2 80.2 77.3 84.1 73.3 88.2 69.2 92.4 65.1 96.8 64 97.9 63 98.8 62 99.6 61.1 100.2 60.1 100.8z'/%3E%3C/clipPath%3E%3Cg fill='none'%3E%3Cpath stroke='%23b3123f' stroke-width='7.5' d='M24 106C51.2 103.6 57.6 110.4 67.8 99.3C95.2 69.6 120.9 52.5 119.1 30C117.6 11.6 103.4 2.7 88.3 3.9C76.5 4.9 68 13.6 61.9 26.1'/%3E%3Cpath stroke='%238c0c35' stroke-width='7.5' stroke-dasharray='0.8 3.9' d='M24 106C51.2 103.6 57.6 110.4 67.8 99.3C95.2 69.6 120.9 52.5 119.1 30C117.6 11.6 103.4 2.7 88.3 3.9C76.5 4.9 68 13.6 61.9 26.1'/%3E%3Cpath stroke='%23ffd3dc' stroke-width='4.4' d='M24 106C51.2 103.6 57.6 110.4 67.8 99.3C95.2 69.6 120.9 52.5 119.1 30C117.6 11.6 103.4 2.7 88.3 3.9C76.5 4.9 68 13.6 61.9 26.1'/%3E%3Cpath stroke='%23b3123f' stroke-width='1.9' d='M24 106C51.2 103.6 57.6 110.4 67.8 99.3C95.2 69.6 120.9 52.5 119.1 30C117.6 11.6 103.4 2.7 88.3 3.9C76.5 4.9 68 13.6 61.9 26.1'/%3E%3Cg transform='translate(24 106) rotate(175) scale(7.5)' stroke='none'%3E%3Cpath fill='%235c0628' d='M0-.5L.36-.31H2.5Q2.72-.31 2.72 0T2.5.31H.36L0 .5z'/%3E%3Cpath fill='%23ffd3dc' d='M.62-.31h.15v.62H.62zM.94-.31h.15v.62H.94z'/%3E%3C/g%3E%3Cg stroke='none'%3E%3Ccircle cx='61.9' cy='26.1' r='8.4' fill='%23ffd3dc'/%3E%3Ccircle cx='61.9' cy='26.1' r='7.4' fill='%235c0628'/%3E%3Ccircle cx='61.9' cy='26.1' r='4.6' fill='%23fff3f3'/%3E%3C/g%3E%3Cg clip-path='url(%23a)'%3E%3Cpath stroke='%23ffd3dc' stroke-width='10.1' d='M6.1 39.1C7.9 61.5 36 74.3 67.8 99.3C79.6 108.6 86.9 99.7 106 98'/%3E%3C/g%3E%3Cpath stroke='%23b3123f' stroke-width='7.5' d='M61.9 26.1C54 14.7 44.2 7.4 32.3 8.4C17.3 9.6 4.6 20.6 6.1 39.1C7.9 61.5 36 74.3 67.8 99.3C79.6 108.6 86.9 99.7 106 98'/%3E%3Cpath stroke='%238c0c35' stroke-width='7.5' stroke-dasharray='0.8 3.9' d='M61.9 26.1C54 14.7 44.2 7.4 32.3 8.4C17.3 9.6 4.6 20.6 6.1 39.1C7.9 61.5 36 74.3 67.8 99.3C79.6 108.6 86.9 99.7 106 98'/%3E%3Cpath stroke='%23ffd3dc' stroke-width='4.4' d='M61.9 26.1C54 14.7 44.2 7.4 32.3 8.4C17.3 9.6 4.6 20.6 6.1 39.1C7.9 61.5 36 74.3 67.8 99.3C79.6 108.6 86.9 99.7 106 98'/%3E%3Cpath stroke='%23b3123f' stroke-width='1.9' d='M61.9 26.1C54 14.7 44.2 7.4 32.3 8.4C17.3 9.6 4.6 20.6 6.1 39.1C7.9 61.5 36 74.3 67.8 99.3C79.6 108.6 86.9 99.7 106 98'/%3E%3Cg transform='translate(106 98) rotate(-5) scale(7.5)' stroke='none'%3E%3Cpath fill='%235c0628' d='M0-.5L.36-.31H2.5Q2.72-.31 2.72 0T2.5.31H.36L0 .5z'/%3E%3Cpath fill='%23ffd3dc' d='M.62-.31h.15v.62H.62zM.94-.31h.15v.62H.94z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
@@ -89,10 +89,12 @@
 
 /* The slats at Next: X, O, X, O. */
 [data-worn="valentine"] .shell-bar__slats > i:nth-child(odd) {
-  --th-slat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath stroke='%23ff9ab4' stroke-width='2.6' d='M1.6 1.6l6.8 6.8M8.4 1.6L1.6 8.4'/%3E%3C/svg%3E")
+  --th-slat:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath stroke='%23ff9ab4' stroke-width='2.6' d='M1.6 1.6l6.8 6.8M8.4 1.6L1.6 8.4'/%3E%3C/svg%3E")
     50% 50% / contain no-repeat;
 }
 [data-worn="valentine"] .shell-bar__slats > i:nth-child(even) {
-  --th-slat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Ccircle cx='5' cy='5' r='3.5' fill='none' stroke='%23fff1ee' stroke-width='2.4'/%3E%3C/svg%3E")
+  --th-slat:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Ccircle cx='5' cy='5' r='3.5' fill='none' stroke='%23fff1ee' stroke-width='2.4'/%3E%3C/svg%3E")
     50% 50% / contain no-repeat;
 }
