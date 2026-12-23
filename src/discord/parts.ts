@@ -92,6 +92,9 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   again: "sync",
   keepit: false,
   bench: false,
+  byoverview: false,
+  byhollow: false,
+  bymember: false,
 };
 const LOOK = { main: 1, plain: 2, yes: 3, danger: 4 } as const;
 /** What every button is called, and how it looks. A word stands here once. */
@@ -166,6 +169,9 @@ export const ACTIONS = {
   replace: ["Replace ring", "plain"],
   off: ["Take out of use", "plain"],
   shopstats: ["Statistics", "plain"],
+  byoverview: ["Overview", "plain"],
+  byhollow: ["By hollow", "plain"],
+  bymember: ["By member", "plain"],
   askdone: ["Done", "yes"],
   askno: ["Dismiss", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;

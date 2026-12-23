@@ -1,9 +1,12 @@
+import { ActionRowBuilder, UserSelectMenuBuilder } from "@discordjs/builders";
 /** The sharpener's messages: who is next, the ring before the pair, the forms and what each press says. */
 
 import { clock } from "../core/game-clock";
 import {
+  type Button,
   cut,
   F,
+  type Fact,
   form,
   name,
   only,
@@ -655,3 +658,104 @@ export const lifeForm = (ring: Ring) => {
     ],
   );
 };
+
+export type Statistics = {
+  /** The month of the first sharpening on record. */
+  since?: string;
+  pairs: number;
+  cycles: number;
+  changes: number;
+  skaters: number;
+  skipped: number;
+  hollows: readonly { id: string; pairs: number }[];
+  members: readonly {
+    id: string;
+    name: string;
+    pairs: number;
+    reserved: number;
+    cancelled: number;
+  }[];
+};
+
+const memberPicker = (member?: string) => {
+  const picker = new UserSelectMenuBuilder()
+    .setCustomId("sharpen:stats:member")
+    .setPlaceholder("Choose a member");
+  if (member) picker.setDefaultUsers(member);
+  return new ActionRowBuilder<UserSelectMenuBuilder>()
+    .addComponents(picker)
+    .toJSON();
+};
+
+/** `member`: one person, from a picker on a message posted earlier. */
+export function statistics(
+  stats: Statistics,
+  tab: "overview" | "hollows" | "people",
+  member?: string,
+) {
+  const counted = (n: number) => plural(n, "pair");
+  const to = [
+    ["overview", "byoverview"],
+    ["hollows", "byhollow"],
+    ["people", "bymember"],
+  ] as const;
+  const [busiest] = stats.hollows;
+  const [top] = stats.members.filter((m) => m.pairs);
+  const one = stats.members.find((m) => m.id === member);
+  const [say, facts]: [string, Fact[]] = member
+    ? [
+        one
+          ? `${name(one.name)} had ${counted(one.pairs)}`
+          : "No sharpenings yet",
+        one
+          ? [
+              `${textEmoji("reserved")} **Reserved:** ${one.reserved}`,
+              `${textEmoji("cancel")} **Cancelled:** ${one.cancelled}`,
+            ]
+          : [],
+      ]
+    : !stats.pairs
+      ? ["No sharpenings yet", []]
+      : tab === "hollows" && busiest
+        ? [
+            `${hollowSize(busiest.id)} does most of the work`,
+            stats.hollows.map(
+              (h) =>
+                `${hollowMark(h.id)} **${hollowSize(h.id)}:** ${counted(h.pairs)}`,
+            ),
+          ]
+        : tab === "people" && top
+          ? [
+              `${name(top.name)} had the most, ${counted(top.pairs)}`,
+              stats.members
+                .filter((m) => m.pairs)
+                .slice(0, 20)
+                .map((m) => `**${name(m.name)}** ${counted(m.pairs)}`),
+            ]
+          : [
+              `${counted(stats.pairs)} sharpened`,
+              [
+                ["cycles", "Cycles", String(stats.cycles)],
+                ["hollow_change", "Hollow changes", String(stats.changes)],
+                ["pos_s", "Skaters", String(stats.skaters)],
+                ["skipped", "Not sharpened", String(stats.skipped)],
+              ],
+            ];
+  return only(
+    ticket({
+      say,
+      ...(stats.since && { note: `Since ${stats.since}` }),
+      facts,
+      // Anybody's own facts, by Discord's member picker.
+      ...((member || tab === "people") && { above: [memberPicker(member)] }),
+      buttons: [
+        to.map(([view, action]) =>
+          press(action, `sharpen:stats:${view}`, {
+            look: view === tab && !member ? "main" : "plain",
+          }),
+        ) as [Button, Button, Button],
+        [press("rings", "hollows:rings:all")],
+      ],
+    }),
+  );
+}

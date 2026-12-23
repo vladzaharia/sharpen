@@ -171,7 +171,7 @@ describe("rich empty states, errors, and request controls", () => {
     expect(result.type).toBe(7);
     expectRich(result.data);
     expect(JSON.stringify(result)).toContain('"type":5');
-    expect(JSON.stringify(result)).toContain("No sharpenings yet.");
+    expect(JSON.stringify(result)).toContain("No sharpenings yet");
   });
 });
 

@@ -271,7 +271,6 @@ import {
   privateReply,
   richMessage,
   sessionModal,
-  statisticsMessage,
 } from "./discord-ui";
 import { hollowSize } from "./emojis";
 import type { Env } from "./env";
@@ -412,8 +411,10 @@ import {
   passesFor,
   type Queue,
   replaceQuestion,
+  type Statistics,
   sessionCancelled,
   bench as sharpenerBench,
+  statistics,
   undone,
   walkInForm,
 } from "./sharpening/discord-queue";
@@ -7343,15 +7344,17 @@ export class Workshop extends DurableObject<Env> {
     );
     if (i.type === 3 && stats) {
       this.operator(actor);
-      const message = statisticsMessage(
-        this.snapshot(actor),
-        (stats?.[1] === "member" ? "people" : (stats?.[1] ?? "overview")) as
-          | "overview"
-          | "hollows"
-          | "people",
-        stats?.[1] === "member" ? i.data?.values?.[0] : undefined,
+      return privateMessage(
+        statistics(
+          this.statistics(),
+          (stats[1] === "member" ? "people" : stats[1]) as
+            | "overview"
+            | "hollows"
+            | "people",
+          stats[1] === "member" ? i.data?.values?.[0] : undefined,
+        ),
+        i,
       );
-      return privateMessage(message, i);
     }
     // Old settings and module controls on posted messages: settings are on the dashboard.
     if (
@@ -8890,6 +8893,43 @@ export class Workshop extends DurableObject<Env> {
       });
     });
     return { apps, access, modules };
+  }
+  private statistics(): Statistics {
+    const { sql } = this.ctx.storage;
+    const first = sql
+      .exec<{ at: number | null }>(
+        "SELECT MIN(created_at) AS at FROM usage_log",
+      )
+      .one().at;
+    const used = sql
+      .exec<{ id: string; pairs: number; cycles: number }>(
+        "SELECT hollow_id AS id, SUM(uses) AS pairs, SUM(cycles) AS cycles FROM usage_log GROUP BY hollow_id ORDER BY pairs DESC",
+      )
+      .toArray();
+    const counted = sql
+      .exec<{ changes: number; skaters: number; skipped: number }>(
+        `SELECT
+          (SELECT COUNT(*) FROM (SELECT hollow_id, LAG(hollow_id) OVER (PARTITION BY user_id ORDER BY id) AS last FROM events WHERE kind = 'completed') WHERE last IS NOT NULL AND last IS NOT hollow_id) AS changes,
+          (SELECT COUNT(DISTINCT user_id) FROM events WHERE kind = 'completed') AS skaters,
+          (SELECT COUNT(*) FROM events WHERE kind = 'not-sharpened') AS skipped`,
+      )
+      .one();
+    return {
+      ...counted,
+      ...(first && {
+        since: Temporal.Instant.fromEpochMilliseconds(first)
+          .toZonedDateTimeISO(this.settings().timeZone)
+          .toLocaleString("en-US", { month: "long" }),
+      }),
+      pairs: used.reduce((sum, ring) => sum + ring.pairs, 0),
+      cycles: used.reduce((sum, ring) => sum + ring.cycles, 0),
+      hollows: used.filter((ring) => ring.pairs),
+      members: sql
+        .exec<Statistics["members"][number]>(
+          "SELECT m.id, COALESCE((SELECT NULLIF(p.name,'') FROM profiles f JOIN people p ON p.id=f.person_id WHERE f.discord_id=m.id), m.name) AS name, SUM(e.kind = 'completed') AS pairs, SUM(e.kind = 'reserved') AS reserved, SUM(e.kind = 'cancelled') AS cancelled FROM members m JOIN events e ON e.user_id = m.id GROUP BY m.id ORDER BY pairs DESC, reserved DESC",
+        )
+        .toArray(),
+    };
   }
   // What the schedule form needs, and nothing else an operator sees.
   async schedulingView(actor: Actor) {

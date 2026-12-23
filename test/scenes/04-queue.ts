@@ -255,4 +255,7 @@ export default [
     bench.submit({ uses: "1" }, "Jo"),
   ),
   ringScene("Out of use", one("fire-5_8")),
+  full("Statistics", ...times(14), press("sharpen:stats:overview")),
+  full("By hollow", ...times(14), press("sharpen:stats:hollows")),
+  full("By member", ...times(14), press("sharpen:stats:people")),
 ] satisfies Scene[];
