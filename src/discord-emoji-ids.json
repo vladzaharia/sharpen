@@ -1,1395 +1,1673 @@
 {
   "applicationId": "1579801604780195963",
   "emojis": {
-    "denied": {
-      "id": "1580628833676173373",
-      "name": "sharpen_denied",
-      "animated": false
-    },
-    "fire_ring": {
-      "id": "1580628095344320784",
-      "name": "fire_ring",
-      "animated": false
-    },
-    "radius_ring": {
-      "id": "1580628739044413475",
-      "name": "radius_ring",
-      "animated": false
-    },
-    "complete": {
-      "id": "1580628822292832327",
-      "name": "sharpen_complete",
-      "animated": false
-    },
-    "fire": {
-      "id": "1580628847366246542",
-      "name": "sharpen_fire",
-      "animated": false
-    },
     "answer_early": {
-      "id": "1580628048917827655",
-      "name": "answer_early",
-      "animated": false
+      "id": "1585105823879925913",
+      "name": "answer_early_0d4311",
+      "animated": false,
+      "art": "0d4311"
     },
     "answer_in": {
-      "id": "1580628052126474331",
-      "name": "answer_in",
-      "animated": false
+      "id": "1585105825528029194",
+      "name": "answer_in_db6c54",
+      "animated": false,
+      "art": "db6c54"
     },
     "answer_late": {
-      "id": "1580628056203067452",
-      "name": "answer_late",
-      "animated": false
+      "id": "1585105827210072258",
+      "name": "answer_late_807717",
+      "animated": false,
+      "art": "807717"
     },
     "answer_maybe": {
-      "id": "1580628059302662255",
-      "name": "answer_maybe",
-      "animated": false
+      "id": "1585105829529518110",
+      "name": "answer_maybe_713cd7",
+      "animated": false,
+      "art": "713cd7"
     },
     "answer_none": {
-      "id": "1580628062481948672",
-      "name": "answer_none",
-      "animated": false
+      "id": "1585105831119159409",
+      "name": "answer_none_5250bf",
+      "animated": false,
+      "art": "5250bf"
     },
     "answer_out": {
-      "id": "1580628065460035605",
-      "name": "answer_out",
-      "animated": false
-    },
-    "elig_approved": {
-      "id": "1580628079355756676",
-      "name": "elig_approved",
-      "animated": false
-    },
-    "elig_division": {
-      "id": "1580628082384048208",
-      "name": "elig_division",
-      "animated": false
-    },
-    "elig_playoff": {
-      "id": "1580628085852868679",
-      "name": "elig_playoff",
-      "animated": false
-    },
-    "elig_restricted": {
-      "id": "1580628088537227355",
-      "name": "elig_restricted",
-      "animated": false
-    },
-    "elig_roster": {
-      "id": "1580628092127412395",
-      "name": "elig_roster",
-      "animated": false
-    },
-    "jersey_dark": {
-      "id": "1580628160205295708",
-      "name": "jersey_dark",
-      "animated": false
-    },
-    "jersey_light": {
-      "id": "1580628163103297648",
-      "name": "jersey_light",
-      "animated": false
-    },
-    "line_1": {
-      "id": "1580628166152552580",
-      "name": "line_1",
-      "animated": false
-    },
-    "line_2": {
-      "id": "1580628169386361015",
-      "name": "line_2",
-      "animated": false
-    },
-    "line_3": {
-      "id": "1580628172372844605",
-      "name": "line_3",
-      "animated": false
-    },
-    "line_4": {
-      "id": "1580628175661310094",
-      "name": "line_4",
-      "animated": false
-    },
-    "link_conflict": {
-      "id": "1580628178903236729",
-      "name": "link_conflict",
-      "animated": false
-    },
-    "link_linked": {
-      "id": "1580628182409805916",
-      "name": "link_linked",
-      "animated": false
-    },
-    "link_suggested": {
-      "id": "1580628186218111046",
-      "name": "link_suggested",
-      "animated": false
-    },
-    "link_unlinked": {
-      "id": "1580628191087693854",
-      "name": "link_unlinked",
-      "animated": false
-    },
-    "number_0": {
-      "id": "1580628194220970114",
-      "name": "number_0",
-      "animated": false
-    },
-    "number_1": {
-      "id": "1580628231638487172",
-      "name": "number_1",
-      "animated": false
-    },
-    "number_2": {
-      "id": "1580628275632414771",
-      "name": "number_2",
-      "animated": false
-    },
-    "number_3": {
-      "id": "1580628322952544336",
-      "name": "number_3",
-      "animated": false
-    },
-    "number_4": {
-      "id": "1580628369102610563",
-      "name": "number_4",
-      "animated": false
-    },
-    "number_5": {
-      "id": "1580628424840581271",
-      "name": "number_5",
-      "animated": false
-    },
-    "number_6": {
-      "id": "1580628466477301760",
-      "name": "number_6",
-      "animated": false
-    },
-    "number_7": {
-      "id": "1580628506394628126",
-      "name": "number_7",
-      "animated": false
-    },
-    "number_8": {
-      "id": "1580628555329704026",
-      "name": "number_8",
-      "animated": false
-    },
-    "number_9": {
-      "id": "1580628599004987554",
-      "name": "number_9",
-      "animated": false
-    },
-    "pair_1": {
-      "id": "1580628651857416396",
-      "name": "pair_1",
-      "animated": false
-    },
-    "pair_2": {
-      "id": "1580628654919262418",
-      "name": "pair_2",
-      "animated": false
-    },
-    "pair_3": {
-      "id": "1580628657964326952",
-      "name": "pair_3",
-      "animated": false
-    },
-    "pen_bench": {
-      "id": "1580628661118181478",
-      "name": "pen_bench",
-      "animated": false
-    },
-    "pen_double": {
-      "id": "1580628664373084261",
-      "name": "pen_double",
-      "animated": false
-    },
-    "pen_game": {
-      "id": "1580628667237671134",
-      "name": "pen_game",
-      "animated": false
-    },
-    "pen_major": {
-      "id": "1580628670484320407",
-      "name": "pen_major",
-      "animated": false
-    },
-    "pen_match": {
-      "id": "1580628675789983784",
-      "name": "pen_match",
-      "animated": false
-    },
-    "pen_minor": {
-      "id": "1580628678876860578",
-      "name": "pen_minor",
-      "animated": false
-    },
-    "pen_misconduct": {
-      "id": "1580628683570548878",
-      "name": "pen_misconduct",
-      "animated": false
-    },
-    "pen_shot": {
-      "id": "1580628686602772632",
-      "name": "pen_shot",
-      "animated": false
-    },
-    "pen_unknown": {
-      "id": "1580628691308773457",
-      "name": "pen_unknown",
-      "animated": false
-    },
-    "pos_any": {
-      "id": "1580628696438669474",
-      "name": "pos_any",
-      "animated": false
-    },
-    "pos_c": {
-      "id": "1580628699957567660",
-      "name": "pos_c",
-      "animated": false
-    },
-    "pos_c_alt": {
-      "id": "1580628704873418754",
-      "name": "pos_c_alt",
-      "animated": false
-    },
-    "pos_d": {
-      "id": "1580628708576989245",
-      "name": "pos_d",
-      "animated": false
-    },
-    "pos_d_alt": {
-      "id": "1580628713496907787",
-      "name": "pos_d_alt",
-      "animated": false
-    },
-    "pos_g": {
-      "id": "1580628716957204590",
-      "name": "pos_g",
-      "animated": false
-    },
-    "pos_g_alt": {
-      "id": "1580628721885511792",
-      "name": "pos_g_alt",
-      "animated": false
-    },
-    "pos_s": {
-      "id": "1580628725853327473",
-      "name": "pos_s",
-      "animated": false
-    },
-    "pos_w": {
-      "id": "1580628729380470955",
-      "name": "pos_w",
-      "animated": false
-    },
-    "pos_w_alt": {
-      "id": "1580628736078778399",
-      "name": "pos_w_alt",
-      "animated": false
-    },
-    "rank_a": {
-      "id": "1580628743536382092",
-      "name": "rank_a",
-      "animated": false
-    },
-    "rank_c": {
-      "id": "1580628748246716518",
-      "name": "rank_c",
-      "animated": false
-    },
-    "result_loss": {
-      "id": "1580628750985593074",
-      "name": "result_loss",
-      "animated": false
-    },
-    "result_otl": {
-      "id": "1580628754319937750",
-      "name": "result_otl",
-      "animated": false
-    },
-    "result_otw": {
-      "id": "1580628759625596958",
-      "name": "result_otw",
-      "animated": false
-    },
-    "result_tie": {
-      "id": "1580628762540900366",
-      "name": "result_tie",
-      "animated": false
-    },
-    "result_win": {
-      "id": "1580628766424563773",
-      "name": "result_win",
-      "animated": false
-    },
-    "roll_excused": {
-      "id": "1580628771654869062",
-      "name": "roll_excused",
-      "animated": false
-    },
-    "roll_here": {
-      "id": "1580628778038730814",
-      "name": "roll_here",
-      "animated": false
-    },
-    "roll_late": {
-      "id": "1580628781457215518",
-      "name": "roll_late",
-      "animated": false
-    },
-    "roll_noshow": {
-      "id": "1580628784716062802",
-      "name": "roll_noshow",
-      "animated": false
-    },
-    "roll_unmarked": {
-      "id": "1580628788155261028",
-      "name": "roll_unmarked",
-      "animated": false
-    },
-    "activity": {
-      "id": "1580628796074106990",
-      "name": "sharpen_activity",
-      "animated": false
-    },
-    "appeal": {
-      "id": "1580628801149210714",
-      "name": "sharpen_appeal",
-      "animated": false
-    },
-    "back": {
-      "id": "1580628804253122691",
-      "name": "sharpen_back",
-      "animated": false
-    },
-    "calendar": {
-      "id": "1580628814067802232",
-      "name": "sharpen_calendar",
-      "animated": false
-    },
-    "dm_blocked": {
-      "id": "1580628838663069706",
-      "name": "sharpen_dm_blocked",
-      "animated": false
-    },
-    "ejected": {
-      "id": "1580628844648333432",
-      "name": "sharpen_ejected",
-      "animated": false
-    },
-    "game": {
-      "id": "1580628850159648821",
-      "name": "sharpen_game",
-      "animated": false
-    },
-    "game_away": {
-      "id": "1580628854387646545",
-      "name": "sharpen_game_away",
-      "animated": false
-    },
-    "game_cancelled": {
-      "id": "1580628859139653693",
-      "name": "sharpen_game_cancelled",
-      "animated": false
-    },
-    "game_day": {
-      "id": "1580628864000987224",
-      "name": "sharpen_game_day",
-      "animated": false
-    },
-    "game_final": {
-      "id": "1580628868090298469",
-      "name": "sharpen_game_final",
-      "animated": false
-    },
-    "game_forfeit": {
-      "id": "1580628871185965208",
-      "name": "sharpen_game_forfeit",
-      "animated": false
-    },
-    "game_home": {
-      "id": "1580628876130918512",
-      "name": "sharpen_game_home",
-      "animated": false
-    },
-    "game_live": {
-      "id": "1580628879943536661",
-      "name": "sharpen_game_live",
-      "animated": false
-    },
-    "game_manage": {
-      "id": "1580628886620868749",
-      "name": "sharpen_game_manage",
-      "animated": false
-    },
-    "game_moved": {
-      "id": "1580628889640902726",
-      "name": "sharpen_game_moved",
-      "animated": false
-    },
-    "goalie_start": {
-      "id": "1580628892899872910",
-      "name": "sharpen_goalie_start",
-      "animated": false
-    },
-    "league": {
-      "id": "1580628909417046027",
-      "name": "sharpen_league",
-      "animated": false
-    },
-    "league_decides": {
-      "id": "1580628914794004571",
-      "name": "sharpen_league_decides",
-      "animated": false
-    },
-    "lineup_draft": {
-      "id": "1580628923815829616",
-      "name": "sharpen_lineup_draft",
-      "animated": false
-    },
-    "lineup_published": {
-      "id": "1580628929054773290",
-      "name": "sharpen_lineup_published",
-      "animated": false
-    },
-    "lineup_rebuild": {
-      "id": "1580628932246634578",
-      "name": "sharpen_lineup_rebuild",
-      "animated": false
-    },
-    "locker": {
-      "id": "1580628935463411903",
-      "name": "sharpen_locker",
-      "animated": false
-    },
-    "mvp": {
-      "id": "1580628938760388768",
-      "name": "sharpen_mvp",
-      "animated": false
-    },
-    "next": {
-      "id": "1580628943915057254",
-      "name": "sharpen_next",
-      "animated": false
-    },
-    "note": {
-      "id": "1580628947786530827",
-      "name": "sharpen_note",
-      "animated": false
-    },
-    "people": {
-      "id": "1580628954174201970",
-      "name": "sharpen_people",
-      "animated": false
-    },
-    "positions": {
-      "id": "1580628960763453602",
-      "name": "sharpen_positions",
-      "animated": false
-    },
-    "privacy": {
-      "id": "1580628964333064222",
-      "name": "sharpen_privacy",
-      "animated": false
-    },
-    "quiet": {
-      "id": "1580628969076822127",
-      "name": "sharpen_quiet",
-      "animated": false
-    },
-    "reminder": {
-      "id": "1580628980439195739",
-      "name": "sharpen_reminder",
-      "animated": false
-    },
-    "reminder_off": {
-      "id": "1580628985379950652",
-      "name": "sharpen_reminder_off",
-      "animated": false
-    },
-    "rink": {
-      "id": "1580629006472974376",
-      "name": "sharpen_rink",
-      "animated": false
-    },
-    "roster_full": {
-      "id": "1580629011103621216",
-      "name": "sharpen_roster_full",
-      "animated": false
-    },
-    "roster_scratch": {
-      "id": "1580629015557963786",
-      "name": "sharpen_roster_scratch",
-      "animated": false
-    },
-    "roster_short": {
-      "id": "1580629018850365650",
-      "name": "sharpen_roster_short",
-      "animated": false
-    },
-    "roster_spare": {
-      "id": "1580629024844288091",
-      "name": "sharpen_roster_spare",
-      "animated": false
-    },
-    "roster_sub": {
-      "id": "1580629029957140702",
-      "name": "sharpen_roster_sub",
-      "animated": false
-    },
-    "rules": {
-      "id": "1580629032855273644",
-      "name": "sharpen_rules",
-      "animated": false
-    },
-    "stat_assist": {
-      "id": "1580629052568633344",
-      "name": "sharpen_stat_assist",
-      "animated": false
-    },
-    "stat_goal": {
-      "id": "1580629055685001330",
-      "name": "sharpen_stat_goal",
-      "animated": false
-    },
-    "stat_penalty": {
-      "id": "1580629070197297202",
-      "name": "sharpen_stat_penalty",
-      "animated": false
-    },
-    "stat_save": {
-      "id": "1580629073506603100",
-      "name": "sharpen_stat_save",
-      "animated": false
-    },
-    "stat_shutout": {
-      "id": "1580629076505395373",
-      "name": "sharpen_stat_shutout",
-      "animated": false
-    },
-    "stats": {
-      "id": "1580629079881814056",
-      "name": "sharpen_stats",
-      "animated": false
-    },
-    "sync": {
-      "id": "1580629083132526743",
-      "name": "sharpen_sync",
-      "animated": false
-    },
-    "sync_failed": {
-      "id": "1580629085753835592",
-      "name": "sharpen_sync_failed",
-      "animated": false
-    },
-    "team": {
-      "id": "1580629089495154688",
-      "name": "sharpen_team",
-      "animated": false
-    },
-    "warning": {
-      "id": "1580629112899371059",
-      "name": "sharpen_warning",
-      "animated": false
-    },
-    "susp_active": {
-      "id": "1580629116447891588",
-      "name": "susp_active",
-      "animated": false
-    },
-    "susp_likely": {
-      "id": "1580629119572381756",
-      "name": "susp_likely",
-      "animated": false
-    },
-    "susp_served": {
-      "id": "1580629122357403761",
-      "name": "susp_served",
-      "animated": false
-    },
-    "hollow_1": {
-      "id": "1580628098431459388",
-      "name": "hollow_1",
-      "animated": false
-    },
-    "hollow_11_16": {
-      "id": "1580628101791092938",
-      "name": "hollow_11_16",
-      "animated": false
-    },
-    "hollow_13_16": {
-      "id": "1580628105872023613",
-      "name": "hollow_13_16",
-      "animated": false
-    },
-    "hollow_15_16": {
-      "id": "1580628109093241013",
-      "name": "hollow_15_16",
-      "animated": false
-    },
-    "hollow_1_1_2": {
-      "id": "1580628111962415238",
-      "name": "hollow_1_1_2",
-      "animated": false
-    },
-    "hollow_1_1_4": {
-      "id": "1580628115548536934",
-      "name": "hollow_1_1_4",
-      "animated": false
-    },
-    "hollow_1_1_8": {
-      "id": "1580628119256047787",
-      "name": "hollow_1_1_8",
-      "animated": false
-    },
-    "hollow_1_2": {
-      "id": "1580628123089641562",
-      "name": "hollow_1_2",
-      "animated": false
-    },
-    "hollow_1_3_4": {
-      "id": "1580628126193549443",
-      "name": "hollow_1_3_4",
-      "animated": false
-    },
-    "hollow_1_4": {
-      "id": "1580628129808916602",
-      "name": "hollow_1_4",
-      "animated": false
-    },
-    "hollow_3_4": {
-      "id": "1580628132837330954",
-      "name": "hollow_3_4",
-      "animated": false
-    },
-    "hollow_3_8": {
-      "id": "1580628135756701818",
-      "name": "hollow_3_8",
-      "animated": false
-    },
-    "hollow_5_16": {
-      "id": "1580628139690696765",
-      "name": "hollow_5_16",
-      "animated": false
-    },
-    "hollow_5_8": {
-      "id": "1580628143771750644",
-      "name": "hollow_5_8",
-      "animated": false
-    },
-    "hollow_7_16": {
-      "id": "1580628147555143853",
-      "name": "hollow_7_16",
-      "animated": false
-    },
-    "hollow_7_8": {
-      "id": "1580628150394552455",
-      "name": "hollow_7_8",
-      "animated": false
-    },
-    "hollow_9_16": {
-      "id": "1580628153724837938",
-      "name": "hollow_9_16",
-      "animated": false
-    },
-    "hollow_change": {
-      "id": "1580628156426100897",
-      "name": "hollow_change",
-      "animated": false
-    },
-    "number_00": {
-      "id": "1580628197047795935",
-      "name": "number_00",
-      "animated": false
-    },
-    "number_01": {
-      "id": "1580628200671944798",
-      "name": "number_01",
-      "animated": false
-    },
-    "number_02": {
-      "id": "1580628203712675912",
-      "name": "number_02",
-      "animated": false
-    },
-    "number_03": {
-      "id": "1580628206489436293",
-      "name": "number_03",
-      "animated": false
-    },
-    "number_04": {
-      "id": "1580628209752477706",
-      "name": "number_04",
-      "animated": false
-    },
-    "number_05": {
-      "id": "1580628212868718623",
-      "name": "number_05",
-      "animated": false
-    },
-    "number_06": {
-      "id": "1580628217264480457",
-      "name": "number_06",
-      "animated": false
-    },
-    "number_07": {
-      "id": "1580628220640760008",
-      "name": "number_07",
-      "animated": false
-    },
-    "number_08": {
-      "id": "1580628224335941824",
-      "name": "number_08",
-      "animated": false
-    },
-    "number_09": {
-      "id": "1580628227519418408",
-      "name": "number_09",
-      "animated": false
-    },
-    "number_10": {
-      "id": "1580628238785314887",
-      "name": "number_10",
-      "animated": false
-    },
-    "number_11": {
-      "id": "1580628241830383797",
-      "name": "number_11",
-      "animated": false
-    },
-    "number_12": {
-      "id": "1580628244879773727",
-      "name": "number_12",
-      "animated": false
-    },
-    "number_13": {
-      "id": "1580628248356851925",
-      "name": "number_13",
-      "animated": false
-    },
-    "number_14": {
-      "id": "1580628251825676404",
-      "name": "number_14",
-      "animated": false
-    },
-    "number_15": {
-      "id": "1580628255604473897",
-      "name": "number_15",
-      "animated": false
-    },
-    "number_16": {
-      "id": "1580628260256227398",
-      "name": "number_16",
-      "animated": false
-    },
-    "number_17": {
-      "id": "1580628262982389821",
-      "name": "number_17",
-      "animated": false
-    },
-    "number_18": {
-      "id": "1580628268099444938",
-      "name": "number_18",
-      "animated": false
-    },
-    "number_19": {
-      "id": "1580628272423764190",
-      "name": "number_19",
-      "animated": false
-    },
-    "number_20": {
-      "id": "1580628281215025282",
-      "name": "number_20",
-      "animated": false
-    },
-    "number_21": {
-      "id": "1580628284926988389",
-      "name": "number_21",
-      "animated": false
-    },
-    "number_22": {
-      "id": "1580628288307470578",
-      "name": "number_22",
-      "animated": false
-    },
-    "number_23": {
-      "id": "1580628292950819000",
-      "name": "number_23",
-      "animated": false
-    },
-    "number_24": {
-      "id": "1580628298042581092",
-      "name": "number_24",
-      "animated": false
-    },
-    "number_25": {
-      "id": "1580628301414797375",
-      "name": "number_25",
-      "animated": false
-    },
-    "number_26": {
-      "id": "1580628306355691610",
-      "name": "number_26",
-      "animated": false
-    },
-    "number_27": {
-      "id": "1580628309530640384",
-      "name": "number_27",
-      "animated": false
-    },
-    "number_28": {
-      "id": "1580628314807083150",
-      "name": "number_28",
-      "animated": false
-    },
-    "number_29": {
-      "id": "1580628317755936780",
-      "name": "number_29",
-      "animated": false
-    },
-    "number_30": {
-      "id": "1580628326635143208",
-      "name": "number_30",
-      "animated": false
-    },
-    "number_31": {
-      "id": "1580628330133327903",
-      "name": "number_31",
-      "animated": false
-    },
-    "number_32": {
-      "id": "1580628335761817731",
-      "name": "number_32",
-      "animated": false
-    },
-    "number_33": {
-      "id": "1580628339268526121",
-      "name": "number_33",
-      "animated": false
-    },
-    "number_34": {
-      "id": "1580628344050024480",
-      "name": "number_34",
-      "animated": false
-    },
-    "number_35": {
-      "id": "1580628347309002833",
-      "name": "number_35",
-      "animated": false
-    },
-    "number_36": {
-      "id": "1580628352052756616",
-      "name": "number_36",
-      "animated": false
-    },
-    "number_37": {
-      "id": "1580628355382771812",
-      "name": "number_37",
-      "animated": false
-    },
-    "number_38": {
-      "id": "1580628360139116564",
-      "name": "number_38",
-      "animated": false
-    },
-    "number_39": {
-      "id": "1580628365705093310",
-      "name": "number_39",
-      "animated": false
-    },
-    "number_40": {
-      "id": "1580628372269310023",
-      "name": "number_40",
-      "animated": false
-    },
-    "number_41": {
-      "id": "1580628377335758849",
-      "name": "number_41",
-      "animated": false
-    },
-    "number_42": {
-      "id": "1580628381165293678",
-      "name": "number_42",
-      "animated": false
-    },
-    "number_43": {
-      "id": "1580628385820839946",
-      "name": "number_43",
-      "animated": false
-    },
-    "number_44": {
-      "id": "1580628389067362395",
-      "name": "number_44",
-      "animated": false
-    },
-    "number_45": {
-      "id": "1580628394562031676",
-      "name": "number_45",
-      "animated": false
-    },
-    "number_46": {
-      "id": "1580628397900701858",
-      "name": "number_46",
-      "animated": false
-    },
-    "number_47": {
-      "id": "1580628402178891936",
-      "name": "number_47",
-      "animated": false
-    },
-    "number_48": {
-      "id": "1580628409682362580",
-      "name": "number_48",
-      "animated": false
-    },
-    "number_49": {
-      "id": "1580628416850432081",
-      "name": "number_49",
-      "animated": false
-    },
-    "number_50": {
-      "id": "1580628428179251201",
-      "name": "number_50",
-      "animated": false
-    },
-    "number_51": {
-      "id": "1580628431857778699",
-      "name": "number_51",
-      "animated": false
-    },
-    "number_52": {
-      "id": "1580628435355701359",
-      "name": "number_52",
-      "animated": false
-    },
-    "number_53": {
-      "id": "1580628438065217646",
-      "name": "number_53",
-      "animated": false
-    },
-    "number_54": {
-      "id": "1580628444184580270",
-      "name": "number_54",
-      "animated": false
-    },
-    "number_55": {
-      "id": "1580628447678566572",
-      "name": "number_55",
-      "animated": false
-    },
-    "number_56": {
-      "id": "1580628450882887712",
-      "name": "number_56",
-      "animated": false
-    },
-    "number_57": {
-      "id": "1580628454699704320",
-      "name": "number_57",
-      "animated": false
-    },
-    "number_58": {
-      "id": "1580628457270943768",
-      "name": "number_58",
-      "animated": false
-    },
-    "number_59": {
-      "id": "1580628462102650982",
-      "name": "number_59",
-      "animated": false
-    },
-    "number_60": {
-      "id": "1580628469866307606",
-      "name": "number_60",
-      "animated": false
-    },
-    "number_61": {
-      "id": "1580628474396147722",
-      "name": "number_61",
-      "animated": false
-    },
-    "number_62": {
-      "id": "1580628479110684752",
-      "name": "number_62",
-      "animated": false
-    },
-    "number_63": {
-      "id": "1580628482222719117",
-      "name": "number_63",
-      "animated": false
-    },
-    "number_64": {
-      "id": "1580628486014369832",
-      "name": "number_64",
-      "animated": false
-    },
-    "number_65": {
-      "id": "1580628489164427396",
-      "name": "number_65",
-      "animated": false
-    },
-    "number_66": {
-      "id": "1580628493530566866",
-      "name": "number_66",
-      "animated": false
-    },
-    "number_67": {
-      "id": "1580628496567238766",
-      "name": "number_67",
-      "animated": false
-    },
-    "number_68": {
-      "id": "1580628499725815921",
-      "name": "number_68",
-      "animated": false
-    },
-    "number_69": {
-      "id": "1580628503148236801",
-      "name": "number_69",
-      "animated": false
-    },
-    "number_70": {
-      "id": "1580628511033532472",
-      "name": "number_70",
-      "animated": false
-    },
-    "number_71": {
-      "id": "1580628514716254335",
-      "name": "number_71",
-      "animated": false
-    },
-    "number_72": {
-      "id": "1580628520281833522",
-      "name": "number_72",
-      "animated": false
-    },
-    "number_73": {
-      "id": "1580628523264254054",
-      "name": "number_73",
-      "animated": false
-    },
-    "number_74": {
-      "id": "1580628534911832264",
-      "name": "number_74",
-      "animated": false
-    },
-    "number_75": {
-      "id": "1580628539181371493",
-      "name": "number_75",
-      "animated": false
-    },
-    "number_76": {
-      "id": "1580628542977483045",
-      "name": "number_76",
-      "animated": false
-    },
-    "number_77": {
-      "id": "1580628545510842422",
-      "name": "number_77",
-      "animated": false
-    },
-    "number_78": {
-      "id": "1580628549289906368",
-      "name": "number_78",
-      "animated": false
-    },
-    "number_79": {
-      "id": "1580628552305352886",
-      "name": "number_79",
-      "animated": false
-    },
-    "number_80": {
-      "id": "1580628558928285837",
-      "name": "number_80",
-      "animated": false
-    },
-    "number_81": {
-      "id": "1580628561897726163",
-      "name": "number_81",
-      "animated": false
-    },
-    "number_82": {
-      "id": "1580628565081456812",
-      "name": "number_82",
-      "animated": false
-    },
-    "number_83": {
-      "id": "1580628569971761242",
-      "name": "number_83",
-      "animated": false
-    },
-    "number_84": {
-      "id": "1580628575462232218",
-      "name": "number_84",
-      "animated": false
-    },
-    "number_85": {
-      "id": "1580628578817540279",
-      "name": "number_85",
-      "animated": false
-    },
-    "number_86": {
-      "id": "1580628584555356323",
-      "name": "number_86",
-      "animated": false
-    },
-    "number_87": {
-      "id": "1580628587948802218",
-      "name": "number_87",
-      "animated": false
-    },
-    "number_88": {
-      "id": "1580628592356757536",
-      "name": "number_88",
-      "animated": false
-    },
-    "number_89": {
-      "id": "1580628595892822056",
-      "name": "number_89",
-      "animated": false
-    },
-    "number_90": {
-      "id": "1580628610606305290",
-      "name": "number_90",
-      "animated": false
-    },
-    "number_91": {
-      "id": "1580628613529608323",
-      "name": "number_91",
-      "animated": false
-    },
-    "number_92": {
-      "id": "1580628616532730128",
-      "name": "number_92",
-      "animated": false
-    },
-    "number_93": {
-      "id": "1580628619439644675",
-      "name": "number_93",
-      "animated": false
-    },
-    "number_94": {
-      "id": "1580628622530707516",
-      "name": "number_94",
-      "animated": false
-    },
-    "number_95": {
-      "id": "1580628625936621588",
-      "name": "number_95",
-      "animated": false
-    },
-    "number_96": {
-      "id": "1580628628948000828",
-      "name": "number_96",
-      "animated": false
-    },
-    "number_97": {
-      "id": "1580628632081010812",
-      "name": "number_97",
-      "animated": false
-    },
-    "number_98": {
-      "id": "1580628637122699334",
-      "name": "number_98",
-      "animated": false
-    },
-    "number_99": {
-      "id": "1580628648501846198",
-      "name": "number_99",
-      "animated": false
-    },
-    "sharpen": {
-      "id": "1580628792894820362",
-      "name": "sharpen",
-      "animated": false
-    },
-    "blade": {
-      "id": "1580628809181298799",
-      "name": "sharpen_blade",
-      "animated": false
-    },
-    "cancel": {
-      "id": "1580628817029103761",
-      "name": "sharpen_cancel",
-      "animated": false
-    },
-    "cycles": {
-      "id": "1580628825568714974",
-      "name": "sharpen_cycles",
-      "animated": false
-    },
-    "dashboard": {
-      "id": "1580628830073397302",
-      "name": "sharpen_dashboard",
-      "animated": false
-    },
-    "help": {
-      "id": "1580628897936969778",
-      "name": "sharpen_help",
-      "animated": false
-    },
-    "history": {
-      "id": "1580628901112053943",
-      "name": "sharpen_history",
-      "animated": false
-    },
-    "label": {
-      "id": "1580628906652991732",
-      "name": "sharpen_label",
-      "animated": false
-    },
-    "left_skate": {
-      "id": "1580628917814038591",
-      "name": "sharpen_left_skate",
-      "animated": false
-    },
-    "pool": {
-      "id": "1580628957559263392",
-      "name": "sharpen_pool",
-      "animated": false
-    },
-    "radius": {
-      "id": "1580628972289659054",
-      "name": "sharpen_radius",
-      "animated": false
-    },
-    "register": {
-      "id": "1580628977523884145",
-      "name": "sharpen_register",
-      "animated": false
-    },
-    "request": {
-      "id": "1580628989205155962",
-      "name": "sharpen_request",
-      "animated": false
-    },
-    "reserved": {
-      "id": "1580628994141982730",
-      "name": "sharpen_reserved",
-      "animated": false
-    },
-    "right_skate": {
-      "id": "1580628996863819900",
-      "name": "sharpen_right_skate",
-      "animated": false
-    },
-    "ring_low": {
-      "id": "1580629001788194939",
-      "name": "sharpen_ring_low",
-      "animated": false
-    },
-    "scan": {
-      "id": "1580629035942150294",
-      "name": "sharpen_scan",
-      "animated": false
-    },
-    "servers": {
-      "id": "1580629039939588236",
-      "name": "sharpen_servers",
-      "animated": false
-    },
-    "settings": {
-      "id": "1580629043135385723",
-      "name": "sharpen_settings",
-      "animated": false
-    },
-    "skipped": {
-      "id": "1580629049464725594",
-      "name": "sharpen_skipped",
-      "animated": false
-    },
-    "waitlist": {
-      "id": "1580629097485303940",
-      "name": "sharpen_waitlist",
-      "animated": false
+      "id": "1585105832536834128",
+      "name": "answer_out_8c36ad",
+      "animated": false,
+      "art": "8c36ad"
     },
     "duty_beer": {
-      "id": "1580628069306208316",
-      "name": "duty_beer",
-      "animated": false
+      "id": "1585105837071011939",
+      "name": "duty_beer_28629e",
+      "animated": false,
+      "art": "28629e"
     },
     "duty_laundry": {
-      "id": "1580628071105568930",
-      "name": "duty_laundry",
-      "animated": false
+      "id": "1585105838572314654",
+      "name": "duty_laundry_cd67c0",
+      "animated": false,
+      "art": "cd67c0"
     },
     "duty_pucks": {
-      "id": "1580628072493883562",
-      "name": "duty_pucks",
-      "animated": false
+      "id": "1585105841944535130",
+      "name": "duty_pucks_d2f228",
+      "animated": false,
+      "art": "d2f228"
     },
     "duty_scorekeeper": {
-      "id": "1580628073936592946",
-      "name": "duty_scorekeeper",
-      "animated": false
+      "id": "1585105843840356484",
+      "name": "duty_scorekeeper_c41098",
+      "animated": false,
+      "art": "c41098"
     },
     "duty_snacks": {
-      "id": "1580628075320975413",
-      "name": "duty_snacks",
-      "animated": false
+      "id": "1585105845467881603",
+      "name": "duty_snacks_a42126",
+      "animated": false,
+      "art": "a42126"
     },
     "duty_water": {
-      "id": "1580628077082578975",
-      "name": "duty_water",
-      "animated": false
+      "id": "1585105846713458780",
+      "name": "duty_water_d6a4d5",
+      "animated": false,
+      "art": "d6a4d5"
     },
-    "sharpening": {
-      "id": "1580629047707176971",
-      "name": "sharpen_sharpening",
-      "animated": false
+    "elig_approved": {
+      "id": "1585105848596832317",
+      "name": "elig_approved_246437",
+      "animated": false,
+      "art": "246437"
     },
-    "venue": {
-      "id": "1580629094956007584",
-      "name": "sharpen_venue",
-      "animated": false
+    "elig_division": {
+      "id": "1585105850576670720",
+      "name": "elig_division_78b957",
+      "animated": false,
+      "art": "78b957"
+    },
+    "elig_playoff": {
+      "id": "1585105852350595096",
+      "name": "elig_playoff_8acfe0",
+      "animated": false,
+      "art": "8acfe0"
+    },
+    "elig_restricted": {
+      "id": "1585105853982187570",
+      "name": "elig_restricted_a88294",
+      "animated": false,
+      "art": "a88294"
+    },
+    "elig_roster": {
+      "id": "1585105855475351714",
+      "name": "elig_roster_c15c87",
+      "animated": false,
+      "art": "c15c87"
+    },
+    "fire_ring": {
+      "id": "1585105857006276649",
+      "name": "fire_ring_edd778",
+      "animated": false,
+      "art": "edd778"
+    },
+    "hollow_1": {
+      "id": "1585105859246293084",
+      "name": "hollow_1_414bbd",
+      "animated": false,
+      "art": "414bbd"
+    },
+    "hollow_11_16": {
+      "id": "1585105863042142262",
+      "name": "hollow_11_16_c87bfb",
+      "animated": false,
+      "art": "c87bfb"
+    },
+    "hollow_13_16": {
+      "id": "1585105865554272257",
+      "name": "hollow_13_16_cb48e9",
+      "animated": false,
+      "art": "cb48e9"
+    },
+    "hollow_15_16": {
+      "id": "1585105867181920346",
+      "name": "hollow_15_16_ead0a9",
+      "animated": false,
+      "art": "ead0a9"
+    },
+    "hollow_1_1_2": {
+      "id": "1585105868800663688",
+      "name": "hollow_1_1_2_5302a7",
+      "animated": false,
+      "art": "5302a7"
+    },
+    "hollow_1_1_4": {
+      "id": "1585105870616924230",
+      "name": "hollow_1_1_4_149663",
+      "animated": false,
+      "art": "149663"
+    },
+    "hollow_1_1_8": {
+      "id": "1585105872541982862",
+      "name": "hollow_1_1_8_51ddd3",
+      "animated": false,
+      "art": "51ddd3"
+    },
+    "hollow_1_2": {
+      "id": "1585105874224021605",
+      "name": "hollow_1_2_ad2c3e",
+      "animated": false,
+      "art": "ad2c3e"
+    },
+    "hollow_1_3_4": {
+      "id": "1585105878393290763",
+      "name": "hollow_1_3_4_44b67d",
+      "animated": false,
+      "art": "44b67d"
+    },
+    "hollow_1_4": {
+      "id": "1585105881044091132",
+      "name": "hollow_1_4_f20387",
+      "animated": false,
+      "art": "f20387"
+    },
+    "hollow_3_4": {
+      "id": "1585105882939789393",
+      "name": "hollow_3_4_c74433",
+      "animated": false,
+      "art": "c74433"
+    },
+    "hollow_3_8": {
+      "id": "1585105885733331034",
+      "name": "hollow_3_8_69aefc",
+      "animated": false,
+      "art": "69aefc"
+    },
+    "hollow_5_16": {
+      "id": "1585105887435952148",
+      "name": "hollow_5_16_6ccf5e",
+      "animated": false,
+      "art": "6ccf5e"
+    },
+    "hollow_5_8": {
+      "id": "1585105892754333897",
+      "name": "hollow_5_8_44fbe1",
+      "animated": false,
+      "art": "44fbe1"
+    },
+    "hollow_7_16": {
+      "id": "1585105896357232640",
+      "name": "hollow_7_16_1e74a4",
+      "animated": false,
+      "art": "1e74a4"
+    },
+    "hollow_7_8": {
+      "id": "1585105898160791624",
+      "name": "hollow_7_8_ae66ec",
+      "animated": false,
+      "art": "ae66ec"
+    },
+    "hollow_9_16": {
+      "id": "1585105900153208935",
+      "name": "hollow_9_16_c5f515",
+      "animated": false,
+      "art": "c5f515"
+    },
+    "hollow_change": {
+      "id": "1585105901344530547",
+      "name": "hollow_change_3158da",
+      "animated": false,
+      "art": "3158da"
+    },
+    "jersey_dark": {
+      "id": "1585105903298936933",
+      "name": "jersey_dark_7f5e02",
+      "animated": false,
+      "art": "7f5e02"
+    },
+    "jersey_light": {
+      "id": "1585105905131982968",
+      "name": "jersey_light_9086f3",
+      "animated": false,
+      "art": "9086f3"
+    },
+    "line_1": {
+      "id": "1585105906700394696",
+      "name": "line_1_393438",
+      "animated": false,
+      "art": "393438"
+    },
+    "line_2": {
+      "id": "1585105908009140224",
+      "name": "line_2_51ac7c",
+      "animated": false,
+      "art": "51ac7c"
+    },
+    "line_3": {
+      "id": "1585105910362152960",
+      "name": "line_3_a100da",
+      "animated": false,
+      "art": "a100da"
+    },
+    "line_4": {
+      "id": "1585105912270692462",
+      "name": "line_4_7e0d35",
+      "animated": false,
+      "art": "7e0d35"
+    },
+    "link_conflict": {
+      "id": "1585105915978453083",
+      "name": "link_conflict_e49dba",
+      "animated": false,
+      "art": "e49dba"
+    },
+    "link_linked": {
+      "id": "1585105919564582963",
+      "name": "link_linked_47456b",
+      "animated": false,
+      "art": "47456b"
+    },
+    "link_suggested": {
+      "id": "1585105922202538257",
+      "name": "link_suggested_43ddd0",
+      "animated": false,
+      "art": "43ddd0"
+    },
+    "link_unlinked": {
+      "id": "1585105924195098676",
+      "name": "link_unlinked_5ed93d",
+      "animated": false,
+      "art": "5ed93d"
+    },
+    "number_0": {
+      "id": "1585105927332175922",
+      "name": "number_0_bd0bbd",
+      "animated": false,
+      "art": "bd0bbd"
+    },
+    "number_00": {
+      "id": "1585105931048583338",
+      "name": "number_00_62b5da",
+      "animated": false,
+      "art": "62b5da"
+    },
+    "number_01": {
+      "id": "1585105934126948394",
+      "name": "number_01_c953b3",
+      "animated": false,
+      "art": "c953b3"
+    },
+    "number_02": {
+      "id": "1585105936345993216",
+      "name": "number_02_0b2abf",
+      "animated": false,
+      "art": "0b2abf"
+    },
+    "number_03": {
+      "id": "1585105942591307940",
+      "name": "number_03_83f0c7",
+      "animated": false,
+      "art": "83f0c7"
+    },
+    "number_04": {
+      "id": "1585105945988702269",
+      "name": "number_04_9a67e5",
+      "animated": false,
+      "art": "9a67e5"
+    },
+    "number_05": {
+      "id": "1585105947758694410",
+      "name": "number_05_627ca2",
+      "animated": false,
+      "art": "627ca2"
+    },
+    "number_06": {
+      "id": "1585105949247672501",
+      "name": "number_06_395f73",
+      "animated": false,
+      "art": "395f73"
+    },
+    "number_07": {
+      "id": "1585105950656954499",
+      "name": "number_07_e185ed",
+      "animated": false,
+      "art": "e185ed"
+    },
+    "number_08": {
+      "id": "1585105952087080962",
+      "name": "number_08_a3411b",
+      "animated": false,
+      "art": "a3411b"
+    },
+    "number_09": {
+      "id": "1585105954943537323",
+      "name": "number_09_728d3b",
+      "animated": false,
+      "art": "728d3b"
+    },
+    "number_1": {
+      "id": "1585105956105355428",
+      "name": "number_1_50a6d4",
+      "animated": false,
+      "art": "50a6d4"
+    },
+    "number_10": {
+      "id": "1585105958596648970",
+      "name": "number_10_908a2e",
+      "animated": false,
+      "art": "908a2e"
+    },
+    "number_11": {
+      "id": "1585105960475828324",
+      "name": "number_11_2d6906",
+      "animated": false,
+      "art": "2d6906"
+    },
+    "number_12": {
+      "id": "1585105961960472720",
+      "name": "number_12_c6c2d8",
+      "animated": false,
+      "art": "c6c2d8"
+    },
+    "number_13": {
+      "id": "1585105963726274600",
+      "name": "number_13_f4fc51",
+      "animated": false,
+      "art": "f4fc51"
+    },
+    "number_14": {
+      "id": "1585105966016364554",
+      "name": "number_14_342f4a",
+      "animated": false,
+      "art": "342f4a"
+    },
+    "number_15": {
+      "id": "1585105969573273631",
+      "name": "number_15_8223d7",
+      "animated": false,
+      "art": "8223d7"
+    },
+    "number_16": {
+      "id": "1585105971909500998",
+      "name": "number_16_8628a8",
+      "animated": false,
+      "art": "8628a8"
+    },
+    "number_17": {
+      "id": "1585105973092159620",
+      "name": "number_17_218814",
+      "animated": false,
+      "art": "218814"
+    },
+    "number_18": {
+      "id": "1585105975000698972",
+      "name": "number_18_6c2f2c",
+      "animated": false,
+      "art": "6c2f2c"
+    },
+    "number_19": {
+      "id": "1585105976522973336",
+      "name": "number_19_c57fc7",
+      "animated": false,
+      "art": "c57fc7"
+    },
+    "number_2": {
+      "id": "1585105978024525905",
+      "name": "number_2_f0b034",
+      "animated": false,
+      "art": "f0b034"
+    },
+    "number_20": {
+      "id": "1585105980771934258",
+      "name": "number_20_28374b",
+      "animated": false,
+      "art": "28374b"
+    },
+    "number_21": {
+      "id": "1585105984949456976",
+      "name": "number_21_02e9c2",
+      "animated": false,
+      "art": "02e9c2"
+    },
+    "number_22": {
+      "id": "1585105986358870066",
+      "name": "number_22_149874",
+      "animated": false,
+      "art": "149874"
+    },
+    "number_23": {
+      "id": "1585105988028207125",
+      "name": "number_23_c471ac",
+      "animated": false,
+      "art": "c471ac"
+    },
+    "number_24": {
+      "id": "1585105989554806906",
+      "name": "number_24_e7c413",
+      "animated": false,
+      "art": "e7c413"
+    },
+    "number_25": {
+      "id": "1585105990712426539",
+      "name": "number_25_2f43bc",
+      "animated": false,
+      "art": "2f43bc"
+    },
+    "number_26": {
+      "id": "1585105992712982528",
+      "name": "number_26_17e372",
+      "animated": false,
+      "art": "17e372"
+    },
+    "number_27": {
+      "id": "1585105994478915674",
+      "name": "number_27_d49e4f",
+      "animated": false,
+      "art": "d49e4f"
+    },
+    "number_28": {
+      "id": "1585105996211159040",
+      "name": "number_28_108075",
+      "animated": false,
+      "art": "108075"
+    },
+    "number_29": {
+      "id": "1585105997721243761",
+      "name": "number_29_ec68d3",
+      "animated": false,
+      "art": "ec68d3"
+    },
+    "number_3": {
+      "id": "1585105999201566864",
+      "name": "number_3_368ec1",
+      "animated": false,
+      "art": "368ec1"
+    },
+    "number_30": {
+      "id": "1585106001139466403",
+      "name": "number_30_85a242",
+      "animated": false,
+      "art": "85a242"
+    },
+    "number_31": {
+      "id": "1585106002653741146",
+      "name": "number_31_c1bd74",
+      "animated": false,
+      "art": "c1bd74"
+    },
+    "number_32": {
+      "id": "1585106004423479480",
+      "name": "number_32_30109b",
+      "animated": false,
+      "art": "30109b"
+    },
+    "number_33": {
+      "id": "1585106006529286226",
+      "name": "number_33_a2471e",
+      "animated": false,
+      "art": "a2471e"
+    },
+    "number_34": {
+      "id": "1585106008806526996",
+      "name": "number_34_23dc6b",
+      "animated": false,
+      "art": "23dc6b"
+    },
+    "number_35": {
+      "id": "1585106010622656624",
+      "name": "number_35_6ee31e",
+      "animated": false,
+      "art": "6ee31e"
+    },
+    "number_36": {
+      "id": "1585106011771904253",
+      "name": "number_36_675323",
+      "animated": false,
+      "art": "675323"
+    },
+    "number_37": {
+      "id": "1585106014133428384",
+      "name": "number_37_747009",
+      "animated": false,
+      "art": "747009"
+    },
+    "number_38": {
+      "id": "1585106016473710723",
+      "name": "number_38_50d5bd",
+      "animated": false,
+      "art": "50d5bd"
+    },
+    "number_39": {
+      "id": "1585106018088783983",
+      "name": "number_39_947fe1",
+      "animated": false,
+      "art": "947fe1"
+    },
+    "number_4": {
+      "id": "1585106022559653960",
+      "name": "number_4_37a546",
+      "animated": false,
+      "art": "37a546"
+    },
+    "number_40": {
+      "id": "1585106024229113907",
+      "name": "number_40_1c905f",
+      "animated": false,
+      "art": "1c905f"
+    },
+    "number_41": {
+      "id": "1585106026213150731",
+      "name": "number_41_792074",
+      "animated": false,
+      "art": "792074"
+    },
+    "number_42": {
+      "id": "1585106027832156262",
+      "name": "number_42_5d9e1a",
+      "animated": false,
+      "art": "5d9e1a"
+    },
+    "number_43": {
+      "id": "1585106030042554529",
+      "name": "number_43_e9f551",
+      "animated": false,
+      "art": "e9f551"
+    },
+    "number_44": {
+      "id": "1585106032831631473",
+      "name": "number_44_75a3bd",
+      "animated": false,
+      "art": "75a3bd"
+    },
+    "number_45": {
+      "id": "1585106034194911394",
+      "name": "number_45_fa3d78",
+      "animated": false,
+      "art": "fa3d78"
+    },
+    "number_46": {
+      "id": "1585106036220764202",
+      "name": "number_46_b699ef",
+      "animated": false,
+      "art": "b699ef"
+    },
+    "number_47": {
+      "id": "1585106038183567452",
+      "name": "number_47_444798",
+      "animated": false,
+      "art": "444798"
+    },
+    "number_48": {
+      "id": "1585106040465395732",
+      "name": "number_48_ee41d4",
+      "animated": false,
+      "art": "ee41d4"
+    },
+    "number_49": {
+      "id": "1585106042218614804",
+      "name": "number_49_095fe9",
+      "animated": false,
+      "art": "095fe9"
+    },
+    "number_5": {
+      "id": "1585106043690819634",
+      "name": "number_5_1d5f29",
+      "animated": false,
+      "art": "1d5f29"
+    },
+    "number_50": {
+      "id": "1585106044848443406",
+      "name": "number_50_b68c02",
+      "animated": false,
+      "art": "b68c02"
+    },
+    "number_51": {
+      "id": "1585106046563786943",
+      "name": "number_51_5b638d",
+      "animated": false,
+      "art": "5b638d"
+    },
+    "number_52": {
+      "id": "1585106052351926332",
+      "name": "number_52_f5fa3b",
+      "animated": false,
+      "art": "f5fa3b"
+    },
+    "number_53": {
+      "id": "1585106053715198034",
+      "name": "number_53_a10ccf",
+      "animated": false,
+      "art": "a10ccf"
+    },
+    "number_54": {
+      "id": "1585106055216758805",
+      "name": "number_54_3cc247",
+      "animated": false,
+      "art": "3cc247"
+    },
+    "number_55": {
+      "id": "1585106057037086790",
+      "name": "number_55_e49269",
+      "animated": false,
+      "art": "e49269"
+    },
+    "number_56": {
+      "id": "1585106059117461666",
+      "name": "number_56_5dd9e3",
+      "animated": false,
+      "art": "5dd9e3"
+    },
+    "number_57": {
+      "id": "1585106060669091980",
+      "name": "number_57_e43a9c",
+      "animated": false,
+      "art": "e43a9c"
+    },
+    "number_58": {
+      "id": "1585106062820905000",
+      "name": "number_58_a2b61c",
+      "animated": false,
+      "art": "a2b61c"
+    },
+    "number_59": {
+      "id": "1585106064788168795",
+      "name": "number_59_5d7ae1",
+      "animated": false,
+      "art": "5d7ae1"
+    },
+    "number_6": {
+      "id": "1585106066239135744",
+      "name": "number_6_3741cb",
+      "animated": false,
+      "art": "3741cb"
+    },
+    "number_60": {
+      "id": "1585106068462379188",
+      "name": "number_60_432e28",
+      "animated": false,
+      "art": "432e28"
+    },
+    "number_61": {
+      "id": "1585106070018334842",
+      "name": "number_61_d3ffbc",
+      "animated": false,
+      "art": "d3ffbc"
+    },
+    "number_62": {
+      "id": "1585106072631251027",
+      "name": "number_62_98a9ce",
+      "animated": false,
+      "art": "98a9ce"
+    },
+    "number_63": {
+      "id": "1585106074581598359",
+      "name": "number_63_d0c35f",
+      "animated": false,
+      "art": "d0c35f"
+    },
+    "number_64": {
+      "id": "1585106076079226890",
+      "name": "number_64_4b9b34",
+      "animated": false,
+      "art": "4b9b34"
+    },
+    "number_65": {
+      "id": "1585106077417087067",
+      "name": "number_65_5931c3",
+      "animated": false,
+      "art": "5931c3"
+    },
+    "number_66": {
+      "id": "1585106079568760882",
+      "name": "number_66_c077ec",
+      "animated": false,
+      "art": "c077ec"
+    },
+    "number_67": {
+      "id": "1585106083490439218",
+      "name": "number_67_e8d6e1",
+      "animated": false,
+      "art": "e8d6e1"
+    },
+    "number_68": {
+      "id": "1585106085432533072",
+      "name": "number_68_61cd66",
+      "animated": false,
+      "art": "61cd66"
+    },
+    "number_69": {
+      "id": "1585106087017713754",
+      "name": "number_69_8edfbc",
+      "animated": false,
+      "art": "8edfbc"
+    },
+    "number_7": {
+      "id": "1585106088552964226",
+      "name": "number_7_3f0c79",
+      "animated": false,
+      "art": "3f0c79"
+    },
+    "number_70": {
+      "id": "1585106091245834291",
+      "name": "number_70_e6485e",
+      "animated": false,
+      "art": "e6485e"
+    },
+    "number_71": {
+      "id": "1585106092587884669",
+      "name": "number_71_b7d6c4",
+      "animated": false,
+      "art": "b7d6c4"
+    },
+    "number_72": {
+      "id": "1585106095645659166",
+      "name": "number_72_c7b490",
+      "animated": false,
+      "art": "c7b490"
+    },
+    "number_73": {
+      "id": "1585106096916402228",
+      "name": "number_73_6a4f96",
+      "animated": false,
+      "art": "6a4f96"
+    },
+    "number_74": {
+      "id": "1585106098493456516",
+      "name": "number_74_762153",
+      "animated": false,
+      "art": "762153"
+    },
+    "number_75": {
+      "id": "1585106100104069220",
+      "name": "number_75_95e05c",
+      "animated": false,
+      "art": "95e05c"
+    },
+    "number_76": {
+      "id": "1585106101689524295",
+      "name": "number_76_f8eadb",
+      "animated": false,
+      "art": "f8eadb"
+    },
+    "number_77": {
+      "id": "1585106103639998504",
+      "name": "number_77_83c38d",
+      "animated": false,
+      "art": "83c38d"
+    },
+    "number_78": {
+      "id": "1585106105376309248",
+      "name": "number_78_7c7076",
+      "animated": false,
+      "art": "7c7076"
+    },
+    "number_79": {
+      "id": "1585106106806706259",
+      "name": "number_79_af0922",
+      "animated": false,
+      "art": "af0922"
+    },
+    "number_8": {
+      "id": "1585106112066093168",
+      "name": "number_8_3557ed",
+      "animated": false,
+      "art": "3557ed"
+    },
+    "number_80": {
+      "id": "1585106113244958722",
+      "name": "number_80_0d5842",
+      "animated": false,
+      "art": "0d5842"
+    },
+    "number_81": {
+      "id": "1585106115354566797",
+      "name": "number_81_970d97",
+      "animated": false,
+      "art": "970d97"
+    },
+    "number_82": {
+      "id": "1585106116952727603",
+      "name": "number_82_99e96b",
+      "animated": false,
+      "art": "99e96b"
+    },
+    "number_83": {
+      "id": "1585106118231859322",
+      "name": "number_83_a1a342",
+      "animated": false,
+      "art": "a1a342"
+    },
+    "number_84": {
+      "id": "1585106120035541072",
+      "name": "number_84_2acb2d",
+      "animated": false,
+      "art": "2acb2d"
+    },
+    "number_85": {
+      "id": "1585106121583108272",
+      "name": "number_85_fcdc7c",
+      "animated": false,
+      "art": "fcdc7c"
+    },
+    "number_86": {
+      "id": "1585106123546034207",
+      "name": "number_86_b608e4",
+      "animated": false,
+      "art": "b608e4"
+    },
+    "number_87": {
+      "id": "1585106125387206778",
+      "name": "number_87_f017ae",
+      "animated": false,
+      "art": "f017ae"
+    },
+    "number_88": {
+      "id": "1585106127245414492",
+      "name": "number_88_1db649",
+      "animated": false,
+      "art": "1db649"
+    },
+    "number_89": {
+      "id": "1585106128977797140",
+      "name": "number_89_9c8850",
+      "animated": false,
+      "art": "9c8850"
+    },
+    "number_9": {
+      "id": "1585106130344874064",
+      "name": "number_9_48d68c",
+      "animated": false,
+      "art": "48d68c"
+    },
+    "number_90": {
+      "id": "1585106132219859026",
+      "name": "number_90_30daaf",
+      "animated": false,
+      "art": "30daaf"
+    },
+    "number_91": {
+      "id": "1585106134254231653",
+      "name": "number_91_eb0ff2",
+      "animated": false,
+      "art": "eb0ff2"
+    },
+    "number_92": {
+      "id": "1585106136363704320",
+      "name": "number_92_52932a",
+      "animated": false,
+      "art": "52932a"
+    },
+    "number_93": {
+      "id": "1585106138502791328",
+      "name": "number_93_c8ce4a",
+      "animated": false,
+      "art": "c8ce4a"
+    },
+    "number_94": {
+      "id": "1585106140440690828",
+      "name": "number_94_d98c6b",
+      "animated": false,
+      "art": "d98c6b"
+    },
+    "number_95": {
+      "id": "1585106142089183332",
+      "name": "number_95_d0e89b",
+      "animated": false,
+      "art": "d0e89b"
+    },
+    "number_96": {
+      "id": "1585106143762718783",
+      "name": "number_96_0143bd",
+      "animated": false,
+      "art": "0143bd"
+    },
+    "number_97": {
+      "id": "1585106145649893427",
+      "name": "number_97_5f0ead",
+      "animated": false,
+      "art": "5f0ead"
+    },
+    "number_98": {
+      "id": "1585106147239796776",
+      "name": "number_98_c6706d",
+      "animated": false,
+      "art": "c6706d"
+    },
+    "number_99": {
+      "id": "1585106148707536936",
+      "name": "number_99_fc4c01",
+      "animated": false,
+      "art": "fc4c01"
+    },
+    "pair_1": {
+      "id": "1585106150263750759",
+      "name": "pair_1_27d6e1",
+      "animated": false,
+      "art": "27d6e1"
+    },
+    "pair_2": {
+      "id": "1585106153086386318",
+      "name": "pair_2_360c8a",
+      "animated": false,
+      "art": "360c8a"
+    },
+    "pair_3": {
+      "id": "1585106154738942103",
+      "name": "pair_3_b0bc46",
+      "animated": false,
+      "art": "b0bc46"
+    },
+    "pen_bench": {
+      "id": "1585106156349562951",
+      "name": "pen_bench_c18b1b",
+      "animated": false,
+      "art": "c18b1b"
+    },
+    "pen_double": {
+      "id": "1585106165539409972",
+      "name": "pen_double_f9774d",
+      "animated": false,
+      "art": "f9774d"
+    },
+    "pen_game": {
+      "id": "1585106171990114314",
+      "name": "pen_game_52e1a6",
+      "animated": false,
+      "art": "52e1a6"
+    },
+    "pen_major": {
+      "id": "1585106174716547183",
+      "name": "pen_major_3876b2",
+      "animated": false,
+      "art": "3876b2"
+    },
+    "pen_match": {
+      "id": "1585106177828855840",
+      "name": "pen_match_17674b",
+      "animated": false,
+      "art": "17674b"
+    },
+    "pen_minor": {
+      "id": "1585106179460173925",
+      "name": "pen_minor_334bf3",
+      "animated": false,
+      "art": "334bf3"
+    },
+    "pen_misconduct": {
+      "id": "1585106182752698518",
+      "name": "pen_misconduct_56d63d",
+      "animated": false,
+      "art": "56d63d"
+    },
+    "pen_shot": {
+      "id": "1585106186217324694",
+      "name": "pen_shot_58ff72",
+      "animated": false,
+      "art": "58ff72"
+    },
+    "pen_unknown": {
+      "id": "1585106188788301924",
+      "name": "pen_unknown_db4a98",
+      "animated": false,
+      "art": "db4a98"
+    },
+    "pos_any": {
+      "id": "1585106190751506565",
+      "name": "pos_any_d451b5",
+      "animated": false,
+      "art": "d451b5"
+    },
+    "pos_c": {
+      "id": "1585106192290680994",
+      "name": "pos_c_8c3d58",
+      "animated": false,
+      "art": "8c3d58"
+    },
+    "pos_c_alt": {
+      "id": "1585106193615945859",
+      "name": "pos_c_alt_d151c8",
+      "animated": false,
+      "art": "d151c8"
+    },
+    "pos_d": {
+      "id": "1585106195872743454",
+      "name": "pos_d_24ec1e",
+      "animated": false,
+      "art": "24ec1e"
+    },
+    "pos_d_alt": {
+      "id": "1585106197516656740",
+      "name": "pos_d_alt_3e1498",
+      "animated": false,
+      "art": "3e1498"
+    },
+    "pos_g": {
+      "id": "1585106199026602014",
+      "name": "pos_g_c32001",
+      "animated": false,
+      "art": "c32001"
+    },
+    "pos_g_alt": {
+      "id": "1585106200444407898",
+      "name": "pos_g_alt_83fc8e",
+      "animated": false,
+      "art": "83fc8e"
+    },
+    "pos_s": {
+      "id": "1585106201878995106",
+      "name": "pos_s_61b67a",
+      "animated": false,
+      "art": "61b67a"
+    },
+    "pos_w": {
+      "id": "1585106203577688125",
+      "name": "pos_w_5017cd",
+      "animated": false,
+      "art": "5017cd"
+    },
+    "pos_w_alt": {
+      "id": "1585106206278819942",
+      "name": "pos_w_alt_6a4cf5",
+      "animated": false,
+      "art": "6a4cf5"
+    },
+    "radius_ring": {
+      "id": "1585106212406435960",
+      "name": "radius_ring_2f5499",
+      "animated": false,
+      "art": "2f5499"
+    },
+    "rank_a": {
+      "id": "1585106214411309237",
+      "name": "rank_a_0c4c72",
+      "animated": false,
+      "art": "0c4c72"
+    },
+    "rank_c": {
+      "id": "1585106216965767199",
+      "name": "rank_c_570712",
+      "animated": false,
+      "art": "570712"
+    },
+    "result_loss": {
+      "id": "1585106219318906941",
+      "name": "result_loss_d8d117",
+      "animated": false,
+      "art": "d8d117"
+    },
+    "result_otl": {
+      "id": "1585106221072126125",
+      "name": "result_otl_9367cd",
+      "animated": false,
+      "art": "9367cd"
+    },
+    "result_otw": {
+      "id": "1585106222749589618",
+      "name": "result_otw_839f1a",
+      "animated": false,
+      "art": "839f1a"
+    },
+    "result_tie": {
+      "id": "1585106224460861450",
+      "name": "result_tie_19c5f1",
+      "animated": false,
+      "art": "19c5f1"
+    },
+    "result_win": {
+      "id": "1585106225895579768",
+      "name": "result_win_e73ef1",
+      "animated": false,
+      "art": "e73ef1"
+    },
+    "roll_excused": {
+      "id": "1585106227200000154",
+      "name": "roll_excused_c065d2",
+      "animated": false,
+      "art": "c065d2"
+    },
+    "roll_here": {
+      "id": "1585106229422719006",
+      "name": "roll_here_9e1a2a",
+      "animated": false,
+      "art": "9e1a2a"
+    },
+    "roll_late": {
+      "id": "1585106231805091861",
+      "name": "roll_late_e4a0e6",
+      "animated": false,
+      "art": "e4a0e6"
+    },
+    "roll_noshow": {
+      "id": "1585106233608904794",
+      "name": "roll_noshow_ca0350",
+      "animated": false,
+      "art": "ca0350"
+    },
+    "roll_unmarked": {
+      "id": "1585106235445739652",
+      "name": "roll_unmarked_0a2294",
+      "animated": false,
+      "art": "0a2294"
+    },
+    "sharpen": {
+      "id": "1585106237203288064",
+      "name": "sharpen_741511",
+      "animated": false,
+      "art": "741511"
+    },
+    "activity": {
+      "id": "1585106238927282226",
+      "name": "sharpen_activity_075a0a",
+      "animated": false,
+      "art": "075a0a"
+    },
+    "appeal": {
+      "id": "1585106240869236866",
+      "name": "sharpen_appeal_3e04a2",
+      "animated": false,
+      "art": "3e04a2"
+    },
+    "back": {
+      "id": "1585106242299232408",
+      "name": "sharpen_back_180a99",
+      "animated": false,
+      "art": "180a99"
+    },
+    "blade": {
+      "id": "1585106244643987497",
+      "name": "sharpen_blade_95f7fa",
+      "animated": false,
+      "art": "95f7fa"
+    },
+    "calendar": {
+      "id": "1585106246585815244",
+      "name": "sharpen_calendar_0c85b1",
+      "animated": false,
+      "art": "0c85b1"
+    },
+    "cancel": {
+      "id": "1585106248766849034",
+      "name": "sharpen_cancel_efc634",
+      "animated": false,
+      "art": "efc634"
     },
     "clock": {
-      "id": "",
-      "name": "",
-      "animated": false
+      "id": "1585106254362189965",
+      "name": "sharpen_clock_990ae0",
+      "animated": false,
+      "art": "990ae0"
+    },
+    "complete": {
+      "id": "1585106256220397568",
+      "name": "sharpen_complete_8d27d1",
+      "animated": false,
+      "art": "8d27d1"
+    },
+    "cycles": {
+      "id": "1585106257952510024",
+      "name": "sharpen_cycles_0aa24e",
+      "animated": false,
+      "art": "0aa24e"
+    },
+    "dashboard": {
+      "id": "1585106261643632663",
+      "name": "sharpen_dashboard_e6c26d",
+      "animated": false,
+      "art": "e6c26d"
+    },
+    "denied": {
+      "id": "1585106263128146131",
+      "name": "sharpen_denied_5121c4",
+      "animated": false,
+      "art": "5121c4"
+    },
+    "dm_blocked": {
+      "id": "1585106264990679080",
+      "name": "sharpen_dm_blocked_3f4544",
+      "animated": false,
+      "art": "3f4544"
     },
     "drill": {
-      "id": "",
-      "name": "",
-      "animated": false
+      "id": "1585106266462883890",
+      "name": "sharpen_drill_444733",
+      "animated": false,
+      "art": "444733"
+    },
+    "ejected": {
+      "id": "1585106267959984289",
+      "name": "sharpen_ejected_587dcb",
+      "animated": false,
+      "art": "587dcb"
     },
     "film": {
-      "id": "",
-      "name": "",
-      "animated": false
+      "id": "1585106269470068859",
+      "name": "sharpen_film_866438",
+      "animated": false,
+      "art": "866438"
     },
-    "workout": {
-      "id": "",
-      "name": "",
-      "animated": false
+    "fire": {
+      "id": "1585106270967435429",
+      "name": "sharpen_fire_7616e1",
+      "animated": false,
+      "art": "7616e1"
     },
-    "undo": {
-      "id": "",
-      "name": "",
-      "animated": false
+    "game": {
+      "id": "1585106272783704095",
+      "name": "sharpen_game_cffd2f",
+      "animated": false,
+      "art": "cffd2f"
     },
-    "phone": {
-      "id": "",
-      "name": "",
-      "animated": false
+    "game_away": {
+      "id": "1585106274545180824",
+      "name": "sharpen_game_away_ab868f",
+      "animated": false,
+      "art": "ab868f"
+    },
+    "game_cancelled": {
+      "id": "1585106276122230784",
+      "name": "sharpen_game_cancelled_68f9c6",
+      "animated": false,
+      "art": "68f9c6"
+    },
+    "game_day": {
+      "id": "1585106279364300891",
+      "name": "sharpen_game_day_3b5f60",
+      "animated": false,
+      "art": "3b5f60"
+    },
+    "game_final": {
+      "id": "1585106280903741473",
+      "name": "sharpen_game_final_df19f9",
+      "animated": false,
+      "art": "df19f9"
+    },
+    "game_forfeit": {
+      "id": "1585106283449557066",
+      "name": "sharpen_game_forfeit_6ba458",
+      "animated": false,
+      "art": "6ba458"
+    },
+    "game_home": {
+      "id": "1585106285647499335",
+      "name": "sharpen_game_home_8584b3",
+      "animated": false,
+      "art": "8584b3"
+    },
+    "game_live": {
+      "id": "1585106287094661378",
+      "name": "sharpen_game_live_a2e765",
+      "animated": false,
+      "art": "a2e765"
+    },
+    "game_manage": {
+      "id": "1585106289296679004",
+      "name": "sharpen_game_manage_46b2f5",
+      "animated": false,
+      "art": "46b2f5"
+    },
+    "game_moved": {
+      "id": "1585106290815017000",
+      "name": "sharpen_game_moved_b26da7",
+      "animated": false,
+      "art": "b26da7"
+    },
+    "goalie_start": {
+      "id": "1585106292400197704",
+      "name": "sharpen_goalie_start_6a8277",
+      "animated": false,
+      "art": "6a8277"
+    },
+    "help": {
+      "id": "1585106294078177290",
+      "name": "sharpen_help_cb5cdd",
+      "animated": false,
+      "art": "cb5cdd"
+    },
+    "history": {
+      "id": "1585106295739121754",
+      "name": "sharpen_history_9ea4e0",
+      "animated": false,
+      "art": "9ea4e0"
     },
     "hone_plus": {
-      "id": "",
-      "name": "",
-      "animated": false
+      "id": "1585106297316180018",
+      "name": "sharpen_hone_plus_cf679e",
+      "animated": false,
+      "art": "cf679e"
     },
     "kept": {
-      "id": "",
-      "name": "",
-      "animated": false
+      "id": "1585106298733723708",
+      "name": "sharpen_kept_f8ae95",
+      "animated": false,
+      "art": "f8ae95"
+    },
+    "label": {
+      "id": "1585106300738470058",
+      "name": "sharpen_label_60c3b8",
+      "animated": false,
+      "art": "60c3b8"
+    },
+    "league": {
+      "id": "1585106302546346145",
+      "name": "sharpen_league_4cccd1",
+      "animated": false,
+      "art": "4cccd1"
+    },
+    "league_decides": {
+      "id": "1585106303972540526",
+      "name": "sharpen_league_decides_21439d",
+      "animated": false,
+      "art": "21439d"
+    },
+    "left_skate": {
+      "id": "1585106306795307171",
+      "name": "sharpen_left_skate_27f352",
+      "animated": false,
+      "art": "27f352"
+    },
+    "lineup_draft": {
+      "id": "1585106308145877104",
+      "name": "sharpen_lineup_draft_0650d0",
+      "animated": false,
+      "art": "0650d0"
+    },
+    "lineup_published": {
+      "id": "1585106310087704696",
+      "name": "sharpen_lineup_published_22d68e",
+      "animated": false,
+      "art": "22d68e"
+    },
+    "lineup_rebuild": {
+      "id": "1585106312969330778",
+      "name": "sharpen_lineup_rebuild_c7c3e9",
+      "animated": false,
+      "art": "c7c3e9"
+    },
+    "locker": {
+      "id": "1585106315707940904",
+      "name": "sharpen_locker_70d6ad",
+      "animated": false,
+      "art": "70d6ad"
+    },
+    "mvp": {
+      "id": "1585106317494718475",
+      "name": "sharpen_mvp_116bff",
+      "animated": false,
+      "art": "116bff"
+    },
+    "next": {
+      "id": "1585106320162553926",
+      "name": "sharpen_next_0f8c1b",
+      "animated": false,
+      "art": "0f8c1b"
     },
     "no_signal": {
-      "id": "",
-      "name": "",
-      "animated": false
+      "id": "1585106321777234020",
+      "name": "sharpen_no_signal_e2c425",
+      "animated": false,
+      "art": "e2c425"
+    },
+    "note": {
+      "id": "1585106323190587432",
+      "name": "sharpen_note_641ee0",
+      "animated": false,
+      "art": "641ee0"
+    },
+    "people": {
+      "id": "1585106324516245585",
+      "name": "sharpen_people_f8a2d8",
+      "animated": false,
+      "art": "f8a2d8"
+    },
+    "phone": {
+      "id": "1585106325988315136",
+      "name": "sharpen_phone_d0f767",
+      "animated": false,
+      "art": "d0f767"
+    },
+    "pool": {
+      "id": "1585106327766835434",
+      "name": "sharpen_pool_8d01ee",
+      "animated": false,
+      "art": "8d01ee"
+    },
+    "positions": {
+      "id": "1585106329717051473",
+      "name": "sharpen_positions_cd4429",
+      "animated": false,
+      "art": "cd4429"
+    },
+    "privacy": {
+      "id": "1585106331340251136",
+      "name": "sharpen_privacy_64f566",
+      "animated": false,
+      "art": "64f566"
+    },
+    "quiet": {
+      "id": "1585106335031099443",
+      "name": "sharpen_quiet_ac4253",
+      "animated": false,
+      "art": "ac4253"
+    },
+    "radius": {
+      "id": "1585106337220661439",
+      "name": "sharpen_radius_11824c",
+      "animated": false,
+      "art": "11824c"
+    },
+    "register": {
+      "id": "1585106339074678985",
+      "name": "sharpen_register_134ea9",
+      "animated": false,
+      "art": "134ea9"
+    },
+    "reminder": {
+      "id": "1585106340630757439",
+      "name": "sharpen_reminder_467553",
+      "animated": false,
+      "art": "467553"
+    },
+    "reminder_off": {
+      "id": "1585106342644031531",
+      "name": "sharpen_reminder_off_cba72f",
+      "animated": false,
+      "art": "cba72f"
+    },
+    "request": {
+      "id": "1585106344342716528",
+      "name": "sharpen_request_0386b8",
+      "animated": false,
+      "art": "0386b8"
+    },
+    "reserved": {
+      "id": "1585106346171179198",
+      "name": "sharpen_reserved_870d13",
+      "animated": false,
+      "art": "870d13"
+    },
+    "right_skate": {
+      "id": "1585106347928850463",
+      "name": "sharpen_right_skate_ea7123",
+      "animated": false,
+      "art": "ea7123"
+    },
+    "ring_low": {
+      "id": "1585106349597925419",
+      "name": "sharpen_ring_low_49ed36",
+      "animated": false,
+      "art": "49ed36"
+    },
+    "rink": {
+      "id": "1585106351754055832",
+      "name": "sharpen_rink_75f5a1",
+      "animated": false,
+      "art": "75f5a1"
+    },
+    "roster_full": {
+      "id": "1585106353599549500",
+      "name": "sharpen_roster_full_2ec432",
+      "animated": false,
+      "art": "2ec432"
+    },
+    "roster_scratch": {
+      "id": "1585106356627701841",
+      "name": "sharpen_roster_scratch_544eb2",
+      "animated": false,
+      "art": "544eb2"
+    },
+    "roster_short": {
+      "id": "1585106359362396242",
+      "name": "sharpen_roster_short_444e91",
+      "animated": false,
+      "art": "444e91"
+    },
+    "roster_spare": {
+      "id": "1585106361765855272",
+      "name": "sharpen_roster_spare_aef862",
+      "animated": false,
+      "art": "aef862"
+    },
+    "roster_sub": {
+      "id": "1585106363418415125",
+      "name": "sharpen_roster_sub_6c46f1",
+      "animated": false,
+      "art": "6c46f1"
+    },
+    "rules": {
+      "id": "1585106364882096178",
+      "name": "sharpen_rules_a6b26d",
+      "animated": false,
+      "art": "a6b26d"
+    },
+    "scan": {
+      "id": "1585106366501101568",
+      "name": "sharpen_scan_19b1f7",
+      "animated": false,
+      "art": "19b1f7"
+    },
+    "servers": {
+      "id": "1585106368279478352",
+      "name": "sharpen_servers_55cf84",
+      "animated": false,
+      "art": "55cf84"
+    },
+    "settings": {
+      "id": "1585106370074509433",
+      "name": "sharpen_settings_1097d8",
+      "animated": false,
+      "art": "1097d8"
+    },
+    "sharpening": {
+      "id": "1585106371752230982",
+      "name": "sharpen_sharpening_31ffc8",
+      "animated": false,
+      "art": "31ffc8"
+    },
+    "skipped": {
+      "id": "1585106375107682426",
+      "name": "sharpen_skipped_23df9c",
+      "animated": false,
+      "art": "23df9c"
+    },
+    "stat_assist": {
+      "id": "1585106377620062280",
+      "name": "sharpen_stat_assist_0a606e",
+      "animated": false,
+      "art": "0a606e"
+    },
+    "stat_goal": {
+      "id": "1585106379411165349",
+      "name": "sharpen_stat_goal_a9ca4a",
+      "animated": false,
+      "art": "a9ca4a"
+    },
+    "stat_penalty": {
+      "id": "1585106382506696816",
+      "name": "sharpen_stat_penalty_2ea4ee",
+      "animated": false,
+      "art": "2ea4ee"
+    },
+    "stat_save": {
+      "id": "1585106384033161278",
+      "name": "sharpen_stat_save_7d294d",
+      "animated": false,
+      "art": "7d294d"
+    },
+    "stat_shutout": {
+      "id": "1585106386952388638",
+      "name": "sharpen_stat_shutout_04b0e5",
+      "animated": false,
+      "art": "04b0e5"
+    },
+    "stats": {
+      "id": "1585106389049810944",
+      "name": "sharpen_stats_084ca7",
+      "animated": false,
+      "art": "084ca7"
+    },
+    "sync": {
+      "id": "1585106390685458453",
+      "name": "sharpen_sync_b49f92",
+      "animated": false,
+      "art": "b49f92"
+    },
+    "sync_failed": {
+      "id": "1585106392451121152",
+      "name": "sharpen_sync_failed_d20de0",
+      "animated": false,
+      "art": "d20de0"
+    },
+    "team": {
+      "id": "1585106394208665701",
+      "name": "sharpen_team_517049",
+      "animated": false,
+      "art": "517049"
+    },
+    "undo": {
+      "id": "1585106396217876500",
+      "name": "sharpen_undo_2c8d42",
+      "animated": false,
+      "art": "2c8d42"
+    },
+    "venue": {
+      "id": "1585106397794672791",
+      "name": "sharpen_venue_f4eaa1",
+      "animated": false,
+      "art": "f4eaa1"
+    },
+    "waitlist": {
+      "id": "1585106399682367568",
+      "name": "sharpen_waitlist_ed3570",
+      "animated": false,
+      "art": "ed3570"
+    },
+    "warning": {
+      "id": "1585106401162829904",
+      "name": "sharpen_warning_34c600",
+      "animated": false,
+      "art": "34c600"
+    },
+    "workout": {
+      "id": "1585106402957860884",
+      "name": "sharpen_workout_c26579",
+      "animated": false,
+      "art": "c26579"
+    },
+    "susp_active": {
+      "id": "1585106405860442143",
+      "name": "susp_active_1fad75",
+      "animated": false,
+      "art": "1fad75"
+    },
+    "susp_likely": {
+      "id": "1585106408028766290",
+      "name": "susp_likely_abf12b",
+      "animated": false,
+      "art": "abf12b"
+    },
+    "susp_served": {
+      "id": "1585106410406944946",
+      "name": "susp_served_77f1f7",
+      "animated": false,
+      "art": "77f1f7"
     }
   }
 }
