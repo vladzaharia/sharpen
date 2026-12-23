@@ -277,6 +277,11 @@ function Both({
     );
   }
 
+  // Coming back to what to do, the film may have been started meanwhile.
+  useLayoutEffect(() => {
+    if (applied.current === "do") film.pause();
+  }, [film]);
+
   // The page may turn to the other side on its own.
   useLayoutEffect(() => {
     if (applied.current === side) return;

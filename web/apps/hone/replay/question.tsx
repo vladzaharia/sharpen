@@ -136,6 +136,7 @@ function Ask({
             onSide={turn}
             stage={stage}
             play={asked.play}
+            onPlaying={asked.setDrawing}
             {...slots}
           />
           <Next

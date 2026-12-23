@@ -13,12 +13,15 @@ export type Asked = {
   turn(side: AnswerSide): void;
   /** The drawn play, while it has the play button. */
   play: RefObject<{ toggle(): void } | null>;
+  drawing: boolean;
+  setDrawing(playing: boolean): void;
 };
 
 export function useAsked(desk: Desk): Asked {
   const { moment } = desk;
   const id = moment?.id;
   const play = useRef<{ toggle(): void }>(null);
+  const [drawing, setDrawing] = useState(false);
   // Back from a drill, the answer is still open, and so is what to do.
   const fresh = () =>
     id !== undefined && desk.bookmark?.read === id
@@ -43,5 +46,7 @@ export function useAsked(desk: Desk): Asked {
       if (said !== undefined) set((now) => ({ ...now, side }));
     },
     play,
+    drawing,
+    setDrawing,
   };
 }

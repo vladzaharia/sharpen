@@ -24,8 +24,14 @@ export function angleName({ net, view, fixed }: Desk) {
   return fixed || view === "pano" ? "Pano" : "Auto";
 }
 
-function PlayKey({ desk, press }: { desk: Desk; press?(): void }) {
-  const { playing, ended, loading } = desk.state;
+function PlayKey({
+  state,
+  press,
+}: {
+  state: { playing: boolean; ended?: boolean; loading?: boolean };
+  press(): void;
+}) {
+  const { playing, ended, loading } = state;
   const label = playing ? "Pause" : ended ? "Play again" : "Play";
   const Sign = playing ? Pause : ended ? RotateCcw : Play;
   return (
@@ -35,7 +41,7 @@ function PlayKey({ desk, press }: { desk: Desk; press?(): void }) {
       aria-label={label}
       title={label}
       disabled={loading && !playing}
-      onClick={press ?? desk.toggle}
+      onClick={press}
     >
       <Sign aria-hidden />
     </button>
@@ -70,7 +76,7 @@ export function Keys({
       >
         <Rewind aria-hidden />
       </button>
-      <PlayKey desk={desk} />
+      <PlayKey state={state} press={desk.toggle} />
       <button
         type="button"
         data-jump
@@ -163,8 +169,11 @@ speedNames.sort((a, b) => Number(a.value) - Number(b.value));
 export function MiniBar({
   desk,
   under,
+  drawing,
 }: {
   desk: Desk;
+  /** The drawn play, while it has the picture: the film rests behind it. */
+  drawing?: { playing: boolean; toggle(): void };
   under: RefObject<HTMLElement | null>;
 }) {
   const [away, set] = useState(false);
@@ -180,7 +189,10 @@ export function MiniBar({
   }, [under]);
   return (
     <div className="hone-keys__mini" hidden={!away}>
-      <PlayKey desk={desk} press={desk.toggleUnseen} />
+      <PlayKey
+        state={drawing ?? desk.state}
+        press={drawing?.toggle ?? desk.toggleUnseen}
+      />
       <span className="hone-keys__mini-clock">
         {replayClock(desk.state.seconds)}
       </span>

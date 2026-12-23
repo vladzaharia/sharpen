@@ -79,7 +79,7 @@
     }
   }
   .hone-room__word[data-past] {
-    opacity: 0.45;
+    opacity: 0.56;
   }
   .hone-room__row {
     display: flex;
@@ -847,6 +847,20 @@
       align-content: start;
       gap: 14px;
     }
+  }
+  .hone-room__leave {
+    position: absolute;
+    z-index: 8;
+    top: calc(var(--safe-top) + 8px);
+    right: calc(var(--safe-right) + 8px);
+    display: grid;
+    place-items: center;
+    width: var(--control);
+    height: var(--control);
+    border: 0;
+    background: var(--film);
+    color: var(--film-ink);
+    cursor: pointer;
   }
   /* The drawn play stands where the film's own keys were. */
   .hone-room__drawn {

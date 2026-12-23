@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft } from "lucide-react";
+import { ChevronDown, ChevronLeft, Minimize } from "lucide-react";
 import {
   type ReactNode,
   type RefObject,
@@ -308,8 +308,12 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
   const aside = useWide();
   const now = state.seconds;
   const [way, setWay] = useState<Way>(() =>
-    firstWay(bookmark?.chart, studying),
+    firstWay(bookmark?.chart, studying, bookmark?.way),
   );
+  // A closed question goes back to where it was opened from.
+  const [from, setFrom] = useState<Way>("film");
+  if (way !== "question" && from !== way) setFrom(way);
+  desk.ways.current = way;
   const [open, set] = useState<"angle" | "settings">();
   // Whatever opens a question, a row, the line or another page, shows it.
   const stop = desk.moment ?? desk.study?.play ?? desk.highlight;
@@ -318,7 +322,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
   if (shown !== key) {
     show(key);
     if (stop) setWay("question");
-    else if (way === "question") setWay("film");
+    else if (way === "question") setWay(from);
   }
   /** A question picked again is shown again. */
   const pick: Desk["pick"] = (jump, atMarker) => {
@@ -478,7 +482,11 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
   }
   // Nothing on the page has to hold the focus for its keys to work.
   const loose = useEffectEvent((event: KeyboardEvent) => {
-    if (document.activeElement === document.body) press(event);
+    if (
+      document.activeElement === document.body &&
+      !document.querySelector("dialog[open], [role=dialog]")
+    )
+      press(event);
   });
   useEffect(() => {
     if (!heading) return;
@@ -810,7 +818,32 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
           />
         )}
       </div>
-      {heading && <MiniBar desk={desk} under={desk.box} />}
+      {/* The drawn play covers the console, and with it the way out. */}
+      {drawn && desk.wide && (
+        <button
+          type="button"
+          className="hone-room__leave"
+          aria-label="Exit full screen"
+          title="Exit full screen"
+          onClick={desk.fullscreen}
+        >
+          <Minimize aria-hidden />
+        </button>
+      )}
+      {heading && (
+        <MiniBar
+          desk={desk}
+          under={desk.box}
+          drawing={
+            drawn
+              ? {
+                  playing: asked.drawing,
+                  toggle: () => asked.play.current?.toggle(),
+                }
+              : undefined
+          }
+        />
+      )}
     </Frame>
   );
 }
