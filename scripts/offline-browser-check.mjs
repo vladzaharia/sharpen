@@ -1570,36 +1570,34 @@ async function safari(browser) {
 try {
   const chrome = await chromium.launch();
   try {
-    for (const check of process.env.ONLY
-      ? [tripAndBag]
-      : [
-          names,
-          failedInstall,
-          plantedFiles,
-          restartedWorker,
-          stalledPicture,
-          changedCopies,
-          wrongBytes,
-          staleBrowserCache,
-          oldPages,
-          refilled,
-          foreignPages,
-          savedAddress,
-          fullStorage,
-          unreachablePage,
-          hangingPage,
-          widerScope,
-          apps,
-          network,
-          updates,
-          minimumBuild,
-          withoutWorkers,
-          nextPage,
-          tripAndBag,
-          people,
-          covered,
-          plans,
-        ]) {
+    for (const check of [
+      names,
+      failedInstall,
+      plantedFiles,
+      restartedWorker,
+      stalledPicture,
+      changedCopies,
+      wrongBytes,
+      staleBrowserCache,
+      oldPages,
+      refilled,
+      foreignPages,
+      savedAddress,
+      fullStorage,
+      unreachablePage,
+      hangingPage,
+      widerScope,
+      apps,
+      network,
+      updates,
+      minimumBuild,
+      withoutWorkers,
+      nextPage,
+      tripAndBag,
+      people,
+      covered,
+      plans,
+    ]) {
       await check(chrome);
       console.log(`offline: ${check.name} passed`);
     }
