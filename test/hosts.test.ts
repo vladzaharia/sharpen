@@ -31,6 +31,7 @@ const HOSTS = [
   "stride.sharpen.here",
   "grind.sharpen.here",
   "docs.sharpen.here",
+  "guide.sharpen.here",
   "guides.sharpen.here",
   "rinks.sharpen.here",
 ];
@@ -75,6 +76,7 @@ describe("host table", () => {
       "gameday",
       "player",
       "sharpening",
+      "docs",
       "docs",
       "docs",
       "rinks",
@@ -162,6 +164,7 @@ describe("hosts answer", () => {
   it("answers /health on every origin the deploy checks, without a redirect", async () => {
     const checked = productionOrigins().map((at) => new URL(at).hostname);
     expect(checked).toContain("docs.sharpen.here");
+    expect(checked).toContain("guide.sharpen.here");
     for (const host of new Set([...checked, ...HOSTS])) {
       const ctx = createExecutionContext();
       const response = await worker.fetch(
@@ -212,6 +215,13 @@ describe("hosts answer", () => {
         "guides.sharpen.here/player/app?x=1",
       ],
       ["docs.sharpen.here/", "guides.sharpen.here/"],
+      ["guide.sharpen.here/", "guides.sharpen.here/"],
+      [
+        "guide.sharpen.here/player/app?x=1",
+        "guides.sharpen.here/player/app?x=1",
+      ],
+      ["guide.sharpen.here/hone+", "guides.sharpen.here/hone+"],
+      ["guide.sharpen.localhost/player", "guides.sharpen.localhost/player"],
       ["docs.sharpen.here/sitemap.xml", "guides.sharpen.here/sitemap.xml"],
       ["docs.sharpen.here/docs/start", "guides.sharpen.here/docs/start"],
       ["guides.sharpen.here/docs/start/apps", "guides.sharpen.here/start/apps"],
@@ -242,10 +252,44 @@ describe("hosts answer", () => {
 
   it("lets no session travel from the public hosts", () => {
     const trusted = accountOrigins("https://auth.sharpen.here");
-    for (const host of ["guides", "rinks", "docs"])
+    for (const host of ["guides", "rinks", "docs", "guide"])
       expect(trusted).not.toContain(`https://${host}.sharpen.here`);
     expect(trusted).toContain("https://sharpen.here");
     expect(trusted).toContain("https://stride.sharpen.here");
+  });
+
+  it("answers the guides' other host as their first one, whatever is asked", async () => {
+    const ask = async (label: string, method: string, path: string) => {
+      const ctx = createExecutionContext();
+      const response = await worker.fetch(
+        new Request(`https://${label}.sharpen.here${path}`, {
+          method,
+          redirect: "manual",
+        }),
+        env as Env,
+        ctx,
+      );
+      await waitOnExecutionContext(ctx);
+      return [
+        response.status,
+        response.headers.get("Location"),
+        response.headers.has("Set-Cookie"),
+      ];
+    };
+    for (const [method, path] of [
+      ["GET", "/start"],
+      ["GET", "/api/session"],
+      ["GET", "/auth/discord"],
+      ["POST", "/"],
+      ["POST", "/api/logout"],
+      ["POST", "/interactions"],
+    ] as const) {
+      const other = await ask("guide", method, path);
+      expect(other, `${method} ${path}`).toEqual(
+        await ask("docs", method, path),
+      );
+      expect(other).toEqual([301, `https://guides.sharpen.here${path}`, false]);
+    }
   });
 
   it.each(["guides.sharpen.here", "rinks.sharpen.here"])(
