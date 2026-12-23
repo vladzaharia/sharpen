@@ -279,7 +279,7 @@ async function frame(kind, prepare) {
   const go = (path = "", tab) =>
     page.goto(h.url(path) + (tab ? `&tab=${tab}` : ""));
   const shot = async (name, options = {}) => {
-    await page.locator(".app-header").waitFor();
+    await page.locator("main").first().waitFor();
     await page.locator(".toast").waitFor({ state: "hidden" });
     await capture(page, `captain-${name}-${kind}`, options);
   };

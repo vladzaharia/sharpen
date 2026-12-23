@@ -76,24 +76,16 @@ async function practice(page, staff, self, state = {}) {
   });
 }
 
-/** @param {string} section The part of the library, "OnIce" or "Goalies". */
-async function open(page, staff, section) {
+async function open(page, staff) {
   if (staff) {
     // A team without Hone+ has no practice of its own in the menu.
     await visitHone(page, "Overview");
     await openDoor(page, "OnIce Training");
   } else {
-    await visitHone(
-      page,
-      section === "Goalies" ? "Goalie Training" : "OnIce Training",
-    );
+    // A goalie finds their own training under the same name.
+    await visitHone(page, "OnIce Training");
   }
   await page.getByRole("radio", { name: "Sessions", exact: true }).waitFor();
-}
-
-async function choose(page, name, choice) {
-  await page.getByRole("combobox", { name, exact: true }).click();
-  await page.getByRole("option", { name: choice, exact: true }).click();
 }
 
 export async function playerTraining(browser) {
@@ -125,7 +117,7 @@ export async function playerTraining(browser) {
       "",
       { me, beforeOpen: (page) => practice(page, false, self, state) },
       async (page, shot) => {
-        await open(page, false, goalie ? "Goalies" : "OnIce");
+        await open(page, false);
         // The parts of a page are chosen, everything else is pressed.
         await visit(page, shot, (name) =>
           page
@@ -139,11 +131,19 @@ export async function playerTraining(browser) {
   };
   await skate(["ice-filters", "ice-skill"], async (page, shot, tap) => {
     await tap("Filters");
-    await choose(page, "Group", "Pair");
+    const sheet = page.getByRole("dialog", { name: "Filters" });
+    await sheet
+      .getByRole("group", { name: "Group" })
+      .getByRole("button", { name: "Pair", exact: true })
+      .click();
     await shot("ice-filters");
+    await sheet.getByRole("button", { name: "Close", exact: true }).click();
+    await sheet.waitFor({ state: "hidden" });
     await tap("Skills");
-    await tap("Stops and starts");
-    await button(page, "Open drill").waitFor();
+    await tap("See drills");
+    await page
+      .getByRole("heading", { name: "Stops and starts", exact: true })
+      .waitFor();
     await tallPhone(page);
     await shot("ice-skill");
   });
@@ -151,10 +151,8 @@ export async function playerTraining(browser) {
     await tap("Drills");
     await tap("Staggered entry");
     await tap("Pair");
-    await tap("Read");
     await shot("ice-repeat");
-    await tap("Avoid");
-    await tap("Read");
+    await tap("Not this");
     await shot("ice-avoid");
   });
   await skate(
@@ -165,11 +163,7 @@ export async function playerTraining(browser) {
       await tap("Pair");
       await page.setViewportSize({ width: 1440, height: 1240 });
       await tap("Compare the full play");
-      await tap("Read");
-      await page
-        .locator(".app-page")
-        .first()
-        .evaluate((el) => el.scrollTo(0, 0));
+      await page.locator(".hone-drill-page__whole").scrollIntoViewIfNeeded();
       await shot("ice-compare");
     },
     { kind: "desktop" },
@@ -231,11 +225,18 @@ export async function playerTraining(browser) {
   await skate(
     ["ice-goalies", "ice-depth"],
     async (page, shot, tap) => {
-      await button(page, "Goalie movement").waitFor();
+      await tap("Goalie");
+      await page
+        .getByRole("button", { name: "Goalie", pressed: true })
+        .waitFor();
+      // Pressing the chip brought it into view; the picture starts at the top.
+      await page.evaluate(() => window.scrollTo(0, 0));
       await shot("ice-goalies");
       await tap("Skills");
-      await tap("Depth and angle");
-      await button(page, "Open drill").waitFor();
+      await tap("See drills");
+      await page
+        .getByRole("heading", { name: "Depth and angle", exact: true })
+        .waitFor();
       await tallPhone(page);
       await shot("ice-depth");
     },
@@ -279,7 +280,7 @@ export async function captainTraining() {
     async ({ page, go, shot }) => {
       await practice(page, true, person("Kim"));
       await go();
-      await open(page, true, "OnIce");
+      await open(page, true);
       await page
         .getByRole("button", { name: /^Give and go/ })
         .first()
@@ -300,8 +301,8 @@ export async function captainTraining() {
     async ({ page, go, shot }) => {
       await practice(page, true, person("Kim"), { plan: pass });
       await go();
-      await open(page, true, "OnIce");
-      await page.getByRole("button", { name: /^Group plan/ }).click();
+      await open(page, true);
+      await button(page, "View plan").click();
       await page.getByRole("combobox", { name: "Skater 1" }).waitFor();
       await shot("ice-group");
     },
@@ -313,8 +314,8 @@ export async function captainTraining() {
     async ({ page, go, shot }) => {
       await practice(page, true, person("Kim"), { plan: pass });
       await go();
-      await open(page, true, "OnIce");
-      await page.getByRole("button", { name: /^Group plan/ }).click();
+      await open(page, true);
+      await button(page, "View plan").click();
       await button(page, "Time and people").click();
       const first = page.getByRole("combobox", { name: "Skater 1" });
       await first.scrollIntoViewIfNeeded();
