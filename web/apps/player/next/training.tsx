@@ -212,16 +212,7 @@ function inTwo(title: string) {
 }
 
 /** Keeps the drill among the person's saved ones, or takes it out. */
-function SaveAction({
-  data,
-  drill,
-  hold,
-}: {
-  data: HubData;
-  drill: number;
-  /** The drill stays where it is while its own mark changes. */
-  hold(): void;
-}) {
+function SaveAction({ data, drill }: { data: HubData; drill: number }) {
   const { guild } = useWorkspace();
   const client = useQueryClient();
   const sending = useRef(false);
@@ -230,7 +221,6 @@ function SaveAction({
     if (sending.current || !data.practice) return;
     sending.current = true;
     const { queryKey } = honeQuery(guild, data.team, false);
-    hold();
     try {
       await client.cancelQueries({ queryKey });
       const next = await post<HubData>("/api/player/hone", guild, data.csrf, {
@@ -266,13 +256,11 @@ export function DrillBody({
   drill,
   team,
   data,
-  hold,
   turn,
 }: {
   drill: LeadDrill;
   team: string;
   data: HubData;
-  hold(): void;
   turn: Turn;
 }) {
   const { i, x, detail, group, planned, Picture } = drill;
@@ -313,7 +301,7 @@ export function DrillBody({
               planned ? "My plan" : TRAINING_TITLES.onice,
             )}
           </HoneLink>
-          <SaveAction data={data} drill={i} hold={hold} />
+          <SaveAction data={data} drill={i} />
           {data.practice?.strength?.active && <ResumeWorkout team={team} />}
           <LaterAction {...turn} />
           <DetailsPlace />

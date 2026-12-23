@@ -3,7 +3,7 @@ import { nativeClient } from "../../../src/core/native-client";
 import type { DeviceApp, Snapshot } from "../../../src/mobile/model";
 import type { CheckRange } from "../../../src/mobile/planner";
 import type { HealthWorkout } from "../../../src/training/timing";
-import { forgetCalendarChecks } from "./privacy";
+import { forgetCalendarChecks, forgetStrideTeams } from "./privacy";
 
 export const features = [
   "calendar",
@@ -366,6 +366,7 @@ export async function clearDevice(options: ClearOptions = {}) {
         localStorage,
         options.signedOut ? undefined : options.scope,
       );
+      if (options.signedOut) forgetStrideTeams(localStorage);
     } catch {
       // Unavailable web storage must never block revocation on the device.
     }

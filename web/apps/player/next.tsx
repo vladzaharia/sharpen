@@ -4,10 +4,12 @@ import { moduleOn } from "../../../src/core/module-registry";
 import { levelOf } from "../../../src/shell/level";
 import { useSignal } from "../../offline/signal";
 import { PLAYER_POLL_MS } from "../../poll";
+import { rememberedFor } from "../../shell/memory";
 import { Next } from "../../shell/next";
 import { Styles } from "../../shell/styles";
 import { Failure } from "../../ui";
 import { useWorkspace } from "../../workspace";
+import { STRIDE_TEAM } from "../device/privacy";
 import { homeQuery, type PlayerHome, type Read } from "./api";
 import { PlayerPage, usePlayerIdentity } from "./app";
 import { strideJobs, trainingTeam } from "./jobs";
@@ -54,9 +56,12 @@ function TeamHome() {
         <GameClock value={read.serverClock}>
           <Loaded data={read} {...training} />
         </GameClock>
-      ) : home.isError ? (
+      ) : home.isError || home.isPaused ? (
         <PlayerPage title="Next" kind="bare" className="app-content">
-          <Failure error={home.error} retry={() => void home.refetch()} />
+          <Failure
+            error={home.error ?? new Error("No signal")}
+            retry={() => void home.refetch()}
+          />
         </PlayerPage>
       ) : (
         <Next jobs={undefined} render={{}} />
@@ -66,32 +71,30 @@ function TeamHome() {
 }
 
 type Asked = { team: string; plus: boolean };
-const asked = (guild: string) => `sharpen-stride-team:${guild}`;
+/** One person's, so that nobody's first read asks for an earlier person's team. */
+const asked = () => `${STRIDE_TEAM}${rememberedFor()}`;
 
 /** The team of the last visit, kept on the device so that its training is asked with Home. */
-function recall(guild: string): Asked | undefined {
+function recall(): Asked | undefined {
   try {
-    return (
-      JSON.parse(localStorage.getItem(asked(guild)) ?? "null") ?? undefined
-    );
+    return JSON.parse(localStorage.getItem(asked()) ?? "null") ?? undefined;
   } catch {
     return undefined;
   }
 }
 
-function remember(guild: string, team: Asked | undefined) {
+function remember(team: Asked | undefined) {
   try {
-    if (team) localStorage.setItem(asked(guild), JSON.stringify(team));
-    else localStorage.removeItem(asked(guild));
+    if (team) localStorage.setItem(asked(), JSON.stringify(team));
+    else localStorage.removeItem(asked());
   } catch {
     // A device that keeps nothing asks a little later.
   }
 }
 
 function useTraining(data: Read<PlayerHome> | undefined) {
-  const { guild } = useWorkspace();
   const { data: me, preferredTeamId } = usePlayerIdentity();
-  const [before] = useState(() => recall(guild));
+  const [before] = useState(recall);
   const next = (data?.stream ?? [])
     .flatMap((item) => ("game" in item ? [item.game] : []))
     .sort((a, b) => a.startsAt - b.startsAt);
@@ -106,8 +109,8 @@ function useTraining(data: Read<PlayerHome> | undefined) {
   const id = own?.id;
   const plus = !!own && levelOf(own) === "plus";
   useEffect(() => {
-    if (known) remember(guild, id ? { team: id, plus } : undefined);
-  }, [guild, known, id, plus]);
+    if (known) remember(id ? { team: id, plus } : undefined);
+  }, [known, id, plus]);
   const team = known ? id : before?.team;
   const full = known ? plus : !!before?.plus;
   const goalie = me?.kind === "goalie";
@@ -145,14 +148,13 @@ function Loaded({
   const made = useOpening({
     person,
     join,
-    stride: busy || data.teams.length > 0,
     busy,
     training: !on || (person && !me) ? null : trainingOf(film, drill),
   });
   if (!made) return <Next jobs={undefined} render={{}} />;
   return (
     <HomeProvider value={state}>
-      {made.person && failed && on && (
+      {person && failed && on && (
         <div className="stride-next__unread" data-head="ground">
           <Failure error={failed} retry={retry} />
         </div>
