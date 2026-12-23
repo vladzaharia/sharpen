@@ -1294,7 +1294,7 @@ export async function mockPlayer(page, origin, initial = {}) {
   await page.route(`${origin}/api/**`, async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
-    const base = { csrf: "csrf", guildId };
+    const base = { csrf: state.csrf ?? "csrf", guildId };
     if (path === "/api/servers" || path === "/api/profile-servers")
       return route.fulfill({
         json: {

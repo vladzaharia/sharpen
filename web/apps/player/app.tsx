@@ -140,7 +140,8 @@ export function StrideFrame() {
   const answers = useAnswers(
     guild,
     profile?.profile.discord_id,
-    me?.csrf || undefined,
+    // The token of the person whose answers these are, from the same read.
+    profile?.csrf || undefined,
   );
   // A later read that failed leaves the header and the account what they knew.
   const known =
