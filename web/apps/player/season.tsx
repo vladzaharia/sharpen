@@ -243,7 +243,7 @@ function Ready({
                 onShare={() => setTask("share")}
               />
             ) : unread ? (
-              <div className="stride-season__stand">
+              <div className="stride-season__stand" data-alone="">
                 <Button
                   variant="primary"
                   size="big"
