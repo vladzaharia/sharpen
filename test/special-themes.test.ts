@@ -20,11 +20,11 @@ describe("the files of a special theme", () => {
   });
 
   it("is fetched from three days before the first day", () => {
-    expect(soon(day("2027-05-28"))).toBeUndefined();
-    expect(soon(day("2027-05-29"))).toBe("pride");
-    expect(soon(day("2027-05-31"))).toBe("pride");
-    expect(soon(day("2027-06-01"))).toBeUndefined();
-    expect(soon(day("2026-12-24"))).toBe("new-year");
+    // Only the themes with files are fetched.
+    expect(soon(day("2027-05-28"))).toEqual([]);
+    expect(soon(day("2027-05-29"))).toEqual(["pride"]);
+    expect(soon(day("2027-05-31"))).toEqual(["pride"]);
+    expect(soon(day("2027-06-01"))).toEqual([]);
   });
 
   it("may stand in a page that is kept, and no other file may", () => {

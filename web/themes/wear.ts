@@ -85,12 +85,21 @@ export function putOn(id: string) {
 }
 
 let kept = "";
+let asked: string[] = [];
+let listening = false;
+const ask = () =>
+  navigator.serviceWorker?.ready
+    .then(({ active }) => active?.postMessage({ themes: asked }))
+    .catch(() => {});
 /** The worn theme and the one that is about to come stay on the phone. */
 export function keepThemes(ids: (string | undefined)[]) {
   const themes = ids.filter((id) => id !== undefined);
   if (!themes.length || kept === themes.join()) return;
   kept = themes.join();
-  navigator.serviceWorker?.ready
-    .then(({ active }) => active?.postMessage({ themes }))
-    .catch(() => {});
+  asked = themes;
+  ask();
+  if (listening) return;
+  listening = true;
+  // A new worker starts with an empty cache of its own.
+  navigator.serviceWorker?.addEventListener("controllerchange", ask);
 }

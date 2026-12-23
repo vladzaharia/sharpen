@@ -229,7 +229,8 @@ describe("icon packs and editions", () => {
   it("opens at Pacific midnight two weeks early, or by the first day it is worn, and never expires", () => {
     expect(availableEditions(0)).toEqual(["pride"]);
     expect(newEdition(null, 0)).toBeUndefined();
-    expect(unlockAt("patrick")).toBe(Date.parse("2027-03-03T08:00:00Z"));
+    // A day before the first one, so that no zone east of here wears it locked.
+    expect(unlockAt("patrick")).toBe(Date.parse("2027-03-02T08:00:00Z"));
     expect(unlockAt("canada")).toBe(Date.parse("2027-06-17T07:00:00Z"));
     for (const id of editionNames) {
       const day = EDITIONS[id].date;
@@ -240,12 +241,12 @@ describe("icon packs and editions", () => {
           DEFAULT_TIMEZONE,
         );
       expect(first.toPlainTime().toString()).toBe("00:00:00");
-      // Never later than two weeks ahead, never later than its window.
+      // Never later than two weeks ahead, and before the day it is worn.
       const early = Temporal.PlainDate.from(day).subtract({ days: 14 });
       const window = nextFirstDay(
         id,
         Temporal.PlainDate.from(day).subtract({ days: 60 }),
-      );
+      )?.subtract({ days: 1 });
       expect(first.toPlainDate().toString()).toBe(
         (window && Temporal.PlainDate.compare(window, early) < 0
           ? window

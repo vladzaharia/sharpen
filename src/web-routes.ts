@@ -82,7 +82,7 @@ import { hostMode, hostRole, loginReturnUrl, publicUrl } from "./hosts.ts";
 import type { PlayerIdentity } from "./player/registration.ts";
 import { cleanServerName } from "./server-name.ts";
 import { pageLook } from "./shell/look.ts";
-import { themeLink } from "./shell/theme-sheet";
+import { themeLink, themeSheet } from "./shell/theme-sheet";
 
 const operatorPages = [
   "/",
@@ -363,7 +363,8 @@ const stageLock = `<svg viewBox="0 0 16 16" width="30" height="30" aria-hidden="
 function themePicker(theme: Theme, action?: string, back = "") {
   const look = (value: Theme) => {
     const scheme = pageLook("auth", "loud", value).attributes["data-scheme"];
-    return `<label class="look"><input type="radio" name="theme" value="${value}"${scheme ? ` data-scheme="${scheme}"` : ""}${value === theme ? " checked autofocus" : ""}><span class="look-cloth" data-look="${value}">${"<i></i>".repeat(4)}</span><b>${THEMES[value]}</b></label>`;
+    const sheet = themeSheet(value);
+    return `<label class="look"><input type="radio" name="theme" value="${value}"${scheme ? ` data-scheme="${scheme}"` : ""}${sheet ? ` data-sheet="${sheet}"` : ""}${value === theme ? " checked autofocus" : ""}><span class="look-cloth" data-look="${value}">${"<i></i>".repeat(4)}</span><b>${THEMES[value]}</b></label>`;
   };
   return `<dialog id="theme-picker" class="me-theme" aria-labelledby="theme-title" closedby="any">
     <form class="me-form" method="post"${action ? ` action="${escapeHtml(action)}"` : ""}>

@@ -9,6 +9,7 @@ import {
 import { readWorn } from "./core/theme";
 import { publicUrl } from "./hosts";
 import { pageLook } from "./shell/look";
+import { themeLink } from "./shell/theme-sheet";
 import { volumeOf } from "./shell/volume";
 
 /** The front of a rink: the same picture as in its guide. */
@@ -74,7 +75,7 @@ export async function rinkPage(request: Request, assets: Fetcher) {
     .on("head", {
       element(el) {
         el.append(
-          `<link rel="canonical" href="${href(id)}"><meta property="og:title" content="${title}">${share}<meta name="description" content="${guide ? guide.address : "Seattle area hockey rinks, floor plans, parking and directions."}">`,
+          `<link rel="canonical" href="${href(id)}"><meta property="og:title" content="${title}">${share}<meta name="description" content="${guide ? guide.address : "Seattle area hockey rinks, floor plans, parking and directions."}">${themeLink(look.attributes["data-worn"])}`,
           { html: true },
         );
       },

@@ -154,9 +154,12 @@ const dates = new Map(
         .epochMilliseconds;
     const event = date ? Temporal.PlainDate.from(date) : null;
     if (!event) return [id, null] as const;
-    // Released two weeks ahead, or by the day it is first worn.
+    // Released two weeks ahead, or before the day it is first worn.
     const early = event.subtract({ days: 14 });
-    const worn = nextFirstDay(id, event.subtract({ days: 60 })) ?? early;
+    // A day before the first one: east of here it comes sooner.
+    const worn =
+      nextFirstDay(id, event.subtract({ days: 60 }))?.subtract({ days: 1 }) ??
+      early;
     return [
       id,
       {
