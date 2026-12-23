@@ -1410,8 +1410,11 @@ async function checkTrainingFromHome() {
         assert.equal(await offer.count(), 0);
       }
       await visitHone(page, "TrainAway Training");
-      await heading(page, "TrainAway Training");
-      await button(page, "First strides").waitFor();
+      await workoutsPlace(page);
+      await page
+        .getByRole("list", { name: "Workouts", exact: true })
+        .getByRole("button", { name: "First strides", exact: true })
+        .waitFor();
       await capture(t, dismiss ? "after-offer" : "with-offer");
       assert.equal(
         await page
