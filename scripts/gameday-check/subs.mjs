@@ -790,6 +790,26 @@ export async function run(h, size) {
   }
 
   {
+    // The sheet stands only on a read game. A signal lost before that says so, with a way to try again.
+    const fake = server(h);
+    const t = await open(size, later);
+    await fake.install(t);
+    const held = [];
+    await t.page.route(`${h.origin}/api/gameday/home?*`, (route) => {
+      held.push(route);
+    });
+    await t.page.goto(url("/team/subs"));
+    await until(() => held.length > 0, "the game was asked for");
+    await t.context.setOffline(true);
+    for (const route of held) await route.abort("internetdisconnected");
+    await t.page
+      .getByRole("button", { name: "Try again" })
+      .waitFor({ timeout: 10_000 });
+    await shot(t, "subs-no-signal");
+    await t.context.close();
+  }
+
+  {
     // A player is refused both screens.
     const t = await open(size, (s) => {
       later(s);
