@@ -1,0 +1,290 @@
+import { BellOff, Hash, Moon } from "lucide-react";
+import {
+  KIND_NAMES,
+  UNKNOWN_CHANNEL,
+  WEEKDAY_NAMES,
+} from "../../../../src/copy";
+import { DEFAULT_TIMEZONE } from "../../../../src/zones";
+import type { PageData } from "../../../settings/data";
+import { ownOf } from "../../../settings/data";
+import { Touches } from "../../../shell/side";
+import { Styles } from "../../../shell/styles";
+import css from "./extra.css?inline";
+import {
+  CARDS_TO_TEAMS,
+  clockWords,
+  destinations,
+  fromNoon,
+  minutesOf,
+  quietBands,
+  spanWords,
+} from "./reads";
+
+type Values = Record<string, unknown>;
+const set = (values: Values, id: string) => String(values[id] ?? "");
+const count = (values: Values, id: string) => {
+  const number = Number(values[id]);
+  return Number.isInteger(number) && number >= 0 ? number : undefined;
+};
+
+const named = (data: PageData, id: string) => {
+  if (!id) return "Not posted";
+  if (id === CARDS_TO_TEAMS) return "Each team's channel";
+  const found = data.channels.find((channel) => channel.id === id);
+  return found ? `#${found.name}` : UNKNOWN_CHANNEL;
+};
+
+function Where({ data, values }: { data: PageData; values: Values }) {
+  return (
+    <ul className="office-extra__rows">
+      {destinations(values).map(([channel, what]) => (
+        <li key={channel || "none"}>
+          {channel ? <Hash aria-hidden /> : <BellOff aria-hidden />}
+          <span className="office-extra__rows-words">
+            <strong>{named(data, channel).replace(/^#/, "")}</strong>
+            <small>{what.join(", ")}</small>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const nowIn = (zone: string) => {
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: zone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(new Date());
+  } catch {
+    return;
+  }
+};
+
+function Quiet({ values }: { values: Values }) {
+  const start = set(values, "quietStart");
+  const end = set(values, "quietEnd");
+  if (!start || !end) return null;
+  const now = nowIn(set(values, "timeZone") || DEFAULT_TIMEZONE);
+  const bands = quietBands(start, end);
+  return (
+    <div className="office-quiet">
+      <div className="office-extra__quiet-night" aria-hidden>
+        {bands.map((band) => (
+          <span
+            key={band.from}
+            className="office-extra__quiet-band"
+            style={{ left: `${band.from}%`, width: `${band.width}%` }}
+          />
+        ))}
+        {bands.length > 0 && <Moon />}
+        {now && (
+          <span
+            className="office-extra__quiet-now"
+            style={{ left: `${fromNoon(minutesOf(now))}%` }}
+          />
+        )}
+      </div>
+      <div className="office-extra__quiet-hours" aria-hidden>
+        {["Noon", "6 PM", "Midnight", "6 AM", "Noon"].map((hour, at) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a fixed scale
+          <span key={at}>{hour}</span>
+        ))}
+      </div>
+      <dl className="office-extra__facts">
+        {now && (
+          <div>
+            <dt>Now</dt>
+            <dd>{clockWords(minutesOf(now))}</dd>
+          </div>
+        )}
+        <div>
+          <dt>
+            {clockWords(minutesOf(start))} to {clockWords(minutesOf(end))}
+          </dt>
+          <dd>Sent {clockWords(minutesOf(end))}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
+/** Moments in the order they come, the last one lit. */
+function Spine({ steps }: { steps: [string, string][] }) {
+  return (
+    <ol className="office-extra__spine">
+      {steps.map(([when, what]) => (
+        <li key={what}>
+          <strong>{when}</strong>
+          <span>{what}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Bookings({ values }: { values: Values }) {
+  const length = count(values, "slotMinutes");
+  const most = count(values, "maxSlots");
+  const book = count(values, "bookingCloseMinutes");
+  const cancel = count(values, "cancellationCloseMinutes");
+  const before = (minutes: number) =>
+    minutes ? `${spanWords(minutes)} before` : "At the start";
+  const closes: [number, string][] = [];
+  if (cancel !== undefined) closes.push([cancel, "Last cancellation"]);
+  if (book !== undefined) closes.push([book, "Last booking"]);
+  return (
+    <>
+      <Spine
+        steps={[
+          ...closes
+            .sort(([a], [b]) => b - a)
+            .map(([minutes, what]): [string, string] => [
+              before(minutes),
+              what,
+            ]),
+          ["Start", "First slot"],
+        ]}
+      />
+      {!!length && !!most && most <= 60 && (
+        <>
+          <div className="office-extra__rack" aria-hidden>
+            {Array.from({ length: most }, (_, at) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: slots differ only by place
+              <span key={at} />
+            ))}
+          </div>
+          <dl className="office-extra__facts">
+            <div>
+              <dt>
+                Longest session, {most} {most === 1 ? "slot" : "slots"}
+              </dt>
+              <dd>{spanWords(most * length)}</dd>
+            </div>
+          </dl>
+        </>
+      )}
+    </>
+  );
+}
+
+function Offers({ values }: { values: Values }) {
+  const hold = count(values, "offerHoldDays");
+  const sweep = count(values, "offerSweepHours");
+  const extra = count(values, "offerExtra");
+  return (
+    <>
+      <Spine
+        steps={[
+          ...(hold === undefined
+            ? []
+            : [
+                [
+                  `Sharpened in the last ${hold} ${hold === 1 ? "day" : "days"}`,
+                  "No offer",
+                ] as [string, string],
+              ]),
+          ...(sweep === undefined
+            ? []
+            : [
+                [`${spanWords(sweep * 60)} before`, "Offers go out"] as [
+                  string,
+                  string,
+                ],
+              ]),
+          ["Start", "The session"],
+        ]}
+      />
+      {extra !== undefined && (
+        <dl className="office-extra__facts">
+          <div>
+            <dt>Offers</dt>
+            <dd>{extra ? `Free slots and ${extra} more` : "Free slots"}</dd>
+          </div>
+        </dl>
+      )}
+    </>
+  );
+}
+
+function Weekly({ data, values }: { data: PageData; values: Values }) {
+  const hour = count(values, "postHour");
+  const own = ownOf(data)["ice-times"];
+  const choices = (own?.groupChoices ?? []) as {
+    value: string;
+    label: string;
+  }[];
+  const groups = Array.isArray(values.groups) ? values.groups : [];
+  const kinds = [
+    ["stick-puck", "channelId"],
+    ["drop-in", "dropInChannelId"],
+  ] as const;
+  return (
+    <ul className="office-extra__rows">
+      {kinds.map(([kind, field]) => {
+        const also = choices
+          .filter(
+            ({ value }) =>
+              value.startsWith(`${kind}:`) && groups.includes(value),
+          )
+          .map(({ label }) => label.split(" · ").at(-1));
+        return (
+          <li key={kind}>
+            <span className="office-extra__rows-words">
+              <strong>{KIND_NAMES[kind]}</strong>
+              <small>
+                {[hour === undefined ? "" : clockWords(hour * 60), ...also]
+                  .filter(Boolean)
+                  .join(", ")}
+              </small>
+            </span>
+            <span className="office-extra__rows-value">
+              {named(data, set(values, field))}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The picture beside a form, drawn from what the form holds now. */
+export function SectionPicture({
+  data,
+  values,
+}: {
+  data: PageData;
+  values: Values;
+}) {
+  const day = WEEKDAY_NAMES[Number(values.postDay)];
+  const picture =
+    "captainsChannelId" in values || "announcementsChannelId" in values
+      ? {
+          title: "Where it goes",
+          body: <Where data={data} values={values} />,
+        }
+      : "quietStart" in values
+        ? { title: "Quiet hours", body: <Quiet values={values} /> }
+        : "slotMinutes" in values
+          ? { title: "A session", body: <Bookings values={values} /> }
+          : "offerHoldDays" in values
+            ? { title: "Offers", body: <Offers values={values} /> }
+            : "postDay" in values
+              ? {
+                  title: day ? `Posts ${day}` : "What is posted",
+                  body: <Weekly data={data} values={values} />,
+                }
+              : undefined;
+  if (!picture) return null;
+  return (
+    <Touches of={picture.title} title={picture.title}>
+      <Styles href={css} />
+      <div className="office-extra__picture">
+        <h2>{picture.title}</h2>
+        {picture.body}
+      </div>
+    </Touches>
+  );
+}

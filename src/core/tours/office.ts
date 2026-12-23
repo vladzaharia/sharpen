@@ -17,6 +17,7 @@ export const OFFICE_PAGES = {
   ],
   "/settings/$section": [
     "apps/office/settings-section.tsx",
+    "apps/office/settings-sections/links.tsx",
     "apps/office/form.tsx",
   ],
   "/teams": ["teams.tsx"],

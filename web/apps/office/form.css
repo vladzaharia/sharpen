@@ -332,4 +332,12 @@
       animation: none;
     }
   }
+
+  /* A row of answers needs the width; its name stands above it. */
+  .office-form__row:has(.ui-slab) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .office-form .settings-group {
+    margin-block-start: 24px;
+  }
 }

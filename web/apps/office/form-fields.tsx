@@ -22,6 +22,7 @@ import {
   type Renderer,
   ZONES,
 } from "../../settings/fields";
+import { sectionControl } from "./settings-sections/controls";
 
 const text = (value: unknown) => String(value ?? "");
 const list = (value: unknown): string[] =>
@@ -195,6 +196,8 @@ function Control({
   const { field, label, draft, onChange, disabled, error } = props;
   const native = { label, hideLabel: true, name: field.id, disabled, error };
   if (field.slot) return <Chooser {...props} />;
+  const own = sectionControl(props);
+  if (own) return own;
   if (isNumber(field))
     return (
       <NumberField

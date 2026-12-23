@@ -11,9 +11,12 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { MODULES, switchesModules } from "../../src/core/module-registry";
 import type { SetupView, StepView } from "../../src/core/onboarding";
 import { MyAppsLink } from "../apps/directory";
+import {
+  EquipmentPoolGroup,
+  useEquipmentPool,
+} from "../apps/office/settings-sections/equipment";
 import { workspaceKey } from "../client";
 import { ModuleToggle } from "../settings/controls";
-import { EquipmentPoolGroup, useEquipmentPool } from "../settings/extras";
 import {
   type ControlProps,
   draftOf,
