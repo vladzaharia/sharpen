@@ -108,7 +108,11 @@ async function checkSwitches(context, failures) {
   });
   const scoped = (app) => publicUrl(`${app.route}?guild=${guild}`, at("apex"));
   const home = publicUrl(`/apps?guild=${guild}&from=app`, at("apex"));
-  const profile = publicUrl(`/apps/player/profile?guild=${guild}`, at("apex"));
+  // My own profile is a task beside Stride's first page.
+  const profile = publicUrl(
+    `/apps/player?guild=${guild}&side=profile`,
+    at("apex"),
+  );
   // The frame's app switch is a button; a page outside it still has a link home.
   const trigger = (app) =>
     page
@@ -177,8 +181,9 @@ async function checkSwitches(context, failures) {
     await trigger(app).click();
     await mine.press("Enter");
     await page.waitForURL(profile);
-    // The Edit button is drawn only once the profile's own person is read.
-    await page.getByRole("button", { name: "Edit", exact: true }).waitFor();
+    // Save is drawn only once the profile's own person is read.
+    await page.getByRole("button", { name: "Save", exact: true }).waitFor();
+    await chooser.waitFor({ state: "detached" });
     await page.goBack();
     await trigger(app).waitFor();
     assert.equal(page.url(), task);
