@@ -9,12 +9,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import {
-  Children,
-  type ReactNode,
-  useRef,
-  useState,
-} from "react";
+import { Children, type ReactNode, useRef, useState } from "react";
 import { IconButton, Plate } from "../../../packages/ui/src";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";

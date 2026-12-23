@@ -27,8 +27,17 @@ const sheet2 = {
 
 /** A failed post and a league change: in the top bar and its sheet, in Home's "Needs you", never for a player. */
 export async function run(h, size) {
-  const { open, shot, noOverflow, url, origin, lineupGame, alert, game, layer } =
-    h;
+  const {
+    open,
+    shot,
+    noOverflow,
+    url,
+    origin,
+    lineupGame,
+    alert,
+    game,
+    layer,
+  } = h;
   const height = async (locator) => (await locator.boundingBox()).height;
   const bell = (t) =>
     t.page.getByRole("button", { name: /^Notices, \d+ new$/ });
