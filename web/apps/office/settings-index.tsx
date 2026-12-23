@@ -37,6 +37,7 @@ import { signOf } from "./places";
 import {
   bookWords,
   channelNames,
+  defaultWords,
   failedWords,
   leagueWords,
   roleNames,
@@ -88,6 +89,7 @@ export function settingsDetail(data: ManagerSettings) {
       return channelNames(set.channels, data.channels);
     if (section === "time") return zoneLabel(settings.timeZone);
     if (section === "teams") {
+      if (part === "defaults") return defaultWords(ownOf(data).teams);
       if (!data.facts) return;
       if (part === "league") return leagueWords(data.facts.league);
       if (part === "rulebooks") return bookWords(data.facts.rulebooks);

@@ -62,3 +62,23 @@ export function failedWords(
 }
 
 export const bookWords = (on: number) => (on ? `${on} on` : NONE);
+
+/** The server's team defaults, from the values this person is given to edit. */
+export function defaultWords(own: Record<string, unknown> | undefined) {
+  if (!own) return;
+  const { maxSkaters, maxGoalies, dutiesOn } = own;
+  const most = (value: unknown, one: string) =>
+    typeof value === "number" ? counted(value, one) : `no ${one} maximum`;
+  const skaters = most(maxSkaters, "skater");
+  const parts = [
+    skaters[0]?.toUpperCase() + skaters.slice(1),
+    most(maxGoalies, "goalie"),
+  ];
+  if (Array.isArray(dutiesOn))
+    parts.push(
+      dutiesOn.length
+        ? counted(dutiesOn.length, "duty", "duties")
+        : "no duties",
+    );
+  return parts.join(", ");
+}

@@ -13,6 +13,7 @@ import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import {
   bookWords,
   channelNames,
+  defaultWords,
   failedWords,
   leagueWords,
   roleNames,
@@ -175,5 +176,20 @@ describe("the rulebooks on", () => {
     });
     expect(bookWords(2)).toBe("2 on");
     expect(bookWords(0)).toBe("None");
+  });
+});
+
+describe("the team defaults", () => {
+  it("says the maximums and the duties", () => {
+    expect(
+      defaultWords({ maxSkaters: 15, maxGoalies: 1, dutiesOn: ["a", "b"] }),
+    ).toBe("15 skaters, 1 goalie, 2 duties");
+    expect(
+      defaultWords({ maxSkaters: null, maxGoalies: null, dutiesOn: [] }),
+    ).toBe("No skater maximum, no goalie maximum, no duties");
+  });
+
+  it("is silent for a person who is not given them", () => {
+    expect(defaultWords(undefined)).toBeUndefined();
   });
 });
