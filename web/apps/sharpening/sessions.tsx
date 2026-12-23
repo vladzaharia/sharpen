@@ -70,6 +70,7 @@ import {
   byMonth,
   changedSession,
   dayWord,
+  laterHeading,
   matching,
   nextSession,
   split,
@@ -462,7 +463,7 @@ function Directory({ data }: { data: Dashboard }) {
       >
         {coming.length > 0 && (
           <section>
-            <h2>{next && !term.trim() ? "After that" : "Coming up"}</h2>
+            <h2>{laterHeading(term.trim() ? undefined : next, coming)}</h2>
             <ul>{coming.map((session) => row(session, false))}</ul>
           </section>
         )}
