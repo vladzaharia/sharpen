@@ -45,10 +45,16 @@ const nowSeconds = () => Math.floor(Date.now() / 1000);
 /** When his skates are wanted: the one time a message to him names. */
 const arrives = (config: SessionConfig, slot: Held) =>
   reservationArrival(config.startsAt, slot, config.slotMinutes);
-const skatesIn = (slot: Slot, when: string) =>
+/** A pair in slot order is back when its slot ends. */
+const skatesIn = (
+  config: SessionConfig,
+  slot: Held,
+  when: string,
+  zone: string,
+) =>
   slot.hollow_change
     ? `Bring your skates ${when}, sharpened last`
-    : `Skates in ${when}`;
+    : `Skates in ${when}, back at ${clock(slotAt(config, slot.slot + 1), zone)}`;
 const mayCancel = (config: SessionConfig) =>
   !config.cancelled &&
   nowSeconds() < (config.cancellationCloseAt ?? config.startsAt);
@@ -90,7 +96,7 @@ export function slotCard(
         ),
     say: done
       ? "Your skates are sharpened"
-      : skatesIn(reservation, `at ${clock(at, zone)}`),
+      : skatesIn(config, reservation, `at ${clock(at, zone)}`, zone),
     facts: [
       turned
         ? `${textEmoji("hollow_change")} From ${hollowSize(from)} to ${hollowSize(hollow)}, ${HOLLOW_CHANGE_PASSES} passes per blade`
@@ -251,7 +257,12 @@ export const reservedTail = (
         : [press("change", `sharpen:change:${config.id}`)];
   const buttons = [...change, ...(mayCancel(config) ? [giveup] : [])];
   return tail(
-    skatesIn(slot, dayAndTime(arrives(config, slot), nowSeconds(), zone)),
+    skatesIn(
+      config,
+      slot,
+      dayAndTime(arrives(config, slot), nowSeconds(), zone),
+      zone,
+    ),
     hollowFact(
       slot.hollow_id ?? "radius-1_2",
       `, slot ${slot.slot + 1} of ${config.capacity}`,
