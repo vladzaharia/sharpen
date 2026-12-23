@@ -261,6 +261,7 @@ export function training(
           "find",
           "built",
           "edited",
+          "sharing",
           "away-find",
           "away-settings",
           "away-store",
@@ -295,8 +296,9 @@ export function training(
       );
     }
     if (action === "more") {
-      const chosen = c.value ?? "";
-      check(MORE.includes(chosen));
+      // The plan's own list also names its drills, "drill:4.2s".
+      const [chosen = "", one] = (c.value ?? "").split(":");
+      check(chosen === "drill" ? one : MORE.includes(chosen));
       return training(
         {
           ...context,
@@ -304,10 +306,12 @@ export function training(
           target: {
             ...target,
             action: `${staff ? "group" : "train"}-${chosen}`,
-            // These open a list: the plan's stamp is not a page number.
+            // These open a list: the plan's stamp is not a page number. Only
+            // the plan's list carries one, so Back leads there again.
             ...(["log", "shared", "library"].includes(chosen) && {
-              arg: undefined,
+              arg: chosen !== "library" && c.arg ? "0_p" : undefined,
             }),
+            ...(one && { arg: `${one}_p` }),
           },
         } as TeamContext,
         teamId,

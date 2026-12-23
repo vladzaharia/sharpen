@@ -149,32 +149,52 @@ function chosen(c: Training, i: number, group?: string) {
 }
 
 function library(c: Training, action: string) {
-  const { net, key } = scope(c.arg);
+  const { net: chosenNet, key } = scope(c.arg.split("_")[0] ?? "");
+  // "More drills" carries the list it goes on with: what, which page, the choices and the word.
+  const at = /^(more|find)\./.test(c.value ?? "")
+    ? c.value?.split(".")
+    : undefined;
+  const page = Number(at?.[1] ?? 0);
+  const searched = action === "find" || at?.[0] === "find";
   const field = (id: string) => modalValue(c.context.i, id)?.values?.[0];
   const searching = action === "find";
-  const query = searching
-    ? (modalValue(c.context.i, "query")?.value?.trim() ?? "")
-    : "";
+  const query = at
+    ? at.slice(6).join(".")
+    : searching
+      ? (modalValue(c.context.i, "query")?.value?.trim() ?? "")
+      : "";
+  const categoryAt = Number(
+    at?.[2] ?? (searching ? (field("category") ?? 0) : (c.value ?? 0)),
+  );
   const category =
-    action === "saved"
-      ? "Saved drills"
-      : categoryOptions[
-          Number(searching ? (field("category") ?? 0) : (c.value ?? 0))
-        ];
-  const group = searching ? field("group") : undefined;
-  const level = searching ? levels[Number(field("level") ?? 0)] : undefined;
-  const effort = searching
-    ? effortLabels[Number(field("effort") ?? 0)]
-    : undefined;
+    action === "saved" ? "Saved drills" : categoryOptions[categoryAt];
+  const group = at
+    ? at[3] || undefined
+    : searching
+      ? field("group")
+      : undefined;
+  const levelAt = Number(at?.[4] ?? (searching ? (field("level") ?? 0) : 0));
+  const effortAt = Number(at?.[5] ?? (searching ? (field("effort") ?? 0) : 0));
+  const level = searched ? levels[levelAt] : undefined;
+  const effort = searched ? effortLabels[effortAt] : undefined;
   check(
     category &&
+      Number.isInteger(page) &&
+      page >= 0 &&
       query.length <= 80 &&
       (!group || group === "any" || groups.some((g) => g.value === group)),
   );
+  const categoryIndex = Math.max(0, categoryOptions.indexOf(category));
   const saved = category === "Saved drills";
   const inPlan = category === "In plan";
   const plan = c.practice.plan;
   const selected = groups.find((entry) => entry.value === group);
+  // A list to browse starts with the reader's own position; a search looks at all.
+  const net =
+    chosenNet ??
+    (c.staff || searched || saved || inPlan || selected || category === "Goalie"
+      ? undefined
+      : c.practice.position === "goalie");
   const match = (x: Activity | null): x is Activity =>
     !!x &&
     (net === undefined || x.selectedGoalie === net) &&
@@ -208,7 +228,7 @@ function library(c: Training, action: string) {
   if (action === "surprise" && choices.length) {
     const one =
       choices[Number(BigInt(c.context.i.id) % BigInt(choices.length))];
-    if (one) return lesson(c, one.i, one.x);
+    if (one) return lesson(c, one.i, one.x, "l");
   }
   // The first line says what is there, or what was looked for and not found.
   const forWhom = selected
@@ -218,7 +238,7 @@ function library(c: Training, action: string) {
       : net
         ? " for goalies"
         : " for skaters";
-  const count = `${counted(choices.length, "drill")}${forWhom}`;
+  const count = `${counted(choices.length, "drill")}${query ? ` for “${escapeMarkdown(query)}”` : forWhom}`;
   // The same search for each other group: the closest one in size that has any.
   const nearest = () => {
     if (!selected) return "";
@@ -252,29 +272,43 @@ function library(c: Training, action: string) {
           : `### No drill${!selected && query ? ` for “${escapeMarkdown(query)}”` : forWhom}${nearest()}`,
     ),
   ];
-  if (choices.length)
+  // One select: 24 drills and the way to the next ones.
+  const from = page * 24;
+  const more = choices.length - from > 25;
+  const shown = choices.slice(from, from + (more ? 24 : 25));
+  if (shown.length) {
     body.push(
       text(
-        choices
+        shown
           .slice(0, 5)
           .map(({ x }) => `**${escapeMarkdown(x.title)}**\n${brief(x)}`)
           .join("\n"),
       ),
     );
-  for (let at = 0; at < choices.length; at += 25) {
-    const part = choices.slice(at, at + 25);
     body.push(
-      pick(
-        c.id("drill", at),
-        choices.length <= 25
-          ? "Open one"
-          : `Drills ${at + 1} to ${at + part.length}`,
-        part.map(({ i, x }) => ({
+      pick(c.id("drill", `${key}_l${key}`), "Open one", [
+        ...shown.map(({ i, x }) => ({
           label: x.title,
           value: drillValue(i, x),
           note: brief(x),
         })),
-      ),
+        ...(more
+          ? [
+              {
+                label: "More drills",
+                value: [
+                  searched ? "find" : "more",
+                  page + 1,
+                  categoryIndex,
+                  group ?? "",
+                  levelAt,
+                  effortAt,
+                  query,
+                ].join("."),
+              },
+            ]
+          : []),
+      ]),
     );
   }
   body.push(
@@ -295,7 +329,14 @@ function library(c: Training, action: string) {
   );
   return answerTo(
     c.context,
-    view({ body, ways: ways(c, c.id(), !!plan?.drills.length) }),
+    view({
+      body,
+      ways: ways(
+        c,
+        page ? c.id("library", key) : c.id(),
+        !!plan?.drills.length,
+      ),
+    }),
   );
 }
 
@@ -445,7 +486,7 @@ export function lesson(
   c: Training,
   i: number,
   x: Activity,
-  back = c.id("library"),
+  from = "",
   part: Chosen = "how",
   done?: string,
   why?: string[],
@@ -453,7 +494,9 @@ export function lesson(
   const saved = c.practice.favorites.includes(i);
   const plan = c.practice.plan;
   const included = plan?.drills.includes(i);
-  const value = drillValue(i, x);
+  // A caller outside the library hands its own Back; it is not carried on.
+  const own = from.startsWith("tm:");
+  const value = `${drillValue(i, x)}${from && !own ? `_${from}` : ""}`;
   const arg = c.stamp(value);
   const variants = groups.filter((g) => validSetup(i, g.people, g.goalie));
   const choices = [
@@ -496,10 +539,21 @@ export function lesson(
           ),
         ]),
       ],
-      ways: ways(c, back, !!plan?.drills.length),
+      ways: ways(c, own ? from : cameFrom(c, from), !!plan?.drills.length),
       done,
     }),
   );
+}
+
+/** The library, the plan, a ready-made plan or a skill list; else Training. */
+function cameFrom(c: Training, from: string) {
+  if (from.startsWith("l")) return c.id("library", from.slice(1));
+  if (from === "p") return c.id("plan");
+  if (from === "k") return c.id("skills");
+  if (from === "n") return c.id("goalies");
+  if (from.startsWith("q")) return c.id("skill", from.slice(1));
+  if (from.startsWith("s")) return c.id("session", from.slice(1));
+  return c.id();
 }
 
 export function libraryAction(c: Training, action: string) {
@@ -508,18 +562,23 @@ export function libraryAction(c: Training, action: string) {
     return library(c, action);
   if (!["drill", "part", "save", "unsave", "add", "remove"].includes(action))
     return;
+  const cut = c.arg.indexOf("_");
+  const arg = cut < 0 ? c.arg : c.arg.slice(0, cut);
+  const from = cut < 0 ? "" : c.arg.slice(cut + 1);
   if (action === "part" && c.value === "log")
-    return logDrill(c, c.stamp(c.arg));
+    return logDrill(c, c.stamp(arg), from);
+  if (action === "drill" && /^(more|find)\./.test(c.value ?? ""))
+    return library(c, action);
   // A part of the shown drill, or the same drill for another group.
   const other = action === "part" && !isPart(c.value) ? c.value : undefined;
   const raw =
     action === "part"
       ? other
-        ? `${c.arg.split(".")[0]}.${other}`
-        : c.arg
+        ? `${arg.split(".")[0]}.${other}`
+        : arg
       : action === "drill"
-        ? (c.value ?? c.arg)
-        : c.arg.split(".").slice(1).join(".");
+        ? (c.value ?? arg)
+        : arg.split(".").slice(1).join(".");
   const [index, group, extra] = raw.split(".");
   check(
     index &&
@@ -543,7 +602,7 @@ export function libraryAction(c: Training, action: string) {
     };
     if (action === "add") {
       const why = unfit(c, i, x);
-      if (why) return lesson(c, i, x, c.id("library"), "how", undefined, why);
+      if (why) return lesson(c, i, x, from, "how", undefined, why);
     }
     const ids = plan?.drills ?? [];
     c.change({
@@ -554,7 +613,7 @@ export function libraryAction(c: Training, action: string) {
     });
   }
   const part = action === "part" && isPart(c.value) ? c.value : "how";
-  return lesson(c, i, x, c.id("library"), part, receipt(c, action));
+  return lesson(c, i, x, from, part, receipt(c, action));
 }
 
 /** Why the plan cannot take the drill as it stands. */

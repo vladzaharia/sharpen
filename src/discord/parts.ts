@@ -182,7 +182,6 @@ export const ACTIONS = {
   buildplan: ["Build a plan", "main"],
   changeplan: ["Change", "plain"],
   adddrill: ["Add a drill", "plain"],
-  done: ["Done", "main"],
   readymade: ["Ready-made plans", "plain"],
   setdone: ["Set done", "main"],
   changeset: ["Change this set", "plain"],

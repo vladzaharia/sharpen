@@ -476,7 +476,8 @@ export function awayAction(c: Training, action: string) {
         { op: "strength", move, key: id },
         c.value ? c.stamp() : c.stamp(key),
       );
-      return myPlan(c);
+      // Moved or taken out from the Change view: stay there for the next one.
+      return c.value && action !== "away-add" ? changePlan(c) : myPlan(c);
     }
     case "away-copy":
     case "away-replace": {

@@ -532,7 +532,12 @@ function session(
   return { ...details, participants: ids, drills };
 }
 
-function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
+function share(
+  sql: Sql,
+  a: PracticeActor,
+  plan: StoredPlan | null,
+  note?: string,
+) {
   const roster = available(sql, a);
   check(
     plan?.drills.length &&
@@ -554,7 +559,7 @@ function share(sql: Sql, a: PracticeActor, plan: StoredPlan | null) {
     a.teamId,
     a.now - 30 * 86400,
   );
-  const saved = JSON.stringify({ ...plan, binding });
+  const saved = JSON.stringify({ ...plan, binding, ...(note && { note }) });
   if (
     sql
       .exec(
@@ -762,9 +767,27 @@ export function applyPractice(
     case "edit":
       state.plan = session(sql, a, change, state.favorites);
       break;
-    case "share":
-      share(sql, a, state.plan);
+    case "share": {
+      const { participants, note } = change;
+      check(
+        note === undefined || (typeof note === "string" && note.length <= 200),
+      );
+      // Naming the players and sharing are one change.
+      if (participants && state.plan)
+        state.plan = session(
+          sql,
+          a,
+          {
+            op: "edit",
+            setup: state.plan,
+            participants,
+            drills: state.plan.drills,
+          },
+          state.favorites,
+        );
+      share(sql, a, state.plan, note);
       break;
+    }
     case "unshare": {
       check(typeof change.id === "string", "Plan unavailable.");
       const removed = sql

@@ -1,8 +1,15 @@
+import {
+  LabelBuilder,
+  ModalBuilder,
+  TextInputBuilder,
+  UserSelectMenuBuilder,
+} from "@discordjs/builders";
 import { counted } from "../../copy";
 import { clock } from "../../core/game-clock";
 import { cut, fact, pick, press, text } from "../../discord/parts";
 import { local } from "../../discord/views/private";
 import { escapeMarkdown } from "../../discord-layout";
+import { modalValue } from "../../discord-ui";
 import { loggedSheet } from "../../training/away/session";
 import type { WorkoutLog } from "../../training/away/workout";
 import {
@@ -75,41 +82,93 @@ export function setupLines(plan: IcePlan | PracticeLog) {
   ];
 }
 
-export function recipients(c: Training, plan: IcePlan) {
-  const self = c.practice.self;
-  const all = plan.participants;
-  if (
-    !self ||
-    !plan.drills.length ||
-    all.length !== plan.people ||
-    (!c.staff && !all.some((p) => p.id === self.id))
-  )
-    return [];
-  return all.filter((p) => p.id !== self.id);
+/** How many teammates the plan still has room for beside the reader. */
+const places = (c: Training, plan: IcePlan) => plan.people - (c.staff ? 0 : 1);
+
+const personOf = (c: Training, discordId: string) =>
+  c.sql
+    .exec<{ person_id: string }>(
+      "SELECT person_id FROM profiles WHERE discord_id=?",
+      discordId,
+    )
+    .toArray()[0]?.person_id;
+
+/** "Share the plan": whom it is with, which names the players, and a note. */
+function shareForm(c: Training) {
+  const plan = c.practice.plan;
+  check(plan?.drills.length, "Plan unavailable.");
+  const count = places(c, plan);
+  if (!count)
+    return panel(c, {
+      title: `Your plan is for ${groupLabel(plan.people, plan.goalie)}`,
+      body: [some(press("adjust", c.id("adjust")))],
+      back: c.id("plan"),
+    });
+  const named = plan.participants.flatMap(({ id }) => {
+    if (id === c.practice.self?.id) return [];
+    const row = c.sql
+      .exec<{ discord_id: string }>(
+        "SELECT discord_id FROM profiles WHERE person_id=?",
+        id,
+      )
+      .toArray()[0];
+    return row ? [row.discord_id] : [];
+  });
+  const who = new UserSelectMenuBuilder()
+    .setCustomId("who")
+    .setPlaceholder("Pick a person")
+    .setRequired(true)
+    .setMinValues(count)
+    .setMaxValues(count);
+  if (named.length) who.setDefaultUsers(named.slice(0, count));
+  const modal = new ModalBuilder()
+    .setTitle("Share the plan")
+    .setCustomId(c.id("sharing", c.stamp()))
+    .addLabelComponents(
+      new LabelBuilder().setLabel("With").setUserSelectMenuComponent(who),
+      new LabelBuilder()
+        .setLabel("Note")
+        .setDescription("Everybody in the plan sees it")
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId("note")
+            .setStyle(2)
+            .setRequired(false)
+            .setMaxLength(200)
+            .setPlaceholder("Bring a dark sweater"),
+        ),
+    );
+  return { type: 9, data: modal.toJSON() };
 }
 
-function share(c: Training, confirm: boolean) {
+function share(c: Training) {
   const plan = c.practice.plan;
-  check(plan, "Plan unavailable.");
-  const audience = recipients(c, plan);
-  check(audience.length, "Choose your teammates first.");
-  const arg = c.stamp(keyOf([plan, c.practice.self?.id]));
-  if (confirm) {
-    check(c.arg === arg, "Your group changed. Review the plan again.");
-    c.change({ op: "share" });
-    return history(c, true, 0, "Session shared");
-  }
-  return panel(c, {
-    title: "Share session?",
-    lines: [
-      `${audience.map((p) => escapeMarkdown(label(p))).join(", ")} will see the players, drills and timing.`,
-      ...setupLines(plan),
+  const self = c.practice.self?.id;
+  check(plan?.drills.length && self, "Plan unavailable.");
+  const picked = modalValue(c.context.i, "who")?.values ?? [];
+  const note = modalValue(c.context.i, "note")?.value?.trim();
+  const others = [...new Set(picked.map((id) => personOf(c, id)))].filter(
+    (id): id is string => !!id && id !== self,
+  );
+  const count = places(c, plan);
+  // A form opened before the plan changed says so, not how many to pick.
+  check(c.arg === c.stamp(), "Your plan changed. Open it again.");
+  check(
+    others.length === count && picked.length === count,
+    `Choose ${counted(count, "teammate")}.`,
+  );
+  // Those already in the plan keep their places.
+  const wanted = c.staff ? others : [self, ...others];
+  const kept = plan.participants.map((p) => p.id);
+  c.change({
+    op: "share",
+    participants: [
+      ...kept.filter((id) => wanted.includes(id)),
+      ...wanted.filter((id) => !kept.includes(id)),
     ],
-    body: [
-      some(press("sharesession", c.id("share-yes", arg), { look: "main" })),
-    ],
-    back: c.id("plan"),
+    ...(note && { note }),
   });
+  return history(c, true, 0, "Plan shared", "p");
 }
 
 function sessionLabel(item: PracticeLog | SharedSkate) {
@@ -157,7 +216,9 @@ function history(
   shared: boolean,
   requested: number,
   done?: string,
+  from?: string,
 ) {
+  const tail = from ? `_${from}` : "";
   const row = (id: string, at: number, about: string) => ({ id, at, about });
   const ice: (PracticeLog | SharedSkate)[] = shared
     ? c.practice.shared
@@ -191,7 +252,7 @@ function history(
     body: [
       items.length > 0 &&
         pick(
-          c.id(shared ? "skate" : "entry"),
+          c.id(shared ? "skate" : "entry", tail),
           "Open one",
           items.map((item) => ({
             label: `${shortDay(item.at)}, ${clock(item.at)}`,
@@ -200,9 +261,9 @@ function history(
           })),
         ),
       some(
-        page > 0 && press("newer", c.id(action, page - 1)),
+        page > 0 && press("newer", c.id(action, `${page - 1}${tail}`)),
         (page + 1) * 25 < entries.length &&
-          press("older", c.id(action, page + 1)),
+          press("older", c.id(action, `${page + 1}${tail}`)),
       ),
       !shared &&
         some(
@@ -212,7 +273,7 @@ function history(
         ),
     ],
     done,
-    back: c.id("plan"),
+    back: from === "p" ? c.id("plan") : c.id(),
   });
 }
 
@@ -261,6 +322,7 @@ function entry(c: Training, action: string) {
   const lines = [
     `<t:${item.at}:f>`,
     "owner" in item ? `Shared by ${escapeMarkdown(sessionLabel(item))}` : "",
+    "note" in item && item.note ? `**Note:** ${escapeMarkdown(item.note)}` : "",
     ...setupLines(item),
   ];
   const confirm =
@@ -278,6 +340,7 @@ function entry(c: Training, action: string) {
             ? "Shared session"
             : "Completed session";
   const list = shared ? "shared" : "log";
+  const listArg = c.arg.endsWith("_p") ? "0_p" : undefined;
   if (confirm) {
     const yes =
       action === "copy"
@@ -317,7 +380,7 @@ function entry(c: Training, action: string) {
           : [press("forget", c.id("forget", key))]),
       ),
     ],
-    back: c.id(list),
+    back: c.id(list, listArg),
   });
 }
 
@@ -433,9 +496,10 @@ function runDrill(c: Training, swapped: boolean) {
 }
 
 /** Ask before one drill goes into the log, from the drill's own select. */
-export const logDrill = (c: Training, arg: string) => finish(c, "single", arg);
+export const logDrill = (c: Training, arg: string, from: string) =>
+  finish(c, "single", arg, from);
 
-function finish(c: Training, action: string, arg = c.arg) {
+function finish(c: Training, action: string, arg = c.arg, from = "") {
   const [, raw, size] = arg.split(".");
   const group = groups.find((g) => g.value === size);
   const part = Number(raw);
@@ -450,7 +514,7 @@ function finish(c: Training, action: string, arg = c.arg) {
   const { people, goalie, drills } = session;
   if (action === "complete") {
     c.change({ op: "complete", people, goalie, drills });
-    return history(c, false, 0, `${weekday(c.data.now)} is logged`);
+    return history(c, false, 0, `${weekday(c.data.now)} is logged`, "p");
   }
   return panel(c, {
     title: raw === undefined ? "Log session?" : "Log drill?",
@@ -459,18 +523,34 @@ function finish(c: Training, action: string, arg = c.arg) {
       ...drills.map((i) => activity(i, people, goalie).title),
     ],
     body: [some(press("confirmlog", c.id("complete", arg)))],
-    back: c.id("plan"),
+    // One drill is logged from its own page, which Back returns to.
+    back:
+      raw === undefined
+        ? c.id("plan")
+        : c.id("drill", `${raw}.${size}${from && `_${from}`}`),
   });
 }
 
 export function sessionAction(c: Training, action: string) {
   switch (action) {
     case "shared":
-    case "log":
-      return history(c, action === "shared", Number(c.arg) || 0);
+    case "log": {
+      // "2_p": the page, and that the list was opened from the plan.
+      const [page, from] = c.arg.split("_");
+      return history(
+        c,
+        action === "shared",
+        Number(page) || 0,
+        undefined,
+        from,
+      );
+    }
+    // "share-yes" is the confirm of an earlier message.
     case "share":
     case "share-yes":
-      return share(c, action === "share-yes");
+      return shareForm(c);
+    case "sharing":
+      return share(c);
     case "entry":
     case "skate":
     case "copy":
