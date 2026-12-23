@@ -8,6 +8,7 @@ import {
   Pending,
   Stack,
 } from "../../../packages/ui/src";
+import { intoView } from "../../../packages/ui/src/in-view";
 import { Slab } from "../../../packages/ui/src/slab";
 import { DetailsPlace } from "../../shell/place";
 import { Styles } from "../../shell/styles";
@@ -32,7 +33,6 @@ import {
   isAnyHours,
   tripFits,
 } from "./ice-board";
-import { intoView } from "../../../packages/ui/src/in-view";
 import { type BoardDay, IceBoard, type Mark } from "./ice-board-view";
 import { IceDay, iceLook, signOf } from "./ice-day";
 import { IceHoursTask } from "./ice-hours";
