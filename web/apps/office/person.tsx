@@ -1,4 +1,5 @@
 import { useQueries } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   Ban,
   CircleDot,
@@ -8,6 +9,7 @@ import {
   List,
   MessageCircle,
   Shield,
+  ShieldAlert,
   Trophy,
   UserMinus,
   UserPlus,
@@ -39,7 +41,7 @@ import type { PlayerRow, Status } from "../../../src/team/players";
 import { ApiError } from "../../client";
 import { TeamCrest } from "../../office-roster";
 import { type BadgeState, ConfirmDialog, StatusBadge } from "../../ui";
-import { useWorkspace } from "../../workspace";
+import { scopedSearch, useWorkspace } from "../../workspace";
 import {
   HistoryPane,
   hasHistory,
@@ -160,6 +162,9 @@ export function PersonPane({
   onClose: () => void;
 }) {
   const [intent, setIntent] = useState<Intent>();
+  const { guild } = useWorkspace();
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false });
   const person = usePersonProfile(row.discord?.id);
   const [task, setTask] = useState<ProfileTaskKind>();
   const [chosenPart, setPart] = useState<Part>("team");
@@ -706,6 +711,27 @@ export function PersonPane({
               <StatusBadge key={state} status={state} />
             ))}
           </p>
+        )}
+        {personId && row.teams[0] && (row.suspended || row.likely) && (
+          <PaneRows
+            label="Discipline"
+            rows={[
+              {
+                key: "discipline",
+                sign: <ShieldAlert aria-hidden size={20} />,
+                name: row.suspended ? "Suspension" : "Likely suspension",
+                onPress: () =>
+                  void navigate({
+                    to: "/teams/$teamId",
+                    params: { teamId: row.teams[0] as string },
+                    search: scopedSearch(search, guild, {
+                      part: "discipline",
+                      player: personId,
+                    }),
+                  }),
+              },
+            ]}
+          />
         )}
         {former.map(({ team, member, editable }) => (
           <div className="office-person-pane__alert" key={team.id}>

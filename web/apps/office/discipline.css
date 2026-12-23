@@ -1,0 +1,212 @@
+@layer screens {
+  .discipline-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    margin: 0;
+    padding-block: 16px 4px;
+    font-size: var(--t-body);
+  }
+  .discipline-head > small {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+
+  .discipline-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .discipline-rows > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    min-block-size: 52px;
+    padding-block: 6px;
+  }
+  .discipline-rows--dense > li {
+    min-block-size: 40px;
+  }
+  .discipline-rows > li + li {
+    border-block-start: 1px solid var(--rule);
+  }
+  :where(.discipline-rows, .discipline-none) svg {
+    flex: none;
+  }
+  .discipline-press > svg,
+  .discipline-rows > li > svg {
+    color: var(--muted);
+  }
+  .discipline-press {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 12px;
+    min-inline-size: 0;
+    min-block-size: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .discipline-press:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+  .discipline-who {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .discipline-who > b {
+    font-weight: 600;
+  }
+  .discipline-who > small,
+  .discipline-press:hover:not(:disabled) .discipline-who > b {
+    text-decoration: underline;
+  }
+  .discipline-end {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .discipline-end {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    max-inline-size: 55%;
+    text-align: end;
+  }
+  .discipline-end > button {
+    min-inline-size: max-content;
+  }
+  .discipline-warn,
+  .discipline-who > small.discipline-warn,
+  .discipline-end.discipline-warn,
+  .discipline-end .discipline-warn {
+    color: var(--warning);
+  }
+  .discipline-end.discipline-danger {
+    color: var(--danger);
+  }
+  .discipline-mark {
+    inline-size: 11rem;
+    max-inline-size: 100%;
+    color: var(--snow);
+  }
+
+  /* A change and its two answers: the answers take their own line, to the end. */
+  .discipline-change .discipline-what {
+    font-weight: 600;
+  }
+  .discipline-decide {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-inline-start: auto;
+  }
+  .discipline-change:not([data-choice]) > .discipline-decide {
+    flex-basis: 100%;
+  }
+
+  .discipline-ticks {
+    display: flex;
+    gap: 3px;
+    padding-block: 8px 0;
+  }
+  .discipline-ticks > span {
+    flex: 1;
+    block-size: 8px;
+    background: var(--rule);
+  }
+  .discipline-ticks > span[data-done] {
+    background: var(--muted);
+  }
+
+  .discipline-wide {
+    flex: 1;
+  }
+  .discipline-fact {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px 8px;
+    color: var(--warning);
+  }
+
+  .discipline-none,
+  .discipline-error {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-block: 8px;
+  }
+  .discipline-error {
+    color: var(--danger);
+    font-size: var(--t-small);
+  }
+
+  .discipline-versus {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+  }
+  .discipline-versus > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .discipline-versus dt {
+    color: var(--muted);
+  }
+  .discipline-versus dd {
+    margin: 0;
+    font-weight: 600;
+  }
+
+  .discipline-form {
+    display: grid;
+    gap: 16px;
+    padding-block: 8px;
+  }
+  .discipline-stale table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    text-align: start;
+  }
+  .discipline-stale th,
+  .discipline-stale td {
+    padding: 8px 8px 8px 0;
+    border-block-end: 1px solid var(--rule);
+    text-align: start;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+  }
+  .discipline-stale thead th,
+  .discipline-stale tbody th {
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-weight: 500;
+  }
+  .discipline-stale tr > :first-child {
+    inline-size: 22%;
+  }
+  .discipline-stale td[data-differs] {
+    color: var(--warning);
+  }
+  .discipline-two {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding-block: 12px;
+  }
+}
