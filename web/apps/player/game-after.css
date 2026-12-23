@@ -173,11 +173,14 @@
       }
     }
   }
-  /* The page's own width: an open side takes some of the window. */
-  @container shell-main (min-width: 50em) {
+  /* The shell's head stands beside the page from this window width, side or none. */
+  @media (min-width: 68.75em) {
     .stride-game-after {
       --over: 0px;
     }
+  }
+  /* The page's own width: an open side takes some of the window. */
+  @container shell-main (min-width: 50em) {
     .stride-game-after__played {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 56px;

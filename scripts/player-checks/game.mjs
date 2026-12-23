@@ -863,6 +863,20 @@ async function assertReports(browser, origin, output) {
   };
   await visit("goalie");
   await night.waitFor();
+  // A side that takes its column leaves the score where it stands.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const when = page.locator(".stride-game-after__when");
+  const top = () => when.evaluate((node) => node.getBoundingClientRect().top);
+  const before = await top();
+  const wing = (value) =>
+    page
+      .locator(".shell-shell")
+      .evaluate((node, value) => node.setAttribute("data-wing", value), value);
+  await wing("beside");
+  assert.equal(await top(), before, "the score jumps when a side opens");
+  await wing("none");
+  await page.setViewportSize(size);
   for (const fact of ["MVP", "31 saves", "3 goals against"])
     assert.ok(
       await main.getByText(fact, { exact: true }).first().isVisible(),
