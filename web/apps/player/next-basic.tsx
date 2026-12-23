@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Block } from "../../../packages/ui/src";
 import { useWorkspace } from "../../workspace";
 import { type HubData, honeQuery } from "../hone/data";
@@ -20,9 +20,8 @@ export function useDrillLast(
     ...honeQuery(guild, team ?? "", false),
     enabled: !!team && !shared,
   });
-  const held = useRef<number>(undefined);
   const data = read.data;
-  const drill = useDrill(team, read.isError ? undefined : data, goalie, held);
+  const drill = useDrill(team, read.isError ? undefined : data, goalie);
   if (!team || read.isError) return null;
   // Without a signal the read stands still: nothing, at once.
   if (!data) return read.fetchStatus === "paused" ? null : undefined;
@@ -31,15 +30,7 @@ export function useDrillLast(
     job: lastJob("drill", team),
     draw: (job, turn) => (
       <Block key={job.id} id={job.id} {...drillLook(drill)}>
-        <DrillBody
-          drill={drill}
-          team={team}
-          data={data}
-          hold={() => {
-            held.current = drill.i;
-          }}
-          turn={turn}
-        />
+        <DrillBody drill={drill} team={team} data={data} turn={turn} />
       </Block>
     ),
   };
@@ -52,7 +43,6 @@ function useDrill(
   team: string | undefined,
   data: HubData | undefined,
   goalie: boolean,
-  held: RefObject<number | undefined>,
 ) {
   const [chosen, setChosen] = useState<Chosen>();
   // The catalogue is asked beside the team's training, not after it.
@@ -67,11 +57,8 @@ function useDrill(
         ({ leadDrill }) =>
           !gone &&
           setChosen((old) =>
-            // Saved drills lead the choice: marking this one must not swap it away.
-            old?.team === team &&
-            old.goalie === goalie &&
-            old.drill &&
-            old.drill.i === held.current
+            // The first one stays for the visit, whatever is read again.
+            old?.team === team && old.goalie === goalie && old.drill
               ? old
               : { team, goalie, drill: leadDrill(data, goalie) || null },
           ),
@@ -80,7 +67,7 @@ function useDrill(
     return () => {
       gone = true;
     };
-  }, [team, data, goalie, held]);
+  }, [team, data, goalie]);
   return chosen?.team === team && chosen?.goalie === goalie
     ? chosen?.drill
     : undefined;

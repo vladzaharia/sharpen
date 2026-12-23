@@ -13,8 +13,6 @@ export type Reads = {
   person: boolean;
   /** Somebody the club does not know, or without a team: another page. */
   join: boolean;
-  /** This is Next whatever `me` says: a job waits, or Home names a team. */
-  stride: boolean;
   busy: boolean;
   training: Training;
 };
@@ -32,8 +30,7 @@ export function opening(reads: Reads, waited: number): Opening | undefined {
   if (person && training !== undefined)
     return { person, join: false, training };
   const limit = reads.busy ? TRAINING_WAIT_BUSY_MS : TRAINING_WAIT_IDLE_MS;
-  if (waited >= limit && (person || reads.stride))
-    return { person, join: false, training: null };
+  if (waited >= limit) return { person, join: false, training: null };
 }
 
 /** Film leads, and before there is film the drill does. */
