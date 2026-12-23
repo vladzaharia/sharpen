@@ -57,12 +57,7 @@ import {
   slotCard,
   slotForm,
 } from "./discord-slot";
-import {
-  dayAndTime,
-  listDay,
-  type SessionPlace,
-  sessionGame,
-} from "./words";
+import { dayAndTime, listDay, type SessionPlace, sessionGame } from "./words";
 
 /** How long Discord accepts a reply to an interaction. */
 export const TOKEN_MS = 14 * 60 * 1000;
