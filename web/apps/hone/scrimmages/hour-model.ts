@@ -6,6 +6,8 @@ import { scoring } from "./score";
 
 export type Goal = ReturnType<typeof scoring>["goals"][number] & {
   forTeam: boolean;
+  /** Who scored it. */
+  by: string;
   /** Ours less theirs once it was in. */
   lead: number;
   /** Where the film starts for it. */
@@ -21,7 +23,13 @@ export function goalsOf(session: Scrimmage): Goal[] {
   return scoring(session).goals.map((goal, i) => {
     const forTeam = session.goals[i]?.forTeam ?? false;
     lead += forTeam ? 1 : -1;
-    return { ...goal, forTeam, lead, from: goal.watchAt ?? goal.at };
+    return {
+      ...goal,
+      forTeam,
+      by: forTeam ? "Ours" : session.opponent,
+      lead,
+      from: goal.watchAt ?? goal.at,
+    };
   });
 }
 

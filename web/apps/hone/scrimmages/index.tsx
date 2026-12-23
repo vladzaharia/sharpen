@@ -1,14 +1,7 @@
-import { ChevronLeft } from "lucide-react";
-import { useRef, useState } from "react";
-import {
-  Button,
-  Empty,
-  Field,
-  IconButton,
-  ListRow,
-  Options,
-  RowList,
-} from "../../../../packages/ui/src";
+import { CalendarDays, ChevronDown } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Block, Button } from "../../../../packages/ui/src";
+import { paintProps } from "../../../../packages/ui/src/paint";
 import {
   printKey,
   printLabel,
@@ -27,25 +20,25 @@ import {
 import type { Recap } from "../../../../src/team/coaching/view";
 import { EventRink } from "../../../rinks/event";
 import { PageBack } from "../../../shell/back";
-import { dateLabel } from "../../../team/format";
-import { scrollerOf } from "../../scroller";
+import { useTop } from "../../../shell/stage";
+import { Styles } from "../../../shell/styles";
+import { dayLabel } from "../../../team/format";
+import { PlusMark } from "../mark";
 import { useHonePages } from "../pages";
+import { Nothing } from "../prep-rink";
 import { type Origin, useOrigin } from "../return";
 import { JerseyDispute } from "../review/jersey-dispute";
 import type { PersonalGame, ReviewProps } from "../review/model";
-import { Goals, SessionSummary, Shifts, scoring } from "./footage";
-import {
-  JerseyDetails,
-  JerseyList,
-  JerseySummary,
-  JerseyZones,
-  type Selection,
-  SkaterHeading,
-} from "./jerseys";
+import { ByDate, Dates } from "./dates";
+import { Evening } from "./evening";
 import { LinkJersey } from "./link";
 import { ReviewMatch } from "./match";
-import { type ResourceProps, Resources } from "./resources";
-import styles from "./scrimmages.css?url";
+import { Numbers } from "./numbers";
+import { Person } from "./person";
+import { type ResourceProps, Resources, resourceCount } from "./resources";
+import { scoring } from "./score";
+import styles from "./scrim.css?url";
+import { Team } from "./team";
 
 type Props = Pick<ResourceProps, "guide" | "resource"> & {
   openResource: NonNullable<ResourceProps["openResource"]>;
@@ -67,46 +60,6 @@ type Props = Pick<ResourceProps, "guide" | "resource"> & {
 
 function jersey(session: Scrimmage, number: string) {
   return session.skaters.find((s) => String(s.number) === number);
-}
-
-const dateName = (session: Scrimmage) =>
-  `${dateLabel(session.date)}, ${session.date.slice(0, 4)}`;
-
-function Scores({
-  sessions,
-  current,
-  busy,
-  change,
-}: {
-  sessions: Scrimmage[];
-  current: Scrimmage;
-  busy: boolean;
-  change: (date: string) => void;
-}) {
-  if (sessions.length < 2) return null;
-  return (
-    <section className="hsc-stack hsc-dates">
-      <h2>Scores by date</h2>
-      <RowList label="Scores by date" cells={{ last: true }}>
-        {sessions.map((s) => (
-          <ListRow
-            key={s.date}
-            name={dateName(s)}
-            meta={`vs ${s.opponent}`}
-            menu={<strong>{scoring(s).score}</strong>}
-            open={
-              <button
-                type="button"
-                aria-current={s === current ? "date" : undefined}
-                disabled={busy}
-                onClick={() => change(s.date)}
-              />
-            }
-          />
-        ))}
-      </RowList>
-    </section>
-  );
 }
 
 export function Scrimmages(props: Props) {
@@ -144,7 +97,7 @@ function Workspace({
   onBack,
 }: Props) {
   const { sessions } = history;
-  const [pending, ask] = useState<PersonalGame>();
+  useTop("plus");
   const pages = useHonePages();
   const [initial] = useState(() => {
     const session = initialDate
@@ -195,191 +148,203 @@ function Workspace({
     );
   }
   const root = useOrigin(origin);
-  const goalHeading = useRef<HTMLHeadingElement>(null);
-  const datePicker = useRef<HTMLSelectElement>(null);
-  const numberPicker = useRef<HTMLSelectElement>(null);
-  function choose({ session, skater }: Selection) {
-    const picker = selected.date === session.date ? numberPicker : datePicker;
-    select({
-      date: session.date,
-      number: String(skater.number),
-      followMine: session.myNumber === skater.number,
-      resource: selected.date === session.date ? selected.resource : undefined,
-    });
-    scrollerOf(root.current)?.scrollTo(0, 0);
-    picker.current?.focus({ preventScroll: true });
-  }
-
   const session = sessions.find((s) => s.date === selected.date);
-  const heading = (
-    <div className="hsc-heading">
-      <PageBack onBack={onBack} disabled={busy}>
-        <IconButton
-          label="Back"
-          variant="quiet"
-          disabled={busy}
-          onClick={onBack}
-        >
-          <ChevronLeft size={22} aria-hidden />
-        </IconButton>
-      </PageBack>
-      <h1>Scrimmages</h1>
-    </div>
+  const [open, setOpen] = useState<"dates" | "compare" | PersonalGame>();
+  const close = () => setOpen(undefined);
+  // The row that was pressed is gone with its list: go on from the sweater.
+  const pressed = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new jersey
+  useLayoutEffect(() => {
+    if (!pressed.current) return;
+    pressed.current = false;
+    const row = root.current?.querySelector<HTMLElement>(
+      ".hone-scrim__numbers [aria-pressed=true]",
+    );
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [selected.date, selected.number, selected.followMine]);
+
+  const back = <PageBack onBack={onBack} disabled={busy} />;
+  const dates = open === "dates" && (
+    <Dates
+      sessions={sessions}
+      current={session?.date}
+      busy={busy}
+      onClose={close}
+      choose={(date) => {
+        close();
+        if (date !== session?.date)
+          select({
+            date,
+            number: session ? selected.number : "",
+            followMine: session ? selected.followMine : true,
+            resource: undefined,
+          });
+      }}
+    />
   );
-  function content(session: Scrimmage) {
-    const skaters = skaterChoices(session);
-    const skater =
-      session.date === selected.date
-        ? jersey(
-            session,
-            selected.followMine
-              ? String(session.myNumber ?? "")
-              : selected.number,
-          )
-        : undefined;
-    const number = String(skater?.number ?? "");
-    const mine = skater !== undefined && session.myNumber === skater.number;
-    const id = scrimmageKey(session.date);
-    const player = staff
-      ? session.links?.find(
-          (link) => !link.withheld && link.number === skater?.number,
-        )?.personId
-      : undefined;
-    const personal =
-      (staff ? !!player : mine) &&
-      reviews?.some(
-        (r) =>
-          r.gameId === id &&
-          r.startsAt === session.startsAt &&
-          r.role === "skater" &&
-          r.number === skater?.number &&
-          (!staff || r.personId === player),
-      );
-    const version = versions?.[id];
-    const review =
-      mine && !staff && version && dispute
-        ? {
-            id,
-            version,
-            at: session.startsAt,
-            title: printLabel(printKey(skater.number, session.myColor)),
-          }
-        : undefined;
-    const changeDate = (date: string) =>
-      select({
-        date,
-        number,
-        followMine: selected.followMine,
-        resource: date === selected.date ? selected.resource : undefined,
-      });
-    const playback = {
-      busy,
-      watch: (at: number, shift?: number) =>
-        openResource(
-          {
-            game: session.date,
-            detail: number,
-            resource: selected.resource,
-            followMine: selected.followMine,
-          },
-          {
-            page: "scrimmages",
-            game: session.date,
-            detail: number,
-            at,
-            ...(skater && { playerView: true }),
-            ...(shift !== undefined && {
-              bookmark: { game: session.date, at, shift },
-            }),
-          },
-        ),
-    };
-    const { score, goals } = scoring(session);
-    // A matching number on another date can belong to a different skater.
-    const matches = skater
-      ? sessions.flatMap((s) => {
-          const found = jersey(s, mine ? String(s.myNumber ?? "") : number);
-          return found ? [{ session: s, skater: found }] : [];
-        })
-      : [];
+  if (!session)
     return (
-      <>
-        {pending && dispute && (
-          <JerseyDispute
-            pending={pending}
-            current={review}
-            onClose={() => ask(undefined)}
-            send={dispute}
-            onSuccess={() =>
-              numberPicker.current?.focus({ preventScroll: true })
-            }
-          />
-        )}
-        <header className="hsc-toolbar">
-          {heading}
-          <div className="hsc-pickers">
-            <Field label="Scrimmage date">
-              <Options
-                ref={datePicker}
-                disabled={busy}
-                options={sessions.map((s) => ({
-                  id: s.date,
-                  name: dateName(s),
-                }))}
-                value={session.date}
-                onChange={(e) => changeDate(e.currentTarget.value)}
-              />
-            </Field>
-            <Field label="Jersey">
-              <Options
-                ref={numberPicker}
-                disabled={busy || !skaters.length}
-                options={skaters.map((s) => ({
-                  id: String(s.number),
-                  name: `#${s.number}${session.myNumber === s.number ? " · you" : ""}`,
-                }))}
-                value={number}
-                empty="Team"
-                onChange={(e) =>
-                  select({
-                    ...selected,
-                    number: e.currentTarget.value,
-                    followMine:
-                      session.myNumber !== undefined &&
-                      String(session.myNumber) === e.currentTarget.value,
-                  })
-                }
-              />
-            </Field>
-          </div>
-        </header>
-        <div className="hsc-workspace">
-          <Scores
-            sessions={sessions}
-            current={session}
-            busy={busy}
-            change={changeDate}
-          />
-          <div className="hsc-report" data-jersey={skater ? number : undefined}>
-            {!staff && history.reviewRoster && guild && (
-              <ReviewMatch guild={guild} />
-            )}
-            <SessionSummary
-              session={session}
-              score={score}
-              target={goalHeading}
-              {...playback}
+      <div className="hone-scrim" ref={root} tabIndex={-1}>
+        <Styles href={styles} />
+        {back}
+        <Nothing
+          name="Scrimmages"
+          lines={
+            sessions.length
+              ? ["Scrimmage", "unavailable"]
+              : ["No scrimmage", "on film yet"]
+          }
+        >
+          {sessions.length > 0 && (
+            <Button
+              variant="primary"
+              size="big"
+              disabled={busy}
+              onClick={() => setOpen("dates")}
             >
+              <CalendarDays aria-hidden /> Other dates
+            </Button>
+          )}
+        </Nothing>
+        {dates}
+      </div>
+    );
+
+  const skaters = skaterChoices(session);
+  const skater = jersey(
+    session,
+    selected.followMine ? String(session.myNumber ?? "") : selected.number,
+  );
+  const number = String(skater?.number ?? "");
+  const mine = skater !== undefined && session.myNumber === skater.number;
+  const id = scrimmageKey(session.date);
+  const player = staff
+    ? session.links?.find(
+        (link) => !link.withheld && link.number === skater?.number,
+      )?.personId
+    : undefined;
+  const personal =
+    (staff ? !!player : mine) &&
+    reviews?.some(
+      (r) =>
+        r.gameId === id &&
+        r.startsAt === session.startsAt &&
+        r.role === "skater" &&
+        r.number === skater?.number &&
+        (!staff || r.personId === player),
+    );
+  const version = versions?.[id];
+  const review =
+    mine && !staff && version && dispute
+      ? {
+          id,
+          version,
+          at: session.startsAt,
+          title: printLabel(printKey(skater.number, session.myColor)),
+        }
+      : undefined;
+  // A matching number on another date can belong to a different skater.
+  const matches = skater
+    ? sessions.flatMap((s) => {
+        const found = jersey(s, mine ? String(s.myNumber ?? "") : number);
+        return found ? [{ session: s, skater: found }] : [];
+      })
+    : [];
+  const from = {
+    game: session.date,
+    detail: number,
+    followMine: selected.followMine,
+    resource: selected.resource,
+  };
+  const watch = (at: number, shift?: number) =>
+    openResource(from, {
+      page: "scrimmages",
+      game: session.date,
+      detail: number,
+      at,
+      ...(skater && { playerView: true }),
+      ...(shift !== undefined && {
+        bookmark: { game: session.date, at, shift },
+      }),
+    });
+  const choose = (next?: number, date = session.date) => {
+    pressed.current = true;
+    select({
+      date,
+      number: next === undefined ? "" : String(next),
+      followMine:
+        next !== undefined &&
+        sessions.find((s) => s.date === date)?.myNumber === next,
+      resource: date === session.date ? selected.resource : undefined,
+    });
+  };
+  // Only those who link jerseys are told whose they are.
+  const nameOf = (jersey: number) => {
+    const link =
+      staff && session.links?.find((l) => !l.withheld && l.number === jersey);
+    return link
+      ? history.roster?.find((p) => p.id === link.personId)?.name
+      : undefined;
+  };
+  const { score } = scoring(session);
+  const count = resourceCount(session, guide);
+  const sign = (
+    <span {...paintProps("black")} className="hone-scrim__sign">
+      <PlusMark label="Hone+" />
+    </span>
+  );
+  return (
+    <div className="hone-scrim" ref={root} tabIndex={-1}>
+      <Styles href={styles} />
+      {back}
+      <div className="hone-scrim__board">
+        <Block
+          id="scrimmage"
+          paint="plus"
+          shut={{ sign, name: dayLabel(session.startsAt) }}
+          opened={{
+            sign,
+            name: (
+              <button
+                type="button"
+                className="hone-scrim__date"
+                aria-label={`Scrimmage, ${dayLabel(session.startsAt)}`}
+                aria-haspopup="dialog"
+                disabled={busy || sessions.length < 2}
+                onClick={() => setOpen("dates")}
+              >
+                {dayLabel(session.startsAt)}
+                {sessions.length > 1 && <ChevronDown aria-hidden />}
+              </button>
+            ),
+            fact: (
+              <span className="hone-scrim__score">
+                {score}
+                <small>vs {session.opponent}</small>
+              </span>
+            ),
+          }}
+        >
+          <Evening
+            key={session.date}
+            session={session}
+            skater={skater}
+            who={
+              skater &&
+              (mine ? "You" : (nameOf(skater.number) ?? `#${skater.number}`))
+            }
+            busy={busy}
+            choose={choose}
+            watch={watch}
+            lesson={!!selected.resource}
+            review={
               <Button
+                size="big"
                 disabled={busy}
                 onClick={() =>
                   openResource(
-                    {
-                      game: session.date,
-                      detail: number,
-                      followMine: selected.followMine,
-                      resource: selected.resource,
-                    },
+                    from,
                     personal
                       ? { page: "review", game: id, player }
                       : { page: "team", game: id },
@@ -392,35 +357,52 @@ function Workspace({
                     : "My review"
                   : "Team review"}
               </Button>
-            </SessionSummary>
-            {session.venue && (
-              <EventRink
-                key={`venue-${session.date}`}
-                rink={session.venue}
-                surface={session.rink}
+            }
+            numbers={
+              <Numbers
+                skaters={skaters}
+                value={skater?.number}
+                viewer={session.myNumber}
+                nameOf={nameOf}
+                busy={busy}
+                onChange={(next) => choose(next)}
               />
-            )}
-            {skater && (
-              <div
-                className="hsc-columns hsc-personal"
-                key={JSON.stringify(["estimates", session.date, number])}
-              >
-                <JerseySummary
-                  skater={skater}
-                  color={mine ? session.myColor : undefined}
-                  compare={
-                    matches.length > 1 && (
-                      <JerseyList
-                        rows={matches}
-                        personal={mine}
-                        current={{ session, skater }}
-                        choose={choose}
-                        busy={busy}
-                      />
+            }
+            film={
+              count ? (
+                <Resources
+                  staff={staff}
+                  session={session}
+                  number={number}
+                  busy={busy}
+                  guide={guide}
+                  resource={selected.resource}
+                  onChoose={(resource) => select({ ...selected, resource })}
+                  openResource={(to, visit) =>
+                    openResource(
+                      { ...to, followMine: selected.followMine },
+                      visit,
                     )
                   }
-                >
-                  {staff && (
+                />
+              ) : undefined
+            }
+            place={
+              session.venue && (
+                <EventRink rink={session.venue} surface={session.rink} />
+              )
+            }
+          >
+            {skater ? (
+              <Person
+                key={skater.number}
+                session={session}
+                skater={skater}
+                name={nameOf(skater.number)}
+                choose={choose}
+                busy={busy}
+                link={
+                  staff && (
                     <LinkJersey
                       history={history}
                       date={session.date}
@@ -428,106 +410,75 @@ function Workspace({
                       write={write}
                       busy={busy}
                     />
-                  )}
-                  {review && (
-                    <Button
-                      variant="quiet"
-                      disabled={busy}
-                      onClick={() => ask(review)}
-                    >
-                      Report a wrong jersey
-                    </Button>
-                  )}
-                </JerseySummary>
-                <Shifts skater={skater} {...playback} />
-              </div>
-            )}
-            <Resources
-              key={session.date}
-              staff={staff}
-              session={session}
-              number={number}
-              busy={busy}
-              guide={guide}
-              resource={selected.resource}
-              onChoose={(id) => select({ ...selected, resource: id })}
-              openResource={(from, to) =>
-                openResource({ ...from, followMine: selected.followMine }, to)
-              }
-            />
-            <div
-              className="hsc-columns"
-              key={JSON.stringify([session.date, number])}
-            >
-              <div className="hsc-column">
-                {skater ? (
-                  <>
-                    <JerseyZones skater={skater} />
-                    <JerseyDetails session={session} skater={skater} />
-                  </>
-                ) : skaters.length ? (
-                  <section className="hsc-stack hsc-team">
-                    <SkaterHeading session={session} />
-                    <JerseyList
-                      rows={skaters.map((skater) => ({ session, skater }))}
-                      choose={choose}
-                      busy={busy}
-                    />
-                  </section>
-                ) : (
-                  <Empty>No jersey reports.</Empty>
-                )}
-              </div>
-              <div className="hsc-column">
-                <Goals
-                  goals={goals}
-                  viewer={session.myNumber}
-                  target={goalHeading}
-                  {...playback}
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-      </>
-    );
-  }
-
-  return (
-    <div className="app-content hone-scrimmages" ref={root} tabIndex={-1}>
-      {styles && (
-        <link rel="stylesheet" href={styles} precedence="hone-scrimmages" />
-      )}
-      {session ? (
-        content(session)
-      ) : (
-        <>
-          {heading}
-          <Empty>
-            {sessions.length ? "Scrimmage unavailable." : "No scrimmages yet."}
-          </Empty>
-          {sessions.length > 0 && (
-            <Field label="Scrimmage date">
-              <Options
-                empty="Choose a scrimmage"
-                value=""
-                disabled={busy}
-                options={sessions.map((s) => ({
-                  id: s.date,
-                  name: dateName(s),
-                }))}
-                onChange={(e) =>
-                  select({
-                    date: e.currentTarget.value,
-                    number: "",
-                    followMine: true,
-                    resource: undefined,
-                  })
+                  )
                 }
-              />
-            </Field>
-          )}
-        </>
+              >
+                {matches.length > 1 && (
+                  <Button
+                    size="big"
+                    aria-haspopup="dialog"
+                    disabled={busy}
+                    onClick={() => setOpen("compare")}
+                  >
+                    <CalendarDays aria-hidden /> Compare dates
+                  </Button>
+                )}
+                {review && (
+                  <Button
+                    variant="quiet"
+                    aria-haspopup="dialog"
+                    disabled={busy}
+                    onClick={() => setOpen(review)}
+                  >
+                    Report a wrong jersey
+                  </Button>
+                )}
+              </Person>
+            ) : (
+              <Team
+                session={session}
+                nameOf={nameOf}
+                staff={staff}
+                choose={choose}
+                busy={busy}
+              >
+                {!staff && history.reviewRoster && guild && (
+                  <ReviewMatch guild={guild} />
+                )}
+              </Team>
+            )}
+          </Evening>
+        </Block>
+      </div>
+      {dates}
+      {open === "compare" && skater && (
+        <ByDate
+          rows={matches}
+          number={skater.number}
+          mine={mine}
+          current={session.date}
+          busy={busy}
+          onClose={close}
+          choose={(date, next) => {
+            close();
+            if (date !== session.date) choose(next, date);
+          }}
+        />
+      )}
+      {typeof open === "object" && dispute && (
+        <JerseyDispute
+          pending={open}
+          current={review}
+          onClose={close}
+          send={dispute}
+          onSuccess={() =>
+            root.current
+              ?.querySelector<HTMLElement>(
+                ".hone-scrim__numbers [aria-pressed=true]",
+              )
+              ?.focus({ preventScroll: true })
+          }
+        />
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import {
   Button,
   Checkbox,
@@ -6,7 +6,6 @@ import {
   type ChoiceOption,
   Field,
   Form,
-  Modal,
   Notice,
   Options,
   RadioGroup,
@@ -19,9 +18,9 @@ import type {
   ScrimmageChange,
   ScrimmageHistory,
 } from "../../../../src/team/coaching/scrimmage-types";
+import { Task } from "../../../shell/side";
 import { dateLabel, plural } from "../../../team/format";
 import { label } from "../practice/session";
-import styles from "./link.css?url";
 
 type Props = {
   history: ScrimmageHistory;
@@ -124,7 +123,7 @@ export function jerseyReview(
         ? opened.automatic
           ? "Clear the suggested sweater for this scrimmage"
           : "Stop using this sweater for draft pairings"
-        : "Give shared ice in this sweater a small weight in draft pairings";
+        : "Use this sweater in draft pairings";
     const body: ScrimmageChange | undefined =
       valid && selection.confirmed
         ? {
@@ -196,7 +195,7 @@ function Picker({
   const [expired, setExpired] = useState(false);
   const [failed, setFailed] = useState(false);
   const locked = useRef(false);
-  const cancel = useRef<HTMLButtonElement>(null);
+  const form = useId();
   const pending = busy || saving;
   const trigger = target.owner
     ? `Unlink ${target.name || "player"}`
@@ -246,18 +245,15 @@ function Picker({
 
   return (
     <>
-      {styles && (
-        <link rel="stylesheet" href={styles} precedence="hone-jersey" />
-      )}
       {target.withheld && (
         <Notice tone="warning">Jersey link excluded from coaching.</Notice>
       )}
-      <div className="hs-jersey-actions">
+      <div className="hone-scrim__duo">
         <Button
           aria-label={`${trigger} ${target.owner ? "from" : "to"} #${number}`}
           aria-haspopup="dialog"
-          // The modal makes the opener inert. Keep it focusable while the
-          // dialog closes so WebKit can return to this jersey after a save.
+          // The task makes the opener inert. Keep it focusable while the
+          // task closes so WebKit can return to this jersey after a save.
           disabled={
             !opened && (pending || (!target.owner && !target.choices.length))
           }
@@ -277,20 +273,21 @@ function Picker({
         )}
       </div>
       {opened && review && (
-        <Modal
+        <Task
           title={`${sweater ? "Sweater" : "Jersey"} #${number}`}
           busy={pending}
-          initialFocus={opened.owner ? cancel : undefined}
           onClose={close}
           footer={
-            <>
-              <Button ref={cancel} disabled={pending} onClick={close}>
+            <div className="hone-scrim__duo">
+              <Button size="big" disabled={pending} onClick={close}>
                 Cancel
               </Button>
               <Button
                 variant={opened.owner && !sweater ? "danger" : "primary"}
+                size="big"
+                type="submit"
+                form={form}
                 disabled={pending || expired || !review.body}
-                onClick={save}
               >
                 {sweater
                   ? selection.sweater === "clear"
@@ -300,7 +297,7 @@ function Picker({
                     ? "Remove link"
                     : "Link jersey"}
               </Button>
-            </>
+            </div>
           }
         >
           {expired || review.stale ? (
@@ -309,8 +306,12 @@ function Picker({
             </Notice>
           ) : (
             <Form
-              className="hs-jersey-form"
-              onSubmit={(e) => e.preventDefault()}
+              className="hone-scrim__form"
+              id={form}
+              onSubmit={(e) => {
+                e.preventDefault();
+                void save();
+              }}
             >
               {!opened.owner && (
                 <Field label="Player">
@@ -374,7 +375,7 @@ function Picker({
               )}
             </Form>
           )}
-        </Modal>
+        </Task>
       )}
     </>
   );
