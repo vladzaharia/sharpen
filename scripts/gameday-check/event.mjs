@@ -361,4 +361,86 @@ export async function run(h, size) {
   assert.equal(new Set(sends.map((p) => p.requestId)).size, 1);
   assert.equal(await row(t, "Twice").count(), 1);
   await t.context.close();
+
+  // The team's events page: what was added is the one shown, with the keys on its name.
+  {
+    const page = await open(
+      size,
+      (s) => {
+        s.now = now;
+      },
+      away,
+    );
+    const p = page.page;
+    await p.clock.install({ time: now * 1000 });
+    await serve(page, {
+      events: [
+        seed(
+          "e1",
+          "Team dinner",
+          "2026-12-20T18:00:00-08:00",
+          "2026-12-20T20:00:00-08:00",
+        ),
+      ],
+    });
+    await p.goto(url("/team/events"));
+    await p.getByRole("button", { name: "Add event" }).first().click();
+    const form = task(page, "Add event");
+    await form.getByLabel("Title").fill("Film night");
+    await form.getByLabel("Date", { exact: true }).fill("2026-12-28");
+    await form.getByLabel("Start").fill("19:00");
+    await form.getByLabel("End, PT").fill("21:00");
+    await form.getByRole("button", { name: "Add event" }).click();
+    await form.waitFor({ state: "hidden" });
+    await p.waitForFunction(
+      () => {
+        const at = document.activeElement;
+        return (
+          at?.matches(".rally-events-page__band h2") &&
+          /film\s*night/i.test(at.textContent)
+        );
+      },
+      undefined,
+      { timeout: 5000 },
+    );
+    await noOverflow(page, "added event");
+    await shot(page, "event-added");
+    await page.context.close();
+  }
+
+  // A read that failed is not an event that is gone.
+  {
+    const page = await open(
+      size,
+      (s) => {
+        s.now = now;
+      },
+      away,
+    );
+    const p = page.page;
+    await p.clock.install({ time: now * 1000 });
+    await serve(page, {
+      events: [
+        seed(
+          "e1",
+          "Team dinner",
+          "2026-12-20T18:00:00-08:00",
+          "2026-12-20T20:00:00-08:00",
+        ),
+      ],
+    });
+    let failed = 0;
+    await p.route(`${origin}${PATH}?*`, (route) => {
+      const from = Number(new URL(route.request().url()).searchParams.get("from"));
+      if (from > now - 2 * 86400) return route.fallback();
+      failed++;
+      return route.fulfill({ status: 500, json: { error: "No." } });
+    });
+    await p.goto(`${url("/team/events")}&event=lately`);
+    await p.getByText("Couldn’t load events.").first().waitFor();
+    assert.ok(failed > 0, "the past read was not refused");
+    assert.equal(await p.getByText("Event not found").count(), 0);
+    await shot(page, "event-read-failed");
+    await page.context.close();
+  }
 }

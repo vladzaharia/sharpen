@@ -263,14 +263,16 @@ export function useEventQueue(session: QueueSession) {
     clearToasts(receipt(payload.team));
     try {
       const result = await offline.queue.send(payload);
-      if (!result) return { kind: "queued" };
+      // A waiting add is known by its operation, which is its id once sent.
+      if (!result)
+        return { kind: "queued", id: offline.queue.ops().at(-1)?.opId };
       if ("conflict" in result)
         return {
           kind: "conflict",
           current: result.conflict.current,
           by: result.conflict.by,
         };
-      return { kind: "saved" };
+      return { kind: "saved", id: result.current?.id };
     } catch (error) {
       refused(payload.team, error);
       return {
@@ -300,7 +302,7 @@ export function useTeamEvents({
   serverClock?: ServerClock;
   range?: EventRange;
   game?: Game;
-  onSaved?: (day: string) => void;
+  onSaved?: (day: string, id?: string) => void;
 }) {
   const {
     events: { offline, drafts, send },
@@ -432,7 +434,7 @@ export function useTeamEvents({
         : { action: "event-add", team, ...eventChanges(fields) },
     );
     if (outcome.kind === "saved" || outcome.kind === "queued")
-      onSaved?.(fields.date);
+      onSaved?.(fields.date, outcome.id);
     return outcome;
   };
   const failure =

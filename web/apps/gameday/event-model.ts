@@ -35,7 +35,7 @@ export type EventPayload =
   | ({ action: "event-edit" } & Existing & (Fields | Link))
   | ({ action: "event-cancel" } & Existing);
 export type Saved =
-  | { kind: "saved" | "queued" }
+  | { kind: "saved" | "queued"; id?: string }
   | { kind: "refused"; message: string; field?: string }
   | { kind: "conflict"; current: TeamEvent; by: string | null };
 export type EventReply = {

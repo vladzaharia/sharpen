@@ -196,12 +196,13 @@ export function EventsPage({ team, guild, today }: ViewProps) {
     team: team.id,
     timeZone: zone,
     serverClock,
-    onSaved: () => {
-      if (adding.current) setAdded(true);
+    onSaved: (_, id) => {
+      if (adding.current) setAdded(id);
     },
   });
   const adding = useRef(false);
-  const [added, setAdded] = useState(false);
+  /** The event just added, until it is the one shown and has the keys. */
+  const [added, setAdded] = useState<string>();
   const addEvent = () => {
     adding.current = true;
     events.add();
@@ -230,7 +231,15 @@ export function EventsPage({ team, guild, today }: ViewProps) {
     ({ event }) => event.id === chosen.value,
   );
   // A link to an event that is neither coming nor lately gone.
-  const missing = Boolean(chosen.value && !asked && !events.busy && !past.busy);
+  // A read that failed says nothing of what there is.
+  const missing = Boolean(
+    chosen.value &&
+      !asked &&
+      !events.busy &&
+      !past.busy &&
+      !events.failure &&
+      !past.failure,
+  );
   const shown = asked ?? rows.find(({ event }) => !event.cancelled) ?? rows[0];
   const ended = past.rows
     .filter(
@@ -241,14 +250,20 @@ export function EventsPage({ team, guild, today }: ViewProps) {
     )
     .sort((a, b) => b.event.startsAt - a.event.startsAt);
 
-  // What opened the add form is gone or says nothing: the event takes the keys.
-  const closed = added && !events.layers;
+  // What opened the add form is gone or says nothing: the added event is opened and takes the
+  // keys, once the form has left and taken its place in the history with it.
+  const closed = !events.layers && added;
+  const there = shown?.event.id;
   useEffect(() => {
     if (!closed) return;
     let frame = 0;
     const go = () => {
       if (document.querySelector("[data-leaving]")) {
         frame = requestAnimationFrame(go);
+        return;
+      }
+      if (there !== closed) {
+        chosen.open(closed);
         return;
       }
       const heading = document.querySelector<HTMLElement>(
@@ -258,11 +273,11 @@ export function EventsPage({ team, guild, today }: ViewProps) {
       heading.tabIndex = -1;
       heading.focus();
       adding.current = false;
-      setAdded(false);
+      setAdded(undefined);
     };
     frame = requestAnimationFrame(go);
     return () => cancelAnimationFrame(frame);
-  }, [closed]);
+  }, [closed, there, chosen.open]);
 
   const tell = useContext(RallyTells);
   // Rows of a read still on its way say nothing about how many are coming.
