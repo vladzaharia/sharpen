@@ -371,7 +371,8 @@
     gap: 18px;
   }
   .grind-labels-page__name > strong,
-  .grind-labels-page__design strong {
+  .grind-labels-page__design strong,
+  .grind-labels-page__print strong {
     display: block;
     margin-block-end: 8px;
     font: 700 var(--t-body) / 1.2 var(--body, inherit);
@@ -379,7 +380,8 @@
   .grind-labels-page__name > input {
     inline-size: 100%;
   }
-  .grind-labels-page__design {
+  .grind-labels-page__design,
+  .grind-labels-page__print {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: end;
@@ -396,13 +398,17 @@
     padding-inline: 10px;
     white-space: nowrap;
   }
+  /* Height and copies stand with the buttons, in reach on a short sheet. */
+  .grind-labels-page__print {
+    margin-block-end: 12px;
+  }
   .grind-labels-page__design > :first-child {
     grid-column: 1 / -1;
   }
-  .grind-labels-page__design .grind-rings-page__count button {
+  .grind-labels-page__print .grind-rings-page__count button {
     inline-size: 44px;
   }
-  .grind-labels-page__design .grind-rings-page__count input {
+  .grind-labels-page__print .grind-rings-page__count input {
     flex: 1;
     inline-size: 0;
     min-inline-size: 0;

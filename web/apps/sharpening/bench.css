@@ -555,8 +555,37 @@
     .grind-bench__hollow[data-changed] figure {
       --ring: 72px;
     }
+    /* A little wider than the ring, so only the FIRE words take two lines. */
     .grind-bench__hollow figcaption {
-      white-space: nowrap;
+      margin-inline: -8px;
+    }
+    /* The keypad gives way, so the strips below it stand above the bar. */
+    .grind-bench__walkin {
+      gap: 6px;
+    }
+    .grind-bench .ui-stack__inside:has(.grind-bench__walkin) {
+      padding-block-end: calc(100cqi * var(--tan) + 2px);
+    }
+    .grind-bench__walkin .grind-bench__who {
+      padding: 0;
+    }
+    .grind-bench__walkin .grind-bench__match {
+      margin-block-start: 2px;
+    }
+    .grind-bench__walkin .grind-bench__main > * {
+      min-block-size: 52px;
+    }
+    .grind-bench__walkin .grind-bench__typed {
+      min-block-size: 24cqi;
+    }
+    .grind-bench__walkin .grind-bench__sweater {
+      max-block-size: 24cqi;
+    }
+    .grind-bench__walkin .grind-bench__keys {
+      gap: 4px;
+    }
+    .grind-bench__walkin .grind-bench__keys .ui-keypad__key {
+      min-block-size: 44px;
     }
     .grind-bench__steel {
       --d: 9;

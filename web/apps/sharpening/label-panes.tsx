@@ -861,6 +861,32 @@ function LabelEditor({
         footer={
           <div className="grind-labels-page__foot">
             {refusal && <Refusal>{refusal}</Refusal>}
+            <fieldset className="grind-labels-page__print" disabled={busy}>
+            <div>
+              <strong aria-hidden="true">Height</strong>
+              <Slab
+                label="Height"
+                value={String(size)}
+                disabled={busy}
+                onChange={(value) => setSize(Number(value) as LabelHeight)}
+                options={HEIGHTS.map(([value, words]) => ({
+                  value,
+                  label: words,
+                }))}
+              />
+            </div>
+            <Count
+              label="Copies"
+              error={
+                whole(copies, 1, COPIES) ? undefined : `Choose 1 to ${COPIES}.`
+              }
+              value={copies}
+              onChange={setCopies}
+              min={1}
+              max={COPIES}
+              disabled={busy}
+            />
+            </fieldset>
             <div className="grind-rings-page__two grind-labels-page__two">
               {dirty || outdated ? (
                 <>
@@ -1007,30 +1033,6 @@ function LabelEditor({
                 }))}
               />
             </div>
-            <div>
-              <strong aria-hidden="true">Height</strong>
-              <Slab
-                label="Height"
-                value={String(size)}
-                disabled={busy}
-                onChange={(value) => setSize(Number(value) as LabelHeight)}
-                options={HEIGHTS.map(([value, words]) => ({
-                  value,
-                  label: words,
-                }))}
-              />
-            </div>
-            <Count
-              label="Copies"
-              error={
-                whole(copies, 1, COPIES) ? undefined : `Choose 1 to ${COPIES}.`
-              }
-              value={copies}
-              onChange={setCopies}
-              min={1}
-              max={COPIES}
-              disabled={busy}
-            />
           </fieldset>
         </form>
       </Pane>
