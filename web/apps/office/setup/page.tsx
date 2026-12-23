@@ -761,6 +761,7 @@ function Flow({ data, blocked }: { data: SetupData; blocked: ReactNode }) {
           key={ask.key}
           ask={ask}
           beside={beside}
+          unasked={asked === null}
           onClose={() => setAsked("")}
         />
       )}

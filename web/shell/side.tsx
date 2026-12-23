@@ -362,6 +362,8 @@ export type TaskProps = {
   leaving?: Ref<Leaving>;
   /** Also asks before a link beside the pane takes the page away. Needs the router. */
   links?: boolean;
+  /** Stands there unasked, as the page arrives: the focus stays where the page put it. */
+  unasked?: boolean;
   className?: string;
   /** What draws the sheet: a task with an address of its own passes `PageSheet`. */
   sheet?: typeof Sheet;
@@ -420,6 +422,7 @@ function TaskFrame({
   unsaved,
   leaving,
   links,
+  unasked = false,
   className,
   sheet: Layer = Sheet,
   tools,
@@ -456,7 +459,7 @@ function TaskFrame({
   };
   // While busy it stays, and Back keeps its place.
   const addressed = useContext(Addressed);
-  useBackCloses(inPane && !addressed, () => (busy ? false : leave()));
+  useBackCloses(inPane && !addressed && !unasked, () => (busy ? false : leave()));
   useSideQuestion(!!addressed, (to) => {
     if (addressed && !addressed(to)) return false;
     if (busy) return true;
@@ -529,10 +532,10 @@ function TaskFrame({
   }, [inPane, pane]);
 
   // Opened in the pane, the title has the focus; a sheet gives its own.
-  const [startedWide] = useState(wide);
+  const [takes] = useState(wide && !unasked);
   useLayoutEffect(() => {
     const title = heading.current;
-    if (!startedWide || !title) return;
+    if (!takes || !title) return;
     // A wing that is only now opening is not shown yet, and takes no focus.
     const shown = new ResizeObserver(() => {
       if (!title.checkVisibility()) return;
@@ -543,7 +546,7 @@ function TaskFrame({
     });
     shown.observe(title);
     return () => shown.disconnect();
-  }, [startedWide]);
+  }, [takes]);
   useLayoutEffect(
     () => () => {
       // Closed: back to what was pressed, unless something else has the focus by now.

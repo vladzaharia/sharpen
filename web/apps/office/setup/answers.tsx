@@ -185,10 +185,12 @@ export function Stepper({
 export function AnswerPane({
   ask,
   beside,
+  unasked,
   onClose,
 }: {
   ask: Ask;
   beside: boolean;
+  unasked: boolean;
   onClose: () => void;
 }) {
   const [held, setHeld] = useState(ask.draft);
@@ -201,6 +203,7 @@ export function AnswerPane({
     <OfficePane
       title={ask.name}
       onClose={onClose}
+      unasked={unasked}
       unsaved={false}
       footer={
         beside ? undefined : (

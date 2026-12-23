@@ -454,10 +454,21 @@ try {
     const step = async (name, shotName) => {
       await heading(name);
       const focus = page.getByRole("heading", { name, level: 1, exact: true });
-      assert.equal(
-        await focus.evaluate((node) => document.activeElement === node),
-        true,
-        `${size} ${name}: heading focus`,
+      await focus.evaluate(
+        (node) =>
+          new Promise((resolve, reject) => {
+            const look = (left) => {
+              if (document.activeElement === node) resolve();
+              else if (left) requestAnimationFrame(() => look(left - 1));
+              else {
+                const at = document.activeElement;
+                reject(
+                  new Error(`focus on ${at?.tagName} ${at?.textContent}`),
+                );
+              }
+            };
+            look(60);
+          }),
       );
       const header = await page.getByRole("banner").boundingBox();
       const top = header.y + header.height;
@@ -465,7 +476,7 @@ try {
       const bar = await page.locator(".shell-bar").boundingBox();
       const bottom = bar && bar.width > bar.height ? bar.y : height;
       const first = page
-        .locator(".setup-panel")
+        .locator(".office-setup__body")
         .locator("label:visible, input:visible, a:visible, button:visible")
         .first();
       const bounds = await first.boundingBox();
@@ -475,11 +486,10 @@ try {
       );
       assert.equal(
         await page.locator("[aria-current=step]").textContent(),
-        { "Server basics": "Basics", "Choose modules": "What’s on" }[name] ??
-          name,
+                  name,
       );
       const buttons = await page
-        .locator(".setup-actions button")
+        .locator(".office-setup__deck button")
         .evaluateAll((nodes) =>
           nodes.map((button) => {
             const { height, width } = button.getBoundingClientRect();
@@ -514,7 +524,7 @@ try {
           .getByRole("button", { name: "Try again", exact: true })
           .click();
       }
-      await step("Choose modules", "1-modules");
+      await step("What’s on", "1-modules");
       await page.waitForURL(
         (url) => url.searchParams.get("step") === "switches",
       );
@@ -522,15 +532,15 @@ try {
       assert.equal(await page.getByRole("switch").count(), 3);
       await assertTapTargets(page.getByRole("switch"));
       await next("Continue").click();
-      await step("Server basics", "2-basics");
+      await step("Basics", "2-basics");
       const basics = page.url();
       assert.equal(new URL(basics).searchParams.get("step"), "basics");
       const saved = kept.writes.length;
       await page.goBack();
-      await heading("Choose modules");
+      await heading("What’s on");
       assert.equal(page.url(), modules);
       await page.goForward();
-      await heading("Server basics");
+      await heading("Basics");
       assert.equal(page.url(), basics);
       assert.equal(kept.writes.length, saved);
       await next("Continue").click();
@@ -556,7 +566,7 @@ try {
               .querySelector("header")
               .getBoundingClientRect().bottom;
             const bottom = document
-              .querySelector(".setup-actions")
+              .querySelector(".office-setup__deck")
               .getBoundingClientRect().top;
             const clear = [rect.top + 2, rect.bottom - 2].every((y) =>
               node.contains(
@@ -640,7 +650,7 @@ try {
       else {
         await page.getByRole("option", { name: "Rink B" }).click();
         await next("Continue").click();
-        await heading("Ice times");
+        await heading("Ice Times");
         assert.ok(
           kept.writes.some(
             (item) =>
@@ -649,13 +659,13 @@ try {
         );
         // A reload partway through resumes where the data says.
         await page.reload();
-        await step("Ice times", "5-ice-times-reloaded");
+        await step("Ice Times", "5-ice-times-reloaded");
         await next("Back").click();
         await step("Sharpening", "4-sharpening-reloaded");
         await page.getByText("Rink B").first().waitFor();
       }
       await next("Continue").click();
-      await step("Ice times", "5-ice-times");
+      await step("Ice Times", "5-ice-times");
       await next("Continue").click();
       await step("Final checks", "6-finish");
       const postPanel = page.getByRole("checkbox", {
@@ -667,7 +677,7 @@ try {
       if (landscape) {
         await rotate(true);
         await next("Set up").click();
-        const refusal = page.locator('.setup-panel [role="alert"]:focus');
+        const refusal = page.locator('.office-setup__body [role="alert"]:focus');
         await refusal.waitFor();
         assert.equal(
           await refusal.evaluate((node) => {
@@ -702,7 +712,7 @@ try {
           lone ? undefined : FILLED.panelChannelId,
         );
       }
-      const checks = page.locator(".setup-checks");
+      const checks = page.locator(".office-setup__checks");
       for (const label of [
         "Managers",
         "Alternates",
@@ -850,7 +860,7 @@ async function setupRecovery({
   await point("paused");
   kept.paused = false;
   await next("Try again").click();
-  await heading("Choose modules");
+  await heading("What’s on");
   for (const { name } of MODULES) {
     const control = switchFor(name);
     await control.focus();
@@ -861,7 +871,7 @@ async function setupRecovery({
   await point("all-off");
   assert.equal(kept.writes.length, 0);
   await next("Continue").click();
-  await heading("Server basics");
+  await heading("Basics");
   assert.deepEqual(kept.on, {
     team: false,
     sharpening: false,
@@ -900,7 +910,7 @@ async function setupRecovery({
   await next("Set up").click();
   await next("Finish").waitFor();
   await page
-    .locator(".setup-checks")
+    .locator(".office-setup__checks")
     .getByRole("button", { name: /Managers/ })
     .click();
   await check("@Captains").check();
