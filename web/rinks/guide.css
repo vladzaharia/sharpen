@@ -205,6 +205,11 @@
     flex: none;
     container-type: normal;
   }
+
+  /* The button has the room beside the word, so no drawing is put there. */
+  .rinks-guide__goto .ui-poster__text::before {
+    content: none;
+  }
   /* "Room 4" stands taller than "Room 11". The row keeps the height of the
      first, so a room that arrives does not move the plan. */
   .rinks-guide [data-job="game"] .rinks-guide__goto > .ui-poster {
