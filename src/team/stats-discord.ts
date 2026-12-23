@@ -188,7 +188,10 @@ function noStats(context: TeamContext, viewer: string): Message {
           fact(
             "rink",
             "",
-            [versus(game), game.rink && escapeMarkdown(game.rink)]
+            [
+              escapeMarkdown(versus(game)),
+              game.rink && escapeMarkdown(game.rink),
+            ]
               .filter(Boolean)
               .join(", "),
           ),
