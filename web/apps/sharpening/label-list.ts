@@ -72,6 +72,17 @@ export const searchedLabels = (labels: LabelRow[], query = "") => {
   );
 };
 
+/** A player's own labels and, while one searches, the free ones it finds: a printed blank is
+ * picked from here. */
+export const playerLabels = (
+  own: LabelRow[],
+  free: LabelRow[],
+  query: string,
+) => [
+  ...searchedLabels(own, query),
+  ...(query.trim() ? searchedLabels(free, query) : []),
+];
+
 /** Labels on one US Letter page with a browser's usual margins, 2 mm between them. */
 export const LETTER = { across: 5, down: 7 };
 export const pages = (count: number) =>

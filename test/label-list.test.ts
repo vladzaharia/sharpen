@@ -7,6 +7,7 @@ import {
   type LabelRow,
   pages,
   papersOf,
+  playerLabels,
   searchedLabels,
   tally,
 } from "../web/apps/sharpening/label-list";
@@ -69,4 +70,14 @@ it("finds a player's label by its name or code", () => {
 it("counts columns and pages", () => {
   expect([6, 24, 50, 200].map(columns)).toEqual([6, 8, 12, 25]);
   expect([0, 35, 36, 200].map(pages)).toEqual([0, 1, 2, 6]);
+});
+
+it("offers a player's search the free labels as well", () => {
+  const own = [row("1", { label: "Old pair", profile_id: "p" })];
+  const free = [row("2"), row("3", { label: "Spare" })];
+  const codes = (query: string) =>
+    playerLabels(own, free, query).map(({ code }) => code);
+  expect(codes("")).toEqual(["1"]);
+  expect(codes("spare")).toEqual(["3"]);
+  expect(codes("2")).toEqual(["2"]);
 });
