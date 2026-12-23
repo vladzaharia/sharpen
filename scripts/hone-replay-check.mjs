@@ -30,19 +30,25 @@ async function goTo(page, at) {
   await page.evaluate(() =>
     /** @type {HTMLElement} */ (document.activeElement)?.blur(),
   );
+  // A film inside another page hears its keys only from within it.
+  const inside = page.locator(".hr-film .hone-keys__play");
+  const embedded = (await inside.count()) > 0;
+  /** @param {string} key */
+  const press = (key) =>
+    embedded ? inside.press(key) : page.keyboard.press(key);
   // The keys step 5 s and 0.2 s. A time off that grid starts again from 0.
   const off = (at - (await seconds(page))) / 0.2;
   if (Math.abs(off - Math.round(off)) > 0.01)
     // A shift holds the film: stop where j no longer moves it.
     for (let last = Infinity; (await seconds(page)) < last; ) {
       last = await seconds(page);
-      await page.keyboard.press("j");
+      await press("j");
     }
   for (let i = 0; i < 900; i++) {
     const off = at - (await seconds(page));
     if (Math.abs(off) < 0.05) return;
     const [back, on] = Math.abs(off) >= 4.95 ? ["j", "l"] : [",", "."];
-    await page.keyboard.press(off > 0 ? on : back);
+    await press(off > 0 ? on : back);
   }
   assert.fail(`Could not reach ${at}s, at ${await seconds(page)}s`);
 }
@@ -707,15 +713,36 @@ async function keepsPlace(page) {
   await way(page, "Film");
 }
 
-/** @param {Page} page @param {string} name @param {number} at @param {"green"|"blue"} color */
-async function freeze(page, name, at, color) {
-  const controls = page.getByRole("group", { name: "Freeze frames" });
+/** The line of a clip that stands by itself. @param {Page} page */
+const line = (page) => page.getByRole("slider", { name: /^Game clock/ });
+/** @param {Page} page */
+const bounds = async (page) => [
+  Number(await line(page).getAttribute("aria-valuemin")),
+  Number(await line(page).getAttribute("aria-valuemax")),
+];
+
+/** A question asks before it says anything: answered as a coach would.
+ * "Which way does the puck go?" has no yes or no, only its answer to show.
+ * @param {Page} page @param {"No"|"Show the answer"} [said] */
+async function answer(page, said = "No") {
+  if (said === "Show the answer") return button(page, said).click();
+  await page
+    .getByRole("radiogroup", { name: "Your answer" })
+    .getByRole("radio", { name: said, exact: true })
+    // The choice is taken as it is made: the row of choices leaves with it.
+    .click({ force: true });
+  await page.getByText(`You said ${said}`, { exact: true }).waitFor();
+}
+
+/** @param {Page} page @param {"The moment"|"Freeze frames"} group @param {string} name @param {number} at @param {"green"|"blue"} color */
+async function freeze(page, group, name, at, color) {
+  const controls = page.getByRole("group", { name: group });
   const stop = button(controls, name);
   await stop.click();
   await frame(page, color);
-  assert.equal(await clock(page).inputValue(), String(at));
-  assert.equal(await stop.getAttribute("aria-current"), "step");
-  assert.equal(await controls.locator('[aria-current="step"]').count(), 1);
+  near(await seconds(page), at);
+  assert.equal(await stop.getAttribute("aria-pressed"), "true");
+  assert.equal(await controls.locator('[aria-pressed="true"]').count(), 1);
   await playback(page, "Play").waitFor();
 }
 
@@ -728,28 +755,25 @@ async function scoutReplay(page, traffic, capture) {
   await watch.waitFor();
   assert.equal(traffic.replays.length, start);
   await watch.click();
-  const slider = clock(page);
-  const bounds = async () => [
-    Number(await slider.getAttribute("min")),
-    Number(await slider.getAttribute("max")),
-  ];
   await checkAutoplay(page, 160);
   await frame(page, "blue");
-  assert.deepEqual(await bounds(), [160, 170]);
+  assert.deepEqual(await bounds(page), [160, 170]);
   const opening = traffic.replays.slice(start);
   paired(opening, 160, 8);
   assert.ok(
     opening.every((r) => r.part === undefined || r.part === 8),
     "A selected clip must not preload surrounding footage",
   );
-  await freeze(page, "After 2:47", 167, "green");
+  await freeze(page, "Freeze frames", "After 2:47", 167, "green");
   await page.getByText("Is the middle open?", { exact: true }).waitFor();
   assert.equal(await button(page, "Next clip").count(), 0);
   assert.equal(await button(page, "Previous clip").count(), 0);
   const panels = await page.locator(".hr-film").evaluate((root) => {
     const lesson = root.querySelector(".hr-teaching")?.getBoundingClientRect();
     const history = root.querySelector(".hr-games")?.getBoundingClientRect();
-    const screen = root.querySelector(".rp-screen")?.getBoundingClientRect();
+    const screen = root
+      .querySelector(".hone-room__view")
+      ?.getBoundingClientRect();
     if (!lesson || !history || !screen) return;
     return {
       stacked: lesson.bottom <= history.top + 1,
@@ -764,21 +788,26 @@ async function scoutReplay(page, traffic, capture) {
   if (!panels.stacked)
     assert.ok(panels.replay > panels.lesson, JSON.stringify(panels));
   await capture?.();
-  await button(page, "Watch in context").click();
-  assert.deepEqual(await bounds(), [100, 230]);
-  await freeze(page, "Decision 2:44", 164, "blue");
-  await slider.fill("102");
-  assert.equal(
-    await page.locator('.rp-stops [aria-current="step"]').count(),
-    0,
-  );
+  await button(page, "Watch in the game").click();
+  // The clip opens out to the whole recording, as the game line does.
+  assert.deepEqual(await bounds(page), [0, 3600]);
+  await freeze(page, "Freeze frames", "Decision 2:44", 164, "blue");
+  // Away from the three frames, the row says which side of them the film is on.
+  const stands = () =>
+    page
+      .getByRole("group", { name: "Freeze frames" })
+      .locator('[aria-pressed="true"] b')
+      .allTextContents();
+  await goTo(page, 102);
+  assert.deepEqual(await stands(), ["Before"]);
   await frame(page, "blue");
-  await slider.fill("226");
+  await goTo(page, 226);
+  assert.deepEqual(await stands(), ["After"]);
   await frame(page, "green");
-  await button(page, "Back to clip").click();
+  await button(page, "Back to the clip").click();
   await frame(page, "blue");
-  assert.deepEqual(await bounds(), [160, 170]);
-  assert.equal(await slider.inputValue(), "160");
+  assert.deepEqual(await bounds(page), [160, 170]);
+  near(await seconds(page), 160);
   const reads = traffic.replays.slice(start);
   assert.ok(reads.every((r) => r.id === scoutClip.id));
   paired(reads, 102, 2);
@@ -831,12 +860,16 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
     await t.context.clearCookies({ name: viewer.name });
     const beforeSeek = traffic.replays.length;
     await seek(t.page, 86);
-    await t.page.getByText("Replay unavailable.", { exact: true }).waitFor();
+    await t.page.getByText("Replay unavailable", { exact: true }).waitFor();
     assert.equal(await t.page.locator(".hone-replay-surface").count(), 0);
     const denied = traffic.replays.slice(beforeSeek);
     assert.ok(denied.some((r) => r.kind === "denied" && r.id === gameId));
     assert.ok(!denied.some((r) => r.part === 8 && r.kind !== "denied"));
-    assert.equal(await t.page.locator(".hone-keys").count(), 0);
+    // The page keeps the shape of the keys, but none of them works.
+    assert.equal(
+      await t.page.locator(".hone-keys:not([inert] .hone-keys)").count(),
+      0,
+    );
     await t.context.addCookies([
       { ...viewer, url: new URL(t.page.url()).origin },
     ]);
@@ -876,7 +909,10 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   await page
     .getByRole("button", { name: /heat map, 150 positions$/ })
     .waitFor();
-  await button(page, "Stop following").waitFor();
+  // The film follows. On a phone the map has its place, and the key with it.
+  await page
+    .locator(".hone-glass__unfollow:not([hidden])")
+    .waitFor({ state: "attached" });
   near(await seconds(page), 29.8);
   await map.scrollIntoViewIfNeeded();
   await capture?.(t, staff ? "rally-heat" : "stride-heat");
@@ -911,6 +947,11 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
     .waitFor({ state: "attached" });
   near(await seconds(page), 30.4);
   // Settings open where the list stands on a wide screen: the list leaves.
+  // On a phone the list is a sheet over the keys, closed first.
+  if (await page.getByRole("dialog").isVisible()) {
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+  }
   await settings(page);
   await chart.waitFor({ state: "hidden" });
   assert.equal(await trail.isChecked(), true);
@@ -952,36 +993,56 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   // A coaching review and a linked drill return must preserve the exact
   // number-and-color scope rather than falling through to later footage.
   await button(page, "Outlet support").first().click();
-  await button(page, "Low outlet").click();
+  // The drill comes with the answer, not before it.
+  const drill = page.getByRole("button", { name: /^Low outlet\b/ });
+  await page.getByRole("radiogroup", { name: "Your answer" }).waitFor();
+  assert.equal(await drill.count(), 0);
+  await answer(page);
+  await drill.click();
   await page
     .getByRole("heading", { name: "Low outlet", exact: true })
     .waitFor();
   await button(page, "Back").click();
-  await button(page, "All moments").waitFor();
-  await chart.waitFor();
+  await page.getByRole("region", { name: "Question" }).waitFor();
   await page.locator(".hone-glass__wait").waitFor({ state: "hidden" });
   await playback(page, "Play").waitFor();
-  assert.equal(await clock(page).inputValue(), "37");
-  assert.equal(await button(page, "Next moment").count(), 0);
-  await button(page, "All moments").click();
+  near(await seconds(page), 37);
+  assert.equal(await button(page, "Next question").count(), 0);
+  await way(page, "Events");
   assert.ok(await radio(page, "#85 · Purple in view").isChecked());
   assert.equal(await button(page, "Completed pass").count(), 0);
   await whose(page, "Game");
+  // A press on the game's line leaves the question, and the list of what is on
+  // film is the whole game's again.
+  await seek(page, 37);
+  await way(page, "Skate line");
+  await button(page, "On film").click();
+  await chart.waitFor();
   assert.equal(await chart.locator('[data-mark="highlight"]').count(), 3);
+  await page.keyboard.press("Escape");
+  await chart.waitFor({ state: "hidden" });
+  await way(page, "Film");
   await privateScreen(page);
-  await button(page, "Player view").click();
+  // A narrow console has no room for the key: the switch is in settings.
+  const key = button(page, "Player view");
+  // The key is drawn once the game's map is read, and hidden by width.
+  await page.locator("[data-playerview]").waitFor({ state: "attached" });
+  const inKeys = await key.isVisible();
+  if (inKeys) await key.click();
   await settings(page);
+  if (!inKeys) await page.getByRole("switch", { name: "Player view" }).check();
   await page.getByRole("switch", { name: "Mark skaters" }).uncheck();
   await settings(page, false);
+  await way(page, "Events");
   await button(page, "Outlet support").first().click();
   await frame(page, "blue");
-  assert.equal(await clock(page).inputValue(), "33");
-  await freeze(page, "Before 0:34", 34, "blue");
+  near(await seconds(page), 33);
+  await freeze(page, "The moment", "Before 0:34", 34, "blue");
   await page
     .getByText("Where is the nearest opponent’s stick?", { exact: true })
     .waitFor();
-  await freeze(page, "After 0:40", 40, "blue");
-  await freeze(page, "Decision 0:37", 37, "green");
+  await freeze(page, "The moment", "After 0:40", 40, "blue");
+  await freeze(page, "The moment", "Decision 0:37", 37, "green");
   await page
     .getByText("Is the passing lane clear before the first pass?", {
       exact: true,
@@ -989,55 +1050,46 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
     .waitFor();
   const jersey = page.getByRole("group", { name: "Jersey frames" });
   assert.equal(await jersey.count(), 0);
-  assert.equal(await button(page, "Low outlet").count(), 1);
-  assert.equal(
-    await page.locator(".rp-inline-advice").count(),
-    t.size[1] >= 1100 ? 0 : 1,
-  );
-  if (t.size[1] < 1100)
-    await page
-      .locator(".rp-inline-advice")
-      .getByRole("heading", { name: "Team focus", exact: true })
-      .waitFor();
+  // Answered before the drill, the question is still answered.
+  assert.equal(await drill.count(), 1);
+  await page.getByRole("heading", { name: /^Team · / }).waitFor();
   await capture?.(t, staff ? "rally-frames" : "stride-frames");
-  await button(page, "Low outlet").click();
+  await drill.click();
   await page
     .getByRole("heading", { name: "Low outlet", exact: true })
     .waitFor();
   await button(page, "Back").click();
   await frame(page, "green");
   await playback(page, "Play").waitFor();
-  assert.equal(await clock(page).inputValue(), "37");
-  await button(page, "Next moment").click();
+  near(await seconds(page), 37);
+  await button(page, "Next question").click();
   await frame(page, "green");
   assert.equal(
-    await page.getByRole("group", { name: "Freeze frames" }).count(),
+    await page.getByRole("group", { name: "The moment" }).count(),
     0,
   );
+  await answer(page);
   await button(page, "Freeze at 1:32").click();
   await frame(page, "blue");
-  await button(page, "All moments").click();
-  assert.equal(await clock(page).getAttribute("max"), "3600");
-  assert.equal(await clock(page).inputValue(), "92");
+  await way(page, "Events");
+  await gameLong(page);
+  near(await seconds(page), 92);
   if (!staff) {
     await button(page, "Wall receptions").click();
     await frame(page, "blue");
-    if (t.size[1] < 1100)
-      await page
-        .locator(".rp-inline-advice")
-        .getByRole("heading", { name: "My focus", exact: true })
-        .waitFor();
     // The default director is opposite each print. Require the decoded
     // shirt view at both timestamps, then the director at the decision.
     await button(jersey, "Show #19 · Blue at 1:54.2").click();
     await frame(page, "green");
-    assert.equal(await clock(page).inputValue(), "114.2");
+    near(await seconds(page), 114.2);
     await button(jersey, "Show #19 · Blue at 1:58.0").click();
     await frame(page, "blue");
-    assert.equal(await clock(page).inputValue(), "118");
+    near(await seconds(page), 118);
     await capture?.(t, "stride-print");
-    await freeze(page, "Decision 1:57", 117, "green");
-    await button(page, "All moments").click();
+    await freeze(page, "The moment", "Decision 1:57", 117, "green");
+    await answer(page, "Show the answer");
+    await page.getByRole("heading", { name: /^You · / }).waitFor();
+    await way(page, "Events");
     assert.equal(await jersey.count(), 0);
   } else {
     assert.equal(await button(page, "Wall receptions").count(), 0);
