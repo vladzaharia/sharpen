@@ -96,7 +96,8 @@ export function fromSettings({
   trip,
   ...search
 }: Search): Search {
-  const part = tab ? PARTS[tab] : undefined;
+  // A team named on its own is the duties' team, and the sheet still opens at its top.
+  const part = tab ? PARTS[tab] : team ? "subs" : undefined;
   if (preference || tab === "trips")
     return { ...search, side: tripsSide(preference, trip) };
   const side =
@@ -104,6 +105,6 @@ export function fromSettings({
       ? ["credits", team]
       : tab === "account"
         ? ["account"]
-        : ["settings", part, part === "duties" ? team : undefined];
+        : ["settings", part, part === "duties" || !tab ? team : undefined];
   return { ...search, side: side.filter(Boolean).join("/") };
 }

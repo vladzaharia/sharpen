@@ -85,6 +85,9 @@ function firstTarget(
   const heading = layer.querySelector<HTMLElement>(".layer-heading");
   const title =
     heading?.querySelector<HTMLElement>("h2:not(.sr-only), h3") ?? heading;
+  // A part the address names takes the focus, so that the focus does not scroll away from it.
+  const landing = body.querySelector<HTMLElement>("[data-land]");
+  if (landing) return landing;
   const target =
     requested?.current && available(requested.current)
       ? requested.current
