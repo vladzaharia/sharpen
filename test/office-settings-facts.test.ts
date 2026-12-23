@@ -16,6 +16,7 @@ import {
   defaultWords,
   failedWords,
   leagueWords,
+  messageWords,
   roleNames,
 } from "../web/apps/office/settings-facts";
 import { namespace } from "./helpers";
@@ -191,5 +192,23 @@ describe("the team defaults", () => {
 
   it("is silent for a person who is not given them", () => {
     expect(defaultWords(undefined)).toBeUndefined();
+  });
+});
+
+describe("when messages go out", () => {
+  it("says the post and the reminder", () => {
+    expect(messageWords({ open_days: 7, gameday: "noon" })).toBe(
+      "7 days before, reminder at noon",
+    );
+    expect(messageWords({ open_days: 1, gameday: "3h" })).toBe(
+      "1 day before, reminder 3 hours before",
+    );
+    expect(messageWords({ open_days: 0, gameday: "off" })).toBe(
+      "Same day, no reminder",
+    );
+  });
+
+  it("is silent while teams are off", () => {
+    expect(messageWords(null)).toBeUndefined();
   });
 });

@@ -40,6 +40,7 @@ import {
   defaultWords,
   failedWords,
   leagueWords,
+  messageWords,
   roleNames,
 } from "./settings-facts";
 
@@ -90,6 +91,7 @@ export function settingsDetail(data: ManagerSettings) {
     if (section === "time") return zoneLabel(settings.timeZone);
     if (section === "teams") {
       if (part === "defaults") return defaultWords(ownOf(data).teams);
+      if (part === "messages") return messageWords(data.messageDefaults);
       if (!data.facts) return;
       if (part === "league") return leagueWords(data.facts.league);
       if (part === "rulebooks") return bookWords(data.facts.rulebooks);

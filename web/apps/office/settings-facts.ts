@@ -2,6 +2,7 @@
 
 import { counted, UNKNOWN_CHANNEL, UNKNOWN_ROLE } from "../../../src/copy";
 import type { settingsFacts } from "../../../src/settings-facts";
+import type { GameSettings } from "../../../src/team/settings";
 
 type Named = readonly { id: string; name: string }[];
 
@@ -81,4 +82,19 @@ export function defaultWords(own: Record<string, unknown> | undefined) {
         : "no duties",
     );
   return parts.join(", ");
+}
+
+const REMINDERS: Record<GameSettings["gameday"], string> = {
+  noon: "reminder at noon",
+  "3h": "reminder 3 hours before",
+  off: "no reminder",
+};
+
+export function messageWords(
+  defaults: Pick<GameSettings, "open_days" | "gameday"> | null,
+) {
+  if (!defaults) return;
+  const { open_days, gameday } = defaults;
+  const posts = open_days ? `${counted(open_days, "day")} before` : "Same day";
+  return `${posts}, ${REMINDERS[gameday]}`;
 }
