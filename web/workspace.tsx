@@ -802,6 +802,15 @@ function WorkspaceScope() {
   const localApp = gameday && appWindow();
   const scanner = isGrindPath(pathname) || /^\/s\//i.test(pathname) || gameday;
   const directScan = /^\/s\//i.test(pathname);
+  // The URL changes before the page does. A frame must suit the page still mounted.
+  const held = useRouterState({
+    select: (state) => state.matches.at(-1)?.pathname ?? pathname,
+  });
+  const leaving =
+    held !== "/apps" &&
+    !(held === "/" && embedded) &&
+    !isGrindPath(held) &&
+    !/^\/(s|apps\/(gameday|player))(\/|$)/i.test(held);
   const host = useActivityGuild();
   const operators = useQuery({
     ...serversQuery(),
@@ -1046,14 +1055,14 @@ function WorkspaceScope() {
   if (
     gamedayOnly &&
     !self &&
-    !scanner &&
+    (!scanner || leaving) &&
     pathname !== "/apps" &&
     !(pathname === "/" && embedded)
   )
     return (
       <GamedayRedirect
         guild={guild}
-        gameId={/^\/games\/([^/]+)$/.exec(pathname)?.[1]}
+        gameId={/^\/games\/([^/]+)$/.exec(held)?.[1]}
       />
     );
   const managerHome = managerLands({
