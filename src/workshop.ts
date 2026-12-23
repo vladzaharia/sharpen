@@ -317,7 +317,7 @@ import {
   refusesFile,
 } from "./pictures/post";
 import { outgoing } from "./pictures/spec";
-import type { Painter } from "./pictures/store";
+import { forgetOldMarks, oldMarksWake, type Painter } from "./pictures/store";
 import type { FilmConfirmation, FilmResult } from "./platform-film";
 import {
   type PlayerEnv,
@@ -10485,6 +10485,7 @@ export class Workshop extends DurableObject<Env> {
     );
     if (!teamBroken({ storage: this.ctx.storage }))
       forgetOldTrips(this.ctx.storage.sql, Math.floor(Date.now() / 1000));
+    forgetOldMarks(this.ctx.storage.kv, Date.now());
     // Paused and departed servers do no module ticks.
     if (halted(this.ctx.storage.kv)) {
       await withdrawInterest(this.leagueCore());
@@ -11853,6 +11854,10 @@ export class Workshop extends DurableObject<Env> {
     const next = oldTripsWake(this.ctx.storage.sql);
     return next === null ? [] : [Math.max(now + 100, next * 1000)];
   }
+  private oldMarksDue(now: number): number[] {
+    const next = oldMarksWake(this.ctx.storage.kv);
+    return next === null ? [] : [Math.max(now + 100, next)];
+  }
   private async schedule(): Promise<void> {
     if (this.review) return;
     const cleanup = this.serverIdOrNull()
@@ -11867,6 +11872,7 @@ export class Workshop extends DurableObject<Env> {
         ...this.absenceWake(Date.now()),
         ...this.heldWake(Date.now()),
         ...this.oldTripsDue(Date.now()),
+        ...this.oldMarksDue(Date.now()),
       );
       if (wake.length)
         return this.ctx.storage.setAlarm(
@@ -11879,6 +11885,7 @@ export class Workshop extends DurableObject<Env> {
       ...this.absenceWake(now),
       ...this.heldWake(now),
       ...this.oldTripsDue(now),
+      ...this.oldMarksDue(now),
     ];
     if (cleanup !== undefined) times.push(Math.max(now + 100, cleanup));
     if (this.serverIdOrNull() && !this.teamOff()) {

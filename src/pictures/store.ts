@@ -15,6 +15,9 @@ export const KEEP_BYTES = 8 * 1024 * 1024;
 const MIMES = ["image/png", "image/jpeg", "image/gif"];
 const DRAW_MS = 5000;
 const DRAWING = "picture-drawing:";
+/** A channel that refused files, until this time. */
+export const REFUSED = "picture-refused:";
+const DAY_MS = 86_400_000;
 const RETRY_MS = 600_000;
 const UNFINISHED_MS = 86_400_000;
 
@@ -54,6 +57,29 @@ async function readyLogo(
     w: size.width,
     h: size.height,
   };
+}
+
+/** Each kept refusal and unfinished drawing, with the time it is too old to keep. */
+const marks = (kv: SyncKvStorage) => [
+  ...[...kv.list<number>({ prefix: REFUSED })].map(
+    ([key, until]) => [key, until] as const,
+  ),
+  ...[...kv.list<Mark>({ prefix: DRAWING })].map(
+    ([key, mark]) => [key, mark.at + KEEP_MS] as const,
+  ),
+];
+
+/** Removes old refusals and drawing marks; run by the alarm. */
+export function forgetOldMarks(kv: SyncKvStorage, now: number) {
+  for (const [key, until] of marks(kv)) if (until <= now) kv.delete(key);
+}
+
+/** When the alarm next removes one: the day boundary after the first grows old, epoch milliseconds. */
+export function oldMarksWake(kv: SyncKvStorage) {
+  const all = marks(kv);
+  return all.length
+    ? Math.ceil(Math.min(...all.map(([, until]) => until)) / DAY_MS) * DAY_MS
+    : null;
 }
 
 function forget(sql: SqlStorage, now: number) {
