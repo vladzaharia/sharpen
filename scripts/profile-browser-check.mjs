@@ -3439,7 +3439,7 @@ try {
       await page
         .getByRole("heading", { name: "Spring 2030", exact: true })
         .waitFor();
-      assert.equal(await currentDestination(page), "League sync");
+      assert.equal(await currentDestination(page), "Seasons");
       assert.equal(
         await page
           .getByRole("checkbox", { name: "Start next season automatically" })
@@ -3749,7 +3749,7 @@ try {
       const show = page.getByRole("group", { name: "Show", exact: true });
       await show.getByRole("button", { name: /^Suspended/ }).waitFor();
       await show.getByRole("button", { name: "Status", exact: true }).click();
-      await page.getByRole("menuitem", { name: /^Ignored/ }).waitFor();
+      await page.getByRole("menuitem", { name: /^Hidden/ }).waitFor();
       assert.equal(
         await page.getByRole("menuitem", { name: /^Not on league/ }).count(),
         0,

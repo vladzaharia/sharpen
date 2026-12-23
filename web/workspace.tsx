@@ -86,6 +86,7 @@ import { SessionCover } from "./session-cover";
 import { FrameContext } from "./shell/frame";
 import { leave } from "./shell/history";
 import { rememberFor } from "./shell/memory";
+import { Place } from "./shell/place";
 import { TourProvider } from "./tour/launch";
 import { Button, Empty, Notice, PageHeading, Pending, toast } from "./ui";
 import { useCurrentPage } from "./use-current-page";
@@ -1166,8 +1167,14 @@ function WorkspaceScope() {
           {refused ? (
             <OfficeRefused />
           ) : disabledTeam ? (
-            <>
-              <PageHeading title={disabledTeam.label} />
+            <Place
+              id="office-team-off"
+              title={disabledTeam.label}
+              paint="snow"
+              low
+              sign={<disabledTeam.icon aria-hidden />}
+              wide
+            >
               <Empty
                 action={
                   <Link
@@ -1181,7 +1188,7 @@ function WorkspaceScope() {
               >
                 {TEAMS_OFF}
               </Empty>
-            </>
+            </Place>
           ) : self ? (
             <Suspense fallback={<Pending page />}>
               <MemberProfile selfOnly />
