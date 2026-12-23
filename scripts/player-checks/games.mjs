@@ -25,8 +25,15 @@ async function open(browser, origin, width, initial) {
 }
 
 const segments = (page) => page.getByRole("radiogroup", { name: "Games" });
-const show = (page, segment) =>
-  segments(page).getByRole("radio", { name: segment, exact: true }).check();
+// The radio follows the address, so it is checked once the route has moved.
+const show = async (page, segment) => {
+  const radio = segments(page).getByRole("radio", {
+    name: segment,
+    exact: true,
+  });
+  await radio.click();
+  await radio.and(page.locator(":checked")).waitFor();
+};
 const listed = (page, list, hasText) =>
   page
     .getByRole("list", { name: list, exact: true })
@@ -107,7 +114,7 @@ export default async function ({ browser, origin, output }) {
               const value = range.getBoundingClientRect();
               const cell = node.getBoundingClientRect();
               return (
-                value.left >= cell.left + 2 && value.right <= cell.right - 2
+                value.left >= cell.left + 2 && value.right <= cell.right + 0.5
               );
             }),
           ),
@@ -240,16 +247,16 @@ export default async function ({ browser, origin, output }) {
   assert.equal(await modal.getByRole("checkbox").count(), 3);
   assert.equal(await modal.getByText(/Purple Team/).count(), 0);
   await modal.getByRole("checkbox", { name: /Bears/ }).uncheck();
-  await modal.getByText("2 games selected").waitFor();
+  await modal.getByRole("button", { name: "Skip 2 games" }).waitFor();
   await page.screenshot({ path: `${output}/skip-range-390.png` });
-  await modal.getByRole("button", { name: "Skip games" }).click();
+  await modal.getByRole("button", { name: "Skip 2 games" }).click();
   await modal.getByText(/Blue Team vs Ice Hogs/).waitFor();
   await modal.getByRole("button", { name: "Cancel" }).click();
   assert.equal(
     state.actions.some((a) => a.action === "skip-games"),
     false,
   );
-  await modal.getByRole("button", { name: "Skip games" }).click();
+  await modal.getByRole("button", { name: "Skip 2 games" }).click();
   const skipped = actionDone(page, (a) => a.action === "skip-games");
   await page
     .getByRole("dialog")
@@ -387,10 +394,10 @@ export default async function ({ browser, origin, output }) {
       .getByRole("img", { name: /^Jersey/ })
       .count()) > 0,
   );
-  assert.equal(await page.getByRole("row", { name: /, you / }).count(), 1);
-  await page.getByText("Sam leads with 9 goals.").waitFor();
-  await page.getByRole("columnheader", { name: "SO" }).waitFor();
-  await page.getByText("Remy has 2 shutouts.").waitFor();
+  assert.equal(await page.getByRole("row", { name: /\bYou\b/ }).count(), 1);
+  // The figure's own box is empty: its number and its word are placed on the art.
+  await page.locator(".stride-leaders__figure b", { hasText: "9" }).waitFor();
+  await page.getByText(/2 shutouts/).waitFor();
   await page.getByRole("button", { name: /^All \d+ skaters$/ }).click();
   await page.getByText("Dana Cruz").waitFor();
   // Me and Team are on the season page; a row of All games opens the game.

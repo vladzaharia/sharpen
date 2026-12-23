@@ -107,7 +107,7 @@ export default async function offline({ browser, origin, output }) {
       json: { signedOut: true },
     }),
   );
-  await page.goto(playerUrl(origin, "/settings"));
+  await page.goto(`${playerUrl(origin, "/settings")}&tab=account`);
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await page.waitForURL((url) => !url.pathname.startsWith("/apps/player"));
   assert.deepEqual(await kept(page), { answers: [], holder: null });

@@ -86,10 +86,12 @@ export async function checkUsage(page, player, path) {
   await block
     .getByText(player ? "My credits" : "Team credits", { exact: true })
     .waitFor();
-  await page
-    .getByRole("heading", { name: "Extra Usage" })
-    .and(page.locator(":focus"))
-    .waitFor();
+  // A player's link opens a view of the settings sheet; a team's page takes the focus.
+  if (!player)
+    await page
+      .getByRole("heading", { name: "Extra Usage" })
+      .and(page.locator(":focus"))
+      .waitFor();
   assert.deepEqual(
     await block.locator("dd").allTextContents(),
     player ? ["19", "30", "15", "6", "10"] : ["84", "300", "220", "6", "10"],
@@ -97,7 +99,10 @@ export async function checkUsage(page, player, path) {
   assert.doesNotMatch(await block.textContent(), /\$|USD|OpenAI|Grant credits/);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: `${path}.png` });
-  const dialog = page.getByRole("dialog");
+  // The sheet of this block, not the settings sheet it may stand in.
+  const dialog = page.getByRole("dialog", {
+    name: /^(My activity|Team activity|Credit rates)$/,
+  });
   const close = dialog.getByRole("button", { name: "Close", exact: true });
   const activity = block.getByRole("button", { name: "Activity" });
   await activity.click();

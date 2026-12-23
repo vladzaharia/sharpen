@@ -364,11 +364,7 @@ export default async function ({ browser, origin, output }) {
           .getByRole("button", { name: /try again/i })
           .first()
           .waitFor();
-      else
-        await sheet(page)
-          .locator(".ui-loading, [aria-busy=true]")
-          .first()
-          .waitFor();
+      else await page.locator(".stride-settings").getByRole("status").waitFor();
       await noOverflow(page, `settings ${kind} ${width}`);
       await page.screenshot({
         path: `${output}/settings-${kind}-${width}.png`,
@@ -486,7 +482,7 @@ export default async function ({ browser, origin, output }) {
   assert.equal(await center.isChecked(), true);
   assert.equal(await wing.isChecked(), false);
 
-  // All positions share one save. Keep its opener focused and block further edits.
+  // A position shows its new answer while it saves, and keeps the focus.
   const positionsReceived = Promise.withResolvers();
   const releasePositions = Promise.withResolvers();
   await page.route(
@@ -501,10 +497,6 @@ export default async function ({ browser, origin, output }) {
   await wing.press("Space");
   await positionsReceived.promise;
   try {
-    assert.equal(await wing.getAttribute("aria-busy"), "true");
-    assert.equal(await wing.isDisabled(), true);
-    assert.equal(await center.isDisabled(), true);
-    await page.keyboard.press("Space");
     assert.equal(await wing.isChecked(), true);
     assert.ok(await wing.evaluate((node) => node === document.activeElement));
   } finally {
@@ -533,7 +525,7 @@ export default async function ({ browser, origin, output }) {
   assert.equal(await phone.getAttribute("aria-invalid"), null);
   // A typed number is not dropped without asking.
   await page.keyboard.press("Escape");
-  const discard = page.getByRole("alertdialog", { name: "Discard changes?" });
+  const discard = page.getByRole("dialog", { name: "Discard changes?" });
   await discard.waitFor();
   await button(discard, "Cancel").click();
   assert.equal(await phone.inputValue(), "(206) 555-0142");
@@ -555,7 +547,7 @@ export default async function ({ browser, origin, output }) {
 
   // Clear sends an empty number and empties the field.
   await clear.click();
-  const confirm = page.getByRole("alertdialog", {
+  const confirm = page.getByRole("dialog", {
     name: "Clear phone number?",
   });
   await confirm.getByText("Only you can add a number again.").waitFor();
@@ -700,7 +692,7 @@ export default async function ({ browser, origin, output }) {
     assert.ok(await pucks.evaluate((node) => node === document.activeElement));
     const beer = page.getByRole("switch", { name: "Beer" }).first();
     await beer.click();
-    await page.getByText("Blue Team · Beer off.", { exact: true }).waitFor();
+    await page.getByText("Blue Team, Beer off.", { exact: true }).waitFor();
     assert.equal(await beer.isChecked(), false);
     assert.equal(
       await pucks.isChecked(),
@@ -749,7 +741,8 @@ export default async function ({ browser, origin, output }) {
     heading(page, "Sub requests").evaluate(
       (node) => node.getBoundingClientRect().top,
     );
-  await heading(page, "Sub requests").scrollIntoViewIfNeeded();
+  // In view first, so the press itself scrolls nothing.
+  await choice(page, "Sub requests", "Off").scrollIntoViewIfNeeded();
   const before = await top();
   await pick(page, "Sub requests", "Off");
   await page.getByText("Sub requests: off.").waitFor({ state: "attached" });

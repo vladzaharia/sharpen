@@ -468,6 +468,8 @@ async function replies(browser, origin, output) {
   const { page, state, visit, end } = await openCalendar(browser, origin, 390, {
     events: true,
     waitlistSeat: "goalie",
+    // An open ice time reads the shop for its skates.
+    sharpening: sharpeningPayload(PINNED_NOW),
   });
   await visit();
   const match = line(page, /Owls/);
@@ -521,9 +523,8 @@ async function replies(browser, origin, output) {
   const drop = line(page, /Drop-In.*Skaters full/s);
   await drop.waitFor();
   assert.equal(await drop.getByText(/Waitlist/).count(), 0);
-  await drop.click();
-  body = opened(page);
-  await body.getByText(/19 skaters/).waitFor();
+  body = await openLine(page, /Drop-In.*Skaters full/s);
+  await body.getByText("20 going").waitFor();
   assert.ok(await button(body, "Skater").isDisabled());
   await assertTouchLink(body.getByRole("link", { name: /Rink site/ }));
   const rinkGuide = body.getByRole("button", { name: /Rink guide/ });
@@ -1360,7 +1361,7 @@ async function feeds(browser, origin, output) {
   state.iceFail = true;
   await visit("&mode=all&types=team,drop-in&rinks=r1");
   await line(page, /Team dinner/).waitFor();
-  await page.getByText("Rink times unavailable.").first().waitFor();
+  await page.getByText("Rink times unavailable").first().waitFor();
   assert.equal(query(page).get("rinks"), "r1");
   await shot(page, output, "rinks-unavailable");
   await view(page, "Month");
