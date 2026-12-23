@@ -38,7 +38,12 @@ import {
   type Server,
   workspaceKey,
 } from "../../client";
-import { hasDashboardShell, isCurrent, teamScoped } from "../../navigation";
+import {
+  dashboardOpens,
+  hasDashboardShell,
+  isCurrent,
+  teamScoped,
+} from "../../navigation";
 import { ownProfilePath } from "../../own-profile";
 import type { Search } from "../../router";
 import { DoorFace, door, ProfileDoor } from "../../shell/account/doors";
@@ -333,7 +338,9 @@ export function OfficeFrame({
           path={shownPath}
           place={`${shownPath} ${shownSearch.id ?? ""}`}
           own={
-            isCurrent("/dashboard", shownPath) ||
+            // A refusal brings no band of its own: it stands in the old page's.
+            (isCurrent("/dashboard", shownPath) &&
+              dashboardOpens(shownPath, scope)) ||
             shownPath === "/rules" ||
             shownPath === "/players" ||
             shownPath === "/profiles" ||
