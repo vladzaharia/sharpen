@@ -2735,7 +2735,7 @@
     align-items: start;
     min-inline-size: 0;
   }
-  @container game (width >= 59rem) {
+  @container game (width >= 57rem) {
     .game-panels {
       grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
       column-gap: clamp(var(--space), 3cqi, 42px);
