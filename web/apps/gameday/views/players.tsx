@@ -50,7 +50,7 @@ export default function Players({ team, guild, today }: ViewProps) {
       <RosterFrame title={title} paint="steel">
         <div className="stride-season__none">
           <Failure
-            error={readFailure(read.error, online)}
+            error={readFailure(read.error, online, "Couldn’t load players.")}
             retry={() => void read.refetch()}
           />
         </div>
@@ -59,7 +59,9 @@ export default function Players({ team, guild, today }: ViewProps) {
   if (!read.data)
     return (
       <RosterFrame title={title} paint={list.hero}>
-        <Pending />
+        <div className="stride-season__none">
+          <Pending />
+        </div>
       </RosterFrame>
     );
   const { count, groups, viewer } = read.data;

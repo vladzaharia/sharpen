@@ -40,7 +40,7 @@ export function FindPlayer({
         onChange={(event) => setText(event.target.value)}
       />
       {found.length === 0 ? (
-        <Empty>No players match.</Empty>
+        <Empty>No players match</Empty>
       ) : (
         <div className="player-panel">
           <ul className="player-rows">

@@ -249,9 +249,6 @@
     :is(.profile-width, .player-page > .settings) {
     padding-inline: var(--pad);
   }
-  :root[data-sharpen-rail] .shell-shell .game-notice {
-    inline-size: min(38rem, calc(100% - 2 * var(--space-sm)));
-  }
   :root[data-sharpen-rail] :is(.modal, .sheet) {
     --layer-start: var(--layer-pad);
     --layer-end: var(--layer-pad);

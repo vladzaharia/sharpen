@@ -27,64 +27,6 @@
     text-decoration-style: dotted;
   }
 
-  /* ---------- how to reach them ---------- */
-  .rally-roster__reach {
-    margin-block-start: 4px;
-  }
-  .rally-roster__reach .gd-contact {
-    gap: 4px;
-  }
-  .rally-roster__reach .gd-contact-actions {
-    gap: 8px;
-  }
-  .rally-roster__reach .gd-contact-action {
-    flex-direction: row;
-    gap: 8px;
-    min-block-size: 60px;
-    padding-inline: 6px;
-    border: 0;
-    border-radius: 6px;
-    background: var(--black);
-    color: var(--white);
-    font: 800 var(--t-lead) / 1 var(--heading);
-    font-stretch: 82%;
-  }
-  .rally-roster__reach .gd-contact-action:first-child {
-    background: var(--accent);
-    color: var(--on-accent);
-  }
-  .rally-roster__reach .gd-contact-action:disabled {
-    opacity: 0.45;
-  }
-  @media (hover: hover) {
-    .rally-roster__reach .gd-contact-action:not(:disabled):hover {
-      background: var(--black);
-      filter: brightness(1.12);
-    }
-    .rally-roster__reach .gd-contact-action:first-child:not(:disabled):hover {
-      background: var(--accent);
-    }
-  }
-  .rally-roster__reach .gd-contact-line {
-    justify-content: space-between;
-    color: inherit;
-    font-size: var(--t-body);
-    font-weight: 700;
-  }
-  .rally-roster__reach .gd-contact-who {
-    color: inherit;
-    font-size: var(--t-small);
-  }
-  .rally-roster__reach .gd-contact .button--quiet {
-    padding-inline: 0;
-    background: none;
-    color: inherit;
-    font-size: var(--t-small);
-    font-weight: 700;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-
   /* ---------- what is kept about them ---------- */
   .rally-roster__beside {
     display: grid;
@@ -153,14 +95,70 @@
       margin-block-start: calc(var(--rise) * 0.8);
     }
   }
-  @container (max-width: 17rem) {
-    .rally-roster__reach .gd-contact-actions {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
 }
 
 @layer screens {
+  /* ---------- how to reach them ---------- */
+  .rally-roster__reach {
+    margin-block-start: 4px;
+  }
+  .rally-roster__reach .rally-contact {
+    gap: 4px;
+  }
+  .rally-roster__reach .rally-contact__action {
+    flex-direction: row;
+    gap: 8px;
+    min-block-size: 60px;
+    padding-inline: 6px;
+    border-radius: 6px;
+    background: var(--black);
+    color: var(--white);
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 82%;
+  }
+  .rally-roster__reach .rally-contact__action:first-child {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .rally-roster__reach .rally-contact__action:disabled {
+    opacity: 0.45;
+  }
+  .rally-roster__reach .rally-contact__action:not(:disabled):hover {
+    background: var(--black);
+    filter: brightness(1.12);
+  }
+  .rally-roster__reach .rally-contact__action:first-child:not(:disabled):hover {
+    background: var(--accent);
+  }
+  .rally-roster__reach .rally-contact__line {
+    font-size: var(--t-body);
+    font-weight: 700;
+  }
+  .rally-roster__reach .rally-contact__line > svg {
+    display: none;
+  }
+  .rally-roster__reach :is(.rally-contact__line small, .rally-contact__who) {
+    color: inherit;
+  }
+  .rally-roster__reach .rally-contact > .button--danger,
+  .rally-roster__reach .rally-contact__line > .rally-contact__edit {
+    padding-inline: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-size: var(--t-small);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .rally-roster__reach .rally-contact > .button--danger {
+    justify-self: start;
+  }
+  @container (max-width: 17rem) {
+    .rally-roster__reach .rally-contact__actions {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
   .rally-roster .stride-season__card-named:focus {
     outline: none;
   }

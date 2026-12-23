@@ -266,8 +266,8 @@ export function LineupPeople({
         <Search aria-hidden />
         <input
           type="search"
-          aria-label="Find a player"
-          placeholder="Find a player"
+          aria-label="Name or number"
+          placeholder="Name or number"
           value={text}
           onChange={(event) => setText(event.target.value)}
         />

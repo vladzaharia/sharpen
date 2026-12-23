@@ -1,51 +1,8 @@
 @layer tokens, base, components, layout, features, print;
 
 @layer features {
-  .game-announcements {
-    container: game-announcements / inline-size;
-    min-inline-size: 0;
-    border-block-start: 1px solid var(--line);
-    padding-block-start: var(--space-sm);
-    overflow-wrap: anywhere;
-  }
-  @container game-announcements (inline-size < 12rem) {
-    .game-announcements h2 {
-      font-size: var(--text-lg);
-    }
-  }
-  .game-announcements > header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0 var(--space-sm);
-    flex-wrap: wrap;
-    min-block-size: var(--control-height);
-  }
-  .game-announcements h2,
-  .game-announcements ul,
   :is(.game-announcement, .game-notice__message) p {
     margin: 0;
-  }
-  .game-announcements ul {
-    padding: 0;
-    list-style: none;
-  }
-  .game-announcements li {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    padding-block: var(--space-xs) var(--space-sm);
-  }
-  .game-announcements li + li {
-    border-block-start: 1px solid var(--line);
-    padding-block-start: var(--space);
-  }
-  .game-announcement__details {
-    flex: 1;
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
-  :is(.game-announcement, .game-notice__message) p {
     color: var(--ink);
     font-size: var(--text-md);
     white-space: pre-wrap;
@@ -56,59 +13,92 @@
     font-size: var(--text-sm);
     color: var(--muted);
   }
-  .game-announcements > a {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-xs);
-    min-block-size: var(--control-height);
-    color: var(--accent);
-    font-size: var(--text-action);
-    font-weight: var(--weight-strong);
-  }
 
   /* Reserve an actual row above the nav. Even the last RSVP or roll-call
      control can scroll completely into view with the announcement open. */
   .app:has(> .game-notice) > .app-page--flow {
     margin-block-end: 0;
   }
+  /* One more black strip, as the toast is: cut above, level with the bar below. */
   .game-notice {
+    --ink: var(--snow);
+    --muted: var(--snow);
+    --focus: var(--snow);
     grid-row: 3;
     container: game-notice / inline-size;
-    justify-self: center;
+    position: sticky;
     display: grid;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto;
-    gap: var(--space-sm) var(--space);
-    inline-size: min(
-      38rem,
-      calc(
-        100% -
-        2 *
-        max(
-          var(--space-sm),
-          env(safe-area-inset-left),
-          env(safe-area-inset-right)
-        )
-      )
-    );
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     min-inline-size: 0;
-    max-block-size: clamp(112px, 32dvh, 16rem);
-    margin-block: var(--space-sm)
-      calc(
-        var(--app-nav-clearance, env(safe-area-inset-bottom)) +
-        var(--space-sm)
-      );
-    padding: var(--space-sm) var(--space);
-    border: 1px solid var(--line);
-    border-inline-start: var(--rail-width) solid var(--accent);
-    border-radius: var(--radius-panel);
-    background: var(--overlay);
+    max-block-size: clamp(132px, 34dvh, 17rem);
+    margin-block-end: var(--app-nav-clearance, env(safe-area-inset-bottom));
+    color: var(--ink);
     z-index: 2;
   }
-  .game-notice > .button {
+  .game-notice::before,
+  .game-notice__line {
+    --rise: calc(100cqi * var(--tan, 0));
+  }
+  .game-notice::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--waiting);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+  }
+  .game-notice__line {
+    position: relative;
+    display: grid;
+    grid-template: minmax(0, 1fr) / auto minmax(0, 1fr) auto;
+    min-block-size: 0;
+    margin-block-start: var(--rise);
+    padding-inline: max(var(--pad), env(safe-area-inset-left))
+      max(var(--pad-r), env(safe-area-inset-right));
+    transform: skewY(var(--cut, 0deg));
+    transform-origin: 0 0;
+  }
+  .game-notice__sign {
+    display: grid;
+    inline-size: 42px;
+    margin-inline-end: 14px;
+    padding-block-start: 14px;
+    align-content: start;
+    color: var(--on-accent);
+  }
+  /* The slat behind the sign. */
+  .game-notice__sign::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    inline-size: calc(max(var(--pad), env(safe-area-inset-left)) + 42px);
+    background: var(--accent);
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      calc(100% - 16px * var(--lip, 0)) 100%,
+      0 100%
+    );
+  }
+  .game-notice__sign > svg {
+    position: relative;
+    inline-size: 24px;
+    block-size: 24px;
+    margin-inline-start: 4px;
+    stroke-width: 2.6;
+  }
+  .game-notice__line > .button {
     align-self: center;
+    min-inline-size: 44px;
+    padding-inline: 14px 0;
+    color: inherit;
+    font: 800 var(--t-lead) / 1.05 var(--heading);
+    font-stretch: 82%;
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .game-notice__body {
     min-block-size: 0;
+    padding-block: 12px;
     overflow-y: auto;
     overscroll-behavior: contain;
     overflow-wrap: anywhere;
@@ -116,27 +106,24 @@
   }
   .game-notice h2 {
     display: flex;
-    gap: var(--space-sm);
-    align-items: center;
-    color: var(--accent);
-    font-size: var(--text-lg);
-    margin: 0 0 var(--space-xs);
-  }
-  .game-notice h2 > svg {
-    flex-shrink: 0;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    align-items: baseline;
+    margin: 0 0 4px;
+    color: inherit;
+    font: 800 var(--t-lead) / 1.05 var(--heading);
+    font-stretch: 82%;
+    letter-spacing: -0.015em;
   }
   .game-notice h2 > small {
     white-space: nowrap;
-    font: var(--weight-strong) var(--text-sm) / 1.2 var(--body);
-    color: var(--muted);
-  }
-  @media (width < 24rem) {
-    .game-notice {
-      padding-inline: var(--space-sm);
-      column-gap: var(--space-sm);
-    }
+    font: 700 var(--t-small) / 1.2 var(--body);
+    letter-spacing: 0;
   }
   @container game-notice (inline-size < 18rem) {
+    .game-notice__sign {
+      display: none;
+    }
     .game-notice h2:has(small) > span {
       position: absolute;
       clip-path: inset(50%);
@@ -144,13 +131,9 @@
       height: 1px;
       overflow: hidden;
     }
-    .game-notice h2 {
-      font-size: var(--text-action);
-    }
   }
   @container game-notice (inline-size < 13rem) {
-    .game-notice__body,
-    .game-notice > .button {
+    .game-notice__line > :is(.game-notice__body, .button) {
       grid-column: 1 / -1;
     }
   }
@@ -169,21 +152,12 @@
   html:has(.game-notice):not(:has(.scrim)) .toast-viewport {
     inset-block-end: calc(
       var(--app-nav-clearance, env(safe-area-inset-bottom)) +
-      var(--game-notice-height) +
-      2 *
-      var(--space-sm)
+      var(--game-notice-height)
     );
-  }
-  /* The long cut takes the right edge of a page that has the side beside it. */
-  @media (min-width: 68.75em) {
-    :root .shell-shell[data-wing="beside"] > .shell-shell__main .game-notice {
-      inline-size: min(38rem, calc(100% - var(--lean) - 2 * var(--space-sm)));
-      margin-inline: var(--space-sm) calc(var(--lean) + var(--space-sm));
-    }
   }
   @media (forced-colors: active) {
     .game-notice {
-      border-color: CanvasText;
+      border-block-start: 1px solid CanvasText;
     }
   }
 }

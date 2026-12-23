@@ -2,18 +2,19 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { GameAnnouncement } from "../../src/team/announcements";
 import { applyDismissals, unreadAnnouncements } from "./announcement-notices";
-import { GameAnnouncements } from "./game-announcements";
+import { AnnouncementNotice, AnnouncementText } from "./game-announcements";
 
 vi.hoisted(() => {
   vi.stubGlobal("location", { origin: "https://sharpen.example" });
 });
 
 const now = Date.UTC(2026, 11, 14, 4, 35) / 1000;
-const context = { gameId: "current", timeZone: "America/Los_Angeles", now };
+const clock = { timeZone: "America/Los_Angeles", now };
+const reader = { guild: "g1", team: "t1", viewer: "me" };
 const latest: GameAnnouncement = {
   id: "entry",
   audience: "team",
-  gameId: context.gameId,
+  gameId: "current",
   text: "Use the west entrance.\n<Lobby closed>",
   by: "Sam Ortiz",
   createdAt: now - 86400,
@@ -29,26 +30,16 @@ const older = {
 };
 
 describe("game announcements in Stride and Rally", () => {
-  it("hides missing, foreign-game and non-team content without a publishing action", () => {
-    expect(renderToStaticMarkup(<GameAnnouncements {...context} />)).toBe("");
-    const announcements = [
-      { ...latest, gameId: "other" },
-      { ...older, audience: "private" } as unknown as GameAnnouncement,
-    ];
-    expect(
-      renderToStaticMarkup(
-        <GameAnnouncements {...context} announcements={announcements} />,
-      ),
-    ).toBe("");
+  it("says nothing before the page is there to say it on", () => {
     const html = renderToStaticMarkup(
-      <GameAnnouncements
-        {...context}
-        announcements={announcements}
-        add={<button type="button">Add</button>}
+      <AnnouncementNotice
+        {...clock}
+        gameId="current"
+        reader={reader as never}
+        announcements={[latest, { ...older, gameId: "other" }]}
       />,
     );
-    expect(html).toContain("Add");
-    expect(html).not.toMatch(/Sam|entrance|white/);
+    expect(html).not.toMatch(/Sam|entrance|white|button/);
   });
   it("dismisses only the acknowledged version while keeping the list intact", () => {
     const notes = [latest, { ...older, updatedAt: latest.updatedAt }];
@@ -57,11 +48,7 @@ describe("game announcements in Stride and Rally", () => {
     const updated = applyDismissals(notes, [receipt, receipt]);
     expect(unreadAnnouncements(updated ?? [], [])).toEqual([notes[1]]);
     expect(unreadAnnouncements(notes, [])).toEqual(notes);
-    const html = renderToStaticMarkup(
-      <GameAnnouncements {...context} announcements={updated} />,
-    );
-    expect(html).toContain("entrance");
-    expect(html).toContain("Wear white");
+    expect(updated?.map(({ text }) => text)).toEqual([latest.text, older.text]);
   });
 
   it("keeps a same-second edit and another announcement ahead of older receipts", () => {
@@ -78,31 +65,17 @@ describe("game announcements in Stride and Rally", () => {
     expect(applyDismissals(notes, [])).toBe(notes);
   });
 
-  it("retains the server's order, text, latest writer and update time in the team's zone", () => {
-    const html = renderToStaticMarkup(
-      <GameAnnouncements {...context} announcements={[latest, older]} />,
-    );
-    expect(html).toContain("entrance.\n&lt;Lobby closed&gt;");
-    expect(html.indexOf("entrance")).toBeLessThan(html.indexOf("Wear white"));
-    expect(html.match(/Sam Ortiz/g)).toHaveLength(1);
-    expect(html).toContain("2026-12-14T04:35:00.000Z");
-    expect(html.replaceAll("\u00a0", " ")).toContain("8:35 PM PT");
-    expect(html).toContain("Sat Dec 12");
-    expect(html).not.toContain("button");
-  });
-  it("uses the first change in a tie and links to the rest only when needed", () => {
-    const render = (announcements: GameAnnouncement[]) =>
+  it("keeps the text, its latest writer and its time in the team's zone", () => {
+    const [first, second] = [latest, older].map((announcement) =>
       renderToStaticMarkup(
-        <GameAnnouncements
-          {...context}
-          announcements={announcements}
-          more="All announcements"
-        />,
-      );
-    expect(render([latest])).not.toContain("All announcements");
-    const html = render([latest, { ...older, updatedAt: now }]);
-    expect(html).toContain("All announcements");
-    expect(html).toContain("entrance");
-    expect(html).not.toContain("Wear white");
+        <AnnouncementText {...clock} announcement={announcement} />,
+      ),
+    );
+    expect(first).toContain("entrance.\n&lt;Lobby closed&gt;");
+    expect(first).toContain("Sam Ortiz");
+    expect(first).toContain("2026-12-14T04:35:00.000Z");
+    expect(first?.replaceAll("\u00a0", " ")).toContain("8:35 PM PT");
+    expect(second).toContain("Sat Dec 12");
+    expect(second).not.toMatch(/Sam|button/);
   });
 });

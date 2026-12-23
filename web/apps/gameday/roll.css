@@ -28,6 +28,21 @@
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }
+  .rally-roll__meanwhile > svg {
+    flex: none;
+    inline-size: 22px;
+    block-size: 22px;
+    color: var(--warning);
+  }
+  /* On a phone the sentence and its two answers share one row while they fit. */
+  @media (max-width: 47.99em) {
+    .rally-roll__meanwhile {
+      column-gap: 8px;
+    }
+    .rally-roll__meanwhile > span {
+      line-height: 1.15;
+    }
+  }
   .rally-roll__meanwhile > span,
   .rally-roll__meanwhile > .gd-dock-line {
     flex: 1 1 auto;

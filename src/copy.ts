@@ -1365,7 +1365,7 @@ export const LINEUP_METHOD_FAILED = "Couldn't change the lineup method";
 /** Subs and Find sub in Game Day. */
 export const SUBS = "Subs";
 export const FIND_SUB = "Find sub";
-export const NO_SUBS = "No subs.";
+export const NO_SUBS = "No subs";
 export const NO_SUB_GAME = "No games.";
 export const ASK_ALL = "All at once";
 export const ASK_ORDER = "In order";

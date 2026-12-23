@@ -398,7 +398,7 @@ function GameScreen({ id }: { id: string }) {
                 <Empty action={<ToHome />}>Game not found.</Empty>
               ) : (
                 <Failure
-                  error={readFailure(error, online)}
+                  error={readFailure(error, online, "Couldn’t load the game.")}
                   action={
                     <>
                       <Button onClick={() => void query.refetch()}>

@@ -125,8 +125,8 @@
   }
   .shell-shell__main > .game-notice {
     position: sticky;
-    inset-block-end: calc(var(--app-nav-clearance) + var(--space-sm));
-    margin: var(--space-sm) auto;
+    inset-block-end: var(--app-nav-clearance);
+    margin: 0;
   }
 }
 @layer features {

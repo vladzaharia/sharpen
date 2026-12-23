@@ -192,7 +192,7 @@ export function Duties() {
     return (
       <Group name={DUTIES_HEADING}>
         <Failure
-          error={readFailure(read.error, online)}
+          error={readFailure(read.error, online, "Couldn’t load duties.")}
           retry={() => void read.refetch()}
         />
       </Group>

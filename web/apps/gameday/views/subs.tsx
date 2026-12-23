@@ -177,7 +177,7 @@ export default function Subs({ team, guild }: ViewProps) {
   if (read.error || (!read.data && read.isPaused))
     return page(
       <Failure
-        error={readFailure(read.error, online)}
+        error={readFailure(read.error, online, "Couldn’t load subs.")}
         retry={() => void read.refetch()}
       />,
     );

@@ -305,6 +305,29 @@
     grid-row: 1 / -1;
     align-self: center;
   }
+  /* A narrow stripe keeps its three facts on one line. */
+  @container (14rem <= inline-size < 26rem) {
+    .calendar-schedule__days
+      .ui-strip[data-form="stripe"]
+      .calendar-schedule__day-states {
+      column-gap: 5px;
+      font-size: var(--t-small);
+      font-stretch: 82%;
+    }
+    .calendar-schedule__days
+      .ui-strip[data-form="stripe"]
+      .calendar-schedule__day-states
+      > span {
+      gap: 3px;
+    }
+    .calendar-schedule__days
+      .ui-strip[data-form="stripe"]
+      .calendar-schedule__day-states
+      svg {
+      inline-size: 14px;
+      block-size: 14px;
+    }
+  }
   /* What the line says about me takes the width under the name and the time. */
   .calendar-schedule__days
     .ui-strip[data-form="stripe"]
@@ -312,6 +335,11 @@
     grid-template:
       "sign name when" auto "sign states states" auto / auto
       minmax(0, 1fr) auto;
+  }
+  .calendar-schedule__days
+    .ui-strip[data-form="stripe"]
+    .calendar-schedule__day-states {
+    column-gap: min(12px, 2.2cqi);
   }
   .calendar-schedule__days
     .ui-strip[data-form="stripe"]

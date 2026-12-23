@@ -186,7 +186,9 @@ export function Suspensions({ team, guild }: ViewProps) {
 
   const failed = read.error || (!read.data && read.isPaused);
   if (failed || !read.data) {
-    const error = failed ? readFailure(read.error, online) : null;
+    const error = failed
+      ? readFailure(read.error, online, "Couldn’t load suspensions.")
+      : null;
     const status = (read.error as { status?: number } | null)?.status;
     if (status === 401 || status === 403)
       return (

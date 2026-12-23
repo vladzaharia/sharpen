@@ -23,9 +23,12 @@ import { applyPoll, type Game, type Today, type Viewer } from "./ops";
 export const retryRead = (count: number, error: Error) =>
   !(error instanceof ApiError) && count < 1;
 
-export const readFailure = (error: unknown, online: boolean) =>
+/** `words` name what is missing: a server that broke only says that it did. */
+export const readFailure = (error: unknown, online: boolean, words?: string) =>
   online && error instanceof ApiError && error.status !== 0
-    ? error
+    ? words && error.status >= 500
+      ? new Error(words)
+      : error
     : new Error("You are offline.");
 
 export const todayKey = (guild: string) => [

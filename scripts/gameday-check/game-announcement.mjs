@@ -226,7 +226,11 @@ export async function run(h, size) {
   ).waitFor();
   await other.keyboard.press("Escape");
   await account.waitFor({ state: "hidden" });
-  const section = other.locator(".game-announcements");
+  const section = other
+    .locator(".ui-group", {
+      has: other.getByRole("heading", { name: "Announcements" }),
+    })
+    .filter({ visible: true });
   await section.getByText("Sam Ortiz").waitFor();
   assert.ok(!(await section.textContent()).includes(game.note));
   await other.getByText(game.note).waitFor();

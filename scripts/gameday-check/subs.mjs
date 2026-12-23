@@ -237,7 +237,7 @@ export async function run(h, size) {
     const t = await open(size);
     await fake.install(t);
     await t.page.goto(url("/team/subs"));
-    const empty = t.page.getByText("No subs.", { exact: true });
+    const empty = t.page.getByText("No subs", { exact: true });
     await empty.waitFor();
     assert.equal(await t.page.locator(".gd-subs").count(), 0);
     assert.equal(

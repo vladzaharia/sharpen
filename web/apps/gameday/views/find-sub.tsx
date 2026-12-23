@@ -208,7 +208,7 @@ export function FindSubPanel({
   if (read.error || (!read.data && read.isPaused))
     return surface(
       <Failure
-        error={readFailure(read.error, online)}
+        error={readFailure(read.error, online, "Couldn’t load subs.")}
         retry={() => void read.refetch()}
       />,
     );

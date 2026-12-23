@@ -4,6 +4,7 @@ import {
   ListOrdered,
   MessageSquare,
   Plus,
+  TriangleAlert,
   Undo2,
   Users,
 } from "lucide-react";
@@ -78,7 +79,7 @@ const NOBODY: never[] = [];
 const SHOWN = 4;
 const columnName = (duty: string) =>
   duty === "scorekeeper" ? "Score" : dutyName(duty);
-const PLAIN = { sign: <></>, name: DUTIES_HEADING };
+const PLAIN = { name: DUTIES_HEADING };
 
 /** The day as a button says it: "Tonight", "Wed 23". */
 const shortDay = (at: number, now: number, zone: string) => {
@@ -210,7 +211,7 @@ function Page({
 function Blank({
   count = 4,
   failed,
-  words = "Couldn’t load duties",
+  words = "Couldn’t load duties.",
   retry,
 }: {
   count?: number;
@@ -222,6 +223,7 @@ function Blank({
     <>
       {failed ? (
         <Meanwhile
+          sign={<TriangleAlert aria-hidden />}
           answers={retry ? [{ label: "Try again", onClick: retry }] : []}
         >
           {words}
@@ -254,7 +256,7 @@ const GameDay = ({ team, guild }: { team: string; guild: string }) => {
         to="/apps/gameday"
         search={scopedSearch(search, guild, { team })}
       >
-        Game day
+        Next
       </Link>
     </Foot>
   );

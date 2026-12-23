@@ -21,7 +21,7 @@ import {
 } from "../../ui";
 import { RulebookLink } from "../rulebook-link";
 import { useAddGame } from "./add-game";
-import { gameKey, retryRead, todayKey } from "./data";
+import { gameKey, readFailure, retryRead, todayKey } from "./data";
 import { gameTitle } from "./gameday";
 import { nudgeSent, nudgeWords } from "./nudge-words";
 import { type Game, type GamePayload, sendFresh, type Today } from "./ops";
@@ -110,7 +110,14 @@ export function AddGameSheet({
           onSubmit={(fields) => write.mutate(fields)}
         />
       ) : list.error ? (
-        <Failure error={list.error} retry={() => void list.refetch()} />
+        <Failure
+          error={readFailure(
+            list.error,
+            navigator.onLine,
+            "Couldn’t load the game.",
+          )}
+          retry={() => void list.refetch()}
+        />
       ) : (
         <Pending />
       )}
@@ -335,7 +342,14 @@ export function GameLayer({
     return (
       <Sheet title="Edit game" onClose={onClose}>
         {read.error ? (
-          <Failure error={read.error} retry={() => void read.refetch()} />
+          <Failure
+            error={readFailure(
+              read.error,
+              navigator.onLine,
+              "Couldn’t load the game.",
+            )}
+            retry={() => void read.refetch()}
+          />
         ) : (
           <Pending />
         )}

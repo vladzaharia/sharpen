@@ -75,7 +75,7 @@
     background: transparent;
     color: var(--snow, inherit);
     clip-path: none;
-    --focus: var(--accent);
+    --focus: var(--snow, var(--accent));
   }
   .ui-band--low > .ui-band__field > .ui-band__sign {
     display: grid;

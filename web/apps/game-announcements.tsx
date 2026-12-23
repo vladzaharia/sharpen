@@ -1,18 +1,10 @@
 import { Megaphone } from "lucide-react";
-import {
-  type ReactNode,
-  useCallback,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "../../packages/ui/src";
 import { dayLabel } from "../../src/core/game-clock";
 import type { GameAnnouncement } from "../../src/team/announcements";
 import { useChangeMotion } from "../brand/motion";
-import { BlockButton } from "../shell/account/block";
 import { type Reader, useDismissal } from "./announcement-dismissal";
 import { unreadAnnouncements } from "./announcement-notices";
 import { calendarDay, calendarTime } from "./calendar/dates";
@@ -149,35 +141,39 @@ function GameNotice({
       aria-label="Game announcement"
       ref={attachNotice}
     >
-      <div
-        className="game-notice__body"
-        id={description}
-        ref={body}
-        role="status"
-        aria-atomic="true"
-        tabIndex={scrollable ? 0 : -1}
-      >
-        <h2>
-          <Megaphone size={18} aria-hidden />
-          <span>Announcement{pending.length > 1 && " ·"}</span>
-          {pending.length > 1 && <small>{pending.length - 1} more</small>}
-        </h2>
-        <AnnouncementText
-          className="game-notice__message"
-          announcement={current}
-          {...clock}
-        />
+      <div className="game-notice__line">
+        <span className="game-notice__sign">
+          <Megaphone aria-hidden />
+        </span>
+        <div
+          className="game-notice__body"
+          id={description}
+          ref={body}
+          role="status"
+          aria-atomic="true"
+          tabIndex={scrollable ? 0 : -1}
+        >
+          <h2>
+            <span>Announcement{pending.length > 1 && " ·"}</span>
+            {pending.length > 1 && <small>{pending.length - 1} more</small>}
+          </h2>
+          <AnnouncementText
+            className="game-notice__message"
+            announcement={current}
+            {...clock}
+          />
+        </div>
+        {/* Replacing the actual button cancels a press begun on an earlier edit. */}
+        <Button
+          key={version}
+          ref={attachButton}
+          aria-describedby={description}
+          variant="quiet"
+          onClick={() => void dismiss(current)}
+        >
+          Dismiss
+        </Button>
       </div>
-      {/* Replacing the actual button cancels a press begun on an earlier edit. */}
-      <Button
-        key={version}
-        ref={attachButton}
-        aria-describedby={description}
-        variant="primary"
-        onClick={() => void dismiss(current)}
-      >
-        Dismiss
-      </Button>
     </section>,
     frame,
   );
@@ -226,79 +222,5 @@ export function AnnouncementNotice({
         />
       )}
     </span>
-  );
-}
-
-/** Workshop supplies newest change first, including edits in the same second.
- * Home can link to the rest. Only Rally supplies writing controls. */
-export function GameAnnouncements({
-  gameId,
-  reader,
-  announcements,
-  more,
-  add,
-  options,
-  ...clock
-}: Clock & {
-  gameId: string;
-  reader?: Reader;
-  announcements?: readonly GameAnnouncement[];
-  more?: ReactNode;
-  add?: ReactNode;
-  options?: (announcement: GameAnnouncement) => ReactNode;
-}) {
-  const [frame, setFrame] = useState<HTMLElement | null>(null);
-  const attach = useCallback((section: HTMLElement | null) => {
-    if (section)
-      setFrame(section.closest<HTMLElement>(".app, .shell-shell__main"));
-  }, []);
-  const notes = forTeam(announcements, gameId);
-  if (!notes.length && !add) return null;
-  return (
-    <section className="game-announcements" ref={attach}>
-      <header>
-        <h2>{notes.length === 1 ? "Announcement" : "Announcements"}</h2>
-        {add}
-      </header>
-      {notes.length > 0 && (
-        <ul>
-          {(more ? notes.slice(0, 1) : notes).map((note) => (
-            <li key={note.id}>
-              <div className="game-announcement__details">
-                <AnnouncementText announcement={note} {...clock} />
-                {reader && note.canBlock && (
-                  <BlockButton
-                    guild={reader.guild}
-                    name={note.by}
-                    target={{
-                      source: "announcement",
-                      announcementId: note.id,
-                      version: note.version,
-                    }}
-                  />
-                )}
-              </div>
-              {options?.(note)}
-            </li>
-          ))}
-        </ul>
-      )}
-      {notes.length > 1 && more}
-      {reader?.viewer && frame && notes.length > 0 && (
-        <GameNotice
-          key={JSON.stringify([
-            reader.guild,
-            reader.viewer,
-            reader.team,
-            gameId,
-          ])}
-          reader={reader}
-          frame={frame}
-          gameId={gameId}
-          notes={notes}
-          {...clock}
-        />
-      )}
-    </section>
   );
 }

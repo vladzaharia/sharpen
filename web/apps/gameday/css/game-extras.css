@@ -43,13 +43,10 @@
     color: var(--accent);
     font-size: var(--text-sm);
   }
-  .gd-game-extras :is(.game-announcements, .gd-linked-events) > header .button {
+  .gd-game-extras .gd-linked-events > header .button {
     padding-inline: var(--space-sm);
     gap: var(--space-xs);
     color: var(--accent);
-  }
-  .gd-game-extras .game-announcements .icon-button {
-    color: var(--muted);
   }
   .gd-visit-clock,
   .gd-context-clock > .calendar-visitor {

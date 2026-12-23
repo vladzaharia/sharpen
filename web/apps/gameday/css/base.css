@@ -443,6 +443,13 @@
     }
   }
 
+  /* The long cut takes the right edge of the page. */
+  @media (min-width: 68.75em) {
+    .gd-page .gd-work {
+      padding-inline-end: max(var(--gutter), var(--pad-r));
+    }
+  }
+
   /* A game's page is as tall as the screen at least, so its dock is at the foot of it. */
   .gd-page--docked {
     display: flex;

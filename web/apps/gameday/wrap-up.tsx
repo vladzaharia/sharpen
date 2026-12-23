@@ -378,16 +378,18 @@ function LeagueSays({ props }: { props: ScreenProps }) {
   const { game, ops, send } = props;
   const [answered, setAnswered] = useState(new Set<string>());
   const waiting = pendingKeys(ops, game.id);
-  return needsOf(game)
-    .filter(({ key }) =>
-      (game.leagueChanges ?? []).some(
-        (change) => key === `league:${change.id}` && change.kind === "result",
-      ),
-    )
-    .map((need) => (
+  const results = (game.leagueChanges ?? []).filter(
+    ({ kind }) => kind === "result",
+  );
+  const needs = needsOf(game);
+  return results.flatMap(({ id, league }) => {
+    const need = needs.find(({ key }) => key === `league:${id}`);
+    if (!need) return [];
+    return (
       <Meanwhile
         key={need.key}
-        answers={need.answers.map((answer) => ({
+        // Ours first, as in every other strip that asks to keep or to use.
+        answers={need.answers.toReversed().map((answer) => ({
           label: answer.label,
           disabled: waiting.has(need.key) || answered.has(need.key),
           onClick: () => {
@@ -396,9 +398,12 @@ function LeagueSays({ props }: { props: ScreenProps }) {
           },
         }))}
       >
-        {[need.title, need.note].filter(Boolean).join(". ")}
+        {league
+          ? `League has ${league}.`
+          : [need.title, need.note].filter(Boolean).join(". ")}
       </Meanwhile>
-    ));
+    );
+  });
 }
 
 const wonWords = (props: ScreenProps, score: Score) => {

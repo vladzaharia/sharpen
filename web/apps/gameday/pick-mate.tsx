@@ -33,7 +33,7 @@ export function PickMate({
       />
       {found.length === 0 ? (
         <Empty>
-          {people.length ? "No players match." : "No players available."}
+          {people.length ? "No players match" : "No players available"}
         </Empty>
       ) : (
         <RowList label={label} cells={{ lead: true }}>

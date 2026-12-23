@@ -182,9 +182,11 @@ export function BenchPage({
 
 /** A black line on the block: what somebody else did meanwhile, and the two answers. */
 export function Meanwhile({
+  sign,
   children,
   answers,
 }: {
+  sign?: ReactNode;
   children: ReactNode;
   answers: { label: string; onClick: () => void; disabled?: boolean }[];
 }) {
@@ -194,6 +196,7 @@ export function Meanwhile({
       role="status"
       {...paintProps("black")}
     >
+      {sign}
       <span>{children}</span>
       {answers.map((answer) => (
         <Button
@@ -302,7 +305,7 @@ export function OneBlock({
   id: string;
   paint: Paint;
   heading: string;
-  opened: { sign: ReactElement; name: string; fact?: ReactNode };
+  opened: { sign?: ReactElement; name: string; fact?: ReactNode };
   children: ReactNode;
   /** The line of the page after this one, under the block: a press goes there. */
   next?: { sign: ReactElement; name: string; tour?: string; go: () => void };

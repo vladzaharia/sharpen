@@ -67,7 +67,7 @@ const box = async (locator) =>
 async function buttons(sheet) {
   const found = {};
   for (const label of ["Call", "Text", "Discord"]) {
-    const control = sheet.locator(".gd-contact-action", { hasText: label });
+    const control = sheet.locator(".rally-contact__action", { hasText: label });
     assert.equal(await control.count(), 1, `${label} is one button`);
     found[label] = {
       enabled: (await control.getAttribute("href")) !== null,

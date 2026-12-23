@@ -20,7 +20,7 @@ import { get } from "../../client";
 import { LIVE_POLL_MS } from "../../poll";
 import { clock, dayLabel } from "../../team/format";
 import { Button, ConfirmDialog, Empty, Failure } from "../../ui";
-import { retryRead, waitlistKey } from "./data";
+import { readFailure, retryRead, waitlistKey } from "./data";
 import type { Game, WaitlistPayload } from "./ops";
 import { isWaitlistPayload } from "./ops";
 import { useRallyQueues } from "./queues";
@@ -99,7 +99,10 @@ export function WaitlistPanel({
   const read = list.data;
   if (!read)
     return list.error ? (
-      <Failure error={list.error} retry={() => void list.refetch()} />
+      <Failure
+        error={readFailure(list.error, online, "Couldn’t load the waitlist.")}
+        retry={() => void list.refetch()}
+      />
     ) : (
       <div className="gd-wait-hold" aria-busy="true" />
     );
