@@ -28,20 +28,16 @@ const nets = (svg: string) =>
 const sweaters = (svg: string) => svg.match(/<clipPath id="sa">/g)?.length ?? 0;
 
 describe("the faces of tonight", () => {
-  it("shows the jersey only where it is known", () => {
-    expect(sweaters(time(game, "Tonight"))).toBe(0);
-    const dark = time({ ...game, kit: "dark" }, "Tonight");
-    expect(sweaters(dark)).toBe(1);
-    expect(time({ ...game, kit: "light" }, "Tonight")).not.toBe(dark);
+  it("puts only the word and the opponent's sign on the band of the time", () => {
+    expect(sweaters(time({ ...game, kit: "dark" }, "Tonight"))).toBe(0);
+    expect(sweaters(started({ ...game, kit: "dark" }, "Started"))).toBe(0);
     expect(sweaters(room({ ...game, room: "3" }, "Room 3"))).toBe(0);
   });
 
-  it("names our club without another one", () => {
+  it("draws a time of a game without another club", () => {
     const practice = { ...game, them: undefined, what: "Practice" };
     expect(time(practice, "Tonight")).not.toContain("undefined");
-    expect(time({ ...practice, what: undefined }, "Tonight")).toBe(
-      time(practice, "Tonight"),
-    );
+    expect(time(practice, "Tonight")).not.toBe(time(game, "Tonight"));
   });
 
   it("cuts the empty net through the ticket, clear of the stub", () => {
@@ -51,13 +47,6 @@ describe("the faces of tonight", () => {
     expect(rest).toEqual([]);
     expect(cut).toBe(rim);
     expect((rim as number) + (140 * 254) / 104).toBeLessThan(STUB_X);
-  });
-
-  it("sets the clock to the puck drop", () => {
-    const hands = hole({ ...game, seat: "goalie" }, "No goalie");
-    // Half past ten: the short hand between ten and eleven, the long one down.
-    expect(hands).toContain("M50 50L35.2 35.2");
-    expect(hands).toContain("M50 50L50 82");
   });
 
   it("hangs a dashed sweater for a missing skater, with the place he plays", () => {

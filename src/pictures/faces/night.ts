@@ -3,7 +3,6 @@ import {
   band,
   contrast,
   escapeXml,
-  f1,
   field,
   figures,
   fill,
@@ -41,32 +40,15 @@ export type Night = Announced & {
 const svg = (drawn: string, alt: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeXml(alt)}"><title>${escapeXml(alt)}</title>${drawn}</svg>`;
 
-/** Who plays: both clubs, or ours and what it is. */
-const sides = (game: Night) =>
-  game.them
-    ? `${game.us.name} vs ${game.them.name}`
-    : `${game.us.name} ${(game.what ?? "practice").toLowerCase()}`;
-
-/** The puck drop across the face, cut by the strip with its word, our jersey and the other club's sign. */
+/** The puck drop across the face, cut by the strip with its word and the other club's sign. */
 function drop(game: Night, word: string, w: number, right: number) {
   const u = paint(game.us);
-  const ends = game.kit ? right - 110 : right;
   return (
     field(u.deep) +
-    band(206, 900, u.field) +
-    split(figures(game.time), u.onDeep, u.ink, {
-      high: 214,
-      y: 172,
-      w,
-      max: 84,
-    }) +
-    words(word, 26, 224, 40, ends - 44, INK, { wide: 88 }) +
-    (game.kit
-      ? sweaterRim(right - 112, 122, 112, WHITE, 5) +
-        sweater("s", game.us, { kit: game.kit }, right - 112, 122, 112)
-      : "") +
-    sign(game.them ?? game.us, right, 114, 112) +
-    words(sides(game), 26, 391, 27, w, u.ink, { wide: 84, small: 19 })
+    band(230, 900, u.field) +
+    split(figures(game.time), u.onDeep, u.ink, { w }) +
+    words(word, 26, 252, 40, game.them ? right - 42 : 480, INK, { wide: 88 }) +
+    (game.them ? sign(game.them, right, 144, 112) : "")
   );
 }
 
@@ -91,22 +73,6 @@ export function started(game: Night, alt: string) {
   );
 }
 
-/** A clock whose hands stand at the puck drop, and the time under it. */
-function clock(time: string, x: number, y: number, s: number) {
-  const [hour = 0, minute = 0] = figures(time).split(":").map(Number);
-  const hand = (turn: number, long: number, wide: number) => {
-    const at = (turn - 0.25) * 2 * Math.PI;
-    return `<path stroke-width="${wide}" d="M50 50L${f1(50 + Math.cos(at) * long)} ${f1(50 + Math.sin(at) * long)}"/>`;
-  };
-  const marks = [0, 1, 2, 3]
-    .map(
-      (i) =>
-        `<path stroke-width="6" d="M50 9V15" transform="rotate(${i * 90} 50 50)"/>`,
-    )
-    .join("");
-  return `<g transform="translate(${f1(x)} ${f1(y)}) scale(${(s / 100).toFixed(4)})"><circle cx="50" cy="50" r="50" fill="${INK}"/><g fill="none" stroke="${AMBER}" stroke-linecap="round">${marks}${hand((hour + minute / 60) / 12, 21, 9)}${hand(minute / 60, 32, 6)}</g></g>`;
-}
-
 const LEFT = { x: 26, w: 124 };
 
 /** Somebody is missing: nobody in the net, cut out of the paper, or a sweater nobody wears. */
@@ -122,9 +88,8 @@ export function hole(game: Night, alt: string) {
           wide: 100,
         }) +
         body +
-        clock(game.time, LEFT.x + 7, 196, 110) +
-        fill(figures(game.time), LEFT.x, 384, 46, LEFT.w, INK, { max: 100 }) +
-        sign(game.us, 440, 14, 96),
+        sign(game.us, LEFT.x + 2, 190, 120) +
+        fill(figures(game.time), LEFT.x, 384, 46, LEFT.w, INK, { max: 100 }),
       stub(game, INK, AMBER),
       goalie ? net(170, 140, 254, "#000") : "",
     ),
