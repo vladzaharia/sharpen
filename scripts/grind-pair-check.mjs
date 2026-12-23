@@ -427,6 +427,12 @@ const checks = {
     await t.fits(pair);
     if (t.width === PHONE) {
       await t.page.setViewportSize({ width: 320, height: 640 });
+      // Layers take the new height when the page hears of it, which is after the resize.
+      await t.page.waitForFunction(
+        () =>
+          document.documentElement.style.getPropertyValue("--layer-height") ===
+          "640px",
+      );
       await t.fits(pair);
       await t.shot("narrow");
     }
