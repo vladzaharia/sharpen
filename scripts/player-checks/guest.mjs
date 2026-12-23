@@ -192,7 +192,7 @@ const open = async (
     assert.equal(
       await page
         .getByRole("button", {
-          name: /^(In|Maybe|Out|Answer|Still in|Running late|Add note|Skip games)$/,
+          name: /^(In|Maybe|Out|Answer|Still in|Confirm I’m in|Running late|Add note|Skip games)$/,
         })
         .count(),
       0,

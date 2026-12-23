@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { Choice, ConfirmDialog } from "../../../packages/ui/src";
-import { STILL_IN } from "../../../src/copy";
+import { Button, Choice, ConfirmDialog } from "../../../packages/ui/src";
+import { CONFIRM_IN } from "../../../src/copy";
 import type { AnswerStatus, PlayerGameRow } from "./api";
 import { dayInWords } from "./next/words";
 import { ANSWER_WORDS, type useAnswerer } from "./shared";
 
 const VALUES = ["in", "maybe", "out"] as const;
+/** After a moved time the two that matter; Maybe stays, smaller, under them. */
+const AGAIN = ["in", "out"] as const;
 const isAnswer = (value: string | null): value is AnswerStatus =>
   VALUES.some((one) => one === value);
 
@@ -38,7 +40,7 @@ function useStaysPut() {
   return { place, hold };
 }
 
-/** In, Maybe or Out. Leaving a published lineup is asked about first, also without a signal. */
+/** In, Maybe or Out; after a moved time, confirm or out. Leaving a published lineup is asked about first, also without a signal. */
 export function GameAnswer({
   row,
   now,
@@ -76,19 +78,23 @@ export function GameAnswer({
       <Choice
         answer
         label={`Your answer for ${day}`}
-        options={VALUES.map((status) => ({
+        options={(again ? AGAIN : VALUES).map((status) => ({
           value: status,
-          label:
-            again && status === held && status !== "out"
-              ? status === "in"
-                ? STILL_IN
-                : "Still maybe"
-              : ANSWER_WORDS[status],
+          label: again && status === "in" ? CONFIRM_IN : ANSWER_WORDS[status],
         }))}
         value={again ? null : value}
         pending={isAnswer(busy) ? busy : pending ? value : null}
         onChange={say}
       />
+      {again && (
+        <Button
+          variant="quiet"
+          pending={busy === "maybe" || (pending && value === "maybe")}
+          onClick={() => say("maybe")}
+        >
+          {held === "maybe" ? "Still maybe" : ANSWER_WORDS.maybe}
+        </Button>
+      )}
       {leaving && (
         <ConfirmDialog
           title={`${ANSWER_WORDS[leaving]} ${day}?`}

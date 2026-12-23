@@ -1086,6 +1086,8 @@ export const MY_APPS = "My apps";
 export const NO_SHOW = "No-show";
 export const TIME_CHANGED = "Time changed";
 export const STILL_IN = "Still in";
+/** The yes after a game's time moved, on Next and the game. */
+export const CONFIRM_IN = "Confirm I’m in";
 export const RUNNING_LATE = "Running late";
 export const ON_TIME = "On time";
 export const RUNNING_LATE_GAME_DAY = "Running late opens on game day";
