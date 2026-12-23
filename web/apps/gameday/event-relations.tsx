@@ -14,6 +14,7 @@ import { calendarDay } from "../calendar/dates";
 import { teamPaint, timeParts } from "../player/next/words";
 import type { Fixture } from "./event-form";
 import type { EventRow, ListedEvent, Saved } from "./event-model";
+import { todayWord } from "./event-model";
 import sheets from "./event-sheets.css?url";
 import type { Game } from "./ops";
 import { ReplyGroups } from "./reply-tiles";
@@ -80,7 +81,7 @@ export function AttachEvent({
     <Task
       title="Add to game"
       paint={teamPaint(game.opponentColor)}
-      fact={`${day === today ? "Tonight" : dayLabel(game.startsAt, game.timeZone).slice(0, 3)} ${timeParts(game.startsAt, game.timeZone).time}`}
+      fact={`${day === today ? todayWord(game.startsAt, game.timeZone) : dayLabel(game.startsAt, game.timeZone).slice(0, 3)} ${timeParts(game.startsAt, game.timeZone).time}`}
       className="rally-event-sheets"
       busy={pending}
       onClose={onClose}
