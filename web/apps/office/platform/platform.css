@@ -21,7 +21,7 @@
   }
   /* Clear of the bell and the number. */
   @media (min-width: 68.75em) {
-    .platform-do:is([data-wing="none"] *) {
+    .office-platform__do:is([data-wing="none"] *) {
       margin-inline-end: 112px;
     }
   }

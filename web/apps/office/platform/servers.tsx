@@ -806,7 +806,7 @@ export function ServersPage({ open }: { open?: string }) {
       title="Servers"
       fact={unread > 0 ? `${unread} to fix` : undefined}
       action={
-        <span className="platform-do">
+        <span className="office-platform__do">
           <IconButton
             label="Refresh"
             disabled={query.isFetching}
