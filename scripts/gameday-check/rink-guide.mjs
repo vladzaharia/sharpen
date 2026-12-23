@@ -39,7 +39,9 @@ export async function run(h, size) {
       return route.fulfill({ json: { room: game.room } });
     });
     await page.goto(`${h.url(`/${game.id}`)}&tab=game`);
-    const preview = page.locator(".rg-game-venue .rg-preview-plan");
+    const room = page.getByRole("dialog", { name: "Locker room" });
+    await page.locator(".rally-game__fact[aria-haspopup]").click();
+    const preview = room.locator(".rg-preview-plan");
     await preview.locator('[data-place="r2"][data-sheet]').waitFor();
     assert.ok((await preview.boundingBox()).width >= 120);
     await page.getByRole("link", { name: "Rink guide" }).click();
@@ -120,11 +122,9 @@ export async function run(h, size) {
     // What there is to know of the rink stands under its plan.
     await page.locator(".rinks-guide__about").getByText("Check-in").waitFor();
     await page.goBack();
-    await page
-      .locator(".rg-game-actions")
-      .getByText("Posted by the rink")
-      .waitFor();
-    await page.getByText("Locker room 11", { exact: true }).first().waitFor();
+    const now = page.getByRole("button", { name: "Room 11" });
+    await now.click();
+    await room.getByText("Posted by the rink").waitFor();
     assert.equal(reports.length, 1);
     assert.deepEqual(t.errors, []);
   } finally {
@@ -176,10 +176,16 @@ async function completedScrimmage(h, size) {
     if (page.viewportSize().width < 1100) await page.keyboard.press("Escape");
     await line.getByRole("link", { name: "Game details", exact: true }).click();
     await page.locator(".rally-game").waitFor();
+    await page.locator(".rally-game__fact[aria-haspopup]").click();
     await page
-      .locator('.rg-game-venue [data-place="r2"][data-sheet]')
+      .getByRole("dialog", { name: "Locker room" })
+      .locator('[data-place="r2"][data-sheet]')
       .waitFor();
-    await page.locator(".gd-game-extras").locator(replay).waitFor();
+    await page.keyboard.press("Escape");
+    await (await openBeside(page))
+      .locator(".gd-game-extras")
+      .locator(replay)
+      .waitFor();
     const link = page.locator(replay);
     assert.equal(await link.count(), 1);
     assert.equal(target(await link.getAttribute("href")), gameId);
