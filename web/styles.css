@@ -3,12 +3,6 @@
 @import "./settings/controls.css";
 @import "./settings/style.css";
 @import "./setup/style.css";
-
-@layer base {
-  .lookup-results :focus-visible {
-    outline-offset: -2px;
-  }
-}
 @layer components {
   .button--discord {
     background: #5865f2;
@@ -479,26 +473,6 @@
   .slot-number {
     font-variant-numeric: tabular-nums;
     color: var(--muted);
-  }
-  .ring-guide {
-    font-size: var(--text-sm);
-  }
-  .ring-choices {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-    gap: 0.65rem;
-    padding-block: 0.55rem;
-  }
-  .ring-choice {
-    border-radius: var(--radius-control);
-    padding: 0.55rem 0.7rem;
-  }
-  .ring-choice label {
-    min-block-size: var(--control-height);
-  }
-  .ring-guide meter {
-    flex: 1;
-    min-inline-size: 3rem;
   }
   .hollow-readout {
     display: flex;
@@ -1141,6 +1115,11 @@
     align-items: center;
     min-inline-size: 0;
     gap: var(--space-sm);
+  }
+  .layer-heading .page-sheet-title > .display {
+    padding-block: 10px;
+    font-size: min(var(--t-title), 11cqi);
+    line-height: 1;
   }
   @container layer-screen (max-width: 16rem) {
     .page-sheet-title > .icon-button {
@@ -1993,34 +1972,10 @@
       display: none;
     }
   }
-  .scanner-status {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    margin-inline-end: auto;
-    font-weight: var(--weight-strong);
-    font-size: var(--text-sm);
-  }
-  .scanner-status:empty {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .scanner-status svg {
-    color: var(--accent-ink);
-  }
   .warning.check-row {
     min-block-size: var(--control-height);
     border-radius: var(--radius-control);
     padding-inline: 0.65rem;
-  }
-  .lookup-results {
-    max-block-size: min(28rem, 40dvh);
-    overflow: auto;
-    overscroll-behavior: contain;
-    padding: 2px;
   }
   .settings-form {
     display: contents;
@@ -2059,9 +2014,6 @@
       print-color-adjust: exact;
     }
   }
-}
-
-@layer layout {
 }
 @layer features {
   .utility-context .select-trigger {
@@ -2108,42 +2060,12 @@
   .disclosure.panel[open] > summary {
     border-block-end: 1px solid var(--line);
   }
-  .ring-guide {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    color: var(--muted);
-    min-inline-size: 0;
-  }
-  .ring-choice {
-    display: grid;
-    gap: 0.25rem;
-    cursor: pointer;
-  }
-  .ring-choice:has(:checked) {
-    background: var(--raised);
-  }
-  .ring-choice:has(:focus-visible) {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
-  .ring-choice input[type="checkbox"] {
-    inline-size: 1.35rem;
-    block-size: 1.35rem;
-    flex: none;
-  }
   .modal--confirm .record {
     border: 0;
     padding-block: 0;
   }
   .field > .field-label {
     color: var(--ink);
-  }
-  .label-code {
-    font:
-      var(--weight-strong) var(--text-md) ui-monospace,
-      monospace;
-    letter-spacing: 0.035em;
   }
   .form-grid--top {
     align-items: start;
@@ -2180,12 +2102,6 @@
   }
   .app-dock .scan-footer {
     flex: 1 1 100%;
-  }
-  .app-dock .scanner-status {
-    flex: 1 1 100%;
-    margin-inline-end: 0;
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
   }
   .scan-grid {
     display: grid;

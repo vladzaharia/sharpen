@@ -19,6 +19,7 @@ import { recordVerified } from "../src/core/slots";
 import { TeamLogos } from "../src/core/team-logos";
 import { press, text, view } from "../src/discord/parts";
 import { privateMessage } from "../src/discord-ui";
+import { SEND_MESSAGES, VIEW_CHANNEL } from "../src/install-permissions";
 import {
   contrast,
   paint,
@@ -28,7 +29,12 @@ import {
   writable,
 } from "../src/pictures/draw";
 import { drawPicture, PICTURE_WIDTH, Pictures } from "../src/pictures/render";
-import { outgoing, type PictureSpec, pictureKey } from "../src/pictures/spec";
+import {
+  type GameSpec,
+  outgoing,
+  type PictureSpec,
+  pictureKey,
+} from "../src/pictures/spec";
 import { KEEP_BYTES, type Painter, picture } from "../src/pictures/store";
 import { teamModule } from "../src/team/module";
 import { planGamePosts } from "../src/team/posts";
@@ -61,9 +67,9 @@ const inServer = <T>(run: (core: Core, sql: SqlStorage) => T | Promise<T>) =>
   );
 
 const spec = (
-  data: Partial<PictureSpec["data"]> = {},
+  data: Partial<GameSpec["data"]> = {},
   alt = "Thu, Dec 17, 9:30 PM, Ice Owls vs Northshore, Rink 2",
-): PictureSpec => ({
+): GameSpec => ({
   face: "announced",
   alt,
   data: {
@@ -196,6 +202,18 @@ const firstWrite = (reply: () => Response) => {
     return reply();
   });
 };
+/** What the bot may do in every channel. */
+const allowed = (permissions: bigint) => {
+  const usual = outbound.getMockImplementation() as typeof fetch;
+  outbound.mockImplementation(async (url, init) => {
+    const path = String(url);
+    if (init?.method !== "GET") return usual(url, init);
+    if (path.endsWith("/roles"))
+      return Response.json([{ id: guildId, permissions: `${permissions}` }]);
+    if (path.includes("/members/")) return Response.json({ roles: [] });
+    return Response.json({ id: channelId, guild_id: guildId, type: 0 });
+  });
+};
 const posts = () =>
   inServer((_, sql) =>
     sql.exec<Post>("SELECT * FROM posts WHERE module = 'team'").toArray(),
@@ -213,7 +231,8 @@ const pass = async () => {
 /** Another change to the cards, as an answer makes one. */
 const change = () =>
   inServer((_, sql) => {
-    sql.exec("UPDATE posts SET revision = revision + 1");
+    // Other words than the ones sent last.
+    sql.exec("UPDATE posts SET revision = revision + 1, sent_hash = NULL");
   });
 
 describe("colours and names the drawing is given", () => {
@@ -284,6 +303,20 @@ describe("drawing a picture", () => {
     expect(await pictureKey(spec({ time: "10:00 PM" }))).not.toBe(first.key);
   });
 
+  it("draws a player's own ticket, home or away, with and without a number", async () => {
+    const own = (data: object) => {
+      const game = spec();
+      return drawPicture({
+        ...game,
+        face: "yours",
+        data: { ...game.data, who: "Bo", word: "Line 2", ...data },
+      });
+    };
+    const home = await own({ number: "8", kit: "dark" });
+    expect(await png(home)).toBeTruthy();
+    expect(await own({ kit: "light" })).not.toEqual(home);
+  });
+
   it("draws a practice, clubs without logos, and names in any script", {
     timeout: 60_000,
   }, async () => {
@@ -350,6 +383,34 @@ describe("drawing a picture", () => {
     expect(left).not.toContain("stale");
     expect(left).not.toContain(`big${count - 1}`);
     expect(left).toContain("big0");
+  });
+});
+
+describe("old marks", () => {
+  it("are removed by age when the alarm runs, which it is set to do", async () => {
+    const day = 86_400_000;
+    const now = Date.now();
+    const keys = () =>
+      runInDurableObject(workshop(), (_, state) =>
+        [...state.storage.kv.list({ prefix: "picture-" })].map(([key]) => key),
+      );
+    await runInDurableObject(workshop(), async (_, state) => {
+      const { kv } = state.storage;
+      kv.put("picture-refused:1", now - 1);
+      kv.put("picture-refused:2", now + 1000);
+      kv.put("picture-drawing:old", { at: now - 4 * day, count: 3 });
+      kv.put("picture-drawing:new", { at: now - 2 * day, count: 3 });
+      await state.storage.setAlarm(now);
+    });
+    await runDurableObjectAlarm(workshop());
+    expect(await keys()).toEqual(["picture-drawing:new", "picture-refused:2"]);
+    const wake = await runInDurableObject(workshop(), (_, state) =>
+      state.storage.getAlarm(),
+    );
+    expect(wake).not.toBeNull();
+    expect(Number(wake)).toBeLessThanOrEqual(
+      Math.ceil((now + 1000) / day) * day,
+    );
   });
 });
 
@@ -449,6 +510,7 @@ describe("the card's picture", () => {
     expectLogs("picture_refused");
     await seed();
     answered();
+    allowed(VIEW_CHANNEL | SEND_MESSAGES);
     firstWrite(() => Response.json({ code: 50013 }, { status: 403 }));
     await pass();
     expect(calls()).toHaveLength(2);
@@ -463,7 +525,6 @@ describe("the card's picture", () => {
   it.each([
     [400, { code: 50035 }],
     [413, {}],
-    [403, {}],
   ])(
     "is sent in words after any %i to a file, and tried again with the next edit",
     { timeout: 60_000 },
@@ -479,6 +540,33 @@ describe("the card's picture", () => {
       await change();
       await pass();
       expect(calls()[2]?.[1].body).toBeInstanceOf(FormData);
+    },
+  );
+
+  it.each([
+    ["the bot cannot see the channel", { code: 50001 }, 0n],
+    ["the bot may not post there", { code: 50013 }, VIEW_CHANNEL],
+    ["Discord names no reason", {}, VIEW_CHANNEL | SEND_MESSAGES],
+  ])(
+    "is not tried again in words when %s",
+    {
+      timeout: 60_000,
+    },
+    async (_, body, rights) => {
+      expectLogs("post_unavailable");
+      await seed();
+      answered();
+      allowed(rights);
+      firstWrite(() => Response.json(body, { status: 403 }));
+      await pass();
+      await pass();
+      expect(calls()).toHaveLength(1);
+      expect(await posts()).toMatchObject([{ active: 0, message_id: null }]);
+      expect(
+        await inServer((core) =>
+          core.storage.kv.get(`picture-refused:${channelId}`),
+        ),
+      ).toBeUndefined();
     },
   );
 
@@ -783,6 +871,189 @@ describe("the card's picture", () => {
       expect(sql.exec("SELECT * FROM pictures").toArray()).toEqual([]);
     });
   });
+});
+
+describe("an edit whose answer was lost", () => {
+  const rink = (to: string) =>
+    inServer((_, sql) => {
+      sql.exec("UPDATE games SET rink = ?", to);
+      sql.exec("UPDATE posts SET revision = revision + 1");
+    });
+  /** Discord takes the next edit, and its answer never arrives. */
+  const loseNextEdit = (lose: () => Promise<Response>) => {
+    const usual = outbound.getMockImplementation() as typeof fetch;
+    let done = false;
+    outbound.mockImplementation(async (url, init) => {
+      if (done || init?.method !== "PATCH") return usual(url, init);
+      done = true;
+      return lose();
+    });
+    return () => done;
+  };
+  /** The message stands, the game moves, and Discord's answer to that edit is lost. */
+  const lostEdit = async (lose: () => Promise<Response>) => {
+    await seed();
+    answered();
+    await pass();
+    await rink("Rink 3");
+    return loseNextEdit(lose);
+  };
+  const sendsTheStateBack = async () => {
+    await rink("Rink 2");
+    await inServer((_, sql) => {
+      sql.exec("UPDATE posts SET next_attempt = 0");
+    });
+    await pass();
+    expect(calls()).toHaveLength(3);
+    expect(calls()[2]?.[1].method).toBe("PATCH");
+    expect(JSON.stringify(payload(calls()[2] as Call))).toContain("Rink 2");
+    expect(await posts()).toMatchObject([{ active: 1, last_error: null }]);
+  };
+
+  it.each([
+    [
+      "the request times out",
+      () => Promise.reject(new DOMException("Timed out", "TimeoutError")),
+    ],
+    [
+      "Discord answers with a server error",
+      async () => Response.json({}, { status: 500 }),
+    ],
+  ])(
+    "is sent again after the state goes back, when %s",
+    {
+      timeout: 60_000,
+    },
+    async (_, lose) => {
+      expectLogs("discord_delivery_retry");
+      await lostEdit(lose);
+      await pass();
+      await sendsTheStateBack();
+    },
+  );
+
+  it("is sent again after the state goes back, when a restart cuts it off", {
+    timeout: 60_000,
+  }, async () => {
+    const reached = await lostEdit(() =>
+      scheduler.wait(3000).then(() => Response.json({})),
+    );
+    const lost = pass().catch(() => {});
+    await vi.waitFor(() => expect(reached()).toBe(true));
+    await abortAllDurableObjects();
+    await lost;
+    await sendsTheStateBack();
+  });
+
+  it("leaves no delivery error once the message is known to say it already", {
+    timeout: 60_000,
+  }, async () => {
+    await seed();
+    answered();
+    await pass();
+    await inServer((_, sql) => {
+      sql.exec(
+        "UPDATE posts SET revision = revision + 1, last_error = 'Discord did not respond.'",
+      );
+    });
+    await pass();
+    expect(calls()).toHaveLength(1);
+    expect(await posts()).toMatchObject([{ active: 1, last_error: null }]);
+  });
+});
+
+describe("a direct message's picture", () => {
+  const queued = () =>
+    inServer((_, sql) =>
+      sql
+        .exec<{ attempts: number; next_attempt: number }>(
+          "SELECT attempts, next_attempt FROM notices",
+        )
+        .toArray(),
+    );
+  /** One direct message with a picture waits, and Discord answers its first send like this. */
+  const sendAnswered = async (reply: () => Response) => {
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.put("guild-id", guildId);
+      state.storage.kv.put("modules", {
+        team: { on: true, at: 0, by: "test" },
+      });
+      state.storage.sql.exec(
+        "INSERT INTO notices (id, user_id, message, next_attempt, module) VALUES ('test:picture', '42', ?, 0, 'team')",
+        JSON.stringify(
+          view({
+            picture: spec(),
+            body: [text("In for Thursday")],
+            ways: [press("back", "sharpen:upcoming")],
+          }),
+        ),
+      );
+    });
+    answered();
+    firstWrite(reply);
+    await pass();
+  };
+
+  it.each([
+    [
+      "Discord asks to wait",
+      () => Response.json({ retry_after: 90 }, { status: 429 }),
+      90_000,
+    ],
+    ["Discord has a server error", () => Response.json({}, { status: 503 }), 1],
+    [
+      "the network fails",
+      () => {
+        throw new Error("Connection lost");
+      },
+      1,
+    ],
+  ])(
+    "waits and keeps its picture when %s",
+    {
+      timeout: 60_000,
+    },
+    async (_, reply, wait) => {
+      expectLogs("discord_delivery_retry");
+      await sendAnswered(reply);
+      expect(calls()).toHaveLength(1);
+      const [notice] = await queued();
+      expect(notice?.attempts).toBe(1);
+      expect(notice?.next_attempt).toBeGreaterThanOrEqual(Date.now() + wait);
+      vi.advanceTimersByTime(wait + 60_000);
+      await pass();
+      expect(calls()).toHaveLength(2);
+      expect(calls()[1]?.[1].body).toBeInstanceOf(FormData);
+      expect(await queued()).toEqual([]);
+    },
+  );
+
+  it.each([
+    [400, { code: 50035 }],
+    [403, { code: 50013 }],
+    [413, { code: 40005 }],
+  ])(
+    "goes in words alone when Discord refuses the file with %i",
+    {
+      timeout: 60_000,
+    },
+    async (status, body) => {
+      expectLogs("picture_refused");
+      await sendAnswered(() => Response.json(body, { status }));
+      expect(calls()).toHaveLength(2);
+      expect(calls()[1]?.[1].body).not.toBeInstanceOf(FormData);
+      expect(JSON.stringify(payload(calls()[1] as Call))).toContain(
+        "In for Thursday",
+      );
+      expect(await queued()).toEqual([]);
+      // A direct message is no channel of the server: there are no rights to ask about.
+      expect(
+        (outbound.mock.calls as unknown as Call[]).filter(([url]) =>
+          String(url).includes("/notices"),
+        ),
+      ).toEqual([]);
+    },
+  );
 });
 
 describe("a private view's picture", () => {

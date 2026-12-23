@@ -25,9 +25,17 @@ import {
   type SessionKind,
   type WeekSnapshot,
 } from "../src/stick-puck/types";
-import { admin, guildId, nextId, verifyStored, workshop } from "./helpers";
+import {
+  admin,
+  guildId,
+  nextId,
+  sentJson,
+  verifyStored,
+  workshop,
+} from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { fakeRinks } from "./stick-puck-fixtures";
+import { fakeDrawing } from "./support/drawing";
 import { SCALE, useScale } from "./support/rink-scale";
 import { swapModule } from "./team-stub";
 
@@ -174,7 +182,9 @@ function installDiscord() {
         id,
         pass: discord.pass,
         rink:
-          /Scale rink (\d+)\b/.exec(String(init?.body))?.[1] ??
+          /Scale rink (\d+)\b/.exec(
+            JSON.stringify(sentJson(init?.body)),
+          )?.[1] ??
           discord.rinkOf.get(path.split("/").pop() ?? "") ??
           "",
       };
@@ -357,6 +367,7 @@ describe("a server following many rinks", () => {
   });
   afterAll(() => removeKit());
   beforeEach(() => {
+    fakeDrawing();
     reset();
     vi.setSystemTime(Date.parse(PINNED));
     installDiscord();
@@ -439,8 +450,25 @@ describe("a server following many rinks", () => {
     expect(left).toEqual([]);
   });
 
+  it("draws at most eight pictures a pass", async () => {
+    await follow(firstRinks(MANY));
+    discord.limit = false;
+    await start();
+    await settle();
+    expect(posted()).toHaveLength(total());
+    expect(Math.max(...perPass())).toBe(8);
+  });
+
   it("spreads a burst over passes of at most 30 when Discord reports no limit", async () => {
     await follow(firstRinks(MANY));
+    // Channels that take no pictures: nothing is drawn, so only the pass itself is bounded.
+    await runInDurableObject(workshop(), (_instance, state) => {
+      for (const channel of Object.values(CHANNELS))
+        state.storage.kv.put(
+          `picture-refused:${channel}`,
+          Date.now() + 365 * 86_400_000,
+        );
+    });
     discord.limit = false;
     await start();
     await settle();

@@ -6,9 +6,11 @@ import {
   type RinkGuideId,
   rinkGuide,
 } from "./core/rink-guides";
-import { readTheme } from "./core/theme";
-import { publicUrl } from "./hosts";
+import { readWorn } from "./core/theme";
+import { internalPath, publicUrl } from "./hosts";
+import { CANONICAL_ORIGIN } from "./origin";
 import { pageLook } from "./shell/look";
+import { themeLink } from "./shell/theme-sheet";
 import { volumeOf } from "./shell/volume";
 
 /** The front of a rink: the same picture as in its guide. */
@@ -40,7 +42,7 @@ const PHOTO =
  * or a browser without JavaScript gets the venue and contact information. */
 export async function rinkPage(request: Request, assets: Fetcher) {
   const url = new URL(request.url);
-  const path = url.pathname.replace(/\/+$/, "");
+  const path = internalPath(url).replace(/\/+$/, "");
   const id = guideId(path.slice("/rinks/".length));
   if (path !== publicRinkPath(id))
     return new Response("Rink not found", { status: 404 });
@@ -57,7 +59,7 @@ export async function rinkPage(request: Request, assets: Fetcher) {
   const look = pageLook(
     "launcher",
     volumeOf("launcher", path),
-    readTheme(request.headers.get("Cookie")),
+    readWorn(request),
     null,
   );
   const painted = paintFirst(new HTMLRewriter(), look)
@@ -74,7 +76,7 @@ export async function rinkPage(request: Request, assets: Fetcher) {
     .on("head", {
       element(el) {
         el.append(
-          `<link rel="canonical" href="${href(id)}"><meta property="og:title" content="${title}">${share}<meta name="description" content="${guide ? guide.address : "Seattle area hockey rinks, floor plans, parking and directions."}">`,
+          `<link rel="canonical" href="${href(id)}"><meta property="og:title" content="${title}">${share}<meta name="description" content="${guide ? guide.address : "Seattle area hockey rinks, floor plans, parking and directions."}">${themeLink(look.attributes["data-worn"])}`,
           { html: true },
         );
       },
@@ -92,4 +94,20 @@ export async function rinkPage(request: Request, assets: Fetcher) {
     .transform(page);
   painted.headers.set("Cache-Control", "private, no-store");
   return painted;
+}
+
+/** The rink pages' own robots and sitemap, listed by their public addresses. */
+export function rinkCrawlFile(path: string): Response | null {
+  const at = (page: string) => publicUrl(page, CANONICAL_ORIGIN);
+  if (path === "/rinks/robots.txt")
+    return new Response(
+      `User-agent: *\nAllow: /\n\nSitemap: ${at("/rinks/sitemap.xml")}\n`,
+      { headers: { "Content-Type": "text/plain; charset=utf-8" } },
+    );
+  if (path !== "/rinks/sitemap.xml") return null;
+  const pages = ["/rinks", ...RINK_GUIDES.map(({ id }) => publicRinkPath(id))];
+  return new Response(
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map((page) => `<url><loc>${at(page)}</loc></url>`).join("\n")}\n</urlset>\n`,
+    { headers: { "Content-Type": "application/xml; charset=utf-8" } },
+  );
 }

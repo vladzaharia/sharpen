@@ -15,13 +15,12 @@ import {
 import { enqueueNotice } from "../src/core/delivery";
 import { setModule } from "../src/core/module-registry";
 import { OFFER_SWEEP_KEY, OFFERS_LIVE, offerCounts } from "../src/core/offers";
-import { escapeMarkdown } from "../src/discord-layout";
-import { parseLocalTime } from "../src/local-time";
 import { Profiles } from "../src/profiles";
 import { DEFAULT_SETTINGS, validateSettings } from "../src/settings";
 import { type Answerer, answer } from "../src/team/availability";
 import { addGame, cancelGame, editGame } from "../src/team/games";
 import { teamModule } from "../src/team/module";
+import { myGamesId } from "../src/team/my-games";
 import { noticeReady, queueGameDayEdits } from "../src/team/nudges";
 import {
   editEndedOffers,
@@ -34,7 +33,6 @@ import {
   offerDelivered,
   offerFor,
   offerGeneration,
-  offerMessage,
   offerNoticeReady,
   offerTick,
   offerWakes,
@@ -48,6 +46,7 @@ import {
   nextId,
   registeredHandle,
   registerPlayer,
+  sentText,
   turnTeamsOff,
   userId,
   workshop,
@@ -694,7 +693,7 @@ describe("the sweep", () => {
     await tick();
     const sent: string[] = [];
     outbound.mockImplementation(async (url, init) => {
-      if (String(init?.body).includes("Sharpen before the game?"))
+      if (sentText(init?.body).includes("Sharpen before the game?"))
         sent.push(String(url));
       return Response.json({ id: nextId() });
     });
@@ -931,21 +930,6 @@ describe("review fixes", () => {
     expect((await offers())[0]?.outcome).toBe("withdrawn");
   });
 
-  it("escapes the session name in the offer DM", () => {
-    const text = JSON.stringify(
-      offerMessage(
-        { guildId: "1" },
-        { id: "x", description: "Fast*_night", startsAt: 1 } as never,
-        1,
-        null,
-      ),
-    );
-    expect(text).toContain(
-      JSON.stringify(escapeMarkdown("Fast*_night")).slice(1, -1),
-    );
-    expect(text).not.toContain("**Fast*_night**");
-  });
-
   it("a re-offer after a withdrawal has its own message nonce generation", async () => {
     const s = await setup({ players: 1 });
     const id = `offer:${s.sessionId}:${s.players[0]}`;
@@ -1042,6 +1026,48 @@ describe("offer messages", () => {
   };
   const json = (value: unknown) => JSON.stringify(value);
 
+  it.each([
+    ["Other sessions", () => `sharpen:dm:${guildId}:-:sessions`, [4, 7]],
+    ["Sharpening history", () => `sharpen:dm:${guildId}:0:history`, [4, 7]],
+    // Next carries a picture, so it is deferred and follows as a queued reply.
+    ["Next", () => myGamesId({ dm: true, guildId }), [6]],
+  ])("%s under a direct message answers there", async (_, id, types) => {
+    const s = await setup();
+    member();
+    const press = dmPress(s, s.players[0] ?? "", "no-thanks") as unknown as {
+      data: { custom_id: string };
+    };
+    press.data.custom_id = id();
+    const answer = (await workshop().handleDm(press as never)) as unknown as {
+      type: number;
+    };
+    expect(types).toContain(answer.type);
+    const queued = await inside(({ sql }) =>
+      sql.exec("SELECT response FROM replies").toArray(),
+    );
+    expect(queued).toHaveLength(answer.type === 6 ? 1 : 0);
+    const said = json([answer, queued]);
+    expect(said).not.toContain("server channel");
+    expect(said).not.toContain("no longer available");
+    expect(said).not.toContain("Couldn’t");
+    expect((await ledger()).reservations).toEqual([]);
+  });
+
+  it("Next opened again still shows the offer that is waiting", async () => {
+    const s = await setup();
+    member();
+    await dmOffer(s, s.players[0] ?? "");
+    const press = dmPress(s, s.players[0] ?? "", "no-thanks") as unknown as {
+      data: { custom_id: string };
+    };
+    press.data.custom_id = myGamesId({ dm: true, guildId });
+    await workshop().handleDm(press as never);
+    const queued = await inside(({ sql }) =>
+      sql.exec("SELECT response FROM replies").toArray(),
+    );
+    expect(json(queued)).toContain("Sharpen before the game?");
+  });
+
   it("Reserve slot reserves only after the modal, closes the offer as reserved and swaps the offer for the reservation", async () => {
     const s = await setup();
     const player = s.players[0] ?? "";
@@ -1056,7 +1082,7 @@ describe("offer messages", () => {
       dmPress(s, player, "reserve-submit", 5, hollowSubmit),
     )) as unknown as { type: number };
     expect(done.type).toBe(7);
-    expect(json(done)).toContain("Slot ");
+    expect(json(done)).toContain(", slot ");
     expect(json(done)).not.toContain("no-thanks");
     expect(await ledger()).toMatchObject({ reservations: [player], usage: 0 });
     expect((await offers())[0]?.outcome).toBe("reserved");
@@ -1141,15 +1167,15 @@ describe("offer messages", () => {
       dmPress(s, player, "no-thanks"),
     )) as unknown as { type: number };
     expect(declined.type).toBe(7);
-    expect(json(declined)).toContain("Offer declined");
+    expect(json(declined)).toContain("Offer ended");
     // An ended offer is neutral and keeps a way on.
-    expect(json(declined)).toContain("My games");
+    expect(json(declined)).toContain("Other sessions");
     expect(json(declined)).not.toContain("denied");
     expect((await offers())[0]?.outcome).toBe("declined");
     // A second press on the ended offer is plain words with a control.
     const again = await workshop().handleDm(dmPress(s, player, "no-thanks"));
     expect(json(again)).toContain("Offer ended");
-    expect(json(again)).toContain("Open Sharpen");
+    expect(json(again)).toContain("Other sessions");
   });
 
   it("a reservation made elsewhere edits the delivered DM, also after a restart", async () => {
@@ -1171,7 +1197,7 @@ describe("offer messages", () => {
     const patches: string[] = [];
     outbound.mockImplementation(async (_url, init) => {
       if (init?.method === "PATCH") {
-        patches.push(String(init.body));
+        patches.push(sentText(init.body));
         return Response.json({});
       }
       return Response.json({ components: offerCard(s).components });
@@ -1180,7 +1206,7 @@ describe("offer messages", () => {
       editEndedOffers({ storage: state.storage }),
     );
     expect(patches).toHaveLength(1);
-    expect(patches[0]).toContain("Slot ");
+    expect(patches[0]).toContain(", slot ");
     expect(patches[0]).not.toContain("no-thanks");
     await runInDurableObject(workshop(), (_, state) =>
       editEndedOffers({ storage: state.storage }),
@@ -1329,7 +1355,7 @@ describe("offer messages", () => {
       ),
     );
     expect(ended).toContain("Offer ended");
-    expect(ended).toContain("Reserve slot");
+    expect(ended).toContain("sharpen:reserve:");
   });
 
   it("Reserve slot from the confirmation swaps only the offer for the reservation", async () => {
@@ -1385,7 +1411,7 @@ describe("offer messages", () => {
           .toArray()[0]?.response,
     );
     expect(patched).toContain("## In");
-    expect(patched).toContain("Slot ");
+    expect(patched).toContain(", slot ");
     expect(patched).not.toContain("no-thanks");
   });
 
@@ -1413,7 +1439,7 @@ describe("offer messages", () => {
       message: shown,
     } as never);
     expect((back as unknown as { type: number }).type).toBe(7);
-    expect(json(back)).toContain("Reservation cancelled");
+    expect(json(back)).toContain("slot is cancelled");
     expect((await ledger()).reservations).toEqual([]);
   });
 
@@ -1431,7 +1457,7 @@ describe("offer messages", () => {
       dmPress(s, b, "reserve-submit", 5, hollowSubmit),
     );
     expect((late as unknown as { type: number }).type).toBe(7);
-    expect(json(late)).toContain("Session full");
+    expect(json(late)).toContain("sharpening is full");
     expect(json(late)).not.toContain("no-thanks");
     expect((await offers()).find((r) => r.user_id === b)?.outcome).toBe(
       "expired",
@@ -1515,7 +1541,14 @@ describe("offer messages", () => {
     const asked = await workshop().handleDm(
       dmPress(s, player, "reserve-submit", 5, hollowSubmit),
     );
-    expect(json(asked)).toContain("Confirm hollow change");
+    expect(asked).toMatchObject({ type: 5 });
+    expect(
+      json(
+        await inside((storage) =>
+          storage.sql.exec("SELECT response FROM replies").toArray(),
+        ),
+      ),
+    ).toContain("10 passes per blade");
     const pending = await inside(
       (storage) =>
         storage.sql
@@ -1543,11 +1576,9 @@ describe("offer messages", () => {
       ...rest,
       user: { id: player, username: "Skater" },
     } as never);
-    expect(json(done)).toContain("Slot 3");
-    expect(json(done)).toContain(
-      `<t:${parseLocalTime("2030-01-08 18:00", TZ)}:F>`,
-    );
-    expect(json(done)).toContain("Hollow change · 10 passes per blade");
+    expect(json(done)).toContain("slot 3 of");
+    expect(json(done)).toMatch(/6:00.PM/);
+    expect(json(done)).toContain("sharpened last");
     expect((await offers())[0]?.outcome).toBe("reserved");
     expect(
       await inside((storage) =>
@@ -1604,7 +1635,7 @@ describe("offer messages", () => {
       const patches: string[] = [];
       outbound.mockImplementation(async (_url, init) => {
         if (init?.method === "PATCH") {
-          patches.push(String(init.body));
+          patches.push(sentText(init.body));
           return Response.json({});
         }
         return Response.json(original);
@@ -1616,13 +1647,10 @@ describe("offer messages", () => {
       );
       expect(patches).toHaveLength(1);
       const [edit] = patches;
-      const start = parseLocalTime("2030-01-08 23:58", TZ);
-      const slot = parseLocalTime("2030-01-09 00:03", TZ);
-      expect(edit).toContain("Slot 2");
-      expect(edit).toContain(`<t:${change ? start : slot}:F>`);
-      expect(edit).toContain(`<t:${change ? start : slot}:R>`);
-      expect(edit).not.toContain(`<t:${change ? slot : start}:`);
-      if (change) expect(edit).toContain("Hollow change · 10 passes per blade");
+      expect(edit).toContain("slot 2 of");
+      expect(edit).toMatch(change ? /11:58.PM/ : /12:03.AM/);
+      expect(edit).not.toMatch(change ? /12:03.AM/ : /11:58.PM/);
+      if (change) expect(edit).toContain("sharpened last");
       else expect(edit).not.toContain("Hollow change");
       expect(edit).toContain(
         dm
@@ -1682,7 +1710,7 @@ describe("offer messages", () => {
     const patches: string[] = [];
     outbound.mockImplementation(async (url, init) => {
       if (init?.method === "PATCH") {
-        patches.push(`${String(url)} ${String(init.body)}`);
+        patches.push(`${String(url)} ${sentText(init.body)}`);
         return Response.json({});
       }
       return Response.json({ components: original });
@@ -1698,7 +1726,7 @@ describe("offer messages", () => {
     await edits();
     expect(patches).toHaveLength(1);
     expect(patches[0]).toContain("/messages/@original");
-    expect(patches[0]).toContain("Slot ");
+    expect(patches[0]).toContain(", slot ");
     expect(patches[0]).not.toContain("no-thanks");
     vi.setSystemTime(Date.now() + 13 * MINUTE);
     await edits();
@@ -1763,8 +1791,8 @@ describe("offer messages", () => {
     await tick();
     const bodies: string[] = [];
     outbound.mockImplementation(async (_url, init) => {
-      if (String(init?.body).includes("Sharpen before the game?"))
-        bodies.push(String(init?.body));
+      if (sentText(init?.body).includes("Sharpen before the game?"))
+        bodies.push(sentText(init?.body));
       return Response.json({ id: nextId() });
     });
     vi.setSystemTime(Date.UTC(2030, 0, 8, 2, 5));
@@ -1780,9 +1808,14 @@ describe("offer messages", () => {
     const body = JSON.parse(bodies[0] ?? "{}") as {
       components: { type: number }[];
     };
-    expect(body.components.map((c) => c.type)).toEqual([17, 17]);
-    expect(JSON.stringify(body.components[0])).toContain(`<t:${game}:F>`);
-    expect(JSON.stringify(body.components[1])).toContain(
+    expect(body.components.map((c) => c.type)).toEqual([10, 14, 10, 1]);
+    expect(JSON.stringify(body.components[0])).toContain(
+      `, ${new Date(game * 1000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: TZ })}`.slice(
+        2,
+        6,
+      ),
+    );
+    expect(JSON.stringify(body.components[2])).toContain(
       "Sharpen before the game?",
     );
   });
@@ -1820,8 +1853,8 @@ describe("offer messages", () => {
     });
     const bodies: string[] = [];
     outbound.mockImplementation(async (_url, init) => {
-      if (String(init?.body).includes("components"))
-        bodies.push(String(init?.body));
+      if (sentText(init?.body).includes("components"))
+        bodies.push(sentText(init?.body));
       return Response.json({ id: nextId(), channel_id: CHANNEL });
     });
     await runDurableObjectAlarm(workshop());
@@ -1831,7 +1864,7 @@ describe("offer messages", () => {
       components: unknown[];
     };
     expect(JSON.stringify(body.components[0])).toContain("Game today");
-    expect(JSON.stringify(body.components.at(-1))).toContain(
+    expect(JSON.stringify(body.components.at(-2))).toContain(
       "Sharpen before the game?",
     );
     expect(await offerNotices()).toEqual([]);
@@ -1888,7 +1921,7 @@ describe("module switches", () => {
     expect(await offerNotices()).toHaveLength(1);
     const sent: string[] = [];
     outbound.mockImplementation(async (url, init) => {
-      if (String(init?.body).includes("Sharpen before the game?"))
+      if (sentText(init?.body).includes("Sharpen before the game?"))
         sent.push(String(url));
       return Response.json({ id: nextId() });
     });

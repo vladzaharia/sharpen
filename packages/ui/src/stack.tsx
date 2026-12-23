@@ -41,6 +41,8 @@ export type BlockProps = {
   id: string;
   paint: Paint;
   quiet?: boolean;
+  /** Dressed by a special theme like an accent field, whatever it is painted. */
+  dress?: boolean;
   /** Its one line while it waits: the job. */
   shut: Line;
   /** Its one line while it is open: the event. */
@@ -80,6 +82,7 @@ export function Block({
   id,
   paint,
   quiet,
+  dress,
   line: under,
   shut,
   opened = shut,
@@ -102,6 +105,7 @@ export function Block({
       className="ui-stack__block"
       data-job={id}
       data-form={form}
+      data-dress={dress ? "" : undefined}
       data-first={first ? "" : undefined}
       data-last={last ? "" : undefined}
       data-alone={alone ? "" : undefined}
@@ -247,6 +251,7 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
   private said = createRef<HTMLParagraphElement>();
   private running: Motion[] = [];
   private echo = new Echo();
+  private unwatch?: () => void;
   private pressed: { job: string | null; at: number } | null = null;
   private release?: () => void;
   /** The job that a press asked for, the one that was last brought into view,
@@ -274,6 +279,7 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
   }
 
   componentDidMount() {
+    this.unwatch = this.echo.watch(window);
     const root = this.root.current;
     if (!root) return;
     this.fit();
@@ -391,6 +397,7 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
 
   componentWillUnmount() {
     this.release?.();
+    this.unwatch?.();
     cancelAnimationFrame(this.frame);
     this.frame = 0;
     for (const motion of this.running) motion.stop();

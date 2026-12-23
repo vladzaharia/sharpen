@@ -70,6 +70,7 @@ export type Profile = {
     created_at: number;
     cycles: number | null;
     passes_per_blade?: number | null;
+    pairs?: number | null;
   }[];
   used_hollows: { hollow_id: string; completed: number; last_used: number }[];
 };
@@ -464,11 +465,15 @@ export class Profiles {
     offset = 0,
     detail: ProfileDetail = "sharpening",
     registered = false,
+    number?: string,
   ) {
+    const found = number
+      ? "people.number = ?"
+      : "instr(lower(members.name || ' ' || people.name || ' ' || people.number || ' ' || COALESCE(teams.name, '') || ' ' || people.team_override), lower(?)) > 0";
     const matches = `${profileTables} LEFT JOIN teams ON teams.id=people.team_id
       WHERE ${registered ? `${registeredProfile} AND` : ""}
-      instr(lower(members.name || ' ' || people.name || ' ' || people.number || ' ' || COALESCE(teams.name, '') || ' ' || people.team_override), lower(?)) > 0`;
-    const term = query.slice(0, 100);
+      ${found}`;
+    const term = (number || query).slice(0, 100);
     const start = Math.floor(offset);
     const rows = this.sql
       .exec<ProfileRow>(
@@ -558,7 +563,7 @@ export class Profiles {
         .exec<Profile["history"][number]>(
           `SELECT events.id, session_id, events.hollow_id, events.created_at,
         COALESCE(json_extract(config, '$.description'), ?) AS description,
-        usage_log.cycles, usage_log.cycles / NULLIF(2 * usage_log.uses,0) AS passes_per_blade FROM events LEFT JOIN sessions ON sessions.id=events.session_id
+        usage_log.cycles, usage_log.uses AS pairs, usage_log.cycles / NULLIF(2 * usage_log.uses,0) AS passes_per_blade FROM events LEFT JOIN sessions ON sessions.id=events.session_id
         LEFT JOIN usage_log ON usage_log.id='booking:' || events.session_id || ':' || events.user_id OR usage_log.id='event:' || events.session_id || ':' || events.user_id OR usage_log.id=events.session_id
         WHERE user_id=? AND kind='completed' ORDER BY events.created_at DESC, events.id DESC LIMIT 200`,
           WALK_IN,
@@ -824,7 +829,7 @@ export class Profiles {
         "This label's assignment changed. Refresh before assigning it.",
       );
     if (profileId) {
-      this.read(profileId);
+      const holder = this.read(profileId);
       if (
         this.sql
           .exec<{ count: number }>(
@@ -834,7 +839,9 @@ export class Profiles {
           )
           .one().count >= 20
       )
-        throw new InputError("A profile can have up to 20 labels.");
+        throw new InputError(
+          `${holder.person.name || holder.discord_name} has 20 labels already.`,
+        );
     }
     const name = text(label, 40) || "Skates";
     this.sql.exec(

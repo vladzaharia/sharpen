@@ -1,3 +1,5 @@
+import type { MessageRows } from "./protocol";
+
 /** `discord` of a day or a time nobody can read: the form comes back with what was typed. */
 export const UNREAD = "Nobody can read that day or time";
 export class InputError extends Error {
@@ -10,6 +12,19 @@ export class InputError extends Error {
     this.name = "InputError";
     this.field = field;
     this.discord = discord;
+  }
+}
+/** A "no" that is drawn with a line under it and a next step of its own. */
+export class DrawnRefusal extends InputError {
+  readonly note?: string;
+  readonly rows: MessageRows;
+  constructor(
+    message: string,
+    drawn: { say: string; note?: string; rows: MessageRows },
+  ) {
+    super(message, undefined, drawn.say);
+    this.note = drawn.note;
+    this.rows = drawn.rows;
   }
 }
 /** A local time the clocks jump over: the message for the web, the facts for Discord's words. */

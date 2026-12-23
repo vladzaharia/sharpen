@@ -923,7 +923,7 @@ async function assertReports(browser, origin, output) {
     origin,
   );
   assert.equal(guide.pathname, new URL(url(origin)).pathname);
-  assert.equal(guide.searchParams.get("tab"), "rink");
+  assert.match(guide.searchParams.get("side"), /^rink\//);
   await page.screenshot({ path: `${output}/game-guest.png` });
   await page.getByRole("button", { name: /^Details/ }).click();
   const details = sheet(page, "Details");

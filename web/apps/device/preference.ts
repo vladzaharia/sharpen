@@ -4,6 +4,10 @@ import type { Search } from "../../router";
 import { useSide } from "../../shell/area";
 import { usePageDetail } from "../../use-page-search";
 
+/** A trip and the search for ice are places of the calendar's address, wherever they are named. */
+export const isPlace = (value?: string) =>
+  /^(trips|ice)(\.|$)/.test(value ?? "");
+
 /** The side that holds the trips' settings. */
 export const TRIPS_SIDE = "settings/trips";
 

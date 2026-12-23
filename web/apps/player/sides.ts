@@ -4,7 +4,7 @@ import { BLOCKED_PEOPLE, MY_PROFILE } from "../../../src/copy";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import { type Sides, sidePart } from "../../shell/area";
-import { tripsSide } from "../device/preference";
+import { isPlace, tripsSide } from "../device/preference";
 
 const profile = sidePart(
   async () => (await import("./profile-sheet")).ProfileSheet,
@@ -24,14 +24,17 @@ export function useSidePage(to: (search: Search) => Search) {
   const search = useSearch({ strict: false }) as Search;
   // Read once: on the way there the address already changes.
   const [there] = useState(() => to(search));
+  const place = isPlace(there.preference)
+    ? playerPaths.schedule
+    : playerPaths.home;
   useLayoutEffect(() => {
     void navigate({
-      to: playerPaths.home,
+      to: place,
       search: there,
       state: true,
       replace: true,
     });
-  }, [navigate, there]);
+  }, [navigate, there, place]);
   return null;
 }
 
@@ -88,7 +91,7 @@ const PARTS: Record<string, string> = {
   duties: "duties",
 };
 
-/** Where the old settings address leads: the side, over the first page. */
+/** Where the old settings address leads: the side, over the first page, or the trip it names. */
 export function fromSettings({
   tab,
   preference,
@@ -96,6 +99,7 @@ export function fromSettings({
   trip,
   ...search
 }: Search): Search {
+  if (isPlace(preference)) return { ...search, preference, trip };
   const part = tab ? PARTS[tab] : undefined;
   if (preference || tab === "trips")
     return { ...search, side: tripsSide(preference, trip) };

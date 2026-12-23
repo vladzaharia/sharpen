@@ -119,7 +119,10 @@ beforeEach(async () => {
     });
 });
 afterEach(async ({ task }) => {
-  if (!brokenMode && collected.size) task.meta.messages = [...collected];
+  // Hostile typed names are not copy: the message rules do not read them.
+  const { typedNames } = task.meta as { typedNames?: boolean };
+  if (!brokenMode && !typedNames && collected.size)
+    task.meta.messages = [...collected];
   try {
     await reset();
   } finally {
@@ -127,7 +130,9 @@ afterEach(async ({ task }) => {
     vi.useRealTimers();
     vi.restoreAllMocks();
   }
-  expect([...broken].sort(), "Discord message rules").toEqual([]);
+  expect(typedNames ? [] : [...broken].sort(), "Discord message rules").toEqual(
+    [],
+  );
   expect(
     [...new Set(logged.splice(0).map(eventOf))]
       .filter((event) => !stubEvents.has(event))

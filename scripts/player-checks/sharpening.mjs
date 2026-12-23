@@ -492,7 +492,9 @@ export default async function ({ browser, origin, output }) {
       });
       if (name === "unregistered") {
         await page.getByRole("link", { name: "Register" }).click();
-        await page.waitForURL(playerUrl(origin, "/profile"));
+        await page.waitForURL(
+          (to) => to.searchParams.get("side") === "profile",
+        );
         await page.getByRole("button", { name: "Register" }).waitFor();
       }
       assert.deepEqual(errors, []);
@@ -695,7 +697,7 @@ export default async function ({ browser, origin, output }) {
     const note = page.getByRole("textbox", { name: "Note" });
     await note.waitFor();
     await shown(page, "Sharpeners see your note.").waitFor();
-    assert.equal(await note.getAttribute("maxlength"), "200");
+    assert.equal(await note.getAttribute("maxlength"), "300");
     // The hollow I already asked for is not offered again.
     const choices = page.getByRole("group", {
       name: "Hollows not on offer, deepest first",

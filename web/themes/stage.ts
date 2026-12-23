@@ -1,0 +1,199 @@
+import {
+  type Motion,
+  prefersReducedMotion,
+  volumeOf,
+  whileSeen,
+} from "../../packages/ui/src/motion";
+import { SLOPE } from "../../packages/ui/src/tokens";
+
+/** What a special theme moves for: when it is put on, for somebody who is in,
+ * a goal, a win, and a line change. */
+export type Occasion = "on" | "in" | "goal" | "win" | "change";
+
+/** The longest each may last, in milliseconds. */
+export const LONGEST: Record<Occasion, number> = {
+  on: 2000,
+  in: 900,
+  goal: 1100,
+  win: 1800,
+  change: 320,
+};
+const POSE = 1400;
+const HURRY = 160;
+
+export type Tools = {
+  /** The page, and what one pixel to the right climbs. */
+  width: number;
+  height: number;
+  tan: number;
+  /** What it is for, as it stands on the page. */
+  from: { x: number; y: number; width: number; height: number };
+  wide: boolean;
+  /** Half the pieces, on a page somebody works with. */
+  working: boolean;
+  settle: string;
+  /** Adds a piece. Its styles are set here: no page allows a style attribute. */
+  part(style: Partial<CSSStyleDeclaration>, inside?: Element): HTMLElement;
+  /** A drawing, from markup of the theme's own. */
+  draw(svg: string, inside?: Element): SVGSVGElement;
+  play(
+    piece: Element,
+    frames: Keyframe[],
+    timing: KeyframeAnimationOptions,
+  ): void;
+};
+export type Moves = Record<Occasion, (tools: Tools) => void> & {
+  /** Where each stands still for somebody who wants no motion. */
+  pose: Partial<Record<Occasion, number>>;
+};
+
+const still = (): Motion => ({ finished: Promise.resolve(), stop() {} });
+let playing: { occasion: Occasion; stop(): void } | undefined;
+
+function springOf(name: string) {
+  const value = getComputedStyle(document.documentElement)
+    .getPropertyValue(name)
+    .trim();
+  return value && CSS.supports("transition-timing-function", value)
+    ? value
+    : "cubic-bezier(.2,.8,.2,1)";
+}
+
+function raise() {
+  const stage = document.createElement("div");
+  stage.ariaHidden = "true";
+  stage.dataset.stage = "";
+  stage.popover = "manual";
+  Object.assign(stage.style, {
+    position: "fixed",
+    inset: "0",
+    inlineSize: "100%",
+    blockSize: "100%",
+    maxInlineSize: "none",
+    maxBlockSize: "none",
+    margin: "0",
+    padding: "0",
+    border: "0",
+    overflow: "clip",
+    background: "none",
+    pointerEvents: "none",
+    contain: "strict",
+  });
+  document.body.appendChild(stage);
+  // Over a modal too. It takes neither the focus nor a press.
+  stage.showPopover?.();
+  return stage;
+}
+
+/** Plays one move over the page, once the press before it has been painted.
+ * It takes no press and holds nothing up; the next press or key hurries it out. */
+export function perform(
+  moves: Moves,
+  occasion: Occasion,
+  element: Element = document.documentElement,
+  box: DOMRect = element.getBoundingClientRect(),
+): Motion {
+  const calm = volumeOf(element) === "calm";
+  const reduced = prefersReducedMotion();
+  if (document.hidden || (calm && occasion !== "on")) return still();
+  if (reduced && (occasion === "in" || occasion === "change")) return still();
+  // A line change is the least of them: it never cuts another short.
+  if (playing && occasion === "change") return still();
+  playing?.stop();
+
+  let stage: HTMLElement | undefined;
+  let timer: number | undefined;
+  let frame = 0;
+  let done = () => {};
+  const finished = new Promise<void>((resolve) => {
+    done = resolve;
+  });
+  const events = ["pointerdown", "keydown"] as const;
+  let hurried = false;
+  const hurry = () => {
+    if (!stage || reduced) return end();
+    // Once: a held key repeats, and would put the end off for ever.
+    if (hurried) return;
+    hurried = true;
+    for (const animation of stage.getAnimations({ subtree: true }))
+      animation.playbackRate = 4;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(end, HURRY);
+  };
+  function end() {
+    if (playing !== own) return;
+    playing = undefined;
+    unwatch();
+    for (const name of events) removeEventListener(name, hurry, true);
+    cancelAnimationFrame(frame);
+    window.clearTimeout(timer);
+    stage?.remove();
+    done();
+  }
+  const own = { occasion, stop: end };
+  playing = own;
+  const unwatch = whileSeen(end);
+
+  const begin = () => {
+    const root = raise();
+    stage = root;
+    const { innerWidth: width, innerHeight: height } = window;
+    const animations: Animation[] = [];
+    moves[occasion]({
+      width,
+      height,
+      tan: Math.tan((SLOPE * Math.PI) / 180),
+      from: { x: box.x, y: box.y, width: box.width, height: box.height },
+      wide: width >= 768,
+      working: volumeOf(element) === "working",
+      settle: springOf("--spring-settle"),
+      part(style, inside = root) {
+        const piece = document.createElement("i");
+        Object.assign(piece.style, { position: "absolute", ...style });
+        inside.appendChild(piece);
+        return piece;
+      },
+      draw(svg, inside = root) {
+        inside.insertAdjacentHTML("beforeend", svg);
+        const drawing = inside.lastElementChild as SVGSVGElement;
+        Object.assign(drawing.style, {
+          position: "absolute",
+          display: "block",
+          overflow: "visible",
+        });
+        return drawing;
+      },
+      play(piece, frames, timing) {
+        animations.push(
+          piece.animate(frames, {
+            duration: 300,
+            easing: "cubic-bezier(.2,.8,.2,1)",
+            fill: "both",
+            ...timing,
+          }),
+        );
+      },
+    });
+    const last = Math.min(
+      LONGEST[occasion],
+      Math.max(
+        0,
+        ...animations.map(({ effect }) =>
+          Number(effect?.getComputedTiming().endTime ?? 0),
+        ),
+      ),
+    );
+    if (reduced)
+      for (const animation of animations) {
+        animation.pause();
+        animation.currentTime = moves.pose[occasion] ?? LONGEST[occasion] / 2;
+      }
+    timer = window.setTimeout(end, reduced ? POSE : last);
+    for (const name of events) addEventListener(name, hurry, true);
+  };
+  // The first frame paints the press; what it changed is on the page then.
+  frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(begin);
+  });
+  return { finished, stop: end };
+}

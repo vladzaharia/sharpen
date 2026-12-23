@@ -2,6 +2,7 @@ import { cuts } from "../../packages/ui/src/numerals.ts";
 import { runOf } from "../../packages/ui/src/poster-shape.ts";
 import type { Product } from "../core/app-names.ts";
 import paths from "../core/mark-paths.json" with { type: "json" };
+import { SIX_STOPS } from "../core/six-stops.ts";
 import { SIGN_IN_METHODS } from "./methods.ts";
 
 /** The sign-in pages are one sweater: its cloth fills the stage, and what is sewn
@@ -16,7 +17,7 @@ export const sign = (name: string, className = "auth-sign") =>
 
 /** The back of a sweater, edge to edge. */
 export const CLOTH = `<div class="auth-cloth" aria-hidden="true">
-  <svg class="cloth-mesh"><defs><pattern id="mesh" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.25"/><circle cx="6.5" cy="6.5" r="1.25"/></pattern></defs><rect width="100%" height="100%" fill="url(#mesh)"/></svg>
+  <svg class="cloth-mesh"><defs><pattern id="mesh" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.25"/><circle cx="6.5" cy="6.5" r="1.25"/></pattern><linearGradient id="th-six" x2="0" y2="1">${SIX_STOPS.map(({ offset, className }) => `<stop class="${className}" offset="${offset}"/>`).join("")}</linearGradient><linearGradient id="th-across" href="#th-six" x2="1" y2="0"/></defs><rect width="100%" height="100%" fill="url(#mesh)"/></svg>
   <svg class="cloth-folds" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 52C13 61 21 80 18 100H0ZM100 40C86 54 79 76 84 100H100Z"/></svg>
   <svg class="cloth-yoke" viewBox="0 0 100 100" preserveAspectRatio="none"><path class="yoke" d="M-2 -400H102V71.4L100 72Q50 116 0 72L-2 71.4Z"/><path class="pipe" d="M0 72Q50 116 100 72" vector-effect="non-scaling-stroke"/></svg>
   <svg class="cloth-collar" viewBox="0 0 150 46"><path class="hole" d="M10 0H140L130 21Q75 32 20 21Z"/><path class="tag" d="M63 6H87V22H63Z"/><path class="rib" d="M0 0H13L24 17Q75 28 126 17L137 0H150L136 31Q75 46 14 31Z"/><path class="ribs" d="M9 14 24 9M17 27 29 16M31 33 38 21M47 36 51 23M65 39 66 25M85 39 84 25M103 36 99 23M119 33 112 21M133 27 121 16M141 14 126 9"/></svg>

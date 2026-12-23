@@ -10,6 +10,7 @@ const HOST_ROOT = {
   player: "/apps/player",
   sharpening: "/apps/sharpening",
   docs: "/docs",
+  rinks: "/rinks",
 } as const;
 type Subdomain = keyof typeof HOST_ROOT;
 export type HostRole = "apex" | Subdomain;
@@ -55,10 +56,17 @@ export function hostRole(hostname: string): HostRole | null {
   const root = rootOf(mode);
   if (host === root) return "apex";
   const label = host.slice(0, -root.length - 1);
+  if (label === "guides") return "docs";
   if (Object.hasOwn(HOST_ROOT, label)) return label as Subdomain;
   return (
     LEGACY_APP_HOSTS.find((role) => APP_SUBDOMAINS[role] === label) ?? null
   );
+}
+
+/** The guides' first host, which sends every page to their present one. */
+export function formerGuidesHost(hostname: string): boolean {
+  const mode = hostMode(hostname);
+  return mode !== "single" && bareHost(hostname) === `docs.${rootOf(mode)}`;
 }
 
 /** The Domain of the session cookie, or undefined where the cookie stays host-only. */
@@ -78,8 +86,8 @@ export function internalPath(url: URL): string {
   if (!role || role === "apex") return pathname;
   const root = HOST_ROOT[role];
   if (pathname === "/") return root;
-  if (role === "docs")
-    return ownerOf(pathname) === "docs" ? pathname : `${root}${pathname}`;
+  if (role === "docs" || role === "rinks")
+    return ownerOf(pathname) === role ? pathname : `${root}${pathname}`;
   if (role === "gameday" && GAME_ID.test(pathname)) return `${root}${pathname}`;
   return pathname;
 }
@@ -91,6 +99,8 @@ export function ownerOf(full: string): HostRole {
   const path = pathOnly(full);
   if (path === HOST_ROOT.docs || path.startsWith(`${HOST_ROOT.docs}/`))
     return "docs";
+  if (path === HOST_ROOT.rinks || path.startsWith(`${HOST_ROOT.rinks}/`))
+    return "rinks";
   const app = legacyAppRole(path);
   if (app) return app;
   if (/^\/s\//i.test(path)) return "sharpening";
@@ -117,7 +127,11 @@ export function originOf(origin: string, role: HostRole): string {
   const mode = hostMode(url.hostname);
   if (mode === "single") return url.origin;
   const root = rootOf(mode);
-  const label = isAppHost(role) ? APP_SUBDOMAINS[role] : role;
+  const label = isAppHost(role)
+    ? APP_SUBDOMAINS[role]
+    : role === "docs"
+      ? "guides"
+      : role;
   url.hostname = role === "apex" ? root : `${label}.${root}`;
   return url.origin;
 }
@@ -137,6 +151,7 @@ export function legacyAppOrigin(
 export const productionOrigins = () => [
   ...HOST_ROLES.map((role) => originOf(CANONICAL_ORIGIN, role)),
   ...LEGACY_APP_HOSTS.map((role) => `https://${role}.${APEX}`),
+  `https://docs.${APEX}`,
 ];
 
 /** The public address of an internal path, preserving its query and fragment. Single-host addresses stay relative. */
@@ -149,7 +164,7 @@ export function publicUrl(full: string, origin: string): string {
   const root = HOST_ROOT[role];
   const local = path === root ? "/" : path;
   const sub = path.slice(root.length);
-  if (role === "docs") {
+  if (role === "docs" || role === "rinks") {
     // Guide screenshots are shared static assets at the same path on every host.
     const shown = path.startsWith("/docs/img/") ? path : sub || "/";
     return `${originOf(origin, role)}${shown}${rest}`;

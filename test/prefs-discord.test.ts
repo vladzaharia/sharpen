@@ -283,16 +283,23 @@ describe("Duties in Discord", () => {
     expect(Object.keys(selected(savedOn))).toEqual(secondIds);
   });
 
-  it("is offered from My games to a player on a team and not to one on none", async () => {
+  it("is reached from My games through Everything, for a player on a team only", async () => {
     await seed();
-    expect(text(await workshop().handle(press("tm:me:-:my-games")))).toContain(
-      "tm:me:-:duties",
-    );
-    expect(
-      text(
-        await workshop().handle(press("tm:me:-:my-games", undefined, loner)),
-      ),
-    ).not.toContain("tm:me:-:duties");
+    // Everything lists duties once a team has one on.
+    await inServer((_, sql) => {
+      sql.exec("INSERT INTO team_duties (team_id, duty) VALUES ('*', 'beer')");
+    });
+    const opened = async (who?: typeof loner) => {
+      const next = text(
+        await workshop().handle(press("tm:me:-:my-games", undefined, who)),
+      );
+      expect(next).toContain("tm:me:-:everything");
+      return text(
+        await workshop().handle(press("tm:me:-:everything", undefined, who)),
+      );
+    };
+    expect(await opened()).toContain('"value":"duties"');
+    expect(await opened(loner)).not.toContain('"value":"duties"');
   });
 });
 

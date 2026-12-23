@@ -24,8 +24,11 @@ const suites = [
   "install-browser-check",
   "player-browser-check",
   "scan-browser-check",
+  "grind-pair-check",
+  "grind-bench-check",
   "docs-browser-check",
   "sharpen-ui-browser-check",
+  "holiday-browser-check",
   "shell-history-check",
   "layer-check",
   "motion-parts-check",
@@ -37,7 +40,7 @@ const suites = [
 
 const groups = {
   profile: {
-    suites: ["profile-browser-check", "brand-kit-check", "no-flash-check"],
+    suites: ["profile-browser-check", "brand-kit-check"],
   },
   "gameday-1": {
     suites: ["gameday-browser-check"],
@@ -64,17 +67,22 @@ const groups = {
   },
   "players-1": {
     suites: ["player-browser-check"],
-    playerShard: "1/2",
+    playerShard: "1/3",
   },
   "players-2": {
-    suites: ["player-browser-check", "scan-browser-check"],
-    playerShard: "2/2",
+    suites: ["player-browser-check"],
+    playerShard: "2/3",
+  },
+  "players-3": {
+    suites: ["player-browser-check", "scan-browser-check", "grind-pair-check"],
+    playerShard: "3/3",
   },
   players: {
-    suites: ["player-browser-check", "scan-browser-check"],
+    suites: ["player-browser-check", "scan-browser-check", "grind-pair-check"],
   },
   components: {
     suites: [
+      "grind-bench-check",
       "sharpen-ui-browser-check",
       "apps-browser-check",
       "shell-history-check",
@@ -83,7 +91,7 @@ const groups = {
   },
   parts: { suites: ["parts-shots --check"] },
   settings: { suites: ["settings-browser-check"] },
-  reach: { suites: ["reach-check"] },
+  reach: { suites: ["reach-check", "no-flash-check", "holiday-browser-check"] },
   guides: {
     suites: [
       "docs-browser-check",

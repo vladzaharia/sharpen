@@ -15,6 +15,8 @@ export type Entry = {
   sign: SignName;
   name: string;
   to: string;
+  /** Other pages that stand under this place, which their own path does not say. */
+  also?: string[];
   /** Other words people look for it by. */
   words?: string;
   fact?: { text: string; tone?: "bad" | "warn" | "good" };

@@ -618,10 +618,10 @@ describe("/team and tm: routing", () => {
   it("shows the member's team when on", async () => {
     await on();
     expect(text(await workshop().handle(teamCommand()))).toContain(
-      "No team access yet",
+      "No team here yet",
     );
     const card = text(await workshop().handle(teamCommand([role])));
-    expect(card).toContain("Blue Team");
+    expect(card).toContain("No games yet");
   });
 
   it("answers an unknown scope or an unhandled control with the unknown-interaction reply", async () => {

@@ -4,16 +4,16 @@
 
 /* The sweater follows the theme. The black around it is the same in all of them. */
 .auth {
-  --cloth: var(--primary);
-  --yoke: #000;
-  --pipe: #f3f7f8;
-  --rib: var(--primary);
-  --num: #000;
-  --rim: #f3f7f8;
-  --ink: var(--primary-ink);
+  --cloth: var(--th-cloth, var(--primary));
+  --yoke: var(--th-yoke, #000);
+  --pipe: var(--th-pipe, #f3f7f8);
+  --rib: var(--th-rib, var(--primary));
+  --num: var(--th-num, #000);
+  --rim: var(--th-num-rim, #f3f7f8);
+  --ink: var(--th-cloth-ink, var(--primary-ink));
   --mesh: 0.075;
-  --bar-ink: #f3f7f8;
-  --plate-ink: #fff;
+  --bar-ink: var(--th-head-ink, #f3f7f8);
+  --plate-ink: var(--th-plate-ink, #fff);
   --act: var(--accent);
   --snow: #f3f7f8;
   --muted: #b9c3c9;
@@ -47,13 +47,13 @@
   --mesh: 0.16;
 }
 [data-scheme="dark"]:not([data-theme="pride"]) .auth {
-  --cloth: var(--theme-raised);
-  --yoke: color-mix(in srgb, var(--theme-raised) 48%, #000);
-  --pipe: var(--primary);
-  --rib: var(--primary-hover);
-  --num: #f3f7f8;
-  --rim: #000;
-  --ink: #f3f7f8;
+  --cloth: var(--th-cloth, var(--theme-raised));
+  --yoke: var(--th-yoke, color-mix(in srgb, var(--theme-raised) 48%, #000));
+  --pipe: var(--th-pipe, var(--primary));
+  --rib: var(--th-rib, var(--primary-hover));
+  --num: var(--th-num, #f3f7f8);
+  --rim: var(--th-num-rim, #000);
+  --ink: var(--th-cloth-ink, #f3f7f8);
   --mesh: 0.16;
 }
 [data-scheme="light"] .auth {
@@ -67,6 +67,22 @@
   --bar-ink: #000;
   --plate-ink: #000;
   --act: var(--primary);
+}
+/* The rest a special theme lays on the sweater, as on a poster and a field. */
+[data-worn] .auth-stage:not([data-plain]) .auth-big > span {
+  background: var(--th-poster, none);
+  background-clip: text;
+  color: var(--th-letters, currentcolor);
+  filter: var(--th-poster-rim, none);
+}
+[data-worn] .auth-plane::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 0;
+  block-size: var(--th-edge-h, 0px);
+  background: var(--th-edge, none);
+  pointer-events: none;
 }
 .auth :focus-visible {
   outline: 3px solid var(--snow);

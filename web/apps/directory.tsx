@@ -163,6 +163,8 @@ export function ClubProfileLink({
       className="choice-profile"
       {...door}
       replace
+      // A side on the same page keeps that page's history state, so the chooser is let go here.
+      state={(state) => ({ ...state, appChooser: undefined })}
       onClick={(event) => {
         if (!plainClick(event)) return;
         if (event.currentTarget.href !== location.href)

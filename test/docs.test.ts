@@ -156,7 +156,7 @@ describe("the guides under /docs", () => {
   });
 
   it("lets a signed-out reader reach the account request page without making a request", async () => {
-    for (const base of [origin, "https://docs.sharpen.here"]) {
+    for (const base of [origin, "https://guides.sharpen.here"]) {
       const guide = new URL(publicUrl("/docs/start/account", base), base);
       const account = publicUrl(DELETE_ACCOUNT, base);
       const { html, response } = await fetchPage(guide.pathname, guide.origin);
@@ -242,7 +242,8 @@ describe("the guides under /docs", () => {
     );
     for (const [figure, name] of samples) {
       expect(figure, name).toContain('<figcaption class="dc-head">');
-      expect(figure, name).toContain('class="title"');
+      // A message of one sentence says it in bold, without a heading.
+      expect(figure, name).toMatch(/class="title"|<b>/);
       expect(figure, name).toContain('class="btns"');
       expect(figure, name).not.toMatch(
         /<button|<a\s|custom_id|discord\.com|\d{16,}/,
@@ -453,7 +454,7 @@ describe("the guides under /docs", () => {
   });
 
   it("publishes a sitemap and robots file for the guides' own host", async () => {
-    const base = "https://docs.sharpen.here";
+    const base = "https://guides.sharpen.here";
     const { response, html: sitemap } = await fetchPage("/sitemap.xml", base);
     expect(response.headers.get("Content-Type")).toContain("xml");
     const listed = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(
@@ -558,7 +559,7 @@ describe("the guides under /docs", () => {
   });
 
   it("publishes the component guide, sources and downloads only at Guide addresses", async () => {
-    const base = "https://docs.sharpen.here";
+    const base = "https://guides.sharpen.here";
     const guide = "/docs/development/sharpen-ui";
     expect(docs.index).toContain(guide);
     const files = Object.keys(docs.files);
@@ -568,7 +569,7 @@ describe("the guides under /docs", () => {
       `${guide}.md`,
     ])
       expect(files).toContain(resource);
-    for (const host of [base, "http://docs.sharpen.localhost:8787", origin]) {
+    for (const host of [base, "http://guides.sharpen.localhost:8787", origin]) {
       const url = (path: string) => new URL(publicUrl(path, host), host).href;
       const html = await (await SELF.fetch(url(guide))).text();
       expect(html).toContain(`href="${publicUrl(`${guide}.md`, host)}"`);
@@ -743,8 +744,8 @@ describe("the guides under /docs", () => {
   });
 
   it.each([
-    ["https://docs.sharpen.here", "/start/apps"],
-    ["http://docs.sharpen.localhost:8787", "/start/apps"],
+    ["https://guides.sharpen.here", "/start/apps"],
+    ["http://guides.sharpen.localhost:8787", "/start/apps"],
     [origin, "/docs/start/apps"],
   ])(
     "links the app directory to public guides and member sign-in on %s",
@@ -764,7 +765,7 @@ describe("the guides under /docs", () => {
   );
 
   it("serves each guide at its canonical URL with direct navigation", async () => {
-    const base = "https://docs.sharpen.here";
+    const base = "https://guides.sharpen.here";
     for (const path of paths) {
       const url = new URL(publicUrl(path, base));
       const { response, html } = await fetchPage(url.pathname, base);
@@ -776,7 +777,7 @@ describe("the guides under /docs", () => {
       expect(html).toContain('class="h-logo" href="https://sharpen.here/"');
       for (const [, href] of html.matchAll(/<a\b[^>]*\shref="([^"]+)"/g)) {
         const { hostname } = new URL(href ?? "", url);
-        expect(["apex", "docs", "auth"], `${path}: ${href}`).toContain(
+        expect(["apex", "docs", "auth", "rinks"], `${path}: ${href}`).toContain(
           hostRole(hostname),
         );
       }
@@ -793,10 +794,10 @@ describe("the guides under /docs", () => {
     expect(await missing.text()).toContain('class="h-logo"');
     const dev = await fetchPage(
       "/start/apps",
-      "http://docs.sharpen.localhost:8787",
+      "http://guides.sharpen.localhost:8787",
     );
     expect(dev.html).toContain(
-      'href="http://docs.sharpen.localhost:8787/player"',
+      'href="http://guides.sharpen.localhost:8787/player"',
     );
   });
 
@@ -811,7 +812,7 @@ describe("the guides under /docs", () => {
     for (const [base, path] of [
       [origin, old],
       ["https://sharpen.here", old],
-      ["https://docs.sharpen.here", "/reference/words/"],
+      ["https://guides.sharpen.here", "/reference/words/"],
     ] as const) {
       const { response } = await fetchPage(`${path}?from=team`, base);
       expect(response.status).toBe(301);
@@ -822,12 +823,12 @@ describe("the guides under /docs", () => {
   });
 
   it("permanently redirects old bookmarks and trailing slashes with their query", async () => {
-    const base = "https://docs.sharpen.here";
+    const base = "https://guides.sharpen.here";
     for (const host of [
       "sharpen.here",
       "frontoffice.sharpen.here",
       "auth.sharpen.here",
-      "docs.sharpen.here",
+      "guides.sharpen.here",
     ]) {
       for (const [old, clean] of [
         ["/docs", "/"],

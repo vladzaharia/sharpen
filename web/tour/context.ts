@@ -26,6 +26,7 @@ export const useTours = () => useContext(TourContext);
 type Bindings = {
   register: (id: string, plan: TourPlan) => () => void;
   identifyTeam: (id: string) => () => void;
+  rest: () => () => void;
 };
 export const TourBindings = createContext<Bindings | null>(null);
 
@@ -36,6 +37,15 @@ export function useTourPlan(id: string, plan?: TourPlan) {
   useLayoutEffect(() => {
     if (bindings && value) return bindings.register(id, JSON.parse(value));
   }, [bindings, id, value]);
+}
+
+/** While the page's work is covered, a running tour waits for it: hidden, and not ended for
+ * want of the plan the covered work had registered. */
+export function useTourRest(covered: boolean) {
+  const bindings = useContext(TourBindings);
+  useLayoutEffect(() => {
+    if (bindings && covered) return bindings.rest();
+  }, [bindings, covered]);
 }
 
 /** Only Rally's verified selected team can scope its available jobs. */

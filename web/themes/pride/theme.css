@@ -1,0 +1,190 @@
+/* Pride. The six stripes the flag hangs with, laid along the cut: tape and
+ * paint, one width, hard edges. The file is in no layer, so it goes over the
+ * plain look; it is on the page only while somebody wears it. */
+[data-worn="pride"] {
+  --r1: #ff455b;
+  --r2: #ff9423;
+  --r3: #ffe033;
+  --r4: #31e278;
+  --r5: #46a0ff;
+  --r6: #bc81ff;
+  --six: linear-gradient(
+    var(--r1) 16.6%,
+    var(--r2) 0 33.3%,
+    var(--r3) 0 50%,
+    var(--r4) 0 66.6%,
+    var(--r5) 0 83.3%,
+    var(--r6) 0
+  );
+  --six-across: linear-gradient(
+    90deg,
+    var(--r1) 16.6%,
+    var(--r2) 0 33.3%,
+    var(--r3) 0 50%,
+    var(--r4) 0 66.6%,
+    var(--r5) 0 83.3%,
+    var(--r6) 0
+  );
+  --th-field: #0e142c;
+  --th-ink: #fffaff;
+  --th-dim: #c9cbd8;
+  --th-off: #9a9eb3;
+  --th-line: #f3f7f8;
+  --th-rim: 6px;
+  --th-edge: var(--six);
+  --th-edge-h: 30px;
+  --th-poster: var(--six) 0 0 / 100% 100%;
+  --th-letters: transparent;
+  --pr: max(3px, 0.03em);
+  /* On pink the rim carries the word, on midnight it keeps the stick off it. */
+  --th-poster-rim: drop-shadow(var(--pr) 0 #0e142c)
+    drop-shadow(calc(var(--pr) * -1) 0 #0e142c) drop-shadow(0 var(--pr) #0e142c)
+    drop-shadow(0 calc(var(--pr) * -1) #0e142c);
+  /* The taped blade held up, heel at the foot; its shaft leaves by the edge of
+   * the page. */
+  --th-day: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-38 -101 90 112'%3E%3CclipPath id='b'%3E%3Cpath d='M10-21C6-10 3 0-12 0L-80 1C-94 1-101-6-100-16-99-25-93-28-84-27-60-24-38-20-22-21-13-21.500-6-22 1-29z'/%3E%3C/clipPath%3E%3Cg transform='rotate(64)scale(1 1.28)'%3E%3Cpath fill='%23f3f7f8' d='M1-29L341-369 350-361 10-21z'/%3E%3Cpath fill='%239fb0b8' d='M7-24L347-364 350-361 10-21z'/%3E%3Cpath fill='%23f3f7f8' d='M10-21C6-10 3 0-12 0L-80 1C-94 1-101-6-100-16-99-25-93-28-84-27-60-24-38-20-22-21-13-21.500-6-22 1-29z'/%3E%3Cg clip-path='url(%23b)'%3E%3Cpath fill='%23ff455b' d='M-103.0-40h17.9l-7 44h-17.9z'/%3E%3Cpath fill='%23ff9423' d='M-85.4-40h17.9l-7 44h-17.9z'/%3E%3Cpath fill='%23ffe033' d='M-67.8-40h17.9l-7 44h-17.9z'/%3E%3Cpath fill='%2331e278' d='M-50.2-40h17.9l-7 44h-17.9z'/%3E%3Cpath fill='%2346a0ff' d='M-32.6-40h17.9l-7 44h-17.9z'/%3E%3Cpath fill='%23bc81ff' d='M-15.0-40h17.9l-7 44h-17.9z'/%3E%3Cpath fill='none' stroke='%230e142c' stroke-opacity='.3' stroke-width='.9' d='M-103.0-40l-7 44M-94.2-40l-7 44M-85.4-40l-7 44M-76.6-40l-7 44M-67.8-40l-7 44M-59.0-40l-7 44M-50.2-40l-7 44M-41.4-40l-7 44M-32.6-40l-7 44M-23.8-40l-7 44M-15.0-40l-7 44M-6.2-40l-7 44M2.6-40l-7 44'/%3E%3Cpath fill='%230e142c' fill-opacity='.16' d='M-104-8C-60-5-30-6 12-9V4H-104z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  /* The same blade lying along the cut, where a page is empty. */
+  --th-empty: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 220'%3E%3CclipPath id='b'%3E%3Cpath d='M10-21C6-10 3 0-12 0L-80 1C-94 1-101-6-100-16-99-25-93-28-84-27-60-24-38-20-22-21-13-21.5-6-22 1-29z'/%3E%3C/clipPath%3E%3Cg transform='translate(172 205)rotate(-5)scale(1.6)'%3E%3Cpath fill='%23f3f7f8' d='M1-29L86-114 95-106 10-21z'/%3E%3Cpath fill='%239fb0b8' d='M7-24L92-109 95-106 10-21z'/%3E%3Cpath fill='%23bc81ff' d='M79-107l8-8 13 12-8 8z'/%3E%3Cpath fill='%23f3f7f8' d='M10-21C6-10 3 0-12 0L-80 1C-94 1-101-6-100-16-99-25-93-28-84-27-60-24-38-20-22-21-13-21.5-6-22 1-29z'/%3E%3Cg clip-path='url(%23b)'%3E%3Cpath fill='%23ff455b' d='M-103-40h17.9l-7 44h-17.9z'/%3E%3Cpath fill='%23ff9423' d='M-85.4-40h17.9l-7 44h-17.9z'/%3E%3Cpath fill='%23ffe033' d='M-67.8-40h17.9l-7 44h-17.9z'/%3E%3Cpath fill='%2331e278' d='M-50.2-40h17.9l-7 44h-17.9z'/%3E%3Cpath fill='%2346a0ff' d='M-32.6-40h17.9l-7 44h-17.9z'/%3E%3Cpath fill='%23bc81ff' d='M-15-40h17.9l-7 44h-17.9z'/%3E%3Cpath fill='none' stroke='%230e142c' stroke-opacity='.3' stroke-width='.9' d='M-103-40l-7 44M-94.2-40l-7 44M-85.4-40l-7 44M-76.6-40l-7 44M-67.8-40l-7 44M-59-40l-7 44M-50.2-40l-7 44M-41.4-40l-7 44M-32.6-40l-7 44M-23.8-40l-7 44M-15-40l-7 44M-6.2-40l-7 44M2.6-40l-7 44'/%3E%3Cpath fill='%230e142c' fill-opacity='.16' d='M-104-8C-60-5-30-6 12-9V4H-104z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  --th-empty-h: 220px;
+  --th-rail: var(--six-across);
+  --th-rail-h: 4px;
+  --th-cloth: #0e142c;
+  --th-yoke: #0e142c;
+  --th-pipe: #fffaff;
+  --th-rib: #ff87ad;
+  --th-num: #fffaff;
+  --th-num-rim: #0e142c;
+  --th-cloth-ink: #fffaff;
+  --th-plate-ink: #fffaff;
+}
+@media (width >= 768px) {
+  [data-worn="pride"] {
+    --th-edge-h: 42px;
+  }
+}
+/* The bright field: Sharpen's pink, black words, the six on a midnight rim. */
+[data-worn="pride"][data-worn-scheme="light"] {
+  --th-field: #ff87ad;
+  --th-ink: #000;
+  --th-dim: #1f0d16;
+  --th-off: #5b2a3d;
+  --th-line: #000;
+  --th-rim: 4px;
+  --th-cloth: #ff87ad;
+  --th-rib: #0e142c;
+  --th-num: #ffe033;
+  --th-cloth-ink: #000;
+  --th-head-ink: #fff;
+}
+
+/* Each waiting strip takes the next stripe. */
+[data-worn="pride"] .ui-stack__block:nth-child(6n + 2) {
+  --th-tick: var(--r1);
+}
+[data-worn="pride"] .ui-stack__block:nth-child(6n + 3) {
+  --th-tick: var(--r2);
+}
+[data-worn="pride"] .ui-stack__block:nth-child(6n + 4) {
+  --th-tick: var(--r3);
+}
+[data-worn="pride"] .ui-stack__block:nth-child(6n + 5) {
+  --th-tick: var(--r4);
+}
+[data-worn="pride"] .ui-stack__block:nth-child(6n) {
+  --th-tick: var(--r5);
+}
+[data-worn="pride"] .ui-stack__block:nth-child(6n + 1) {
+  --th-tick: var(--r6);
+}
+
+/* The slats at Next. */
+[data-worn="pride"] .shell-bar__slats > i:nth-child(1) {
+  --th-slat: var(--r1);
+}
+[data-worn="pride"] .shell-bar__slats > i:nth-child(2) {
+  --th-slat: var(--r3);
+}
+[data-worn="pride"] .shell-bar__slats > i:nth-child(3) {
+  --th-slat: var(--r4);
+}
+[data-worn="pride"] .shell-bar__slats > i:nth-child(4) {
+  --th-slat: var(--r5);
+}
+
+/* The sign-in sweater stands on the stripes, deeper beside the form. */
+[data-worn="pride"] .auth-big > span {
+  padding-block-end: 0.2em;
+  margin-block-end: -0.2em;
+}
+@media (width >= 1100px) {
+  [data-worn="pride"] .auth-plane {
+    --th-edge-h: 84px;
+  }
+}
+
+/* My apps: four stripes are the apps, the last two run on under them. */
+[data-worn="pride"]
+  .home-apps[data-look="edition"]
+  .home-apps__stripe:nth-child(1) {
+  --paint: var(--r1);
+  --dye: #000;
+}
+[data-worn="pride"]
+  .home-apps[data-look="edition"]
+  .home-apps__stripe:nth-child(2) {
+  --paint: var(--r2);
+  --dye: #000;
+}
+[data-worn="pride"]
+  .home-apps[data-look="edition"]
+  .home-apps__stripe:nth-child(3) {
+  --paint: var(--r3);
+  --dye: #000;
+}
+[data-worn="pride"]
+  .home-apps[data-look="edition"]
+  .home-apps__stripe:nth-child(4) {
+  --paint: var(--r4);
+  --dye: #000;
+}
+[data-worn="pride"]
+  .home-apps[data-look="edition"]
+  .home-apps__hem:not([data-bare])::after {
+  content: "";
+  position: absolute;
+  inset: calc(100% + 2px) 0 auto;
+  block-size: 8px;
+  border: solid var(--r5);
+  border-width: 4px 0;
+  border-block-end-color: var(--r6);
+}
+
+/* What is sewn on: the number, the lock and the rib in the six. */
+@media (forced-colors: none) {
+  [data-worn="pride"] .th-stop-1 {
+    stop-color: var(--r1);
+  }
+  [data-worn="pride"] .th-stop-2 {
+    stop-color: var(--r2);
+  }
+  [data-worn="pride"] .th-stop-3 {
+    stop-color: var(--r3);
+  }
+  [data-worn="pride"] .th-stop-4 {
+    stop-color: var(--r4);
+  }
+  [data-worn="pride"] .th-stop-5 {
+    stop-color: var(--r5);
+  }
+  [data-worn="pride"] .th-stop-6 {
+    stop-color: var(--r6);
+  }
+  [data-worn="pride"] .twill:not(.twill-guest) .twill-num,
+  [data-worn="pride"] .home-apps[data-look="edition"] .home-apps__number {
+    fill: url("#th-six");
+  }
+  [data-worn="pride"] .cloth-collar .rib,
+  [data-worn="pride"] .home-apps[data-look="edition"] .home-apps__rib {
+    fill: url("#th-across");
+  }
+}

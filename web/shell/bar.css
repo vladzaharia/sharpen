@@ -85,7 +85,7 @@
     transform: skewX(var(--slant));
   }
   .shell-bar__slats > i[data-done] {
-    background: var(--accent);
+    background: var(--th-slat, var(--accent));
     animation: shell-bar-lit var(--time-enter) 160ms var(--spring-pop) backwards;
   }
 

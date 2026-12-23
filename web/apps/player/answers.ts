@@ -9,6 +9,7 @@ import {
 } from "react";
 import { matchupName } from "../../../src/copy";
 import { ApiError, post } from "../../client";
+import { saidIn } from "../../themes/wear";
 import { toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
 import { defaultClassify, type Outcome } from "../queue-controller";
@@ -163,8 +164,12 @@ export function useAnswers(
       onHold(_op, error) {
         setStopped(error as Error);
       },
-      onResult(_op, _answer, awaited) {
+      onResult(_op, result, awaited) {
         setStopped(undefined);
+        // A second answer waits behind the first: its "In" lands here.
+        const said = (result as Partial<Actions["answer"]["result"]> | null)
+          ?.answer;
+        if (!awaited && said?.status === "in" && !said.waitlisted) saidIn();
         // The screen that waits for the answer reads again itself.
         if (!awaited)
           void client.invalidateQueries({

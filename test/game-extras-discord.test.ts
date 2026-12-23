@@ -40,7 +40,11 @@ const member = (who: Actor) => ({
   permissions: who.permissions,
 });
 const team = (who: Actor) =>
-  interaction({ member: member(who), data: { name: "team" } });
+  interaction({
+    type: 3,
+    member: member(who),
+    data: { custom_id: "tm:me:-:team" },
+  });
 const press = (who: Actor, custom_id: string, values?: string[]) =>
   interaction({
     type: 3,
@@ -909,7 +913,7 @@ describe("Stale and invalid announcements", () => {
     const saved = await panel(
       submit(people.cap, fresh.custom_id, "*Gate* <@123> @everyone"),
     );
-    expect(saved.text).toContain("\\*Gate\\* \\<@123\\>");
+    expect(saved.text).toContain("\\*Gate\\* \\<@\u200b123\\>");
     expect(await details()).toMatchObject({
       hero: { announcements: [{ text: "*Gate* <@123> @everyone" }] },
     });

@@ -37,8 +37,12 @@ const HOSTS = [
   "rally.sharpen.here",
   "stride.sharpen.here",
   "grind.sharpen.here",
-  "docs.sharpen.here",
+  "guides.sharpen.here",
+  "rinks.sharpen.here",
 ];
+/** The public guides and rinks answer no API and take no write. */
+const PUBLIC_HOSTS = ["guides.sharpen.here", "rinks.sharpen.here"];
+const API_HOSTS = HOSTS.filter((host) => !PUBLIC_HOSTS.includes(host));
 const at = (host: string, path: string) => `https://${host}${path}`;
 let address = 7;
 /** One address for the requests of a test: the sign-in limit is per address, and one person signs in a few times. */
@@ -309,11 +313,11 @@ describe("one sign-in on every host", () => {
     }
   });
 
-  it("is accepted on every host, then ended on all by one sign-out", async () => {
+  it("is accepted on every host with an API, then ended on all by one sign-out", async () => {
     const cookie = (await signedIn({ id: USER, name: "Skater" })).cookie;
     const domain = "sharpen.here";
     let csrf = "";
-    for (const host of HOSTS) {
+    for (const host of API_HOSTS) {
       expect(domainMatches(domain, host), host).toBe(true);
       const response = await visit(at(host, "/api/session"), {
         headers: { Cookie: cookie },
@@ -334,7 +338,7 @@ describe("one sign-in on every host", () => {
     });
     expect(out.status).toBe(200);
     expect(cookies(out)).toEqual(signOutClears);
-    for (const host of HOSTS) {
+    for (const host of API_HOSTS) {
       const response = await visit(at(host, "/api/session"), {
         headers: { Cookie: cookie },
       });
@@ -377,7 +381,7 @@ describe("one sign-in on every host", () => {
       },
       env.SESSION_SECRET,
     );
-    for (const host of HOSTS)
+    for (const host of API_HOSTS)
       for (const name of LEGACY) {
         const response = await visit(at(host, "/api/session"), {
           headers: { Cookie: `${name}=${old}` },
@@ -426,7 +430,7 @@ describe("writes must be same-origin", () => {
     };
   };
   it("refuses a wrong, missing, sibling or cross-site request on every host", async () => {
-    for (const host of HOSTS) {
+    for (const host of API_HOSTS) {
       const sibling = HOSTS.find((h) => h !== host) ?? "";
       const cases: Record<string, string>[] = [
         { Origin: "https://evil.example" },
@@ -446,7 +450,7 @@ describe("writes must be same-origin", () => {
       }
     }
   });
-  it.each(HOSTS)(
+  it.each(API_HOSTS)(
     "accepts a same-origin write with and without fetch metadata on %s",
     async (host) => {
       for (const site of [{}, { "Sec-Fetch-Site": "same-origin" }] as Record<
@@ -460,6 +464,38 @@ describe("writes must be same-origin", () => {
         expect(response.status, host).toBe(200);
         expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
       }
+    },
+  );
+  it.each(PUBLIC_HOSTS)(
+    "answers 404 to a same-origin write on %s and keeps the session",
+    async (host) => {
+      const session = await signedIn({ id: USER, name: "Skater" });
+      for (const [path, type] of [
+        ["/api/logout", "application/json"],
+        ["/auth/logout", "application/x-www-form-urlencoded"],
+      ] as const) {
+        const response = await visit(at(host, path), {
+          method: "POST",
+          headers: {
+            Cookie: session.cookie,
+            Origin: at(host, ""),
+            "Sec-Fetch-Site": "same-origin",
+            "X-CSRF-Token": session.csrf,
+            "Content-Type": type,
+          },
+          body:
+            type === "application/json"
+              ? "{}"
+              : new URLSearchParams({ csrf: session.csrf }),
+          redirect: "manual",
+        });
+        expect(response.status, path).toBe(404);
+        expect(cookies(response), path).toEqual([]);
+      }
+      const after = await visit(at("home.sharpen.here", "/api/session"), {
+        headers: { Cookie: session.cookie },
+      });
+      expect(after.status).toBe(200);
     },
   );
   it("refuses a cross-origin form sign-out", async () => {

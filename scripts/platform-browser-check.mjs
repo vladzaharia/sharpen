@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { chromium, webkit } from "playwright";
 import { MODULE_NAMES } from "../src/copy.ts";
 import {
   assertLayerFits,
@@ -8,6 +7,7 @@ import {
   fixtureMedia,
   serverIcon,
 } from "./browser-media.mjs";
+import { chromium, webkit } from "./browsers.mjs";
 import { checkGrants } from "./credit-checks.mjs";
 import { targetSize } from "./office-navigation.mjs";
 
@@ -1274,13 +1274,17 @@ try {
         release = resolve;
       });
       await confirmButton.click();
-      // While the request is in flight both buttons are disabled and a second click sends nothing.
-      await confirmButton.and(page.locator(":disabled")).waitFor();
+      // While the request is in flight both buttons are disabled, the pressed one keeps the
+      // focus, and neither a click nor Enter sends a second request.
+      await confirmButton
+        .and(page.locator('[aria-disabled="true"]:focus'))
+        .waitFor();
       await confirmation
         .getByRole("button", { name: "Cancel" })
         .and(page.locator(":disabled"))
         .waitFor();
       await confirmButton.click({ force: true });
+      await confirmButton.press("Enter");
       assert.equal(accountSignOuts.length, 1);
       release();
       await page.getByText(`${long.name} is signed out everywhere.`).waitFor();

@@ -2,7 +2,7 @@
 // after scrolling to it, its centre and the points near its four corners answer with the control
 // itself. Also: nothing is wider than the window. WebKit and Chromium, five widths, two heights,
 // and doubled text on a phone and a desktop.
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browsers.mjs";
 import { emptyRally, emptyStride, PINNED_NOW } from "./empty-team-fixture.mjs";
 
 const origin =
@@ -244,8 +244,9 @@ async function visit(browser, engine, { places, app, ahead, failed }) {
           );
         }, text);
         let { found: lines, untested } = await page.evaluate(blocked);
-        // A poster measures itself again after the window changes: ask once more before saying so.
-        if (lines.length) {
+        // A poster measures itself again after the window changes, and a side turns from a sheet to
+        // a pane: ask once more before saying so.
+        if (lines.length || untested.length) {
           await page.waitForTimeout(300);
           ({ found: lines, untested } = await page.evaluate(blocked));
         }
