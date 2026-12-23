@@ -1,10 +1,18 @@
-import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { Button, Foot } from "../../../../packages/ui/src";
 import { DUTY_UNSKIP, findWho } from "../../../../src/copy";
 import { useLayer } from "../../../shell/layers";
 import { Task } from "../../../shell/side";
 import { clock } from "../../../team/format";
 import { Pending } from "../../../ui";
+import { TRAINING_WAIT_BUSY_MS } from "../../player/next/opening";
 import { useGameAlerts } from "../alerts";
 import { type AnnouncementChange, waitingForGame } from "../announcement-queue";
 import { useRollRows } from "../attendance";
@@ -93,18 +101,36 @@ export function GameNight({
   );
   const plus = home.team.hone === "plus";
   const cues = useCues(game, plus);
-  const jobs = rallyJobs({
-    now,
-    step,
-    today: game,
-    upcoming: home.upcoming,
-    played: home.played,
-    minDressed: home.team.minDressed,
-    duties: duties.duties,
-    cues,
-    roll,
-    replied,
-  });
+  // Duties and cues are waited for, and what was drawn without them stays without them.
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(setLate, TRAINING_WAIT_BUSY_MS, true);
+    return () => clearTimeout(timer);
+  }, []);
+  const dutiesDue =
+    duties.duties === undefined &&
+    !duties.read.isError &&
+    duties.read.fetchStatus !== "paused";
+  const [drawn, setDrawn] = useState<{ duties: boolean; cues: boolean }>();
+  if (!drawn && (late || (!dutiesDue && cues !== undefined)))
+    setDrawn({
+      duties: duties.duties !== undefined,
+      cues: cues !== undefined,
+    });
+  const jobs =
+    drawn &&
+    rallyJobs({
+      now,
+      step,
+      today: game,
+      upcoming: home.upcoming,
+      played: home.played,
+      minDressed: home.team.minDressed,
+      duties: drawn.duties ? duties.duties : undefined,
+      cues: drawn.cues ? cues : undefined,
+      roll,
+      replied,
+    });
   useToldJobs(game.teamId, jobs, { game: game.id, ...roll });
   const night: Night = {
     props,
