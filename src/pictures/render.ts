@@ -6,6 +6,8 @@ import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import wasm from "@resvg/resvg-wasm/index_bg.wasm";
 import type { Club, Logo } from "./draw";
 import { announced } from "./faces/announced";
+import { clash } from "./faces/clash";
+import { moved } from "./faces/moved";
 import type { PictureClub, PictureSpec } from "./spec";
 
 export const PICTURE_WIDTH = 1020;
@@ -105,14 +107,19 @@ export async function drawPicture(
     if (tones.length) logos.set(hash, { ...image, tones });
   }
   const { us, them, ...when } = spec.data;
-  const svg = announced(
-    {
-      ...when,
-      us: club(us, logos),
-      them: them && club(them, logos),
-    },
-    spec.alt,
-  );
+  const game = {
+    ...when,
+    us: club(us, logos),
+    them: them && club(them, logos),
+  };
+  const svg =
+    spec.face === "clash"
+      ? clash(
+          { club: game.us, time: when.time },
+          { club: game.them ?? game.us, time: when.other ?? when.time },
+          spec.alt,
+        )
+      : (spec.face === "moved" ? moved : announced)(game, spec.alt);
   return raster(svg, PICTURE_WIDTH, (image) => image.asPng());
 }
 

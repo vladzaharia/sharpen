@@ -92,7 +92,11 @@ export type Mine = {
 export type Line = { number: number; pair: boolean; with: readonly string[] };
 const LINE_EMOJI = ["line_1", "line_2", "line_3", "line_4"] as const;
 const PAIR_EMOJI = ["pair_1", "pair_2", "pair_3"] as const;
-const lineFact = ({ number, pair, with: mates }: Line): Fact | false => {
+export const lineFact = ({
+  number,
+  pair,
+  with: mates,
+}: Line): Exclude<Fact, string> | false => {
   const emoji = (pair ? PAIR_EMOJI : LINE_EMOJI)[number - 1];
   return (
     !!emoji &&

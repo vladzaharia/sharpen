@@ -203,7 +203,17 @@ const onTicket = (context: TeamContext, gameId: string) =>
     .toArray().length;
 
 /** The line or pair a player stands on in the lines that are out. */
-function lineOf(sql: Sql, gameId: string, personId: string): Line | undefined {
+export const dutyFact = (duty: Duty) =>
+  [
+    `duty_${duty}` as EmojiName,
+    duty === "beer" ? "Beer is on you" : `${DUTY_NAMES[duty]} duty is yours`,
+  ] as const;
+
+export function lineOf(
+  sql: Sql,
+  gameId: string,
+  personId: string,
+): Line | undefined {
   const spot = publishedSpot(sql, gameId, personId);
   const kind = spot && slotKind(spot.slot);
   if (!spot || (kind !== "line" && kind !== "pair")) return undefined;
@@ -273,15 +283,7 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
     },
     {
       duties: [
-        ...held.map(
-          (duty) =>
-            [
-              `duty_${duty}` as EmojiName,
-              duty === "beer"
-                ? "Beer is on you"
-                : `${DUTY_NAMES[duty]} duty is yours`,
-            ] as const,
-        ),
+        ...held.map((duty) => dutyFact(duty)),
         ...(mine?.status === "in" && scratched(sql, game.id, seat.personId)
           ? [["roster_full", "Lineup is full"] as const]
           : []),

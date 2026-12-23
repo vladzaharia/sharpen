@@ -230,17 +230,15 @@ const applyEmoji = (slot: string[]) => {
 const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("answer_in", [
     "in",
-    "next-in",
     "in-other",
     "still-in",
     "stay",
     "sub-accept",
     "event-in",
   ]),
-  ...anyOf("answer_maybe", ["maybe", "next-maybe", "event-maybe"]),
+  ...anyOf("answer_maybe", ["maybe", "event-maybe"]),
   ...anyOf("answer_out", [
     "out",
-    "next-out",
     "event-out",
     "sub-decline",
     "drop",
@@ -264,6 +262,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("request", ["train-ice-run", "group-ice-run"]),
   ...anyOf("next", ["train-ice-ask", "group-ice-ask"]),
   ...anyOf("back", ["train-ice-back", "group-ice-back"]),
+  ...anyOf("undo", ["all-undo"]),
   ...anyOf("note", ["note"]),
   ...anyOf("positions", ["ranks"]),
   ...anyOf("pos_s", ["ranks-skater"]),

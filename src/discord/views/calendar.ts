@@ -12,14 +12,15 @@ import { InputError } from "../../errors";
 import { teamClub } from "../../pictures/club";
 import type { Settings } from "../../settings";
 import { type Answer, answer } from "../../team/availability";
-import { type CardGame, versus } from "../../team/card";
+import { type CardGame, GAME_SQL, versus } from "../../team/card";
 import type { TeamContext, TeamHandler } from "../../team/discord-controls";
 import { SKIP_GAMES } from "../../team/my-games";
 import { publishedSpot } from "../../team/roster";
+import { acceptedSpot } from "../../team/sub-seat";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { fact, pick, press, row, text, view } from "../parts";
 import { says } from "../refusals";
-import { nextView, whenAndWear, whoLines } from "./next";
+import { nextView, nightRow, whenAndWear, whoLines } from "./next";
 import {
   answerTo,
   clock,
@@ -49,9 +50,31 @@ const stateWord = (mine: Seat, game: CardGame) => {
     : MARK[row.status][1];
 };
 
+/** Nights he said yes to for a club that is not his. */
+function subbing(context: TeamContext, mine: Seat) {
+  return context.core.storage.sql
+    .exec<CardGame>(
+      `${GAME_SQL} WHERE games.status = 'scheduled' AND games.archived_at IS NULL AND teams.archived_at IS NULL AND games.starts_at > ? AND games.id IN (SELECT sub_asks.game_id FROM sub_ask_people JOIN sub_asks ON sub_asks.id = sub_ask_people.ask_id WHERE sub_ask_people.person_id = ? AND sub_ask_people.state = 'accepted')`,
+      mine.now,
+      mine.personId,
+    )
+    .toArray()
+    .filter((game) => !mine.games.some((own) => own.id === game.id));
+}
+const subSpot = (context: TeamContext, mine: Seat, game: CardGame) =>
+  mine.games.some((own) => own.id === game.id)
+    ? null
+    : acceptedSpot(context.core.storage.sql, game.id, mine.personId);
+const clubOf = (context: TeamContext, game: CardGame) =>
+  escapeMarkdown(teamClub(context.core, game.team_id)?.name ?? "another club");
+
 /** The nights listed: a game under way first, then what is ahead. */
-const listed = (mine: Seat) =>
-  mine.live ? [mine.live, ...mine.games] : mine.games;
+const listed = (context: TeamContext, mine: Seat) => [
+  ...(mine.live ? [mine.live] : []),
+  ...[...mine.games, ...subbing(context, mine)].sort(
+    (a, b) => a.starts_at - b.starts_at,
+  ),
+];
 /** "Thu, Dec 17" */
 const date = (game: CardGame) =>
   local(game.starts_at, game.time_zone).toLocaleString("en-US", {
@@ -65,6 +88,8 @@ const mark = (mine: Seat, game: CardGame) =>
 /** "Started", "In, Line 2", "Not answered". */
 function standing(context: TeamContext, mine: Seat, game: CardGame) {
   if (game.id === mine.live?.id) return "Started";
+  const seated = subSpot(context, mine, game);
+  if (seated) return seated.kind === "goalie" ? "In, in goal" : "In, as a sub";
   const word = stateWord(mine, game);
   if (statusOf(mine, game) !== "in") return word;
   const line = /^L(\d+)/.exec(
@@ -73,18 +98,44 @@ function standing(context: TeamContext, mine: Seat, game: CardGame) {
   return line ? `${word}, Line ${line[1]}` : word;
 }
 
+/** The other unanswered night of the same day, if this one is unanswered too. */
+function against(context: TeamContext, mine: Seat, game: CardGame) {
+  if (statusOf(mine, game)) return undefined;
+  return mine.games.find(
+    (other) =>
+      other.id !== game.id &&
+      date(other) === date(game) &&
+      !statusOf(mine, other),
+  );
+}
+
 const nights = (context: TeamContext, mine: Seat, another = false) =>
   pick(
     idOf(context, "night"),
     another ? "Another game" : "Open a game",
-    listed(mine)
+    listed(context, mine)
       .slice(0, SKIP_GAMES)
-      .map((game) => ({
-        label: `${date(game)}${game.opponent ? " " : ", "}${versus(game)}`,
-        value: game.id,
-        note: standing(context, mine, game),
-        emoji: mark(mine, game),
-      })),
+      .map((game) => {
+        const seated = !!subSpot(context, mine, game);
+        const other = against(context, mine, game);
+        const clash =
+          other &&
+          (other.team_id === game.team_id
+            ? "another game"
+            : `the ${clubOf(context, other)}`);
+        return {
+          label: seated
+            ? `${date(game)} with the ${clubOf(context, game)}`
+            : `${date(game)}${game.opponent ? " " : ", "}${versus(game)}`,
+          value: game.id,
+          note: `${standing(context, mine, game)}${clash ? `, same night as ${clash}` : ""}`,
+          emoji: seated
+            ? ("answer_in" as const)
+            : clash
+              ? ("warning" as const)
+              : mark(mine, game),
+        };
+      }),
   );
 
 /** One line a day; two games on one day share it. */
@@ -96,6 +147,12 @@ function dayLines(context: TeamContext, mine: Seat, games: CardGame[]) {
   }
   return [...days.values()].map((same) => {
     const [first] = same as [CardGame];
+    if (same.length === 1 && subSpot(context, mine, first))
+      return fact(
+        "answer_in",
+        day(first),
+        `${clock(first)}, sub for the ${clubOf(context, first)}`,
+      );
     if (same.length === 1)
       return fact(
         mark(mine, first),
@@ -144,7 +201,8 @@ function head(mine: Seat, games: CardGame[]) {
 export function calendarView(context: TeamContext, done?: string) {
   const mine = seat(context);
   const ways = four(context, "calendar");
-  if (!mine || !listed(mine).length)
+  const ahead = mine ? listed(context, mine) : [];
+  if (!mine || !ahead.length)
     return view({
       done,
       body: [
@@ -162,7 +220,7 @@ export function calendarView(context: TeamContext, done?: string) {
     ["Next week", []],
     ["Later", []],
   ];
-  const games = listed(mine).slice(0, 12);
+  const games = ahead.slice(0, 12);
   for (const game of games) {
     const date = local(game.starts_at, game.time_zone).toPlainDate();
     const at =
@@ -184,7 +242,12 @@ export function calendarView(context: TeamContext, done?: string) {
         ),
       nights(context, mine),
       row([
-        press("open", idOf(context, "several"), { label: "Pick the games" }),
+        press("open", idOf(context, "several"), {
+          label: "Pick the games",
+          look: mine.games.some((game) => !mine.answers.has(game.id))
+            ? "main"
+            : "plain",
+        }),
         press("open", idOf(context, "away"), { label: "Time away" }),
       ]),
     ],
@@ -212,7 +275,7 @@ function nightView(
     body: [
       text(`### ${name}. ${said}`),
       text(
-        [...whenAndWear(game), ...whoLines(context, game)]
+        [...whenAndWear(game), ...whoLines(context, game, mine)]
           .filter(Boolean)
           .join("\n"),
       ),
@@ -221,6 +284,7 @@ function nightView(
         ...answers,
         press("open", idOf(context, "note", game.id), { label: "Add a note" }),
       ] as unknown as Parameters<typeof row>[0]),
+      ...nightRow(context, game),
     ],
     ways: under(context, "calendar"),
   });
@@ -231,6 +295,22 @@ function show(context: TeamContext, id: string, done?: string) {
   // A game under way has nothing to answer: it is shown as Next shows it.
   if (id && mine?.live?.id === id) return answerTo(context, nextView(context));
   const game = mine?.games.find((one) => one.id === id);
+  const other =
+    mine && !game && subbing(context, mine).find((one) => one.id === id);
+  if (other)
+    return answerTo(
+      context,
+      view({
+        body: [
+          text(
+            `### You sub for the ${clubOf(context, other)}: ${weekday(other)} ${what(other)}`,
+          ),
+          text(whenAndWear(other).filter(Boolean).join("\n")),
+          nights(context, mine as Seat, true),
+        ],
+        ways: under(context, "calendar"),
+      }),
+    );
   return answerTo(
     context,
     mine && game

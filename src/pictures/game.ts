@@ -49,6 +49,45 @@ function opponent(core: Core, game: CardGame): PictureClub | undefined {
   };
 }
 
+const clockOf = (game: CardGame) => {
+  const at = Temporal.Instant.fromEpochMilliseconds(
+    game.starts_at * 1000,
+  ).toZonedDateTimeISO(game.time_zone);
+  return `${at.hour % 12 || 12}:${String(at.minute).padStart(2, "0")} ${at.hour < 12 ? "AM" : "PM"}`;
+};
+
+/** Two games on one night, each as the club you would play for. */
+export function clashPicture(
+  core: Core,
+  first: CardGame,
+  second: CardGame,
+): PictureSpec | undefined {
+  const spec = gamePicture(core, first);
+  const them = teamClub(core, second.team_id);
+  if (!spec || !them) return;
+  const other = clockOf(second);
+  return {
+    face: "clash",
+    alt: `Two games at once: ${spec.data.us.name} at ${spec.data.time} and ${them.name} at ${other}`,
+    data: { ...spec.data, them, other },
+  };
+}
+
+/** The same game, its new time across the face. */
+export function movedPicture(
+  core: Core,
+  game: CardGame,
+): PictureSpec | undefined {
+  const spec = gamePicture(core, game);
+  return (
+    spec && {
+      ...spec,
+      face: "moved",
+      alt: `Moved to ${spec.data.time}, ${spec.alt}`,
+    }
+  );
+}
+
 export function gamePicture(
   core: Core,
   game: CardGame,
@@ -60,7 +99,7 @@ export function gamePicture(
   ).toZonedDateTimeISO(game.time_zone);
   const day = DAYS[at.dayOfWeek - 1] as string;
   const month = MONTHS[at.month - 1] as string;
-  const time = `${at.hour % 12 || 12}:${String(at.minute).padStart(2, "0")} ${at.hour < 12 ? "AM" : "PM"}`;
+  const time = clockOf(game);
   const them = opponent(core, game);
   const what = KINDS[game.kind] ?? "game";
   const teams = game.opponent
