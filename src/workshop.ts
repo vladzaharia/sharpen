@@ -3879,7 +3879,7 @@ export class Workshop extends DurableObject<Env> {
   async gamedaySubAction(actor: Actor, input: Record<string, unknown>) {
     return this.benchWrite(actor, "subs", input, (caller, now) =>
       bench.subAction(
-        this.ctx.storage.sql,
+        this.leagueCore(),
         caller,
         now,
         input,

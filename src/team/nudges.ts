@@ -135,6 +135,18 @@ function members(sql: Sql, teamId: string): Recipient[] {
     .map((row) => ({ discordId: row.discord_id, personId: row.person_id }));
 }
 
+/** A sub who took a spot in the game, and the ask that brought them; `noted` when a Captain or Alternate passed on their yes. */
+const guestOf = (sql: Sql, gameId: string, personId: string) =>
+  sql
+    .exec<{ discordId: string; askId: string; noted: number }>(
+      `SELECT r.discord_id AS discordId, a.id AS askId, p.answered_by IS NOT NULL AS noted
+       FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id JOIN profiles r ON r.person_id = p.person_id
+       WHERE a.game_id = ? AND p.person_id = ? AND p.state = 'accepted' ORDER BY a.started_at DESC LIMIT 1`,
+      gameId,
+      personId,
+    )
+    .toArray()[0];
+
 const blocked = (sql: Sql, discordId: string) =>
   sql
     .exec(
@@ -570,7 +582,7 @@ const CANCELLED = /^game:([^:]+):cancelled:\d+:(.+)$/;
 const NUDGE = /^game:([^:]+):nudge:(\d+):(.+)$/;
 const GAME_DAY_ID = /^game:([^:]+):gameday:(?:(\d+):)?(.+)$/;
 const GAME_DAY_EDIT = /^game:([^:]+):gdedit:(.+)$/;
-const ANSWERED_ID = /^game:([^:]+):answered:/;
+const ANSWERED_ID = /^game:([^:]+):answered:(?:[^:]+:)?(.+)$/;
 const DUTY_ID = /^game:([^:]+):duty:([a-z]+):(\d+):(.+)$/;
 const MOVED_UP = /^game:([^:]+):movedup:(\d+):(.+)$/;
 
@@ -711,7 +723,8 @@ export function noticeReady(
   // Answered for you follows the same season gate as every other notice of a team.
   if (answered)
     return quietTimes(core) &&
-      gameSeasonStarted(core.storage.sql, answered[1] ?? "")
+      gameSeasonStarted(core.storage.sql, answered[1] ?? "") &&
+      answeredForHolds(core.storage.sql, answered[1] ?? "", answered[2] ?? "")
       ? "send"
       : "drop";
   const edit = GAME_DAY_EDIT.exec(noticeId);
@@ -1062,7 +1075,25 @@ const ANSWERED_DELAY_MS = 90_000;
 /** Answered for you DMs one person may get for one game in a day: a change and its correction, then one more. */
 const ANSWERED_PER_DAY = 3;
 
-/** The Answered for you DM (design 8.7): to a player with an account on level All or Game day only, never to a blocked one. */
+/** A sub who has answered for themselves since, or lost the spot, is not told what was said for them. */
+function answeredForHolds(sql: Sql, gameId: string, discordId: string) {
+  const game = findGame(sql, gameId);
+  const personId = sql
+    .exec<{ person_id: string | null }>(
+      "SELECT person_id FROM profiles WHERE discord_id = ?",
+      discordId,
+    )
+    .toArray()[0]?.person_id;
+  if (!game || !personId) return false;
+  if (teamMemberIds(sql, game.team_id).includes(personId)) return true;
+  const mine = answerOf(sql, gameId, personId);
+  return !!guestOf(sql, gameId, personId) && !!mine && mine.set_by !== personId;
+}
+
+/**
+ * The Answered for you DM (design 8.7): to a player with an account on level All or Game day only, never to a blocked one.
+ * A sub of the game gets it on any level, as the request itself reached them.
+ */
 export function queueAnsweredFor(
   core: Core,
   gameId: string,
@@ -1076,9 +1107,14 @@ export function queueAnsweredFor(
   const game = findGame(sql, gameId);
   if (!guildId || !game) return false;
   if (!quietTimes(core) || !gameSeasonStarted(sql, game.id)) return false;
-  const who = members(sql, game.team_id).find((m) => m.personId === personId);
+  const member = members(sql, game.team_id).find(
+    (m) => m.personId === personId,
+  );
+  const guest = member ? undefined : guestOf(sql, game.id, personId);
+  const who = member ?? guest;
   if (!who || blocked(sql, who.discordId)) return false;
-  if (!levelSends(reminderLevel(sql, personId), "gameday")) return false;
+  if (member && !levelSends(reminderLevel(sql, personId), "gameday"))
+    return false;
   // One waiting message per game and person, holding the latest answer. Only a new one counts.
   // Each gets its own id: a send in flight cannot take the next one with it, nor can Discord read it as a repeat.
   const waiting = sql.exec(
@@ -1102,7 +1138,7 @@ export function queueAnsweredFor(
     ring: "dm.answeredFor",
     startsAt: game.starts_at,
     module: "team",
-    message: answeredForMessage(game, guildId, status, by),
+    message: answeredForMessage(game, guildId, status, by, guest),
     at: Date.now() + ANSWERED_DELAY_MS,
   });
   return true;

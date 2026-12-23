@@ -368,12 +368,13 @@ export type AnsweredBy = {
   rank: "captain" | "alternate" | "manager";
 };
 
-/** A Captain or Alternate marked the player's answer (design 8.7): who did it and what, then the two other answers. After the player changes it the facts stay and the line says what they are now. */
+/** A Captain or Alternate marked the player's answer (design 8.7): who did it and what, then the two other answers. After the player changes it the facts stay and the line says what they are now. A sub (`guest`) gets the request's own Can't while the yes is not theirs. */
 export function answeredForMessage(
   game: DmGame,
   guildId: string,
   status: Answer,
   by: AnsweredBy | undefined,
+  guest?: { askId: string; noted: number },
 ): Message {
   const [emoji, state] = STATES[status];
   const word = { in: "In", maybe: "Maybe", out: "Out" }[status];
@@ -384,6 +385,25 @@ export function answeredForMessage(
       label,
       custom_id: dmId(guildId, withKind("af", game.id), action),
     }) as const;
+  const answers = guest
+    ? guest.noted && status !== "out"
+      ? [
+          {
+            type: 2 as const,
+            style: 2 as const,
+            label: "Can't",
+            custom_id: dmId(guildId, guest.askId, "sub-decline"),
+          },
+        ]
+      : []
+    : [
+        ...(["in", "maybe", "out"] as const)
+          .filter((action) => action !== status)
+          .map((action) =>
+            button(action, { in: "In", maybe: "Maybe", out: "Out" }[action]),
+          ),
+        button("note", "Note"),
+      ];
   return richMessage(
     title(game),
     [
@@ -393,17 +413,7 @@ export function answeredForMessage(
       `${textEmoji("game")} Game <t:${game.starts_at}:f>`,
     ],
     keepOrder([
-      {
-        type: 1,
-        components: [
-          ...(["in", "maybe", "out"] as const)
-            .filter((action) => action !== status)
-            .map((action) =>
-              button(action, { in: "In", maybe: "Maybe", out: "Out" }[action]),
-            ),
-          button("note", "Note"),
-        ],
-      },
+      ...(answers.length ? [{ type: 1 as const, components: answers }] : []),
       {
         type: 1,
         components: [

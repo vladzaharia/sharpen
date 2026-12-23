@@ -1,4 +1,9 @@
-import { evictDurableObject, runInDurableObject, SELF } from "cloudflare:test";
+import {
+  evictDurableObject,
+  runDurableObjectAlarm,
+  runInDurableObject,
+  SELF,
+} from "cloudflare:test";
 import {
   afterAll,
   afterEach,
@@ -1771,6 +1776,137 @@ describe("the sub list and who was asked", () => {
       const { log, people } = await rows(g1);
       expect(log).toBe(1);
       expect(people.filter((one) => one.state === "accepted")).toHaveLength(1);
+    });
+
+    /** What waits to be sent to s1. */
+    const waiting = () =>
+      inServer((sql) =>
+        sql
+          .exec<{ id: string; message: string; next_attempt: number }>(
+            "SELECT id, message, next_attempt FROM notices WHERE user_id = '100000000000000880'",
+          )
+          .toArray(),
+      );
+    /** Delivers what is due and gives back the texts Discord was sent. */
+    const deliver = async () => {
+      const sent: string[] = [];
+      outbound.mockImplementation(async (url, init) => {
+        if (String(url).endsWith("/messages")) sent.push(String(init?.body));
+        return Response.json({ id: "900000000000000001" });
+      });
+      await inServer((sql) =>
+        sql.exec(
+          "UPDATE notices SET next_attempt = 0 WHERE user_id = '100000000000000880'",
+        ),
+      );
+      await runInDurableObject(workshop(), (instance) =>
+        (instance as unknown as { schedule(): Promise<void> }).schedule(),
+      );
+      await runDurableObjectAlarm(workshop());
+      return sent;
+    };
+
+    it("tells the sub who said yes for them, with a way to say no", async () => {
+      const { id } = await ask();
+      saved(await say(captain, id));
+      const [message, ...more] = await waiting();
+      expect(more).toEqual([]);
+      expect(message?.id).toMatch(/^game:g-t1:answered:/);
+      // Long enough for a correction, as for every answer marked for someone.
+      expect(message?.next_attempt).toBe(NOW * 1000 + 90_000);
+      expect(message?.message).toContain("Cap (");
+      expect(message?.message).toContain("marked you In");
+      expect(message?.message).toContain(`:${id}:sub-decline`);
+      // The buttons of a member's answer are not theirs to press.
+      expect(message?.message).not.toContain("af:g-t1");
+      // Said again, it is one message still.
+      saved(await say(alternate, id));
+      expect(await waiting()).toEqual([message]);
+      const sent = await deliver();
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toContain("marked you In");
+      expect(await waiting()).toEqual([]);
+    });
+
+    it("tells the sub at night, before the request itself went out", async () => {
+      allowNoControl();
+      const { g1 } = await seed();
+      await fill();
+      // 11 PM in Los Angeles: the request waits for the morning.
+      const night = Date.parse("2030-01-02T07:00:00Z");
+      vi.setSystemTime(night);
+      const start = saved(
+        await act(captain, {
+          action: "ask-start",
+          game: g1,
+          kind: "skater",
+          mode: "all",
+          personIds: ["s1"],
+        }),
+      ) as { current: { askId: string } };
+      const id = start.current.askId;
+      const [request] = await waiting();
+      expect(request?.id).toMatch(/^sub:/);
+      expect(request?.next_attempt).toBe(Date.parse("2030-01-02T16:00:00Z"));
+      saved(await say(captain, id));
+      const [message, ...more] = await waiting();
+      expect(more).toEqual([]);
+      expect(message?.id).toMatch(/^game:g-t1:answered:/);
+      expect(message?.next_attempt).toBe(night + 90_000);
+    });
+
+    it("tells the sub when the lineup goes out after the yes", async () => {
+      const { g1 } = await seed();
+      allowNoControl();
+      await fill();
+      vi.setSystemTime((GAME - 5 * 3600) * 1000);
+      await inServer((sql) => {
+        saveGameSettings(sql, "t1", { max_skaters: null });
+        sql.exec("UPDATE availability SET wait_seq = NULL");
+      });
+      const start = saved(
+        await act(captain, {
+          action: "ask-start",
+          game: g1,
+          kind: "skater",
+          mode: "all",
+          personIds: ["s1"],
+        }),
+      ) as { current: { askId: string } };
+      saved(await say(captain, start.current.askId));
+      await workshop().submitGameday(captain, {
+        opId: uuid(),
+        action: "roster-rebuild",
+        gameId: g1,
+        expectedRevision: null,
+      });
+      const { revision } = await inServer((sql) =>
+        sql
+          .exec<{ revision: number }>(
+            "SELECT revision FROM rosters WHERE game_id = ?",
+            g1,
+          )
+          .one(),
+      );
+      expect(
+        await workshop().submitGameday(captain, {
+          opId: uuid(),
+          action: "roster-publish",
+          gameId: g1,
+          expectedRevision: revision,
+        }),
+      ).not.toHaveProperty("error");
+      expect((await waiting()).map((one) => one.id)).toEqual([
+        expect.stringMatching(/^game:g-t1:answered:/),
+      ]);
+    });
+
+    it("tells nobody of a no said for them", async () => {
+      const { id } = await ask();
+      saved(await say(captain, id, "decline"));
+      expect(
+        (await waiting()).filter((one) => one.id.includes(":answered:")),
+      ).toEqual([]);
     });
   });
 
