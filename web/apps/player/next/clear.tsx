@@ -132,6 +132,7 @@ export function IceNear() {
                     mode: "all",
                     types: one.kind,
                     rinks: one.rinkId,
+                    iceTime: one.key,
                   })
                 }
               />
