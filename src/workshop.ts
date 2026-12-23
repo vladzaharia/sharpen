@@ -11994,7 +11994,7 @@ export class Workshop extends DurableObject<Env> {
           const payload = {
             ...outgoing(message, !!file),
             // An edit in words drops the file the message had.
-            ...(!file && post.message_id && post.attachment_id
+            ...(!file && post.message_id && post.picture_key
               ? { attachments: [] }
               : {}),
             allowed_mentions: mentions
@@ -12029,6 +12029,7 @@ export class Workshop extends DurableObject<Env> {
         try {
           result = await send(drawn?.file);
         } catch (error) {
+          // The words alone go once, and their answer is the card's.
           if (!drawn || !refusesFile(core, post.channel_id, error)) throw error;
           drawn = null;
           result = await send(undefined);

@@ -56,18 +56,25 @@ export async function postPicture(
   }
 }
 
-/** Whether Discord refused the file. The channel then gets words for a day. */
+/**
+ * Whether a request with a file may have failed for the file, so the words go
+ * alone. After a refusal of files the channel gets words for a day.
+ */
 export function refusesFile(
   core: Core,
   channel: string,
   error: unknown,
 ): boolean {
-  if (!(error instanceof DiscordError)) return false;
-  const files =
+  if (
+    !(error instanceof DiscordError) ||
+    ![400, 403, 413].includes(error.status)
+  )
+    return false;
+  if (
     (error.status === 403 && error.code === 50013) ||
-    FILE_CODES.includes(error.code ?? 0);
-  if (!files) return false;
-  core.storage.kv.put(`${REFUSED}${channel}`, Date.now() + REFUSED_MS);
+    FILE_CODES.includes(error.code ?? 0)
+  )
+    core.storage.kv.put(`${REFUSED}${channel}`, Date.now() + REFUSED_MS);
   console.error(
     JSON.stringify({
       event: "picture_refused",

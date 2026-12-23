@@ -416,6 +416,49 @@ describe("the card's picture", () => {
     expect(calls()[2]?.[1].body).not.toBeInstanceOf(FormData);
   });
 
+  it.each([
+    [400, { code: 50035 }],
+    [413, {}],
+    [403, {}],
+  ])(
+    "is sent in words after any %i to a file, and tried again with the next edit",
+    { timeout: 60_000 },
+    async (status, body) => {
+      expectLogs("picture_refused");
+      await seed();
+      answered();
+      firstWrite(() => Response.json(body, { status }));
+      await pass();
+      expect(calls()).toHaveLength(2);
+      expect(calls()[1]?.[1].body).not.toBeInstanceOf(FormData);
+      expect(await posts()).toMatchObject([{ active: 1, attempts: 0 }]);
+      await change();
+      await pass();
+      expect(calls()[2]?.[1].body).toBeInstanceOf(FormData);
+    },
+  );
+
+  it("drops the file of a message whose reply named no attachment", {
+    timeout: 60_000,
+  }, async () => {
+    await seed();
+    answered();
+    await pass();
+    await inServer((_, sql) => {
+      sql.exec("UPDATE posts SET attachment_id = NULL");
+    });
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.put(
+        `picture-refused:${channelId}`,
+        Date.now() + 3_600_000,
+      );
+    });
+    await change();
+    await pass();
+    expect(calls()[1]?.[1].method).toBe("PATCH");
+    expect(payload(calls()[1] as Call).attachments).toEqual([]);
+  });
+
   it("draws at most eight new pictures a pass, and none twice", {
     timeout: 120_000,
   }, async () => {
