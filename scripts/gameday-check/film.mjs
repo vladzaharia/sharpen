@@ -134,7 +134,7 @@ export async function run(h, size) {
   const button = (name) => p.getByRole("button", { name, exact: true });
   const go = async (id) => {
     await p.goto(`${url(`/${id}`)}&tab=game`);
-    await p.locator(".gd-information").waitFor();
+    await p.locator(".rally-game").waitFor();
   };
   await go("g1");
   const panel = p.locator(".gd-film");

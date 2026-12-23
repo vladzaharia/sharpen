@@ -175,7 +175,7 @@ async function completedScrimmage(h, size) {
     // From 1100 px the touches stand beside the line; below, their sheet closes first.
     if (page.viewportSize().width < 1100) await page.keyboard.press("Escape");
     await line.getByRole("link", { name: "Game details", exact: true }).click();
-    await page.locator(".gd-information").waitFor();
+    await page.locator(".rally-game").waitFor();
     await page
       .locator('.rg-game-venue [data-place="r2"][data-sheet]')
       .waitFor();
