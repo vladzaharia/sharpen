@@ -199,6 +199,7 @@ export const leagueStates = {
         yours: "2026-12-12 21:00",
         leagueAt: Date.parse("2026-12-13T01:30:00Z") / 1000,
         startsAt: Date.parse("2026-12-13T02:00:00Z") / 1000,
+        tells: { players: 3, channel: true },
       }),
       heldRow("r1-legacy", "edited", {
         field: "time",
@@ -211,6 +212,8 @@ export const leagueStates = {
         field: "status",
         league: "postponed",
         yours: "scheduled",
+        // Nobody has answered and no channel is set.
+        tells: { players: 0, channel: false },
       }),
       heldRow("r2", "result", {
         league: { for: 3, against: 2, decidedIn: null, result: "W" },
@@ -816,6 +819,11 @@ export const gameDetail = (id) => {
     ...row,
     now: Math.floor(Date.now() / 1000),
     roster,
+    told: {
+      players: roster.filter((p) => p.answer === "in" || p.answer === "maybe")
+        .length,
+      channel: id !== "g-channel",
+    },
     counts: countsOf(roster, { lineup: published ? "published" : null }),
     lineup: published ? lineupFixture : null,
     colours: { team: "#C3E8DE", opponent: null },

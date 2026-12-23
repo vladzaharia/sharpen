@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tellsLine } from "../web/apps/office/told";
 import { AddGameForm, EditGameForm } from "../web/team/game-form";
 
 const stubOrigin = vi.hoisted(() => {
@@ -59,5 +60,19 @@ describe("the game forms", () => {
       "minutes",
     ]);
     expect(named(add)).toEqual(named(edit));
+  });
+});
+
+describe("who the office says a change tells", () => {
+  it("names nobody for a game nobody has answered or a channel that is not set", () => {
+    expect(tellsLine({ players: 0, channel: true }, true)).toBe(
+      "Updates Who's in, no messages",
+    );
+    expect(tellsLine({ players: 0, channel: false }, true)).toBe(
+      "Nobody is told",
+    );
+    expect(tellsLine({ players: 3, channel: false }, true)).toBe(
+      "Tells 3 players who are in or maybe",
+    );
   });
 });
