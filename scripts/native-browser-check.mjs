@@ -318,7 +318,15 @@ export async function checkKeyboardDraft(page, receipt) {
             box.top >= panel.top + ring && box.bottom <= panel.bottom - ring,
           tablet: {
             heading: titleShows(layer.querySelector(".layer-heading h2")),
-            timingLabel: sheet || visible(timing?.labels[0]),
+            // Rally's announcement is posted as written: it has no Timing, and
+            // is written in a sheet or in the side pane.
+            timingLabel:
+              sheet ||
+              (!timing &&
+                Boolean(
+                  layer.querySelector(".rally-announcement-form__form"),
+                )) ||
+              visible(timing?.labels[0]),
             // A sheet about one game keeps it in sight; the note carries none.
             game: !game || visible(game),
             rinkTime: !game || visible(game.querySelector(".calendar-time")),
