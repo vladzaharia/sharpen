@@ -499,8 +499,13 @@ describe("player flows in Discord", () => {
     const operator = (channel: string) => {
       const input = card(`sharpen:view:${id}`, userId, channel);
       input.message = undefined;
+      if (input.member) input.member.permissions = "32";
       return input;
     };
+    // Whoever made the session, without the sharpener role, has no button that refuses.
+    const creator = card(`sharpen:view:${id}`, userId, channelId);
+    creator.message = undefined;
+    expect(text(await shown(creator))).not.toContain("sharpen:manage");
     const elsewhere = await shown(operator("100000000000000999"));
     expect(text(elsewhere)).not.toContain("sharpen:manage");
     const home = await shown(operator(channelId));
