@@ -20,7 +20,7 @@ import { measure, paragraph, write } from "./type";
 export const widgetExample =
   "Stride shows when to leave, arrive and get dressed. Rally shows one reply missing, four arrivals and one short to start.";
 
-const widgetSetup = {
+export const widgetSetup = {
   iPhone: {
     label: "iPhone preview",
     section: "apple-widget",
@@ -41,7 +41,7 @@ const widgetSetup = {
 
 export const widgetEdition = (phone: Phone) => widgetSetup[phone].label;
 
-function widgetUrl(phone: Phone) {
+export function widgetUrl(phone: Phone) {
   return publicUrl(
     `/docs/start/shortcuts#${widgetSetup[phone].section}`,
     CANONICAL_ORIGIN,

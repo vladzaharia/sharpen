@@ -60,8 +60,8 @@ it("keeps every printable and share format self-contained with distinct link box
       expect(edge).toBeLessThan(w);
       expect(area.y + area.height).toBeLessThan(h);
     }
-    expect(words(areas[0]?.drawing ?? "")[0]).toBe("Stride");
-    expect(words(areas[1]?.drawing ?? "")[0]).toBe("Rally");
+    expect(words(areas[0]?.drawing ?? "")).toEqual(["iPhone", "Stride"]);
+    expect(words(areas[1]?.drawing ?? "")).toEqual(["Android", "Rally"]);
   }
 });
 
