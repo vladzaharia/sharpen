@@ -137,6 +137,24 @@ export function GameLine({
           style={{ "--p": part(start) } as React.CSSProperties}
         />
       ))}
+      {log.controls.map(
+        ({ start, end, control }) =>
+          // Loose or contested, neither team has it.
+          control !== "loose" &&
+          control !== "contested" && (
+            <i
+              key={start}
+              className="hone-game-line__has"
+              data-us={control !== "theirs" || undefined}
+              style={
+                {
+                  "--p": part(start),
+                  "--w": part(end - start),
+                } as React.CSSProperties
+              }
+            />
+          ),
+      )}
       {marks}
       {cuts.map((cut) => (
         <i

@@ -76,15 +76,15 @@ export function ShiftBar({
   );
 }
 
-/** Every shift with its length; the ones not timed have none to show. */
+/** Every shift with its length; one that was not timed opens where it began. */
 export function ShiftRows({ desk }: { desk: Desk }) {
   const { log, index, shift, chooseShift, groups } = desk;
   const rows = log.shifts.flatMap((entry) => {
-    const span = shiftWindow(entry, index.seconds);
     const number = entry.shift;
-    if (!span || number === undefined) return [];
+    if (number === undefined) return [];
     return {
-      ...span,
+      start: entry.at,
+      ...shiftWindow(entry, index.seconds),
       key: number,
       detail: shiftDetail(log, { ...entry, detail: undefined }),
       current: shift === number,
