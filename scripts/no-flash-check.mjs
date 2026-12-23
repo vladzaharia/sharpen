@@ -3,8 +3,11 @@
 // whatever was drawn as content (heading, poster, paint, main button, pane titles, the header's team)
 // is still there, is the same thing and has not moved by more than 8 px, and the address has not
 // changed by itself (a parameter added to it is not counted). The order of the reads decides, never the clock: the page's clock stands still
-// and is moved by hand. `node scripts/no-flash-check.mjs games` runs the pages whose name has "games".
+// and is moved by hand. A read the server refuses and an error thrown by the page fail the run, unless the
+// page's entry lists the refusal. `node scripts/no-flash-check.mjs games` runs the pages whose name has
+// "games"; NO_FLASH_ENGINE=webkit runs them in WebKit.
 
+import { webkit } from "playwright";
 import * as harness from "./gameday-harness.mjs";
 import { pages } from "./no-flash-pages.mjs";
 
@@ -77,6 +80,12 @@ function look() {
       const text = words(element);
       if (text) note(element, kind, text);
     }
+  // A side's title counts from the moment it is drawn, also while the side under it still waits.
+  for (const element of document.querySelectorAll(
+    '[class*="shell-side--"] .layer-heading h2',
+  ))
+    if (words(element) && element.checkVisibility())
+      found.push({ kind: "side title", text: words(element), at: null });
   const where = document.querySelector(".shell-header__team");
   if (where && words(where))
     found.push({ kind: "header", text: words(where), at: null });
@@ -195,8 +204,16 @@ function broken(seen, next) {
         off = by;
       }
     });
-    if (best < 0) faults.push(`gone: ${name(item)}`);
-    else {
+    if (best < 0) {
+      const now =
+        item.kind === "side title" &&
+        next.items.find((other) => other.kind === item.kind);
+      faults.push(
+        now
+          ? `side title changed: "${item.text}" -> "${now.text}"`
+          : `gone: ${name(item)}`,
+      );
+    } else {
       left.splice(best, 1);
       if (off > SLACK) faults.push(`moved ${off} px: ${name(item)}`);
     }
@@ -271,6 +288,8 @@ async function one(entry, order) {
     // A page that never drew anything would pass for the wrong reason.
     if (!seen.some(drawn))
       return { faults: ["nothing was ever drawn"], decided, refused, errors };
+    if (entry.side && !seen.some(({ kind }) => kind === "side title"))
+      return { faults: ["the side never opened"], decided, refused, errors };
     return { faults: [], refused, errors, reads: released.length, seen };
   } catch (error) {
     throw stuck
@@ -290,6 +309,13 @@ if (!queue.length) throw new Error("No page matched.");
 const red = new Map();
 const tried = new Set(queue.map(({ entry }) => entry.name));
 const started = Date.now();
+const engine = process.env.NO_FLASH_ENGINE ?? "chromium";
+let other;
+if (engine === "webkit") {
+  other = await webkit.launch();
+  // The harness opens its pages in Chromium: every context comes from WebKit instead.
+  harness.browser.newContext = (options) => other.newContext(options);
+}
 try {
   await Promise.all(
     Array.from({ length: LANES }, async () => {
@@ -310,10 +336,18 @@ try {
             (result.errors ?? []).join(" | "),
             (result.seen ?? []).slice(0, 8).map(name).join("; "),
           );
-        if (!result.faults.length) continue;
+        const failed = [
+          ...[...(result.errors ?? [])].map((error) => `page error: ${error}`),
+          ...[...(result.refused ?? [])]
+            .filter((read) => !entry.refuses?.includes(read))
+            .map((read) => `refused: ${read}`),
+        ];
+        if (!result.faults.length && !failed.length) continue;
         const said = [
           `  ${order}, after ${result.decided ?? "?"}:`,
-          ...result.faults.slice(0, 4).map((fault) => `    ${fault}`),
+          ...[...result.faults.slice(0, 4), ...failed].map(
+            (fault) => `    ${fault}`,
+          ),
           ...(result.came?.length
             ? [`    came: ${result.came.join("; ")}`]
             : []),
@@ -323,10 +357,11 @@ try {
     }),
   );
 } finally {
+  await other?.close();
   await harness.browser.close();
 }
 for (const [page, said] of red) console.log(`RED: ${page}\n${said.join("\n")}`);
 console.log(
-  `No flash: ${tried.size} pages, ${red.size} red, ${Math.round((Date.now() - started) / 1000)} s.`,
+  `No flash (${engine}): ${tried.size} pages, ${red.size} red, ${Math.round((Date.now() - started) / 1000)} s.`,
 );
 if (red.size) process.exitCode = 1;
