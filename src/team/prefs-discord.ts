@@ -245,7 +245,7 @@ function subView(context: TeamContext, seat: Seat, done?: string) {
             fact(
               "clock",
               "Free",
-              `before <t:${until}:t>. Those Captains see it`,
+              `before ${new Date(until * 1000).toLocaleTimeString("en-US", { timeZone: zone ?? "America/Los_Angeles", hour: "numeric", minute: "2-digit" })}. Those Captains see it`,
             ),
         ]
           .filter(Boolean)
@@ -280,7 +280,7 @@ function subView(context: TeamContext, seat: Seat, done?: string) {
               "Free",
               [
                 ...subWindows(now, zone, until).map((choice) => ({
-                  label: `Free before ${choice.label}`,
+                  label: `Free before ${choice.label.replace(/ [A-Z]{2,5}$/, "")}`,
                   value: String(choice.until),
                   note: "Those Captains see it",
                 })),

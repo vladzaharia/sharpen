@@ -316,7 +316,7 @@ describe("Sub requests in Discord", () => {
     expect(text(open)).toContain("Those Captains see it");
     const first = press(control, [choice]);
     const saved = await workshop().handle(first);
-    expect(text(saved)).toContain(`before <t:${choice}:t>`);
+    expect(text(saved)).toContain(`before 10:00 PM`);
     expect(selected(saved)["tm:me:1:sub-until"]?.defaults).toEqual([choice]);
     expect(text(await workshop().handle(first))).toBe(text(saved));
     const read = () =>
