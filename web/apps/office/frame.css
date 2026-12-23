@@ -4,6 +4,23 @@
     display: contents;
   }
   /* One place needs no bar, and what is fixed to its edge comes down. */
+  /* The way through stands where the menu does; only the server's name stays. */
+  .office-frame[data-setup] {
+    .shell-everything[data-view="pane"] > :not(:first-child) {
+      visibility: hidden;
+    }
+  }
+  @media (width < 48em) {
+    .office-frame[data-setup] {
+      .shell-shell {
+        --nav: 0px;
+      }
+      .shell-bar {
+        display: none;
+      }
+    }
+  }
+
   .office-frame[data-alone] {
     & .shell-shell {
       --nav: 0px;
@@ -27,8 +44,7 @@
   .office .office-wide {
     padding-block-start: calc(var(--head) + var(--safe-top));
   }
-  .office .app-content > .empty,
-  .office .setup .empty {
+  .office .app-content > .empty {
     justify-content: flex-start;
     gap: var(--space);
   }

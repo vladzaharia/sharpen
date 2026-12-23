@@ -1,18 +1,39 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { ROLE_SLOT_COPY, SLOT_BADGE, UNKNOWN_CHANNEL } from "../../src/copy";
-import type { InitStep } from "../../src/core/module-registry";
-import { SECTIONS, type SectionField } from "../../src/core/sections";
-import { DiscordPicker } from "../settings/controls";
-import { draftOf, fieldLabel, rendererOf } from "../settings/fields";
-import { leagueSourcesQuery } from "../settings/league-source";
-import { Button, Failure, InFlight, StatusBadge } from "../ui";
-import { useWrite } from "../use-write";
-import { scopedSearch, useWorkspace } from "../workspace";
+import {
+  Check,
+  ChevronRight,
+  CircleDashed,
+  ListChecks,
+  Minus,
+  X,
+} from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  ROLE_SLOT_COPY,
+  SLOT_BADGE,
+  UNKNOWN_CHANNEL,
+} from "../../../../src/copy";
+import type { InitStep } from "../../../../src/core/module-registry";
+import { SECTIONS, type SectionField } from "../../../../src/core/sections";
+import { serversQuery } from "../../../client";
+import { DiscordPicker } from "../../../settings/controls";
+import { draftOf, fieldLabel, rendererOf } from "../../../settings/fields";
+import {
+  Button,
+  Crest,
+  Failure,
+  Group,
+  InFlight,
+  StatusBadge,
+} from "../../../ui";
+import { useWrite } from "../../../use-write";
+import { scopedSearch, useWorkspace } from "../../../workspace";
 import { INIT_NAMES, slotLabel } from "./copy";
 import { entryOf, type SetupData, setupQuery } from "./data";
+import { Deck, SetupPlace } from "./parts";
+import { leagueQuery } from "./reads";
+import { Sheet } from "./sheet";
 
 const doneNames: Record<InitStep, string> = {
   members: "Members loaded",
@@ -79,6 +100,8 @@ export function Finish({
   data,
   onRun,
   onBack,
+  way,
+  step: count,
   approved,
   approve,
   dirty,
@@ -86,7 +109,9 @@ export function Finish({
 }: {
   data: SetupData;
   onRun: () => void;
-  onBack?: () => void;
+  onBack: (() => void) | null;
+  way: ReactNode;
+  step: string;
   approved: string | null;
   approve: (id: string | null) => void;
   dirty: boolean;
@@ -109,7 +134,7 @@ export function Finish({
   } | null>(null);
   const on = (id: string) => data.modules.some((m) => m.id === id && m.on);
   const leagues = useQuery({
-    ...leagueSourcesQuery(guild),
+    ...leagueQuery(guild),
     enabled: on("team"),
     retry: false,
   });
@@ -140,6 +165,8 @@ export function Finish({
   const problems = dirty && !complete ? [] : findings(data);
   const consent =
     !!panel && approved === panel.id && panelState?.status !== "done";
+  const servers = useQuery(serversQuery());
+  const server = servers.data?.servers.find((item) => item.id === guild);
   const stepFor = (field: SectionField) =>
     data.steps.find((step) => entryOf(step)?.fields.includes(field.id));
   const edit = (field: SectionField) => {
@@ -189,7 +216,7 @@ export function Finish({
     )
       return;
     const target = list.current.querySelector<HTMLElement>(
-      write.error ? ".failure" : ".setup-actions .button--primary",
+      write.error ? ".failure" : '[data-focus="next"]',
     );
     if (!target) return;
     if (write.error) target.tabIndex = -1;
@@ -212,21 +239,125 @@ export function Finish({
     write.reset();
   };
   const env = { channels: data.channels, roles: data.roles, messages: null };
+  const title = complete
+    ? findings(data).length
+      ? "Setup saved"
+      : "Setup complete"
+    : failed
+      ? "Setup interrupted"
+      : state("check")?.status === "done" && !dirty
+        ? "Check results"
+        : "Final checks";
+  const attention = problems.length > 0 && (
+    <Group
+      name="Needs attention"
+      fact={problems.length}
+      action={
+        checked &&
+        !complete &&
+        problems.some((item) => item.health === "cant-post") && (
+          <Button
+            disabled={running}
+            onClick={() => send({ action: "setup-init" })}
+          >
+            Recheck
+          </Button>
+        )
+      }
+    >
+      <ul className="office-setup__faults">
+        {problems.map(({ key, label, health, field, section }) => {
+          const fix =
+            field.kind === "channel" ? "Change channel" : "Change role";
+          return (
+            <li key={key}>
+              <strong>{label}</strong>
+              <StatusBadge status={health as keyof typeof SLOT_BADGE}>
+                {SLOT_BADGE[health as keyof typeof SLOT_BADGE]}
+              </StatusBadge>
+              {stepFor(field) && !complete ? (
+                <Button
+                  aria-label={`${fix}: ${label}`}
+                  disabled={running}
+                  onClick={() => edit(field)}
+                >
+                  {fix}
+                </Button>
+              ) : (
+                <Link
+                  className="button button--quiet"
+                  aria-label={`${fix}: ${label}`}
+                  to="/settings/$section"
+                  params={{ section }}
+                  search={scopedSearch(search, guild, {
+                    part: section === "ice-times" ? "posts" : undefined,
+                  })}
+                >
+                  {fix}
+                </Link>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </Group>
+  );
+  const next = [
+    on("team") && {
+      label: leagues.data?.teams.length ? "Open teams" : "Add team",
+      to: "/teams" as const,
+    },
+    on("sharpening") && { label: "Sessions", to: "/sessions" as const },
+    !data.modules.some((m) => m.on) && {
+      label: "Open settings",
+      to: "/settings" as const,
+    },
+  ].filter((item) => !!item);
   const step = repair && stepFor(repair.field);
   const renderer = repair && rendererOf(repair.field);
   return (
-    <div ref={list} className="setup-content">
-      <div className="setup-checks" aria-live="polite">
-        {!complete && (
-          <div className="setting-list">
+    <SetupPlace
+      id="finish"
+      title={title}
+      sign={<ListChecks aria-hidden />}
+      step={complete ? undefined : count}
+    >
+      {!complete && way}
+      <div ref={list} className="office-setup__body" aria-live="polite">
+        {complete ? (
+          <Sheet>
+            {server && (
+              <Crest
+                team={{ name: server.name, logoUrl: server.icon }}
+                size={96}
+                decorative
+              />
+            )}
+          </Sheet>
+        ) : (
+          <ul className="office-setup__checks">
             {rows.map((key) => {
               const item = state(key);
               const optional =
                 key === "panel" && panel && item?.status !== "done" && !checked;
+              const done =
+                item?.status === "done" && (!dirty || key !== "check");
+              const skipped = key === "panel" && checked && !done;
+              const Sign = done
+                ? Check
+                : item?.status === "failed"
+                  ? X
+                  : skipped
+                    ? Minus
+                    : CircleDashed;
               return (
-                <div className="setup-check" key={key}>
+                <li
+                  key={key}
+                  data-state={done ? "done" : (item?.status ?? "todo")}
+                >
+                  <Sign aria-hidden size={20} />
                   {optional ? (
-                    <label className="setup-consent">
+                    <label>
                       <strong>
                         {INIT_NAMES.panel} in #{panel.name}
                       </strong>
@@ -242,9 +373,9 @@ export function Finish({
                     </label>
                   ) : (
                     <strong>
-                      {item?.status === "done" && (!dirty || key !== "check")
+                      {done
                         ? doneNames[key]
-                        : key === "panel" && checked
+                        : skipped
                           ? "Panel skipped"
                           : INIT_NAMES[key]}
                     </strong>
@@ -253,143 +384,71 @@ export function Finish({
                   {item?.status === "failed" && (
                     <>
                       <StatusBadge status="failed" />
-                      {item.error && (
-                        <span className="setup-problem">{item.error}</span>
-                      )}
+                      {item.error && <p>{item.error}</p>}
                     </>
                   )}
-                </div>
+                </li>
               );
             })}
-          </div>
+          </ul>
         )}
-        {problems.length > 0 && (
-          <section className="setup-section">
-            <header className="panel-heading">
-              <h2>Needs attention</h2>
-              {checked &&
-                !complete &&
-                problems.some((item) => item.health === "cant-post") && (
-                  <Button
-                    disabled={running}
-                    onClick={() => send({ action: "setup-init" })}
-                  >
-                    Recheck
-                  </Button>
-                )}
-            </header>
-            <div className="setting-list">
-              {problems.map(({ key, label, health, field, section }) => {
-                const content = (
-                  <>
-                    <strong>{label}</strong>
-                    <StatusBadge status={health as keyof typeof SLOT_BADGE}>
-                      {SLOT_BADGE[health as keyof typeof SLOT_BADGE]}
-                    </StatusBadge>
-                    <ChevronRight size={16} aria-hidden />
-                  </>
-                );
-                return stepFor(field) && !complete ? (
-                  <button
-                    key={key}
-                    className="setting-value"
-                    type="button"
-                    disabled={running}
-                    onClick={() => edit(field)}
-                  >
-                    {content}
-                  </button>
-                ) : (
-                  <Link
-                    key={key}
-                    className="setting-value"
-                    to="/settings/$section"
-                    params={{ section }}
-                    search={scopedSearch(search, guild, {
-                      part: section === "ice-times" ? "posts" : undefined,
-                    })}
-                  >
-                    {content}
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
+        {attention}
+        {complete && (
+          <nav className="office-setup__next" aria-label="Next">
+            {next.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                search={scopedSearch(search, guild)}
+              >
+                {item.label}
+                <ChevronRight aria-hidden size={18} />
+              </Link>
+            ))}
+            {on("stick-puck") && (
+              <Link
+                to="/settings/$section"
+                params={{ section: "ice-times" }}
+                search={scopedSearch(search, guild, { part: "rinks" })}
+              >
+                Choose rinks
+                <ChevronRight aria-hidden size={18} />
+              </Link>
+            )}
+          </nav>
         )}
-      </div>
-      {complete && (
-        <div className="setup-next">
-          {on("team") && (
+        {write.error && !repair && <Failure error={write.error} />}
+        <Deck>
+          {onBack && !complete && !running && (
+            <Button onClick={onBack}>Back</Button>
+          )}
+          <span />
+          {complete ? (
             <Link
-              className="setting-value"
-              to="/teams"
+              className="button button--primary"
+              data-focus="next"
+              to="/dashboard"
               search={scopedSearch(search, guild)}
             >
-              <strong>
-                {leagues.data?.teams.length ? "Open teams" : "Add team"}
-              </strong>
-              <ChevronRight size={16} aria-hidden />
+              Open Front Office
             </Link>
-          )}
-          {on("sharpening") && (
-            <Link
-              className="setting-value"
-              to="/sessions"
-              search={scopedSearch(search, guild)}
+          ) : (
+            <Button
+              variant="primary"
+              data-focus="next"
+              disabled={running}
+              onClick={submit}
             >
-              <strong>Sessions</strong>
-              <ChevronRight size={16} aria-hidden />
-            </Link>
+              {failed
+                ? "Try again"
+                : checked
+                  ? "Finish"
+                  : state("check")
+                    ? "Recheck"
+                    : "Set up"}
+            </Button>
           )}
-          {on("stick-puck") && (
-            <Link
-              className="setting-value"
-              to="/settings/$section"
-              params={{ section: "ice-times" }}
-              search={scopedSearch(search, guild, { part: "rinks" })}
-            >
-              <strong>Choose rinks</strong>
-              <ChevronRight size={16} aria-hidden />
-            </Link>
-          )}
-          {!data.modules.some((m) => m.on) && (
-            <Link
-              className="setting-value"
-              to="/settings"
-              search={scopedSearch(search, guild)}
-            >
-              <strong>Open settings</strong>
-              <ChevronRight size={16} aria-hidden />
-            </Link>
-          )}
-        </div>
-      )}
-      {write.error && !repair && <Failure error={write.error} />}
-      <div className="setup-actions">
-        {onBack && !complete && (
-          <Button variant="quiet" disabled={running} onClick={onBack}>
-            Back
-          </Button>
-        )}
-        {complete ? (
-          <Link
-            className="button button--primary"
-            to="/dashboard"
-            search={scopedSearch(search, guild)}
-          >
-            Open Home
-          </Link>
-        ) : (
-          <Button variant="primary" disabled={running} onClick={submit}>
-            {failed
-              ? "Try again"
-              : checked
-                ? "Finish"
-                : state("check")
-                  ? "Recheck"
-                  : "Set up"}
-          </Button>
-        )}
+        </Deck>
       </div>
       {repair && step && renderer && (
         <DiscordPicker
@@ -415,6 +474,6 @@ export function Finish({
           }
         />
       )}
-    </div>
+    </SetupPlace>
   );
 }

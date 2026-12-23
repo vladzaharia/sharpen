@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef } from "react";
-import { get, workspaceKey } from "../client";
-import { Pending } from "../ui";
-import { scopedSearch, useWorkspace } from "../workspace";
+import { get, workspaceKey } from "../../../client";
+import { Pending } from "../../../ui";
+import { scopedSearch, useWorkspace } from "../../../workspace";
 
 /** Whether the server offers setup: a read of the state alone, asked only of someone who manages it. */
 const offeredQuery = (guild: string) => ({

@@ -255,6 +255,8 @@ export function OfficeFrame({
         staff ? "office office-frame" : "office office-frame office-member"
       }
       // Hidden only with nowhere to go: away from a sole place, the places lead back.
+      // Setup stands its own way through where the menu is.
+      data-setup={shownPath === "/setup" || undefined}
       data-alone={
         !pages.length ||
         (pages.length === 1 && pages[0]?.id === here.mark) ||
@@ -334,6 +336,7 @@ export function OfficeFrame({
           own={
             isCurrent("/dashboard", shownPath) ||
             shownPath === "/rules" ||
+            shownPath === "/setup" ||
             shownPath === "/players" ||
             shownPath === "/profiles" ||
             shownPath === "/settings" ||

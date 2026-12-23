@@ -7,6 +7,7 @@ import {
 import { type ComponentType, lazy } from "react";
 import { moduleOn } from "../src/core/module-registry";
 import { hostMode } from "../src/hosts";
+import { SetupEntry } from "./apps/office/setup/entry";
 import { embedded } from "./client";
 import { hostRewrite, installedWindow, syncProductHead } from "./hosts";
 import {
@@ -15,7 +16,6 @@ import {
   playerPaths,
   routePaths,
 } from "./routes";
-import { SetupEntry } from "./setup/entry";
 import { gated } from "./sharpening-gate";
 import { browserHistory } from "./shell/history";
 import { connectLayers } from "./shell/layers";
@@ -104,7 +104,10 @@ const settingsSection = createRoute({
 const setup = createRoute({
   getParentRoute: () => root,
   path: "/setup",
-  component: lazyRouteComponent(() => import("./setup/page"), "SetupPage"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/setup/page"),
+    "SetupPage",
+  ),
 });
 const people = createRoute({
   getParentRoute: () => root,

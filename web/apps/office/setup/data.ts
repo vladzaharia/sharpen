@@ -1,15 +1,15 @@
 import { queryOptions } from "@tanstack/react-query";
-import { MODULE_NAMES } from "../../src/copy";
+import { MODULE_NAMES } from "../../../../src/copy";
 import {
   MODULES,
   type ModuleId,
   ONBOARDING,
   switchesModules,
-} from "../../src/core/module-registry";
-import type { SetupView, StepView } from "../../src/core/onboarding";
-import { SECTIONS, type SectionField } from "../../src/core/sections";
-import { type Choice, get, workspaceKey } from "../client";
-import { SETUP_POLL_MS } from "../poll";
+} from "../../../../src/core/module-registry";
+import type { SetupView, StepView } from "../../../../src/core/onboarding";
+import { SECTIONS, type SectionField } from "../../../../src/core/sections";
+import { type Choice, get, workspaceKey } from "../../../client";
+import { SETUP_POLL_MS } from "../../../poll";
 
 /** `GET /api/setup`: the steps and initialise state, with what the pickers list. */
 export type SetupData = SetupView & {
