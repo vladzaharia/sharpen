@@ -49,6 +49,7 @@ import {
   playerUrl,
   zone,
 } from "./player-checks/fixture.mjs";
+import { tally } from "./tally.mjs";
 
 /** @typedef {import("playwright").Page} Page */
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
@@ -63,9 +64,17 @@ const heading = (page, name) =>
 const places = (page) => page.getByRole("navigation", { name: "Places" });
 /** Next is the app's front, on the bar and atop the side. @param {Page} page */
 const home = (page) => places(page).getByRole("link", { name: /^Next/ });
+const parts = tally();
 const mint = "#12e8ca";
 /** @param {string} hex */
 const rgb = (hex) => `rgb(${Buffer.from(hex.slice(1), "hex").join(", ")})`;
+
+/** What Next says about the open game: beside it on a wide screen, behind Details on the others.
+ * @param {Harness} t */
+async function gameOnNext({ page, size }) {
+  await home(page).click();
+  if (size[0] !== "desktop") await button(page, "Details").click();
+}
 
 /** @param {Harness} t @param {string} name */
 async function capture(t, name) {
@@ -639,9 +648,7 @@ async function player(t, traffic) {
   assert.deepEqual(traffic.clips, []);
   await button(page, "Back").click();
   await heading(page, "My coaching");
-  await home(page).click();
-  // Beside the game on a wide screen, behind Details on the others.
-  if (t.size[0] !== "desktop") await button(page, "Details").click();
+  await gameOnNext(t);
   const prep = page.getByRole("link", { name: /Game prep/ });
   await prep.waitFor();
   const cue = await prep.textContent();
@@ -715,7 +722,7 @@ async function finalReview(t, traffic) {
   const { page } = t;
   // A new roster position must not hide the game they played as a skater.
   traffic.usual = "goalie";
-  await home(page).click();
+  await gameOnNext(t);
   const review = page.getByRole("link", { name: /^Your game/ });
   await review.waitFor();
   assert.match((await review.textContent()) ?? "", /12:00 on ice/);
@@ -733,7 +740,7 @@ async function finalReview(t, traffic) {
   await checkAutoplay(page, 0);
   await replayFrame(page, "blue");
   assert.equal(traffic.replays[0]?.id, gameId);
-  await home(page).click();
+  await gameOnNext(t);
   await review.click();
   await heading(page, "My review");
   assert.equal(new URL(page.url()).searchParams.get("role"), "skater");
@@ -1073,6 +1080,13 @@ async function gated(t, traffic, { staff, tier }) {
 /** @param {typeof sizes[number] | undefined} size @param {Scenario} options @param {(t:Harness,requests:Traffic,options:Scenario)=>Promise<void>} run */
 async function check(size, options, run) {
   assert.ok(size);
+  const name = `Hone ${size[0]} ${options.staff ? "Rally" : "Stride"} ${run.name}`;
+  if (await parts.run(name, () => scene(size, options, run)))
+    console.log(name, "ok");
+}
+
+/** @param {typeof sizes[number]} size @param {Scenario} options @param {(t:Harness,requests:Traffic,options:Scenario)=>Promise<void>} run */
+async function scene(size, options, run) {
   const contextOptions = { hasTouch: size[0] === "phone", timezoneId: zone };
   const t = await open(size, undefined, contextOptions);
   try {
@@ -1082,13 +1096,9 @@ async function check(size, options, run) {
     await enter(t, options);
     assert.deepEqual(traffic.replays, [], "The hub must not prefetch replays");
     await run(t, traffic, options);
-    console.log(
-      "Hone",
-      size[0],
-      options.staff ? "Rally" : "Stride",
-      run.name,
-      "ok",
-    );
+  } catch (error) {
+    await capture(t, `failed-${run.name}`).catch(() => {});
+    throw error;
   } finally {
     await t.context.close();
   }
@@ -1905,7 +1915,8 @@ async function checkScrimmages(size) {
 
 async function runChecks() {
   if (process.argv.includes("--training")) return checkTraining();
-  if (process.argv.includes("--draft")) return checkDraftTeam();
+  if (process.argv.includes("--draft"))
+    return parts.run("Hone draft team", checkDraftTeam);
   if (process.argv.includes("--goalie") || process.argv.length === 2) {
     for (const size of sizes) {
       await check(
@@ -1932,11 +1943,14 @@ async function runChecks() {
     return;
   }
   await check(sizes[0], { tier: "plus", legacyLogs: true }, savedInRally);
-  await checkWatch(false);
-  await checkWatch(true);
+  await parts.run("Hone Stride watch", () => checkWatch(false));
+  await parts.run("Hone Rally watch", () => checkWatch(true));
   for (const staff of [false, true]) {
-    await checkHealth("iOS", staff);
-    await checkHealth("Android", staff);
+    for (const phone of /** @type {const} */ (["iOS", "Android"]))
+      await parts.run(
+        `Hone ${phone} ${staff ? "Rally" : "Stride"} workouts`,
+        () => checkHealth(phone, staff),
+      );
   }
   const replayOnly = process.argv.includes("--replay");
   if (!replayOnly) {
@@ -2052,7 +2066,7 @@ async function checkTraining() {
       );
     }
   }
-  await checkTrainingFromHome();
+  await parts.run("Hone training from home", checkTrainingFromHome);
   await check(
     sizes[0],
     { tier: "plus", progress: true },
@@ -2066,7 +2080,7 @@ async function checkTraining() {
   await check(sizes[0], { tier: "plus" }, checkWorkout(capture));
   await check(sizes[2], { tier: "plus" }, checkWorkout(capture));
   await check(sizes[0], { tier: "plus" }, practiceDraft);
-  await checkDraftTeam();
+  await parts.run("Hone draft team", checkDraftTeam);
   await check(sizes[0], { tier: "plus" }, checkPlan(capture));
   await check(sizes[2], { tier: "plus" }, checkPlan(capture));
   await check(sizes[0], { staff: true }, savedSession);
@@ -2100,3 +2114,4 @@ try {
 } finally {
   await browser.close();
 }
+parts.end();
