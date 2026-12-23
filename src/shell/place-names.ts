@@ -116,6 +116,9 @@ function known(app: Product, path: string, search: URLSearchParams) {
   if (app === "gameday") {
     const page = path.replace(/^\/apps\/gameday/, "");
     if (/^\/rink-guides\//.test(page)) return "Rink guides";
+    // The team's credits stand at an address of Settings.
+    if (page === "/team/settings" && of("tab") === "extra-usage")
+      return "Team credits";
     return (
       at(RALLY, page) ??
       (/^\/[^/]+$/.test(page) ? (at(TABS, of("tab")) ?? "Game") : undefined)

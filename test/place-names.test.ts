@@ -53,9 +53,12 @@ const apart = (app: Product, rows: readonly Row[]) =>
   });
 
 describe("the name of a page that is on its way", () => {
-  it("is the menu's", () => {
-    expect(apart("player", stridePlaces(player, "basic"))).toEqual([]);
-    expect(apart("gameday", rallyPlaces(captain, "basic"))).toEqual([]);
+  it.each(["plus", "basic", "off"] as const)("is the menu's: %s", (level) => {
+    expect(apart("player", stridePlaces(player, level))).toEqual([]);
+    expect(apart("gameday", rallyPlaces(captain, level))).toEqual([]);
+  });
+
+  it("is the menu's where no plan changes the menu", () => {
     expect(
       apart("sharpening", grindPlaces(link, undefined, {}).entries),
     ).toEqual([]);
