@@ -27,7 +27,7 @@ import { Styles } from "../../shell/styles";
 import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { useTell } from "../frame";
-import { gameQuery, type PlayerGame, type Read } from "./api";
+import { gameQuery, homeQuery, type PlayerGame, type Read } from "./api";
 import { PlayerPage, usePlayerIdentity } from "./app";
 import { Details } from "./game/details";
 import { hasReport } from "./game/final";
@@ -59,8 +59,11 @@ export function GamePage() {
     staleTime: 0,
     refetchInterval: PLAYER_POLL_MS,
   });
+  // The last game is a line of this page, which would push up what stands above
+  // it, under a finger too: the page is drawn once both are in.
+  const { isLoading: wait } = useQuery(homeQuery(guild));
   const read =
-    game.data?.guildId === guild && game.data.game.id === gameId
+    !wait && game.data?.guildId === guild && game.data.game.id === gameId
       ? game.data
       : undefined;
   // The row this page was opened from takes the focus again, also after a reload.
