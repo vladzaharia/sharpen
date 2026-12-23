@@ -628,7 +628,9 @@ async function people(browser) {
   );
 
   const leaving = await context.newPage();
-  await leaving.goto(at("stride", `/apps/player/settings?guild=${guildId}`));
+  await leaving.goto(
+    at("stride", `/apps/player/settings?guild=${guildId}&tab=account`),
+  );
   await leaving.evaluate(() => caches.open("elsewhere").then(() => {}));
   await leaving.getByRole("button", { name: "Sign out", exact: true }).click();
   await leaving.waitForURL(at("auth", "/**"));
