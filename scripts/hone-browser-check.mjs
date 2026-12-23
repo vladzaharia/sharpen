@@ -1642,7 +1642,10 @@ async function checkWatch(staff) {
       await page.goto(`${playerUrl(origin, "/hone")}&team=t1&section=goalies`);
     }
     await radio(page, "Skills").click();
-    await button(page, "Post play").click();
+    await page
+      .getByRole("list", { name: "Skills" })
+      .getByRole("button", { name: /^Post play/ })
+      .click();
     await heading(page, "Post play");
     if (staff) {
       assert.equal(await send.count(), 0);
@@ -1802,8 +1805,8 @@ async function checkWatch(staff) {
       ),
     );
     await button(page, "Back").click();
-    await button(page, "Workouts").click();
-    await button(page, "Build workout").click();
+    await radio(page, "Workouts").click();
+    await button(page, "Build one").click();
     await send.waitFor();
     await send.scrollIntoViewIfNeeded();
     await context.clock.fastForward("00:06");

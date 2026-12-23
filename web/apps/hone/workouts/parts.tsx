@@ -20,6 +20,7 @@ import {
 import { Slab } from "../../../../packages/ui/src/slab";
 import type { ExerciseId } from "../../../../src/training/away/catalog";
 import { estimatedSeconds } from "../../../../src/training/away/generate";
+import type { AwaySkill } from "../../../../src/training/away/skills";
 import {
   measure,
   movementFor,
@@ -404,12 +405,20 @@ export function Watch({
   busy,
   sheet,
   name,
-}: Pick<Room, "state" | "busy"> & { sheet: Workout; name: string }) {
+  skill,
+}: Pick<Room, "state" | "busy"> & {
+  sheet: Workout;
+  name: string;
+  /** Its cue goes to the wrist with the exercises it is about. */
+  skill?: AwaySkill;
+}) {
   if (state.active) return null;
   return (
     <ToWatch
       disabled={busy}
-      create={() => strengthOffer(sheet, state.unit ?? "kg", name)}
+      // A skill page has no big start: its button matches the ones it stands with.
+      big={!skill}
+      create={() => strengthOffer(sheet, state.unit ?? "kg", name, skill)}
     />
   );
 }

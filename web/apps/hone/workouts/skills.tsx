@@ -1,5 +1,5 @@
 import { Dumbbell } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   Button,
   Empty,
@@ -34,7 +34,7 @@ import {
   type Room,
   TENSE,
 } from "./model";
-import { Beside, LineRow, Pic, Place } from "./parts";
+import { Beside, LineRow, Pic, Place, Watch } from "./parts";
 import { type Browse, Seek, Yours } from "./workouts";
 
 const movesOf = (skill: AwaySkill) => skill.moves;
@@ -80,7 +80,9 @@ function Hero({
   open,
   ice,
   as,
-}: { skill: AwaySkill; as?: "h1" } & Ice & Pick<Room, "open">) {
+  children,
+}: { skill: AwaySkill; as?: "h1"; children?: ReactNode } & Ice &
+  Pick<Room, "open">) {
   const [time, move] = useState(0);
   const work = ofKey(skill.workout);
   const drill = onIce.find((s) => s.id === skill.onIce);
@@ -138,6 +140,7 @@ function Hero({
             On the ice: {lower(drill.title)}
           </Button>
         )}
+        {children}
       </Foot>
     </>
   );
@@ -209,7 +212,8 @@ export function Skills(room: Browse & Ice) {
 }
 
 export function Skill({ skill, ...room }: Room & Ice & { skill: AwaySkill }) {
-  const { busy, open, back, browse, ice } = room;
+  const { state, busy, open, back, browse, ice } = room;
+  const work = ofKey(skill.workout);
   const more = awaySkills
     .filter((s) => s.role === skill.role && s.id !== skill.id)
     .slice(0, 3);
@@ -220,7 +224,17 @@ export function Skill({ skill, ...room }: Room & Ice & { skill: AwaySkill }) {
       className="hone-workouts__skill"
       {...{ back, busy, browse }}
       fact={plural(skill.moves.length, "exercise")}
-      field={<Hero key={skill.id} as="h1" {...{ skill, open, ice }} />}
+      field={
+        <Hero key={skill.id} as="h1" {...{ skill, open, ice }}>
+          {work && (
+            <Watch
+              {...{ state, busy, skill }}
+              sheet={work.sheet}
+              name={work.name}
+            />
+          )}
+        </Hero>
+      }
     >
       <Beside of="Skill" title={skill.title}>
         <Group name="Exercises" fact={String(skill.moves.length)}>
