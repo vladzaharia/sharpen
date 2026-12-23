@@ -42,8 +42,11 @@ import { GameChanges } from "./game-changes";
 import { goalieMissing } from "./jobs";
 import { MARK_WORDS, type Mark, type RollRow, standsAsMade } from "./ops";
 import {
+  type Changes,
+  changesSeen,
   eligibleAmong,
   inStartWindow,
+  justChanged,
   publishShort,
   shortBy,
   suspendedOf,
@@ -77,6 +80,16 @@ export function useMarking(props: ScreenProps, roll: Roll) {
   const [late, setLate] = useState(false);
   const board = useRef<HTMLDivElement>(null);
   const rowOf = (id: string) => rows.find((row) => row.person.id === id);
+  const seen = useRef<Changes | null>(null);
+  const { attendance, viewer } = props.game;
+  useLayoutEffect(() => {
+    seen.current = changesSeen(
+      seen.current,
+      attendance,
+      viewer.discordId,
+      Date.now(),
+    );
+  }, [attendance, viewer.discordId]);
   const next = missing[0];
   // Read when Undo is pressed, which is renders after the toast was made.
   const takeBack = (row: RollRow, deviceAt: number) => {
@@ -107,6 +120,7 @@ export function useMarking(props: ScreenProps, roll: Roll) {
     const row = rowOf(id);
     if (!row) return;
     if (locked) return edit(row);
+    if (justChanged(seen.current, id, Date.now())) return;
     feel("tick", slotOf(board.current, id) ?? undefined);
     setBegun(true);
     setLate(false);
