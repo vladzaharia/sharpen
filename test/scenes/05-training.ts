@@ -52,6 +52,11 @@ const scenes: Scene[] = [
     await planned(bench);
     return more(bench, "plan");
   }),
+  scene("Changing the plan", async (bench) => {
+    await planned(bench);
+    await more(bench, "plan");
+    return bench.press(id("order"), "Bo");
+  }),
   scene("Training log", (bench) => more(bench, "log")),
   scene("The log", async (bench) => {
     await planned(bench);

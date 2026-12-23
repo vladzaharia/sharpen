@@ -236,9 +236,10 @@ async function build(
   scope = personal,
 ) {
   const plan = await click(`${scope}-plan`, member);
-  const modal = plan.has("Build session")
-    ? await click(plan.id("Build session"), member)
-    : await choose(plan, "More on this plan", member, "build");
+  const from = plan.has("Build session")
+    ? plan
+    : await choose(plan, "More on this plan", member, "presets");
+  const modal = await click(from.id("Build session"), member);
   return form(modal, { group, minutes, focus: "0" }, member);
 }
 function choose(page: Page, label: string, member = me, value?: string) {
@@ -248,8 +249,16 @@ function choose(page: Page, label: string, member = me, value?: string) {
   return click(String(menu.custom_id), member, selected.value);
 }
 // The ready-made sessions sit on My plan where a team has no Hone+.
-const sessionsFrom = async (page: Page) =>
-  page.has("More training") ? choose(page, "More training", me, "plan") : page;
+const sessionsFrom = async (page: Page, member = me) => {
+  const plan = page.has("More training")
+    ? await choose(page, "More training", member, "plan")
+    : page;
+  if (plan.has("Another session"))
+    return click(plan.id("Another session"), member);
+  return plan.has("More on this plan")
+    ? choose(plan, "More on this plan", member, "presets")
+    : plan;
+};
 const drillMenus = (page: Page) =>
   page.items.filter((n) => n.custom_id?.includes("-drill:"));
 describe("Private training in Discord", () => {
@@ -525,7 +534,7 @@ describe("Practice sessions in Discord", () => {
         `${minutes} min · ${groupLabel(people, goalie)} · ${goalie ? `${goalieSessionPace(drills)} · ` : ""}${ratingText(rating)}`,
       );
       const detail = await choose(
-        page,
+        await sessionsFrom(page),
         i < 25 ? menu : "More sessions",
         me,
         String(i),
@@ -584,7 +593,7 @@ describe("Practice sessions in Discord", () => {
     const partner = await choose(players, "Choose skater 1", me, "p0");
     const named = await choose(partner, "Choose skater 2", me, "p1");
     const share = await click(named.id("Share"));
-    const detail = await choose(named, menu, me, "9");
+    const detail = await choose(await sessionsFrom(named), menu, me, "9");
     const drill = await choose(detail, "View a drill", me, "7.1g");
     expect((await click(drill.id("Back"))).text).toBe(detail.text);
     const bypass = detail.id("Use session").replace("-replace:", "-use:");
@@ -636,6 +645,7 @@ describe("Practice sessions in Discord", () => {
     );
     const mine = await click(teamPage.id("Training"), captain);
     const group = await click(mine.id("Group ice"), alternate);
+    const groupList = await sessionsFrom(group, alternate);
     expect(mine.has("TrainAway")).toBe(true);
     expect(mine.has("Training log")).toBe(true);
     expect(group.has("TrainAway")).toBe(false);
@@ -647,7 +657,7 @@ describe("Practice sessions in Discord", () => {
     const drill = await choose(skill, "Practice a drill", captain);
     expect(drill.has("Log it")).toBe(false);
     expect(drill.has("Save it")).toBe(true);
-    const detail = await choose(group, menu, captain, "11");
+    const detail = await choose(groupList, menu, captain, "11");
     const url = detail.url("Open in app");
     expect(internalPath(url)).toBe("/apps/gameday/team/hone");
     expect(url.searchParams.get("section")).toBe("sessions");
@@ -676,7 +686,12 @@ describe("Practice sessions in Discord", () => {
       quickSessions[11]?.drills,
     );
     expect((await state()).plan).toBeNull();
-    const other = await choose(groupPlan, menu, alternate, "0");
+    const other = await choose(
+      await sessionsFrom(groupPlan, alternate),
+      menu,
+      alternate,
+      "0",
+    );
     const replace = await click(other.id("Use session"), captain);
     expect((await click(replace.id("Replace plan"), me)).text).toContain(
       "Training unavailable",
@@ -687,7 +702,7 @@ describe("Practice sessions in Discord", () => {
     expect((await click(replace.id("Replace plan"), captain)).text).toContain(
       "Training unavailable",
     );
-    expect((await choose(group, menu, alternate, "0")).text).toContain(
+    expect((await choose(groupList, menu, alternate, "0")).text).toContain(
       "Training unavailable",
     );
     expect(outbound).not.toHaveBeenCalled();

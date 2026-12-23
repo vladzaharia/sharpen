@@ -4,28 +4,17 @@ import {
   TextInputBuilder,
 } from "@discordjs/builders";
 import { counted } from "../../copy";
-import { pick, press } from "../../discord/parts";
+import { list, pick, press } from "../../discord/parts";
 import { local } from "../../discord/views/private";
 import { escapeMarkdown } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
 import type { MessageRows } from "../../protocol";
 import { ratingText } from "../../training/platform";
-import {
-  activity,
-  groupLabel,
-  practiceGroupLabel,
-} from "../../training/practice";
+import { activity, groupLabel } from "../../training/practice";
 import { quickSessions } from "../../training/sessions";
 import { fitsSession, goalieSessionPace } from "../../training/summary";
 import { check, keyOf, select, type Training } from "./discord-controls";
-import {
-  drawn,
-  groups,
-  lesson,
-  panel,
-  plannedOption,
-  some,
-} from "./discord-library";
+import { groups, lesson, panel, plannedOption, some } from "./discord-library";
 import {
   label,
   recipients,
@@ -357,19 +346,36 @@ function picker(c: Training, plan: IcePlan, slot: number, requested: number) {
   });
 }
 
-/** The plan: the chosen drill's picture, one line of facts, the drills in order and what can be done with each. */
-function planPage(c: Training, at = 0, done?: string) {
+/** Whom a drill of the plan is done with. */
+function company(c: Training, plan: IcePlan, x: ReturnType<typeof activity>) {
+  if (x.selectedCount === 1 && !x.selectedGoalie) return "alone";
+  const others = plan.participants
+    .map((p, n) =>
+      p.id === c.practice.self?.id
+        ? ""
+        : `${plan.goalie && n === 0 ? "Goalie " : ""}${escapeMarkdown(label(p))}`,
+    )
+    .slice(0, x.selectedCount + Number(x.selectedGoalie))
+    .filter(Boolean);
+  return others.length ? `with ${list(others)}` : x.players;
+}
+
+/** The plan: its drills in order. `editing` is the chosen drill while the plan is being changed. */
+function planPage(c: Training, editing?: number, done?: string) {
   const plan = c.practice.plan;
   const drills = plan?.drills ?? [];
-  const chosen = Math.min(at, drills.length - 1);
   const planned = drills.map((i) =>
     activity(i, plan?.people ?? 1, plan?.goalie ?? false),
   );
+  const chosen =
+    editing === undefined ? -1 : Math.min(editing, drills.length - 1);
   const one = planned[chosen];
   const id = drills[chosen];
-  const share = plan && recipients(c, plan).length;
   const next = c.data.next;
-  const minutes = plan ? counted(plan.minutes, "minute") : "";
+  const minutes = counted(
+    planned.reduce((sum, x) => sum + x.minutes, 0),
+    "minute",
+  );
   const title = !drills.length
     ? "No drills planned"
     : c.staff
@@ -377,96 +383,106 @@ function planPage(c: Training, at = 0, done?: string) {
       : next
         ? `${minutes} for ${local(next.startsAt).toLocaleString("en-US", { weekday: "long" })}`
         : `My plan, ${minutes}`;
-  const choosing = !!plan && c.practice.roster.length > 0;
   const more = [
-    ...(choosing ? [{ label: "Choose players", value: "players" }] : []),
-    ...(plan && !drills.length
-      ? [{ label: "Change minutes or players", value: "adjust" }]
-      : []),
+    ...(drills.length
+      ? [{ label: "Session timer", value: "timer" }]
+      : [{ label: "Change minutes or players", value: "adjust" }]),
     ...(drills.length && !c.staff
       ? [{ label: "Log the whole session", value: "finish" }]
       : []),
+    ...(plan && c.practice.roster.length
+      ? [{ label: "Players", value: "players" }]
+      : []),
     ...(drills.length
-      ? [{ label: "Build another session", value: "build" }]
+      ? [
+          { label: "Change minutes or players", value: "adjust" },
+          { label: "Another session", value: "presets" },
+        ]
       : []),
     { label: "Shared plans", value: "shared" },
-    ...(!c.staff ? [{ label: "Training log", value: "log" }] : []),
-    { label: "Drill library", value: "library" },
+    ...(!c.staff ? [{ label: "Log", value: "log" }] : []),
+    { label: "Library", value: "library" },
   ];
-  const url = drills.length
-    ? (c.open("Open plan", "plan") as { url: string }).url
-    : "";
+  const share = !!plan && recipients(c, plan).length > 0;
   return panel(c, {
     title,
     done,
-    picture: one && drawn(c, one),
-    lines: [
-      c.staff ? escapeMarkdown(c.data.name) : "",
-      plan
-        ? [
-            drills.length ? "" : minutes,
-            practiceGroupLabel(plan),
-            plan.goalie ? goalieSessionPace(drills) : "",
-            ...plan.participants.flatMap((p, n) =>
-              p.id === c.practice.self?.id
-                ? []
-                : [
-                    `${plan.goalie && n === 0 ? "Goalie " : ""}${escapeMarkdown(label(p))}`,
-                  ],
-            ),
-          ]
-            .filter(Boolean)
-            .join(", ")
-        : "",
-      ...planned.map(
-        (x, n) => `${n + 1}. **${x.title}** ${counted(x.minutes, "minute")}`,
-      ),
-    ],
-    body: [
-      one &&
-        pick(
-          c.id("planat", c.stamp()),
-          "View or change a drill",
-          planned.map((x, n) => ({
-            label: `${n + 1}. ${x.title}`,
-            value: String(n),
-          })),
-          String(chosen),
-        ),
-      one &&
-        id !== undefined &&
-        some(
-          press(
-            "howto",
-            c.id(
-              "drill",
-              `${id}.${one.selectedCount}${one.selectedGoalie ? "g" : "s"}`,
-            ),
+    lines: plan
+      ? planned.map(
+          (x) =>
+            `**${x.title}:** ${counted(x.minutes, "minute")}, ${company(c, plan, x)}`,
+        )
+      : [],
+    body: one
+      ? [
+          pick(
+            c.id("planat", c.stamp()),
+            "Choose a drill",
+            planned.map((x, n) => ({
+              label: `${n + 1}. ${x.title}`,
+              value: String(n),
+            })),
+            String(chosen),
           ),
-          chosen > 0 && press("moveup", c.id("moveup", c.stamp(chosen))),
-          press("takeout", c.id("takeout", c.stamp(chosen))),
-          !c.staff &&
+          some(
             press(
-              "logit",
+              "howto",
               c.id(
-                "single",
-                c.stamp(
-                  `${id}.${one.selectedCount}${one.selectedGoalie ? "g" : "s"}`,
-                ),
+                "drill",
+                `${id}.${one.selectedCount}${one.selectedGoalie ? "g" : "s"}`,
               ),
             ),
-        ),
-      some(
-        drills.length
-          ? press("start", c.id("run", c.stamp(0)))
-          : press("buildplan", c.id("build")),
-        drills.length > 0 && press("changeplan", c.id("adjust")),
-        !!share && press("sharesession", c.id("share")),
-      ),
-      url !== "" && some(press(c.staff ? "openplan" : "timer", url)),
-      ...sessionMenu(c),
-      pick(c.id("more", c.stamp()), "More on this plan", more),
-    ],
+            chosen > 0 && press("moveup", c.id("moveup", c.stamp(chosen))),
+            press("takeout", c.id("takeout", c.stamp(chosen))),
+            !c.staff &&
+              press(
+                "logit",
+                c.id(
+                  "single",
+                  c.stamp(
+                    `${id}.${one.selectedCount}${one.selectedGoalie ? "g" : "s"}`,
+                  ),
+                ),
+              ),
+          ),
+          some(press("adddrill", c.id("library")), press("done", c.id("plan"))),
+        ]
+      : [
+          some(
+            ...(drills.length
+              ? [
+                  press("start", c.id("run", c.stamp(0))),
+                  press("changeplan", c.id("order")),
+                  share && press("sharesession", c.id("share")),
+                ]
+              : [
+                  press("buildplan", c.id("build")),
+                  press("readymade", c.id("presets")),
+                ]),
+          ),
+          pick(c.id("more", c.stamp()), "More on this plan", more),
+        ],
+  });
+}
+
+/** The ready-made sessions, or one built afresh. */
+function otherSessions(c: Training) {
+  return panel(c, {
+    title: "Another session",
+    body: [...sessionMenu(c), some(press("buildplan", c.id("build")))],
+    back: c.id("plan"),
+    planned: true,
+  });
+}
+
+function timer(c: Training) {
+  check(c.practice.plan?.drills.length, "Plan unavailable.");
+  const url = (c.open("Open plan", "plan") as { url: string }).url;
+  return panel(c, {
+    title: "Session timer",
+    body: [some(press(c.staff ? "openplan" : "timer", url))],
+    back: c.id("plan"),
+    planned: true,
   });
 }
 
@@ -504,6 +520,12 @@ export function planAction(c: Training, action: string) {
       return preset(c, action);
     case "plan":
       return planPage(c);
+    case "order":
+      return planPage(c, 0);
+    case "presets":
+      return otherSessions(c);
+    case "timer":
+      return timer(c);
     case "planat":
     case "moveup":
     case "takeout":

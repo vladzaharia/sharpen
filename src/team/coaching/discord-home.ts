@@ -42,6 +42,8 @@ export const MORE = [
   "prep",
   "net-games",
   "usage",
+  "presets",
+  "timer",
 ];
 
 /** The plan's first drill; without a plan, a new one each day, and each time another is asked for. */
