@@ -3735,13 +3735,20 @@ try {
       await page
         .getByRole("heading", { name: "Players", exact: true })
         .waitFor();
-      await page.getByRole("button", { name: "Status", exact: true }).click();
-      await page.getByRole("menuitem", { name: /^Suspended/ }).waitFor();
+      // Suspended has a chip of its own once somebody is; the rest are under Status.
+      const show = page.getByRole("group", { name: "Show", exact: true });
+      await show.getByRole("button", { name: /^Suspended/ }).waitFor();
+      await show.getByRole("button", { name: "Status", exact: true }).click();
+      await page.getByRole("menuitem", { name: /^Ignored/ }).waitFor();
       assert.equal(
         await page.getByRole("menuitem", { name: /^Not on league/ }).count(),
         0,
       );
       await page.keyboard.press("Escape");
+      assert.equal(
+        await show.getByRole("button", { name: /^Not on league/ }).count(),
+        0,
+      );
       leagueOffered = true;
       leagueState = leagueStates.unlinked;
       await page.goto(`${origin}/league?guild=${guildId}`);
@@ -3806,7 +3813,7 @@ try {
             "Games",
             ["This week", "Games", "League sync", "Sync history", "Rules"],
           ],
-          ["Team", ["Players", "People", "Teams", "Roles"]],
+          ["Team", ["Players", "People", "Suspended", "Teams", "Roles"]],
           [
             "Sharpening",
             [
@@ -3846,6 +3853,7 @@ try {
           [
             "Players",
             "People",
+            "Suspended",
             "Teams",
             ...playersFixture.teams.map(({ name }) => name),
             "Roles",
@@ -3857,19 +3865,24 @@ try {
           ["Server", ["Roles", "Channels", "Time zone"]],
           [
             "Teams",
-            ["League and rinks", "Rulebooks", "Team defaults", "Messages"],
+            [
+              "League and rinks",
+              "Sync history",
+              "Rulebooks",
+              "Team defaults",
+              "Messages",
+            ],
           ],
           ["Sharpening", ["Bookings", "Session posts", "Equipment", "Offers"]],
           ["Ice times", ["Area and rinks", "Weekly posts"]],
         ]) {
-          const list = page.getByRole("list", { name: heading, exact: true });
-          await list.waitFor();
+          const section = page.getByRole("region", {
+            name: heading,
+            exact: true,
+          });
+          await section.getByRole("link").first().waitFor();
           assert.deepEqual(
-            await list
-              .getByRole("link")
-              .evaluateAll((nodes) =>
-                nodes.map((node) => node.getAttribute("aria-label")),
-              ),
+            await section.locator("a strong").allTextContents(),
             links,
           );
         }
