@@ -66,8 +66,10 @@
     block-size: 14px;
     stroke-width: 2.6;
   }
+  /* Narrower than its neighbours rather than under the next one: each takes its own presses. */
   .shell-header__back {
-    margin-inline-end: -8px;
+    inline-size: 36px;
+    min-inline-size: 36px;
   }
   .shell-header__back > svg {
     inline-size: 24px;
