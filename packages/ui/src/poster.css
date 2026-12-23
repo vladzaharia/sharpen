@@ -99,14 +99,22 @@
       .ui-stack__block[data-form="open"][data-paint="accent"]:not([data-quiet])
       *
   )::before {
+    /* Up to the edge of the page, where it may be cut off. */
+    --out: var(--pad-r, 0px);
     --room: calc(100cqi - 1em * var(--run, var(--sum)));
     content: "";
     position: absolute;
     z-index: -1;
-    inset: 0 0 0 auto;
-    /* Nothing under 84 px. */
-    inline-size: clamp(0px, (var(--room) - 84px) * 999, var(--room));
-    background: var(--th-day, none) 100% 50% / contain no-repeat;
+    inset: 0 calc(var(--out) * -1) 0 auto;
+    /* Nothing where the word leaves less than 84 px. */
+    inline-size: clamp(
+      0px,
+      (var(--room) - 84px) *
+      999,
+      var(--room) +
+      var(--out)
+    );
+    background: var(--th-day, none) 100% 100% / contain no-repeat;
     pointer-events: none;
   }
   .ui-poster__text[data-measure] .ui-poster__line {
