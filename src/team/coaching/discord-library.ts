@@ -197,26 +197,52 @@ function library(c: Training, action: string) {
         searchRank(a.x, query) - searchRank(b.x, query) ||
         (category === "Basics" ? byBasics(a.i, b.i) : 0),
     );
-  const title = saved
-    ? "Saved drills"
-    : net
-      ? "Goalie drills"
-      : "Drill library";
   if (action === "surprise" && choices.length) {
     const one =
       choices[Number(BigInt(c.context.i.id) % BigInt(choices.length))];
     if (one) return lesson(c, one.i, one.x);
   }
   const who = net === undefined ? "" : net ? " for goalies" : " for skaters";
-  // With drills to show, the count is the heading; a saved list keeps its name.
-  const count = `${counted(choices.length, "drill")}${who}`;
+  // The first line says what is there, or what was looked for and not found.
+  const forWhom = selected
+    ? ` for ${selected.label}`
+    : net === undefined
+      ? ""
+      : net
+        ? " for goalies"
+        : " for skaters";
+  const count = `${counted(choices.length, "drill")}${forWhom}`;
+  // The same search for each other group: the closest one in size that has any.
+  const nearest = () => {
+    if (!selected) return "";
+    const [found] = groups
+      .map((g) => ({
+        g,
+        n: drills.filter((_, i) =>
+          match(previewDrill(i, { count: g.people, net: g.goalie })),
+        ).length,
+      }))
+      .filter(({ n }) => n)
+      .sort(
+        (a, b) =>
+          Number(a.g.goalie !== selected.goalie) -
+            Number(b.g.goalie !== selected.goalie) ||
+          Math.abs(a.g.people - selected.people) -
+            Math.abs(b.g.people - selected.people),
+      );
+    return found
+      ? `\nWith ${found.g.label} there ${found.n === 1 ? "is 1" : `are ${found.n}`}`
+      : "";
+  };
   const body = [
     text(
       choices.length
         ? saved
-          ? `### ${title}\n${count}`
+          ? `### Saved drills\n${count}`
           : `### ${count}`
-        : `### ${title}\n${saved ? "No saved drills" : "No drills match"}`,
+        : saved
+          ? "### No saved drills"
+          : `### No drill${!selected && query ? ` for “${escapeMarkdown(query)}”` : forWhom}${nearest()}`,
     ),
   ];
   if (choices.length)
@@ -344,6 +370,15 @@ function partWords(i: number, x: Activity, part: Chosen) {
 /** The part of the ice the drill is skated on, drawn from its own tracks. */
 const drawn = (c: Training, x: Activity): PictureSpec => {
   const { view: at, tracks, focus, cones } = x.pair.show;
+  const { personId } = c.actor;
+  const me = personId
+    ? c.context.core.storage.sql
+        .exec<{ number: string | null }>(
+          "SELECT number FROM people WHERE id = ?",
+          personId,
+        )
+        .toArray()[0]?.number
+    : "";
   return {
     face: "drill",
     alt: `${x.title}: the path on the ice`,
@@ -352,6 +387,7 @@ const drawn = (c: Training, x: Activity): PictureSpec => {
       tracks,
       focus,
       cones,
+      number: me ?? "",
       stub: { day: "Drill", date: String(x.minutes), rink: "minutes" },
       us: teamClub(c.context.core, c.actor.teamId) ?? {
         name: c.data.name,

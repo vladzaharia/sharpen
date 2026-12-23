@@ -405,7 +405,7 @@ describe("Private training in Discord", () => {
       drillMenus(found).flatMap((n) => n.options?.map((o) => o.value)),
     ).toContain("16.1s");
     const empty = await form(modal, { query: "nofindings", group: "any" });
-    expect(empty.text).toContain("No drills match");
+    expect(empty.text).toContain("### No drill");
     await build("1s");
     const goalies = await skill("5");
     expect(

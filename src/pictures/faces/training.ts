@@ -22,7 +22,7 @@ import {
 import { sweater } from "./sweater";
 
 export type Drill = Pick<Scene, "view" | "tracks" | "focus" | "cones"> & {
-  /** The reader's number, on the sweater they skate as. */
+  /** The reader's number, on the sweater they skate as; 1 without one. */
   number?: string;
   /** What the stub says. */
   stub: { day: string; date: string; rink: string };
@@ -125,16 +125,23 @@ export function drill(data: Drill, club: Club, alt: string) {
   const skated = path(data.tracks[focus]);
   const passed = path(data.tracks.p);
   const [start, end] = [skated[0], skated.at(-1)];
+  const me = data.number || "1";
+  // Everyone else wears a number of their own, never the reader's.
+  let next = 1;
+  const other = () => {
+    do next++;
+    while (String(next) === me);
+    return String(next);
+  };
   const others = Object.entries(data.tracks)
     .filter(([id]) => id !== "p" && id !== focus)
     .map(([id, track]) => {
       const where = path(track)[0];
       if (!where) return "";
       const rival = id.startsWith("-");
-      return man(where, 76, id.replace("-", ""), rival ? theirs : club);
+      return man(where, 76, other(), rival ? theirs : club);
     })
     .join("");
-  const me = data.number || focus;
   const moves = skated.length > 1 && start && end;
   const rest = passed.at(-1);
   const body = `<path fill="#f1f6f9" d="M0 0H${STUB_X}V${HEIGHT}H0Z"/>${lines}${net}${cones}${
