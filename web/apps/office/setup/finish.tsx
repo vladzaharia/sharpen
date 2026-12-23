@@ -65,6 +65,8 @@ export function findings(data: SetupData) {
     })),
   ].flatMap(({ slot, health, role }) => {
     if (health !== "missing" && health !== "cant-post") return [];
+    // With no role set everyone can reserve, so there is nothing to report.
+    if (role && slot === "sharpening.reserve") return [];
     const label = slotLabel(slot, role);
     if (!label) return [];
     const channel = !role && check?.destinations?.[slot];

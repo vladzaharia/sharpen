@@ -269,7 +269,8 @@ export const ROLE_SLOT_COPY = {
   "core.administrators": {
     label: "Administrators",
     grants: "Everything, including roles",
-    lost: "Nobody can manage roles",
+    // Discord's own administrators still can, so nothing is lost without the role.
+    lost: undefined,
   },
   "core.managers": {
     label: "Managers",
@@ -289,7 +290,7 @@ export const ROLE_SLOT_COPY = {
   "sharpening.reserve": {
     label: "Can reserve",
     grants: "Book a slot",
-    lost: "Nobody can book a slot",
+    lost: undefined,
   },
   "sharpening.priority": {
     label: "Priority",
