@@ -1137,7 +1137,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
  * and on past a question that starts before it is listed. @param {Page} page */
 async function steps(page) {
   await way(page, "Film");
-  await seek(page, 36);
+  await goTo(page, 36);
   const press = async (/** @type {string} */ name) => {
     await button(page, name).click();
     return seconds(page);
@@ -1166,6 +1166,7 @@ export async function checkTealOnBlack({ page, errors }) {
         const read = getComputedStyle(e);
         return [read.getPropertyValue("--hone"), read.color];
       });
+  await page.locator(".hone-keys [data-settings]").first().click();
   for (const part of [".hone-keys", ".hone-knobs"])
     assert.equal((await colors(part))[0], "#12e8ca", `${part} teal`);
   assert.equal((await colors(".hone-keys__play >> nth=0"))[1], "rgb(0, 0, 0)");
