@@ -30,6 +30,7 @@
     flex: none;
     place-items: center;
     inline-size: 36px;
+    --plate: 36px;
   }
   .rally-alert__sign > svg {
     inline-size: 22px;
@@ -56,7 +57,7 @@
     display: flex;
     flex: none;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 8px 10px;
   }
   .rally-alert__answers > .button {
     flex: none;
@@ -74,8 +75,8 @@
     flex-basis: calc(100% - 110px);
   }
   .rally-alert > .rally-alert__answers:has(.button + .button) {
-    flex: 1 1 calc(100% - 46px);
+    flex: 1 1 calc(100% - 36px);
     order: 1;
-    margin-inline-start: 46px;
+    margin-inline-start: 36px;
   }
 }

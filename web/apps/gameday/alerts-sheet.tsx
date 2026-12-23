@@ -3,7 +3,7 @@ import {
   ClipboardList,
   Clock,
   type LucideIcon,
-  MapPin,
+  Map as RinkMap,
   Rows3,
   Shield,
   TriangleAlert,
@@ -25,7 +25,7 @@ import styles from "./alerts-sheet.css?url";
 const SIGNS: Record<NeedSign, LucideIcon> = {
   failed: TriangleAlert,
   time: Clock,
-  place: MapPin,
+  place: RinkMap,
   sheet: ClipboardList,
   ban: Shield,
   lineup: Rows3,

@@ -90,7 +90,7 @@ describe("alert model", () => {
     expect(inPlace(later, "a1")).toBe(true);
   });
 
-  it("leads with what the source says, and names the fact that differs under it", () => {
+  it("leads with what the source says, with ours under it", () => {
     const schedule = (title: string, note: string) => ({
       ...change,
       id: title,
@@ -110,12 +110,8 @@ describe("alert model", () => {
       }),
     ).map(({ sign, title, note }) => [sign, title, note]);
     expect(words).toEqual([
-      [
-        "time",
-        "Rink schedule says 9:45 PM · Ours 9:30 PM",
-        "Game time differs",
-      ],
-      ["place", "League says Rink 3 · Ours Rink 2", "Game rink differs"],
+      ["time", "Rink schedule says 9:45 PM", "Ours 9:30 PM"],
+      ["place", "League says Rink 3", "Ours Rink 2"],
       ["sheet", "League result differs", "League 5–4 · Ours 4–4"],
     ]);
   });

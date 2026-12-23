@@ -43,6 +43,9 @@ export type Need = {
   review?: { id: string; minimum: number | null; openEnded: boolean };
 };
 
+const sentence = (words: string) =>
+  words.charAt(0).toUpperCase() + words.slice(1);
+
 /** A failed post and the league's differences as the snapshot reports them; one order, so one answer never moves the rest. */
 export function needsOf(game: Snapshot): Need[] {
   const needs: Need[] = [];
@@ -64,7 +67,10 @@ export function needsOf(game: Snapshot): Need[] {
           ]
         : [],
     });
-  for (const change of game.leagueChanges ?? [])
+  for (const change of game.leagueChanges ?? []) {
+    const [says, ...ours] = change.title
+      ? (change.note?.split(" · ") ?? [])
+      : [];
     needs.push({
       key: `league:${change.id}`,
       sign: !change.title
@@ -72,14 +78,12 @@ export function needsOf(game: Snapshot): Need[] {
         : change.title === scheduleTitle("time")
           ? "time"
           : "place",
-      // What the source says is the news; which fact differs stands under it.
+      // What the source says is the news; ours stands under it.
       title: change.title
-        ? (change.note ?? change.title)
+        ? (says ?? change.title)
         : leagueChangeTitle(change.what),
       note: change.title
-        ? change.note
-          ? change.title
-          : null
+        ? ours.join(" · ") || null
         : leagueChangeNote(change.league, change.ours),
       error: false,
       answers: change.choices.map((choice, at) => ({
@@ -95,6 +99,7 @@ export function needsOf(game: Snapshot): Need[] {
         primary: at === 0,
       })),
     });
+  }
   // The open eligibility and below-start states the Discord alerts show, from the same server function.
   const names = new Map((game.people ?? []).map((p) => [p.id, p.name]));
   for (const issue of game.eligibility?.lineup ?? [])
@@ -140,7 +145,7 @@ export function needsOf(game: Snapshot): Need[] {
       sign: "ban",
       title: `${DISC_LIKELY}: ${review.name}`,
       note: review.minimum
-        ? discLikelyGames(review.minimum, review.openEnded)
+        ? sentence(discLikelyGames(review.minimum, review.openEnded))
         : null,
       error: false,
       answers: [],
