@@ -3,7 +3,9 @@ import {
   REMINDER_LEVEL_REFUSAL,
   REMINDER_LEVELS,
   type ReminderLevel,
+  SPOT_NOTE,
 } from "../copy";
+import { moduleOn, modulesOf } from "../core/module-registry";
 import { fact, pick, text, view } from "../discord/parts";
 import { answerTo, idOf, under } from "../discord/views/private";
 import { modalValue } from "../discord-ui";
@@ -46,11 +48,11 @@ export function reminderLevel(sql: Sql, personId: string): ReminderLevel {
 }
 
 /** The kinds of reminder DM a level decides; the levels' descriptions in copy.ts say which each level sends. */
-export type ReminderKind = "nudge" | "gameday" | "offer" | "change" | "lineup";
+export type ReminderKind = "nudge" | "gameday" | "sub" | "change" | "lineup";
 const KIND_LEVELS: Record<ReminderKind, readonly ReminderLevel[]> = {
   nudge: ["all"],
   gameday: ["all", "gameday"],
-  offer: ["all", "gameday"],
+  sub: ["all", "gameday"],
   change: ["all", "gameday", "essentials"],
   lineup: ["all", "gameday", "essentials"],
 };
@@ -75,6 +77,8 @@ const YOUR_NIGHT = [
   "when to leave, your room and your line",
 ] as const;
 const SUB_ASKS = ["roster_sub", "", "Requests to sub"] as const;
+/** A spot somebody waits for is their own wish, so it comes at every level. */
+const SPOT = ["sharpening", "Sharpening", "a spot you waited for"] as const;
 /** The first line and what reaches the player, for each level. */
 const REACHES: Record<
   ReminderLevel,
@@ -123,17 +127,23 @@ function remindersView(
 ) {
   const { say, facts } = REACHES[level];
   const quiet = quietTimes(context.core)?.team;
+  const sharpens = moduleOn(modulesOf(context.core.storage), "sharpening");
   return view({
     ...(done && { done }),
     body: [
-      text([`### ${say}`, ...facts.map((one) => fact(...one))].join("\n")),
+      text(
+        [
+          `### ${say}`,
+          ...[...facts, ...(sharpens ? [SPOT] : [])].map((one) => fact(...one)),
+        ].join("\n"),
+      ),
       pick(
         idOf(context, "reminders-submit"),
         "What you get",
         REMINDER_LEVELS.map(({ label, value, description }) => ({
           label,
           value,
-          note: description,
+          note: sharpens ? `${description}, ${SPOT_NOTE}` : description,
         })),
         level,
       ),

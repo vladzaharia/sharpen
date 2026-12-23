@@ -33,7 +33,6 @@ import {
   shareOffers,
 } from "./offers";
 import { gameSeasonStarted } from "./posts";
-import { levelSends } from "./reminders";
 import { publishedSpot, slotKind } from "./roster";
 import { gameSettings } from "./settings";
 import { localInstant } from "./timing";
@@ -178,7 +177,6 @@ type Candidate = {
   personId: string;
   hasProfile: boolean;
   roles: string[];
-  reminders: string;
   status: "in" | "out" | "maybe" | null;
   answeredAt: number | null;
 };
@@ -214,9 +212,8 @@ function candidates(sql: Sql, game: Game): Candidate[] {
       person_id: string;
       registered_at: number | null;
       roles: string;
-      reminders: string | null;
     }>(
-      "SELECT discord_id, person_id, registered_at, roles, reminders FROM profiles WHERE person_id IS NOT NULL",
+      "SELECT discord_id, person_id, registered_at, roles FROM profiles WHERE person_id IS NOT NULL",
     )
     .toArray()) {
     const roles = JSON.parse(row.roles) as string[];
@@ -227,7 +224,6 @@ function candidates(sql: Sql, game: Game): Candidate[] {
       personId: row.person_id,
       hasProfile: row.registered_at !== null,
       roles,
-      reminders: row.reminders ?? "all",
       status: given?.status ?? null,
       answeredAt: given ? given.set_at * 1000 : null,
     });
@@ -240,7 +236,6 @@ function candidates(sql: Sql, game: Game): Candidate[] {
         personId,
         hasProfile: false,
         roles: [],
-        reminders: "all",
         status: given.status,
         answeredAt: given.set_at * 1000,
       });
@@ -298,8 +293,7 @@ type Ranked = {
 
 /**
  * A game's members in offer order. At the In answer the order counts members
- * who are In or have not answered; the sweep counts only In members whose
- * reminder level allows offer DMs.
+ * who are In or have not answered; the sweep counts only In members.
  */
 function rankGame(
   sql: Sql,
@@ -319,7 +313,7 @@ function rankGame(
     eligible:
       (mode === "answer"
         ? member.status === "in" || member.status === null
-        : member.status === "in" && levelSends(member.reminders, "offer")) &&
+        : member.status === "in") &&
       eligible(sql, ctx, config, game.id, member, now),
   }));
   return {
@@ -914,13 +908,12 @@ function converts(
     .exec<{
       person_id: string;
       roles: string;
-      reminders: string | null;
     }>(
-      "SELECT person_id, roles, reminders FROM profiles WHERE discord_id = ?",
+      "SELECT person_id, roles FROM profiles WHERE discord_id = ?",
       row.user_id,
     )
     .toArray()[0];
-  if (!member || !levelSends(member.reminders, "offer")) return false;
+  if (!member) return false;
   if (!gameSeasonStarted(sql, row.game_id)) return false;
   if (!tableExists(sql, "availability")) return false;
   const status = sql
@@ -1164,18 +1157,6 @@ export function offerNoticeReady(
   if (row.outcome !== null || row.via !== "dm" || !config) return "drop";
   if (!gameSeasonStarted(sql, row.game_id)) return "drop";
   const now = Math.floor(nowMs / 1000);
-  // The level may have changed since the offer was queued: it ends, and the sweep passes the spot on.
-  const level = sql
-    .exec<{ reminders: string | null }>(
-      "SELECT reminders FROM profiles WHERE discord_id = ?",
-      userId,
-    )
-    .toArray()[0]?.reminders;
-  if (!levelSends(level, "offer")) {
-    endOffers(sql, [row], "expired", now);
-    storage.kv.put(OFFER_SWEEP_KEY, nowMs);
-    return "drop";
-  }
   if (now > cutoffOf(config) - LAST_DM_SECONDS) {
     endOffers(sql, [row], "expired", now);
     storage.kv.put(OFFER_SWEEP_KEY, nowMs);

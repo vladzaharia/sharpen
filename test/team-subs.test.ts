@@ -557,6 +557,34 @@ describe("sub asks", () => {
   // The queued sub DM is a stand-in; its Accept and Decline controls come with the Discord side.
   beforeEach(() => allowNoControl());
 
+  it("asks a sub at Changes only without a direct message, and Your night with one", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId, startsAt }) => {
+      for (const [id, level] of [
+        ["s1", "essentials"],
+        ["s2", "gameday"],
+      ])
+        sql.exec(
+          "UPDATE profiles SET reminders = ? WHERE person_id = ?",
+          level,
+          id,
+        );
+      const ask = startAsk(
+        sql,
+        as("cap"),
+        gameId,
+        { kind: "skater", mode: "all", personIds: ["s1", "s2"] },
+        startsAt - 86400,
+        QUIET,
+      );
+      expect(people(sql, ask.id)).toMatchObject({
+        s1: { state: "asked" },
+        s2: { state: "asked" },
+      });
+      expect(notices(sql).map((n) => n.user_id)).toEqual(["d-s2"]);
+    });
+  });
+
   it("does not ask a sub who saved time away while waiting", async () => {
     const { inside } = await server();
     await inside(({ sql, gameId, startsAt }) => {

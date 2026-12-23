@@ -502,6 +502,8 @@ export const REMINDER_LEVELS = [
   },
 ] as const;
 export type ReminderLevel = (typeof REMINDER_LEVELS)[number]["value"];
+/** What every level adds where the server sharpens. */
+export const SPOT_NOTE = "sharpening spots";
 
 /** The lineup shapes, one name on every surface. */
 export const FORWARD_LINES = "Forward lines";
