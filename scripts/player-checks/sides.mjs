@@ -4,7 +4,7 @@ import { guildId, mockPlayer, playerUrl } from "./fixture.mjs";
 
 // What opens beside a page leaves the page as it is: the same element, at the same place, and
 // nothing of it read again.
-const SIDES = ["settings/duties", "credits", "blocked", "messages"];
+const SIDES = ["profile", "settings/duties", "credits", "blocked", "messages"];
 const PLACES = ["/schedule", "/games", "/games/g1", "/hone"];
 // The sides' own reads. Notices are made of the player's own summary, `/api/player`.
 const OWN =

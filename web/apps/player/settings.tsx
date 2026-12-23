@@ -204,13 +204,12 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
     ) : (
       <>
         <h2>No profile yet</h2>
-        <Link
-          to={playerPaths.profile}
-          search={clubSearch(guild)}
+        <SideLink
+          side="profile"
           className="button button--primary stride-settings__wide"
         >
           Open my profile
-        </Link>
+        </SideLink>
         <div className="stride-settings__part">
           <More />
         </div>

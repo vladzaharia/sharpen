@@ -52,7 +52,7 @@ export function HomeAccount({
         <a
           className="shell-account__stripe"
           href={appHref(
-            `${playerPaths.profile}?${new URLSearchParams({ guild })}`,
+            `${playerPaths.home}?${new URLSearchParams({ guild, side: "profile" })}`,
           )}
           data-paint="accent"
         >

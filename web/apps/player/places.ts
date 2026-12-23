@@ -182,7 +182,7 @@ export function stridePlaces(
     "team",
     now.number ? `plate:${now.number}` : "icon:user-round",
     MY_PROFILE,
-    link(playerPaths.profile),
+    "?side=profile",
     "number positions phone record jersey sweater",
     now.position,
   );

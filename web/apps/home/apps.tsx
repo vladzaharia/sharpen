@@ -46,7 +46,7 @@ import {
 import { accountHref } from "../../hosts";
 import { offlineOf } from "../../offline/attached";
 import { useSignal } from "../../offline/signal";
-import { ownProfilePath } from "../../own-profile";
+import { ownProfileDoor } from "../../own-profile";
 import { playerPaths } from "../../routes";
 import { HomeAccount } from "../../shell/account/home";
 import { needsSignal } from "../../shell/account/phone";
@@ -198,8 +198,10 @@ export function MyApps() {
           <>
             {state === "apps" && !guest && (
               <Link
-                to={ownProfilePath(hasStride)}
-                search={scopedSearch(search, guild ?? "")}
+                {...ownProfileDoor(
+                  hasStride,
+                  scopedSearch(search, guild ?? ""),
+                )}
               >
                 <UserRound size={20} strokeWidth={2.3} aria-hidden />
                 {MY_PROFILE}
@@ -388,7 +390,7 @@ function Page({
               "home-apps__join",
             )}
             href={appHref(
-              `${playerPaths.profile}?${new URLSearchParams({ guild: club.guildId })}`,
+              `${playerPaths.home}?${new URLSearchParams({ guild: club.guildId, side: "profile" })}`,
             )}
             onClick={needsSignal("Registering needs a signal")}
           >
