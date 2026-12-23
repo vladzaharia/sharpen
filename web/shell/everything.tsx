@@ -16,9 +16,11 @@ import {
 import { flushSync } from "react-dom";
 import { drag, flip, move } from "../../packages/ui/src";
 import { durations, media } from "../../packages/ui/src/tokens";
+import { ownerOf } from "../../src/hosts";
 import type { GroupId } from "../../src/shell/app";
 import type { Entry } from "../../src/shell/directory";
 import { HoneMark } from "../apps/hone/mark";
+import { appHref } from "../client";
 import { SIDE, sideAt } from "./area";
 import { Find } from "./find";
 import { useFrame } from "./frame";
@@ -121,7 +123,11 @@ const Row = memo(function Row({
       <a
         {...(id && { id, role: "option", tabIndex: -1, "aria-selected": top })}
         className="shell-everything__row"
-        href={router.buildLocation(placeAt(router, entry.to)).publicHref}
+        href={
+          guide(entry.to)
+            ? appHref(entry.to)
+            : router.buildLocation(placeAt(router, entry.to)).publicHref
+        }
         aria-current={here ? "page" : open ? "true" : undefined}
         aria-haspopup={sheet && !id ? "dialog" : undefined}
         onClick={(event) => {
@@ -146,6 +152,9 @@ const Row = memo(function Row({
     </li>
   );
 });
+
+/** The guides are pages of their own, outside the router: the browser follows them. */
+const guide = (path: string) => ownerOf(path.split(/[?#]/)[0] ?? "") === "docs";
 
 /** The parts of a path as the router wants them. */
 export function placeAt(router: ReturnType<typeof useRouter>, path: string) {
@@ -445,7 +454,8 @@ export function Everything({
         event.metaKey ||
         event.ctrlKey ||
         event.shiftKey ||
-        event.altKey
+        event.altKey ||
+        guide(entry.to)
       )
         return;
       event.preventDefault();

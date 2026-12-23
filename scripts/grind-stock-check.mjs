@@ -1,12 +1,43 @@
 import assert from "node:assert/strict";
 
+/** The hollow as the pages say it. */
+const cutWords = (ring) => ring.label.replace(/["″](?=$| )/, "″");
+
+/** A refresh that fails keeps what was read, and says so with a way back. */
+export async function checkUnreadRefresh(page, said, kept) {
+  const unread = (route) =>
+    route.fulfill({ status: 503, json: { error: "Unavailable." } });
+  await page.route("**/api/dashboard**", unread);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+  );
+  const notice = page.getByText(said, { exact: true });
+  await notice.waitFor();
+  assert.ok(await kept.isVisible());
+  // Across a desk the notice still reads as one line, not as two ends of a slope.
+  const narrow = page.viewportSize();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const words = await notice.boundingBox();
+  const way = await page
+    .getByRole("button", { name: "Try again", exact: true })
+    .boundingBox();
+  assert.ok(
+    Math.abs(words.y + words.height / 2 - (way.y + way.height / 2)) <
+      way.height / 2,
+    `${said} at 1440: words ${Math.round(words.y)}, Try again ${Math.round(way.y)}`,
+  );
+  await page.setViewportSize(narrow);
+  await page.unroute("**/api/dashboard**", unread);
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await notice.waitFor({ state: "hidden" });
+}
+
 /** Only synthetic dashboard data reaches this surface. No physical equipment is changed. */
 export async function checkGrindStock({
   page,
   dashboard,
   url,
   by,
-  field,
   writes,
   action,
 }) {
@@ -26,55 +57,65 @@ export async function checkGrindStock({
   ];
   const before = writes.length;
   await page.goto(url("hollows"));
-  const rows = by("list", "Rings").getByRole("listitem");
-  await rows.nth(0).getByText("Empty").waitFor();
-  await rows.nth(1).getByText("Low").waitFor();
-  await rows.nth(1).getByText("≈ 0 pairs").waitFor();
-  const details = by("dialog", "Ring details");
-  await rows
-    .first()
-    .getByRole("button", { name: /ring details/ })
-    .press("Enter");
-  await details.getByText(`0 of ${empty.cycle_capacity}`).waitFor();
-  await details.getByText(String(empty.reserved), { exact: true }).waitFor();
+  const stock = by("list", "Rings on offer");
+  const rows = stock.getByRole("listitem");
+  await rows.nth(0).getByText("Empty", { exact: true }).waitFor();
+  await rows.nth(1).getByText("Low, 0 pairs").waitFor();
+  await checkUnreadRefresh(page, "Couldn’t load the hollows.", stock);
+  const open = (ring) =>
+    stock.getByRole("button", { name: new RegExp(cutWords(ring)) }).first();
+  const details = by("dialog", cutWords(empty));
+  await open(empty).press("Enter");
+  await details.getByText(`of ${empty.cycle_capacity} cycles left`).waitFor();
   await by("button", "Set remaining", details).click();
   const adjust = by("dialog", "Set remaining");
-  const number = field("remaining", adjust);
+  const number = adjust.getByRole("textbox", { name: "New count" });
+  const set = by("button", "Set remaining", adjust);
   assert.equal(await number.inputValue(), "0");
+  assert.ok(await set.isDisabled(), "Nothing changed, nothing to save");
   await number.fill(String(empty.cycle_capacity + 1));
-  await by("button", "Set remaining", adjust).click();
-  assert.ok(await number.evaluate((el) => el.validity.rangeOverflow));
+  assert.equal(await number.getAttribute("aria-invalid"), "true");
+  assert.ok(await set.isDisabled(), "More than the ring holds is not saved");
   assert.equal(writes.length, before);
+  // A typed count is asked about before it is thrown away.
   await page.goBack();
+  await by("button", "Discard", by("dialog", "Discard changes?")).click();
   await adjust.waitFor({ state: "hidden" });
 
   await by("button", "Ring history").click();
   const history = by("dialog", "Ring history");
-  await history.getByText("317 / 320").waitFor();
+  await history.getByText("28 pairs, 317 of 320 cycles").waitFor();
   await page.keyboard.press("Escape");
   await history.waitFor({ state: "hidden" });
-  await by("button", "Manage availability").click();
-  const stock = by("dialog", "Manage availability");
-  const toggles = stock.locator("details");
-  const extra = toggles.first().getByRole("checkbox").first();
-  await toggles.first().locator("summary").click();
-  await extra.check();
-  await toggles.first().locator("summary").click();
-  await toggles.last().locator("summary").click();
-  await toggles.first().locator("summary").click();
-  assert.ok(await extra.isChecked());
+  await by("button", "Hollows on offer").click();
+  const offer = by("dialog", "Hollows on offer");
+  const folds = offer.locator("details");
+  const extra = folds.first().locator("button[aria-pressed]").first();
+  await folds.first().locator("summary").click();
+  await extra.click();
+  await folds.first().locator("summary").click();
+  await folds.last().locator("summary").click();
+  await folds.first().locator("summary").click();
+  assert.equal(await extra.getAttribute("aria-pressed"), "true");
   await page.keyboard.press("Escape");
-  await stock.waitFor({ state: "hidden" });
+  await offer.waitFor({ state: "hidden" });
   assert.equal(writes.length, before);
 
-  const usage = by("dialog", "Completed pairs");
+  const usage = by("dialog", "Record usage");
   const record = by("button", "Record usage", usage);
+  const choose = () =>
+    usage
+      .getByRole("button", { name: cutWords(low), exact: true })
+      .first()
+      .click();
+  const fill = async () => {
+    await choose();
+    await usage.getByRole("textbox", { name: "Pairs" }).fill("2");
+    await usage.getByRole("textbox", { name: "Passes a blade" }).fill("6");
+  };
   await by("button", "Record usage").click();
-  await by("combobox", "Hollow", usage).click();
-  await by("option", low.label).click();
-  await field("uses", usage).fill("2");
-  await field("cyclesPerBlade", usage).fill("6");
-  await usage.getByText("24 cycles").waitFor();
+  await fill();
+  await usage.getByText("24 cycles", { exact: true }).waitFor();
   const old = low.generation;
   action((route) => {
     low.generation++;
@@ -85,27 +126,27 @@ export async function checkGrindStock({
     });
   });
   await record.click();
-  const refused = by("dialog", "Record usage");
-  await refused.getByText("This ring was replaced.").waitFor();
-  assert.equal(await by("button", "Record usage", refused).count(), 0);
+  const said = usage.getByRole("alert");
+  await said.getByText("This ring was replaced.").waitFor();
+  assert.equal(await record.count(), 0);
   assert.equal(writes.length, before + 1);
   assert.equal(writes.at(-1).generation, old);
   assert.equal(writes.at(-1).equipmentEpoch, dashboard.equipment.epoch);
-  await by("button", "Refresh Hollows", refused).click();
-  await refused.waitFor({ state: "hidden" });
-  await rows.nth(1).getByText("Low").waitFor({ state: "hidden" });
+  await by("button", "Refresh", usage).click();
+  await usage.waitFor({ state: "hidden" });
+  await rows.filter({ hasText: "Low" }).first().waitFor({ state: "hidden" });
   await rows.first().waitFor();
 
   await by("button", "Record usage").click();
-  await by("combobox", "Hollow", usage).click();
-  await by("option", low.label).click();
-  await field("uses", usage).fill("2");
-  await field("cyclesPerBlade", usage).fill("6");
+  await fill();
   action((route) =>
     route.fulfill({ status: 503, json: { error: "Still saving." } }),
   );
-  await record.click();
-  await usage.getByText("Still saving.").waitFor();
+  await record.press("Enter");
+  // Read out, and the pressed button is still the one to press again.
+  await said.getByText("Still saving.").waitFor();
+  const again = by("button", "Try again", usage);
+  await again.and(page.locator(":focus")).waitFor();
   const attempt = writes.at(-1);
   assert.equal(attempt.generation, low.generation);
   assert.equal(attempt.hollow, low.id);
@@ -113,19 +154,41 @@ export async function checkGrindStock({
     low.cycles_used = 24;
     return route.fulfill({ json: { saved: true } });
   });
-  await record.click();
+  await page.keyboard.press("Enter");
   await usage.waitFor({ state: "hidden" });
   assert.deepEqual(writes.at(-1), attempt);
-  await rows
-    .filter({ hasText: low.label })
-    .getByText(`${low.cycle_capacity - 24} cycles`)
+  await open(low)
+    .getByText(String(low.cycle_capacity - 24), { exact: true })
     .waitFor();
+
+  // While it saves, a second press of the question's button does nothing.
+  await open(low).click();
+  await by("button", "Replace ring", by("dialog", cutWords(low))).click();
+  const replace = by("dialog", "Replace this ring?");
+  const held = Promise.withResolvers();
+  action(async (route) => {
+    await held.promise;
+    return route.fulfill({ status: 503, json: { error: "Still saving." } });
+  });
+  const confirm = by("button", "Replace ring", replace);
+  const sent = writes.length;
+  await confirm.press("Enter");
+  await confirm.and(page.locator('[aria-disabled="true"]:focus')).waitFor();
+  await page.keyboard.press("Enter");
+  await confirm.click({ force: true });
+  held.resolve();
+  await replace.getByRole("alert").getByText("Still saving.").waitFor();
+  assert.equal(writes.length, sent + 1);
+  await confirm.and(page.locator(":focus:not([aria-disabled])")).waitFor();
+  await by("button", "Keep ring", replace).click();
+  await replace.waitFor({ state: "hidden" });
+
   const enabled = hollows.map((ring) => ring.enabled);
   for (const ring of hollows) ring.enabled = 0;
   await page.reload();
-  await page.getByText("No active rings.").waitFor();
+  await page.getByRole("heading", { name: "Nothing on offer" }).waitFor();
   assert.ok(await by("button", "Record usage").isDisabled());
-  assert.ok(await by("button", "Manage availability").isEnabled());
+  assert.ok(await by("button", "Choose hollows").isEnabled());
   hollows.forEach((ring, index) => {
     ring.enabled = enabled[index];
   });
@@ -141,36 +204,58 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
   const stocked = dashboard.hollows.find((ring) => ring.id === last.hollow_id);
   selected.enabled = 0;
   stocked.enabled = 1;
+  stocked.cycles_used = stocked.cycle_capacity;
+  await page.goto(url("requests"));
+
+  // A hollow on offer with an empty ring is opened by a new ring.
+  await by("button", "Replace ring").first().click();
+  const replace = by("dialog", "Replace this ring?");
+  await by("button", "Keep ring", replace).click();
+  await replace.waitFor({ state: "hidden" });
+  assert.equal(writes.length, before);
   stocked.cycles_used = 0;
   const stock = structuredClone(dashboard.hollows);
-  await page.goto(url("requests"));
-  const list = by("list", "Requests");
-  const search = by("searchbox", "Find request");
-  await by("region", "By hollow").getByText("2 requests").waitFor();
+  await page.reload();
+
+  const search = by("searchbox", "Search requests");
+  const actions = page.getByRole("button", { name: /^Actions for / });
+  const actionsFor = (request) =>
+    page.getByRole("button", {
+      name: new RegExp(`^Actions for ${request.name},`),
+    });
+  await actions.first().waitFor();
+  await checkUnreadRefresh(page, "Couldn’t load requests.", actions.first());
   await search.fill("skills class");
-  await page.getByText("1 request", { exact: true }).waitFor();
-  assert.equal(await list.getByRole("listitem").count(), 1);
+  await actionsFor(last).waitFor({ state: "hidden" });
+  assert.equal(await actions.count(), 1);
   await search.fill("3/8″");
-  assert.equal(await list.getByRole("listitem").count(), 2);
-  await by("combobox", "Hollow").click();
-  await by("option", stocked.label).click();
+  await actions.nth(1).waitFor();
+  assert.equal(await actions.count(), 2);
+  await by("group", "Hollow")
+    .getByRole("button", { name: new RegExp(`^${cutWords(stocked)} `) })
+    .click();
+  await page.getByRole("heading", { name: "No matching requests" }).waitFor();
   await by("button", "Clear filter").click();
-  assert.equal(await list.getByRole("listitem").count(), 3);
+  assert.equal(await actions.count(), 3);
   await search.fill(first.name);
-  await by("button", first.name, list).press("Enter");
-  const confirm = by("dialog", "Mark fulfilled?");
+  const decide = async (request, choice) => {
+    await actionsFor(request).click();
+    await by("menuitem", choice).click();
+  };
+  await decide(first, "Mark done");
+  const confirm = by("dialog", `Mark ${first.name}’s request done?`);
   await confirm.getByText(first.note).waitFor();
   await confirm
-    .getByText("This hollow stays unavailable for booking.")
+    .getByText(`${cutWords(selected)} stays unavailable for booking.`)
     .waitFor();
   await page.goBack();
   await confirm.waitFor({ state: "hidden" });
   await page.goForward();
-  await list.waitFor();
+  await actionsFor(first).waitFor();
   assert.equal(await confirm.count(), 0);
   assert.equal(await search.inputValue(), first.name);
   assert.equal(writes.length, before);
-  await by("button", first.name, list).click();
+  await decide(first, "Mark done");
   const previous = first.created_at;
   action((route) => {
     first.note = "Before warmup";
@@ -180,29 +265,36 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
       json: { error: "The request changed.", field: "expectedCreatedAt" },
     });
   });
-  await by("button", "Mark fulfilled", confirm).click();
-  const stale = by("dialog", "Request changed");
-  await stale.waitFor();
-  assert.equal(await by("button", "Mark fulfilled", stale).count(), 0);
+  await by("button", "Mark done", confirm).click();
+  await confirm
+    .getByRole("alert")
+    .getByText("This request was updated or closed.")
+    .waitFor();
+  assert.equal(await by("button", "Mark done", confirm).count(), 0);
   assert.equal(writes.at(-1).expectedCreatedAt, previous);
-  await by("button", "Refresh requests", stale).click();
-  await list.getByText("Before warmup").waitFor();
+  await by("button", "Refresh", confirm).click();
+  await confirm.waitFor({ state: "hidden" });
+  await page
+    .getByText("Before warmup")
+    .filter({ visible: true })
+    .first()
+    .waitFor();
   assert.equal(writes.length, before + 1);
   // The list was read again where it stands: the search stays, and focus is on what opened.
-  await by("button", first.name, list).and(page.locator(":focus")).waitFor();
+  await actionsFor(first).and(page.locator(":focus")).waitFor();
   assert.equal(await search.inputValue(), first.name);
   await search.fill("");
-  await by("button", last.name, list).click();
-  await confirm.getByText("Available now").waitFor();
-  assert.equal(await confirm.getByText(/unavailable/).count(), 0);
-  await by("button", "Cancel", confirm).click();
-  await confirm.waitFor({ state: "hidden" });
-  await by("button", `${first.name} request actions`).click();
-  await by("menuitem", "Dismiss").click();
-  const dismiss = by("dialog", "Dismiss request?");
+  await decide(last, "Mark done");
+  const other = by("dialog", `Mark ${last.name}’s request done?`);
+  await other.waitFor();
+  assert.equal(await other.getByText(/unavailable/).count(), 0);
+  await by("button", "Keep it", other).click();
+  await other.waitFor({ state: "hidden" });
+  await decide(first, "Dismiss");
+  const dismiss = by("dialog", `Dismiss ${first.name}’s request?`);
   await dismiss.getByText(first.note).waitFor();
   await dismiss
-    .getByText(`Notify ${first.name} that their request was dismissed.`)
+    .getByText(`${first.name} gets a message that it is dismissed.`)
     .waitFor();
   action((route) => {
     dashboard.requests = dashboard.requests.filter(
@@ -212,7 +304,7 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
   });
   await by("button", "Dismiss", dismiss).click();
   await dismiss.waitFor({ state: "hidden" });
-  await by("button", first.name, list).waitFor({ state: "hidden" });
+  await actionsFor(first).waitFor({ state: "hidden" });
   assert.equal(writes.length, before + 2);
   assert.equal(writes.at(-1).expectedCreatedAt, first.created_at);
   assert.equal(writes.at(-1).outcome, "dismissed");

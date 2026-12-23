@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { guideId, publicRinkPath, rinkGuide } from "../../src/core/rink-guides";
-import { publicUrl } from "../../src/hosts";
+import { internalPath, publicUrl } from "../../src/hosts";
 import { ProductIcon } from "../product-icon";
 import { useProductTheme } from "../theme";
 import { AllRinks } from "./all";
@@ -19,7 +19,7 @@ const at = (path: string) => publicUrl(path, location.origin);
 /** The guides as anyone may read them, without an account. */
 export default function RinkPage() {
   useProductTheme("launcher", null);
-  const id = guideId(location.pathname.split("/")[2]);
+  const id = guideId(internalPath(new URL(location.href)).split("/")[2]);
   const [params, update] = useState(() => new URLSearchParams(location.search));
   useEffect(() => {
     const restore = () => update(new URLSearchParams(location.search));

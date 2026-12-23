@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { endSession } from "../src/accounts/session";
 import type { Env } from "../src/env";
 import worker from "../src/index";
+import { creation, guildId, registeredHandle } from "./helpers";
 import { signedIn } from "./session";
+import { outbound } from "./setup";
 
 const HOSTS = [
   "sharpen.here",
@@ -488,6 +490,84 @@ describe("exemptions", () => {
     expect((await answer("https://sharpen.example/dashboard")).status).toBe(
       200,
     );
+  });
+});
+
+describe("the public guides and rinks", () => {
+  const PUBLIC = ["guides.sharpen.here", "rinks.sharpen.here"];
+
+  it("answer no API and take no write, also for a signed-in administrator", async () => {
+    await registeredHandle(creation());
+    outbound.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/users/@me/guilds"))
+        return Response.json([
+          { id: guildId, name: "Server", permissions: "8" },
+        ]);
+      if (/\/guilds\/\d+\/members\/\d+$/.test(url))
+        return Response.json({
+          roles: ["1"],
+          user: { id: "100000000000000301", username: "Viewer" },
+        });
+      if (url.endsWith("/roles"))
+        return Response.json([
+          { id: guildId, name: "Everyone", permissions: "0" },
+          { id: "1", name: "Admin", permissions: "8" },
+        ]);
+      if (/\/guilds\/\d+$/.test(url))
+        return Response.json({ id: guildId, owner_id: "100000000000000099" });
+      if (url.endsWith("/channels")) return Response.json([]);
+      return new Response("{}", { status: 404 });
+    });
+    const { cookie } = await signedIn({ id: "100000000000000301" });
+    const read = { Cookie: cookie, "X-Sharpen-Guild": guildId };
+    const status = async (url: string, init?: RequestInit) => {
+      const response = await get(url, init);
+      await response.body?.cancel();
+      return response.status;
+    };
+    expect(
+      await status("https://stride.sharpen.here/api/dashboard", {
+        headers: read,
+      }),
+    ).toBe(200);
+    for (const host of PUBLIC) {
+      const origin = `https://${host}`;
+      for (const path of ["/api", "/api/dashboard", "/api/me"])
+        expect(await status(origin + path, { headers: read }), path).toBe(404);
+      for (const path of ["/api/player/action", "/interactions", "/"])
+        expect(
+          await status(origin + path, {
+            method: "POST",
+            headers: {
+              ...read,
+              Origin: origin,
+              "Content-Type": "application/json",
+            },
+            body: "{}",
+          }),
+          `${host}${path}`,
+        ).toBe(404);
+      expect(await status(`${origin}/`), host).toBe(200);
+      expect(await status(`${origin}/`, { method: "HEAD" }), host).toBe(200);
+      expect(await status(`${origin}/health`), host).toBe(200);
+    }
+  });
+
+  it("are never framed", async () => {
+    for (const url of [
+      "https://guides.sharpen.here/",
+      "https://rinks.sharpen.here/",
+      "https://rinks.sharpen.here/everett",
+      "https://rinks.sharpen.here/everett?frame_id=1",
+      "https://rinks.sharpen.here/?frame_id=1",
+    ]) {
+      const response = await get(url);
+      await response.body?.cancel();
+      expect(response.headers.get("Content-Security-Policy"), url).toContain(
+        "frame-ancestors 'none'",
+      );
+    }
   });
 });
 

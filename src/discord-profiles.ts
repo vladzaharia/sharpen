@@ -4,15 +4,19 @@ import {
   StringSelectMenuBuilder,
   TextInputBuilder,
 } from "@discordjs/builders";
+import { Temporal } from "@js-temporal/polyfill";
 import {
   counted,
   HOLLOW_CHANGE_DETAIL,
   HOLLOW_CHANGE_RULE,
   passesPerBlade,
 } from "./copy";
+import { dayLabel } from "./core/game-clock";
 import type { ProfileSection } from "./core/module";
+import { type Buttons, only, press, sentence, ticket } from "./discord/parts";
 import {
   escapeMarkdown,
+  escapeText,
   playerProfileLink,
   richMessage,
   webUrl,
@@ -20,6 +24,7 @@ import {
 import {
   componentEmoji,
   hollowRingEmoji,
+  hollowSize,
   hollowWords,
   jerseyEmoji,
   textEmoji,
@@ -34,6 +39,8 @@ import type { Membership } from "./player/registration";
 import type { Profile, Team } from "./profiles";
 import type { Message, MessageRows } from "./protocol";
 import { reservationArrival, WORK_GRACE_SECONDS } from "./session-state";
+import { hollowMark } from "./sharpening/words";
+import { myGamesId } from "./team/my-games";
 
 // A team is shown by its logo, or the team emoji when it has none.
 const teamEmoji = (team: Team) =>
@@ -284,7 +291,7 @@ export function profileMessage(
         : []),
       ...upcoming.map(
         (r) =>
-          `${escapeMarkdown(r.description)} · Starts <t:${reservationArrival(r.session_starts_at, r)}:f>${r.session_starts_at <= Date.now() / 1000 ? " · in progress" : ""}${r.hollow_change && !changeNext ? ` · ${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}` : ""}`,
+          `${escapeText(r.description)} · Starts <t:${reservationArrival(r.session_starts_at, r)}:f>${r.session_starts_at <= Date.now() / 1000 ? " · in progress" : ""}${r.hollow_change && !changeNext ? ` · ${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE}` : ""}`,
       ),
       counted(
         profile.used_hollows.reduce((n, h) => n + h.completed, 0),
@@ -294,7 +301,7 @@ export function profileMessage(
         .slice(0, 5)
         .map(
           (h) =>
-            `${escapeMarkdown(h.description)} · Sharpened <t:${Math.floor(h.created_at / 1000)}:d> · ${hollowWords(h.hollow_id)}`,
+            `${escapeText(h.description)} · Sharpened <t:${Math.floor(h.created_at / 1000)}:d> · ${hollowWords(h.hollow_id)}`,
         ),
       ...(profile.used_hollows.length
         ? [
@@ -320,43 +327,62 @@ export function profileMessage(
         : [],
   );
 }
-export function historyMessage(profile: Profile, page: number): Message {
-  const offset =
-    Math.min(
-      Math.max(0, page),
-      Math.max(0, Math.ceil(profile.history.length / 10) - 1),
-    ) * 10;
-  return richMessage(
-    "Sharpening history",
-    profile.history.length
-      ? profile.history
-          .slice(offset, offset + 10)
-          .map(
-            (h) =>
-              `Sharpened <t:${Math.floor(h.created_at / 1000)}:f> · ${hollowWords(h.hollow_id)}\n${escapeMarkdown(h.description)}${h.passes_per_blade ? ` · ${passesPerBlade(Math.round(h.passes_per_blade))}` : ""}`,
-          )
-      : ["No sharpenings yet."],
-    [
-      {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 2,
-            label: "Previous",
-            custom_id: `profile:history:${Math.max(0, offset / 10 - 1)}`,
-            disabled: offset === 0,
-          },
-          {
-            type: 2,
-            style: 2,
-            label: "Next",
-            custom_id: `profile:history:${offset / 10 + 1}`,
-            disabled: offset + 10 >= profile.history.length,
-          },
-          { type: 2, style: 2, label: "My profile", custom_id: "profile:view" },
-        ],
-      },
-    ],
+/** Every pair he had done, ten a page. */
+export function historyMessage(
+  profile: Profile,
+  page: number,
+  zone: string,
+  /** `dm`: the server a direct message speaks for. `team`: whether there is a Next to go to. */
+  { dm, team }: { dm?: string; team?: boolean } = {},
+): Message {
+  const sessions = press(
+    "sessions",
+    dm ? `sharpen:dm:${dm}:-:sessions` : "sharpen:upcoming",
+  );
+  const turn = (to: number) =>
+    dm ? `sharpen:dm:${dm}:${to}:history` : `profile:history:${to}`;
+  const { history } = profile;
+  if (!history.length)
+    return only(
+      sentence({
+        say: "No sharpenings yet",
+        buttons: [
+          sessions,
+          ...(team
+            ? [press("next", myGamesId({ dm: !!dm, guildId: dm ?? "" }))]
+            : []),
+        ] as unknown as Buttons,
+      }),
+    );
+  const at = Math.min(Math.max(0, page), Math.ceil(history.length / 10) - 1);
+  const yearOf = (at: number) =>
+    Temporal.Instant.fromEpochMilliseconds(at).toZonedDateTimeISO(zone).year;
+  const thisYear = yearOf(Date.now());
+  const oldest = history.at(-1)?.created_at ?? Date.now();
+  const month = new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    timeZone: zone,
+  }).format(oldest);
+  return only(
+    ticket({
+      say: `Sharpened ${history.length === 1 ? "once" : `${history.length} times`} since ${month}${yearOf(oldest) === thisYear ? "" : ` ${yearOf(oldest)}`}`,
+      facts: history.slice(at * 10, at * 10 + 10).map((one) => {
+        const [week, ...date] = dayLabel(one.created_at / 1000, zone).split(
+          " ",
+        );
+        const year = yearOf(one.created_at);
+        const passes = one.passes_per_blade
+          ? `, ${passesPerBlade(Math.round(one.passes_per_blade))}`
+          : "";
+        return `${hollowMark(one.hollow_id)} **${week}, ${date.join(" ")}${year === thisYear ? "" : `, ${year}`}** ${hollowSize(one.hollow_id)}${passes}, ${escapeText(one.description)}`;
+      }),
+      buttons: [
+        ...(at > 0 ? [press("newer", turn(at - 1))] : []),
+        ...((at + 1) * 10 < history.length
+          ? [press("older", turn(at + 1))]
+          : []),
+        sessions,
+      ] as unknown as Buttons,
+    }),
   );
 }

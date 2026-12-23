@@ -264,6 +264,11 @@ export function offlineWorkers() {
             source: await bundleWorker(config),
           });
         }
+        this.emitFile({
+          type: "asset",
+          fileName: "sw-retire.js",
+          source: await compile({}, true),
+        });
       },
     },
   };

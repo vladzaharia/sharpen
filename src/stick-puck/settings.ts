@@ -310,12 +310,6 @@ export const kindChannel = (core: Core, kind: SessionKind): string | null =>
 export const spChannel = (core: Core): string | null =>
   kindChannel(core, "stick-puck");
 
-/** Both kinds post, and to one channel. */
-export function sharedChannel(core: Core): boolean {
-  const channel = spChannel(core);
-  return !!channel && channel === kindChannel(core, "drop-in");
-}
-
 /** Whether the server posts a session of this group: a plain one always, else only a chosen group. */
 export const groupOn = (
   s: SpSettings,

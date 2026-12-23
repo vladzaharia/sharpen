@@ -925,7 +925,7 @@ describe("lineup publish", () => {
     expect(absent).toBeNull();
     for (const words of [
       await dm(late as string),
-      text(movedUpMessage(row, guildId, undefined, absent)),
+      text(movedUpMessage(row, guildId, absent)),
     ]) {
       expect(words).toContain("No published spot");
       expect(words).not.toContain(textEmoji("roster_scratch"));

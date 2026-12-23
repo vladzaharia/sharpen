@@ -190,6 +190,9 @@ export const verifyStored = (stub = workshop()) =>
     recordVerified(state.storage, [...storedChannels(state.storage)]),
   );
 
+/** The words of what Discord was sent, with or without a file. */
+export const sentText = (body: unknown) =>
+  String((body instanceof FormData ? body.get("payload_json") : body) ?? "");
 // The JSON Discord was sent: a message with a file travels as a form.
 export function sentJson(body: unknown): Record<string, unknown> {
   const raw = body instanceof FormData ? body.get("payload_json") : body;

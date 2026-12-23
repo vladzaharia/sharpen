@@ -397,7 +397,7 @@ describe("drop out after publish", () => {
     const before = await _post(g);
     const asked = await send(click(`tm:game:${g}:out`, playerOf(a)));
     const refused = await viaApp(b);
-    expect(asked).toContain("Drop out of the lineup?");
+    expect(asked).toContain("Give up your spot?");
     expect(refused).toMatchObject({ error: "Drop out of the lineup?" });
     expect((await _post(g)).revision).toBe(before.revision);
     expect((await rows(a)).status).toBe("in");
@@ -419,7 +419,7 @@ describe("drop out after publish", () => {
     const who = ids[1] as string;
     const was = (await slotOf(g, who)) as string;
     const asked = await send(click(`tm:game:${g}:out`, playerOf(who)));
-    expect(asked).toContain("Drop out of the lineup?");
+    expect(asked).toContain("Give up your spot?");
     expect(asked).toContain(`tm:game:${g}:drop:out`);
     expect(asked).toContain(`tm:game:${g}:in`);
     expect(await slotOf(g, who)).toBe(was);
@@ -504,10 +504,11 @@ describe("drop out after publish", () => {
     expect(r?.slots.find((s) => s.personId === other)?.slot).toBe("SC1");
     await detect();
     expect((await alerts()).every((a) => a.resolved_at !== null)).toBe(true);
-    const mine = await send(
-      click(`tm:game:${g}:in`, playerOf(other as string)),
-    );
-    expect(mine).toContain("Lineup is full");
+    const ask = () => send(click(`tm:game:${g}:in`, playerOf(other as string)));
+    // Kept off is still a draft: he hears of it from the published lineup only.
+    expect(await ask()).not.toContain("Lineup is full");
+    await publish(g);
+    expect(await ask()).toContain("Lineup is full");
   });
 });
 

@@ -15,7 +15,8 @@ export async function check({ page }) {
   assert.equal(await time.inputValue(), "20:45");
 
   const both = page.getByRole("group", { name: "Posts at" });
-  const fault = both.getByText("That time does not exist on this day.");
+  // The field knows better than its caller why this time cannot be.
+  const fault = both.getByText("Clocks skip this time. Choose another.");
   assert(await fault.isVisible());
   const late = both.getByLabel("Time");
   assert.equal(await late.getAttribute("aria-invalid"), "true");

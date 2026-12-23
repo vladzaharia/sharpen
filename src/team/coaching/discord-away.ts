@@ -1,5 +1,5 @@
 import { counted, TRAINING_TITLES } from "../../copy";
-import { escapeMarkdown } from "../../discord-layout";
+import { escapeMarkdown, escapeText } from "../../discord-layout";
 import type { MessageRows } from "../../protocol";
 import type { Exercise } from "../../training/away/catalog";
 import {
@@ -189,7 +189,7 @@ function active(c: Training) {
   const stamp = c.stamp(run.key);
   const left = secondsLeft(run, c.data.now);
   const unit = state.unit ?? "kg";
-  const lines = [escapeMarkdown(sheet.note ?? "")];
+  const lines = [escapeText(sheet.note ?? "")];
   const rows: MessageRows = [];
   const name = escapeMarkdown(sheet.name);
   const end = c.button("away-end", "End workout", stamp);
@@ -217,7 +217,7 @@ function active(c: Training) {
       `**Set ${n} of ${line.sets.length}** · ${set.kind ?? "Working"} · ${doseText(x, set, unit)}`,
       previous ? `Previous · ${doseText(x, previous, unit)}` : "",
       left > 0 ? `Rest until <t:${c.data.now + left}:T>` : `Rest ${line.rest}s`,
-      escapeMarkdown(line.note ?? ""),
+      escapeText(line.note ?? ""),
       ...instructions(x),
     );
     rows.push(
@@ -505,7 +505,7 @@ export function awayAction(c: Training, action: string) {
           duration === undefined
             ? ""
             : `${Math.floor(duration / 60)} min ${duration % 60}s`,
-          escapeMarkdown(plan.note ?? ""),
+          escapeText(plan.note ?? ""),
           ...plan.lines.map((line) => {
             const x = movementFor(line.id);
             return `**${x.title}** · ${line.sets.map((s) => doseText(x, s, unit)).join(" · ")}`;

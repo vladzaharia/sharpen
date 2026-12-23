@@ -4,7 +4,7 @@ import { CircleDot, QrCode, Send } from "lucide-react";
 import { SESSION_POSTS } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { officeAccess } from "../../../src/core/office";
-import { available } from "../../apps/sharpening/rings";
+import { available } from "../../apps/sharpening/stock";
 import { appHref, dashboardQuery, embedded, type Server } from "../../client";
 import { grindPaths } from "../../routes";
 import { RingImage } from "../../ui";

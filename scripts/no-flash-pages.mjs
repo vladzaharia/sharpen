@@ -338,6 +338,10 @@ async function grindReads(page) {
       csrf: dashboard.csrf,
     },
     "/api/dashboard": dashboard,
+    "/api/sharpening-counts": {
+      toGo: null,
+      requests: dashboard.requests.length,
+    },
     "/api/labels": {
       csrf: dashboard.csrf,
       timeZone: dashboard.settings.timeZone,

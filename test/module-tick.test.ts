@@ -25,6 +25,7 @@ import {
   due,
   nextId,
   registeredHandle,
+  sentJson,
   verifyPosted,
   workshop,
 } from "./helpers";
@@ -38,10 +39,11 @@ const control = {
   phase: "a",
   repost: false,
   mentions: undefined as string[] | undefined,
+  words: "Card",
 };
 const kind: PostKind = {
   ring: "change.unreached",
-  render: () => deliveryMessage("Card"),
+  render: () => deliveryMessage(control.words),
   phase: () => control.phase,
   edges: () => [],
   mentions: () =>
@@ -71,6 +73,7 @@ beforeEach(() => {
   control.phase = "a";
   control.repost = false;
   control.mentions = undefined;
+  control.words = "Card";
 });
 
 type Call = { method: string; url: string; body: Record<string, unknown> };
@@ -81,7 +84,7 @@ function discord(fail: (call: Call) => number | undefined = () => undefined) {
     const call = {
       method: String(init?.method),
       url: String(url),
-      body: init?.body ? JSON.parse(String(init.body)) : {},
+      body: init?.body ? sentJson(init.body) : {},
     };
     calls.push(call);
     const status = fail(call);
@@ -455,6 +458,8 @@ describe("mentions", () => {
     expect(calls.map((call) => call.method)).toEqual(["DELETE", "POST"]);
     expect(calls[1]?.body.allowed_mentions).toEqual({ parse: [] });
     expect((await stored(post.id))?.generation).toBe(1);
+    // An edit that would change nothing is not sent, so this one has other words.
+    control.words = "Card, later";
     control.phase = "c";
     control.repost = false;
     discord();

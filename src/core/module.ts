@@ -40,6 +40,10 @@ export type Post = {
   /** The drawing on the message and Discord's id of its file; empty without one. */
   picture_key?: string | null;
   attachment_id?: string | null;
+  /** How often its message was deleted by somebody, when it was last written, and a hash of what was sent. */
+  lost?: number;
+  edited_at?: number | null;
+  sent_hash?: string | null;
 };
 
 /** Lines and buttons a module adds to the Discord profile card. */
@@ -59,9 +63,15 @@ export interface Core {
   env?: Env;
   /** `RinkFeed`, for the Stick and Puck tick. */
   rinks?: RinkPort;
+  /** Answers only the person who pressed, drawing the picture first; absent where nothing can be queued. */
+  respond?: (message: Message) => object;
+  /** The presser's own profile, in a server: it is built where profiles are kept. */
+  profileCard?: () => Message;
 }
 
 export interface PostKind {
+  /** A kind with this comes back by itself when its message is deleted once; the second time it stops, and this tells who has to know. */
+  deletedTwice?(core: Core, post: Post): void;
   /** The message for this post; null retires it (active = 0). */
   render(core: Core, post: Post): Message | null;
   /** A change forces a re-render. */

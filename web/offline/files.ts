@@ -1,6 +1,13 @@
 // The worker's decisions, with no browser state: which request it may answer and with what.
 import type { PageHashes } from "../../src/core/content-policy.ts";
-import { hostMode, hostRole, internalPath, ownerOf } from "../../src/hosts.ts";
+import { guideId } from "../../src/core/rink-guides.ts";
+import {
+  formerGuidesHost,
+  hostMode,
+  hostRole,
+  internalPath,
+  ownerOf,
+} from "../../src/hosts.ts";
 
 export const OFFLINE_APPS = [
   "player",
@@ -39,23 +46,29 @@ export const AGE_LIMIT_MS = 30 * 24 * 60 * 60 * 1000;
 const CLOCK_SLACK_MS = 5 * 60 * 1000;
 
 export const workerPath = (app: OfflineApp) => `/sw-${app}.js`;
-export const scopeOf = (app: OfflineApp) => (app === "rinks" ? "/rinks" : "/");
-export const shellOf = (app: OfflineApp) => (app === "rinks" ? "/rinks" : "/");
+export const scopeOf = (_app: OfflineApp) => "/";
+export const shellOf = (_app: OfflineApp) => "/";
 
 /** The app whose worker a host serves; none in single-host mode, which includes Discord's frame. */
 export function hostApp(hostname: string): OfflineApp | null {
-  if (hostMode(hostname) === "single") return null;
+  if (hostMode(hostname) === "single" || formerGuidesHost(hostname))
+    return null;
   const role = hostRole(hostname);
-  if (role === "apex") return "rinks";
   return OFFLINE_APPS.find((app) => app === role) ?? null;
+}
+
+/** The worker an address registered before its pages moved, which is now removed. */
+export function movedApp(hostname: string): OfflineApp | null {
+  if (formerGuidesHost(hostname)) return "docs";
+  return hostMode(hostname) !== "single" && hostRole(hostname) === "apex"
+    ? "rinks"
+    : null;
 }
 
 /** The worker the page at `url` registers. */
 export function pageApp(url: URL): OfflineApp | null {
   const app = hostApp(url.hostname);
-  if (url.searchParams.has("frame_id")) return null;
-  if (app === "rinks" && !/^\/rinks(?:\/|$)/.test(url.pathname)) return null;
-  return app;
+  return url.searchParams.has("frame_id") ? null : app;
 }
 
 export type RequestFacts = {
@@ -112,7 +125,7 @@ export function decide(
 function pageKey(url: URL, app: OfflineApp): Decision {
   const path = url.pathname;
   if (app === "rinks")
-    return /^\/rinks(?:\/|$)/.test(path)
+    return path === "/" || guideId(path.slice(1))
       ? { kind: "page", key: path }
       : NETWORK;
   if (ownerOf(`${internalPath(url)}${url.search}`) !== app) return NETWORK;

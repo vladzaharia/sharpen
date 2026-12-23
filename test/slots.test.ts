@@ -38,11 +38,7 @@ import {
 } from "../src/core/slots";
 import { validateSettings } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
-import {
-  kindChannel,
-  sharedChannel,
-  spChannel,
-} from "../src/stick-puck/settings";
+import { kindChannel, spChannel } from "../src/stick-puck/settings";
 import { createAlert } from "../src/team/league/alerts";
 import { teamModule } from "../src/team/module";
 import { candidates as gameCandidates } from "../src/team/posts";
@@ -673,7 +669,6 @@ describe("Ice times slots", () => {
       recordVerified(core.storage, [games]);
       expect(resolveChannel(core, "stick-puck.dropIn")).toEqual({ none: true });
       expect(kindChannel(core, "drop-in")).toBeNull();
-      expect(sharedChannel(core)).toBe(false);
       core.storage.sql.exec(
         "UPDATE sp_settings SET drop_in_channel_id = ? WHERE id = 1",
         captains,
@@ -685,12 +680,6 @@ describe("Ice times slots", () => {
       });
       expect(kindChannel(core, "drop-in")).toBe(captains);
       expect(kindChannel(core, "stick-puck")).toBe(games);
-      expect(sharedChannel(core)).toBe(false);
-      core.storage.sql.exec(
-        "UPDATE sp_settings SET drop_in_channel_id = ? WHERE id = 1",
-        games,
-      );
-      expect(sharedChannel(core)).toBe(true);
     });
   });
 

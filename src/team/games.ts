@@ -324,7 +324,8 @@ export function onChanged(
   // A postponed game that returns at another time is a move as well as a restore.
   if (live && game.starts_at !== before.starts_at) {
     sql.exec(
-      "UPDATE posts SET expires_at = ? WHERE module = 'team' AND id = ?",
+      // A ticket left alone two weeks after the old date is edited again.
+      "UPDATE posts SET expires_at = ?, active = CASE WHEN message_id IS NOT NULL AND last_error IS NULL THEN 1 ELSE active END WHERE module = 'team' AND id = ?",
       game.starts_at * 1000,
       `game:${gameId}:card`,
     );

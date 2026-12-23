@@ -723,12 +723,12 @@ describe("switching", () => {
     await stock(["radius-1_2"]);
     calls.length = 0;
     await alarm();
-    expect(text(dms())).not.toContain("Hollow available");
+    expect(text(dms())).not.toContain("is here");
     expect(await notices()).toEqual([]);
     expect(await requests()).toBe(1);
     await stock(["fire-3_8"]);
     await alarm();
-    expect(text(dms())).toContain("Hollow available");
+    expect(text(dms())).toContain("is here");
     expect(await requests()).toBe(0);
   });
 });

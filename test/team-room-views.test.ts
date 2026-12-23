@@ -35,8 +35,24 @@ const press = (custom_id: string) =>
     message: { id: "100000000000000050", flags: 64 },
     data: { custom_id },
   });
-const send = async (i: ReturnType<typeof interaction>) =>
-  JSON.stringify(await workshop().handle(i));
+/** What the press answers, and what it queued to be drawn afterwards. */
+const send = async (i: ReturnType<typeof interaction>) => {
+  const last = () =>
+    inServer((sql) =>
+      sql
+        .exec<{ at: number; response: string }>(
+          "SELECT rowid AS at, response FROM replies ORDER BY rowid DESC LIMIT 1",
+        )
+        .toArray(),
+    );
+  const [before] = await last();
+  const reply = await workshop().handle(i);
+  const [after] = await last();
+  return JSON.stringify([
+    reply,
+    after && after.at !== before?.at ? after.response : "",
+  ]);
+};
 const list = () => send(press("tm:me:-:my-games"));
 const team = () => send(interaction({ member, data: { name: "team" } }));
 const card = () =>
@@ -140,19 +156,15 @@ describe("Discord room sources", () => {
     expect(await card()).not.toMatch(/Visitors B|Shared by Lee/);
     await post("LR17");
     await evictDurableObject(workshop());
-    for (const view of [
-      await team(),
-      await list(),
-      await card(),
-      await send(answer),
-    ]) {
+    // Answered, so Next has moved on to another night.
+    const again = () => send(press("tm:me:g1:maybe"));
+    for (const view of [await card(), await again()]) {
       expect(view).toContain("Locker room 17");
       expect(view).not.toMatch(/East|Visitors B|Shared by Lee/);
     }
     await post(null);
     await share("West");
-    const replay = await send(answer);
-    expect(replay).toMatch(/West.*Shared by Lee/);
+    expect(await again()).toMatch(/West.*Shared by Lee/);
     await inServer((sql) => {
       const receipt = sql
         .exec<{ result: string }>(
@@ -170,7 +182,10 @@ describe("Discord room sources", () => {
       ).toEqual({ status: "maybe", version: 0 });
     });
     expect(
-      await send({ ...answer, member: { ...member, roles: [] } }),
+      await send({
+        ...press("tm:me:g1:maybe"),
+        member: { ...member, roles: [] },
+      }),
     ).not.toMatch(/West|Lee/);
   });
 
@@ -195,10 +210,12 @@ describe("Discord room sources", () => {
         ready(storage, promoted),
       ]);
     await post("LR17");
-    for (const message of await messages()) {
-      expect(message).toMatch(/Locker room 17.*Official/);
-      expect(message).not.toContain("Locker room 12");
-    }
+    // The nudge names the room; the DM of a move up leads to it.
+    const [asked, moved] = await messages();
+    expect(asked).toMatch(/Locker room 17.*Official/);
+    expect(asked).not.toContain("Locker room 12");
+    expect(moved).toContain("Rink guide");
+    expect(moved).not.toMatch(/Locker room (12|17)/);
     await post(null);
     for (const view of [
       await card(),
@@ -210,8 +227,9 @@ describe("Discord room sources", () => {
       expect(view).not.toMatch(/Locker room (12|17)/);
     }
     await share("North");
-    for (const message of await messages())
-      expect(message).toMatch(/North.*Shared by Lee/);
+    const [shared, up] = await messages();
+    expect(shared).toMatch(/North.*Shared by Lee/);
+    expect(up).toContain("Rink guide");
     expect(await card()).not.toMatch(/North|Lee/);
     await inServer((sql) => {
       sql.exec("UPDATE profiles SET roles='[]'");
