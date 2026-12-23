@@ -1,6 +1,6 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { ArrowRight, ChevronLeft, Pencil, Phone, Printer } from "lucide-react";
+import { ArrowRight, Pencil, Phone, Printer } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
   HOLLOW_CHANGE_PASSES,
@@ -33,7 +33,6 @@ import {
   Preference,
 } from "./staff-profile-edit";
 import {
-  Avatar,
   Button,
   Empty,
   HollowValue,
@@ -65,7 +64,7 @@ export function PlayerProfile({
   selfOnly?: boolean;
   memberApp?: boolean;
 } = {}) {
-  const scope = useWorkspace();
+  const _scope = useWorkspace();
   const search = useSearch({ strict: false });
   const id = selfOnly || memberApp ? undefined : search.id;
   // Another person's profile is their pane beside the People list.
@@ -113,7 +112,7 @@ function OwnProfile({ memberApp }: { memberApp: boolean }) {
 }
 
 function PersonLine({ data }: Pick<View, "data">) {
-  const { profile, guildId } = data;
+  const { profile } = data;
   const name = profile.person.name || profile.discord_name;
   const number = profile.person.number;
   const team =

@@ -34,6 +34,7 @@ import {
   undoMergeBody,
   undoMergeTitle,
 } from "../../../src/copy";
+import { jerseySettings } from "../../../src/core/jerseys";
 import type { PlayerRow, Status } from "../../../src/team/players";
 import { ApiError } from "../../client";
 import { TeamCrest } from "../../office-roster";
@@ -447,6 +448,7 @@ export function PersonPane({
   const skating = person.sharpening && rows.skates.length > 0;
   const part = chosenPart === "skates" && !skating ? "team" : chosenPart;
   const claim = row.suggestions.some((s) => s.claim);
+  const kitTeam = ranks.teams[0]?.team;
   const press = (next: Intent) => (busy ? undefined : () => ask(next));
 
   const suggestionRows = (s: Suggestion): PaneRow[] => [
@@ -672,13 +674,13 @@ export function PersonPane({
   return (
     <>
       <OfficePane
-        title={name}
+        title={claim ? `${name} wants in` : name}
         fact={membership || "No team"}
         onClose={onClose}
         busy={busy}
         unsaved={false}
         refusal={!intent && error ? error.message : undefined}
-        className="office-person"
+        className="office-person-pane"
         footer={
           single ? (
             decide(single)
@@ -698,19 +700,20 @@ export function PersonPane({
         <PersonStyles />
         <PersonCard
           name={name}
+          colors={kitTeam && jerseySettings(kitTeam)?.jerseyColors.home}
           number={row.number ?? ""}
           letter={letterOf(ranks.teams)}
           facts={facts}
         />
         {badges.length > 0 && (
-          <p className="office-person__badges">
+          <p className="office-person-pane__badges">
             {badges.map((state) => (
               <StatusBadge key={state} status={state} />
             ))}
           </p>
         )}
         {former.map(({ team, member, editable }) => (
-          <div className="office-person__alert" key={team.id}>
+          <div className="office-person-pane__alert" key={team.id}>
             <p>
               Not on {team.name}. Still saved as{" "}
               {RANK_NAME[member.rank as Rank]}
@@ -742,7 +745,7 @@ export function PersonPane({
                   rows={suggestionRows(s)}
                 />
                 {!single && (
-                  <div className="office-person__decide">{decide(s)}</div>
+                  <div className="office-person-pane__decide">{decide(s)}</div>
                 )}
               </div>
             ))}
@@ -940,7 +943,7 @@ export function ProfilePane({
       title={name}
       fact={profile ? team || "No team" : undefined}
       onClose={onClose}
-      className="office-person"
+      className="office-person-pane"
       footer={
         person.operator && person.sharpening ? (
           <Button variant="primary" onClick={() => setTask("sharpen")}>

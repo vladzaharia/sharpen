@@ -312,48 +312,11 @@
 
 @layer features {
   .players,
-  .player-facts,
-  .player-match,
   .match-details {
     display: grid;
     min-inline-size: 0;
     grid-template-columns: minmax(0, 1fr);
     overflow-wrap: anywhere;
-  }
-  .player-facts .actions,
-  .player-badges,
-  .player-flags,
-  .player-removal {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-sm) var(--space);
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
-  .player-removal {
-    justify-content: space-between;
-  }
-  .player-facts,
-  .player-match {
-    gap: var(--space-sm);
-  }
-  .player-facts .actions,
-  .player-flags,
-  .player-badges {
-    gap: var(--space-sm);
-    justify-content: start;
-  }
-  .player-facts dl:empty {
-    display: none;
-  }
-  .player-facts h3 {
-    margin: 0;
-  }
-  .player-match + .player-match {
-    border-block-start: 1px solid var(--line);
-    padding-block-start: var(--space);
-    margin-block-start: var(--space-sm);
   }
   .match-details {
     gap: 2px;

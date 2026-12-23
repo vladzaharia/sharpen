@@ -9,7 +9,7 @@ import {
   Printer,
 } from "lucide-react";
 import { createContext, type ReactNode, useContext } from "react";
-import { Sweater } from "../../../../packages/ui/src";
+import { Sweater, type SweaterColors } from "../../../../packages/ui/src";
 import { moduleOn } from "../../../../src/core/module-registry";
 import { officeAccess } from "../../../../src/core/office";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
@@ -35,7 +35,7 @@ import {
 import { HollowValue, StatusBadge, toast, when } from "../../../ui";
 import { scopedSearch, useWorkspace } from "../../../workspace";
 import { OfficePane, type PaneRow } from "./office-pane";
-import css from "./person-pane.css?url";
+import css from "./person.css?url";
 
 export type ProfileTaskKind =
   "edit" | "hollow" | "phone" | "sharpen" | "reservations" | "history";
@@ -131,17 +131,20 @@ export function PersonCard({
   number,
   letter,
   facts,
+  colors,
 }: {
+  colors?: SweaterColors;
   name: string;
   number: string;
   letter?: "C" | "A";
   facts: readonly { label: string; value: ReactNode }[];
 }) {
   return (
-    <div className="office-person__card">
+    <div className="office-person-pane__card">
       {number && (
         <Sweater
-          side="front"
+          side="back"
+          colors={colors}
           name={name.split(/\s+/)[0]}
           number={number}
           letter={letter}
@@ -230,7 +233,7 @@ export function LabelsRow({ person }: { person: Person }) {
   if (!data || !operator || !sharpening || !labels) return null;
   return (
     <Link
-      className="office-person__link desktop-only"
+      className="office-person-pane__link desktop-only"
       to="/labels"
       search={scopedSearch(search, guild, { id: data.profile.discord_id })}
     >
@@ -250,7 +253,7 @@ function PaneForm({ onClose, busy, footer, children }: FormLayerProps) {
       onClose={onClose}
       busy={busy}
       footer={footer}
-      className="office-person office-person--task"
+      className="office-person-pane office-person--task"
     >
       <PersonStyles />
       {children}
@@ -303,7 +306,7 @@ export function ProfileTask({
               onClose={onClose}
               busy={busy}
               footer={actions}
-              className="office-person office-person--task"
+              className="office-person-pane office-person--task"
             >
               <PersonStyles />
               {form}
@@ -317,7 +320,7 @@ export function ProfileTask({
       <OfficePane
         title={title}
         onClose={onClose}
-        className="office-person office-person--task"
+        className="office-person-pane office-person--task"
       >
         <PersonStyles />
         <Styles href={profileCss} />
