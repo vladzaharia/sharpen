@@ -9,6 +9,7 @@ import {
   Shield,
   Trophy,
   Unplug,
+  Users,
 } from "lucide-react";
 import type { ReactElement } from "react";
 import { Fault, WasNow } from "../../../packages/ui/src";
@@ -250,6 +251,24 @@ export function Fixes({
           action: go(
             "Review",
             <Link to="/league" search={{ ...link, part: "review" }} />,
+            first,
+          ),
+        };
+      case "review":
+        return {
+          name: counted(
+            job.names.length,
+            "player to review",
+            "players to review",
+          ),
+          since: [
+            ...job.names.slice(0, 3),
+            ...(job.names.length > 3 ? [`${job.names.length - 3} more`] : []),
+          ].join(", "),
+          sign: <Users />,
+          action: go(
+            "Review",
+            <Link to="/players" search={{ ...link, status: "review" }} />,
             first,
           ),
         };

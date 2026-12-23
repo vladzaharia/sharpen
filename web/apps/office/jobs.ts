@@ -16,6 +16,7 @@ export type Job<C extends Change = Change, P extends FailedPost = FailedPost> =
   | { kind: "session-posts"; count: number }
   | { kind: "change"; change: C }
   | { kind: "changes"; count: number; more: boolean }
+  | { kind: "review"; names: readonly string[] }
   | { kind: "requests"; count: number }
   | { kind: "rings"; count: number }
   | { kind: "no-teams" }
@@ -31,6 +32,7 @@ const RANKS: Job["kind"][] = [
   "session-posts",
   "change",
   "changes",
+  "review",
   "requests",
   "rings",
   "no-teams",
@@ -82,6 +84,8 @@ export function officeJobs<C extends Change, P extends FailedPost>(from: {
   held: number;
   /** The changes themselves, once they are read. */
   changes?: readonly C[];
+  /** The players a league suggestion is open for, once they are read. */
+  review?: readonly string[];
   requests: number;
   lowRings: number;
   noTeams: boolean;
@@ -108,6 +112,9 @@ export function officeJobs<C extends Change, P extends FailedPost>(from: {
     ...shown.map((change) => ({ kind: "change", change }) as const),
     ...(rest
       ? [{ kind: "changes", count: rest, more: shown.length > 0 } as const]
+      : []),
+    ...(from.review?.length
+      ? [{ kind: "review", names: from.review } as const]
       : []),
     ...(from.requests
       ? [{ kind: "requests", count: from.requests } as const]

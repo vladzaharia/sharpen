@@ -35,6 +35,7 @@ import { jobCount, officeJobs, weekTitle } from "./jobs";
 import { type Lane, Lanes, weekDays } from "./lanes";
 import { fetchLeague } from "./league-changes";
 import { ModulesSection } from "./module-switch";
+import { playersQuery } from "./players-query";
 import { Quiet } from "./quiet";
 import css from "./week.css?url";
 
@@ -185,6 +186,10 @@ export function OfficeWeek() {
     ...fetchLeague(guild),
     enabled: reads && access.teams && (!!due.held || failed),
   });
+  const review = useQuery({
+    ...playersQuery(guild, "", "review"),
+    enabled: reads && access.teams,
+  });
   const zone = home.data?.timeZone;
   const now = useSessionClock([], zone, league.data?.serverClock, true);
   const today = calendarDay(now, zone ?? DEFAULT_TIMEZONE);
@@ -192,6 +197,7 @@ export function OfficeWeek() {
     void home.refetch();
     if (access.server) void history.refetch();
     if (access.teams) void games.refetch();
+    if (access.teams) void review.refetch();
     if (access.sharpening) void work.refetch();
     if (league.isEnabled) void league.refetch();
   };
@@ -302,6 +308,7 @@ export function OfficeWeek() {
     failedPanels: due.failedPanels,
     held: due.held,
     changes: league.data?.held,
+    review: review.data?.players.map((row) => row.name),
     requests: due.requests,
     lowRings: due.lowRings ?? 0,
     noTeams: teams?.count === 0,

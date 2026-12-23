@@ -109,4 +109,15 @@ describe("What waits in Front Office", () => {
     expect(sourceTeam("members")).toBeUndefined();
     expect(sourceTeam('["pack","source","rinks"]')).toBeUndefined();
   });
+
+  it("asks for players to review by name, and only when there are some", () => {
+    const [job, ...rest] = officeJobs({
+      ...nothing,
+      requests: 1,
+      review: ["Jane Doe", "Theo Brandt"],
+    });
+    expect(job).toEqual({ kind: "review", names: ["Jane Doe", "Theo Brandt"] });
+    expect(rest.map((next) => next.kind)).toEqual(["requests"]);
+    expect(officeJobs({ ...nothing, review: [] })).toEqual([]);
+  });
 });
