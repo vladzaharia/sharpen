@@ -170,9 +170,9 @@ const screens = [
     name: "tour-grind-step",
     act: async (p) => {
       await chooseTour(p, "Find a pair");
-      await p.locator('.coach[data-anchor="grind-scan"]').waitFor();
+      await p.locator(".coach").waitFor();
       await button(p, "Next").click();
-      await p.locator('.coach[data-anchor="grind-roster-search"]').waitFor();
+      await p.locator('.coach[data-anchor="grind-up-next"]').waitFor();
     },
   },
   {

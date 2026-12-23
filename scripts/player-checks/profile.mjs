@@ -328,7 +328,7 @@ export default async function ({ browser, origin, output }) {
       });
       if (kind === "skater") {
         await figure(page, "21 points");
-        await page.getByRole("button", { name: "Edit" }).waitFor();
+        await page.getByRole("link", { name: "Edit" }).waitFor();
         await assertStyleOrder(page, "player");
         for (const sum of ["16 games", "9 goals", "12 assists"])
           await page.getByText(sum, { exact: true }).waitFor();
@@ -421,10 +421,10 @@ export default async function ({ browser, origin, output }) {
           .getByRole("alert")
           .getByRole("button", { name: "Try again" })
           .waitFor();
-        assert.ok(
-          await page
-            .getByRole("button", { name: "Share my card" })
-            .isDisabled(),
+        // Nothing of the page is drawn until it knows the person.
+        assert.equal(
+          await page.getByRole("button", { name: "Share my card" }).count(),
+          0,
         );
       }
       await settled(page);
@@ -513,13 +513,14 @@ export default async function ({ browser, origin, output }) {
     }
   }
 
-  // Navigation: my profile opens Settings and a last game opens the game.
+  // Navigation: Settings open beside My season, and a last game opens the game.
   const { page, context } = await open(browser, origin, 390, "skater");
   await page.goto(playerUrl(origin, "/profile"), {
     waitUntil: "domcontentloaded",
   });
   await toPlace(page, "All settings");
-  await page.waitForURL(/\/apps\/player\/settings/);
+  await page.waitForURL(/[?&]side=settings/);
+  assert.equal(new URL(page.url()).pathname, "/apps/player/profile");
   await page.getByRole("radiogroup", { name: "You play" }).waitFor();
   await assertStyleOrder(page, "player");
   await page.goBack();
@@ -598,7 +599,9 @@ async function removedTeam(browser, origin, output) {
     const team = dialog.getByRole("combobox", { name: "Team" });
     await dialog.getByText("Choose a team again.").waitFor();
     assert.equal((await team.textContent()).trim(), "Choose");
-    await dialog.getByRole("textbox", { name: /number$/i }).fill("7");
+    await dialog
+      .getByRole("textbox", { name: /(?<!Phone )number$/i })
+      .fill("7");
     await page.screenshot({
       path: `${output}/profile-register-removed-${width}.png`,
       fullPage: true,
@@ -649,7 +652,7 @@ async function registerRoundTrip(browser, origin, output) {
       )
       .waitFor();
     assert.equal(state.actions.length, 0);
-    const number = dialog.getByRole("textbox", { name: /number$/i });
+    const number = dialog.getByRole("textbox", { name: /(?<!Phone )number$/i });
     if (width === 390) {
       const name = dialog.getByLabel("Name");
       await name.fill("");
@@ -700,9 +703,9 @@ async function registerRoundTrip(browser, origin, output) {
     assert.deepEqual(sent.expectedMemberships, []);
     assert.match(sent.requestId, /^[0-9a-f-]{36}$/);
     // Registered: Edit opens the same form with the saved values.
-    await page.getByRole("button", { name: "Edit" }).waitFor();
-    await page.getByRole("button", { name: "Edit" }).click();
-    await dialog.getByRole("heading", { name: "Edit profile" }).waitFor();
+    await page.getByRole("link", { name: "Edit" }).waitFor();
+    await page.getByRole("link", { name: "Edit" }).click();
+    await dialog.getByRole("heading", { name: "My profile" }).waitFor();
     await dialog.getByRole("button", { name: "Save" }).waitFor();
     await dialog
       .locator(".stride-register__teams b")
@@ -710,7 +713,9 @@ async function registerRoundTrip(browser, origin, output) {
       .first()
       .waitFor();
     assert.equal(
-      await dialog.getByRole("textbox", { name: /number$/i }).count(),
+      await dialog
+        .getByRole("textbox", { name: /(?<!Phone )number$/i })
+        .count(),
       0,
     );
     assert.equal(
@@ -1079,13 +1084,15 @@ async function changedRoster(browser, origin, output) {
       await page.getByRole("main").getByText("My skates").count(),
       0,
     );
-    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByRole("link", { name: "Edit" }).click();
     const editor = page.locator(".stride-register");
     assert.equal(await editor.getByRole("combobox").count(), 0);
     const worn = editor.locator(".stride-register__teams b");
     await worn.getByText("00", { exact: true }).waitFor();
     await editor.getByLabel("Name").fill("Kim Moreno");
-    await editor.getByRole("textbox", { name: /number$/ }).fill("00");
+    await editor
+      .getByRole("textbox", { name: /(?<!Phone )number$/ })
+      .fill("00");
     const save = editor.getByRole("button", { name: "Save" });
     await save.click();
     const review = editor.getByRole("button", { name: "Review changes" });
@@ -1101,7 +1108,9 @@ async function changedRoster(browser, origin, output) {
     await save.waitFor();
     assert.equal(await editor.getByLabel("Name").inputValue(), "Kim Moreno");
     assert.equal(
-      await editor.getByRole("textbox", { name: /number$/ }).inputValue(),
+      await editor
+        .getByRole("textbox", { name: /(?<!Phone )number$/ })
+        .inputValue(),
       "00",
     );
     assert.equal(calls.length, 1);

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, RotateCw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -14,10 +15,14 @@ import {
   iceHighlights,
   iceJumps,
 } from "../../../../src/team/coaching/ice-api";
-import { ApiError } from "../../../client";
+import { ApiError, workspaceKey } from "../../../client";
+import { useSignal } from "../../../offline/signal";
+import { useSide } from "../../../shell/area";
 import { PageBack } from "../../../shell/back";
 import { Failure } from "../../../ui";
 import { useCurrentPage } from "../../../use-current-page";
+import { useAccount, useClub } from "../cost-sheet";
+import { CREDITS_TAB } from "../credits";
 import { iceAction, iceQuery, listed, type Scope } from "./api";
 import styles from "./ice.css?url";
 import {
@@ -63,6 +68,10 @@ function Workspace(props: Props) {
   const { session, select, refresh, watch, onBack } = props;
   const currentPage = useCurrentPage();
   const client = useQueryClient();
+  const { on } = useSignal();
+  const navigate = useNavigate();
+  const side = useSide();
+  const search = useSearch({ strict: false });
   const locked = useRef(false);
   const [stage, setStage] = useState<"preview" | "save" | "watch">();
   const busy = !!stage;
@@ -70,6 +79,9 @@ function Workspace(props: Props) {
   const query = useQuery(options);
   const request = useMutation(iceAction(props));
   const [review, show] = useState<Review>();
+  const payer = review && "preview" in review ? review.preview.payer : "team";
+  const account = useAccount(props, payer);
+  const club = useClub(props);
   const [error, fail] = useState<Error>();
   const events =
     !query.error && query.isFetchedAfterMount ? query.data?.events : undefined;
@@ -238,6 +250,11 @@ function Workspace(props: Props) {
     } finally {
       locked.current = false;
       setStage(undefined);
+      // Also without an answer: it may have been charged.
+      if (stage === "save")
+        void client.invalidateQueries({
+          queryKey: [...workspaceKey(props.guild), "credits"],
+        });
     }
   }
 
@@ -296,6 +313,26 @@ function Workspace(props: Props) {
               if (!locked.current) show(undefined);
             }}
             submit={() => void act("save")}
+            offline={!on}
+            credits={() => {
+              // A player's credits open beside this page; Rally's have their own.
+              if (!props.staff) {
+                show(undefined);
+                return side.open(`credits/${props.team}`);
+              }
+              void navigate({
+                to: "/apps/gameday/team/$view",
+                params: { view: "settings" },
+                search: {
+                  ...search,
+                  guild: props.guild,
+                  team: props.team,
+                  tab: CREDITS_TAB,
+                },
+              });
+            }}
+            account={account}
+            club={club}
           />
         )}
       </div>

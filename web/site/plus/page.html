@@ -1,0 +1,121 @@
+<body>
+<div class="shell site" id="top">
+  <a class="btn jump" href="#main">Skip to content</a>
+  <header class="h-bar"><div class="h-bar__in">
+    <a class="h-logo" href="/"><s-mark name="sharpen" opening=""/>Sharpen</a>
+    <a class="h-bar__link only-wide" href="/docs/hone+">Guide</a>
+    <a class="btn btn--main" href="#start">Get started</a>
+  </div></header>
+  <main id="main" tabindex="-1">
+    <section class="p-hero" data-paint="accent" aria-labelledby="hero-h">
+      <div class="p-hero__head">
+        <h1 class="big" id="hero-h" style="--wide:16.6;--cap:10.6;--lh:0.86"><span>What went wrong</span><span>Thursday?</span></h1>
+        <span class="p-mark" role="img" aria-label="Hone+">{{mark}}</span>
+        <p class="p-lead">Hone+ turns your game film into clips, drills and a read of the next opponent.</p>
+      </div>
+      <div class="p-stage" id="moment">
+        <div class="p-film" data-film>
+          <video width="1140" height="600" muted playsinline preload="none" poster="/hone/early.webp" data-src="/hone/early.mp4" aria-label="Number 8 crosses the blue line ahead of the puck."></video>
+          <noscript><img src="/hone/early.webp" width="1140" height="600" alt="Number 8 crosses the blue line ahead of the puck."></noscript>
+          <svg class="p-marks" viewBox="0 0 1140 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path class="p-marks__line" d="M660 145 456 465"/><ellipse class="p-marks__ring" cx="477" cy="352" rx="40" ry="13"/><circle class="p-marks__puck" cx="607" cy="233" r="17"/></svg>
+          <div class="p-say p-say--film"><p class="p-call">{{early.wrong}}</p><p>8 is over the line. The puck is not.</p></div>
+          <button class="btn p-again" type="button" data-again><s-icon name="rotate-ccw"/><span>Play</span></button>
+        </div>
+        <div class="p-draw">
+          {{early.ice}}
+          <div class="p-say"><p class="p-call">{{early.right}}</p><ol class="p-steps">{{early.steps}}</ol></div>
+        </div>
+      </div>
+      <fieldset class="p-switch"><legend class="vh">One play, two ways</legend>
+        <label><input type="radio" name="moment" value="happened" checked><span>What happened</span></label>
+        <label><input type="radio" name="moment" value="do"><span>What to do</span></label>
+      </fieldset>
+    </section>
+
+    <section class="open p-shifts" id="shifts" aria-labelledby="shifts-h">
+      <div class="p-text">
+        <h2 class="big" id="shifts-h" style="--wide:23.4;--cap:22;--lh:0.86"><span>Your shifts</span></h2>
+        <p class="p-lead">Straight to the ice you skated. Nobody watches the Zamboni twice.</p>
+      </div>
+      <fieldset class="p-clips"><legend class="vh">Clips of number 8</legend>
+        {{clips}}
+        <div class="p-bar" aria-hidden="true">{{shifts}}</div>
+      </fieldset>
+    </section>
+
+    <section class="slice p-line" id="skate-line" data-paint="snow" aria-labelledby="line-h">
+      <div class="p-text">
+        <h2 class="big" id="line-h" style="--wide:23.6;--cap:22;--lh:0.86"><span>Skate line</span></h2>
+        <p class="p-lead">Everyone remembers backchecking. This is where you went.</p>
+      </div>
+      <div class="p-rink">
+        {{rink}}
+        <label class="p-scrub"><span>Follow number 8</span><input type="range" min="0" max="100" value="58" data-scrub></label>
+      </div>
+    </section>
+
+    <section class="open p-net" id="goalie" aria-labelledby="net-h">
+      <div class="p-text">
+        <h2 class="big" id="net-h" style="--wide:20.6;--cap:20;--lh:0.86"><span>Goalies too</span></h2>
+        <p class="p-lead">Goalies get their own clips and can add one from the net in Stride. They already know whose fault it was.</p>
+      </div>
+      <div class="p-pair">
+        <div class="p-pair__film" data-film>
+          <video width="768" height="432" muted playsinline preload="none" data-poster="/hone/net.webp" data-src="/hone/net.mp4" aria-label="A goalie is still sliding across when the shot comes."></video>
+          <noscript><img src="/hone/net.webp" width="768" height="432" alt="A goalie is still sliding across when the shot comes."></noscript>
+          <p class="p-call">{{net.wrong}}</p>
+          <button class="btn p-again" type="button" data-again><s-icon name="rotate-ccw"/><span>Play</span></button>
+        </div>
+        <div class="p-pair__draw" data-paint="accent" data-seen>
+          {{net.ice}}
+          <div class="p-say"><p class="p-call">{{net.right}}</p><ol class="p-steps">{{net.steps}}</ol></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slice p-next" id="opponent" data-paint="northshore" aria-labelledby="next-h">
+      <div class="p-text">
+        <h2 class="big" id="next-h" style="--wide:15.9;--cap:20;--lh:0.86"><span>Next: Northshore</span></h2>
+        <p class="p-lead">For Captains and Alternates, a scouting report on who you play next. Hone+ learns from previous games and league records.</p>
+      </div>
+      <div class="p-scout">
+        <div class="p-scout__side">
+          <p class="p-habit">{{scout.observed}}</p>
+          <div class="p-cue"><h3>Bench cues</h3><p>{{scout.action}}</p></div>
+          <fieldset class="p-switch p-switch--small"><legend class="vh">Your high wing</legend>
+            <label><input type="radio" name="scout" value="avoid" checked><span>{{scout.wrong}}</span></label>
+            <label><input type="radio" name="scout" value="show"><span>{{scout.right}}</span></label>
+          </fieldset>
+        </div>
+        <div class="p-scout__ice">{{scout.avoid}}{{scout.show}}</div>
+      </div>
+    </section>
+
+    <section class="open p-drill" id="practice" aria-labelledby="drill-h">
+      <div class="p-text">
+        <h2 class="big" id="drill-h" style="--wide:17.6;--cap:20;--lh:0.86"><span>Fix it by Sunday</span></h2>
+        <p class="p-lead">Practice from film opens drills for the play you just watched.</p>
+      </div>
+      <fieldset class="p-toy" data-toy><legend class="vh">Timing game, played by eye</legend>
+        <div class="p-lane" aria-hidden="true"><i class="p-lane__red"></i><i class="p-lane__blue"></i><i class="p-lane__puck"></i><s-sweater team="ice-owls" kit="dark" n="8"/></div>
+        <div class="p-toy__row"><ol class="p-lamps" aria-label="Five entries">{{lamps}}</ol><p class="p-toy__say" id="toy-say" role="status">Go once the puck is over the blue line.</p><button class="btn btn--main btn--big" type="button" data-go>Send the puck</button></div>
+      </fieldset>
+      <div class="p-work">
+        <div><h3>{{drill.title}}</h3><p>{{drill.facts}}</p><p>{{drill.target}}</p></div>
+        <div><h3>{{workout.title}}</h3><p>{{workout.facts}}</p><p>{{workout.list}}</p></div>
+      </div>
+    </section>
+
+    <section class="slice p-start" id="start" data-paint="accent" aria-labelledby="start-h">
+      <h2 class="big" id="start-h" style="--wide:17.8;--cap:22;--lh:0.86"><span>Got the invite?</span></h2>
+      <ol class="p-go">
+        <li><h3>Switch it on</h3><p>A server administrator opens the team in Front Office. Under Lineup, turn on Allow Hone, then Hone+.</p></li>
+        <li><h3>Add the film</h3><p>A Captain or Alternate presses Manage film in Rally and adds a rink video. For a LiveBarn Pano recording, turn on LiveBarn Pano. It uses the team’s credits.</p></li>
+        <li><h3>Watch your game</h3><p>Players open Hone+, then Reviews, in Stride. The team sees the game. Only you, your Captain and Alternates see your coaching.</p></li>
+      </ol>
+      <div class="btns"><a class="btn btn--big p-black" href="/go">Open Sharpen</a><a class="btn btn--big p-plain" href="/docs/hone+">Read the guide</a></div>
+    </section>
+  </main>
+  <footer class="h-foot"><a href="/docs">Guides</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@sharpen.here">Support</a><a href="#top">Back to top<s-icon name="arrow-up"/></a></footer>
+</div>
+</body>

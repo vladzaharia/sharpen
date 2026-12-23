@@ -329,7 +329,7 @@ const homeFields = (data: Read<PlayerHome>) => ({
   stream: each(data.stream, item),
   ...(data.availableIce && {
     availableIce: each(data.availableIce, (row) => ({
-      ...pick(row, ["kind", "rinkId", "startsAt", "endsAt"]),
+      ...pick(row, ["key", "kind", "rinkId", "startsAt", "endsAt"]),
       ...words(row, ["kindName", "rinkName", "surface", "group"]),
     })),
   }),

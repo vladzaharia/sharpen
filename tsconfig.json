@@ -21,6 +21,7 @@
   "exclude": [
     "test/office-league-words.test.ts",
     "test/brand-kit.test.tsx",
+    "test/grind-places.test.ts",
     "test/controls.test.ts",
     "test/parts-controls.test.tsx",
     "test/parts-motion.test.tsx",
@@ -40,6 +41,7 @@
     "test/platform-accounts-view.test.tsx",
     "test/overview.test.tsx",
     "test/manager-overview.test.tsx",
+    "test/hone-guide-link.test.tsx",
     "test/team-game-hero.test.tsx",
     "test/team-game-roster.test.tsx",
     "test/jersey-number.test.ts",
@@ -59,12 +61,14 @@
     "test/rally-unsent-changes.test.tsx",
     "test/offline-worker.test.ts",
     "test/shell-history.test.ts",
+    "test/shell-page-overlay.test.ts",
     "test/parts-places.test.tsx",
     "test/stride-rink-repairs.test.tsx",
     "test/shell-frame.test.tsx",
     "test/shell-moves.test.ts",
     "test/blocked.test.ts",
     "test/celly.test.ts",
-    "test/stride-places.test.ts"
+    "test/stride-places.test.ts",
+    "test/hone-answer.test.ts"
   ]
 }

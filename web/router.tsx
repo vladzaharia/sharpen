@@ -3,6 +3,7 @@ import {
   createRoute,
   createRouter,
   lazyRouteComponent,
+  redirect,
 } from "@tanstack/react-router";
 import { type ComponentType, lazy } from "react";
 import { moduleOn } from "../src/core/module-registry";
@@ -10,13 +11,17 @@ import { hostMode } from "../src/hosts";
 import { SetupEntry } from "./apps/office/setup/entry";
 import { embedded } from "./client";
 import { hostRewrite, installedWindow, syncProductHead } from "./hosts";
+import { fromVenue } from "./rinks/address";
 import {
   grindPaths,
   labelScanCaseSensitive,
   playerPaths,
+  rallyRink,
+  rallyRinks,
   routePaths,
 } from "./routes";
 import { gated } from "./sharpening-gate";
+import { keepSide } from "./shell/area";
 import { browserHistory } from "./shell/history";
 import { connectLayers } from "./shell/layers";
 import { pageMoves } from "./shell/moves";
@@ -32,8 +37,31 @@ import {
 } from "./workspace";
 
 export type Search = Record<string, string | undefined>;
+
+/** An address from before, with a guide laid over its page: `?venue=…`. */
+const oldGuide =
+  (place: string) =>
+  ({
+    search,
+    location,
+  }: {
+    search: Search;
+    location: { pathname: string };
+  }) => {
+    if (!search.venue) return;
+    const beside = fromVenue(search);
+    const { guild, team } = search;
+    throw redirect({
+      to: beside ? location.pathname : place,
+      search: beside
+        ? { ...beside, pad: undefined }
+        : { guild, team, side: undefined },
+      replace: true,
+    });
+  };
 const root = createRootRoute({
   validateSearch: (search: Search): Search => search,
+  search: { middlewares: [keepSide] },
   component: Workspace,
   notFoundComponent: NotFound,
 });
@@ -81,12 +109,18 @@ const sessions = createRoute({
 const hollows = createRoute({
   getParentRoute: () => root,
   path: "/hollows",
-  component: gated(nested(async () => (await import("./equipment")).Hollows)),
+  component: gated(
+    nested(async () => (await import("./apps/sharpening/rings-page")).Rings),
+  ),
 });
 const requests = createRoute({
   getParentRoute: () => root,
   path: "/requests",
-  component: gated(nested(async () => (await import("./equipment")).Requests)),
+  component: gated(
+    nested(
+      async () => (await import("./apps/sharpening/requests-page")).Requests,
+    ),
+  ),
 });
 const settings = createRoute({
   getParentRoute: () => root,
@@ -194,7 +228,9 @@ const team = createRoute({
 const labels = createRoute({
   getParentRoute: () => root,
   path: "/labels",
-  component: gated(nested(async () => (await import("./labels")).Labels)),
+  component: gated(
+    nested(async () => (await import("./apps/sharpening/labels-page")).Labels),
+  ),
 });
 const ScannerPage = gated(
   nested(async () => (await import("./apps/sharpening/scan-setup")).Scanner),
@@ -243,6 +279,7 @@ const apps = createRoute({
 const gameday = createRoute({
   getParentRoute: () => root,
   id: "rally",
+  beforeLoad: oldGuide(rallyRinks),
   component: lazyRouteComponent(
     () => import("./apps/gameday/app"),
     "RallyFrame",
@@ -263,6 +300,20 @@ const gamedayView = createRoute({
   path: "/apps/gameday/team/$view",
   component: gamedayPage,
 });
+const rallyGuides = lazyRouteComponent(
+  () => import("./apps/gameday/rinks"),
+  "RinksPage",
+);
+const gamedayRinks = createRoute({
+  getParentRoute: () => gameday,
+  path: rallyRinks,
+  component: rallyGuides,
+});
+const gamedayRink = createRoute({
+  getParentRoute: () => gameday,
+  path: rallyRink,
+  component: rallyGuides,
+});
 const gamedayGame = createRoute({
   getParentRoute: () => gameday,
   path: "/apps/gameday/$gameId",
@@ -273,6 +324,7 @@ const gamedayGame = createRoute({
 const stride = createRoute({
   getParentRoute: () => root,
   path: playerPaths.home,
+  beforeLoad: oldGuide(playerPaths.rinks),
   component: lazyRouteComponent(
     () => import("./apps/player/app"),
     "StrideFrame",
@@ -376,6 +428,16 @@ const playerBlocked = playerRoute(
   () => import("./apps/player/blocked"),
   "BlockedPage",
 );
+const playerRinks = playerRoute(
+  playerPaths.rinks,
+  () => import("./apps/player/rinks"),
+  "RinksPage",
+);
+const playerRink = playerRoute(
+  playerPaths.rink,
+  () => import("./apps/player/rinks"),
+  "RinksPage",
+);
 const playerSettings = playerRoute(
   playerPaths.settings,
   () => import("./apps/player/settings"),
@@ -411,7 +473,13 @@ export const router = createRouter({
     grind.addChildren([scan, ...grindPages, labelScan]),
     eventView,
     apps,
-    gameday.addChildren([gamedayHome, gamedayView, gamedayGame]),
+    gameday.addChildren([
+      gamedayHome,
+      gamedayView,
+      gamedayRinks,
+      gamedayRink,
+      gamedayGame,
+    ]),
     stride.addChildren([
       playerHome,
       playerSchedule,
@@ -423,6 +491,8 @@ export const router = createRouter({
       playerPerson,
       playerSettings,
       playerRules,
+      playerRinks,
+      playerRink,
       playerBlocked,
     ]),
   ]),
@@ -451,7 +521,7 @@ router.subscribe("onBeforeLoad", ({ fromLocation, toLocation }) => {
 });
 
 router.subscribe("onBeforeRouteMount", ({ toLocation }) => {
-  followVolume(toLocation.pathname);
+  followVolume(toLocation.pathname + toLocation.searchStr);
 });
 if (!embedded && hostMode(location.hostname) === "single")
   router.subscribe("onResolved", ({ toLocation }) => {

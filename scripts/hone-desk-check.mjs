@@ -25,6 +25,23 @@ async function select(page, label, choice) {
   await page.getByRole("option", { name: choice, exact: true }).click();
 }
 
+/** The cost, and what the team has before and after it, as a reader hears them.
+ * @param {Locator} dialog @param {number} credits */
+async function costs(dialog, credits) {
+  const row = dialog.locator(".hone-cost-sheet__row");
+  await row.getByText(/left/).first().waitFor();
+  const heard = await row.evaluate((node) => {
+    const copy = /** @type {Element} */ (node.cloneNode(true));
+    for (const hidden of copy.querySelectorAll('[aria-hidden="true"]'))
+      hidden.remove();
+    return (copy.textContent ?? "").replace(/\s+/g, " ");
+  });
+  assert.match(
+    heard,
+    new RegExp(`^${credits} credits ?84 ?to ?${84 - credits} left`),
+  );
+}
+
 /** @param {Page} page */
 async function noPrices(page) {
   const screens = page.locator(".hone-video, .hone-review, [role=dialog]");
@@ -290,8 +307,8 @@ async function upload(ctx, desk) {
   await transfer.waitFor();
   desk.allowUpload = true;
   await button(transfer, "Upload").click();
-  const review = page.getByRole("dialog", { name: "Review analysis" });
-  await review.getByText("1 upload", { exact: true }).waitFor();
+  const review = page.getByRole("dialog", { name: "Start analysis?" });
+  await costs(review, 15);
   await noPrices(page);
   assert.equal(desk.upload, "complete");
   const order = desk.previews[0]?.[0];
@@ -326,15 +343,13 @@ async function practice(ctx, desk) {
   assert.ok(await session.isChecked());
   await page.getByRole("switch", { name: "LiveBarn" }).check();
   await page.getByLabel("Sheet", { exact: true }).fill("North");
-  const dialog = page.getByRole("dialog", { name: "Review analysis" });
+  const dialog = page.getByRole("dialog", { name: "Start analysis?" });
   for (const skills of [false, true]) {
     if (skills) await session.press("ArrowRight");
     assert.equal(await reps.isChecked(), skills);
     const before = desk.previews.length;
     await button(page, "Check video").click();
-    await dialog
-      .getByText(skills ? "3 team credits" : "6 team credits", { exact: true })
-      .waitFor();
+    await costs(dialog, skills ? 3 : 6);
     await noPrices(page);
     const order = desk.previews[before]?.[0];
     assert.ok(order);
@@ -404,12 +419,12 @@ async function session(ctx, desk) {
   await confirm.check();
   await capture(ctx, "sweater");
   await button(page, "Check video").click();
-  const dialog = page.getByRole("dialog", { name: "Review analysis" });
+  const dialog = page.getByRole("dialog", { name: "Start analysis?" });
   await dialog.waitFor();
   const order = desk.previews[before]?.[0];
   assert.ok(order);
   assert.equal(order.gameId, "paper-scrimmage");
-  await dialog.getByText("4 team credits", { exact: true }).waitFor();
+  await costs(dialog, 4);
   assert.ok(!("skills" in order));
   assert.equal(order.assignment.numbers[0]?.number, 0);
   assert.equal(order.assignment.numbers[0]?.color, 14);
@@ -455,14 +470,9 @@ async function own(ctx, desk) {
   await page.getByRole("radio", { name: "Skater" }).check();
   await page.getByRole("checkbox", { name: /Confirm these players/ }).check();
   await capture(ctx, "jerseys");
-  const dialog = page.getByRole("dialog", { name: "Review analysis" });
+  const dialog = page.getByRole("dialog", { name: "Start analysis?" });
   await button(page, "Check video").click();
-  await dialog
-    .getByText("Up to 10 clips · 60 min of video", { exact: true })
-    .waitFor();
-  await dialog
-    .getByText("2 LiveBarn blocks (60 min)", { exact: true })
-    .waitFor();
+  await dialog.waitFor();
   assert.equal(desk.previews.length, before + 1);
   const order = desk.previews[before]?.[0];
   assert.ok(order);
@@ -484,7 +494,7 @@ async function own(ctx, desk) {
       ],
     },
   });
-  await dialog.getByText("15 team credits", { exact: true }).waitFor();
+  await costs(dialog, 15);
   await capture(ctx, "review");
   await button(dialog, "Cancel").click();
   await dialog.waitFor({ state: "hidden" });
@@ -605,7 +615,7 @@ async function scout(ctx, desk) {
       assignment: { expectedSide: "home", colors, numbers: [] },
     });
   }
-  const dialog = page.getByRole("dialog", { name: "Review analysis" });
+  const dialog = page.getByRole("dialog", { name: "Start scouting?" });
   const check = button(page, "Check video");
   const run = button(dialog, "Start scouting");
   await video.getByRole("radio", { name: /^Basic\b/ }).check();
@@ -617,13 +627,12 @@ async function scout(ctx, desk) {
     2,
   );
   assert.equal(desk.previews.length, before);
+  const rows = dialog.getByRole("list", { name: "Games" });
+  const facts = () => rows.locator(".list-row__fact").allTextContents();
   const titles = async () => {
     await dialog.getByText("Deep scouting", { exact: true }).waitFor();
-    await dialog
-      .getByText("Each game updates your reports on both teams.")
-      .waitFor();
     assert.deepEqual(
-      (await dialog.locator(".hv-review-games dt").allTextContents()).map((s) =>
+      (await rows.locator(".list-row__name").allTextContents()).map((s) =>
         s.replaceAll("\u00a0", " "),
       ),
       [
@@ -634,22 +643,8 @@ async function scout(ctx, desk) {
   };
   await check.click();
   await titles();
-  assert.deepEqual(
-    await dialog.locator(".hv-review-games dd").allTextContents(),
-    [
-      "Paper Lake Arena · West · Up to 4 clips · 7 credits",
-      "Paper Lake Arena · East · Up to 6 clips · 7 credits",
-    ],
-  );
-  await dialog
-    .getByText("Up to 10 clips for this review · 120 min of video", {
-      exact: true,
-    })
-    .waitFor();
-  await dialog
-    .getByText("4 LiveBarn blocks (120 min)", { exact: true })
-    .waitFor();
-  await dialog.getByText("14 team credits", { exact: true }).waitFor();
+  assert.deepEqual(await facts(), ["7", "7"]);
+  await costs(dialog, 14);
   await capture(ctx, "scouting");
   const batch = desk.previews[before];
   assert.ok(batch);
@@ -698,16 +693,8 @@ async function scout(ctx, desk) {
   await button(video, "Refresh").waitFor();
   await check.click();
   await titles();
-  await dialog.getByText("Already requested", { exact: true }).waitFor();
-  await dialog.getByText("7 team credits", { exact: true }).waitFor();
-  await dialog
-    .getByText("Up to 6 clips for this review · 60 min of video", {
-      exact: true,
-    })
-    .waitFor();
-  await dialog
-    .getByText("2 LiveBarn blocks (60 min)", { exact: true })
-    .waitFor();
+  assert.deepEqual(await facts(), ["Already requested", "7"]);
+  await costs(dialog, 7);
   await noPrices(page);
   desk.allowRun = true;
   await run.click();

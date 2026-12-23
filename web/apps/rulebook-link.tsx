@@ -131,5 +131,9 @@ export function useRulebookBack(
   const back = { label: "Settings", search: scope, replace: true };
   return team
     ? { ...back, to: "/apps/gameday/team/$view", params: { view: "settings" } }
-    : { ...back, to: playerPaths.settings };
+    : {
+        ...back,
+        to: playerPaths.home,
+        search: { ...scope, side: "settings" },
+      };
 }

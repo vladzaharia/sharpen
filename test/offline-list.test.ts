@@ -51,7 +51,8 @@ const bundle = {
     code: 'fetch("/ring-icons/radius-1.webp")',
   }),
   ...chunk("settings", "web/apps/office/settings.tsx"),
-  ...chunk("rink-browser", "web/rinks/browser.tsx"),
+  ...chunk("rinks", "web/apps/player/rinks.tsx", { imports: ["rink-guide"] }),
+  ...chunk("rink-guide", "web/rinks/guide.tsx"),
   ...chunk("rink-page", "web/rinks/public.tsx"),
   ...asset("assets/index.css", "body{}"),
   ...asset("index.html", '<script src="/assets/index.js"></script>'),
@@ -94,7 +95,8 @@ describe("the offline list", () => {
         "react.js",
         "home.js",
         "film.js",
-        "rink-browser.js",
+        "rinks.js",
+        "rink-guide.js",
       ),
     );
     expect(list.files).toContain("/asset-guard.js");

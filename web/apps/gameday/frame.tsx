@@ -1,8 +1,10 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { createContext, type ReactNode, useContext, useState } from "react";
+import { sideOfRink } from "../../rinks/browse";
 import { GuideLabel, RinkActions } from "../../rinks/report";
 import { serverNowMs } from "../../server-clock";
+import { SideLink } from "../../shell/area";
 import { Sheet } from "../../ui";
 import type { Op } from "../queue-store";
 import { useGameAlerts } from "./alerts";
@@ -61,19 +63,21 @@ const GameControls = createContext<{
   back?: RallyBack;
   loading: boolean;
   title: string;
+  /** Nothing is known of the game yet, so the page has no name. */
+  waiting?: boolean;
 }>({ loading: false, title: "Game" });
 
 /** What every state of one game says about itself, whichever part of it is shown. */
 export function GameShell({
-  rink,
   game,
   back,
   loading,
   information,
+  waiting,
   children,
 }: {
+  waiting?: boolean;
   game?: Game;
-  rink?: boolean;
   back: RallyBack;
   loading: boolean;
   information: boolean;
@@ -85,7 +89,8 @@ export function GameShell({
         team: gameTeam(game),
         back,
         loading,
-        title: rink ? "Rink guide" : information ? "Game details" : "Game",
+        title: information ? "Game details" : "Game",
+        waiting,
       }}
     >
       {children}
@@ -100,13 +105,15 @@ export function GamePage({
   className: string;
   children: ReactNode;
 }) {
-  const { team, back, loading, title } = useContext(GameControls);
+  const { team, back, loading, title, waiting } = useContext(GameControls);
   return (
     <RallyPage
-      title={title}
+      title={waiting ? "" : title}
+      kind={waiting ? "own" : undefined}
       team={team}
       teamLoading={loading}
-      back={back}
+      // The game page has its own ways on, so one drawn here would go again.
+      back={waiting ? undefined : back}
       className={className}
       wide
     >
@@ -180,12 +187,12 @@ export function GameFrame({
             rink={game.rink}
             context={rallyRoom(game, props.guild)}
             link={
-              <Link
-                {...gameLink(search, props.guild, game, "rink")}
+              <SideLink
+                side={sideOfRink(game.rink) ?? ""}
                 className="button button--secondary"
               >
                 <GuideLabel />
-              </Link>
+              </SideLink>
             }
           />
         )}

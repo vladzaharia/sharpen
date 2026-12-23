@@ -407,6 +407,12 @@ export async function linkControls(page, shot) {
   // The native link check accepts only the exact issuing Settings URL,
   // with server and Rally team. A jump to a section must not break it.
   here.searchParams.delete("tab");
+  // Stride's account stands at the side of any page; linking moves the address
+  // to Settings, the only one the phone apps return to.
+  if (here.searchParams.get("side") === "account") {
+    here.pathname = "/apps/player/settings";
+    here.search = `?guild=${here.searchParams.get("guild")}`;
+  }
   if (here.pathname === "/apps/player/settings")
     here.searchParams.delete("team");
   await page.evaluate(() => {

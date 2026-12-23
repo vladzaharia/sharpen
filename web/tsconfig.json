@@ -18,6 +18,7 @@
     "./**/*.ts",
     "./**/*.tsx",
     "../test/queue.test.ts",
+    "../test/grind-places.test.ts",
     "../test/ui-echo.test.ts",
     "../test/brand-kit.test.tsx",
     "../test/controls.test.ts",
@@ -39,6 +40,7 @@
     "../test/settings-modules.test.tsx",
     "../test/overview.test.tsx",
     "../test/manager-overview.test.tsx",
+    "../test/hone-guide-link.test.tsx",
     "../test/team-game-hero.test.tsx",
     "../test/team-game-roster.test.tsx",
     "../test/jersey-number.test.ts",
@@ -54,6 +56,7 @@
     "../test/settings-fields.test.ts",
     "../test/client-hosts.test.ts",
     "../test/shell-history.test.ts",
+    "../test/shell-page-overlay.test.ts",
     "../test/parts-places.test.tsx",
     "../test/stride-rink-repairs.test.tsx",
     "../test/shell-frame.test.tsx",
@@ -64,6 +67,7 @@
     "../test/celly.test.ts",
     "../test/stride-places.test.ts",
     "../test/office-league-words.test.ts",
+    "../test/hone-answer.test.ts",
     "../.cloudflare/types/index.d.ts"
   ],
   "exclude": []

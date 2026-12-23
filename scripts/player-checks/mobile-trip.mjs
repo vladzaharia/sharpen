@@ -255,6 +255,15 @@ async function openHours(page) {
   return hours;
 }
 /** Find ice for a trip that ends at midnight two days on. */
+/** Off the trip's page: Settings opens beside the place, on a phone over it, and is shut again. */
+async function throughSettings(page) {
+  await toPlace(page, "All settings");
+  const settings = page
+    .locator(".shell-side--task, .shell-side--sheet")
+    .filter({ has: page.locator(".stride-settings") });
+  await settings.getByRole("button", { name: "Close", exact: true }).click();
+  await settings.waitFor({ state: "hidden" });
+}
 async function findIce(page) {
   if (await sheet(page).count()) {
     await page.keyboard.press("Escape");
@@ -549,7 +558,7 @@ async function calendars(t) {
   assert.deepEqual(conflict.ranges, [
     { id: base.id, start: base.start - 75 * 60000, end: base.end + 55 * 60000 },
   ]);
-  await toPlace(page, "All settings");
+  await throughSettings(page);
   await page.evaluate(() => {
     window.conflictError = "failed";
   });
@@ -609,7 +618,7 @@ async function recovery(t) {
   await refresh(false);
   await settingsPage(page);
   assert.ok(await toggle(page, label).isDisabled());
-  await toPlace(page, "All settings");
+  await throughSettings(page);
   await findIce(page);
   await finder(page).getByText("Couldn’t check your calendars").waitFor();
   await openTrip(page);
@@ -803,9 +812,9 @@ async function gameDay(t) {
   await page.goto(url("/settings"));
   await page.getByRole("link", { name: "Trips and alarms" }).click();
   await page.waitForURL(
-    (to) => to.searchParams.get("preference") === "trips.times",
+    (to) => to.searchParams.get("side") === "settings/trips",
   );
-  await page.locator(".device-trip-settings").waitFor();
+  await page.getByRole("button", { name: /^Travel times/ }).waitFor();
   await page.goto(url("/games/g1"));
   // The trip is followed and opened from the game's details.
   await button(page, "Details").click();
@@ -1154,7 +1163,10 @@ async function onPhone(page, shot) {
 }
 
 /** What the phone and the account offer. */
-async function playerControls(page, shot) {
+async function playerControls(t, shot) {
+  const { page } = t;
+  // Rink search and widgets stand on the trip's own settings page.
+  await page.goto(`${t.url("/schedule")}&preference=trips.times`);
   await onPhone(page, shot);
   await toPlace(page, "All settings");
   const origin = new URL(page.url()).origin;
@@ -1260,6 +1272,13 @@ async function savedCopy(options) {
   }
 }
 
+/** The settings' trips open as a list, and the usual times are one of its rows. */
+async function travelTimes(page) {
+  await page.getByRole("link", { name: "Trips and alarms" }).click();
+  await page.getByRole("button", { name: /^Travel times/ }).click();
+  await page.getByRole("form", { name: "Travel times" }).waitFor();
+}
+
 export default async function run(options) {
   await savedCopy(options);
   await calendarSearch(options);
@@ -1276,15 +1295,13 @@ export default async function run(options) {
       await toPlace(t.page, "All settings");
       // The browser reads no trips until a player opens them.
       if (!platform) assert.equal(t.state.tripReads ?? 0, 0);
-      await t.page.getByRole("link", { name: "Trips and alarms" }).click();
-      await t.page.getByRole("form", { name: "Travel times" }).waitFor();
+      await travelTimes(t.page);
       await snap(t, platform ? "settings" : "web-settings");
       if (platform) {
-        await playerControls(t.page, (name) => snap(t, name));
+        await playerControls(t, (name) => snap(t, name));
         // The controls end in the account view; the trips stand beside it.
         await t.page.locator(".stride-settings__back").click();
-        await t.page.getByRole("link", { name: "Trips and alarms" }).click();
-        await t.page.getByRole("form", { name: "Travel times" }).waitFor();
+        await travelTimes(t.page);
       }
       if (!platform) {
         assert.equal(await button(t.page, "Phone features").count(), 0);
@@ -1296,11 +1313,10 @@ export default async function run(options) {
         await button(t.page, "Add email").waitFor();
         await button(t.page, "Link Google").waitFor();
         await t.page.goto(trips);
-        await button(
-          t.page.getByRole("form", { name: "Travel times" }),
-          "Save times",
-        ).waitFor();
-        const reads = t.state.tripReads;
+        // The address of the times opens them again, with Save below the form.
+        await t.page.getByRole("form", { name: "Travel times" }).waitFor();
+        await button(t.page, "Save times").waitFor();
+        const reads = t.state.tripReads ?? 0;
         await openTrip(t.page);
         await time(t.page, "Leave", "6:15 PM");
         assert.equal(t.state.tripReads, reads + 1);
@@ -1329,7 +1345,7 @@ export default async function run(options) {
         await button(sheet(t.page), "Use for this trip").click();
         await sheet(t.page).waitFor({ state: "detached" });
         await time(t.page, "Leave", "5:58 PM");
-        await toPlace(t.page, "All settings");
+        await throughSettings(t.page);
         await findIce(t.page);
         await roles(t.page).filter({ hasText: "Skater" }).first().waitFor();
         continue;

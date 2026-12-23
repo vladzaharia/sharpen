@@ -19,6 +19,15 @@ type Saved = {
   applied?: number;
 };
 
+/** What fetch throws without an answer carries the browser's own words ("Failed to fetch"). */
+const plain = (error: unknown) =>
+  error instanceof TypeError
+    ? new TypeError(
+        navigator.onLine ? "No answer. Try again." : "No signal. Try again.",
+        { cause: error },
+      )
+    : error;
+
 /** Retry an unacknowledged write from the same control under its original request ID. */
 export function useMutationPost(path: string, guild: string, csrf: string) {
   return useMemo(() => {
@@ -61,7 +70,7 @@ export function useMutationPost(path: string, guild: string, csrf: string) {
           attempts.get(control) === attempt
         )
           attempts.delete(control);
-        throw error;
+        throw plain(error);
       }
     };
   }, [path, guild, csrf]);
@@ -78,6 +87,8 @@ export function useWrite(
     | "league-source"
     | "league-link"
     | "rink" = false,
+  /** "always" fails a write without a signal instead of holding it back. */
+  networkMode?: "always",
 ) {
   const path =
     target === "settings"
@@ -99,6 +110,7 @@ export function useWrite(
   const send = useMutationPost(path, guild, csrf);
   const mutation = useMutation({
     mutationFn: (payload: object) => send<Saved>(payload),
+    networkMode,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: workspaceKey(guild) });
     },

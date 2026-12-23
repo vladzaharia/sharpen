@@ -50,43 +50,6 @@
     gap: var(--space-sm) var(--space);
   }
   /* Keep the title and time together before the full-width primary action. */
-  @media (width < 44rem) and (height > 28rem), (max-width: 28rem) {
-    .sport-session:has(.session-grind, .grind-next) {
-      container: work-title / inline-size;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      column-gap: var(--space-sm);
-    }
-    .sport-session:has(.session-grind, .grind-next) .sport-session__actions {
-      display: contents;
-    }
-    .sport-session:has(.session-grind, .grind-next) h1 {
-      min-inline-size: 0;
-    }
-    .sport-session:has(.grind-next) h1 {
-      grid-column: 1 / -1;
-    }
-    .sport-session:has(.session-grind, .grind-next) .session-when {
-      grid-area: 2 / 1 / auto / -1;
-    }
-    .sport-session :is(.session-grind, .grind-next) {
-      grid-area: 3 / 1 / auto / -1;
-      margin-block-start: var(--space-xs);
-    }
-    .sport-session:has(.session-grind) .button--quiet {
-      padding-inline: var(--space-xs);
-    }
-    @container work-title (width < 13rem) {
-      .sport-session:has(.session-grind) .sport-session__actions {
-        display: flex;
-        grid-area: 3 / 1 / auto / -1;
-      }
-      .sport-session:has(.session-grind) .sport-session__actions .button {
-        flex: 1 1 auto;
-        margin: 0;
-      }
-    }
-  }
   /* Keep the hollow aligned in a dedicated column across all outcomes. */
   .roster-skates {
     background: var(--surface);
@@ -251,55 +214,6 @@
   }
 }
 @layer features {
-  .grind-camera {
-    display: grid;
-    min-block-size: calc(
-      100dvh -
-      var(--head) -
-      var(--safe-top) -
-      var(--app-nav-clearance)
-    );
-    position: relative;
-    isolation: isolate;
-  }
-  .grind-camera > video {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    display: block;
-    inline-size: 100%;
-    block-size: 100%;
-    object-fit: cover;
-  }
-  .grind-camera .app-dock {
-    max-block-size: 100%;
-    overflow-y: auto;
-  }
-  .grind-camera .scan-footer {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
-  }
-  .grind-camera .scan-footer > .button {
-    padding-inline: var(--space-sm);
-  }
-  .grind-camera .scan-cancel {
-    grid-column: 1 / -1;
-    background: var(--well);
-    color: var(--ink);
-  }
-  .grind-start {
-    max-inline-size: 43rem;
-    width: 100%;
-    margin-inline: auto;
-    padding-inline: max(var(--pad), env(safe-area-inset-left))
-      max(var(--pad), env(safe-area-inset-right));
-  }
-  .grind-start .list-rows {
-    border-radius: var(--radius-panel);
-    padding-inline: var(--space-sm);
-    background: var(--surface);
-  }
-}
-@layer features {
   .work-pane {
     --work-inset: clamp(16px, 1.7dvw, 24px);
     min-inline-size: 0;
@@ -456,9 +370,6 @@
   .work-hollows[open] summary::after {
     rotate: 180deg;
   }
-  .lookup-results .list-row__lead .jersey-disc {
-    --plate: 32px;
-  }
   .work-controls .hollow-value,
   .work-form .scan-hollows .hollow-value {
     white-space: normal;
@@ -546,26 +457,6 @@
 @layer features {
   /* In short landscape the date and action sit beside the session, clear
      of both pinned bars. Very narrow text columns stack in reading order. */
-  @media (orientation: landscape) and (max-height: 28rem) {
-    .grind-next {
-      padding-inline: var(--space-sm);
-    }
-    .app > .app-page > .grind-later {
-      padding-block-start: var(--space-sm);
-    }
-  }
-  .shift-list .list-rows > ul {
-    grid-template-columns: 3.5rem minmax(0, 1fr) 26px;
-  }
-  .shift-list .list-rows .list-row {
-    padding-block: 14px;
-    column-gap: var(--space);
-  }
-  .grind-later .shift-list .list-rows:has(li + li) {
-    background: var(--surface);
-    border-radius: var(--radius-panel);
-    padding-inline: var(--space-sm);
-  }
 }
 
 @layer features {
@@ -781,261 +672,11 @@
 }
 
 @layer features {
-  .ring-inventory {
-    --ring-size: clamp(36px, 11vw, 48px);
-    padding-block: 6px;
-  }
-  .ring-inventory .list-rows > ul {
-    grid-template-columns: var(--ring-size) minmax(0, 1fr) var(--control-height);
-    column-gap: clamp(8px, 2dvw, 12px);
-  }
-  .ring-inventory .list-rows .list-row {
-    padding: 14px 0;
-  }
-  .ring-inventory .list-row__lead img {
-    inline-size: var(--ring-size);
-    block-size: auto;
-  }
-  .ring-inventory .list-row__text {
-    gap: 9px;
-  }
-  .ring-inventory .list-row__open {
-    inline-size: 100%;
-  }
-  .stock-name,
-  .stock-life {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .stock-name {
-    font: var(--display-weight) 1.2rem / 1.2 var(--font-display);
-    font-stretch: var(--display-width);
-  }
-  .stock-life {
-    --life: var(--accent-ink);
-    font-variant-numeric: tabular-nums;
-  }
-  .stock-life[data-state="low"] {
-    --life: var(--warning-on-ice);
-  }
-  :is(.stock-life, .ring-guide) meter::-webkit-meter-optimum-value {
-    background: var(--life, var(--muted));
-  }
-  :is(.stock-life, .ring-guide) meter::-moz-meter-bar {
-    background: var(--life, var(--muted));
-  }
-  .ring-detail .hollow-value {
-    font: var(--display-weight) var(--text-xl) / 1.2 var(--font-display);
-    font-stretch: var(--display-width);
-  }
-  .ring-detail .hollow-value img {
-    width: 46px;
-    height: 46px;
-  }
-  @container list-rows (width >= 37rem) {
-    .ring-inventory .list-row__text {
-      grid-template-columns: minmax(0, 1fr) minmax(12rem, 52%);
-      gap: 24px;
-      align-items: center;
-    }
-  }
-
-  .stock-life > :first-child {
-    color: var(--ink);
-    font-weight: var(--weight-strong);
-  }
-  .stock-life meter {
-    flex: 1 0 100%;
-    order: 1;
-    inline-size: 100%;
-    min-inline-size: 0;
-  }
-  :is(.stock-life, .ring-guide) meter {
-    block-size: 7px;
-    appearance: none;
-    border: none;
-    background: var(--well);
-    border-radius: var(--radius-control);
-  }
-  :is(.stock-life, .ring-guide) meter::-webkit-meter-bar {
-    background: var(--well);
-    border: none;
-  }
-  @container list-rows (width <= 14rem) {
-    .ring-inventory .list-row__lead {
-      grid-column: 1;
-    }
-  }
-  .stock-heading {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-sm);
-  }
-  .stock-heading h2 {
-    margin-inline-end: auto;
-  }
-  .stock-heading .actions {
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-  @media (width < 30rem) {
-    .stock-heading .actions,
-    .stock-heading .button {
-      flex: 1 1 max-content;
-    }
-  }
-  .page-heading:has([data-tour="hollows-record"]) .actions > .button {
-    flex-grow: 1;
-  }
-  #ring-form .ring-choice .check-row {
-    flex-wrap: wrap;
-  }
-  #ring-form .ring-choice .hollow-value {
-    min-inline-size: min-content;
-    white-space: normal;
-  }
-  #ring-form .disclosure > summary {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-}
-
-@layer features {
-  .hollow-requests .filter-bar {
-    margin-block-end: 0;
-  }
-  @container list-rows (14rem < width <= 34rem) {
-    .hollow-requests .list-row:has(.list-row__action) .list-row__text {
-      grid-column: 2 / -1;
-    }
-    .hollow-requests .list-row:has(.list-row__action) .list-row__last {
-      grid-area: 2 / -2;
-    }
-    .hollow-requests .list-row__end {
-      justify-content: end;
-    }
-  }
   .request-count {
     font-size: var(--text-sm);
   }
   .request-count > span {
     color: var(--muted);
-  }
-  .request-stock {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-  .request-stock > .notice {
-    flex: 1 1 12rem;
-  }
-  .label-inventory > .filter-bar {
-    margin-block-end: 0;
-    align-items: stretch;
-  }
-  .label-inventory > .filter-bar .filter-bar__select {
-    align-content: stretch;
-  }
-  .label-inventory > .filter-bar .filter-bar__search input {
-    block-size: 100%;
-  }
-  .label-editor {
-    container: label-editor / inline-size;
-  }
-  .label-actions {
-    display: flex;
-    gap: var(--space-sm);
-    align-items: center;
-    justify-content: space-between;
-    min-inline-size: 0;
-  }
-  .label-actions h2 {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--space-sm);
-    align-items: center;
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
-  .label-actions .icon-button {
-    flex-shrink: 0;
-  }
-  .label-design,
-  .label-assignment,
-  .label-options {
-    display: grid;
-    min-inline-size: 0;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-    align-items: start;
-  }
-  .label-assignment .record {
-    border: 0;
-    padding-block: 0;
-  }
-  .label-options {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .label-options > :first-child {
-    grid-column: 1 / -1;
-  }
-  .label-preview {
-    align-self: stretch;
-    display: grid;
-    place-items: center;
-    grid-template-columns: minmax(0, 1fr);
-    min-block-size: clamp(120px, 18dvh, 152px);
-    background: var(--well);
-    border-radius: var(--radius-panel);
-    padding: 12px;
-  }
-  .label-preview img {
-    display: block;
-    inline-size: 100%;
-    block-size: clamp(110px, 17dvh, 146px);
-    object-fit: contain;
-  }
-  @container label-editor (22rem <= width < 37rem) or (width >= 44rem) {
-    .label-options {
-      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.05fr) minmax(0, 0.8fr);
-    }
-    .label-options > :first-child {
-      grid-column: auto;
-    }
-  }
-  @container label-editor (max-width: 19rem) {
-    .layer-footer > .button {
-      padding-inline: var(--space-sm);
-    }
-    .layer-footer > .button svg {
-      display: none;
-    }
-  }
-  @container label-editor (max-width: 13rem) {
-    .label-options {
-      grid-template-columns: minmax(0, 1fr);
-    }
-  }
-  @container label-editor (min-width: 37rem) {
-    .label-design:not([data-dirty]) {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--space);
-    }
-    .label-preview {
-      grid-column: 2;
-      grid-row: 1 / 3;
-    }
-    .label-preview img {
-      block-size: 17rem;
-    }
-    .label-design > .notice {
-      grid-column: 1 / -1;
-    }
   }
 }
 
@@ -1121,8 +762,7 @@
 }
 
 @layer features {
-  .office .old-page.app-content:has(> .session-directory),
-  .grind-tools:has(.session-directory) {
+  .office .old-page.app-content:has(> .session-directory) {
     container: session-directory / inline-size;
   }
   .session-directory,

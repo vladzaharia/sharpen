@@ -66,8 +66,9 @@
     block-size: 14px;
     stroke-width: 2.6;
   }
+  /* Into the edge's padding rather than under the next one: each takes its own presses. */
   .shell-header__back {
-    margin-inline-end: -8px;
+    margin-inline-start: -8px;
   }
   .shell-header__back > svg {
     inline-size: 24px;
@@ -98,6 +99,9 @@
   .shell-header__side:not([data-paint]) .shell-header__mark > img {
     opacity: 1;
   }
+  .shell-header__side[data-over-dark] .shell-header__mark > img {
+    content: var(--mark-night);
+  }
   .shell-header__app {
     display: none;
     font: inherit;
@@ -125,6 +129,16 @@
     overflow: hidden;
     text-align: start;
     text-overflow: ellipsis;
+  }
+  /* At the rink a session's name takes two lines before it is cut; the button
+     keeps its height. */
+  .shell-header__team > span:only-child:is([data-app="sharpening"] *) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    line-height: 1.1;
+    white-space: normal;
   }
   /* Two lines stay in the header at large text. */
   .shell-header__team > small {

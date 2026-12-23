@@ -548,6 +548,7 @@ import {
   leagueLogoStates,
   retryLogo,
 } from "./team/league/logos";
+import { leagueRoster } from "./team/league/matching";
 import {
   dashboardLink,
   leagueFeatures,
@@ -622,7 +623,7 @@ import {
 } from "./team/positions";
 import { importPositions } from "./team/positions-import";
 import { followChannels, quietTimes, turnOnCounts } from "./team/posts";
-import { isOnTeam } from "./team/ranks";
+import { effectiveRank, isOnTeam } from "./team/ranks";
 import { enterResult } from "./team/result";
 import { companyNames } from "./team/rink/company-names";
 import {
@@ -1741,10 +1742,15 @@ export class Workshop extends DurableObject<Env> {
         : null,
     };
   }
-  async profileDirectory(actor: Actor, query = "", offset = 0) {
+  async profileDirectory(
+    actor: Actor,
+    query = "",
+    offset = 0,
+    number?: string,
+  ) {
     const operator = isOperator(actor, this.settings(), this.sharpeningOn());
     if (!operator && !this.managerReads(actor)) this.operator(actor);
-    return this.directoryPage(query, offset, operator, false);
+    return this.directoryPage(query, offset, operator, false, number);
   }
   async registeredDirectory(actor: Actor, query = "", offset = 0) {
     const { allowed } = this.officeScope(actor);
@@ -1756,6 +1762,7 @@ export class Workshop extends DurableObject<Env> {
     offset: number,
     operator: boolean,
     registered: boolean,
+    number?: string,
   ) {
     return {
       ...this.profiles.list(
@@ -1763,6 +1770,7 @@ export class Workshop extends DurableObject<Env> {
         offset,
         operator ? "sharpening" : "identity",
         registered,
+        number,
       ),
       sync: operator ? (this.ctx.storage.kv.get("member-sync") ?? null) : null,
     };
@@ -4732,6 +4740,52 @@ export class Workshop extends DurableObject<Env> {
       .toArray();
   }
 
+  /** What Grind's menu says beside its places, in one read. */
+  async sharpeningCounts(actor: Actor, guildId?: string) {
+    this.operator(actor);
+    this.sharpeningRefusal();
+    await this.syncEquipment(guildId);
+    const now = Math.floor(Date.now() / 1000);
+    const sql = this.ctx.storage.sql;
+    const sessions = sql
+      .exec<{ config: string }>(
+        "SELECT config FROM sessions WHERE COALESCE(json_extract(config, '$.cancelled'), 0) = 0 ORDER BY json_extract(config, '$.startsAt')",
+      )
+      .toArray()
+      .map((row) => JSON.parse(row.config) as SessionConfig);
+    const rinkDay = new Intl.DateTimeFormat("en-CA", {
+      timeZone: this.settings().timeZone,
+    });
+    const next = sessions.find((s) => workEndsAt(s) > now);
+    const tonight =
+      next && rinkDay.format(next.startsAt * 1000) <= rinkDay.format(now * 1000)
+        ? next
+        : undefined;
+    const pairs = tonight ? this.bookings(tonight.id) : [];
+    const walkIns = tonight ? this.walkIns(tonight.id) : [];
+    const wanted = new Map<string, number>();
+    for (const r of next ? this.bookings(next.id) : [])
+      if (!r.completed_at && r.hollow_id)
+        wanted.set(r.hollow_id, (wanted.get(r.hollow_id) ?? 0) + 1);
+    const most = [...wanted].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const ring = this.stock().find((h) => h.id === most);
+    return {
+      /** Pairs still to sharpen tonight; null with no session today or nobody at it. */
+      toGo:
+        pairs.length || walkIns.length
+          ? waitingOrder(pairs, walkIns).length
+          : null,
+      requests: this.requestRows().length,
+      ring: ring
+        ? {
+            id: ring.id,
+            left: Math.max(0, ring.cycle_capacity - ring.cycles_used),
+          }
+        : null,
+      ahead: sessions.filter((s) => s.startsAt > now).length,
+    };
+  }
+
   // Operators the browser verified against Discord recently. The live roster
   // poll trusts this instead of calling Discord on every tick.
   private rosterOperators = new Map<string, number>();
@@ -4781,6 +4835,14 @@ export class Workshop extends DurableObject<Env> {
     const walkIns = this.walkIns(eventId);
     const lastNotes = this.lastNotes(eventId);
     const last = (userId: string) => lastNotes.get(userId) ?? "";
+    const sharpened = this.eventWalkIns(eventId);
+    const plates = this.plates(
+      [...reservations, ...walkIns, ...sharpened].map((row) => row.user_id),
+    );
+    const lettered = (userId: string): { letter?: "C" | "A" } => {
+      const letter = plates.get(userId)?.letter;
+      return letter ? { letter } : {};
+    };
     return {
       id: event.id,
       description: event.description,
@@ -4792,11 +4854,12 @@ export class Workshop extends DurableObject<Env> {
       workOpen: workOpen(event),
       reservations: reservations.map((r) => ({
         ...r,
+        ...lettered(r.user_id),
         last_note: last(r.user_id),
       })),
       offers: offerCounts(this.ctx.storage.sql, event.id),
       /** Walk-ins that were sharpened. */
-      walkups: this.eventWalkIns(eventId),
+      walkups: sharpened.map((w) => ({ ...w, ...lettered(w.user_id) })),
       /** Walk-ins still waiting, or not sharpened. */
       walkIns: walkIns
         .filter((w) => w.outcome !== "sharpened")
@@ -4804,6 +4867,7 @@ export class Workshop extends DurableObject<Env> {
           user_id: w.user_id,
           name: w.player_name ?? w.user_name ?? w.user_id,
           number: w.player_number ?? "",
+          ...lettered(w.user_id),
           avatar: w.avatar ?? null,
           hollow_id: w.hollow_id,
           hollow_change: w.hollow_change ?? 0,
@@ -5837,6 +5901,7 @@ export class Workshop extends DurableObject<Env> {
         rings: this.stock().map((ring) => ({
           id: ring.id,
           generation: ring.generation,
+          enabled: Boolean(ring.enabled),
           remaining: Math.max(0, ring.cycle_capacity - ring.cycles_used),
         })),
       }),
@@ -8983,6 +9048,76 @@ export class Workshop extends DurableObject<Env> {
       )
       .toArray();
   }
+  /**
+   * The number each Discord account wears, and C or A where any team of the server makes it one.
+   * Someone with no profile has neither. For operator reads only.
+   */
+  private plates(userIds: string[]) {
+    const sql = this.ctx.storage.sql;
+    const { captainRoleId, alternateRoleId } = this.settings();
+    // No team ranks anyone while Team management is off. The team tables are
+    // absent while that module could not migrate.
+    const teams =
+      teamOn({ storage: this.ctx.storage }) &&
+      sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'teams'").toArray()
+        .length
+        ? sql
+            .exec<{ id: string }>(
+              "SELECT id FROM teams WHERE archived_at IS NULL",
+            )
+            .toArray()
+        : [];
+    // Only a rank role or a set rank can make a letter. Both are read once
+    // here, so everybody else costs no rank read.
+    const set = new Set(
+      teams.length &&
+        sql
+          .exec(
+            "SELECT 1 FROM sqlite_master WHERE name = 'team_rank_overrides'",
+          )
+          .toArray().length
+        ? sql
+            .exec<{ person_id: string }>(
+              "SELECT person_id FROM team_rank_overrides WHERE rank <> 'player'",
+            )
+            .toArray()
+            .map((row) => row.person_id)
+        : [],
+    );
+    const leading = [captainRoleId, alternateRoleId].filter(Boolean);
+    const onRoster = leagueRoster(sql);
+    return new Map(
+      [...new Set(userIds)].map((userId) => {
+        const worn = sql
+          .exec<{ person_id: string; number: string; roles: string }>(
+            "SELECT p.id AS person_id, p.number, f.roles FROM profiles f JOIN people p ON p.id = f.person_id WHERE f.discord_id = ?",
+            userId,
+          )
+          .toArray()[0];
+        const held = worn ? (JSON.parse(worn.roles) as string[]) : [];
+        const ranks =
+          worn &&
+          (set.has(worn.person_id) || leading.some((id) => held.includes(id)))
+            ? teams.map((team) =>
+                effectiveRank(
+                  sql,
+                  { captainRoleId, alternateRoleId },
+                  worn.person_id,
+                  team.id,
+                  held,
+                  onRoster,
+                ),
+              )
+            : [];
+        const letter: "C" | "A" | undefined = ranks.includes("captain")
+          ? "C"
+          : ranks.includes("alternate")
+            ? "A"
+            : undefined;
+        return [userId, { number: worn?.number ?? "", letter }];
+      }),
+    );
+  }
   private replaceRing(
     hollow: string,
     actorId: string,
@@ -10401,7 +10536,8 @@ export class Workshop extends DurableObject<Env> {
   private snapshot(actor: Actor, assignable: Assignable = null) {
     this.operator(actor);
     const settings = this.settings();
-    const sessions = this.ctx.storage.sql
+    const requests = this.requestRows();
+    const listed = this.ctx.storage.sql
       .exec<{
         config: string;
         message_id: string | null;
@@ -10421,13 +10557,23 @@ export class Workshop extends DurableObject<Env> {
           deliveryAttempts: row.attempts,
           deliveryActive: row.active,
           deliveryError: row.last_error,
-          reservations: this.bookings(config.id).map((r) => ({
-            ...r,
-            name: r.user_name ?? r.user_id,
-          })),
+          reservations: this.bookings(config.id),
           unreservedWork: this.eventWalkIns(config.id),
         };
       });
+    const plates = this.plates(
+      [...requests, ...listed.flatMap((s) => s.reservations)].map(
+        (row) => row.user_id,
+      ),
+    );
+    const sessions = listed.map((session) => ({
+      ...session,
+      reservations: session.reservations.map((r) => ({
+        ...r,
+        name: r.user_name ?? r.user_id,
+        letter: plates.get(r.user_id)?.letter,
+      })),
+    }));
     const eventCounts = this.ctx.storage.sql
       .exec<{ kind: string; hollow_id: string | null; n: number }>(
         "SELECT kind, hollow_id, COUNT(*) AS n FROM events GROUP BY kind, hollow_id",
@@ -10462,7 +10608,7 @@ export class Workshop extends DurableObject<Env> {
         completed: eventTotal("completed", h.id),
       })),
       sessions,
-      requests: this.requestRows(),
+      requests: requests.map((r) => ({ ...r, ...plates.get(r.user_id) })),
       ringHistory: this.ctx.storage.sql
         .exec("SELECT * FROM ring_history ORDER BY replaced_at DESC LIMIT 100")
         .toArray(),

@@ -174,7 +174,8 @@ export function calendarRows(
       if (filters.mode === "asks" && !item.asks && item.key !== keep)
         return false;
       if (isIce(item.kind)) {
-        if (filters.mode === "mine" && !item.mine) return false;
+        if (filters.mode === "mine" && !item.mine && item.key !== keep)
+          return false;
         if (!window.types.includes(item.kind)) return false;
         if (filters.region && (!item.rinkId || !arenas.has(item.rinkId)))
           return false;
@@ -258,7 +259,8 @@ export function calendarListing(
     plans.window.types.length &&
     !pending &&
     !plans.incomplete &&
-    !plans.visible.length
+    // The one that a link names does not count as mine.
+    !plans.visible.some(({ item }) => !isIce(item.kind) || item.mine)
   )
     return list({ ...plans.filters, mode: "all" });
   return plans;

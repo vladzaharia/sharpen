@@ -7,7 +7,6 @@ import {
   type Plan,
 } from "../../../src/mobile/model";
 import { checkRange, clashes } from "../../../src/mobile/planner";
-import { UnderRinkGuide } from "../../rinks/browse";
 import { Button, Modal, Notice, Pending, Sheet } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { tabletMedia } from "../../use-tablet-up";
@@ -46,23 +45,21 @@ export function PreferenceSheet({
   // Keep the same layer while it's open so rotating or resizing keeps drafts.
   const [Layer] = useState(() => (tabletMedia().matches ? Modal : Sheet));
   return (
-    <UnderRinkGuide>
-      <Suspense
-        fallback={
-          <Layer title={menu[page]} onClose={close} wide={page === "ice"}>
-            <Pending />
-          </Layer>
-        }
-      >
-        <PhoneSettings
-          Layer={Layer}
-          phone={phone}
-          initial={page}
-          chosen={chosen}
-          close={close}
-        />
-      </Suspense>
-    </UnderRinkGuide>
+    <Suspense
+      fallback={
+        <Layer title={menu[page]} onClose={close} wide={page === "ice"}>
+          <Pending />
+        </Layer>
+      }
+    >
+      <PhoneSettings
+        Layer={Layer}
+        phone={phone}
+        initial={page}
+        chosen={chosen}
+        close={close}
+      />
+    </Suspense>
   );
 }
 

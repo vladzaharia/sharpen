@@ -135,6 +135,12 @@ export function initSweaterColors(sql: Sql) {
     sql.exec(
       "ALTER TABLE hone_clips ADD COLUMN source_only INTEGER NOT NULL DEFAULT 0 CHECK (source_only IN (0,1))",
     );
+  if (
+    !sql
+      .exec("SELECT 1 FROM pragma_table_info('hone_clips') WHERE name='stills'")
+      .toArray().length
+  )
+    sql.exec("ALTER TABLE hone_clips ADD COLUMN stills TEXT");
   const fields = sql
     .exec<{ name: string }>("PRAGMA table_info(hone_reads)")
     .toArray();

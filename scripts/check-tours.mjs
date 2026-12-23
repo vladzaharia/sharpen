@@ -87,7 +87,7 @@ for (const [, name, parent, path] of router.matchAll(
 // The guard must catch a planted anchor that exists only in a comment and a string.
 const plant = new Map(anchors);
 plant.set(
-  "equipment.tsx",
+  "apps/sharpening/rings-page.tsx",
   anchorsIn(
     `// <li data-tour="planted-anchor">\nconst text = 'data-tour="planted-anchor"';\nexport const A = () => <p>data-tour="planted-anchor"</p>;`,
   ),

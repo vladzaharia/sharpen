@@ -1,4 +1,5 @@
-import { useLocation, useRouter } from "@tanstack/react-router";
+import { useLocation, useRouter, useRouterState } from "@tanstack/react-router";
+import { CheckCheck } from "lucide-react";
 import {
   type KeyboardEvent,
   type MouseEvent,
@@ -15,13 +16,17 @@ import {
 import { flushSync } from "react-dom";
 import { drag, flip, move } from "../../packages/ui/src";
 import { durations, media } from "../../packages/ui/src/tokens";
+import { ownerOf } from "../../src/hosts";
 import type { GroupId } from "../../src/shell/app";
 import type { Entry } from "../../src/shell/directory";
 import { HoneMark } from "../apps/hone/mark";
+import { appHref } from "../client";
+import { SIDE, sideAt } from "./area";
 import { Find } from "./find";
 import { useFrame } from "./frame";
 import {
   allGroups,
+  besideIn,
   type Folds,
   foundGroups,
   type Group,
@@ -79,13 +84,17 @@ const stopsIn = (element: HTMLElement | null) =>
     (stop) => stop.getClientRects().length,
   );
 
-type Pick = (entry: Entry, event: MouseEvent) => void;
+type Pick = (
+  entry: { to: Entry["to"]; sheet?: Entry["sheet"] },
+  event: MouseEvent,
+) => void;
 
 const Row = memo(function Row({
   entry,
   id,
   within,
   here,
+  open,
   top,
   onPick,
 }: {
@@ -95,6 +104,8 @@ const Row = memo(function Row({
   /** The name of its group, for an answer that stands without a heading. */
   within?: string;
   here: boolean;
+  /** It is open beside the page. */
+  open: boolean;
   top: boolean;
   onPick: Pick;
 }) {
@@ -112,8 +123,12 @@ const Row = memo(function Row({
       <a
         {...(id && { id, role: "option", tabIndex: -1, "aria-selected": top })}
         className="shell-everything__row"
-        href={router.buildLocation(placeAt(router, entry.to)).publicHref}
-        aria-current={here ? "page" : undefined}
+        href={
+          guide(entry.to)
+            ? appHref(entry.to)
+            : router.buildLocation(placeAt(router, entry.to)).publicHref
+        }
+        aria-current={here ? "page" : open ? "true" : undefined}
         aria-haspopup={sheet && !id ? "dialog" : undefined}
         onClick={(event) => {
           onPick(entry, event);
@@ -138,8 +153,16 @@ const Row = memo(function Row({
   );
 });
 
+/** The guides are pages of their own, outside the router: the browser follows them. */
+const guide = (path: string) => ownerOf(path.split(/[?#]/)[0] ?? "") === "docs";
+
 /** The parts of a path as the router wants them. */
 export function placeAt(router: ReturnType<typeof useRouter>, path: string) {
+  // `?side=…` opens beside the page the person is on.
+  if (path.startsWith("?"))
+    return sideAt(
+      new URLSearchParams(path).get(SIDE) ?? "",
+    ) as unknown as Parameters<typeof router.buildLocation>[0];
   const { pathname, search, hash } = new URL(path, "https://place.invalid");
   return {
     to: pathname,
@@ -151,11 +174,11 @@ export function placeAt(router: ReturnType<typeof useRouter>, path: string) {
 /** Every place there is, and the search over all of them. From 768 px the pane on the left, which
  * the search can spread over the screen; below that a page over the page. */
 export function Everything({
-  count,
+  waiting = 0,
   head,
 }: {
-  /** What stands beside Next: a slat for each job. */
-  count?: ReactNode;
+  /** How many jobs wait on Next. */
+  waiting?: number;
   /** What stands above Next from 768 px, such as the lost signal. */
   head?: ReactNode;
 }) {
@@ -190,6 +213,11 @@ export function Everything({
         : allGroups(app, level, entries),
     [app, level, entries, answers, query, finding],
   );
+  // What is open beside the page is marked as well.
+  const marked = useRouterState({
+    select: ({ location }) =>
+      besideIn(groups, (location.search as { side?: string }).side),
+  });
   const total = groups.reduce((sum, group) => sum + group.entries.length, 0);
   const folds = view === "pane" && !finding;
   const opened = openGroups(
@@ -426,7 +454,8 @@ export function Everything({
         event.metaKey ||
         event.ctrlKey ||
         event.shiftKey ||
-        event.altKey
+        event.altKey ||
+        guide(entry.to)
       )
         return;
       event.preventDefault();
@@ -444,7 +473,8 @@ export function Everything({
     };
   });
   const [pick] = useState<Pick>(
-    () => (entry: Entry, event: MouseEvent) => picked.current(entry, event),
+    () => (entry: Parameters<Pick>[0], event: MouseEvent) =>
+      picked.current(entry, event),
   );
 
   const fold = (id: GroupId) => {
@@ -485,40 +515,7 @@ export function Everything({
       aria-label={side ? "Places" : "Everything"}
       tabIndex={-1}
     >
-      {view === "pane" && (
-        <>
-          {head}
-          {/* In Front Office the front page is one of the entries. */}
-          {app !== "dashboard" && (
-            <a
-              className="shell-everything__next"
-              href={router.buildLocation(placeAt(router, bar.next)).publicHref}
-              aria-current={
-                !here &&
-                pathname.replace(/\/$/, "") ===
-                  bar.next.replace(/[?#].*$/, "").replace(/\/$/, "")
-                  ? "page"
-                  : undefined
-              }
-              onClick={(event) => {
-                if (
-                  event.button ||
-                  event.metaKey ||
-                  event.ctrlKey ||
-                  event.shiftKey ||
-                  event.altKey
-                )
-                  return;
-                event.preventDefault();
-                router.navigate(placeAt(router, bar.next));
-              }}
-            >
-              <span>Next</span>
-              {count}
-            </a>
-          )}
-        </>
-      )}
+      {view === "pane" && head}
       <Find
         ref={field}
         view={view === "away" ? "page" : view}
@@ -534,6 +531,38 @@ export function Everything({
         onClose={close}
       />
       <div ref={list} className="shell-everything__list">
+        {/* In Front Office the front page is one of the entries. */}
+        {!finding && app !== "dashboard" && (
+          <ul className="shell-everything__first">
+            <li>
+              <a
+                className="shell-everything__row shell-everything__next"
+                href={
+                  router.buildLocation(placeAt(router, bar.next)).publicHref
+                }
+                aria-current={
+                  !here &&
+                  pathname.replace(/\/$/, "") ===
+                    bar.next.replace(/[?#].*$/, "").replace(/\/$/, "")
+                    ? "page"
+                    : undefined
+                }
+                onClick={(event) => pick({ to: bar.next }, event)}
+              >
+                <span className="shell-everything__sign">
+                  <CheckCheck aria-hidden="true" />
+                </span>
+                <span className="shell-everything__name">Next</span>
+                {waiting > 0 && (
+                  <span className="shell-everything__fact">
+                    {" "}
+                    {waiting} to do
+                  </span>
+                )}
+              </a>
+            </li>
+          </ul>
+        )}
         {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: It has a name only as a list of answers. */}
         <div
           id={`${own}list`}
@@ -589,6 +618,7 @@ export function Everything({
                         id={finding ? answerId(index) : undefined}
                         within={finding && !side ? group.name : undefined}
                         here={entry.id === here?.id}
+                        open={entry === marked}
                         top={finding && index === active}
                         onPick={pick}
                       />

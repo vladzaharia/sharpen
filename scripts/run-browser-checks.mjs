@@ -24,6 +24,8 @@ const suites = [
   "install-browser-check",
   "player-browser-check",
   "scan-browser-check",
+  "grind-pair-check",
+  "grind-bench-check",
   "docs-browser-check",
   "sharpen-ui-browser-check",
   "shell-history-check",
@@ -31,6 +33,8 @@ const suites = [
   "motion-parts-check",
   "offline-browser-check",
   "parts-shots --check",
+  "no-flash-check",
+  "reach-check",
 ];
 
 const groups = {
@@ -41,6 +45,8 @@ const groups = {
     suites: ["gameday-browser-check"],
     gameDayShard: "1/3",
   },
+  "hone-1": { suites: ["hone-browser-check"], honeShard: "1/2" },
+  "hone-2": { suites: ["hone-browser-check"], honeShard: "2/2" },
   hone: { suites: ["hone-browser-check"] },
   identity: {
     suites: [
@@ -60,17 +66,22 @@ const groups = {
   },
   "players-1": {
     suites: ["player-browser-check"],
-    playerShard: "1/2",
+    playerShard: "1/3",
   },
   "players-2": {
-    suites: ["player-browser-check", "scan-browser-check"],
-    playerShard: "2/2",
+    suites: ["player-browser-check"],
+    playerShard: "2/3",
+  },
+  "players-3": {
+    suites: ["player-browser-check", "scan-browser-check", "grind-pair-check"],
+    playerShard: "3/3",
   },
   players: {
-    suites: ["player-browser-check", "scan-browser-check"],
+    suites: ["player-browser-check", "scan-browser-check", "grind-pair-check"],
   },
   components: {
     suites: [
+      "grind-bench-check",
       "sharpen-ui-browser-check",
       "apps-browser-check",
       "shell-history-check",
@@ -79,6 +90,7 @@ const groups = {
   },
   parts: { suites: ["parts-shots --check"] },
   settings: { suites: ["settings-browser-check"] },
+  reach: { suites: ["reach-check", "no-flash-check"] },
   guides: {
     suites: [
       "docs-browser-check",
@@ -113,7 +125,9 @@ if (list) {
         ? { ...process.env, GAMEDAY_SHARD: plan.gameDayShard }
         : suite === "player-browser-check" && plan.playerShard
           ? { ...process.env, PLAYER_SHARD: plan.playerShard }
-          : process.env;
+          : suite === "hone-browser-check" && plan.honeShard
+            ? { ...process.env, HONE_SHARD: plan.honeShard }
+            : process.env;
     const [name, ...options] = suite.split(" ");
     const script = fileURLToPath(new URL(`./${name}.mjs`, import.meta.url));
     if (ci) console.log(`::group::${suite}`);

@@ -245,10 +245,19 @@
     color: var(--muted);
     font-size: var(--t-small);
   }
+  .rinks-panels__photo:is(.rinks-guide__about *) {
+    margin: -18px calc(var(--pad-r) * -1) 4px calc(var(--pad) * -1);
+  }
   @media (min-width: 68.75em) {
     .rinks-panels__photo:is(.shell-side__rest *) {
-      margin: calc((var(--top) + 8px) * -1) calc(var(--layer-end) * -1) 10px
-        calc(var(--layer-start) * -1);
+      /* Under the header, which keeps its own ground. */
+      margin: 0 calc(var(--layer-end) * -1) 10px calc(var(--layer-start) * -1);
+      clip-path: polygon(
+        0 calc(100cqi * var(--tan)),
+        100% 0,
+        100% calc(100% - 100cqi * var(--tan)),
+        0 100%
+      );
     }
     .rinks-panels__photo:is(.shell-side__rest *) > img {
       block-size: 250px;

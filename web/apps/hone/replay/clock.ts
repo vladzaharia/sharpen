@@ -35,3 +35,13 @@ export function sameExposure(a: number, b: number) {
       0.5e-6 + Number.EPSILON * Math.max(1, Math.abs(a), Math.abs(b))
   );
 }
+
+/** The times of a moment's frames, as exact as it takes to tell them apart. */
+export function stamps(times: readonly number[]): string[] {
+  const digits = times.every(Number.isInteger)
+    ? 0
+    : ([1, 2, 3].find(
+        (n) => new Set(times.map((t) => stamp(t, n))).size === times.length,
+      ) ?? 3);
+  return times.map((t) => stamp(t, digits));
+}

@@ -13,7 +13,7 @@ import type {
   VideoMeters,
   VideoUsage,
 } from "../../../src/team/coaching/video-api";
-import { ApiError, get, workspaceKey } from "../../client";
+import { ApiError, appHref, get, workspaceKey } from "../../client";
 import { QueryFailure } from "../../dashboard";
 import { useRosterDenial } from "../../office-roster";
 import { accessRefused } from "../../query-client";
@@ -29,6 +29,7 @@ import {
   toast,
 } from "../../ui";
 import { useMutationPost } from "../../use-write";
+import { ExternalLink } from "../../workspace";
 import { HoneMark } from "../hone/mark";
 import { levels, outcome } from "../hone/video/status";
 import { PaneRows } from "./parts/office-pane";
@@ -232,6 +233,9 @@ export function HonePlus({
         disabled={busy || blocked}
         onCheckedChange={change}
       />
+      <ExternalLink href={appHref("/docs/hone+/manager")}>
+        Hone+ guide
+      </ExternalLink>
       {on && !blocked && <Film guild={guild} team={team} />}
     </div>
   );

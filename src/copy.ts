@@ -29,6 +29,8 @@ export const ACCESS_ERRORS = {
   stale: "This page is out of date.",
 };
 export const CHOOSE_GAME = "Choose a game.";
+export const PUCK_UNSEEN = "Puck not seen";
+export const ANALYZE = "Analyze";
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;
@@ -48,7 +50,7 @@ export const confirmPasses = (count: number) => `Confirm ${passes(count)}`;
 /** Ring life is counted in cycles: one pass of one blade is one cycle. */
 export const CYCLES = "cycles";
 export const CYCLES_LEFT = "Cycles left";
-export const cycles = (count: number) => `${count} ${CYCLES}`;
+export const cycles = (count: number) => counted(count, "cycle", CYCLES);
 export const cyclesLeft = (count: number) => `${cycles(count)} left`;
 export const passesPerBlade = (count: number) => `${passes(count)} per blade`;
 export const HOLLOW_CHANGE_DETAIL = `${passesPerBlade(HOLLOW_CHANGE_PASSES)} · ${HOLLOW_CHANGE_ORDER}`;
@@ -81,6 +83,9 @@ export const OFFER_SETTING_LABELS = {
   offerExtra: "Offers beyond free slots",
   offerSweepHours: "Send offers",
 } as const;
+
+/** A ring this server does not offer. */
+export const NOT_ON_OFFER = "Not on offer";
 
 /** The one name for sharpening outside a session. */
 export const WALK_IN = "Walk-in";
@@ -581,7 +586,7 @@ export const TOUR_STEP_COPY = {
   },
   hollowsRing: { title: "Ring life", body: "Each ring shows its cycles left." },
   hollowsAvailability: {
-    title: "Manage availability",
+    title: "Hollows on offer",
     body: "Choose which hollows players can reserve.",
   },
   hollowsRecord: {
@@ -767,6 +772,7 @@ export const LEAGUE_RECEIVES = {
 export const ROLE_REQUESTED = "Discord role requested";
 /** The profile destination, one spelling in the header, the menu and the page. */
 export const MY_PROFILE = "My profile";
+export const MY_SEASON = "My season";
 
 /** Accepting the league matches the app suggests: one verb and noun on the Players and Season pages. */
 export const acceptMatches = (count: number) =>

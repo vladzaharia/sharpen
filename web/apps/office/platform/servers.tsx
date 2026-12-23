@@ -34,6 +34,7 @@ import type {
   PlatformSummary,
 } from "../../../../src/core/platform";
 import { isReviewGuild } from "../../../../src/core/review-scope";
+import { CREDITS_NAME } from "../../../../src/credits/catalog";
 import { Crest } from "../../../brand";
 import { appHref, get, post } from "../../../client";
 import { PrivateRead } from "../../../platform-read";
@@ -689,7 +690,7 @@ function Server({ detail, film }: { detail: Detail; film: () => void }) {
                 type="button"
                 onClick={() => go(`/platform/servers/${server.id}/credits`)}
               >
-                Credits <ChevronRight size={18} aria-hidden />
+                {CREDITS_NAME} <ChevronRight size={18} aria-hidden />
               </button>
             )}
             <button type="button" onClick={film}>

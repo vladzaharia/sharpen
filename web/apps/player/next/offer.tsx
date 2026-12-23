@@ -26,12 +26,11 @@ import { HOLLOW_CATALOG } from "../../../../src/hollows";
 import { playerPaths } from "../../../routes";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
-import { Touches } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
 import { sharpeningQuery } from "../api";
 import { clock, clubSearch, plural, ReserveLayer, useWrite } from "../shared";
+import { Beside } from "./beside";
 import { type Home, type JobOf, type Look, useHome } from "./context";
-import { ComingUp, LastGame } from "./night";
 import { ACTION, Face, inAction, LaterAction, myPaint } from "./parts";
 import { useNeedsSignal } from "./signal";
 import { dayInWords, dayWord } from "./words";
@@ -71,7 +70,7 @@ export function offerLook(
 
 /** Reserving opens the hollow first. Only its answer reserves. */
 export function OfferBody({ job, turn }: { job: JobOf<"offer">; turn: Turn }) {
-  const { data, now, keep, ahead } = useHome();
+  const { data, now, keep } = useHome();
   const { guild } = useWorkspace();
   const { offer, ended, slot } = job;
   const zone = data.timeZone;
@@ -212,10 +211,7 @@ export function OfferBody({ job, turn }: { job: JobOf<"offer">; turn: Turn }) {
           <DetailsPlace />
         </Actions>
       </Foot>
-      <Touches of="offer" title="Coming up" paint="snow">
-        <ComingUp rows={ahead} />
-        <LastGame />
-      </Touches>
+      <Beside of="offer" />
       {open === "reserve" && read.data && (
         <ReserveLayer
           target={{ sessionId: offer.sessionId, startsAt: offer.startsAt }}

@@ -25,6 +25,7 @@ export type SharpeningEvents = {
   events: Rpc<"sharpeningSessions">;
 };
 export type EventRoster = Rpc<"eventRoster">;
+export type GrindCounts = Rpc<"sharpeningCounts">;
 type BenchPair = { requestId: string; profileId: string; sessionId: string };
 /** `POST /api/profile-action`, what the bench does besides recording work. The note is at most 200 characters. */
 export type BenchAction = BenchPair &
@@ -608,13 +609,27 @@ export const directoryQuery = (
   q = "",
   offset = 0,
   registered = false,
+  /** Exactly who wears it, instead of a search. */
+  number?: string,
 ) =>
   queryOptions({
-    queryKey: [...workspaceKey(guild), "people", q, offset, registered],
+    queryKey: [
+      ...workspaceKey(guild),
+      "people",
+      q,
+      offset,
+      registered,
+      number ?? "",
+    ],
     queryFn: ({ signal }) =>
       get<Directory>("/api/profiles", {
         guild,
-        values: { q, offset, registered: registered ? "1" : undefined },
+        values: {
+          q,
+          offset,
+          registered: registered ? "1" : undefined,
+          number: number || undefined,
+        },
         signal,
       }),
   });

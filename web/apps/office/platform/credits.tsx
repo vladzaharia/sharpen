@@ -20,6 +20,7 @@ import {
   toast,
 } from "../../../../packages/ui/src";
 import {
+  CREDITS_NAME,
   type CreditGrant,
   creditWords,
   MAX_GRANT,
@@ -280,7 +281,7 @@ export function CreditsPage({ guild }: { guild: string }) {
   );
   return (
     <Screen
-      title="Credits"
+      title={CREDITS_NAME}
       fact={server ?? undefined}
       action={
         <Button variant="quiet" onClick={back}>

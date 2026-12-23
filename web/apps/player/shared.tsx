@@ -1198,7 +1198,7 @@ export function SubReply({
   const game =
     showGame &&
     calendarTime({ startsAt: row.startsAt, timeZone: row.timeZone });
-  const venue = game && gamePlaceLink(row, "home");
+  const venue = game && gamePlaceLink(row);
   return (
     <div className="player-ask">
       <div className="player-ask__heading">

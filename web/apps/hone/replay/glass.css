@@ -1,0 +1,335 @@
+@layer screens {
+  .hone-glass__looking:is(.hone-glass__stage *):empty {
+    padding: 0;
+    background: none;
+  }
+  .hone-glass__stage:is(.hone-room:not([data-full]) *):not(
+      [data-whole],
+      [data-angle]
+    )
+    .hone-replay-surface {
+    inset: 50% auto auto 50%;
+    width: max(100%, var(--pic) * 16 / 9);
+    height: max(100%, 100cqi * 9 / 16);
+    translate: -50% -50%;
+  }
+  .hone-glass__stage:is(.hone-room[data-off] *) {
+    display: grid;
+    place-items: center;
+    color: var(--film-ink);
+  }
+  .hone-glass__wait:is(.hone-room[data-off] *) {
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+    text-align: center;
+    font: 750 var(--t-lead) / 1.2 var(--heading);
+    font-stretch: 82%;
+  }
+  .hone-glass__face:is(.hone-room__view:has([data-awake]) *) {
+    opacity: 1;
+    translate: none;
+    pointer-events: auto;
+    transition-duration: 120ms, 260ms;
+    transition-timing-function: linear, var(--spring-settle);
+  }
+  .hone-glass__face:is(.hone-room__view:has([data-awake]) *):focus-visible,
+  .hone-glass__face:is(.hone-room__view:has([data-awake]) *) :focus-visible {
+    transition: none;
+  }
+  .hone-glass__bug:is(.hone-room__view:has([data-awake]) *) {
+    pointer-events: none;
+  }
+  .hone-glass__stage {
+    position: relative;
+    height: var(--pic, 330px);
+    clip-path: polygon(0 var(--r), 100% 0, 100% calc(100% - var(--r)), 0 100%);
+    background: var(--film-empty);
+    overflow: clip;
+  }
+  .hone-glass__stage .hone-replay-surface {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+  }
+  .hone-glass__stage .hone-replay-surface[hidden] {
+    display: none;
+  }
+  .hone-glass__net {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .hone-glass__net:is(.hone-room[data-clip]:not([data-full]) *) {
+    object-fit: cover;
+  }
+  .hone-glass__stage[data-angle="both"] {
+    background: var(--film);
+  }
+  .hone-glass__film:is(.hone-glass__stage[data-angle="both"] *) {
+    height: calc(var(--at) * 1% + var(--r) / 2 - 2.5px);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--r)), 0 100%);
+  }
+  .hone-glass__net:is(.hone-glass__stage[data-angle="both"] *) {
+    inset-block: auto 0;
+    height: calc(100% - var(--at) * 1% + var(--r) / 2 - 2.5px);
+    clip-path: polygon(0 var(--r), 100% 0, 100% 100%, 0 100%);
+  }
+  .hone-glass {
+    position: absolute;
+    z-index: 5;
+    inset: var(--r) 0 auto;
+    height: calc(100% - var(--r));
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    pointer-events: none;
+    --side: var(--pad);
+    --gutter: 12px;
+    --focus: var(--film-ink);
+  }
+  .hone-glass__face {
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity 180ms,
+      translate 220ms var(--ease);
+  }
+  .hone-glass__bug {
+    --digits: normal;
+    position: absolute;
+    left: var(--side);
+    top: var(--gutter);
+    display: flex;
+    height: 40px;
+    margin: 0;
+    color: var(--film-ink);
+    translate: 0 -16px;
+  }
+  .hone-glass__bug-side {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 10px 0 9px;
+    background: var(--team, var(--film));
+    font: 900 1.5rem / 1 var(--heading);
+    font-stretch: 70%;
+    font-variant-numeric: tabular-nums;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 7px * var(--lip)) 100%, 0 100%);
+  }
+  .hone-glass__bug-side[data-us] {
+    padding-right: 16px;
+  }
+  .hone-glass__bug-side[data-them] {
+    background: var(--film);
+    margin-left: -4px;
+    padding: 0 9px 0 15px;
+    clip-path: polygon(calc(7px * var(--lip)) 0, 100% 0, 100% 100%, 0 100%);
+  }
+  .hone-glass__bug .ui-crest {
+    --k-size: 26px;
+  }
+  .hone-glass__foot {
+    position: absolute;
+    left: var(--side);
+    bottom: var(--gutter);
+    display: flex;
+    gap: 4px;
+  }
+  .hone-glass__foot > * {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    margin: 0;
+    padding: 0 14px;
+    background: var(--film);
+    color: var(--film-ink);
+    font: 800 var(--t-body) / 1 var(--heading);
+    font-stretch: 86%;
+    white-space: nowrap;
+    --icon-size: 18px;
+    --icon-stroke: 2.8;
+  }
+  .hone-glass__foot > [hidden] {
+    display: none;
+  }
+  .hone-glass__unfollow {
+    translate: 0 16px;
+    outline-offset: -5px;
+  }
+  .hone-glass__backto:is(.hone-glass__foot > *) {
+    pointer-events: auto;
+    outline-offset: -5px;
+  }
+  .hone-glass__backto:is(.hone-glass__foot > *)[hidden] {
+    display: none;
+  }
+  .hone-glass__looking .ui-plate {
+    --k-size: 28px;
+  }
+  .hone-glass__looking svg {
+    animation: replay-looking 1.1s ease-in-out infinite alternate;
+  }
+  @keyframes replay-looking {
+    from {
+      translate: -3px 0;
+    }
+    to {
+      translate: 3px 0;
+    }
+  }
+  @media (min-width: 48em) {
+    .hone-glass {
+      --gutter: 16px;
+    }
+    .hone-glass__bug {
+      height: 48px;
+    }
+    .hone-glass__bug-side {
+      font-size: 1.875rem;
+      gap: 9px;
+    }
+    .hone-glass__bug .ui-crest {
+      --k-size: 32px;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .hone-glass__stage {
+      --lean2: calc(var(--pic) * var(--tan));
+    }
+    .hone-glass__film:is(.hone-glass__stage[data-angle="both"] *) {
+      height: 100%;
+      width: calc(var(--at) * 1% + var(--lean2) / 2 - 2.5px);
+      clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean2)) 100%, 0 100%);
+    }
+    .hone-glass__net:is(.hone-glass__stage[data-angle="both"] *) {
+      inset: 0 0 0 auto;
+      height: 100%;
+      width: calc(100% - var(--at) * 1% + var(--lean2) / 2 - 2.5px);
+      clip-path: polygon(var(--lean2) 0, 100% 0, 100% 100%, 0 100%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hone-glass__face,
+    .hone-glass__face:is(.hone-room__view:has([data-awake]) *) {
+      transition: none;
+    }
+    .hone-glass__bug,
+    .hone-glass__unfollow {
+      translate: none;
+    }
+    .hone-glass__looking svg {
+      animation: none;
+    }
+  }
+  .hone-glass__wait {
+    position: absolute;
+    z-index: 6;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 12px;
+    background: var(--film);
+    color: var(--film-ink);
+    --focus: var(--film-ink);
+  }
+  .hone-glass__wait[hidden] {
+    display: none;
+  }
+  .hone-glass__wait p {
+    margin: 0;
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 74%;
+  }
+  .hone-glass__wait :is(button, a) {
+    text-decoration: none;
+    border: 0;
+    border-radius: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 0 18px;
+    background: var(--accent);
+    color: var(--film);
+    font: 800 var(--t-body) / 1 var(--heading);
+    font-stretch: 86%;
+    --focus: var(--film);
+    outline-offset: -5px;
+    --icon-size: 18px;
+    --icon-stroke: 2.8;
+  }
+  .hone-glass__wait i {
+    width: 120px;
+    height: 6px;
+    overflow: hidden;
+    transform: skewX(var(--slant));
+    background: var(--film-key);
+  }
+  .hone-glass__wait i::after {
+    content: "";
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--accent);
+    scale: 0.4 1;
+    animation: hone-glass-wait 1.1s linear infinite;
+  }
+  @keyframes hone-glass-wait {
+    from {
+      translate: -70% 0;
+    }
+    to {
+      translate: 70% 0;
+    }
+  }
+  .hone-glass__stage:is(.hone-room[data-full] *) {
+    clip-path: none;
+  }
+  /* Upright, the followed picture grows past the sides, never past what the page shows of it. */
+  @media (orientation: portrait) {
+    .hone-glass__stage:is(.hone-room[data-full] *):not(
+        [data-whole],
+        [data-angle]
+      )
+      .hone-replay-surface {
+      --wide: max(100cqi, min(160cqi, var(--pic) * 16 / 9));
+      inset: 50% auto auto 50%;
+      width: var(--wide);
+      height: calc(var(--wide) * 9 / 16);
+      translate: -50% -50%;
+    }
+  }
+  .hone-glass:is(.hone-room[data-full] *) {
+    --gutter: 16px;
+  }
+  .hone-glass__foot:is(.hone-room[data-full] *) {
+    bottom: calc(var(--under) + 14px);
+  }
+  @media (min-width: 68.75em) {
+    .hone-glass__stage[data-with="line"] {
+      --at: 67;
+      background: var(--film-empty);
+    }
+    .hone-glass__stage[data-with="line"] > :is(.hone-glass__film) {
+      inset: 0 auto 0 0;
+      height: 100%;
+      width: calc(var(--at) * 1% + var(--lean2) / 2 - 2.5px);
+      clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean2)) 100%, 0 100%);
+    }
+    .hone-glass__net:is(.hone-glass__stage[data-with="line"] > *) {
+      display: none;
+    }
+    .hone-glass__stage[data-with="heat"] {
+      background: var(--film-empty);
+    }
+    .hone-glass__stage[data-with="heat"] > * {
+      visibility: hidden;
+    }
+  }
+}

@@ -8,10 +8,10 @@ import {
 } from "../../../src/core/kit-tags";
 import { publicUrl } from "../../../src/hosts";
 import { playerPaths } from "../../routes";
-import { usePageDetail } from "../../use-page-search";
+import { usePreference } from "./preference";
 
 export function Tags() {
-  const detail = usePageDetail("preference");
+  const detail = usePreference();
   const kind = detail.value === "kit.rink" ? "rink" : "bag";
   const link = kitLink(kind, location.origin);
   return (
