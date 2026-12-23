@@ -190,7 +190,7 @@ export function PairBody({
   const hollow = draft.hollow ?? pair.hollow_id;
   const current = context?.profile.current_hollow;
   const {
-    changed,
+    warns,
     least: minimum,
     start,
   } = passRule({
@@ -202,7 +202,7 @@ export function PairBody({
       context?.equipment?.cyclesPerBlade ?? DEFAULT_SETTINGS.cyclesPerBlade,
   });
   // Once the player's own hollows are read they say whether a Walk-in's is a change.
-  const isChange = !pair.booked && !context ? changes(pair) : changed;
+  const isChange = !pair.booked && !context ? changes(pair) : warns;
   const least = isChange ? Math.max(minimum, 10) : minimum;
   const passes = Number(draft.passes ?? Math.max(start, least));
   const valid =

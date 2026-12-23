@@ -198,7 +198,9 @@ export function passRule({
   const changed = hollow !== (booked || current || "");
   const least =
     changed || (!!booked && hollowChange) ? HOLLOW_CHANGE_PASSES : 1;
-  return { changed, least, start: Math.max(least, usual) };
+  // A booked change is said while its own hollow is picked, too.
+  const warns = changed || (!!booked && !!hollowChange);
+  return { changed, warns, least, start: Math.max(least, usual) };
 }
 
 /** The passes field once it is left: empty goes back to the usual count. */

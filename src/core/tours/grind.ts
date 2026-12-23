@@ -122,6 +122,13 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
         title: "No reservation",
         body: "Walk-in adds a pair by jersey number.",
       },
+      {
+        route: bench,
+        anchor: "grind-empty-walk",
+        kind: "do",
+        title: "Add a pair",
+        body: "Walk-in adds a pair to this session.",
+      },
       // Walk-in has its own page and also stands on the bench.
       ...addSteps(walk, "grind"),
       ...addSteps(bench, "grind-add"),

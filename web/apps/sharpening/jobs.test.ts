@@ -119,9 +119,22 @@ describe("the bench", () => {
 
 describe("passes", () => {
   const usual = 4;
+  it("says a booked hollow change while its own hollow is picked", () => {
+    const rule = passRule({
+      hollow: "b",
+      booked: "b",
+      hollowChange: true,
+      current: "a",
+      usual: 6,
+    });
+    expect(rule.warns).toBe(true);
+    expect(
+      passRule({ hollow: "b", booked: "b", current: "b", usual: 6 }).warns,
+    ).toBe(false);
+  });
   it("asks ten for a new hollow", () => {
     expect(passRule({ hollow: "b", booked: "a", current: "a", usual })).toEqual(
-      { changed: true, least: 10, start: 10 },
+      { changed: true, warns: true, least: 10, start: 10 },
     );
     expect(passRule({ hollow: "b", current: "a", usual }).least).toBe(10);
   });
@@ -134,11 +147,11 @@ describe("passes", () => {
         current: "a",
         usual,
       }),
-    ).toEqual({ changed: false, least: 10, start: 10 });
+    ).toEqual({ changed: false, warns: true, least: 10, start: 10 });
   });
   it("starts from the settings otherwise", () => {
     expect(passRule({ hollow: "a", booked: "a", current: "a", usual })).toEqual(
-      { changed: false, least: 1, start: 4 },
+      { changed: false, warns: false, least: 1, start: 4 },
     );
     expect(passRule({ hollow: "a", current: "a", usual: 12 }).start).toBe(12);
   });
