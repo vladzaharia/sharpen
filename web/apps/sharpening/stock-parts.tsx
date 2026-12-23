@@ -74,6 +74,8 @@ type PaneProps = {
   fact?: ReactNode;
   footer?: ReactNode;
   busy?: boolean;
+  /** Whether leaving loses something. By default, anything typed. */
+  unsaved?: boolean;
   sheet?: typeof Sheet;
   tools?: ReactNode;
   children: ReactNode;
@@ -83,7 +85,7 @@ type PaneProps = {
 export function Pane({ fact, ...props }: PaneProps) {
   if (useContext(FrameContext))
     return <Task className="grind-rings-page__pane" fact={fact} {...props} />;
-  const { sheet: Layer = Sheet, tools, ...rest } = props;
+  const { sheet: Layer = Sheet, tools, unsaved, ...rest } = props;
   return <Layer {...rest} />;
 }
 
