@@ -743,6 +743,15 @@ try {
             : {
                 ...fixture,
                 scope: "manager",
+                access: {
+                  tier: "administrator",
+                  administrator: true,
+                  manager: true,
+                  sharpener: true,
+                  organizer: true,
+                  captain: false,
+                  alternate: false,
+                },
                 enabledModules: fixture.enabledModules.filter(
                   (id) => id !== "team",
                 ),

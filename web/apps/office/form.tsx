@@ -352,6 +352,12 @@ export function SettingsForm({
             data-tour-control={group.part && TOUR_CONTROL[group.part]}
           >
             {group.title && <h2>{group.title}</h2>}
+            {group.part === "restricted" && editable && (
+              <p className="office-settings__locked office-form__locked">
+                <Lock aria-hidden />
+                {EDITOR_REFUSED.admin.replace(/\.$/, "")}
+              </p>
+            )}
             <div className="office-form__rows">
               {group.rows.map((row) => {
                 const id = row.field.id;
