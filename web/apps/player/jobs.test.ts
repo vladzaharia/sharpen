@@ -14,6 +14,7 @@ import {
   type StrideJob,
   strideJobs,
   trainingTeam,
+  withHeld,
 } from "./jobs";
 
 const NOW = 1_000_000;
@@ -254,4 +255,16 @@ describe("whose training closes the stack", () => {
   ])("reads nothing for somebody %s", (_, who, teams) => {
     expect(trainingTeam(who, teams, ["a"])).toBeUndefined();
   });
+});
+
+it("keeps an offer that ends while it stands open", () => {
+  const held = {
+    kind: "offer",
+    id: "offer-s",
+    place: "next",
+    rank: 0,
+    offer: { sessionId: "s", expiresAt: NOW },
+  } as never;
+  expect(kinds({}, withHeld({}, held, NOW - 1))).toEqual([]);
+  expect(kinds({}, withHeld({}, held, NOW))).toEqual(["offer"]);
 });

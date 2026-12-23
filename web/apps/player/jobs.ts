@@ -88,6 +88,16 @@ export function momentOf(
   return hero?.stage === "day" || !game.mine ? "game" : undefined;
 }
 
+/** An offer that ends while it stands open is kept, so that its ending can be said there. */
+export const withHeld = (
+  kept: Kept,
+  held: OfferJob | undefined,
+  now: number,
+) =>
+  held && !kept[held.id] && held.offer.expiresAt <= now
+    ? { ...kept, [held.id]: held }
+    : kept;
+
 /** The game that is played today comes first and cannot be put off. A final and a clash lead
  * it, and are put away. */
 export function strideJobs(
