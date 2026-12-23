@@ -113,9 +113,13 @@ export function useHoneHistory(guild: string, team: string) {
       router.history.block({
         enableBeforeUnload: true,
         blockerFn: ({ currentLocation, nextLocation }) => {
+          // A session stands over its own page at the same address, so going
+          // back from it to that page is told apart by the history entry.
           if (
             currentLocation.href === nextLocation.href &&
-            currentLocation.state.honeVisit === nextLocation.state.honeVisit
+            currentLocation.state.honeVisit === nextLocation.state.honeVisit &&
+            (!session ||
+              entryKey(currentLocation.state) === entryKey(nextLocation.state))
           )
             return false;
           const current = entries.current.get(entryKey(currentLocation.state));

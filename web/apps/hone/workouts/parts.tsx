@@ -138,7 +138,9 @@ export function Place({
         fact={fact}
       >
         {stale}
-        {tab && tab !== "sessions" && running}
+        {tab && tab !== "sessions" && running && (
+          <div className="hone-workouts__running">{running}</div>
+        )}
         {field}
       </Band>
       {children && <Page className="hone-workouts__page">{children}</Page>}

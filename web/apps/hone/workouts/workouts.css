@@ -121,6 +121,10 @@
   .hone-workouts__start svg {
     fill: currentColor;
   }
+  /* The field under it is slanted up into the space above. */
+  .hone-workouts__running {
+    margin-block-end: var(--rise);
+  }
   .hone-workouts__said {
     display: flex;
     flex-wrap: wrap;
