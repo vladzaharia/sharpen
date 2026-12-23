@@ -100,7 +100,10 @@ export interface Message {
   components?: (
     | MessageRows[number]
     | import("discord-api-types/v10").APIContainerComponent
+    | import("discord-api-types/v10").APIMediaGalleryComponent
   )[];
+  /** Drawings that go with the message as files; never part of what Discord receives. */
+  pictures?: import("./pictures/spec").PictureSpec[];
   allowed_mentions: AllowedMentions;
 }
 

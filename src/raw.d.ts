@@ -8,3 +8,7 @@ interface ImportMeta {
     options: { eager: true; query: string; import: string },
   ): Record<string, T>;
 }
+declare module "*.wasm" {
+  const value: WebAssembly.Module;
+  export default value;
+}
