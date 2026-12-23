@@ -304,7 +304,7 @@ export async function checkGrindTools(browser, origin, fixture) {
     // Booked pegs may lead to the past; nothing may lead to working it.
     assert.equal(
       await cancelledDetails
-        .getByRole("link", { name: /^(Open session|Results)$/ })
+        .getByRole("link", { name: /^(Go to bench|Results)$/ })
         .count(),
       0,
     );
@@ -335,7 +335,7 @@ export async function checkGrindTools(browser, origin, fixture) {
     await details.waitFor();
     await by("button", "Share link", details).click();
     assert.equal(await page.evaluate(() => window.sharedSession), selected);
-    const open = by("link", "Open session", details);
+    const open = by("link", "Go to bench", details);
     const bench = new URL(await open.getAttribute("href"), page.url());
     assert.equal(bench.origin, new URL(page.url()).origin);
     assert.equal(bench.searchParams.get("event"), session.id);
