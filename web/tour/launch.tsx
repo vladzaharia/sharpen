@@ -77,7 +77,11 @@ function demoOn() {
 
 /** Watch only current-page controls, including late reads and responsive replacements. */
 function useTargets(names: string) {
-  const [snapshot, set] = useState({ anchors: "", silent: true, loading: false });
+  const [snapshot, set] = useState({
+    anchors: "",
+    silent: true,
+    loading: false,
+  });
   useLayoutEffect(() => {
     const steps = JSON.parse(names) as TourDescriptor["steps"];
     if (!steps.length) {
@@ -237,7 +241,11 @@ export function TourProvider({
   const current = local.flatMap((tour) =>
     tour.steps.filter((step) => matches(step, location)),
   );
-  const { visible, silent, loading: busy } = useTargets(JSON.stringify(current));
+  const {
+    visible,
+    silent,
+    loading: busy,
+  } = useTargets(JSON.stringify(current));
   const product = surface ?? "dashboard";
   const context = JSON.stringify([
     guild,
