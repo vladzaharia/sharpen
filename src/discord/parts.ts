@@ -200,8 +200,8 @@ export const pick = (
 /* ---- pieces */
 export const text = (content: string): Part => ({ type: 10, content });
 export const line: Part = { type: 14, spacing: 2 };
-const head = ({ say, note }: Words) =>
-  text(`### ${say}${note ? `\n${note}` : ""}`);
+const headed = ({ say, note }: Words) => `### ${say}${note ? `\n${note}` : ""}`;
+const head = (words: Words) => text(headed(words));
 const bold = ({ say, note }: Words) => `**${say}**${note ? `\n${note}` : ""}`;
 const facts = (given: readonly Maybe<Fact>[] = []) =>
   given
@@ -255,19 +255,15 @@ export const ticket = (
     given.face,
   );
 
+/** Words with a small picture beside them. */
+const beside = (content: string, { url, description }: Thumb): Part => ({
+  type: 9,
+  components: [{ type: 10, content }],
+  accessory: { type: 11, media: { url }, description },
+});
 type Stub = Words & { thumb?: Thumb; buttons?: Rows };
 const stub = (one: Stub): Part =>
-  one.thumb
-    ? {
-        type: 9,
-        components: [{ type: 10, content: bold(one) }],
-        accessory: {
-          type: 11,
-          media: { url: one.thumb.url },
-          description: one.thumb.description,
-        },
-      }
-    : text(bold(one));
+  one.thumb ? beside(bold(one), one.thumb) : text(bold(one));
 /** Several games or times as short lines: five at most, then a button to the rest. */
 export const stubs = (
   given: Words & {
@@ -329,21 +325,45 @@ export const sheet = (
     given.face,
   );
 
-/** The private place. `done`: what the last press did. `ways`: the tabs, or Back and Next. */
-export const view = (given: {
+/** A message carries one drawn file: the picture on top, or the player's plate beside the first words. */
+type Drawn =
+  | { picture?: Face; plate?: Words & { thumb: Thumb } }
+  | { picture?: undefined; plate?: Words & { face: Face } };
+/**
+ * The private place. `done`: what the last press did. `picture`: on top. `plate`: the first words with a player
+ * beside them, from an address (`thumb`) or drawn (`face`). `ways`: the tabs, or Back and Next.
+ */
+export const view = ({
+  done,
+  picture,
+  plate,
+  body,
+  ways,
+}: Drawn & {
   done?: string;
   body: readonly Part[];
   ways: Buttons;
-}) =>
-  only(
-    message([
-      !!given.done && text(`${textEmoji("complete")} **${given.done}**`),
-      !!given.done && line,
-      ...given.body,
-      line,
-      row(given.ways),
-    ]),
+}) => {
+  const face = plate && "face" in plate ? plate.face : undefined;
+  const thumb =
+    plate && "thumb" in plate
+      ? plate.thumb
+      : face && { url: `attachment://${PICTURE_FILE}`, description: face.alt };
+  return only(
+    message(
+      [
+        !!done && text(`${textEmoji("complete")} **${done}**`),
+        !!done && line,
+        picture && pic(picture),
+        plate && thumb && beside(headed(plate), thumb),
+        ...body,
+        line,
+        row(ways),
+      ],
+      picture ?? face,
+    ),
   );
+};
 /** The four tabs of the private place; the one shown is the main one. */
 export const tabs = (
   on: "next" | "calendar" | "training" | "hone" | "all",

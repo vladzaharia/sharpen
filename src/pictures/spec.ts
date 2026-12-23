@@ -49,16 +49,23 @@ export function outgoing(message: Message, drawn: boolean): Message {
   const { pictures, ...payload } = message;
   if (!pictures || drawn || !((payload.flags ?? 0) & COMPONENTS_V2))
     return payload;
+  const file = `attachment://${PICTURE_FILE}`;
   return {
     ...payload,
-    components: payload.components?.filter(
-      (part) =>
-        !(
-          part.type === 12 &&
-          part.items.some(
-            (item) => item.media.url === `attachment://${PICTURE_FILE}`,
-          )
-        ),
-    ),
+    components: payload.components?.flatMap((part) => {
+      if (
+        part.type === 12 &&
+        part.items.some(({ media }) => media.url === file)
+      )
+        return [];
+      // Words beside a picture stay without it.
+      if (
+        part.type === 9 &&
+        part.accessory.type === 11 &&
+        part.accessory.media.url === file
+      )
+        return part.components;
+      return [part];
+    }),
   };
 }

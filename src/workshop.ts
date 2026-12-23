@@ -11331,6 +11331,7 @@ export class Workshop extends DurableObject<Env> {
       Date.now(),
     );
     pruneWebReceipts(this.ctx.storage, Date.now());
+    const drawings = { left: DRAWINGS_PER_PASS };
     for (const reply of this.ctx.storage.sql
       .exec<PendingReply>(
         "SELECT * FROM replies WHERE token IS NOT NULL AND next_attempt <= ? LIMIT 20",
@@ -11351,11 +11352,26 @@ export class Workshop extends DurableObject<Env> {
           );
         } else if (message.channelCheck)
           message = await this.checkedChannel(reply, message);
-        await discordRequest(
-          "PATCH",
-          `/webhooks/${reply.application_id}/${reply.token}/messages/@original`,
-          message,
+        const path = `/webhooks/${reply.application_id}/${reply.token}/messages/@original`;
+        const core: Core = { storage: this.ctx.storage, env: this.env };
+        const drawn = await postPicture(
+          core,
+          "replies",
+          message.pictures?.[0],
+          drawings,
+          this.ctx.exports.Pictures as unknown as Painter,
         );
+        if (drawn === "later") continue;
+        const words = () =>
+          discordRequest("PATCH", path, outgoing(message, false));
+        if (drawn)
+          await discordUpload("PATCH", path, outgoing(message, true), [
+            drawn.file,
+          ]).catch((error) => {
+            if (!refusesFile(core, "replies", error)) throw error;
+            return words();
+          });
+        else await words();
         this.ctx.storage.sql.exec(
           "UPDATE replies SET token = NULL WHERE id = ?",
           reply.id,
@@ -11389,7 +11405,6 @@ export class Workshop extends DurableObject<Env> {
     const waiting = heldChannels(this.ctx.storage);
     this.dropExpiredChannelHolds();
     let sends = 0;
-    const drawings = { left: DRAWINGS_PER_PASS };
     for (const post of this.ctx.storage.sql
       .exec<Post>(
         `SELECT * FROM posts WHERE active = 1 AND publish_at <= ? AND next_attempt <= ? AND ${LIVE_POSTS} ORDER BY module = 'sharpening' DESC, publish_at, rowid`,
