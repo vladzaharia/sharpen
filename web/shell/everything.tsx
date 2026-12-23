@@ -374,7 +374,8 @@ export function Everything({
       const slash = key === "/" && !metaKey && !ctrlKey && !typing(target);
       const letter =
         key.toLowerCase() === "k" && (metaKey || ctrlKey) && !altKey;
-      if (!slash && !letter) return;
+      // With one place there is nothing to open or find.
+      if ((!slash && !letter) || entries.length < 2) return;
       event.preventDefault();
       if (open) return field.current?.focus();
       byKey.current = true;
@@ -382,7 +383,7 @@ export function Everything({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, show, close]);
+  }, [open, show, close, entries.length]);
 
   // Said once the typing rests, so that a reader hears one number and not five.
   const [said, setSaid] = useState("");
@@ -520,7 +521,8 @@ export function Everything({
         onClose={close}
       />
       <div ref={list} className="shell-everything__list">
-        {!finding && (
+        {/* In Front Office the front page is one of the entries. */}
+        {!finding && app !== "dashboard" && (
           <ul className="shell-everything__first">
             <li>
               <a

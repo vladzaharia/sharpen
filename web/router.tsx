@@ -69,8 +69,8 @@ const root = createRootRoute({
 // pages suspend through React after setup or their module gate admits them.
 const nested = (load: () => Promise<ComponentType>) =>
   lazy(async () => ({ default: await load() }));
-const OverviewPage = nested(
-  async () => (await import("./operations")).Overview,
+const OfficeWeekPage = nested(
+  async () => (await import("./apps/office/week")).OfficeWeek,
 );
 const overview = createRoute({
   getParentRoute: () => root,
@@ -78,7 +78,7 @@ const overview = createRoute({
   component: function Landing() {
     return (
       <SetupEntry>
-        <OverviewPage />
+        <OfficeWeekPage />
       </SetupEntry>
     );
   },
@@ -89,7 +89,7 @@ const dashboard = createRoute({
   path: "/dashboard",
   component: () => (
     <SetupEntry>
-      <OverviewPage />
+      <OfficeWeekPage />
     </SetupEntry>
   ),
 });
@@ -137,12 +137,18 @@ const setup = createRoute({
 const people = createRoute({
   getParentRoute: () => root,
   path: "/profiles",
-  component: lazyRouteComponent(() => import("./people"), "People"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/people"),
+    "PeoplePage",
+  ),
 });
 const profile = createRoute({
   getParentRoute: () => root,
   path: "/profile",
-  component: lazyRouteComponent(() => import("./people"), "PlayerProfile"),
+  component: lazyRouteComponent(
+    () => import("./staff-profile"),
+    "PlayerProfile",
+  ),
 });
 const teams = createRoute({
   getParentRoute: () => root,
@@ -157,7 +163,10 @@ const games = createRoute({
 const players = createRoute({
   getParentRoute: () => root,
   path: "/players",
-  component: lazyRouteComponent(() => import("./team/players"), "PlayersPage"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/players"),
+    "PlayersPage",
+  ),
 });
 const league = createRoute({
   getParentRoute: () => root,
@@ -168,7 +177,10 @@ const league = createRoute({
 const rules = createRoute({
   getParentRoute: () => root,
   path: "/rules",
-  component: lazyRouteComponent(() => import("./team/rules"), "RulesPage"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/rules-page"),
+    "RulesPage",
+  ),
 });
 const season = createRoute({
   getParentRoute: () => root,

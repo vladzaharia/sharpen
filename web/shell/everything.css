@@ -138,6 +138,11 @@
     scrollbar-color: var(--steel) var(--ground);
     scrollbar-width: thin;
   }
+  /* A toast stands at the foot of the list: the last places scroll clear of it. */
+  .shell-everything[data-view="pane"]
+    .shell-everything__list:is(html[data-toast] *) {
+    padding-block-end: calc(40px + var(--toast-size));
+  }
   /* Next stands alone, above the groups. */
   .shell-everything__first {
     margin-block-end: 4px;
@@ -472,7 +477,7 @@
   }
   @media (min-width: 68.75em) and (pointer: fine) {
     .shell-everything[data-view="pane"] .shell-everything__row {
-      min-block-size: 38px;
+      min-block-size: 40px;
     }
     .shell-everything__fold,
     .shell-everything:is([data-view="pane"], [data-view="wide"])

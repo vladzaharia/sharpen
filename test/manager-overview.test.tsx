@@ -49,6 +49,21 @@ const totals: OfficeHome = {
 vi.mock("../web/office-overview.css?url", () => ({
   default: "/office-overview.css",
 }));
+vi.mock("../web/apps/office/week.css?url", () => ({ default: "/week.css" }));
+vi.mock("../web/shell/place", () => ({
+  Place: ({
+    title,
+    children,
+  }: {
+    title: string;
+    children: React.ReactNode;
+  }) => (
+    <main>
+      <h1>{title}</h1>
+      {children}
+    </main>
+  ),
+}));
 
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
@@ -56,11 +71,26 @@ vi.mock("@tanstack/react-query", async (original) => ({
     if (options.enabled === false)
       return { isPending: true, fetchStatus: "idle" };
     const name = options.queryKey.find(
-      (key) => key === "office-home" || key === "sync-history",
+      (key) =>
+        key === "office-home" ||
+        key === "sync-history" ||
+        key === "team-overview-games" ||
+        key === "team-league" ||
+        key === "settings" ||
+        key === "dashboard",
     );
     if (!name)
       throw new Error(`Unexpected read: ${options.queryKey.join("/")}`);
-    view.reads.push(name);
+    view.reads.push(name as string);
+    if (name === "team-overview-games")
+      return {
+        isSuccess: true,
+        data: { today: "2030-01-01", teams: [], games: [] },
+      };
+    if (name === "dashboard")
+      return { isSuccess: true, data: { sessions: [{}].slice(1) } };
+    if (name !== "office-home" && name !== "sync-history")
+      return { isPending: true };
     const { enabledModules } = view.scope;
     return {
       isSuccess: true,
@@ -88,7 +118,8 @@ vi.mock("../web/workspace", () => ({
   ExternalLink: () => null,
 }));
 
-import { Overview } from "../web/operations";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { OfficeWeek } from "../web/apps/office/week";
 
 describe("Front Office home by grant", () => {
   beforeEach(() => {
@@ -102,24 +133,33 @@ describe("Front Office home by grant", () => {
     });
   });
 
-  it("reads server totals and history without a schedule or the Grind dashboard", () => {
-    const html = renderToStaticMarkup(<Overview />);
-    expect(view.reads).toEqual(["office-home", "sync-history"]);
+  it("reads the server and its teams without the Grind dashboard", () => {
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <OfficeWeek />
+      </QueryClientProvider>,
+    );
+    expect(view.reads).toEqual([
+      "office-home",
+      "sync-history",
+      "team-overview-games",
+      "settings",
+      "team-league",
+    ]);
     for (const visible of [
-      "Server overview",
+      "To fix",
+      "This week",
       "Registered profiles",
       "2 league changes",
-      "3 teams",
-      "Server settings",
+      "Teams",
+      "Settings",
       "Recent syncs",
     ])
       expect(html, visible).toContain(visible);
     for (const absent of [
-      "Next game",
-      "No game scheduled",
       "hollow request",
       "low ring",
-      "people served",
+      "People served",
       "4 rinks",
       "Sharpenings",
     ])
@@ -129,11 +169,16 @@ describe("Front Office home by grant", () => {
   it("keeps public ice administration without the disabled team or bench totals", () => {
     view.scope.administrator = true;
     view.scope.enabledModules = ["stick-puck"];
-    const html = renderToStaticMarkup(<Overview />);
-    expect(view.reads).toEqual(["office-home", "sync-history"]);
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <OfficeWeek />
+      </QueryClientProvider>,
+    );
+    expect(view.reads).toEqual(["office-home", "sync-history", "settings"]);
     expect(html).toContain("4 rinks");
+    expect(html).toContain("Clean sheet");
     for (const absent of [
-      "3 teams",
+      "This week",
       "Registered profiles",
       "league changes",
       "hollow request",
@@ -144,18 +189,26 @@ describe("Front Office home by grant", () => {
   it("opens the module chooser from a new server and keeps roles and channels", () => {
     view.scope.administrator = true;
     view.scope.enabledModules = [];
-    const html = renderToStaticMarkup(<Overview />);
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <OfficeWeek />
+      </QueryClientProvider>,
+    );
     expect(html).toContain("Choose modules");
     expect(html).toContain("Roles");
     expect(html).toContain("Channels");
-    expect(html).not.toContain("Enabled modules");
+    expect(html).not.toMatch(/Clean sheet|This week/);
   });
 
   it("shows only work and tools for a Sharpener, with no server history read", () => {
     view.scope.manager = false;
     view.scope.operator = true;
-    const html = renderToStaticMarkup(<Overview />);
-    expect(view.reads).toEqual(["office-home"]);
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <OfficeWeek />
+      </QueryClientProvider>,
+    );
+    expect(view.reads).toEqual(["office-home", "dashboard"]);
     for (const visible of [
       "Sharpenings",
       "People served",
@@ -164,21 +217,20 @@ describe("Front Office home by grant", () => {
       "Reports",
     ])
       expect(html, visible).toContain(visible);
-    for (const absent of [
-      "Server settings",
-      "Recent syncs",
-      "3 teams",
-      "4 rinks",
-    ])
+    for (const absent of ["Settings", "Recent syncs", "All games", "4 rinks"])
       expect(html, absent).not.toContain(absent);
   });
 
   it("stops both reads on role loss even if the person still schedules sessions", () => {
     view.scope.manager = false;
     view.scope.scheduler = true;
-    expect(renderToStaticMarkup(<Overview />)).toContain(
-      "Staff access required",
-    );
+    expect(
+      renderToStaticMarkup(
+        <QueryClientProvider client={new QueryClient()}>
+          <OfficeWeek />
+        </QueryClientProvider>,
+      ),
+    ).toContain("Staff access required");
     expect(view.reads).toEqual([]);
   });
 });

@@ -102,9 +102,12 @@ export async function pickTeam(page, name, from) {
 export async function showTeam(page, on, name) {
   const panel = await openAccount(page);
   const shown = panel.getByRole("region", { name: `Show on ${on}` });
-  // The office's menu shuts as the page takes the new team.
   await shown.getByRole("button", { name }).click();
-  await panel.waitFor({ state: "hidden" });
+  await shown.getByRole("button", { name, pressed: true }).waitFor();
+  const chosen = page.url();
+  await closeAccount(page);
+  // Shutting the card steps back to the page, which keeps what was chosen.
+  await page.waitForURL(chosen);
 }
 
 /** A place of the app: in the side, or through Everything where only the bar stands.

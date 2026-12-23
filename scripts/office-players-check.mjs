@@ -139,16 +139,12 @@ export async function checkPlayerDecisions({
     }
     return route.fulfill({ json: { saved: true } });
   };
-  const list = page.getByRole("list", { name: "Players", exact: true });
+  const list = page.getByRole("table", { name: "Players", exact: true });
+  const rows_ = list.locator("tbody > tr");
   const button = (root, name) =>
     root.getByRole("button", { name, exact: true });
   const option = (name) => page.getByRole("option", { name });
   const dialog = (name) => page.getByRole("dialog", { name });
-  const menu = async (root, label, item) => {
-    await button(root, label).click();
-    await page.getByRole("menuitem", { name: item, exact: true }).click();
-    await page.locator(".row-menu-popup").waitFor({ state: "detached" });
-  };
   const pick = async (control, name) => {
     await control.click();
     await option(name).click();
@@ -174,25 +170,27 @@ export async function checkPlayerDecisions({
     await page.goto(`${path}&team=red`);
     await button(list, "Rae Holm").waitFor();
     assert.equal(await button(list, "Cara Lind").count(), 0);
-    await button(page, "Review 1").click();
+    await button(page, "Review 1 match").click();
     const matches = dialog("Accept 1 match?");
     await matches.getByText("All teams", { exact: true }).waitFor();
-    await matches.getByText("Blue Team", { exact: true }).waitFor();
+    await matches.getByText(/^Blue Team · Kraken Blue\. /).waitFor();
     await matches.getByText("Cara Lind", { exact: true }).waitFor();
     await assertLayerFits(matches, "Filtered review");
     await screenshot("players-filtered");
-    await button(matches, "Accept").click();
+    await button(matches, "Accept 1").click();
     await matches
       .getByText("These matches changed. Review them again.")
       .waitFor();
     assert.equal(writes.at(-1).expectedMatches, "first");
-    assert.ok(await button(matches, "Accept").isDisabled());
+
     await screenshot("players-stale");
-    await button(matches, "Cancel").click();
+    // The only way on is to read the matches again.
+    assert.equal(await button(matches, "Accept 1").count(), 0);
+    await button(matches, "Back").click();
     await closed(matches);
-    await button(page, "Review 1").click();
+    await button(page, "Review 1 match").click();
     await matches.getByText(/Caroline Lind/).waitFor();
-    assert.equal((await submit(matches, "Accept")).expectedMatches, "second");
+    assert.equal((await submit(matches, "Accept 1")).expectedMatches, "second");
     const rae = await open("Rae Holm");
     await screenshot("players-keep");
     const kept = await submit(rae, "Keep");
@@ -201,58 +199,45 @@ export async function checkPlayerDecisions({
     await open("Rae Holm");
     assert.equal((await submit(rae, "Stop keeping")).clear, true);
     await page.getByRole("checkbox", { name: "Select Rae Holm" }).check();
-    await pick(
-      page.getByRole("combobox", { name: "Team", exact: true }),
-      "All teams",
-    );
+    await page
+      .getByRole("group", { name: "Show" })
+      .getByRole("button", { name: /^All/ })
+      .click();
     await button(list, "Cara Lind").waitFor();
-    // League and local names can coincide. Retain distinct ones and the
-    // evidence on the player sheet regardless of the condensed row.
-    const same = list.getByRole("button", {
-      name: "Mika Rowan",
-      description: "Suggested: Red Team",
-      exact: true,
-    });
-    await same.waitFor();
-    await list
-      .getByRole("button", {
-        name: "Cara Lind",
-        description: `Suggested: ${get("pc").suggestions[0].leagueTeam} · Blue Team`,
-        exact: true,
-      })
-      .waitFor();
-    assert.equal(await button(page, "Selected players").count(), 0);
+    assert.equal(
+      await page.getByRole("checkbox", { name: "Select Rae Holm" }).isChecked(),
+      false,
+    );
+    // A row says a decision is waiting; who is suggested is on the player.
+    for (const name of ["Mika Rowan", "Cara Lind"]) {
+      const waiting = rows_.filter({ has: button(page, name) });
+      await waiting.first().waitFor();
+      for (const row of await waiting.all())
+        await row.getByText(/^(Suggested link|Claimed|Conflict)$/).waitFor();
+    }
     const selected = (name) =>
       page
         .getByRole("checkbox", { name: `Select ${name}`, exact: true })
         .first();
     await selected("Mika Rowan").check();
-    await button(page, "Selected players").click();
-    const blocked = page.getByRole("menuitem", {
-      name: "Confirm",
-      exact: true,
-    });
-    await blocked.waitFor();
-    assert.ok(await blocked.isDisabled());
-    await page.keyboard.press("Escape");
-    await page.locator(".row-menu-popup").waitFor({ state: "detached" });
+    assert.ok(await button(page, "Confirm").isDisabled());
     await selected("Cara Lind").check();
     await screenshot("players-selected");
-    await menu(page, "Selected players", "Confirm");
-    const confirm = dialog("Confirm 1 player?");
-    await confirm.getByText("1 conflict excluded.").waitFor();
+    await button(page, "Accept").click();
+    const confirm = dialog("Accept 1 match?");
+    await confirm.getByText("1 conflict left out").waitFor();
     await screenshot("players-selected-confirm");
-    const accepted = await submit(confirm, "Confirm");
+    const accepted = await submit(confirm, "Accept 1");
     assert.deepEqual(accepted.items, [
       { personId: "pc", expectedSuggestions: [get("pc").suggestions[0].ref] },
     ]);
     await selected("Cara Lind").check();
-    await menu(page, "Selected players", "Dismiss");
-    const dismissed = await submit(dialog("Dismiss 1 player?"), "Dismiss");
+    await button(page, "Dismiss").click();
+    const dismissed = await submit(dialog("Dismiss 1 match?"), "Dismiss 1");
     assert.equal(dismissed.action, "player-dismiss");
     assert.deepEqual(dismissed.items, accepted.items);
     await selected("Jane Doe").check();
-    await menu(page, "Selected players", "Ignore");
+    await button(page, "Ignore").click();
     const ignore = dialog("Ignore 1 player?");
     await ignore.waitFor();
     await page.keyboard.press("Escape");
@@ -323,7 +308,8 @@ export async function checkPlayerDecisions({
       (await submit(unlink, "Unlink")).targetRef,
       get("pa").links[0].ref,
     );
-    await menu(list, "Actions: Jane Doe", "Join with another record");
+    await selected("Jane Doe").check();
+    await button(page, "Join with another record").click();
     const join = dialog("Join with another record");
     const chooser = join.getByRole("combobox");
     await pick(chooser, /Cara Lind/);
@@ -357,7 +343,10 @@ export async function checkPlayerDecisions({
     const joined = await submit(review, "Join");
     assert.equal(joined.expectedJoin.drop.games, 4);
     assert.equal(joined.expectedJoin.moved.answers, 4);
-    await menu(page, "More actions", "Import positions");
+    await button(page, "More").click();
+    await page
+      .getByRole("menuitem", { name: "Import positions", exact: true })
+      .click();
     const importing = dialog("Import positions");
     const file = importing.locator("input[type=file]");
     const csv = {
@@ -372,12 +361,12 @@ export async function checkPlayerDecisions({
     assert.ok(await button(importing, "Import").isDisabled());
     await screenshot("players-import-error");
     await button(importing, "Try again").click();
-    await importing.getByText("3 matched").waitFor();
+    await button(importing, "Import 3").waitFor();
     assert.equal(writes.at(-2).requestId, writes.at(-1).requestId);
     await file.setInputFiles({ ...csv, buffer: Buffer.alloc(0) });
     await importing.getByText("This file is empty.").waitFor();
     assert.ok(await button(importing, "Import").isDisabled());
-    await button(importing, "Cancel").click();
+    await button(importing, "Close").click();
     await closed(importing);
     data.players = Array.from({ length: 103 }, (_, i) => ({
       ...get("pm"),
@@ -398,20 +387,21 @@ export async function checkPlayerDecisions({
     await page.waitForURL(
       (url) => !url.searchParams.has("team") && !url.searchParams.has("status"),
     );
-    const search = page.getByRole("searchbox", { name: "Search players" });
+    const search = page.getByRole("searchbox", { name: "Find a player" });
     await screenshot("players-many");
-    await button(page, "Show more").click();
+    assert.equal(await rows_.count(), 100);
+    await button(page, "Next").click();
     await button(list, "Player 103").waitFor();
-    assert.equal(await list.getByRole("listitem").count(), 103);
+    assert.equal(await rows_.count(), 3);
     await search.fill("#00");
     await page.waitForURL((url) => url.searchParams.get("q") === "#00");
     await button(list, "Player 2").waitFor();
-    assert.equal(await list.getByRole("listitem").count(), 1);
+    assert.equal(await rows_.count(), 1);
     await page.reload();
     await button(list, "Player 2").waitFor();
     await search.fill("#0");
     await button(list, data.players[0].name).waitFor();
-    assert.equal(await list.getByRole("listitem").count(), 1);
+    assert.equal(await rows_.count(), 1);
     await screenshot("players-zero");
     await page.goto(path);
     const denied = await open("Player 2");
@@ -436,7 +426,7 @@ export async function checkPlayerDecisions({
     data.teams = [];
     data.players = [];
     await page.reload();
-    await page.getByText("No players.", { exact: true }).waitFor();
+    await page.getByText("No players", { exact: true }).waitFor();
     assert.equal(await button(page, "Add player").count(), 0);
     const teams = page
       .getByRole("main")

@@ -75,7 +75,7 @@ export type NavGroup = {
 };
 type Navigation = { direct?: NavItem; groups: NavGroup[] };
 
-const home = { to: "/dashboard", label: "Home", icon: House } as const;
+const home = { to: "/dashboard", label: "This week", icon: House } as const;
 const sessions = {
   to: "/sessions",
   label: "Sessions",

@@ -2,11 +2,13 @@ import { Ellipsis, X } from "lucide-react";
 import {
   createContext,
   type ReactNode,
+  type Ref,
   Suspense,
   useCallback,
   useContext,
   useEffect,
   useId,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
@@ -335,6 +337,9 @@ export function Touches({
   );
 }
 
+/** Leaves the task for what the caller does next, after asking about typed words. */
+export type Leaving = (next: () => void) => void;
+
 /** The address holds what is drawn inside, so Back needs nothing from it. The value says whether
  * a step to another side takes it away. */
 export const Addressed = createContext<false | ((to: string) => boolean)>(
@@ -351,6 +356,8 @@ export type TaskProps = {
   busy?: boolean;
   /** Whether closing would lose something. Without it, the typed fields are compared. */
   unsaved?: boolean;
+  /** Filled with the way out for something that would take this task's place. */
+  leaving?: Ref<Leaving>;
   className?: string;
   children: ReactNode;
 };
@@ -374,6 +381,7 @@ function TaskFrame({
   footer,
   busy = false,
   unsaved,
+  leaving,
   className,
   children,
 }: TaskProps) {
@@ -384,18 +392,19 @@ function TaskFrame({
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
   const inPane = at.placed === "pane" && wide;
   const typed = useTyped(at.held.own);
-  const [asking, setAsking] = useState(false);
-  const ask = () => {
+  const [asking, setAsking] = useState<{ next: () => void }>();
+  const ask = (next: () => void) => {
     // The dialog gives the focus back to what has it now.
     at.held.focused()?.focus({ preventScroll: true });
-    setAsking(true);
+    setAsking({ next });
   };
-  /** Escape, Back, a press outside and Close. Unsaved words are asked about first. */
-  const leave = () => {
-    if (!(unsaved ?? typed())) return onClose();
-    ask();
+  const through = (next: () => void) => {
+    if (!(unsaved ?? typed())) return next();
+    ask(next);
     return false;
   };
+  /** Escape, Back, a press outside and Close. Unsaved words are asked about first. */
+  const leave = () => through(onClose);
   /** A step that takes the side away is waiting: true keeps it. */
   const answer = useRef<((stays: boolean) => void) | null>(null);
   const settle = (stays: boolean) => {
@@ -411,7 +420,7 @@ function TaskFrame({
     if (addressed && !addressed(to)) return false;
     if (busy) return true;
     if (!(unsaved ?? typed())) return false;
-    ask();
+    ask(onClose);
     return new Promise<boolean>((resolve) => {
       answer.current = resolve;
     });
@@ -423,23 +432,30 @@ function TaskFrame({
     [],
   );
 
-  const latest = useRef({ busy, leave });
+  const latest = useRef({ busy, leave, through });
   useLayoutEffect(() => {
-    latest.current = { busy, leave };
+    latest.current = { busy, leave, through };
   });
+  useImperativeHandle(
+    leaving,
+    () => (next) => {
+      if (!latest.current.busy) latest.current.through(next);
+    },
+    [],
+  );
   const discard = asking && (
     <ConfirmDialog
       title="Discard changes?"
       tone="danger"
       confirm="Discard"
       onClose={() => {
-        setAsking(false);
+        setAsking(undefined);
         settle(true);
       }}
       onConfirm={() => {
-        setAsking(false);
+        setAsking(undefined);
         // A waiting step goes on by itself.
-        if (!settle(false)) onClose();
+        if (!settle(false)) asking.next();
       }}
     />
   );

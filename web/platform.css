@@ -1,6 +1,40 @@
 @layer tokens, base, components, layout, features, print;
 
 @layer features {
+  .platform {
+    --identity-size: 2rem;
+
+    min-inline-size: 0;
+    min-block-size: 100dvh;
+    padding-block-end: var(--app-nav-clearance, env(safe-area-inset-bottom));
+  }
+  .platform > .app-header {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 4;
+  }
+  .platform > main {
+    min-inline-size: 0;
+    padding-block-end: var(--toast-size);
+  }
+  .platform .app-content > .empty {
+    justify-content: flex-start;
+    gap: var(--space);
+  }
+  .platform .app-nav > :is(a, button) {
+    white-space: nowrap;
+  }
+  @container app-header (min-width: 64rem) {
+    .platform .app-nav {
+      gap: 0;
+      margin-inline-start: clamp(0px, 8cqi - 5rem, 1.5rem);
+    }
+    .platform .app-nav > :is(a, button) {
+      padding-inline: clamp(6px, 4cqi - 2.5rem, 12px);
+      gap: 6px;
+      border-radius: var(--radius-control);
+    }
+  }
   /* Platform has no server picker beside the wordmark. */
   @container app-header (min-width: 17rem) {
     .office.platform .app-wordmark > strong {
@@ -95,6 +129,13 @@
   }
   .platform-server h1 {
     overflow-wrap: anywhere;
+  }
+  .platform .page-heading h1 {
+    flex-basis: auto;
+    text-wrap: balance;
+  }
+  .platform .page-heading :where(.actions:empty) {
+    display: none;
   }
   .platform-reports {
     gap: clamp(20px, 3cqi, 32px);

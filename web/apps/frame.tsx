@@ -181,6 +181,8 @@ export function OldPage({
   back,
   className = "",
   wide,
+  place,
+  named,
   children,
   ...facts
 }: PageFacts & {
@@ -195,6 +197,10 @@ export function OldPage({
   actions?: ReactNode;
   /** It has panes of its own and takes all the room. */
   wide?: boolean;
+  /** The address it stands for, where one frame goes from page to page. */
+  place?: string;
+  /** Its own heading is its name. */
+  named?: boolean;
   /** Back to the page this one belongs to. On a phone the header has it. */
   back?: (sign: ReactNode) => ReactNode;
   className?: string;
@@ -203,8 +209,8 @@ export function OldPage({
   useTell(facts);
   const pathname = useLocation({ select: (location) => location.pathname });
   // What is shown while the next page loads is still this one.
-  const [place] = useState(pathname);
-  const id = `${place} ${title}`;
+  const [first] = useState(pathname);
+  const id = `${place ?? first} ${title}`;
   const inside = (
     <div
       className={`old-page ${kind === "low" ? "" : "old-page--own "}${className}`}
@@ -215,7 +221,7 @@ export function OldPage({
   );
   if (kind === "own")
     return (
-      <OwnHeading id={id} title={title}>
+      <OwnHeading id={id} title={title} named={named}>
         {inside}
       </OwnHeading>
     );
@@ -242,15 +248,18 @@ export function OldPage({
 function OwnHeading({
   id,
   title,
+  named,
   children,
 }: {
   id: string;
   title: string;
+  named?: boolean;
   children: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
   // A page that is loading or could not be read has no heading yet.
   const [unnamed, setUnnamed] = useState(true);
+  const [heard, setHeard] = useState<string>();
   useLayoutEffect(() => {
     const page = root.current;
     if (!page) return;
@@ -258,6 +267,10 @@ function OwnHeading({
     const look = () => {
       const own = page.querySelector<HTMLElement>("h1:not([data-spoken])");
       setUnnamed(!own);
+      // A matchup is named by its label; its text runs the crests into the names.
+      setHeard(
+        own?.getAttribute("aria-label") || own?.textContent || undefined,
+      );
       const heading = own ?? page.querySelector("h1");
       if (heading) heading.tabIndex = -1;
       // The name of a person replaces the one that stood while it loaded, and takes over its focus.
@@ -270,14 +283,18 @@ function OwnHeading({
     look();
     // At once, or two headings of the same name stand there until React's next turn.
     const changes = new MutationObserver(() => flushSync(look));
-    changes.observe(page, { childList: true, subtree: true });
+    changes.observe(page, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
     page.addEventListener("focusin", look);
     return () => {
       changes.disconnect();
       page.removeEventListener("focusin", look);
     };
   }, []);
-  const arrival = useArrival(id, title);
+  const arrival = useArrival(id, (named && heard) || title);
   return (
     <div ref={root} className="shell-place__bare">
       <div ref={arrival}>
