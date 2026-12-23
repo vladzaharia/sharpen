@@ -1,6 +1,4 @@
 import { WRITE_REFUSAL } from "../copy";
-import { listSeats } from "./list-seats";
-import { maximums } from "./waitlist";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
 import { postDelivery } from "../core/post-state";
@@ -15,6 +13,7 @@ import { noteGoneGame } from "./gone-games";
 import { seasonRemoved } from "./league/active";
 import { checkedToday } from "./league/jobs";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "./limits";
+import { listSeats } from "./list-seats";
 import {
   forgetUnsent,
   queueCancelled,
@@ -36,6 +35,7 @@ import { forgetTeam, markDirty } from "./smartmatch/store";
 import { forgetGameAsks } from "./sub-asks";
 import { type MarkRow, teamMark } from "./team-marks";
 import { localInstant, quietAdjust } from "./timing";
+import { maximums } from "./waitlist";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -1212,7 +1212,7 @@ function calendarGames(
     shown.length > 1 ||
     Boolean(
       only &&
-      refs.some((row) => row.season_ref && keyOf(row) !== seasonKey(only)),
+        refs.some((row) => row.season_ref && keyOf(row) !== seasonKey(only)),
     );
   const selected = chooseSeason
     ? filter.season === undefined
@@ -1351,6 +1351,10 @@ export function gamesView(
       maximums(sql, id).skaters,
     ]),
   );
+  const seatsOf = (game: { id: string; team_id: string }) => {
+    const held = seats.get(game.id);
+    return held ? { ...held, most: most.get(game.team_id) ?? null } : null;
+  };
   return {
     manager: who.access.manager,
     now,
@@ -1365,9 +1369,7 @@ export function gamesView(
       const live = game.status === "scheduled" || game.status === "postponed";
       return {
         ...game,
-        seats: seats.has(game.id)
-          ? { ...seats.get(game.id)!, most: most.get(game.team_id) ?? null }
-          : null,
+        seats: seatsOf(game),
         seasonKey: keyOf(game),
         problem:
           problems.get(game.id) ??
