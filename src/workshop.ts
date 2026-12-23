@@ -11328,6 +11328,10 @@ export class Workshop extends DurableObject<Env> {
       "DELETE FROM pending_bookings WHERE expires_at<=?",
       Date.now(),
     );
+    this.ctx.storage.sql.exec(
+      "DELETE FROM pending_notes WHERE expires_at<=?",
+      Math.floor(Date.now() / 1000),
+    );
     dropSettledNotices(this.ctx.storage);
     if (!held && isSnowflake(this.ctx.storage.kv.get<string>("guild-id"))) {
       try {
