@@ -72,7 +72,7 @@ export const drawn = {
       );
   },
   // Name the two teams everywhere, and give a scrimmage a 4–2 game.
-  dress(data) {
+  dress(data, saves = false) {
     const walk = (value) => {
       if (!value || typeof value !== "object") return;
       if (typeof value.opponent === "string") {
@@ -91,6 +91,24 @@ export const drawn = {
       }
       Object.values(value).forEach(walk);
     };
+    // In the net every clip of the last game is on the rink view.
+    if (data.next?.role === "goalie")
+      for (const [k, { games }] of (data.evidence?.personal ?? []).entries())
+        for (const [i, clip] of (games[0]?.clips ?? []).entries())
+          Object.assign(clip, {
+            angle: "rink",
+            reel: data.replays[0].id,
+            at: 92 + k * 100 + i * 50,
+            replay: {
+              start: 88 + k * 100 + i * 50,
+              end: 98 + k * 100 + i * 50,
+            },
+            matched: saves || (k + i) % 2 > 0,
+          });
+    if (saves)
+      data.evidence.personal = data.evidence.personal.filter(
+        ({ key }) => key !== "hold",
+      );
     walk(data);
     for (const game of data.replays ?? []) {
       game.myNumber = data.next?.role === "goalie" ? 31 : 19;

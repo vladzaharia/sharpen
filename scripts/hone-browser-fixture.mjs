@@ -452,6 +452,7 @@ export async function mockHone(
     underway,
     clipless,
     drawn: draw,
+    saves,
     theme = "app",
     scenario = "day",
   },
@@ -1145,7 +1146,7 @@ export async function mockHone(
       data.now,
     );
   // Other API paths fall back to the app harness, which also mocks unknown calls.
-  film?.dress(data);
+  film?.dress(data, saves);
   await page.route("**/*", async (route) => {
     const req = route.request();
     const { origin: host, pathname, searchParams } = new URL(req.url());

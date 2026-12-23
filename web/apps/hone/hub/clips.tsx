@@ -29,6 +29,7 @@ import type { HomeProps } from "../hub";
 import { dayName } from "../jobs";
 import { PlusMark } from "../mark";
 import { Answer, answered } from "../replay/answer";
+import { answerWords } from "../replay/answer-words";
 import { type Moment, moments } from "../replay/moments";
 import { drillFor, setupCode } from "../training-choice";
 
@@ -47,6 +48,10 @@ export function latestClips(data: HubData, staff: boolean): Clips | undefined {
       return { game, list: list.toSorted((a, b) => asks(a) - asks(b)) };
   }
 }
+
+/** A goalie did it as it should be done. */
+const saved = (moment: Moment) =>
+  moment.goalie && answerWords(moment, true).good;
 
 const inNet = (key: Moment["key"]) =>
   topics[key].kind === "goalie" || !!goalieCounters[key];
@@ -70,7 +75,8 @@ export function clipsBlock(
   const moment = list[index];
   return {
     paint: plusPaint,
-    quiet: shown.side === "film",
+    // A save made in time is lit. Whatever asks for something stays black.
+    quiet: shown.side === "film" && !(moment && saved(moment)),
     shut: line,
     opened: line,
     children: moment && (

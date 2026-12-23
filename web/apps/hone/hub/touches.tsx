@@ -1,4 +1,4 @@
-import { SquarePen, Tv } from "lucide-react";
+import { Check, SquarePen, Tv, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, ListRow, PlanBar, RowList } from "../../../../packages/ui/src";
 import { topics } from "../../../../src/team/coaching/topics";
@@ -63,9 +63,12 @@ export function FilmTouches({
           </ClipIce>
         )}
         {current?.goalie && current.seen > 0 && (
-          <Heading fact={`${current.hits} of ${current.seen}`}>
-            {topics[current.key].name}
-          </Heading>
+          <section>
+            <Heading fact={`${current.hits} of ${current.seen}`}>
+              {topics[current.key].name}
+            </Heading>
+            <Marks hits={current.hits} seen={current.seen} />
+          </section>
         )}
         <Fixes data={data} go={go} {...film} />
         {others.length > 0 && (
@@ -114,6 +117,20 @@ export function FilmTouches({
         {tools}
       </div>
     </Touches>
+  );
+}
+
+/** Each time it was asked for: done, or not. */
+function Marks({ hits, seen }: { hits: number; seen: number }) {
+  return (
+    <ul className="hone-home__marks" aria-hidden>
+      {Array.from({ length: seen }, (_, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a tally has no names
+        <li key={i} data-done={i < hits || undefined}>
+          {i < hits ? <Check /> : <X />}
+        </li>
+      ))}
+    </ul>
   );
 }
 

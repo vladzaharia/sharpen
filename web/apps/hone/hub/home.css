@@ -202,6 +202,34 @@
     block-size: 100%;
     transform: none;
   }
+  /* Ticked or crossed, one mark for each time. */
+  .hone-home__marks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-home__marks > li {
+    display: grid;
+    place-items: center;
+    flex: 0 1 46px;
+    min-inline-size: 30px;
+    block-size: 30px;
+    background: var(--raised);
+    transform: skewX(var(--slant, -9deg));
+  }
+  .hone-home__marks > [data-done] {
+    background: var(--hone);
+    color: var(--hone-ink);
+  }
+  .hone-home__marks svg {
+    inline-size: 18px;
+    block-size: 18px;
+    stroke-width: 3.2;
+    transform: skewX(calc(var(--slant, -9deg) * -1));
+  }
   .hone-home__fix .hone-drills__still--cut {
     --still: 104px;
   }
