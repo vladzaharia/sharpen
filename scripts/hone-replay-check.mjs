@@ -796,21 +796,47 @@ async function scoutReplay(page, traffic, capture) {
   }
 }
 
+/** The line runs the whole recording, not the clip last watched.
+ * @param {Page} page */
+const gameLong = async (page) =>
+  assert.equal(
+    await page
+      .getByRole("slider", { name: /^The whole game/ })
+      .getAttribute("aria-valuemax"),
+    "3600",
+  );
+
+/** Follows #85 in one color. @param {Page} page @param {string} color */
+async function wear(page, color) {
+  await page.getByRole("button", { name: /^Choose jersey/ }).click();
+  await page
+    .getByRole("radiogroup", { name: "Jersey color" })
+    .getByRole("radio", { name: color, exact: true })
+    .check({ force: true });
+  await page
+    .getByRole("group", { name: "Jerseys", exact: true })
+    .getByRole("button", { name: /^#85/ })
+    .click();
+  await page
+    .getByRole("button", { name: `Choose jersey, now #85 · ${color}` })
+    .waitFor();
+}
+
 /** @param {Harness} t @param {Traffic} traffic @param {import("./hone-browser-fixture.mjs").Scenario} [options] @param {(t:Harness, name: string)=>Promise<void>} [capture] */
 export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   await openReplay(t, traffic, "Game replays", gameId, 0);
-  assert.equal(await clock(t.page).getAttribute("max"), "3600");
+  await gameLong(t.page);
   if (!staff && t.size[0] === "phone") {
     // Losing the viewer grant on the next part must also remove prior pixels.
     await t.context.clearCookies({ name: viewer.name });
     const beforeSeek = traffic.replays.length;
-    await clock(t.page).fill("86");
+    await seek(t.page, 86);
     await t.page.getByText("Replay unavailable.", { exact: true }).waitFor();
     assert.equal(await t.page.locator(".hone-replay-surface").count(), 0);
     const denied = traffic.replays.slice(beforeSeek);
     assert.ok(denied.some((r) => r.kind === "denied" && r.id === gameId));
     assert.ok(!denied.some((r) => r.part === 8 && r.kind !== "denied"));
-    assert.equal(await clock(t.page).count(), 0);
+    assert.equal(await t.page.locator(".hone-keys").count(), 0);
     await t.context.addCookies([
       { ...viewer, url: new URL(t.page.url()).origin },
     ]);
@@ -827,70 +853,74 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
     paired(retry, 0);
   }
   const { page } = t;
+  await way(page, "Events");
   await button(page, "Completed pass").click();
   await frame(page, "blue");
-  assert.equal(await clock(page).inputValue(), "14");
+  near(await seconds(page), 14);
   await button(page, "After 0:15.4").click();
   await frame(page, "green");
-  assert.equal(await clock(page).inputValue(), "15.4");
-  await button(page, "Back to timeline").click();
-  assert.equal(await clock(page).getAttribute("max"), "3600");
+  near(await seconds(page), 15.4);
+  await way(page, "Events");
+  await gameLong(page);
   await kind(page, "Puck").click();
   await page.getByRole("button", { name: /Our puck/ }).click();
-  assert.equal(await clock(page).inputValue(), "36");
+  near(await seconds(page), 36);
+  await way(page, "Events");
   await kind(page, "All").click();
   await button(page, "Contact to review").waitFor();
-  await button(page, "Player view").click();
-  const jerseyMap = page.getByRole("combobox", { name: "Number and color" });
-  await jerseyMap.selectOption({ label: "#85 · Light blue" });
-  const map = page.locator(".rp-sheet");
-  await map.waitFor();
-  await page.getByText("150 positions", { exact: true }).waitFor();
-  await button(page, "Stop following").waitFor();
-  assert.equal(await clock(page).inputValue(), "29.8");
+  await way(page, "Heat map");
+  await wear(page, "Light blue");
+  const map = page.getByRole("button", {
+    name: /^Jump to a position on the /,
+  });
   await page
-    .getByText("Following #85 · Light blue", { exact: true })
-    .waitFor({ state: "attached" });
+    .getByRole("button", { name: /heat map, 150 positions$/ })
+    .waitFor();
+  await button(page, "Stop following").waitFor();
+  near(await seconds(page), 29.8);
   await map.scrollIntoViewIfNeeded();
   await capture?.(t, staff ? "rally-heat" : "stride-heat");
-  await radio(page, "Skate line").click();
+  await way(page, "Skate line");
   await button(page, "Previous position").click();
-  await page.locator(".rp-sheet polyline").waitFor({ state: "attached" });
-  assert.equal(await clock(page).inputValue(), "29.6");
+  await page.locator(".hone-rink__map polyline").first().waitFor({
+    state: "attached",
+  });
+  near(await seconds(page), 29.6);
   await settings(page);
   await page.getByRole("switch", { name: "Skater trail" }).check();
   await settings(page, false);
-  await map.scrollIntoViewIfNeeded();
   await capture?.(t, staff ? "rally-line" : "stride-line");
-  await jerseyMap.selectOption({ label: "#85 · Purple" });
-  await page.getByText("50 positions", { exact: true }).waitFor();
-  await page
-    .getByText("Following #85 · Purple", { exact: true })
-    .waitFor({ state: "attached" });
-  assert.equal(await clock(page).inputValue(), "30");
+  await wear(page, "Purple");
+  await page.getByRole("button", { name: /line, 50 positions$/ }).waitFor();
+  near(await seconds(page), 30);
   await map.click();
-  const landed = Number(await clock(page).inputValue());
-  assert.ok(landed >= 30 && landed < 40);
+  const landed = await seconds(page);
+  assert.ok(landed >= 30 && landed < 40, `Landed at ${landed}`);
   const chart = page.getByRole("region", { name: "Jersey timeline" });
   const paths = button(chart, "Puck paths");
-  await settings(page);
   const trail = page.getByRole("switch", { name: "Puck trail" });
+  await settings(page);
   assert.equal(await trail.isChecked(), false);
+  await settings(page, false);
+  await button(page, "On film").click();
   await paths.press("Home");
   await paths.press("Enter");
   await page
-    .locator(".rp-sheet .rp-puck-dots circle")
+    .locator(".hone-rink__puck circle")
     .first()
     .waitFor({ state: "attached" });
-  assert.equal(await clock(page).inputValue(), "30.4");
+  near(await seconds(page), 30.4);
+  // Settings open where the list stands on a wide screen: the list leaves.
+  await settings(page);
+  await chart.waitFor({ state: "hidden" });
   assert.equal(await trail.isChecked(), true);
-  await button(page, "Next path · 0:34.2").click();
-  await button(page, "Next path · 0:30.4").waitFor();
-  assert.equal(await clock(page).inputValue(), "34.2");
+  await button(page, "Next path 0:34.2").click();
+  await button(page, "Next path 0:30.4").waitFor();
+  near(await seconds(page), 34.2);
   await trail.uncheck();
   await settings(page, false);
-  assert.equal(await page.locator(".rp-sheet .rp-puck-dots").count(), 0);
-  await chart.scrollIntoViewIfNeeded();
+  assert.equal(await page.locator(".hone-rink__puck").count(), 0);
+  await button(page, "On film").click();
   const fit = button(chart, "Fit marks");
   assert.equal(await fit.getAttribute("aria-pressed"), "true");
   await fit.click();
@@ -900,26 +930,25 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   await button(chart, "Jersey sightings").press("Home");
   await button(chart, "Jersey sightings").press("ArrowRight");
   await button(chart, "Jersey sightings").press("Enter");
-  await page
-    .getByText("Following #85 · Purple", { exact: true })
-    .waitFor({ state: "attached" });
-  assert.equal(await clock(page).inputValue(), "30.2");
-  await chart.scrollIntoViewIfNeeded();
+  near(await seconds(page), 30.2);
   await capture?.(t, staff ? "rally-chart" : "stride-chart");
+  if (await chart.isVisible()) await page.keyboard.press("Escape");
+  await chart.waitFor({ state: "hidden" });
+  await way(page, "Events");
   await whose(page, "#85 · Purple in view");
   assert.equal(await button(page, "Completed pass").count(), 0);
   assert.equal(await button(page, "Contact to review").count(), 0);
-  assert.equal(await chart.locator('[data-mark="highlight"]').count(), 1);
   await button(page, "Shot").click();
   await button(page, "Watch highlight").waitFor();
-  await map.waitFor();
-  assert.equal(await clock(page).inputValue(), "32");
-  await button(page, "Back to timeline").click();
-  assert.ok(await radio(page, "#85 · Purple in view").isChecked());
-  assert.ok(await radio(page, "Skate line").isChecked());
-  assert.ok(
-    await button(page, "Shot").evaluate((b) => document.activeElement === b),
+  near(await seconds(page), 32);
+  // Leaving the question hands the focus back to the row that asked it.
+  await way(page, "Film");
+  assert.match(
+    (await page.evaluate(() => document.activeElement?.textContent)) ?? "",
+    /^Shot/,
   );
+  await way(page, "Events");
+  assert.ok(await radio(page, "#85 · Purple in view").isChecked());
   // A coaching review and a linked drill return must preserve the exact
   // number-and-color scope rather than falling through to later footage.
   await button(page, "Outlet support").first().click();
