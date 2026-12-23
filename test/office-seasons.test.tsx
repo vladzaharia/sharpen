@@ -1,10 +1,10 @@
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError } from "../web/client";
+import type { LeagueRead } from "../web/apps/office/league-sync";
 import { SeasonPage } from "../web/apps/office/season";
 import { SeasonList } from "../web/apps/office/season-list";
-import type { LeagueRead } from "../web/apps/office/league-sync";
+import { ApiError } from "../web/client";
 
 const stubOrigin = vi.hoisted(() => {
   const install = () => {

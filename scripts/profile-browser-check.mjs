@@ -4634,10 +4634,9 @@ try {
       await page.goto(origin + entry);
       // The Front Office's own address refuses in place; every other page of it leads home.
       const refused = entry === "/dashboard";
-      await (
-        refused
-          ? page.getByText("Staff access required", { exact: true })
-          : page.getByRole("region", { name: "My profile", exact: true })
+      await (refused
+        ? page.getByText("Staff access required", { exact: true })
+        : page.getByRole("region", { name: "My profile", exact: true })
       )
         .waitFor()
         .catch(async (error) => {

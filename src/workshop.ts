@@ -6816,7 +6816,8 @@ export class Workshop extends DurableObject<Env> {
     const seen = prior();
     if (seen) return seen.in_place ? { type: 6 } : deferredPrivate;
     let member:
-      (MemberStatus & { nick?: string | null; roles?: string[] }) | null;
+      | (MemberStatus & { nick?: string | null; roles?: string[] })
+      | null;
     try {
       member = await discordRequest(
         "GET",
@@ -7326,7 +7327,9 @@ export class Workshop extends DurableObject<Env> {
       const message = statisticsMessage(
         this.snapshot(actor),
         (stats?.[1] === "member" ? "people" : (stats?.[1] ?? "overview")) as
-          "overview" | "hollows" | "people",
+          | "overview"
+          | "hollows"
+          | "people",
         stats?.[1] === "member" ? i.data?.values?.[0] : undefined,
       );
       return privateMessage(message, i);
@@ -7613,7 +7616,11 @@ export class Workshop extends DurableObject<Env> {
       const message = catalogueMessage(
         this.stock(),
         (catalogue?.[1] ?? "common") as
-          "common" | "radius" | "fire" | "radius-more" | "radius-last",
+          | "common"
+          | "radius"
+          | "fire"
+          | "radius-more"
+          | "radius-last",
         this.profiles.read(actor.id).current_hollow,
       );
       return privateMessage(message, i);

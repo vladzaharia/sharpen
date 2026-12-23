@@ -33,19 +33,20 @@
   /* Front Office has its name, count and actions on the header's own line, and they end before the
      header's buttons where those stand over the page. */
   @media (min-width: 48em) {
-    .shell-shell__page[data-volume="calm"] .shell-place[data-low] {
+    .shell-place[data-low]:is(.shell-shell__page[data-volume="calm"] *) {
       --band-top: calc(var(--safe-top) + 10px);
       --band-min: calc(var(--safe-top) + 64px);
     }
-    .shell-shell__page[data-volume="calm"]
-      .shell-place[data-low]
+    .shell-place[data-low]:is(.shell-shell__page[data-volume="calm"] *)
       .ui-band--low
       > .ui-band__field {
       padding-block-end: 10px;
     }
-    .shell-shell__page[data-volume="calm"]
-      .shell-shell:is(:not([data-wing]), [data-wing="none"])
-      .shell-place[data-low]
+    .shell-place[data-low]:is(
+        .shell-shell__page[data-volume="calm"]
+          .shell-shell:is(:not([data-wing]), [data-wing="none"])
+          *
+      )
       .ui-band--low
       > .ui-band__field {
       padding-inline-end: calc(var(--pad-r, 28px) + 92px);
