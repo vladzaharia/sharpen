@@ -29,7 +29,7 @@ const goalie = /** @type {const} */ ({
 
 /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
 export async function checkSessions({ page }, traffic, { staff, tier }) {
-  /** @param {string} name */
+  /** @param {string | RegExp} name */
   const button = (name) => page.getByRole("button", { name, exact: true });
   /** @param {string} name */
   const radio = (name) => page.getByRole("radio", { name, exact: true });
@@ -41,48 +41,71 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
     page.getByRole("list", { name, exact: true }).getByRole("button");
 
   const paired = staff || tier === "plus";
-  const hero = await page
-    .locator(".hone-feature h2, .hone-today h2")
-    .textContent();
+  /** A block of the home's stack, opened if it is shut. @param {string} job */
+  const block = async (job) => {
+    const found = page.locator(`.ui-stack__block[data-job="${job}"]`);
+    const shut = found.locator('button.ui-strip__press[aria-expanded="false"]');
+    await found.waitFor();
+    if (await shut.count()) await shut.click();
+    return found;
+  };
+  const drill = await block("drill");
+  const hero = await drill.locator(".ui-strip__name").textContent();
   assert.ok(hero);
-  await button("Open drill").click();
+  await drill.getByRole("button", { name: "Start drill", exact: true }).click();
   await heading(hero);
   assert.equal(await radio(paired ? "Pair" : "Solo").isChecked(), true);
   await button("Back").click();
 
   if (tier === "plus")
     await visitHone(page, staff ? "OnIce practice" : "OnIce Training");
-  else await heading("Sessions", 2);
+  else await block("sessions");
   const pick = paired ? "Give and go" : basics.title;
-  await button(pick).click();
+  // A row of the list is named by its whole line; one on the home, by its title.
+  if (tier === "plus") await button(new RegExp(`^${pick} `)).click();
+  else await button(pick).click();
   await heading(pick);
   await button("Back").click();
-  if (tier !== "plus") await button("View all 34").click();
+  if (tier !== "plus") {
+    await block("sessions");
+    await button("View all 34").click();
+  }
   await heading(staff ? "OnIce practice" : "OnIce Training");
   await heading("34 sessions", 2);
-  assert.equal(await rows("Sessions").count(), 34);
-  const more = button("Filters");
-  if (await more.isVisible()) await more.click();
-  const show = page.getByRole("combobox", { name: "Group", exact: true });
-  await show.click();
-  const choices = page.getByRole("region", { name: "Group choices" });
-  await choices.getByRole("option", { name: "Trio" }).waitFor();
-  assert.deepEqual(await choices.getByRole("option").allTextContents(), [
-    "Any size",
+  // The first session stands over the list, with its own way in.
+  await button("See drills").waitFor();
+  assert.equal(await rows("Sessions").count(), 33);
+  await button("Filters").click();
+  const filters = page.getByRole("dialog", { name: "Filters" });
+  const groups = filters.getByRole("group", { name: "Group", exact: true });
+  await groups.waitFor();
+  assert.deepEqual(await groups.getByRole("button").allTextContents(), [
+    "Any",
     "Solo",
     "Pair",
     "Trio",
   ]);
-  await choices.getByRole("option", { name: "Any size", exact: true }).click();
+  await groups.getByRole("button", { name: "Any", exact: true }).click();
+  await button("Show 34 sessions").click();
   const { filter, title, group, drills, count } = staff ? goalie : basics;
   if (staff) await visitHone(page, "Goalie practice");
   else await button(filter).click();
   await heading(`${count} sessions`, 2);
-  assert.equal(await rows("Sessions").count(), count);
-  await button(title).click();
+  // A filter lists every session; a page of its own leads with the first.
+  assert.equal(await rows("Sessions").count(), count - (staff ? 1 : 0));
+  const row = button(new RegExp(`^${title} `));
+  if (await row.count()) await row.click();
+  else await button("See drills").click();
   await heading(title);
   await button("Edit plan").waitFor();
-  assert.deepEqual(await rows("Drills").allTextContents(), drills);
+  assert.deepEqual(
+    await rows("Drills").evaluateAll((all) =>
+      all.map((drill) =>
+        drill.getAttribute("aria-label")?.replace(/, \d+ min$/, ""),
+      ),
+    ),
+    drills,
+  );
 
   await button(staff ? "Run practice" : "Start session").click();
   await heading(drills[0]);
@@ -109,7 +132,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
     assert.equal(await button(filter).getAttribute("aria-pressed"), "true");
   await button("Back").click();
   if (tier === "plus") await hubHeading(page, "Hone+");
-  else await heading("Sessions", 2);
+  else await block("sessions");
   assert.deepEqual(
     traffic.writes,
     [],

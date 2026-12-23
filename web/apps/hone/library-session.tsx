@@ -89,7 +89,7 @@ export function SessionPage({
           <li>{effortLabels[rating.intensity]} intensity</li>
           {goalie && <li>{goalieSessionPace(drills)}</li>}
         </ul>
-        <ol className="hone-library__down">
+        <ol className="hone-library__down" aria-label="Drills">
           {skated.map(({ i, x }, at) => (
             <li
               // biome-ignore lint/suspicious/noArrayIndexKey: a drill may stand twice in one session, and the order never changes.
