@@ -577,6 +577,7 @@ export function useDesk({
   // Film lost to the signal leaves the page standing, and returns with it.
   const [lost, setLost] = useState(false);
   const [again, setAgain] = useState(0);
+  const held = useRef<Deck["lost"]>(undefined);
   useEffect(() => {
     if (!lost) return;
     const back = () => {
@@ -622,17 +623,23 @@ export function useDesk({
         ),
       error: (reason) => {
         if (reason === "blocked") return;
-        if (navigator.onLine) failed();
-        else setLost(true);
+        if (navigator.onLine) return failed();
+        held.current = d.lost;
+        setLost(true);
       },
     });
     deck.current = d;
     choose(undefined);
-    if (clip) d.cue(clip.start, clip.end);
+    const from = held.current;
+    held.current = undefined;
+    if (from) {
+      d.speed(from.rate);
+      d.cue(from.start, from.end, from.seconds);
+    } else if (clip) d.cue(clip.start, clip.end);
     else if (resume)
       d.cue(resume.start, resume.end, fromStart ? resume.start : at);
     else d.seek(seekable(ranges(index), at));
-    if (autoplay && !document.hidden) d.play();
+    if ((from?.playing ?? autoplay) && !document.hidden) d.play();
     const suspend = () => {
       if (document.hidden) d.pause();
     };

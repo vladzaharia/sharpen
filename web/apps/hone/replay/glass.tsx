@@ -25,6 +25,7 @@ export function Stage({
   const off =
     desk.lost || (!online && (state.loading || Boolean(net?.unavailable)));
   const picked = useRef(false);
+  const pressed = useRef<[number, number]>(undefined);
   useEffect(() => {
     if (!awake || !state.playing) return;
     const sleep = setTimeout(() => wake(false), rest);
@@ -37,6 +38,15 @@ export function Stage({
       picked.current = false;
       return;
     }
+    // A drag looks around the picture, and the keyboard zooms it: neither is
+    // a tap. The same four pixels as the picture's own drag.
+    const from = pressed.current;
+    if (
+      !event.detail ||
+      (from &&
+        Math.hypot(event.clientX - from[0], event.clientY - from[1]) >= 4)
+    )
+      return;
     if (recenter || state.loading) return;
     if (pointerType === "touch" && !awake) return wake(true);
     desk.toggle();
@@ -72,6 +82,9 @@ export function Stage({
         ref={desk.picture}
         hidden={net?.netOnly || undefined}
         onClick={tap}
+        onPointerDownCapture={(event) => {
+          pressed.current = [event.clientX, event.clientY];
+        }}
       >
         <ReplaySurface
           ref={image}

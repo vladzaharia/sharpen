@@ -46,6 +46,20 @@
     --plus-room: 0;
   }
 
+  /* Black stays black in a light theme, so the teal on it stays the bright one. */
+  :is([data-paint="black"], [data-paint="steel"]):not(
+    :where([data-quiet], [data-volume="calm"], [data-volume="calm"] *)
+  ) {
+    --hone: #12e8ca;
+    --hone-ink: #000000;
+    --hone-tint: #0d2f2b;
+  }
+  :where([data-scheme="light"]) [data-paint="plus"] {
+    --hone: #00685b;
+    --hone-ink: #ffffff;
+    --hone-tint: #d8efeb;
+  }
+
   /* A page or a block that is all Hone+. */
   [data-paint="plus"] {
     --paint: var(--hone);
