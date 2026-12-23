@@ -271,9 +271,6 @@
     .office-form__save-count {
       display: block;
     }
-    .office-form__save-do > :last-child {
-      min-inline-size: 96px;
-    }
   }
 
   @container office-form (inline-size <= 560px) {

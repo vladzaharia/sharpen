@@ -363,9 +363,11 @@ export function SettingRow({
         aria-hidden={editable && shape !== "switch" ? true : undefined}
       >
         <strong>{props.label}</strong>
-        {(was || unit) && (
+        {(was || (unit && editable)) && (
           <small>
-            {unit && <span className="office-form__row-unit">{unit}</span>}
+            {unit && editable && (
+              <span className="office-form__row-unit">{unit}</span>
+            )}
             {was && <span>Was {was}</span>}
           </small>
         )}

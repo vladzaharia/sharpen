@@ -608,6 +608,15 @@ try {
           await dialog.waitFor({ state: "hidden" });
           return;
         }
+        // A few short choices stand side by side as radios.
+        const side = scope
+          .getByRole("radiogroup", { name, exact: true })
+          .or(scope.getByRole("group", { name, exact: true }))
+          .getByRole("radio", { name: option, exact: true });
+        if (await side.count()) {
+          await side.check();
+          return;
+        }
         await scope.getByRole("combobox", { name }).click();
         // The popup settles on its side of the trigger before an option is clicked.
         await page.getByRole("listbox").waitFor();
@@ -1384,7 +1393,7 @@ try {
       );
       assert.equal(saved.values.area, "");
       assert.equal("groups" in saved.values, false);
-      await page.getByText("Area and rinks saved.").waitFor();
+      await page.getByText("Area and rinks saved", { exact: true }).waitFor();
     });
 
     // Rinks: all are followed and one is unticked, saved and kept; a grouped area ticks a region with its rinks beneath.
@@ -1404,7 +1413,7 @@ try {
         saved.values.follow,
         SEATTLE_RINKS.slice(1).map(([value]) => value),
       );
-      await page.getByText("Area and rinks saved.").waitFor();
+      await page.getByText("Area and rinks saved", { exact: true }).waitFor();
       await reload();
       await ice.waitFor();
       assert.equal(await kraken.isChecked(), false);
@@ -1449,7 +1458,7 @@ try {
       await shot("rinks-grouped-edited");
       const saved = await written(() => save.click());
       assert.deepEqual(saved.values.follow, ["region:north", "region:east"]);
-      await page.getByText("Area and rinks saved.").waitFor();
+      await page.getByText("Area and rinks saved", { exact: true }).waitFor();
       await reload();
       await ice.waitFor();
       assert.equal(await region.isChecked(), true);
@@ -1475,11 +1484,26 @@ try {
       const field = time.getByLabel("Quiet hours from");
       await field.fill("23:30");
       behaviour.fail = true;
+      // With the keys away the bar stands where the press will find it.
+      await field.blur();
+      await page.waitForFunction(
+        () => !document.documentElement.hasAttribute("data-keys"),
+      );
       const before = await save.boundingBox();
       await written(() => save.click());
-      await page.getByText("Discord did not answer. Try again.").waitFor();
-      // The failure does not move Save.
-      assert.deepEqual(await save.boundingBox(), before);
+      // The server's words for a fault of its own are not shown: the bar says what it means.
+      await page
+        .getByRole("alert")
+        .getByText("Not saved. Your changes are still here.", { exact: true })
+        .waitFor();
+      // The failure does not move Save: "Try again" takes the room "Save" had.
+      const after = await save.boundingBox();
+      assert.deepEqual(
+        [after.x, after.width, after.height],
+        [before.x, before.width, before.height],
+      );
+      // The page may settle by a part of a pixel as the button takes the focus.
+      assert.ok(Math.abs(after.y - before.y) <= 1, `${after.y} ${before.y}`);
       assert.equal(await field.inputValue(), "23:30");
       await shot("failed-save");
       await layout("failed-save");
@@ -1498,15 +1522,16 @@ try {
       await field.fill("23:30");
       behaviour.stale = ["team.quietStart", "21:00"];
       await written(() => save.click());
-      await page
-        .getByText("Quiet hours from changed while you were editing.")
-        .waitFor();
-      await page.getByText("Saved · 21:00").waitFor();
-      await page.getByText("Your choice · 23:30").waitFor();
+      const clash = page.getByRole("alert").filter({
+        hasText: "Quiet hours from: somebody else just set 9:00 PM",
+      });
+      await clash.waitFor();
+      // Both values are offered by name.
+      await clash.getByRole("button", { name: "Use 9:00 PM" }).waitFor();
       assert.equal(await save.isDisabled(), true);
       assert.equal(await field.inputValue(), "23:30");
       await shot("stale-save");
-      await page.getByRole("button", { name: "Keep mine" }).click();
+      await clash.getByRole("button", { name: "Keep 11:30 PM" }).click();
       // Saving again goes against the values another editor left.
       const saved = await written(() => save.click());
       assert.deepEqual(saved.base, { quietStart: "21:00" });
@@ -1529,28 +1554,39 @@ try {
       const saved = await written(() => save.click());
       assert.deepEqual(saved.values, { alertsChannelId: "100000000000000004" });
       assert.deepEqual(saved.base, { alertsChannelId: GONE });
-      await page.getByText("Unknown channel").waitFor({ state: "hidden" });
+      await page.getByText("Channels saved", { exact: true }).waitFor();
+      assert.equal(await page.getByText("Unknown channel").count(), 0);
     });
 
-    // A manager sees the administrator's fields disabled, with their labels.
+    // A manager reads the administrator's fields under their labels, with nothing to change them.
     await scenario("manager", { tier: "manager" }, async (t) => {
       const { panel, open, shot, layout } = t;
+      const locked = async (scope, id, label, value) => {
+        const row = scope.locator(`[data-row="${id}"]`);
+        await row.waitFor();
+        assert.equal(
+          await row.locator("input, select, button, [role=combobox]").count(),
+          0,
+        );
+        // The unit is said once, with the value.
+        assert.equal(
+          await row.locator(".office-form__row-name").innerText(),
+          label,
+        );
+        assert.equal(
+          (await row.locator(".office-form__row-control").innerText()).trim(),
+          value,
+        );
+      };
       await open("/sharpening");
       const bookings = panel();
-      await bookings.waitFor();
-      const slots = bookings.getByRole("spinbutton", {
-        name: "Maximum slots",
-        exact: true,
-      });
-      assert.equal(await slots.isDisabled(), true);
+      await locked(bookings, "maxSlots", "Maximum slots", "20");
+      await locked(bookings, "slotMinutes", "Slot length", "5 min");
+      await t.page
+        .getByText("Only an administrator can change this", { exact: true })
+        .waitFor();
       await open("/sharpening?part=posts");
-      const posts = panel();
-      assert.equal(
-        await posts
-          .getByRole("spinbutton", { name: "Post", exact: true })
-          .isDisabled(),
-        true,
-      );
+      await locked(panel(), "announcementDaysBefore", "Post", "3 days before");
       assert.equal(
         await t.page
           .getByRole("button", { name: "Post service panel" })
@@ -1562,7 +1598,7 @@ try {
       await open("/time");
       const time = panel();
       await time.waitFor();
-      assert.equal(await time.getByLabel("Club time").isDisabled(), true);
+      await locked(time, "timeZone", "Club time", "Pacific time");
       assert.equal(
         await time.getByLabel("Quiet hours from").isDisabled(),
         false,
@@ -2058,7 +2094,7 @@ try {
         gate.resolve();
       }
       await page
-        .getByText("Time zone saved.", { exact: true })
+        .getByText("Time zone saved", { exact: true })
         .first()
         .waitFor();
       assert.equal(

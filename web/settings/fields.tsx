@@ -17,6 +17,7 @@ import {
 import { PACKS } from "../../src/stick-puck/packs/index";
 import type { GameSettings } from "../../src/team/settings";
 import { DEFAULT_TIMEZONE, zoneLabel } from "../../src/zones";
+import { clockWords, minutesOf } from "../apps/office/settings-sections/reads";
 import type { Choice } from "../client";
 import {
   MessageFields,
@@ -97,6 +98,8 @@ export function fieldSummary(props: ControlProps) {
   const value = String(draft ?? "");
   if (field.slot) return discordValue(props);
   if (field.id === "timeZone") return zoneLabel(value || DEFAULT_TIMEZONE);
+  if ((field.id === "quietStart" || field.id === "quietEnd") && value)
+    return clockWords(minutesOf(value));
   if (field.kind === "boolean") return draft ? "Yes" : "No";
   if (field.kind === "choice") return CHOICES[field.id]?.[value] ?? "None";
   if (!value) return "None";
