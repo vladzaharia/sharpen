@@ -57,7 +57,9 @@ export const cut = (words: string, most = 24) => {
     : words;
 };
 /** A name someone typed, short and without markup. */
-export const name = (typed: string) => escapeMarkdown(cut(typed));
+/** A member with no name here is written as a mention, which stays one. */
+export const name = (typed: string) =>
+  /^<@\d+>$/.test(typed) ? typed : escapeMarkdown(cut(typed));
 export const list = (words: readonly string[], last = "and") =>
   words.length < 2
     ? (words[0] ?? "")
