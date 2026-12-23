@@ -67,6 +67,8 @@ type PaneProps = {
   fact?: ReactNode;
   footer?: ReactNode;
   busy?: boolean;
+  sheet?: typeof Sheet;
+  tools?: ReactNode;
   children: ReactNode;
 };
 
@@ -74,7 +76,8 @@ type PaneProps = {
 export function Pane({ fact, ...props }: PaneProps) {
   if (useContext(FrameContext))
     return <Task className="grind-rings-page__pane" fact={fact} {...props} />;
-  return <Sheet {...props} />;
+  const { sheet: Layer = Sheet, tools, ...rest } = props;
+  return <Layer {...rest} />;
 }
 
 /** The hollow as it is said, with FIRE smaller behind the size. */

@@ -340,6 +340,10 @@ export type TaskProps = {
   /** Whether closing would lose something. Without it, the typed fields are compared. */
   unsaved?: boolean;
   className?: string;
+  /** What draws the sheet: a task with an address of its own passes `PageSheet`. */
+  sheet?: typeof Sheet;
+  /** Stands before Close in the pane. A `sheet` of its own brings the same to the sheet. */
+  tools?: ReactNode;
   children: ReactNode;
 };
 
@@ -363,6 +367,8 @@ function TaskFrame({
   busy = false,
   unsaved,
   className,
+  sheet: Layer = Sheet,
+  tools,
   children,
 }: TaskProps) {
   const { wide, pane } = useLastPane();
@@ -480,6 +486,7 @@ function TaskFrame({
                 {title}
               </h2>
               {fact && <span className="layer-fact">{fact}</span>}
+              {tools}
               <IconButton
                 label="Close"
                 variant="quiet"
@@ -497,7 +504,7 @@ function TaskFrame({
           pane,
         )}
       {at.in("sheet") && (
-        <Sheet
+        <Layer
           title={title}
           paint={paint}
           fact={fact}
@@ -508,7 +515,7 @@ function TaskFrame({
         >
           <div className="shell-side__slot" ref={at.sheet} />
           {discard}
-        </Sheet>
+        </Layer>
       )}
       {!at.in("sheet") && discard}
     </>

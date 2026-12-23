@@ -33,6 +33,7 @@ import { grindPaths, routePaths } from "../../routes";
 import { zoneLabel } from "../../team/format";
 import { Button, Field, Form, Notice, Options } from "../../ui";
 import { ExternalLink, scopedSearch, useWorkspace } from "../../workspace";
+import { PageSheet, PageTools } from "../page-actions";
 import { cancels, dayName, sharpened } from "./session-facts";
 import { Rack } from "./session-parts";
 import {
@@ -104,6 +105,8 @@ export function DetailsPane({
   return (
     <Pane
       title={session.description}
+      sheet={PageSheet}
+      tools={<PageTools />}
       onClose={onClose}
       busy={busy}
       footer={

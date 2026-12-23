@@ -1127,6 +1127,11 @@
     min-inline-size: 0;
     gap: var(--space-sm);
   }
+  .layer-heading .page-sheet-title > .display {
+    padding-block: 10px;
+    font-size: min(var(--t-title), 11cqi);
+    line-height: 1;
+  }
   @container layer-screen (max-width: 16rem) {
     .page-sheet-title > .icon-button {
       align-self: start;
