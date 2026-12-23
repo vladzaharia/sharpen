@@ -54,7 +54,17 @@ import { FilmStrip } from "./strip";
 import { replayClock } from "./timeline";
 import type { Desk } from "./use-desk";
 import { useWide } from "./use-wide";
-import { firstWay, happened, nearestStudy, neighbor, outcome, stopKey, stripWindow, type Way, heldSwitch } from "./way";
+import {
+  firstWay,
+  happened,
+  heldSwitch,
+  nearestStudy,
+  neighbor,
+  outcome,
+  stopKey,
+  stripWindow,
+  type Way,
+} from "./way";
 import { Ways } from "./ways";
 
 /** What stands over the film: which game it is, and the way to the others. */
@@ -620,9 +630,7 @@ export function Room({
             catalog={desk.catalog}
             loading={desk.loadingJerseys}
             missed={
-              desk.shirt !== undefined
-                ? desk.retryPositions
-                : desk.retryJerseys
+              desk.shirt !== undefined ? desk.retryPositions : desk.retryJerseys
             }
             mode={way}
             settings={open === "settings"}
@@ -794,9 +802,7 @@ export function Room({
         {aside && mapped && (
           <div className="hone-rink__stage" data-mode={way} ref={setIce} />
         )}
-        {open === "angle" && (
-          <Angles desk={desk} close={shut} />
-        )}
+        {open === "angle" && <Angles desk={desk} close={shut} />}
       </div>
       <div className="hone-room__block-body">
         {open === "settings" && <Knobs desk={desk} playerView={playerView} />}

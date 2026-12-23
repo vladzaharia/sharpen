@@ -81,14 +81,14 @@
     background: var(--film-dim);
     transition: scale 200ms var(--spring-settle);
   }
-  i.hone-game-line__has {
+  .hone-game-line .hone-game-line__has {
     top: auto;
     bottom: 0;
     width: max(2px, calc(var(--w) * 100%));
     height: 3px;
     background: var(--film-dim);
   }
-  i.hone-game-line__has[data-us] {
+  .hone-game-line .hone-game-line__has[data-us] {
     background: var(--accent);
   }
   .hone-game-line__shot:is(
