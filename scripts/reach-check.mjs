@@ -68,7 +68,8 @@ function blocked() {
     .at(-1);
   // A cut or tilted control has no corners where its box has them: the ground shows there.
   const shaped = (el, hit) => {
-    for (let node = el; node && node !== hit; node = node.parentElement) {
+    // The ancestor that was hit counts too: its own lean leaves the corner outside the control.
+    for (let node = el; node; node = node.parentElement) {
       const style = getComputedStyle(node);
       if (
         style.clipPath !== "none" ||
@@ -76,6 +77,7 @@ function blocked() {
         style.rotate !== "none"
       )
         return true;
+      if (node === hit) break;
     }
     return false;
   };

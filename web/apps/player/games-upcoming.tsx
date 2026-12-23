@@ -165,7 +165,7 @@ export function Upcoming({ data }: { data: PlayerGames }) {
   const now = useNow(useContext(GameClock));
   if (!data.games.length)
     return (
-      <div className="player-games__none">
+      <div className="calendar-results__none">
         <Poster as="h2" lines={["No games", "coming up"]} />
         <Link
           className="button button--primary"

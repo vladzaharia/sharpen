@@ -363,6 +363,12 @@
     min-block-size: calc(var(--rise) + 68px);
     max-block-size: calc(var(--rise) + 7rem);
   }
+  /* With large text on a phone a stripe is as tall as its lines. */
+  @container (inline-size < 14rem) {
+    .calendar-schedule__days .ui-stack__block[data-form="stripe"] {
+      max-block-size: none;
+    }
+  }
   .calendar-schedule__days
     .ui-strip:has(.calendar-schedule__day[data-off]):not([data-form="open"])
     .ui-strip__name {

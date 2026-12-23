@@ -192,14 +192,14 @@
     }
   }
   /* A games page with nothing ahead: one poster and what to do about it. */
-  .player-games__none {
+  .calendar-results__none {
     display: grid;
     grid-template-columns: minmax(0, 36rem);
     justify-items: start;
     gap: 16px;
     container-type: inline-size;
   }
-  .player-games__none > .ui-poster {
+  .calendar-results__none > .ui-poster {
     justify-self: stretch;
     margin-block-start: calc(min(100cqi, 36rem) * var(--tan));
   }
