@@ -46,3 +46,18 @@ export function sentenceOf(body: string, query: string) {
     ""
   );
 }
+
+/** What a rule with a play is called over it: the play shows the rest. */
+export const PLAY_TITLES: Record<string, string> = {
+  offside: "Offside",
+  "offside-puck-carrier": "With the puck",
+  "delayed-offside": "Tag up",
+  "offside-face-off": "After offside",
+  "icing-waved-off": "No icing",
+  "shorthanded-icing": "Short-handed",
+  "icing-error": "Icing by mistake",
+  "goalie-interference": "In the crease",
+  "case-whole-puck": "All of it",
+  "rink-zones": "Three zones",
+  "face-off-location": "Face-off spots",
+};

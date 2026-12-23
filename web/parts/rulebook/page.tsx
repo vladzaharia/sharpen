@@ -1,0 +1,312 @@
+import type { UseQueryResult } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import {
+  type ComponentType,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Poster } from "../../../packages/ui/src";
+import type { Paint } from "../../../packages/ui/src/paint";
+import { RULEBOOK, RULES_OFFLINE, ruleTopicName } from "../../../src/copy";
+import { ruleKey } from "../../../src/mobile/model";
+import { searchRules } from "../../../src/team/rules/search";
+import { RULE_TOPICS } from "../../../src/team/rules/seed/types";
+import { ApiError } from "../../client";
+import { useFrame } from "../../shell/frame";
+import { Task } from "../../shell/side";
+import { useLinkedEntries, type useRuleLink } from "../../team/rule-link";
+import { usePageDetail } from "../../use-page-search";
+import { frontFacts } from "./facts";
+import { BookFrame, Nothing, Sheet } from "./frame";
+import { FactPage, FactStrip } from "./front";
+import {
+  Books,
+  Found,
+  Nearby,
+  type RuleBook,
+  Topics,
+  useRuleTo,
+} from "./lists";
+import { RulePage } from "./rule";
+
+/** The book a team plays under: one fact at a time, one search over it, by topic, and each rule on its own page. */
+export function RulebookPage({
+  link,
+  read,
+  data,
+  online,
+  back,
+  Frame,
+}: {
+  link: ReturnType<typeof useRuleLink>;
+  read: Pick<
+    UseQueryResult,
+    "error" | "isPaused" | "isError" | "isFetchedAfterMount" | "refetch"
+  >;
+  data: RuleBook | undefined;
+  online: boolean;
+  /** The way back to the game it was opened from, where the header has none. */
+  back?: ReactNode;
+  /** The page of the app it stands in. The same one at every render, or the search loses the keys. */
+  Frame: ComponentType<{ paint: Paint; children: ReactNode }>;
+}) {
+  const { pane } = useFrame();
+  const { target, clear, select, text, topic, asked } = link;
+  const field = useRef<HTMLInputElement>(null);
+  const picker = usePageDetail("detail");
+  const navigate = useNavigate();
+  const to = useRuleTo();
+  const [chosen, setChosen] = useState("");
+  // "/" jumps to the search field, unless a field already has the keys.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const at = event.target as HTMLElement | null;
+      if (
+        event.key !== "/" ||
+        event.metaKey ||
+        event.ctrlKey ||
+        at?.closest("input, textarea, select, [contenteditable]")
+      )
+        return;
+      event.preventDefault();
+      field.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+  // Back at the list, the keys are on the rule it was left for.
+  const left = useRef<string>(undefined);
+  useEffect(() => {
+    if (target) left.current = target;
+    else if (left.current) {
+      document
+        .querySelector<HTMLElement>(`[data-rule="${left.current}"]`)
+        ?.focus();
+      left.current = undefined;
+    }
+  }, [target]);
+  const linked = useLinkedEntries(data?.entries, target);
+  const matching = useMemo(
+    () => searchRules(data?.entries ?? [], target ? "" : text),
+    [data, target, text],
+  );
+  const facts = useMemo(
+    () =>
+      data
+        ? frontFacts(
+            data.entries,
+            data.facts?.claims,
+            (id) => data.groups.find((one) => one.id === id)?.title,
+          )
+        : [],
+    [data],
+  );
+  const stand = { Frame, back };
+  const failed = read.error || read.isPaused;
+  // A shared rule is shown from a fresh read alone: the book may have changed.
+  if (
+    !data ||
+    (target && (!read.isFetchedAfterMount || read.isError || read.isPaused))
+  ) {
+    if (!failed)
+      return (
+        <BookFrame {...stand} view="book" paint="accent">
+          <Sheet />
+          <div className="rulebook__name" role="status" aria-label="Loading">
+            <Poster as="h2" lines={[RULEBOOK]} cap={0.14} />
+          </div>
+        </BookFrame>
+      );
+    const { error } = read;
+    return (
+      <BookFrame {...stand} view="none" paint="steel">
+        <Nothing
+          lines={[RULEBOOK]}
+          trouble={
+            !online || !(error instanceof ApiError)
+              ? RULES_OFFLINE
+              : error.status >= 500
+                ? "Couldn’t load the rulebook."
+                : error.message
+          }
+          action={{ name: "Try again", act: () => void read.refetch() }}
+        />
+      </BookFrame>
+    );
+  }
+  if (data.groups.length === 0)
+    return (
+      <BookFrame {...stand} view="none" paint="steel">
+        <Nothing
+          lines={["No rulebook", "yet"]}
+          says="An administrator turns one on."
+        />
+      </BookFrame>
+    );
+  const topics = RULE_TOPICS.filter((one) =>
+    data.entries.some((rule) => rule.topic === one),
+  );
+  const found = topic
+    ? matching.filter((rule) => rule.topic === topic)
+    : matching;
+  const [first] = found;
+  const seek = {
+    ref: field,
+    text,
+    change: (next: string) => select({ text: next }),
+    enter: () => {
+      if (first) void navigate(to(first));
+    },
+  };
+  const choose = (next: string) => select({ topic: next });
+  const list = (
+    <Topics
+      topics={topics}
+      rules={matching.length ? matching : data.entries}
+      topic={topic}
+      choose={choose}
+    />
+  );
+  const index = (
+    <>
+      {pane && <h2 className="rulebook__head">Topics</h2>}
+      {list}
+      <Books data={data} />
+    </>
+  );
+  const picking = picker.value === "topics" && (
+    <Task title="Topics" paint="steel" onClose={picker.close}>
+      {list}
+    </Task>
+  );
+  const shared = {
+    ...stand,
+    seek,
+    topic: topic && ruleTopicName(topic),
+    onTopics: () => picker.open("topics"),
+  };
+  if (target) {
+    const rule = linked?.[0];
+    return (
+      <>
+        {rule ? (
+          <BookFrame
+            {...shared}
+            view="rule"
+            paint="accent"
+            here={clear}
+            of={target}
+            beside={{
+              title: ruleTopicName(rule.topic),
+              body: (
+                <Nearby
+                  rule={rule}
+                  data={data}
+                  many={pane ? undefined : 6}
+                  choose={choose}
+                />
+              ),
+            }}
+          >
+            <RulePage key={target} rule={rule} data={data} />
+          </BookFrame>
+        ) : (
+          <BookFrame {...shared} view="none" paint="steel" here={clear}>
+            <Nothing
+              lines={["Not in", "the book"]}
+              action={{ name: "All rules", act: clear }}
+            />
+          </BookFrame>
+        )}
+        {picking}
+      </>
+    );
+  }
+  const typed = !!text.trim();
+  if (!typed && !topic) {
+    // The fact whose rule was just read is the one shown.
+    const at = Math.max(
+      0,
+      facts.findIndex((fact) =>
+        left.current
+          ? ruleKey(fact.rule) === left.current
+          : fact.name === chosen,
+      ),
+    );
+    const fact = facts[at];
+    return (
+      <>
+        <BookFrame
+          {...shared}
+          view={fact ? "book" : "topics"}
+          paint="accent"
+          of="book"
+          beside={{ title: "Topics", body: index }}
+          under={
+            facts.length > 1 && (
+              <FactStrip
+                all={facts}
+                at={at}
+                go={(next) => setChosen(facts[next]?.name ?? "")}
+                facts={data.facts}
+              />
+            )
+          }
+        >
+          {fact ? (
+            <FactPage fact={fact} facts={data.facts} />
+          ) : (
+            <div className="rulebook__name">
+              <Poster as="h2" lines={[RULEBOOK]} cap={0.14} />
+            </div>
+          )}
+        </BookFrame>
+        {picking}
+      </>
+    );
+  }
+  return (
+    <>
+      <BookFrame
+        {...shared}
+        view="list"
+        paint={typed ? "black" : "accent"}
+        here={clear}
+        of="book"
+        beside={pane ? { title: "Topics", body: index } : undefined}
+        under={
+          found.length ? (
+            <Found
+              key={`${topic}:${asked}`}
+              groups={data.groups}
+              rules={found}
+              query={text}
+            />
+          ) : (
+            <Nothing
+              plain
+              lines={["No rules", "found"]}
+              action={{ name: "Clear search", act: clear }}
+            />
+          )
+        }
+      >
+        {!typed && (
+          <Poster
+            as="h2"
+            lines={[ruleTopicName(topic)]}
+            cap={0.1}
+            width={0.94}
+          />
+        )}
+      </BookFrame>
+      <p className="sr-only" role="status">
+        {found.length === 1 ? "1 rule" : `${found.length} rules`}
+      </p>
+      {picking}
+    </>
+  );
+}

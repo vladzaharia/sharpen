@@ -26,13 +26,34 @@ import { type KeyboardEvent, useState } from "react";
 import { Group, ListRow, RowList } from "../../../packages/ui/src";
 import { ruleTopicName } from "../../../src/copy";
 import { ruleKey } from "../../../src/mobile/model";
-import type { rulesView } from "../../../src/team/rules/api";
+import type { RuleLink } from "../../../src/team/rules/catalogue";
+import type { RuleFacts } from "../../../src/team/rules/facts";
 import type { RuleTopic } from "../../../src/team/rules/seed/types";
-import { plural } from "../player/shared";
-import { markedParts, sentenceOf } from "./rulebook-words";
+import { plural } from "../../apps/player/shared";
+import { markedParts, sentenceOf } from "./words";
 
-export type Book = ReturnType<typeof rulesView>;
-export type Rule = Book["entries"][number];
+/** A rule as either app reads it. */
+export type Rule = {
+  key: string;
+  rule_set_id: string;
+  topic: RuleTopic;
+  title: string;
+  body: string;
+  group: "league" | "usah";
+  citation: string;
+  replaces?: string | null;
+  page: number | null;
+  url: string;
+  edited: boolean;
+  /** The league settles what is left. */
+  decides: boolean;
+  related?: RuleLink[];
+};
+export type RuleBook = {
+  groups: { id: string; title: string; url: string }[];
+  entries: Rule[];
+  facts: RuleFacts | null | undefined;
+};
 
 const ICONS: Record<RuleTopic, LucideIcon> = {
   captains: Crown,
@@ -75,7 +96,7 @@ export function walk(event: KeyboardEvent<HTMLElement>) {
 /** A rule's own address keeps who asked for the book. */
 export function useRuleTo() {
   const search = useSearch({ strict: false });
-  return (rule: Rule) => ({
+  return (rule: Parameters<typeof ruleKey>[0]) => ({
     to: "." as const,
     search: {
       ...search,
@@ -105,7 +126,9 @@ function Marked({ text, query }: { text: string; query: string }) {
 export const placeOf = (rule: Rule) =>
   rule.group === "usah"
     ? (rule.citation.split(", p.")[0] ?? rule.citation)
-    : `p. ${rule.page}`;
+    : rule.page
+      ? `p. ${rule.page}`
+      : rule.citation;
 
 /** Every rule found, under the book it stands in. */
 export function Found({
@@ -113,7 +136,7 @@ export function Found({
   rules,
   query,
 }: {
-  groups: Book["groups"];
+  groups: RuleBook["groups"];
   rules: Rule[];
   query: string;
 }) {
@@ -122,7 +145,7 @@ export function Found({
   let left = all ? rules.length : FIRST;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys move between links that work without them.
-    <div className="rally-rulebook__found" onKeyDown={walk}>
+    <div className="rulebook__found" onKeyDown={walk}>
       {groups.map((book) => {
         const own = rules.filter((rule) => rule.rule_set_id === book.id);
         const shown = own.slice(0, left);
@@ -130,7 +153,7 @@ export function Found({
         if (!shown.length) return null;
         return (
           <Group key={book.id} name={book.title} fact={own.length}>
-            <ul className="rally-rulebook__rows">
+            <ul className="rulebook__rows">
               {shown.map((rule) => (
                 <li key={ruleKey(rule)}>
                   <Link {...to(rule)} data-rule={ruleKey(rule)}>
@@ -154,7 +177,7 @@ export function Found({
       {!all && rules.length > FIRST && (
         <button
           type="button"
-          className="button button--secondary rally-rulebook__all"
+          className="button button--secondary rulebook__all"
           onClick={() => setAll(true)}
         >
           Show all {rules.length}
@@ -178,7 +201,7 @@ export function Topics({
 }) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys move between buttons that work without them.
-    <div className="rally-rulebook__topics" onKeyDown={walk}>
+    <div className="rulebook__topics" onKeyDown={walk}>
       <RowList label="Topics" cells={{ lead: true, fact: true }}>
         {topics.map((one) => {
           const Icon = ICONS[one];
@@ -188,9 +211,7 @@ export function Topics({
               key={one}
               name={
                 one === topic ? (
-                  <span className="rally-rulebook__open">
-                    {ruleTopicName(one)}
-                  </span>
+                  <span className="rulebook__open">{ruleTopicName(one)}</span>
                 ) : (
                   ruleTopicName(one)
                 )
@@ -213,7 +234,7 @@ export function Topics({
   );
 }
 
-export function Books({ data }: { data: Book }) {
+export function Books({ data }: { data: RuleBook }) {
   return (
     <Group name={data.groups.length === 1 ? "Book" : "Books"}>
       <RowList label="Books" cells={{ last: true }}>
@@ -243,7 +264,7 @@ export function Nearby({
   choose,
 }: {
   rule: Rule;
-  data: Book;
+  data: RuleBook;
   /** How many before the rest of them. */
   many?: number;
   choose: (topic: string) => void;
@@ -258,7 +279,7 @@ export function Nearby({
     <Group name={ruleTopicName(rule.topic)} fact={all.length}>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the arrow keys move between links that work without them. */}
       <div onKeyDown={walk}>
-        <ul className="rally-rulebook__near">
+        <ul className="rulebook__near">
           {shown.map((one) => (
             <li key={ruleKey(one)}>
               <Link
@@ -268,9 +289,12 @@ export function Nearby({
                 }
               >
                 <b>{one.title}</b>
-                {data.groups.length > 1 && one.group === "league" && (
-                  <small>League</small>
-                )}
+                {data.groups.length > 1 &&
+                  (one.group === "league" || !!one.related?.length) && (
+                    <small>
+                      {one.group === "league" ? "League" : "League differs"}
+                    </small>
+                  )}
               </Link>
             </li>
           ))}
@@ -279,7 +303,7 @@ export function Nearby({
       {shown.length < all.length && (
         <button
           type="button"
-          className="button button--secondary rally-rulebook__all"
+          className="button button--secondary rulebook__all"
           onClick={() => choose(rule.topic)}
         >
           All {all.length}

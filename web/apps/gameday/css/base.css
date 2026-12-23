@@ -354,7 +354,7 @@
   .rally-page.rally-field > .gd-home {
     display: contents;
   }
-  .rally-field:has(.rally-rulebook) .old-page__back {
+  .rally-field:has(.rulebook) .old-page__back {
     display: none;
   }
   .rally-page.old-page--own > .gd-home {

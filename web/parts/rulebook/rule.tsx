@@ -1,0 +1,161 @@
+import { Link } from "@tanstack/react-router";
+import {
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  Info,
+  Share2,
+} from "lucide-react";
+import { type ReactNode, type Ref, useEffect, useRef } from "react";
+import { Poster } from "../../../packages/ui/src";
+import { GAME_LEAGUE_DECIDES, RULES_EDITED } from "../../../src/copy";
+import { useSharePage } from "../../apps/page-actions";
+import { useFrame } from "../../shell/frame";
+import { RuleChart } from "./charts";
+import { numberOf } from "./facts";
+import { type Rule, type RuleBook, useRuleTo } from "./lists";
+import { PlayCases, PlayRuler, RuleIce, usePlay } from "./play";
+import { type PlayName, RULE_PLAYS } from "./plays";
+import { PLAY_TITLES, titleLines } from "./words";
+
+/** One rule: its play, its name or its number across the paint, its words large, and where it stands in the book. */
+export function RulePage({ rule, data }: { rule: Rule; data: RuleBook }) {
+  const play =
+    rule.group === "usah" && !rule.edited ? RULE_PLAYS[rule.key] : undefined;
+  return play ? (
+    <Played rule={rule} data={data} name={play[0]} first={play[1]} />
+  ) : (
+    <Words rule={rule} data={data} />
+  );
+}
+
+function Played({
+  rule,
+  data,
+  name,
+  first,
+}: {
+  rule: Rule;
+  data: RuleBook;
+  name: PlayName;
+  first: number;
+}) {
+  const drill = usePlay(name, first);
+  return (
+    <>
+      <RuleIce drill={drill} facts={data.facts} />
+      <PlayRuler drill={drill} />
+      <Words
+        rule={rule}
+        data={data}
+        cases={<PlayCases drill={drill} />}
+        played
+      />
+    </>
+  );
+}
+
+function Words({
+  rule,
+  data,
+  cases,
+  played,
+}: {
+  rule: Rule;
+  data: RuleBook;
+  cases?: ReactNode;
+  played?: boolean;
+}) {
+  const { pane } = useFrame();
+  const sharing = useSharePage();
+  const heading = useRef<HTMLDivElement>(null);
+  const { key } = rule;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another rule is read from its name.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    heading.current?.focus({ preventScroll: true });
+  }, [key]);
+  const book = data.groups.find((one) => one.id === rule.rule_set_id);
+  const number = numberOf(rule, data.facts?.claims);
+  return (
+    <div className="rulebook__rule" data-played={played || undefined}>
+      <div ref={heading as Ref<HTMLDivElement>} tabIndex={-1}>
+        <Poster
+          as="h2"
+          lede={number ? rule.title : book?.title}
+          lines={
+            number?.lines ??
+            titleLines(
+              (played && PLAY_TITLES[key]) || rule.title,
+              pane ? 17 : 13,
+            )
+          }
+          cap={number ? 0.3 : pane ? 0.18 : 0.17}
+        />
+        {number?.fine && <p className="rulebook__fine">{number.fine}</p>}
+      </div>
+      <Differs rule={rule} />
+      {cases}
+      <RuleChart rule={rule} facts={data.facts} />
+      <p className="rulebook__text">{rule.body}</p>
+      {rule.decides && (
+        <p className="rulebook__decides">
+          <Info aria-hidden />
+          {GAME_LEAGUE_DECIDES}
+        </p>
+      )}
+      <div className="rulebook__foot">
+        <p>
+          {[book?.title, rule.citation].filter(Boolean).join(", ")}
+          {rule.edited && ` (${RULES_EDITED.toLowerCase()})`}
+        </p>
+        <div>
+          <a href={rule.url} target="_blank" rel="noreferrer">
+            <ExternalLink aria-hidden />
+            {rule.page ? `Page ${rule.page}` : "Rulebook"}
+          </a>
+          {sharing && (
+            <button type="button" onClick={sharing.share}>
+              <Share2 aria-hidden />
+              Share rule
+            </button>
+          )}
+        </div>
+      </div>
+      {sharing?.dialog}
+    </div>
+  );
+}
+
+/** The rules of the other book that say it another way. */
+function Differs({ rule }: { rule: Rule }) {
+  const to = useRuleTo();
+  const [first, ...more] = rule.related ?? [];
+  if (!first) return null;
+  if (!more.length)
+    return (
+      <Link className="rulebook__other" {...to(first)}>
+        <span>
+          {first.label}: {first.title}
+        </span>
+        <ChevronRight aria-hidden />
+      </Link>
+    );
+  return (
+    <details className="rulebook__others">
+      <summary className="rulebook__other">
+        <span>
+          {first.label}: {first.title}, {more.length} more
+        </span>
+        <ChevronDown aria-hidden />
+      </summary>
+      <ul>
+        {[first, ...more].map((link) => (
+          <li key={`${link.rule_set_id}:${link.key}`}>
+            <Link {...to(link)}>{link.title}</Link>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
