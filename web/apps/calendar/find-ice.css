@@ -225,6 +225,11 @@
   .calendar-find-ice__form > * + *:not([hidden]) {
     margin-block-start: 18px;
   }
+  /* iOS sizes a native date or time as content-box, which runs into the next one. */
+  .calendar-find-ice__form input:is([type="date"], [type="time"]) {
+    min-inline-size: 0;
+    appearance: none;
+  }
   .calendar-find-ice__label {
     display: block;
     font-weight: 700;
