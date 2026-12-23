@@ -27,8 +27,9 @@ registerHooks({
   },
 });
 const { SECTIONS } = await import("../src/core/sections.ts");
-const { SETTINGS_STALE, MODULE_NAMES, LEAGUE_SOURCE_NAMES } =
-  await import("../src/copy.ts");
+const { SETTINGS_STALE, MODULE_NAMES, LEAGUE_SOURCE_NAMES } = await import(
+  "../src/copy.ts"
+);
 const { SEATTLE } = await import("../src/stick-puck/packs/index.ts");
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
@@ -83,8 +84,9 @@ const task = (page, name) =>
     .getByRole("dialog", { name, exact: true })
     .or(page.getByRole("region", { name, exact: true }));
 const failures = [];
-const browser = await (
-  process.env.SHARPEN_BROWSER === "webkit" ? webkit : chromium
+const browser = await (process.env.SHARPEN_BROWSER === "webkit"
+  ? webkit
+  : chromium
 ).launch({ headless: true });
 try {
   for (const [size, width, height] of [
