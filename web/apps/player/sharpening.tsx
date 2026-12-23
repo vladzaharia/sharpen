@@ -59,7 +59,7 @@ import {
 } from "./shared";
 import { SkateLogSection } from "./skate-log-rows";
 
-const NOTE_LIMIT = 200;
+const NOTE_LIMIT = 300;
 
 const catalogOf = (ids: string[]): Hollow[] =>
   HOLLOW_CATALOG.filter((hollow) => ids.includes(hollow.id));

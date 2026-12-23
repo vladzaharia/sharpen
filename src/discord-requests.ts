@@ -76,7 +76,7 @@ export function requestForm(
     "Hollow",
     hollows.map((one) => ({ label: hollowSize(one.id), value: one.id })),
   );
-  const note = F.write("note", "Note", { long: true, max: 170, about: SEEN });
+  const note = F.write("note", "Note", { long: true, max: 300, about: SEEN });
   return form(
     "hollows:request-submit",
     "Request a hollow",

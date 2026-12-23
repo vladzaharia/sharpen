@@ -21,7 +21,6 @@ import {
 } from "../hollows";
 import { phase, type Reservation, type SessionConfig } from "../model";
 import type { Message } from "../protocol";
-import { reservationArrival } from "../session-state";
 import {
   beforeWhat,
   besideHollow,
@@ -41,17 +40,9 @@ type Slot = Pick<
   "slot" | "hollow_id" | "hollow_change" | "completed_at"
 >;
 const nowSeconds = () => Math.floor(Date.now() / 1000);
-const backAt = (config: SessionConfig, slot: Slot, zone: string) =>
-  slot.hollow_change
-    ? "after the last pair"
-    : `at ${clock(slotAt(config, slot.slot + 1), zone)}`;
-/** A pair whose hollow changes is wanted when the session starts. */
-const arrives = (config: SessionConfig, slot: Slot) =>
-  reservationArrival(
-    config.startsAt,
-    { slot: slot.slot, hollow_change: slot.hollow_change ?? 0 },
-    config.slotMinutes,
-  );
+/** His slot's time is the only one a message to him names. */
+const skatesIn = (slot: Slot, when: string) =>
+  `Skates in ${when}${slot.hollow_change ? ", back after the last pair" : ""}`;
 const mayCancel = (config: SessionConfig) =>
   !config.cancelled &&
   nowSeconds() < (config.cancellationCloseAt ?? config.startsAt);
@@ -64,8 +55,6 @@ export function slotCard(
   { from, url }: { from?: string | null; url?: string } = {},
 ): Message {
   const { zone } = place;
-  const at = arrives(config, reservation);
-  // The picture is his: his own slot, whenever the skates are wanted.
   const his = slotAt(config, reservation.slot);
   const done = !!reservation.completed_at;
   const hollow = reservation.hollow_id ?? "radius-1_2";
@@ -95,7 +84,7 @@ export function slotCard(
         ),
     say: done
       ? "Your skates are sharpened"
-      : `Skates in at ${clock(at, zone)}, back ${backAt(config, reservation, zone)}`,
+      : skatesIn(reservation, `at ${clock(his, zone)}`),
     facts: [
       turned
         ? `${textEmoji("hollow_change")} From ${hollowSize(from)} to ${hollowSize(hollow)}, ${HOLLOW_CHANGE_PASSES} passes per blade`
@@ -256,7 +245,7 @@ export const reservedTail = (
         : [press("change", `sharpen:change:${config.id}`)];
   const buttons = [...change, ...(mayCancel(config) ? [giveup] : [])];
   return tail(
-    `Skates in ${dayAndTime(arrives(config, slot), nowSeconds(), zone)}, back ${backAt(config, slot, zone)}`,
+    skatesIn(slot, dayAndTime(slotAt(config, slot.slot), nowSeconds(), zone)),
     hollowFact(
       slot.hollow_id ?? "radius-1_2",
       `, slot ${slot.slot + 1} of ${config.capacity}`,

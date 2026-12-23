@@ -467,7 +467,7 @@ import {
 } from "./team/discipline";
 import { ownDiscipline, recordOwnAppeal } from "./team/discipline-own";
 import { openWarnings } from "./team/discipline-record";
-import { teamBroken } from "./team/discord-controls";
+import { teamBroken, teamOn } from "./team/discord-controls";
 import { dmGuild, dmRows } from "./team/dm";
 import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
 import { memberEvent } from "./team/event-answers";
@@ -3428,7 +3428,8 @@ export class Workshop extends DurableObject<Env> {
     if (
       !hollow ||
       !HOLLOW_CATALOG.some((h) => h.id === hollow) ||
-      note.length > 200
+      // His own words: the line naming the session does not count.
+      note.replace(/^For [^\n]*\n/, "").length > 300
     )
       throw new InputError(REQUEST_HOLLOW_INVALID);
     if (this.stock().some((h) => h.id === hollow && bookable(h)))
@@ -4550,6 +4551,7 @@ export class Workshop extends DurableObject<Env> {
             String(payload.sessionId),
             id,
             Number(payload.completedAt),
+            actor.id,
           ),
         );
       else if (payload.action === "walkin-add")
@@ -5054,7 +5056,12 @@ export class Workshop extends DurableObject<Env> {
     );
   }
   /** Puts a settled pair back to waiting at the time it was settled; the player's outcome DM goes with it. */
-  private undoSettled(sessionId: string, userId: string, completedAt: number) {
+  private undoSettled(
+    sessionId: string,
+    userId: string,
+    completedAt: number,
+    by: string,
+  ) {
     const config = this.sessionOf(sessionId);
     const booking =
       this.bookings(sessionId).find((r) => r.user_id === userId) ??
@@ -5086,6 +5093,7 @@ export class Workshop extends DurableObject<Env> {
         {
           at: slotAt(config, booking.slot),
           hollow: booking.hollow_id ?? "radius-1_2",
+          by: this.plainName(by),
         },
         this.sessionUrl(config),
       ),
@@ -7054,7 +7062,7 @@ export class Workshop extends DurableObject<Env> {
         config.channelId !== i.channel_id
       )
         throw new InputError("This session is no longer available.");
-      this.undoSettled(config.id, undo[2] ?? "", Number(undo[3]));
+      this.undoSettled(config.id, undo[2] ?? "", Number(undo[3]), actor.id);
       return this.respond(i, this.jobCard(config, actor));
     }
     const played = playerRoute(this.playerHost(), i, actor);
@@ -7121,6 +7129,7 @@ export class Workshop extends DurableObject<Env> {
         this.profiles.read(actor.id),
         Number(history[1]),
         this.settings().timeZone,
+        { team: teamOn({ storage: this.ctx.storage }) },
       );
       return privateMessage(message, i);
     }
@@ -7777,6 +7786,17 @@ export class Workshop extends DurableObject<Env> {
       ? `https://discord.com/channels/${config.guildId}/${config.channelId}/${post.message_id}`
       : undefined;
   }
+  /** A person's name to read, never a mention. */
+  private plainName(id: string): string | undefined {
+    const { name } = this.ctx.storage.sql
+      .exec<{ name: string | null }>(
+        "SELECT COALESCE((SELECT NULLIF(p.name,'') FROM profiles f JOIN people p ON p.id=f.person_id WHERE f.discord_id=?), (SELECT name FROM members WHERE id=?)) AS name",
+        id,
+        id,
+      )
+      .one();
+    return name || undefined;
+  }
   /** Gives a reservation's place back. */
   private release(config: SessionConfig, booking: Reservation) {
     if (booking.completed_at)
@@ -7808,7 +7828,11 @@ export class Workshop extends DurableObject<Env> {
         config,
         this.sessionPlace(config),
         this.serverBrand()?.name,
-        { at, hollow: booking.hollow_id ?? "radius-1_2", by },
+        {
+          at,
+          hollow: booking.hollow_id ?? "radius-1_2",
+          by: this.plainName(by),
+        },
         this.sessionUrl(config),
         config.guildId,
       ),

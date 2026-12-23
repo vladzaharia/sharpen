@@ -42,7 +42,7 @@ export const cancelledNotice = (
     say: from(
       club,
       slot.by
-        ? `<@${slot.by}> cancelled your ${when}`
+        ? `${slot.by} cancelled your ${when}`
         : `your ${when} is cancelled`,
     ),
     note: beforeNote(config, place),
@@ -147,12 +147,15 @@ export const requestAnswered = (
 export const notDoneYet = (
   zone: string,
   club: string | undefined,
-  pair: { at: number; hollow: string },
+  pair: { at: number; hollow: string; by?: string },
   url: string,
 ): Message =>
   ticket({
     face: pairPicture(pair.hollow, pair.at, zone, "Not done yet"),
-    say: from(club, "not yet, your skates are still being worked on"),
+    say: from(
+      club,
+      `not yet, your skates are still ${pair.by ? `with ${pair.by}` : "being worked on"}`,
+    ),
     note: "A message comes when they are done",
     buttons: [press("session", url)],
   });

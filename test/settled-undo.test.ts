@@ -182,7 +182,7 @@ describe("undo of a settled pair", () => {
     await deliver();
     const [edit] = sentAs("PATCH");
     expect(edit?.url).toMatch(/channels\/800\/messages\/900$/);
-    expect(edit?.text).toContain("still being worked on");
+    expect(edit?.text).toContain("your skates are still with ");
     expect(aboutSkates()).toHaveLength(2);
     // Settled again, the player hears of it in a message of its own.
     await save(settle(id));
@@ -221,7 +221,7 @@ describe("undo of a settled pair", () => {
     await evictDurableObject(workshop());
     await save(await undo(id));
     const [queued] = await outcomes();
-    expect(queued?.message).toContain("still being worked on");
+    expect(queued?.message).toContain("your skates are still with ");
     expect(queued?.message).not.toContain("skates are done");
   });
 
@@ -249,7 +249,7 @@ describe("undo of a settled pair", () => {
     await save(await undo(id));
     await deliver();
     expect(sentAs("PATCH")).toHaveLength(1);
-    expect(sentAs("PATCH")[0]?.text).toContain("still being worked on");
+    expect(sentAs("PATCH")[0]?.text).toContain("your skates are still with ");
   });
 
   it("sends only the correction when the first message failed", async () => {
@@ -294,7 +294,7 @@ describe("undo of a settled pair", () => {
     await deliver();
     await save(await undo(id));
     await deliver();
-    expect(sentAs("PATCH")[0]?.text).toContain("still being worked on");
+    expect(sentAs("PATCH")[0]?.text).toContain("your skates are still with ");
   });
 
   it("finds the messages of a session with a long id, and only this pair's", async () => {
@@ -979,7 +979,7 @@ describe("where a sent outcome went", () => {
     await runDurableObjectAlarm(workshop());
     expect(await kept()).toHaveLength(1);
     await deliver();
-    expect(sentAs("PATCH")[0]?.text).toContain("still being worked on");
+    expect(sentAs("PATCH")[0]?.text).toContain("your skates are still with ");
     expect(await kept()).toEqual([]);
   });
 });
