@@ -192,6 +192,7 @@ export function Frame({
         <>
           <Top paint={paint} quiet={quiet} />
           <div className="hone-room__name">
+            <h1 className="sr-only">{heading.name}</h1>
             {others ? (
               <button
                 type="button"
@@ -308,7 +309,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
   const aside = useWide();
   const now = state.seconds;
   const [way, setWay] = useState<Way>(() =>
-    firstWay(bookmark?.chart, studying, bookmark?.way),
+    firstWay(bookmark?.chart, studying, bookmark?.way, desk.map),
   );
   // A closed question goes back to where it was opened from.
   const [from, setFrom] = useState<Way>("film");

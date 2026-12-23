@@ -403,8 +403,8 @@ export function checkCoaching(capture) {
       const slider = page.getByRole("slider", { name: "Game clock" });
       await checkAutoplay(page, 33);
       await replayFrame(page, "blue");
-      assert.equal(await slider.inputValue(), "33");
-      assert.equal(await slider.getAttribute("max"), "41");
+      assert.equal(await slider.getAttribute("aria-valuenow"), "33");
+      assert.equal(await slider.getAttribute("aria-valuemax"), "41");
       assert.deepEqual(traffic.clips, ["second"]);
       assert.equal(traffic.replays[0]?.id, "team-0");
       assert.ok(traffic.replays.every((r) => r.id === "team-0"));

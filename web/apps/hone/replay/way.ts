@@ -11,10 +11,11 @@ export function firstWay(
   chart: ReplayReturn["chart"],
   studying: boolean,
   left?: Way,
+  map?: boolean,
 ): Way {
   if (studying) return "question";
   if (left && left !== "question") return left;
-  return chart?.mode ?? "film";
+  return chart?.mode ?? (map ? "line" : "film");
 }
 
 /** A shift and a stretch with the puck are spans of the film, not moments. */

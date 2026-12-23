@@ -48,6 +48,15 @@ const roster = [
 ];
 const upcoming = day.game;
 const final = hero("final", now).game;
+/** What the room calls the final game. */
+export const gameName = `${new Intl.DateTimeFormat("en-US", {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  timeZone: "America/Los_Angeles",
+})
+  .format(final.startsAt * 1000)
+  .replace(",", "")} · ${final.opponent}`;
 export const teamColor = "#ffca46";
 export const teamKits = {
   home: { primary: "#043254", secondary: "#e7d7b2" },

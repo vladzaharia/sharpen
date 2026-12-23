@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { closeAccount } from "./account-controls.mjs";
 import { output } from "./gameday-harness.mjs";
+import { gameName } from "./hone-browser-fixture.mjs";
 import { openGoalie, visitHone } from "./hone-menu.mjs";
 import { checkAutoplay, frame } from "./hone-replay-check.mjs";
 import { gameId } from "./hone-replay-fixture.mjs";
@@ -278,7 +279,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await review(false);
     await button("Watch replay").click();
     await page
-      .getByRole("heading", { name: "Game replays", level: 1 })
+      .getByRole("heading", { name: gameName, exact: true, level: 1 })
       .waitFor();
     await checkAutoplay(page, 0);
     await frame(page, "blue");

@@ -13,7 +13,12 @@ import {
   sizes,
   url,
 } from "./gameday-harness.mjs";
-import { mockHone, teamColor, teamKits } from "./hone-browser-fixture.mjs";
+import {
+  gameName,
+  mockHone,
+  teamColor,
+  teamKits,
+} from "./hone-browser-fixture.mjs";
 import { checkDesk } from "./hone-desk-check.mjs";
 import { checkGoalie } from "./hone-goalie-check.mjs";
 import { checkIce } from "./hone-ice-check.mjs";
@@ -741,7 +746,7 @@ async function finalReview(t, traffic) {
   assert.equal(replayUrl.searchParams.get("role"), "skater");
   assert.deepEqual(traffic.replays, []);
   await replay.click();
-  await heading(page, "Game replays");
+  await heading(page, gameName);
   await checkAutoplay(page, 0);
   await replayFrame(page, "blue");
   assert.equal(traffic.replays[0]?.id, gameId);
@@ -758,46 +763,48 @@ async function finalReview(t, traffic) {
   ]);
   await capture(t, "review");
   await button(page, "Watch replay").click();
-  await heading(page, "Game replays");
+  await heading(page, gameName);
   await checkAutoplay(page, 0);
   await replayFrame(page, "blue");
+  const ways = page.getByRole("navigation", { name: "Ways to watch" });
   assert.equal(
-    await button(page, "Player view").getAttribute("aria-pressed"),
+    await ways
+      .getByRole("button", { name: "Skate line", exact: true })
+      .getAttribute("aria-pressed"),
     "true",
   );
   const onIce = page.getByRole("region", { name: "Player view", exact: true });
-  await onIce.getByText("50 positions", { exact: true }).waitFor();
-  assert.equal(
-    await onIce
-      .getByRole("combobox", { name: "Number and color" })
-      .inputValue(),
-    "919",
-  );
-  const line = onIce.getByRole("radio", { name: "Skate line", exact: true });
-  await line.click();
-  await onIce
-    .locator(".rp-scale")
-    .getByRole("button", { name: /^Puck control(?: · |$)/ })
-    .click();
-  const clock = page.getByRole("slider", { name: "Game clock" });
-  assert.equal(await clock.inputValue(), "116.4");
-  await onIce.getByRole("button", { name: "Coaching", exact: true }).click();
+  await onIce.waitFor();
+  // The map is the region; its choices stand in the side pane, or under it.
+  const through = page.getByRole("radiogroup", { name: "Step through" });
+  const seen = through.getByRole("radio", { name: "Seen 50", exact: true });
+  await seen.waitFor();
+  const jersey = page.getByRole("button", {
+    name: "Choose jersey, now #19 · Blue",
+    exact: true,
+  });
+  await jersey.waitFor();
+  const line = ways.getByRole("button", { name: "Skate line", exact: true });
+  await through.getByRole("radio", { name: /^On puck/ }).click();
+  await button(page, "Next touch").click();
+  const clock = page.getByRole("slider", { name: /^The whole game/ });
+  assert.equal(await clock.getAttribute("aria-valuenow"), "116.4");
+  await through.getByRole("radio", { name: /^Coaching/ }).click();
+  await button(page, "Next coaching").click();
   await replayFrame(page, "green");
-  assert.equal(await clock.inputValue(), "117");
-  await button(page, "Catch in stride").click();
+  assert.equal(await clock.getAttribute("aria-valuenow"), "117");
+  // The play is asked first; its drill stands under the answer.
+  await button(page, "Show the answer").click();
+  await page.getByRole("button", { name: /^Catch in stride/ }).click();
   await heading(page, "Catch in stride");
   await button(page, "Back").click();
   await replayFrame(page, "green");
   await line.waitFor();
-  assert.ok(await line.isChecked());
-  assert.equal(await clock.inputValue(), "117");
-  assert.equal(
-    await onIce
-      .getByRole("combobox", { name: "Number and color" })
-      .inputValue(),
-    "919",
-  );
-  await onIce.locator(".rp-sheet").scrollIntoViewIfNeeded();
+  assert.equal(await clock.getAttribute("aria-valuenow"), "117");
+  await line.click();
+  assert.equal(await line.getAttribute("aria-pressed"), "true");
+  await jersey.waitFor();
+  await page.locator(".hone-rink__step").scrollIntoViewIfNeeded();
   await capture(t, "stride-control");
   await button(page, "Back").click();
   await heading(page, "My review");
@@ -1063,7 +1070,9 @@ async function gated(t, traffic, { staff, tier }) {
       assert.equal(await button(page, "Game replays").count(), 0);
       assert.equal(await button(page, "Watch replay").count(), 0);
       assert.equal(
-        await page.getByRole("slider", { name: "Game clock" }).count(),
+        await page
+          .getByRole("slider", { name: /^(Game clock|The whole game)/ })
+          .count(),
         0,
       );
     }

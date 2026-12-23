@@ -28,9 +28,11 @@ export function Name({
   children,
 }: {
   label: string;
-  back(): void;
+  /** Only where the page has no ways to watch to go back by. */
+  back?: () => void;
   children: ReactNode;
 }) {
+  if (!back) return <h2 className="hone-question__name">{children}</h2>;
   return (
     <header className="hone-question__name">
       <IconButton label={label} variant="quiet" onClick={back}>
@@ -71,11 +73,9 @@ export function Highlight({
   const activity = usePractice(item, actions);
   return (
     <div className="hone-question" ref={near}>
-      {back && (
-        <Name label="Back to timeline" back={back}>
-          {highlightNames[item.kind]}
-        </Name>
-      )}
+      <Name label="Back to timeline" back={back}>
+        {highlightNames[item.kind]}
+      </Name>
       {activity?.cue && <Cue>{activity.cue}</Cue>}
       <Drill
         activity={activity}
@@ -113,11 +113,9 @@ export function Breakdown({
   const activity = usePractice(play, actions, index);
   return (
     <div className="hone-question">
-      {back && (
-        <Name label="All plays" back={back}>
-          {play.title}
-        </Name>
-      )}
+      <Name label="All plays" back={back}>
+        {play.title}
+      </Name>
       <Cue>{play.cue}</Cue>
       <Drill
         activity={activity}

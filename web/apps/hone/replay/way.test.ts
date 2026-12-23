@@ -28,6 +28,14 @@ describe("the ways to watch", () => {
     expect(firstWay(undefined, true)).toBe("question");
   });
 
+  it("opens on the ice where the page asked for the player's view", () => {
+    expect(firstWay(undefined, false, undefined, true)).toBe("line");
+    expect(firstWay({ mode: "heat" } as never, false, undefined, true)).toBe(
+      "heat",
+    );
+    expect(firstWay(undefined, true, undefined, true)).toBe("question");
+  });
+
   it("names what happened only while it is news, and never a shift", () => {
     expect(happened(entries, 9)).toBeUndefined();
     expect(happened(entries, 13)?.name).toBe("Pass");
