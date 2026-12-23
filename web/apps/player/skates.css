@@ -461,6 +461,7 @@
     margin: 0;
     padding: 0;
     list-style: none;
+    container: skates-when / inline-size;
   }
   .stride-skates__when button {
     display: flex;
@@ -493,6 +494,18 @@
     color: var(--muted);
     font-size: var(--t-small);
   }
+  /* Large text on a phone: the date reads along the top and the words take the whole row. */
+  @container skates-when (width < 14em) {
+    .stride-skates__when .stride-skates-rest__day {
+      width: auto;
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .stride-skates__when button > div {
+      flex-basis: 100%;
+    }
+  }
   .stride-skates__when em {
     font: 850 var(--t-title) / 1 var(--heading);
     font-stretch: 72%;
@@ -515,7 +528,9 @@
     --focus: var(--on-accent);
     clip-path: polygon(0 0, 100% 0, calc(100% - 9px * var(--lip)) 100%, 0 100%);
   }
-  .stride-skates__when button[aria-pressed="true"] small {
+  .stride-skates__when
+    button[aria-pressed="true"]
+    :is(small, .calendar-visitor) {
     color: inherit;
   }
   .stride-skates__when button:disabled {
