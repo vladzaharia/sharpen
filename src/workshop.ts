@@ -320,7 +320,7 @@ import {
   type WalkIn,
 } from "./model";
 import { officeCounts, officeSummary } from "./office-home";
-import { type Drawn, postPicture, refusesFile } from "./pictures/post";
+import { type Drawn, postPicture, REPLIES, refusesFile } from "./pictures/post";
 import { outgoing } from "./pictures/spec";
 import type { Painter } from "./pictures/store";
 import type { FilmConfirmation, FilmResult } from "./platform-film";
@@ -11371,7 +11371,7 @@ export class Workshop extends DurableObject<Env> {
         const core: Core = { storage: this.ctx.storage, env: this.env };
         const drawn = await postPicture(
           core,
-          "replies",
+          REPLIES,
           message.pictures?.[0],
           drawings,
           this.ctx.exports.Pictures as unknown as Painter,
@@ -11382,8 +11382,8 @@ export class Workshop extends DurableObject<Env> {
         if (drawn)
           await discordUpload("PATCH", path, outgoing(message, true), [
             drawn.file,
-          ]).catch((error) => {
-            if (!refusesFile(core, "replies", error)) throw error;
+          ]).catch(async (error) => {
+            if (!(await refusesFile(core, REPLIES, error))) throw error;
             return words();
           });
         else await words();
@@ -12277,7 +12277,8 @@ export class Workshop extends DurableObject<Env> {
           result = await send(drawn?.file);
         } catch (error) {
           // The words alone go once, and their answer is the card's.
-          if (!drawn || !refusesFile(core, post.channel_id, error)) throw error;
+          if (!drawn || !(await refusesFile(core, post.channel_id, error)))
+            throw error;
           drawn = null;
           // The next edit tries the picture again.
           sentHash = null;

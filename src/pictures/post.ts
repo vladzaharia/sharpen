@@ -1,5 +1,9 @@
 // What publishing a post needs to know about its picture. A picture never stops
 // a post: without one, the message goes in words.
+import {
+  botChannelPermissions,
+  hasPostPermissions,
+} from "../channel-permissions";
 import type { Core } from "../core/module";
 import { DiscordError, type DiscordFile } from "../discord";
 import { PICTURE_FILE, type PictureSpec } from "./spec";
@@ -71,30 +75,53 @@ export function orWords(
   }
 }
 
+/** Discord names one code for a missing right, whether to attach files or to post at all. */
+const MISSING_RIGHT = 50013;
+/** The channel name of private answers, which have no channel rights of their own. */
+export const REPLIES = "replies";
+
+/** Whether the bot may post in the channel, so that the right it lacks is the one to attach files. */
+async function mayPost(core: Core, channel: string): Promise<boolean> {
+  const guildId = core.storage.kv.get<string>("guild-id");
+  if (channel === REPLIES || !core.env || !guildId) return true;
+  try {
+    const { granted } = await botChannelPermissions(core.env, guildId, channel);
+    return hasPostPermissions(granted);
+  } catch (error) {
+    // A channel the bot cannot read takes no words either; when Discord cannot say, the words are tried.
+    return !(
+      error instanceof DiscordError && [403, 404].includes(error.status)
+    );
+  }
+}
+
 /**
- * Whether a request with a file may have failed for the file, so the words go
- * alone. After a refusal of files the channel gets words for a day.
+ * Whether a request with a file failed for the file, so the words go alone.
+ * A channel the bot may not post in is no such failure: words would be refused too.
+ * After a refusal of files the channel gets words for a day.
  */
-export function refusesFile(
+export async function refusesFile(
   core: Core,
   channel: string,
   error: unknown,
-): boolean {
+): Promise<boolean> {
+  if (!(error instanceof DiscordError)) return false;
+  const code = error.code ?? 0;
+  const right = error.status === 403 && code === MISSING_RIGHT;
+  const file = FILE_CODES.includes(code);
   if (
-    !(error instanceof DiscordError) ||
-    ![400, 403, 413].includes(error.status)
+    right
+      ? !(await mayPost(core, channel))
+      : !file && ![400, 413].includes(error.status)
   )
     return false;
-  if (
-    (error.status === 403 && error.code === 50013) ||
-    FILE_CODES.includes(error.code ?? 0)
-  )
+  if (right || file)
     core.storage.kv.put(`${REFUSED}${channel}`, Date.now() + REFUSED_MS);
   console.error(
     JSON.stringify({
       event: "picture_refused",
       status: error.status,
-      code: error.code ?? 0,
+      code,
     }),
   );
   return true;

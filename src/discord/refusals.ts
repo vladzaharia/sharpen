@@ -111,6 +111,22 @@ export const REASONS = {
     note: () => "Nothing was saved. The rest of the form is kept.",
     next: ["reopen"],
   },
+  // Ice times
+  ice_full: {
+    say: (f: { when: string }) => `${f.when} is full. You were not added`,
+    note: () => "The arena may still have a waitlist",
+    next: ["another", "site"],
+  },
+  ice_started: {
+    say: (f: { when: string; at: string }) =>
+      `${f.when}'s ice started at ${f.at}. You were not added`,
+    next: ["another"],
+  },
+  ice_unread: {
+    say: (f: { rink: string }) =>
+      `${f.rink.length <= 10 ? `${f.rink}'s` : "The arena's"} times can't be read right now. Nothing was saved`,
+    next: ["again", "site"],
+  },
   outdated_button: {
     say: () => "That button is out of date. Nothing was saved",
     next: "back",

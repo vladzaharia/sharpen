@@ -194,45 +194,101 @@ export const skates =
   () =>
     registerPlayer(PEOPLE[name].id, hollow);
 
-/** An ice time of the Iceplex: its hour in Los Angeles, the spots left, and who of the club goes. */
-export type IceTime = { at: string; left?: number; going?: Person[] };
+/** An ice time of the Iceplex: its hour in Los Angeles, the spots left, who of the club goes, and what else the arena lists. */
+export type IceTime = {
+  at: string;
+  left?: number;
+  going?: Person[];
+  /** Who of the club goes in goal. */
+  goal?: Person[];
+  /** A drop-in's goalie spots left. */
+  goalies?: number;
+  /** Another arena than the Iceplex. */
+  rink?: string;
+} & Partial<
+  Pick<Session, "kind" | "name" | "group" | "lockerRooms" | "posting">
+>;
 const weekOf = (at: number) => mondayOf(localDate(at, "America/Los_Angeles"));
+/** What the rinks answer: these times, and whether and how far the schedule can be read. */
+const listing =
+  (
+    times: IceTime[],
+    { read = true, ...status }: { read?: boolean; listedTo?: string } = {},
+  ) =>
+  async (from: string): Promise<WeekSnapshot> => ({
+    from,
+    version: `${from}:${JSON.stringify(times)}`,
+    sessions: times
+      .map((time) => session(time))
+      .filter(({ startsAt }) => weekOf(startsAt) === from),
+    rinks: SEATTLE.rinks.flatMap(({ id }) =>
+      (["stick-puck", "drop-in"] as const).map((kind) => ({
+        id,
+        kind,
+        fetchedAt: read ? Date.now() : null,
+        stale: !read,
+        ...status,
+      })),
+    ),
+  });
+const session = ({
+  at,
+  left,
+  goalies,
+  kind = "stick-puck",
+  going: _,
+  goal: __,
+  rink = "kraken",
+  ...rest
+}: IceTime): Session => ({
+  rinkId: rink,
+  ref: at,
+  kind,
+  ...(kind === "stick-puck" && { surface: "Rink 3" }),
+  startsAt: clock(at),
+  endsAt: clock(at) + 75 * 60,
+  ...(left !== undefined && { spots: { left, capacity: 34 } }),
+  ...(goalies !== undefined && { goalies: { left: goalies, capacity: 2 } }),
+  ...rest,
+});
+/** The arena lists these times from now on. */
+export const relist = (bench: Bench, ...what: Parameters<typeof listing>) => {
+  bench.rinks = fakeRinks({ week: listing(...what) });
+};
 /** The ice times of the only rink the club follows; each week's post goes out the Sunday before, at 6:00 PM. */
 export const iceTimes =
-  (times: IceTime[]): Add =>
+  (...what: Parameters<typeof listing>): Add =>
   async (bench) => {
-    const sessions: (Session & { going: Person[] })[] = times.map(
-      ({ at, left, going = [] }) => ({
-        rinkId: "kraken",
-        ref: at,
-        kind: "stick-puck",
-        surface: "Rink 3",
-        startsAt: clock(at),
-        endsAt: clock(at) + 75 * 60,
-        ...(left !== undefined && { spots: { left, capacity: 34 } }),
-        going,
-      }),
-    );
-    const week = (from: string): WeekSnapshot => ({
-      from,
-      version: from,
-      sessions: sessions
-        .filter(({ startsAt }) => weekOf(startsAt) === from)
-        .map(({ going: _, ...rest }) => rest),
-      rinks: SEATTLE.rinks.map(({ id }) => ({
-        id,
-        fetchedAt: Date.now(),
-        stale: false,
-      })),
-    });
-    bench.rinks = fakeRinks({ week: async (from) => week(from) });
+    relist(bench, ...what);
+    const [times] = what;
     await bench.inServer((_, sql) =>
       saveSpSettings(
         sql,
         {
           area: "seattle",
-          channelId: CHANNELS["ice-times"],
-          follow: { all: false, regions: [], rinks: ["kraken"] },
+          groups: [
+            "drop-in:45-plus",
+            "drop-in:female",
+            ...times.flatMap(({ group, name }) =>
+              group === "named" && name
+                ? [`drop-in:named:${name.toLowerCase()}` as const]
+                : [],
+            ),
+          ],
+          ...((!times.length ||
+            times.some(({ kind }) => kind !== "drop-in")) && {
+            channelId: CHANNELS["ice-times"],
+          }),
+          ...(times.some(({ kind }) => kind === "drop-in") && {
+            dropInChannelId: CHANNELS["ice-times"],
+          }),
+          follow: {
+            all: false,
+            regions: [],
+            rinks: [
+              ...new Set(times.map(({ rink }) => rink ?? "kraken")),
+            ].concat(times.length ? [] : ["kraken"]),
+          },
         },
         admin.id,
         // Set the day before: a rink followed only now still waits for its first ice times.
@@ -241,17 +297,22 @@ export const iceTimes =
     );
     await bench.alarm();
     await bench.inServer((core) => {
-      for (const session of sessions)
-        for (const name of session.going)
+      for (const time of times)
+        for (const name of [...(time.going ?? []), ...(time.goal ?? [])]) {
+          const one = session(time);
+          const key = sessionKey(one);
           setPicks(
             core,
-            weekOf(session.startsAt),
-            "kraken",
+            weekOf(one.startsAt),
+            one.rinkId,
             PEOPLE[name].id,
-            [sessionKey(session)],
-            [sessionKey(session)],
+            [key],
+            [key],
             Date.now(),
+            one.kind,
+            time.goal?.includes(name) ? [key] : [],
           );
+        }
     });
-    if (sessions.some(({ going }) => going.length)) await bench.alarm();
+    if (times.some(({ going, goal }) => going || goal)) await bench.alarm();
   };

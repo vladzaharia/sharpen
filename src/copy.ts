@@ -628,12 +628,8 @@ export const TOUR_STEP_COPY = {
   },
 } as const;
 
-/** Stick and Puck. */
-export const noStickAndPuck = (range: string) => `No Stick and Puck ${range}`;
 export const SCHEDULE_REFUSED = "You can’t create sessions here";
 export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
-export const NOT_LISTED_YET = "Not listed yet";
-export const listedThrough = (day: string) => `Listed through ${day}`;
 export const GOING = "Going";
 /** The place, or the pair on it, is no longer what the open form shows. */
 export const RESERVATION_CHANGED = "This reservation changed. Reopen it.";
@@ -643,7 +639,6 @@ export const IM_GOING = "I’m going";
 export const ICE_JERSEY = "Wear your team jersey to make matching easier.";
 export const FULL = "Full";
 export const spotsLeftShort = (count: number) => `${count} left`;
-export const CONTINUED = "continued";
 export const KIND_NAMES = {
   "stick-puck": "Stick and Puck",
   "drop-in": "Drop in",
@@ -683,7 +678,6 @@ export const WEEKDAY_NAMES: Record<number, string> = {
 };
 export const hourName = (hour: number) =>
   `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`;
-export const noDropIn = (range: string) => `No drop in ${range}`;
 export const skaterSpotsLeft = (count: number) =>
   `${counted(count, "skater spot")} left`;
 export const goalieSpotsLeft = (count: number) =>
@@ -783,13 +777,6 @@ export const LEAGUE_UPDATED = "Updated";
 export const LEAGUE_CHECK_AGAIN = "Check again";
 export const LEAGUE_CHECKING_AGAIN = "Checking again";
 export const STICK_PUCK_UNAVAILABLE = "Ice times are unavailable";
-/** The private Going message. */
-export const goingTo = (count: number) =>
-  `Going to ${counted(count, "session")}`;
-export const NOT_GOING = "Not going to any";
-export const PICKS_UNCHANGED = "Your picks didn’t change";
-export const GOING_STARTED = "Already started";
-export const GOING_GONE = "No longer scheduled";
 export const GOING_NO_SESSIONS = "No sessions left";
 export const GOING_WEEK_ENDED = "This week has ended";
 /** Answers a button and a select alike. */
@@ -798,13 +785,9 @@ export const ICE_DATE_RANGE = "Choose a date range.";
 export const ICE_KIND_CHOICE = "Choose Stick and Puck or Drop in.";
 export const ICE_ARENA_CHOICE = "Choose arenas from the list.";
 export const GOING_NOT_OFFERED = "Choose from the sessions listed";
-export const CHOOSE_SESSIONS = "Choose sessions";
-export const CHOOSE_DAY = "Choose a day";
 /** Skater or goalie on a drop-in: the two selects, the web toggle and the going line. */
 export const SKATER = "Skater";
 export const GOALIE = "Goalie";
-export const goalieList = (mentions: string, count: number) =>
-  `${count === 1 ? "goalie" : "goalies"} ${mentions}`;
 /** The Ice times lines of what the server will receive. */
 export const NO_CHANNEL = "No channel";
 export const NO_AREA_NO_POSTS = "Nothing posts without an area";

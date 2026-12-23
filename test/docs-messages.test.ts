@@ -6,7 +6,7 @@ import { renderPanel } from "../src/discord-ui";
 import { jerseyEmoji, textEmoji } from "../src/emojis";
 import { HOLLOW_CATALOG, INITIAL_HOLLOWS } from "../src/hollows";
 import { renderSession, type SessionConfig } from "../src/model";
-import { arenaMessage, dayBlocks } from "../src/stick-puck/render";
+import { arenaMessage } from "../src/stick-puck/render";
 import { ALERT_POSTS, type AlertKind, alertMessage } from "../src/team/alerts";
 import {
   calledOffCard,
@@ -573,19 +573,15 @@ function sharpening() {
 function iceTimes() {
   const example = (week: ReturnType<typeof arenaWeek>) => {
     week.sessions = week.sessions.slice(0, 3);
-    week.titled = true;
     for (const [index, key] of [...week.going.keys()].entries())
       if (index !== 1) week.going.delete(key);
-    const days = dayBlocks(week)
-      .slice(0, 2)
-      .map((b) => b.date);
-    return guideMessage(
-      arenaMessage(week, 1, 1, days),
-      week.now / 1000,
-      Object.fromEntries(
-        goerIds(2).map((id, index) => [id, index ? "Jo" : "Sam"]),
-      ),
+    const people = new Map(
+      goerIds(2).map((id, index) => [
+        id,
+        { name: index ? "Rae" : "Kim", number: "" },
+      ]),
     );
+    return guideMessage(arenaMessage(week, { people }), week.now / 1000);
   };
   return {
     stick: example(arenaWeek("snoking-kirkland", 2)),

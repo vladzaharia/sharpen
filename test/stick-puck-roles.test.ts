@@ -21,7 +21,14 @@ import {
   sessionKey,
   type WeekSnapshot,
 } from "../src/stick-puck/types";
-import { admin, interaction, nextId, verifyStored, workshop } from "./helpers";
+import {
+  admin,
+  interaction,
+  nextId,
+  sentJson,
+  verifyStored,
+  workshop,
+} from "./helpers";
 import { outbound } from "./setup";
 import {
   arenaWeek,
@@ -34,7 +41,6 @@ import { swapModule } from "./team-stub";
 const WEEK = "2026-12-14";
 const SP_CHANNEL = "100000000000000777";
 const DI_CHANNEL = "100000000000000778";
-const RINKS = SEATTLE.rinks.map((r) => r.id);
 const SUNDAY = "2026-12-14T02:00:00Z";
 const MAYA = "100000000000000501";
 const THEO = "100000000000000502";
@@ -63,7 +69,12 @@ type Call = { method: string; url: string; body: Record<string, unknown> };
 const calls: Call[] = [];
 const patches = () => calls.filter((c) => c.method === "PATCH");
 const pass = async () => {
-  for (let i = 0; i < 2; i++) await runDurableObjectAlarm(workshop());
+  for (let i = 0; i < 2; i++) {
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.setAlarm(Date.now()),
+    );
+    await runDurableObjectAlarm(workshop());
+  }
 };
 const sql = <T>(run: (db: SqlStorage) => T) =>
   runInDurableObject(workshop(), (_instance, state) => run(state.storage.sql));
@@ -95,17 +106,18 @@ const pick = (
   });
 
 beforeEach(async () => {
-  feed.sessions = RINKS.flatMap((id) => [
-    ...arenaWeek(id, 0).sessions,
-    ...dropInWeek(id, 0).sessions,
-  ]);
+  // One arena: every session fed is drawn, and only this one is pressed.
+  feed.sessions = [
+    ...arenaWeek("kraken", 0).sessions,
+    ...dropInWeek("kraken", 0).sessions,
+  ];
   calls.length = 0;
   vi.setSystemTime(Date.parse(SUNDAY));
   outbound.mockImplementation(async (url, init) => {
     calls.push({
       method: String(init?.method),
       url: String(url),
-      body: init?.body ? JSON.parse(String(init.body)) : {},
+      body: init?.body ? sentJson(init.body) : {},
     });
     if (init?.method === "DELETE") return new Response(null, { status: 204 });
     return Response.json({ id: nextId() });
@@ -119,11 +131,11 @@ beforeEach(async () => {
     );
   });
   await verifyStored();
-  for (let i = 0; i < 2; i++) {
-    await runInDurableObject(workshop(), (_instance, state) =>
-      state.storage.setAlarm(Date.now()),
-    );
-    await runDurableObjectAlarm(workshop());
+  // Until a pass sends nothing: an arena posted out of turn is posted again.
+  let sent = -1;
+  while (calls.length > sent) {
+    sent = calls.length;
+    await pass();
   }
   calls.length = 0;
 });
@@ -240,7 +252,7 @@ describe("skater or goalie on a drop-in", () => {
     expect(selects.map((s) => s.custom_id)).toEqual([PICK, GOALIE]);
     expect(
       selects.map((s) => (s as { placeholder?: string }).placeholder),
-    ).toEqual(["Skater", "Goalie"]);
+    ).toEqual(["Pick your times", "Pick your times"]);
     const picked = selects.map((s) =>
       (s.options ?? []).filter((o) => o.default).map((o) => o.value),
     );
@@ -257,13 +269,14 @@ describe("skater or goalie on a drop-in", () => {
     await pick(THEO, drop(), true);
     const before = await rev();
     const joined = (await roles()).map((r) => r.joined_at);
-    const { selects, text } = await selectsOf(GOALIE, MAYA, [key]);
-    expect(text).not.toContain("Choose skater or goalie");
+    const answer = await selectsOf(GOALIE, MAYA, [key]);
+    expect(answer.text).toContain("You're in goal");
     expect(await roles()).toEqual([
       { user_id: MAYA, role: "goalie", joined_at: joined[0] },
       { user_id: THEO, role: "skater", joined_at: joined[1] },
     ]);
     expect(await rev()).toBe(before + 1);
+    const { selects } = await selectsOf(BUTTON, MAYA);
     const picked = selects.map((x) =>
       (x.options ?? []).filter((o) => o.default).map((o) => o.value),
     );
@@ -272,7 +285,8 @@ describe("skater or goalie on a drop-in", () => {
     await pass();
     expect(patches()).toHaveLength(1);
     // And back: choosing it under Skater moves it again.
-    const back = await selectsOf(PICK, MAYA, [key]);
+    await selectsOf(PICK, MAYA, [key]);
+    const back = await selectsOf(BUTTON, MAYA);
     expect(
       back.selects.map(
         (x) => (x.options ?? []).filter((o) => o.default).length,
@@ -296,17 +310,17 @@ describe("skater or goalie on a drop-in", () => {
   it("each role select is named by a text above it, and Stick and Puck keeps one plain select", async () => {
     const { text, selects } = await selectsOf(BUTTON, MAYA);
     const at = (needle: string) => text.indexOf(needle);
-    expect(at('"**Skater**"')).toBeGreaterThan(-1);
-    expect(at('"**Skater**"')).toBeLessThan(at(PICK));
-    expect(at('"**Goalie**"')).toBeGreaterThan(at(PICK));
-    expect(at('"**Goalie**"')).toBeLessThan(at(GOALIE));
+    expect(at('"**As a skater**"')).toBeGreaterThan(-1);
+    expect(at('"**As a skater**"')).toBeLessThan(at(PICK));
+    expect(at('"**In goal**"')).toBeGreaterThan(at(PICK));
+    expect(at('"**In goal**"')).toBeLessThan(at(GOALIE));
     expect(selects).toHaveLength(2);
     const sp = await selectsOf(`sp:going:${WEEK}:kraken`, MAYA);
     expect(sp.selects.map((x) => x.custom_id)).toEqual([
       `sp:going-pick:${WEEK}:kraken`,
     ]);
-    expect(sp.text).not.toContain("Goalie");
-    expect(sp.text).not.toContain("Skater");
+    expect(sp.text).not.toContain("In goal");
+    expect(sp.text).not.toContain("As a skater");
   });
 
   it("a repeated delivery of the same goalie select answers alike and saves once", async () => {
@@ -342,33 +356,36 @@ describe("skater or goalie on a drop-in", () => {
       d1 as string,
     ]);
     expect(day.selects.map((x) => x.custom_id)).toEqual([
-      `sp:dropin-day:${WEEK}:kraken`,
       `sp:dropin-pick:${WEEK}:kraken:${d1}`,
       `sp:dropin-goalie:${WEEK}:kraken:${d1}`,
     ]);
-    const one = day.selects[2]?.options?.[0]?.value as string;
+    // Back to the days.
+    expect(day.text).toContain(`"${BUTTON}"`);
+    const one = day.selects[1]?.options?.[0]?.value as string;
     const other = (
       await selectsOf(`sp:dropin-day:${WEEK}:kraken`, MAYA, [d2 as string])
-    ).selects[1]?.options?.[0]?.value as string;
+    ).selects[0]?.options?.[0]?.value as string;
     await workshop().handle(
       press(`sp:dropin-pick:${WEEK}:kraken:${d2}`, MAYA, [other]),
     );
-    const saved = await selectsOf(
-      `sp:dropin-goalie:${WEEK}:kraken:${d1}`,
-      MAYA,
-      [one],
-    );
+    await selectsOf(`sp:dropin-goalie:${WEEK}:kraken:${d1}`, MAYA, [one]);
     expect((await roles()).map((r) => [r.role])).toEqual([
       ["skater"],
       ["goalie"],
     ]);
+    const saved = await selectsOf(`sp:dropin-day:${WEEK}:kraken`, MAYA, [
+      d1 as string,
+    ]);
     expect(
-      saved.selects[2]?.options?.filter((o) => o.default).map((o) => o.value),
+      saved.selects[1]?.options?.filter((o) => o.default).map((o) => o.value),
     ).toEqual([one]);
-    expect(saved.text).toContain("**Skater**");
+    expect(saved.text).toContain("**As a skater**");
   });
 
   it("a role change keeps the join order, bumps the revision and edits the message", async () => {
+    // A post of more than ten times gives clocks only: few enough to say who is in goal.
+    feed.sessions = dropInWeek("kraken", 0).sessions.slice(0, 3);
+    await pass();
     await pick(MAYA, drop(), true);
     await pick(THEO, drop(), true);
     const before = await rev();
@@ -389,7 +406,7 @@ describe("skater or goalie on a drop-in", () => {
     calls.length = 0;
     await pass();
     expect(patches()).toHaveLength(1);
-    expect(JSON.stringify(patches()[0]?.body)).toContain(`goalie <@${MAYA}>`);
+    expect(JSON.stringify(patches()[0]?.body)).toContain("In goal");
   });
 
   it("asks for as on a going drop-in pick, and ignores it elsewhere", async () => {

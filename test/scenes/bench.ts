@@ -356,17 +356,36 @@ export class Bench {
     const room = (Object.keys(CHANNELS) as Channel[]).find(
       (name) => CHANNELS[name] === last.channel,
     );
+    // Discord keeps each message's files to itself and the viewer keeps one set,
+    // so a name two messages share is told apart by the message.
+    const names = what.flatMap(({ files }) => Object.keys(files));
+    const own = what.map((shown, index) => {
+      let message = JSON.stringify(shown.message ?? null);
+      const files = Object.fromEntries(
+        Object.entries(shown.files).map(([name, file]) => {
+          if (names.indexOf(name) === names.lastIndexOf(name))
+            return [name, file];
+          const renamed = `${index}-${name}`;
+          message = message.replaceAll(
+            `attachment://${name}"`,
+            `attachment://${renamed}"`,
+          );
+          return [renamed, file];
+        }),
+      );
+      return { ...shown, message: JSON.parse(message) ?? undefined, files };
+    });
     return {
       me: String(PEOPLE[last.reader ?? "Bo"].number),
       now: seconds(),
       place: direct
         ? { kind: "dm", name: "Sharpen" }
         : { kind: "channel", name: room ?? last.channel },
-      messages: what.flatMap(({ message, time, edited, private: own }) =>
+      messages: own.flatMap(({ message, time, edited, private: own }) =>
         message ? [{ message, time, edited, private: own }] : [],
       ),
       ...(last.form && { form: last.form }),
-      files: Object.assign({}, ...what.map(({ files }) => files)),
+      files: Object.assign({}, ...own.map(({ files }) => files)),
       ...CLUB,
     };
   }

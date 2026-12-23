@@ -15,7 +15,7 @@ import {
 } from "./arena-week";
 import { followedRinks, PACKS, rinkSource } from "./packs/index";
 import { goaliesFor, goingFor, spSnapshot } from "./posts";
-import { groupOn, kindChannel, sharedChannel, spSettings } from "./settings";
+import { groupOn, kindChannel, spSettings } from "./settings";
 import {
   addDays,
   dayStart,
@@ -157,7 +157,6 @@ export function iceTimes(
   const kinds = SESSION_KINDS.filter(
     (kind) => asked.includes(kind) && kindChannel(core, kind),
   );
-  const titled = sharedChannel(core);
   const today = localDate(Math.floor(now / 1000), zone);
   const current = mondayOf(today);
   // One read of the stored weeks in range; the snapshot of each is parsed once.
@@ -212,7 +211,6 @@ export function iceTimes(
             pack,
             rink,
             kind,
-            titled,
             monday,
             today,
             now,

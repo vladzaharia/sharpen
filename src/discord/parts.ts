@@ -57,7 +57,9 @@ export const cut = (words: string, most = 24) => {
     : words;
 };
 /** A name someone typed, short and without markup. */
-export const name = (typed: string) => escapeMarkdown(cut(typed));
+/** A member with no name here is written as a mention, which stays one. */
+export const name = (typed: string) =>
+  /^<@\d+>$/.test(typed) ? typed : escapeMarkdown(cut(typed));
 export const list = (words: readonly string[], last = "and") =>
   words.length < 2
     ? (words[0] ?? "")
@@ -73,6 +75,21 @@ export const fact = (emoji: EmojiName, label: string, value: string) =>
   `${textEmoji(emoji)} ${label ? `**${label}:** ` : ""}${value}`;
 
 /* ---- buttons */
+/** The links whose own emoji their address does not tell. */
+export const LINK: Partial<Record<Action, EmojiName | false>> = {
+  week: false,
+  site: "venue",
+  guide: "rink",
+};
+/** The presses whose emoji their custom id does not tell, or that carry none:
+ * "Open the game" says neither word of the manage emoji, and the question before a drop is words alone. */
+export const PRESS: Partial<Record<Action, EmojiName | false>> = {
+  open: false,
+  next: false,
+  leave: false,
+  stay: false,
+  again: "sync",
+};
 const LOOK = { main: 1, plain: 2, yes: 3, danger: 4 } as const;
 /** What every button is called, and how it looks. A word stands here once. */
 export const ACTIONS = {
@@ -81,6 +98,7 @@ export const ACTIONS = {
   out: ["Out", "plain"],
   more: ["More", "plain"],
   open: ["Open the game", "plain"],
+  site: ["Arena site", "plain"],
   dashboard: ["Open the dashboard", "plain"],
   ask: ["Ask", "main"],
   askmore: ["Ask more", "plain"],
@@ -109,6 +127,12 @@ export const ACTIONS = {
   post: ["Post it again", "main"],
   drop: ["Can't make it", "plain"],
   reminders: ["Reminders", "plain"],
+  going: ["I'm going", "yes"],
+  goal: ["I'm in goal", "main"],
+  notgoing: ["Not going", "plain"],
+  another: ["Another time", "plain"],
+  days: ["Other days", "plain"],
+  week: ["This week's post", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 
@@ -120,7 +144,8 @@ export function press(
 ): Button {
   const words = cut(label ?? ACTIONS[action][0], 80);
   if (to.startsWith("https://")) {
-    const emoji = componentEmoji(linkEmoji(to));
+    const name = LINK[action] ?? linkEmoji(to);
+    const emoji = name && componentEmoji(name);
     return {
       type: 2,
       style: 5,
@@ -129,10 +154,7 @@ export function press(
       ...(emoji && { emoji }),
     };
   }
-  // "Open the game" says neither word of the manage emoji; Next and the question before a drop carry none.
-  const icon = ["open", "next", "leave", "stay"].includes(action)
-    ? undefined
-    : actionEmoji(to);
+  const icon = PRESS[action] ?? actionEmoji(to);
   const emoji = icon && componentEmoji(icon);
   return {
     type: 2,

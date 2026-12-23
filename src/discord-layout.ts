@@ -415,11 +415,15 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
     const emoji = TEAM_ACTION[rest.at(-1) ?? ""];
     return typeof emoji === "function" ? emoji([]) : emoji;
   },
-  "sp:going": "answer_in",
+  // One saves a time and the other opens the list: their words say which.
+  "sp:go": () => undefined,
+  "sp:goal": () => undefined,
+  "sp:off": () => undefined,
+  "sp:going": () => undefined,
   // The day and session selects carry no emoji of their own.
   "sp:going-day": () => undefined,
   "sp:going-pick": () => undefined,
-  "sp:dropin": "answer_in",
+  "sp:dropin": () => undefined,
   "sp:dropin-day": () => undefined,
   "sp:dropin-pick": () => undefined,
   "sp:dropin-goalie": () => undefined,
