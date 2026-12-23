@@ -85,67 +85,6 @@
     margin: 0;
     padding: 0;
   }
-  .gd-games-panel[data-empty] .gd-panel-head {
-    padding: 0;
-  }
-  .gd-line-label {
-    color: var(--muted);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-  }
-  .gd-more {
-    color: var(--muted);
-    font-size: var(--text-sm);
-    font-variant-numeric: tabular-nums;
-  }
-  @media (max-width: 719px) {
-    .gd-line {
-      grid-template-columns: 4rem repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  /* Games: date, game, then the row's own actions. */
-  .gd-game {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
-    min-block-size: 4rem;
-    padding-inline-end: 0.5rem;
-  }
-  .gd-game-main {
-    position: relative;
-    flex: 1 1 10rem;
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    min-inline-size: 0;
-    padding: 0.5rem 0 0.5rem 0.85rem;
-    color: inherit;
-    text-decoration: none;
-  }
-  .gd-game-main .rink-place-link {
-    position: relative;
-  }
-  .gd-game-body {
-    display: grid;
-    min-inline-size: 0;
-  }
-  .gd-game-body small {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .gd-game-end {
-    display: flex;
-    flex-wrap: wrap;
-    margin-inline-start: auto;
-    max-inline-size: 100%;
-    align-items: center;
-    gap: 0.4rem;
-  }
-  .gd-game[data-off] .gd-game-body {
-    color: var(--muted);
-  }
   /* Cancel game: what is being called off, and who hears about it. */
   .gd-cancel-game {
     display: flex;

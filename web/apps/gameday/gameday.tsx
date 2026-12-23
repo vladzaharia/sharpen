@@ -30,7 +30,6 @@ import {
   useState,
 } from "react";
 import { BLOCKED_PEOPLE, RULEBOOK, SUB_LIST, SUBS } from "../../../src/copy";
-import { ApiError } from "../../client";
 import { serverNowMs } from "../../session-clock";
 import { useBlockedCount } from "../../shell/account/block";
 import { plural } from "../../team/format";
@@ -39,7 +38,6 @@ import {
   ConfirmDialog,
   clearToasts,
   Empty,
-  Failure,
   Pending,
   toast,
 } from "../../ui";
@@ -51,15 +49,15 @@ import { useRulebookBack } from "../rulebook-link";
 import { AnywayDialog, anywayOf } from "./anyway";
 import { Lineup } from "./board";
 import { calendarLink, rallySelection } from "./calendar-search";
-import { gameKey, readFailure, useGameRead, useToday } from "./data";
+import { gameKey, useGameRead, useToday } from "./data";
 import { isDiscipline } from "./discipline-ops";
 import { GamePage, GameShell, rallyRoom, type ScreenProps } from "./frame";
-import { GameInformation } from "./game-information";
+import { GameGate } from "./game/gate";
+import { GameDetails } from "./game/page";
 import { gameBack, gameLink } from "./game-links";
-import { Home, ListFailure, refusal, ToHome } from "./home";
+import { Home, ListFailure, ToHome } from "./home";
 import {
   type Conflict,
-  deniedBy,
   type Game,
   type GamePayload,
   gameScreen,
@@ -357,7 +355,6 @@ function GameScreen({ id }: { id: string }) {
     !checking && canRead && gameScreen(query.data, query.error) === "game"
       ? query.data
       : undefined;
-  const denied = deniedBy(query.error);
   const exit = gameBack(search, guild, game?.teamId, game?.id);
   const error =
     query.error ?? (query.isPaused ? new Error("You are offline.") : null);
@@ -389,31 +386,12 @@ function GameScreen({ id }: { id: string }) {
           <OpenGame game={game} guild={guild} online={online} exit={exit} />
         </RallyQueues>
       ) : (
-        <GamePage className="gd-page">
-          <div className="gd-home">
-            {denied ? (
-              <Empty action={<ToHome />}>{refusal(denied)}</Empty>
-            ) : error ? (
-              error instanceof ApiError && error.status === 404 ? (
-                <Empty action={<ToHome />}>Game not found.</Empty>
-              ) : (
-                <Failure
-                  error={readFailure(error, online, "Couldn’t load the game.")}
-                  action={
-                    <>
-                      <Button onClick={() => void query.refetch()}>
-                        Try again
-                      </Button>
-                      <ToHome />
-                    </>
-                  }
-                />
-              )
-            ) : (
-              <Pending page />
-            )}
-          </div>
-        </GamePage>
+        <GameGate
+          name={rink ? "Rink guide" : information ? "Game details" : "Game"}
+          error={error}
+          online={online}
+          retry={() => void query.refetch()}
+        />
       )}
     </GameShell>
   );
@@ -635,7 +613,7 @@ export function OpenGame({
   };
   const Screen =
     asked === "game"
-      ? GameInformation
+      ? GameDetails
       : step === "lineup"
         ? Lineup
         : step === "roll"
@@ -646,7 +624,7 @@ export function OpenGame({
       {renderHome ? (
         renderHome(props)
       ) : asked === "rink" ? (
-        <GamePage className="gd-page">
+        <GamePage>
           <div className="gd-home">
             <Suspense fallback={<Pending page />}>
               <GameGuide

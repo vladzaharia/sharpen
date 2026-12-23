@@ -1,9 +1,7 @@
 import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
-import { Button, Foot } from "../../../../packages/ui/src";
-import { DUTY_UNSKIP, findWho } from "../../../../src/copy";
+import { findWho } from "../../../../src/copy";
 import { useLayer } from "../../../shell/layers";
 import { Task } from "../../../shell/side";
-import { clock } from "../../../team/format";
 import { Pending } from "../../../ui";
 import { useGameAlerts } from "../alerts";
 import { type AnnouncementChange, waitingForGame } from "../announcement-queue";
@@ -12,7 +10,7 @@ import { paintOf } from "../bench";
 import { FillSlot } from "../board/slot";
 import type { Home } from "../data";
 import { DockStatus } from "../dock";
-import { dutyName, useDuties } from "../duties";
+import { useDuties } from "../duties";
 import type { ScreenProps } from "../frame";
 import { useGameActions } from "../game-actions";
 import { Composer } from "../game-announcements";
@@ -27,9 +25,8 @@ import { useGamePlace } from "../tactics";
 import { useToldJobs } from "../tells";
 import { useGoalieAsk } from "./ask";
 import { useCues } from "./brief-look";
-import { DutyBoard } from "./chase";
 import { type Day, DayProvider, type Night } from "./context";
-import { ourPaint } from "./parts";
+import { DutyTask } from "./duty-task";
 import { useRollTour } from "./roll";
 import { RallyNext } from "./stage";
 
@@ -140,7 +137,6 @@ export function GameNight({
     plus,
     night,
   };
-  const held = duties.duties?.find((one) => one.duty === duty);
   return (
     <DayProvider value={day}>
       {/* The shell says there is no signal; this says what of the game is not saved. */}
@@ -215,39 +211,7 @@ export function GameNight({
           }}
         />
       )}
-      {held && (
-        <Task
-          title={dutyName(held.duty)}
-          paint={ourPaint(home)}
-          fact={clock(game.startsAt, home.timeZone)}
-          onClose={() => setDuty(undefined)}
-          footer={
-            <Foot>
-              {held.skipped ? (
-                <Button
-                  disabled={
-                    held.pending || !held.mayEdit || now >= game.startsAt
-                  }
-                  onClick={() => void duties.skip(held, false)}
-                >
-                  {DUTY_UNSKIP}
-                </Button>
-              ) : (
-                <Button
-                  disabled={
-                    !held.holder || !held.mayEdit || now >= game.startsAt
-                  }
-                  onClick={() => void duties.send(held, null)}
-                >
-                  Clear
-                </Button>
-              )}
-            </Foot>
-          }
-        >
-          <DutyBoard duty={held.duty} big />
-        </Task>
-      )}
+      <DutyTask duty={duty} onClose={() => setDuty(undefined)} />
       {alerts.sheet}
       <PlaceLayer props={props} />
       {acts.layers}

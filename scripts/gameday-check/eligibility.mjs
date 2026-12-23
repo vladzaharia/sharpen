@@ -19,8 +19,7 @@ const withIssues = (people) =>
 
 /** Eligibility in Game Day: lineup tags and chip, the publish gate, the roll-call warning and count, the player sheet. */
 export async function run(h, size) {
-  const { open, shot, noOverflow, url, now, lineupGame, people, origin, row } =
-    h;
+  const { open, shot, noOverflow, url, now, lineupGame, people, origin } = h;
   const base = lineupGame();
   // Lineup: tags, the Issues chip, the dock count, publish refused, then Publish anyway, then a stale one.
   {
@@ -42,24 +41,31 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await row(t, "Sam Ortiz").getByText("Suspended · 1 of 2").waitFor();
-    await row(t, "Riley Fox").getByText("Not on roster").waitFor();
+    const list = await h.openList(t);
+    const row = (name) => list.locator(".list-row", { hasText: name });
+    await row("Sam Ortiz").getByText("Suspended · 1 of 2").waitFor();
+    await row("Riley Fox").getByText("Not on roster").waitFor();
     assert.equal(
-      await row(t, "Kim Lee")
+      await row("Kim Lee")
         .getByText(/Suspended|roster/)
         .count(),
       0,
     );
-    await t.page.getByText(/· Draft · 2 issues/).waitFor();
+    await t.page
+      .locator(".rally-board__posted")
+      .getByText("Draft", { exact: true })
+      .waitFor();
+    await t.page.getByText("2 issues", { exact: true }).waitFor();
     const chip = t.page.getByRole("button", { name: /^Issues/ });
     await chip.click();
-    assert.equal(await t.page.locator(".player-row").count(), 2);
+    assert.equal(await list.getByRole("listitem").count(), 2);
     await shot(t, "elig-lineup-issues");
     await chip.click();
+    await h.closeList(t);
     await noOverflow(t, "elig-lineup");
     await shot(t, "elig-lineup");
     await t.page.getByRole("button", { name: "Publish lineup" }).click();
-    const dialog = t.page.getByRole("dialog", { name: "Publish anyway?" });
+    const dialog = h.layer(t, "Publish anyway?");
     await dialog.getByText("Sam Ortiz is suspended · game 1 of 2").waitFor();
     await dialog
       .getByText(
@@ -80,7 +86,7 @@ export async function run(h, size) {
       ],
     };
     await dialog.getByRole("button", { name: "Publish anyway" }).click();
-    const again = t.page.getByRole("dialog", { name: "Issues changed." });
+    const again = h.layer(t, "Issues changed.");
     await again.getByText("Max Hill is suspended · game 2 of 2").waitFor();
     assert.equal(await again.getByText(/forfeits the game/).count(), 0);
     await shot(t, "elig-publish-stale");
@@ -234,19 +240,19 @@ export async function run(h, size) {
       }),
     );
     await t.page.goto(url("/team/players"));
-    await t.page.getByRole("button", { name: /Kim Lee/ }).click();
-    const plain = t.page.getByRole("dialog", { name: "Kim Lee" });
-    await plain.waitFor();
+    // A player has a page of their own; the way back is "All" with the count.
+    const named = (name) => t.page.getByRole("heading", { level: 2, name });
+    await t.page.getByRole("link", { name: /Kim/ }).click();
+    await named("Kim Lee").waitFor();
+    await t.page.getByRole("heading", { name: "Record" }).waitFor();
     assert.equal(
-      await plain.getByRole("heading", { name: "Discipline" }).count(),
+      await t.page.getByRole("heading", { name: "Discipline" }).count(),
       0,
     );
-    await t.page.keyboard.press("Escape");
-    await t.page
-      .getByRole("button", { name: /Sam Ortiz/ })
-      .first()
-      .click();
-    const sheet = t.page.getByRole("dialog", { name: "Sam Ortiz" });
+    await t.page.getByRole("button", { name: "All 2" }).click();
+    await t.page.getByRole("link", { name: /Sam/ }).click();
+    await named("Sam Ortiz").waitFor();
+    const sheet = t.page.getByRole("region", { name: "Discipline" });
     await sheet.getByRole("heading", { name: "Discipline" }).waitFor();
     await sheet.getByText("Next vs Owls").waitFor();
     await sheet.getByText("Appeal sent").waitFor();

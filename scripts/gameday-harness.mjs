@@ -1178,6 +1178,13 @@ export const guide = async (t, name) => {
           node.closest(".auth-cloth") &&
           document.documentElement.scrollWidth <= width
         ) &&
+        // The jersey of a player card hangs off its side by design, the row of
+        // teammates scrolls by itself, and the page scrolls with neither.
+        !(
+          node.closest(
+            ".stride-season__card-sweater, .stride-person__crew li",
+          ) && document.documentElement.scrollWidth <= width
+        ) &&
         getComputedStyle(node).position !== "fixed"
       )
         wide.push(`${node.tagName}.${node.className}`);
@@ -1317,6 +1324,12 @@ export const alert = (id, kind, more = {}) => ({
 export const step = (t, key) => t.page.locator(`[data-step="${key}"]`);
 export const row = (t, name) =>
   t.page.locator(".player-row-label", { hasText: name });
+
+/** A layer by its name: a sheet on a phone or tablet, a pane beside the page at desktop. */
+export const layer = (t, name) =>
+  t.page
+    .getByRole("dialog", { name, exact: true })
+    .or(t.page.getByRole("region", { name, exact: true }));
 
 /** Roll call's sweater: it marks. Named by first name, number and mark. */
 export const sweater = (t, name) =>

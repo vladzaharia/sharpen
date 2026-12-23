@@ -58,6 +58,10 @@
     font-variant-numeric: tabular-nums;
     text-align: end;
   }
+  /* What it is waiting for stands under it; the button keeps its width. */
+  .rally-roster__beside .gd-remove {
+    display: grid;
+  }
   .rally-roster__beside .gd-remove .button {
     inline-size: 100%;
     min-block-size: 48px;

@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Shirt } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { Group } from "../../../packages/ui/src";
+import { SUSPENDED } from "../../../src/copy";
 import type { GamedayPlayer } from "../../../src/team/gameday-home";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { ApiError } from "../../client";
@@ -18,6 +19,7 @@ import {
 } from "../../parts/season/person";
 import { FailedStrip } from "../../parts/season/top";
 import { Styles } from "../../shell/styles";
+import { Badge } from "../../ui";
 import { gamesQuery, personQuery } from "../player/api";
 import person from "../player/person.css?url";
 import { retryRead } from "./data";
@@ -104,6 +106,7 @@ export function PlayerPage({
         line={
           <>
             {line && season && <p>{season}</p>}
+            {player.suspended && <Badge tone="warning">{SUSPENDED}</Badge>}
             <button
               type="button"
               className="rally-roster__all"
