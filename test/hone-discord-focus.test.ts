@@ -23,7 +23,14 @@ import { honeView } from "../src/team/coaching/view";
 import { parseTeamId } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
 import { setOverride } from "../src/team/ranks";
-import { guildId, interaction, nextId, shown, userId, workshop } from "./helpers";
+import {
+  guildId,
+  interaction,
+  nextId,
+  shown,
+  userId,
+  workshop,
+} from "./helpers";
 import { partsOf } from "./message-aggregate";
 import { outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
@@ -1382,13 +1389,7 @@ describe("Focus examples", () => {
         "1g",
         staff,
       );
-      link(
-        await click(card.id("OnIce"), id),
-        "Open it",
-        "48",
-        "3g",
-        staff,
-      );
+      link(await click(card.id("OnIce"), id), "Open it", "48", "3g", staff);
     }
   });
 

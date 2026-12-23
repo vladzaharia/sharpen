@@ -15,7 +15,14 @@ import type { StudyLessons } from "../src/team/coaching/study-index";
 import { parseTeamId } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
 import { setOverride } from "../src/team/ranks";
-import { guildId, interaction, nextId, shown, userId, workshop } from "./helpers";
+import {
+  guildId,
+  interaction,
+  nextId,
+  shown,
+  userId,
+  workshop,
+} from "./helpers";
 import { partsOf } from "./message-aggregate";
 import { scrimmageFixture } from "./scrimmage-fixture";
 import { outbound } from "./setup";

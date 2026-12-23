@@ -178,15 +178,19 @@ function withinLimits(data: Message) {
 async function open(id = captain, action = why, value?: string, flags = 64) {
   const response: object = await shown(
     await workshop().handle(
-    interaction({
-      type: 3,
-      member: { user: { id, username: "Skater" }, roles: [], permissions: "0" },
-      message: { id: nextId(), flags },
-      data: {
-        custom_id: action,
-        values: value === undefined ? undefined : [value],
-      },
-    }),
+      interaction({
+        type: 3,
+        member: {
+          user: { id, username: "Skater" },
+          roles: [],
+          permissions: "0",
+        },
+        message: { id: nextId(), flags },
+        data: {
+          custom_id: action,
+          values: value === undefined ? undefined : [value],
+        },
+      }),
     ),
   );
   const { data, type } = response as { data: Message; type: number };

@@ -9,7 +9,14 @@ import { sessionKey } from "../src/stick-puck/types";
 import type { IcePreview } from "../src/team/coaching/ice-api";
 import { reservedWake } from "../src/team/coaching/jobs";
 import { parseTeamId } from "../src/team/discord";
-import { guildId, interaction, nextId, shown, userId, workshop } from "./helpers";
+import {
+  guildId,
+  interaction,
+  nextId,
+  shown,
+  userId,
+  workshop,
+} from "./helpers";
 import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
 import { partsOf } from "./message-aggregate";
 import { outbound } from "./setup";
@@ -155,7 +162,8 @@ function press(custom_id: string, actor = me, value?: string, flags = 64) {
     data: { custom_id, values: value === undefined ? undefined : [value] },
   });
 }
-const handle = async (i: Interaction) => view(await shown(await workshop().handle(i)));
+const handle = async (i: Interaction) =>
+  view(await shown(await workshop().handle(i)));
 const click = (id: string, actor = me, value?: string, flags = 64) =>
   handle(press(id, actor, value, flags));
 function pick(page: Page, menu: string, name: string, actor = me) {

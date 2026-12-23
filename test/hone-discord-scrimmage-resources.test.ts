@@ -15,7 +15,14 @@ import type { StudyLessons } from "../src/team/coaching/study-index";
 import { parseTeamId } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
 import { setOverride } from "../src/team/ranks";
-import { guildId, interaction, nextId, shown, userId, workshop } from "./helpers";
+import {
+  guildId,
+  interaction,
+  nextId,
+  shown,
+  userId,
+  workshop,
+} from "./helpers";
 import { partsOf } from "./message-aggregate";
 import { scrimmageFixture } from "./scrimmage-fixture";
 import { outbound } from "./setup";
@@ -310,9 +317,7 @@ describe("Team resources from private Discord scrimmages", () => {
       ).toHaveLength(25);
       const practice = await notes.click("Practice drill");
       expect(practice.text).toContain("Wall escape");
-      expect((await practice.click("Back")).text).toBe(
-        notes.text,
-      );
+      expect((await practice.click("Back")).text).toBe(notes.text);
       expect(notes.has("TrainAway")).toBe(!staff);
     }
     const own = await (await (await training()).click("My review")).click(
