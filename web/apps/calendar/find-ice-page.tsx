@@ -123,28 +123,38 @@ export function FindIcePage({
   const skates = (found.pending ? [] : found.skates).flatMap((skate) => {
     if (filter.rinks.length && !filter.rinks.includes(skate.session.rinkId))
       return [];
-    const fit = fittingRoles(
-      skate.session,
-      skate.own
-        ? skate.options
-        : skate.options.filter(({ range }) => range.start >= now * 1000),
-      skate.own ? undefined : busy,
-      filter.choice,
+    const day = dayOf(skate.plan.start);
+    const doors = (range: { start: number; end: number }) => ({
+      leave: hourOf(day, range.start, zone),
+      home: hourOf(day, range.end, zone),
+    });
+    const options = skate.own
+      ? skate.options
+      : skate.options.filter(({ range }) => range.start >= now * 1000);
+    const rolesFrom = (list: typeof options) =>
+      fittingRoles(
+        skate.session,
+        list,
+        skate.own ? undefined : busy,
+        filter.choice,
+      );
+    // Each role has its own trip, so only the ones inside the hours are offered.
+    const inHours = rolesFrom(
+      options.filter(
+        ({ range }) =>
+          inPeriod(range, skate.plan.start, bounds, !!trip) &&
+          (!!trip || tripFits(day, doors(range), hours)),
+      ),
     );
+    const fit = inHours ?? rolesFrom(options);
     if (!fit?.trips.length) return [];
     const role =
       fit.trips.find(({ role }) => role === fit.session.defaultAs) ??
       fit.trips[0];
     if (!role) return [];
     const { range } = role;
-    const day = dayOf(skate.plan.start);
-    const door = {
-      leave: hourOf(day, range.start, zone),
-      home: hourOf(day, range.end, zone),
-    };
-    const fits =
-      inPeriod(range, skate.plan.start, bounds, !!trip) &&
-      (!!trip || tripFits(day, door, hours));
+    const door = doors(range);
+    const fits = !!inHours;
     return [
       {
         ...door,
