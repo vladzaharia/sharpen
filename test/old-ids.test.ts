@@ -1,11 +1,22 @@
 import { runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { todaysId } from "../src/discord/old-ids";
 import { says } from "../src/discord/refusals";
+import type { Actor } from "../src/settings";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { teamModule } from "../src/team/module";
 import OLD from "./fixtures/old-custom-ids.json";
-import { admin, guildId, interaction, workshop } from "./helpers";
+import { now, people, seedGameExtras } from "./game-extras-fixture";
+import { guildId, interaction, namespace } from "./helpers";
+import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -16,38 +27,95 @@ beforeAll(() => {
   };
 });
 afterAll(() => restore());
+beforeEach(() => {
+  vi.setSystemTime(now * 1000);
+});
 
-const press = (custom_id: string) =>
-  interaction({
+/** The same button about a game, or in a server, that is there: what is gone is refused before the button is looked at. */
+const here = (id: string, server: string) =>
+  id
+    .replace(/^tm:game:(?!t1:)[^:]+:/, "tm:game:g1:")
+    .replace(/^tm:me:[^:]+:(train|group)/, "tm:me:t1:$1")
+    .replace(/^tm:dm:\d+:/, `tm:dm:${server}:`);
+
+const press = (who: Actor, custom_id: string, guild_id: string) => {
+  const user = { id: who.id, username: who.name };
+  const {
+    guild_id: _,
+    member,
+    ...rest
+  } = interaction({
     type: 3,
-    member: {
-      user: { id: admin.id, username: "Skater" },
-      roles: [],
-      permissions: "8",
-    },
+    member: { user, roles: who.roles, permissions: "0" },
     message: { id: "100000000000000050", flags: 64 },
     data: { custom_id, values: [] },
   });
+  return custom_id.startsWith("tm:dm:")
+    ? { ...rest, user }
+    : { ...rest, guild_id, member };
+};
+
+/** Presses each id and returns those that broke, and those that were called out of date. */
+async function pressed(who: Actor, ids: string[], server = guildId) {
+  await seedGameExtras(server);
+  const stub = namespace().getByName(server);
+  outbound.mockImplementation(async () =>
+    Response.json({
+      user: { id: who.id, username: who.name },
+      roles: who.roles,
+    }),
+  );
+  const broke: string[] = [];
+  const outdated: string[] = [];
+  await runInDurableObject(stub, async (instance, { storage }) => {
+    // Names that do not read as a heading in title case.
+    storage.sql.exec("UPDATE games SET opponent = 'wolves'");
+    storage.sql.exec("UPDATE teams SET name = 'blue' WHERE id = 't1'");
+    for (const id of ids) {
+      const i = press(who, here(id, server), server);
+      const answer = await (i.user ? instance.handleDm(i) : instance.handle(i))
+        .then(JSON.stringify)
+        .catch((error) => `threw ${error}`);
+      if (
+        !answer ||
+        answer.startsWith("threw") ||
+        answer.includes(says("broke", {}))
+      )
+        broke.push(`${id}: ${answer?.slice(0, 200)}`);
+      if (answer?.includes(says("outdated_button", {}))) outdated.push(id);
+    }
+  });
+  return { broke, outdated };
+}
+
+/** Ids whose button is out of date for good. A new name here needs a reason. */
+const OUT_OF_DATE: string[] = [];
 
 describe("old messages", () => {
-  it("still answer: every custom id there ever was", async () => {
-    const stub = workshop();
-    await stub.bootstrap(guildId);
-    const silent: string[] = [];
-    await runInDurableObject(stub, async (instance) => {
-      for (const id of OLD) {
-        const answer = await instance
-          .handle(press(id))
-          .then(JSON.stringify, (error) => `threw ${error}`);
-        if (
-          !answer ||
-          answer.startsWith("threw") ||
-          answer.includes(says("broke", {}))
-        )
-          silent.push(`${id}: ${answer?.slice(0, 200)}`);
-      }
-    });
-    expect(silent).toEqual([]);
+  it.each([
+    ["a player", people.player, guildId],
+    // A server of its own, so that nothing the player did is there.
+    ["a Captain", people.cap, "100000000000000102"],
+  ])(
+    "still answer %s: every custom id there ever was",
+    async (_, who, server) => {
+      const { broke, outdated } = await pressed(who, OLD, server);
+      expect(broke).toEqual([]);
+      expect(outdated).toEqual(OUT_OF_DATE);
+    },
+  );
+  it("are called out of date when nothing answers their button any more", async () => {
+    const server = "100000000000000103";
+    const dropped = [
+      "tm:game:g1:dropped",
+      "tm:me:-:dropped",
+      `tm:dm:${server}:g1:dropped`,
+      "sharpen:dropped",
+      "hollows:dropped",
+      "profile:dropped",
+    ];
+    const { outdated } = await pressed(people.player, dropped, server);
+    expect(outdated).toEqual(dropped);
   });
   it("lead a retired id to what replaced it, and leave the others alone", () => {
     const table = [[/^tm:me:games:(\d+)$/, "tm:v:-:games:$1"]] as const;
