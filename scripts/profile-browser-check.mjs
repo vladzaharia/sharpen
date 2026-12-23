@@ -3317,7 +3317,7 @@ try {
       (row) => row.status === "review",
     );
     assert.equal(
-      await players.getByText(/^(Suggested link|Wants in)$/).count(),
+      await players.getByText(/^(Suggested link|Claimed)$/).count(),
       reviewRows.length,
     );
     assert.equal(await players.getByText("Review", { exact: true }).count(), 0);
@@ -3343,12 +3343,30 @@ try {
     });
     await selectPlayers.focus();
     await page.keyboard.press("Space");
-    for (const action of ["Accept", "Dismiss", "Ignore"])
+    for (const action of ["Confirm", "Dismiss", "Ignore"])
       await page.getByRole("button", { name: action, exact: true }).waitFor();
     await page.getByRole("button", { name: "Clear selection" }).click();
     const playerSearch = page.getByRole("searchbox", {
       name: "Find a player",
     });
+    // Beside the list, the add form is not left without asking about what was typed.
+    if (device === "desktop") {
+      await page.getByRole("button", { name: "Add player" }).first().click();
+      const typed = page.getByRole("textbox", { name: "Name" });
+      await typed.fill("Kept Name");
+      await page.getByRole("button", { name: "Review 2 matches" }).click();
+      const asked = page.getByRole("alertdialog", { name: "Discard changes?" });
+      await asked.waitFor();
+      await asked.getByRole("button", { name: "Cancel" }).click();
+      await asked.waitFor({ state: "detached" });
+      assert.equal(await typed.inputValue(), "Kept Name");
+      await players
+        .getByRole("button", { name: "Jane Doe", exact: true })
+        .click();
+      await asked.getByRole("button", { name: "Discard", exact: true }).click();
+      await typed.waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "Close" }).click();
+    }
     await playerSearch.fill("#17");
     assert.equal(await playerRows.count(), 1);
     assert.equal(await selectPlayers.isChecked(), false);
@@ -3360,12 +3378,15 @@ try {
     assert.equal(await playerRows.count(), playersFixture.players.length);
     await page.getByRole("button", { name: "Review 2 matches" }).click();
     const acceptDialog = page.getByRole("dialog", {
-      name: "Accept 2 matches?",
+      name: "Confirm 2 matches?",
     });
     await acceptDialog.getByText("All teams", { exact: true }).waitFor();
     const matches = acceptDialog.getByRole("list", { name: "Matches" });
     // Team and evidence stand on one line under each name.
-    assert.equal(await matches.getByText(/^Blue Team\. Same /).count(), 2);
+    assert.equal(
+      await matches.getByText(/^Blue Team · Kraken Blue\. Same /).count(),
+      2,
+    );
     for (const row of reviewMatches) {
       await matches.getByText(row.name, { exact: true }).waitFor();
     }
@@ -3374,7 +3395,7 @@ try {
     const confirmed = await written(() =>
       page
         .getByRole("dialog")
-        .getByRole("button", { name: "Accept 2", exact: true })
+        .getByRole("button", { name: "Confirm 2", exact: true })
         .click(),
     );
     assert.equal(confirmed.action, "player-confirm-strong");

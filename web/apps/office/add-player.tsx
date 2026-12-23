@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type RefObject, useState } from "react";
 import {
   Button,
   Field,
@@ -16,6 +16,7 @@ import {
 } from "../../../src/copy";
 import { ApiError } from "../../client";
 import { useRosterDenial } from "../../office-roster";
+import type { Leaving } from "../../shell/side";
 import { useWrite } from "../../use-write";
 import { OfficePane } from "./parts/office-pane";
 
@@ -30,12 +31,14 @@ export function AddPlayer({
   csrf,
   teams,
   selectedTeam,
+  leaving,
   onClose,
 }: {
   guild: string;
   csrf: string;
   teams: { id: string; name: string }[];
   selectedTeam?: string;
+  leaving?: RefObject<Leaving | null>;
   onClose: () => void;
 }) {
   const denied = useRosterDenial(guild, "team-players");
@@ -84,6 +87,7 @@ export function AddPlayer({
       fact={teams.length === 1 && validTeam ? teams[0]?.name : undefined}
       busy={write.isPending}
       onClose={onClose}
+      leaving={leaving}
       refusal={
         team && !validTeam
           ? "Team unavailable."

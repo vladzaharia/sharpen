@@ -117,9 +117,7 @@ export function statusWord(
   if (row.likely) return { word: "Likely suspension" };
   if (row.status === "review")
     return {
-      word: row.suggestions.some((s) => s.claim)
-        ? "Wants in"
-        : "Suggested link",
+      word: row.suggestions.some((s) => s.claim) ? "Claimed" : "Suggested link",
     };
   if (row.status === "not-on-league") return { word: "Not on league" };
   if (row.status === "league-only") return { word: "League only", quiet: true };
@@ -242,3 +240,12 @@ export const batchChanged = (
   const now = new Set(players.map(selectionKey));
   return batch.rows.some((row) => !now.has(selectionKey(row)));
 };
+
+/** A match the player asked for is accepted. One the club only suggests is confirmed. */
+export const matchVerb = (claimed: readonly boolean[]) =>
+  claimed.length && claimed.every(Boolean) ? "Accept" : "Confirm";
+
+/** What a press for another pane does to the one that stands: nothing while a
+ * batch is being sent, and typed words are asked about before the form goes. */
+export const paneStep = (standing: unknown, next: unknown, sending: boolean) =>
+  sending ? "stay" : standing === "add" && next !== "add" ? "ask" : "go";

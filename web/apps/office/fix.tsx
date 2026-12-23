@@ -19,7 +19,7 @@ import { changeOf, type Held, type LeagueData } from "../../team/league";
 import { useScheduleWrite } from "../../team/schedule";
 import { Button, toast, when } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
-import { answeredHere, type Job, jobId, jobTone } from "./jobs";
+import { answeredHere, gameName, type Job, jobId, jobTone } from "./jobs";
 import { dayName } from "./lanes";
 import type { WeekGame, WeekTeam } from "./week";
 
@@ -160,7 +160,7 @@ export function Fixes({
       case "game-post": {
         const { game } = job;
         return {
-          name: `${team(game.teamId)?.name ?? "Game"} vs ${game.opponent}`,
+          name: gameName(team(game.teamId)?.name, game.opponent),
           since: `Game post failed · ${stamp(game.startsAt, zone)}`,
           sign: crest(team(game.teamId), <MessageSquareWarning />),
           action: go(
@@ -209,14 +209,14 @@ export function Fixes({
             <>
               <Button
                 variant={first ? "primary" : "secondary"}
-                disabled={paused || write.isPending}
+                disabled={paused || league?.paused || write.isPending}
                 onClick={() => decide(job.change, "apply")}
               >
                 {words.apply}
               </Button>
               <Button
                 variant="secondary"
-                disabled={paused || write.isPending}
+                disabled={paused || league?.paused || write.isPending}
                 onClick={() => decide(job.change, "keep")}
               >
                 {words.keep}

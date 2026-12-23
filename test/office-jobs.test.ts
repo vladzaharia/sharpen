@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   answeredHere,
+  gameName,
   jobCount,
   jobId,
   jobTone,
   officeJobs,
+  readsOf,
   sourceTeam,
+  weekGroup,
   weekTitle,
 } from "../web/apps/office/jobs";
 
@@ -64,7 +67,7 @@ describe("What waits in Front Office", () => {
       "warning",
     ]);
     expect(jobs[2]).toMatchObject({ team: "owls" });
-    expect(weekTitle(jobs)).toBe("To fix");
+    expect(weekTitle(jobs, "read")).toBe("To fix");
   });
 
   it("counts every league change, shown or not", () => {
@@ -87,14 +90,14 @@ describe("What waits in Front Office", () => {
       syncs: [source("a", "Retrying"), source("b", "Updated")],
     });
     expect(jobs).toEqual([]);
-    expect(weekTitle(jobs)).toBe("Clean sheet");
+    expect(weekTitle(jobs, "read")).toBe("Clean sheet");
   });
 
   it("names a new server's page after what is not set up", () => {
     const jobs = officeJobs({ ...nothing, noTeams: true, noRinks: true });
-    expect(weekTitle(jobs)).toBe("To set up");
+    expect(weekTitle(jobs, "read")).toBe("To set up");
     expect(
-      weekTitle(officeJobs({ ...nothing, noTeams: true, requests: 1 })),
+      weekTitle(officeJobs({ ...nothing, noTeams: true, requests: 1 }), "read"),
     ).toBe("To fix");
   });
 
@@ -108,5 +111,33 @@ describe("What waits in Front Office", () => {
     expect(sourceTeam('["owls","results"]')).toBe("owls");
     expect(sourceTeam("members")).toBeUndefined();
     expect(sourceTeam('["pack","source","rinks"]')).toBeUndefined();
+  });
+});
+
+describe("What Front Office says before it knows", () => {
+  const read = { isPending: false, isError: false };
+  const pending = { isPending: true, isError: false };
+  const failed = { isPending: false, isError: true };
+
+  it("is a clean sheet only once every read of this person has answered", () => {
+    expect(weekTitle([], readsOf([read, false]))).toBe("Clean sheet");
+    expect(readsOf([read, pending, failed])).toBe("reading");
+    expect(weekTitle([], readsOf([read, pending]))).toBe("Front Office");
+    expect(weekTitle([], readsOf([failed, read]))).toBe("Front Office");
+  });
+
+  it("keeps the sessions of a sharpener who has no team", () => {
+    expect(weekGroup(true, 0, true)).toEqual({
+      games: false,
+      shown: true,
+      none: "No sessions this week",
+    });
+    expect(weekGroup(true, 0, false).shown).toBe(false);
+    expect(weekGroup(true, 2, false).none).toBe("No games this week");
+  });
+
+  it("names a practice without an opponent", () => {
+    expect(gameName("Blue Team", "")).toBe("Blue Team practice");
+    expect(gameName("Blue Team", "Owls")).toBe("Blue Team vs Owls");
   });
 });

@@ -5,6 +5,7 @@ import {
   rowAfter,
   selectRows,
   stretch,
+  tickable,
 } from "../packages/ui/src/data-table-state";
 import { rulerTicks, tickEvery } from "../packages/ui/src/ruler-state";
 
@@ -51,5 +52,14 @@ describe("ruler ticks", () => {
     expect(rulerTicks(5, 5, 1)).toEqual({ short: "", long: "" });
     expect(tickEvery(60)).toBe(5);
     expect(tickEvery(8)).toBe(0.5);
+  });
+});
+
+describe("rows that cannot be ticked", () => {
+  it("are left out of what select all ticks, so one row left can be ticked and cleared", () => {
+    const rows = [{ id: "club" }, { id: "league", fixed: true }];
+    expect(tickable(rows)).toEqual(["club"]);
+    const all = selectRows([], tickable(rows), true);
+    expect(selectRows(all, tickable(rows), false)).toEqual([]);
   });
 });
