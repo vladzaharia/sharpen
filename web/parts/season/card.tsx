@@ -13,11 +13,11 @@ import { move, prefersReducedMotion } from "../../../packages/ui/src/motion";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { runOf } from "../../../packages/ui/src/poster-shape";
 import { goalsOf } from "../../../src/copy";
-import type { StatsLine } from "./api";
-import { GameDetailsLink } from "./game-link";
-import { barsOf, bestAt, type SeasonGame, streakOf } from "./season-log";
-import type { Look } from "./season-look";
-import { dateShort, myLineWords, plural } from "./shared";
+import type { StatsLine } from "../../apps/player/api";
+import { dateShort, myLineWords, plural } from "../../apps/player/shared";
+import { useSeasonLinks } from "./links";
+import { barsOf, bestAt, type SeasonGame, streakOf } from "./log";
+import type { Look } from "./look";
 
 /** The figure of the season and the sweater it was made in. */
 export function Art({
@@ -102,6 +102,7 @@ export function Scrub({
   goalie: boolean;
   origin?: "profile";
 }) {
+  const { Game } = useSeasonLinks();
   const [at, setAt] = useState(() => Math.max(0, bestAt(games)));
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -177,7 +178,7 @@ export function Scrub({
           onChange={(event) => choose(Number(event.target.value))}
         />
       </div>
-      <GameDetailsLink
+      <Game
         className="stride-season__card-told"
         origin={origin}
         gameId={game.id}
@@ -191,7 +192,7 @@ export function Scrub({
           {game.score}
           <ChevronRight aria-hidden />
         </em>
-      </GameDetailsLink>
+      </Game>
     </>
   );
 }

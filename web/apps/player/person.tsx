@@ -1,54 +1,44 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, Shirt } from "lucide-react";
-import {
-  type RefObject,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
-import {
-  Crest,
-  Failure,
-  Group,
-  ListRow,
-  Plate,
-  RowList,
-  Sweater,
-} from "../../../packages/ui/src";
+import { useRef, useState } from "react";
+import { Failure, Sweater } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import { move } from "../../../packages/ui/src/motion";
 import { Poster } from "../../../packages/ui/src/poster";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { ApiError } from "../../client";
+import {
+  Art,
+  Foot,
+  lineWords,
+  Scrub,
+  ScrubWaits,
+  Sums,
+} from "../../parts/season/card";
+import { figureOf, inGoal, lastGamesOf, lineOf } from "../../parts/season/log";
+import { lookOf } from "../../parts/season/look";
+import {
+  Crew,
+  LastGames,
+  NextRow,
+  positionWords,
+  togetherWords,
+  useArrival,
+} from "../../parts/season/person";
+import { FailedStrip } from "../../parts/season/top";
 import { playerPaths } from "../../routes";
 import { BlockButton, Blocked, useBlocked } from "../../shell/account/block";
 import { Styles } from "../../shell/styles";
 import { type PlayerProfile, personQuery, type Read } from "./api";
 import { usePlayerIdentity } from "./app";
-import { GameDetailsLink } from "./game-link";
 import styles from "./person.css?url";
-import { FailedStrip } from "./season";
-import { NextRow, positionWords } from "./season-beside";
-import { Art, Foot, lineWords, Scrub, ScrubWaits, Sums } from "./season-card";
 import { SeasonFrame } from "./season-frame";
-import {
-  figureOf,
-  inGoal,
-  lastGamesOf,
-  lineOf,
-  type SeasonGame,
-} from "./season-log";
-import { lookOf } from "./season-look";
 import { useSeasonPlace } from "./season-read";
 import { PickTask } from "./season-tasks";
-import { type Mates, useMates } from "./season-team";
-import { type ClubSearch, clubSearch, dateShort } from "./shared";
+import { useMates } from "./season-team";
+import { clubSearch } from "./shared";
 
 const TITLE = "Player";
-const togetherWords = (kind: string) =>
-  kind === "practice" ? "Next practice together" : "Next game together";
 
 export function PersonPage({ id }: { id: string }) {
   const { guild, team } = useSeasonPlace();
@@ -256,9 +246,18 @@ function Ready({
                   <ScrubWaits />
                 )}
                 <Crew
-                  mates={mates}
+                  mates={mates.mates.filter(({ mine }) => !mine)}
                   current={person.personId}
-                  search={clubSearch(guild, search)}
+                  link={(personId, rest) => (
+                    <Link
+                      {...rest}
+                      to={playerPaths.person}
+                      params={{ personId }}
+                      search={clubSearch(guild, search)}
+                      replace
+                      resetScroll={false}
+                    />
+                  )}
                 />
               </Foot>
             </div>
@@ -331,101 +330,4 @@ function usePersonPlace(personId: string) {
         resetScroll: false,
       }),
   };
-}
-
-function LastGames({
-  games,
-  clubs,
-}: {
-  games: SeasonGame[];
-  /** Named on each game when they are over several teams. */
-  clubs: { id: string; name: string }[];
-}) {
-  if (!games.length) return null;
-  return (
-    <Group name="Last games">
-      <div className="stride-season__quiet">
-        <RowList label="Last games" cells={{ lead: true, fact: true }}>
-          {games.toReversed().map((game) => (
-            <ListRow
-              key={game.id}
-              lead={<Crest team={game.opponent} size={32} decorative />}
-              open={
-                <GameDetailsLink origin="profile" gameId={game.id}>
-                  {null}
-                </GameDetailsLink>
-              }
-              name={game.opponent.name}
-              meta={[
-                dateShort(game.startsAt, game.zone),
-                clubs.find(({ id }) => id === game.teamId)?.name,
-              ]
-                .filter(Boolean)
-                .join(", ")}
-              fact={lineWords(game)}
-            />
-          ))}
-        </RowList>
-      </div>
-    </Group>
-  );
-}
-
-/** The others of the team, one tap away. */
-function Crew({
-  mates: { mates },
-  current,
-  search,
-}: {
-  mates: Mates;
-  current: string;
-  search: ClubSearch;
-}) {
-  const row = useRef<HTMLUListElement>(null);
-  // Only the row moves, never the page.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another player or a longer row moves the middle.
-  useLayoutEffect(() => {
-    const on = row.current?.querySelector<HTMLElement>("[aria-current]");
-    if (row.current && on)
-      row.current.scrollLeft =
-        on.offsetLeft - (row.current.clientWidth - on.offsetWidth) / 2;
-  }, [current, mates.length]);
-  const others = mates.filter(({ mine }) => !mine);
-  if (others.length < 2) return null;
-  return (
-    <ul ref={row} className="stride-person__crew" aria-label="Teammates">
-      {others.map((mate) => (
-        <li key={mate.personId}>
-          <Link
-            to={playerPaths.person}
-            params={{ personId: mate.personId }}
-            search={search}
-            replace
-            resetScroll={false}
-            aria-current={mate.personId === current ? "page" : undefined}
-          >
-            <Plate number={mate.numeral || null} size={36} />
-            <span>{mate.name.split(" ")[0]}</span>
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** Another player: their sweater comes up from the boards. */
-function useArrival(card: RefObject<HTMLElement | null>, who: string) {
-  const seen = useRef(who);
-  useEffect(() => {
-    if (seen.current === who) return;
-    seen.current = who;
-    const sweater = card.current?.querySelector<HTMLElement>(
-      ".stride-season__card-sweater",
-    );
-    if (sweater)
-      move(sweater, [{ translate: "0 0", opacity: 1 }], {
-        from: { translate: "0 60px", opacity: 0 },
-        ms: 440,
-      });
-  }, [card, who]);
 }

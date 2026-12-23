@@ -1,18 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { CalendarX2, ChevronDown } from "lucide-react";
+import { CalendarX2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import {
-  Button,
-  Failure,
-  Group,
-  Menu,
-  MenuItem,
-} from "../../../packages/ui/src";
+import { Button, Failure, Group } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import { type Paint, paintProps } from "../../../packages/ui/src/paint";
+import { paintProps } from "../../../packages/ui/src/paint";
 import { Slab } from "../../../packages/ui/src/slab";
 import { ApiError } from "../../client";
+import { Leaders } from "../../parts/season/leaders";
+import {
+  ComingGames,
+  ResultList,
+  SeasonRecord,
+  teamField,
+} from "../../parts/season/results";
+import { SeasonPick } from "../../parts/season/top";
 import { playerPaths } from "../../routes";
 import { DetailsPlace } from "../../shell/place";
 import { Touches } from "../../shell/side";
@@ -20,15 +22,12 @@ import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import { useCurrentPage } from "../../use-current-page";
 import { scopedSearch, useWorkspace } from "../../workspace";
-import { ComingGames, ResultList, SeasonRecord } from "../calendar/results";
 import styles from "../calendar/results.css?url";
 import strips from "../calendar/schedule.css?url";
-import { type GamesParams, gamesQuery } from "./api";
+import { type GamesParams, gamesQuery, meQuery } from "./api";
 import { PlayerPage } from "./app";
 import { gamesParams, gamesSearch, keptResults } from "./game-search";
-import { Leaders } from "./games-leaders";
 import { Upcoming } from "./games-upcoming";
-import { teamPaint } from "./next/words";
 import { NoGames } from "./no-games";
 import { ALL_TEAMS } from "./preferred-team";
 import { useOpenView, VIEWS } from "./season-frame";
@@ -76,9 +75,10 @@ export function GamesPage() {
     enabled: results,
   });
   const leaders = segment === "leaders";
+  const me = useQuery({ ...meQuery(guild), enabled: leaders });
   const seasons = segment === "upcoming" ? [] : (known.current?.seasons ?? []);
   const pickedSeason =
-    season ?? (leaders ? (data?.season ?? seasons[0]?.id) : null) ?? ALL;
+    season ?? (leaders ? (data?.season ?? seasons[0]?.id) : undefined);
   // Old bookmarks can outlive a membership or a season. Recover once from
   // a rejected filter. The next read remains scoped to the current viewer.
   const missingTeam =
@@ -122,10 +122,6 @@ export function GamesPage() {
       : undefined;
   const skip = (segment === "upcoming" ? data : coming.data)?.skip ?? [];
   const away = skip.filter((game) => game.away).length;
-  const seasonNames = [
-    ...(leaders ? [] : [{ id: ALL, name: "All seasons" }]),
-    ...seasons,
-  ];
   const field = results ? teamField(color) : leaders ? "snow" : "black";
   useTop(field);
   if (
@@ -189,39 +185,12 @@ export function GamesPage() {
           </div>
           {(seasons.length > 0 || segment === "upcoming") && (
             <div className="calendar-results__hero-line">
-              {leaders && seasons.length === 1 && (
-                <p className="calendar-results__season">
-                  <span className="sr-only">Season, </span>
-                  {seasons[0]?.name}
-                </p>
-              )}
-              {seasons.length > (leaders ? 1 : 0) && (
-                <Menu
-                  label="Season"
-                  align="start"
-                  trigger={
-                    <button type="button" className="calendar-results__season">
-                      <span className="sr-only">Season, </span>
-                      {seasonNames.find(({ id }) => id === pickedSeason)?.name}
-                      <ChevronDown aria-hidden />
-                    </button>
-                  }
-                >
-                  {seasonNames.map(({ id, name }) => (
-                    <MenuItem
-                      key={id}
-                      onClick={() =>
-                        select({
-                          ...params,
-                          season: id === ALL ? undefined : id,
-                        })
-                      }
-                    >
-                      {name}
-                    </MenuItem>
-                  ))}
-                </Menu>
-              )}
+              <SeasonPick
+                seasons={seasons}
+                all={!leaders}
+                season={pickedSeason}
+                onPick={(next) => select({ ...params, season: next })}
+              />
               {segment === "upcoming" && skip.length > 0 && (
                 <Button onClick={() => setSkipping(true)}>Skip games</Button>
               )}
@@ -261,6 +230,10 @@ export function GamesPage() {
         ) : leaders ? (
           <Leaders
             data={waiting || games.isError ? undefined : games.data}
+            colors={
+              me.data?.teams.find(({ id }) => id === data?.leaders?.teamId)
+                ?.jerseyColors?.home
+            }
             failed={
               !waiting &&
               games.isError && (
@@ -292,7 +265,6 @@ export function GamesPage() {
             <ComingGames
               games={coming.data.games}
               now={coming.data.now}
-              guild={guild}
               action={
                 <Link
                   className={buttonClass({})}
@@ -329,9 +301,3 @@ export function GamesPage() {
     </PlayerPage>
   );
 }
-
-/** The dark companion of a team's color. Several teams share none. */
-const teamField = (color?: string): Paint => {
-  const paint = teamPaint(color);
-  return typeof paint === "object" ? { ...paint, deep: true } : paint;
-};

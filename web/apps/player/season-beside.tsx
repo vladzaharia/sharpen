@@ -17,6 +17,8 @@ import { moduleOn } from "../../../src/core/module-registry";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { clubCrest } from "../../brand";
+import { keptOf, type SeasonGame } from "../../parts/season/log";
+import { NextRow, positionWords } from "../../parts/season/person";
 import { playerPaths } from "../../routes";
 import { RingImage } from "../../ui";
 import { useWorkspace } from "../../workspace";
@@ -25,12 +27,10 @@ import { HoneLink } from "../hone/entry";
 import { HoneMark } from "../hone/mark";
 import type { PlayerGameRow, PlayerMe, PlayerProfile, Read } from "./api";
 import { Claims } from "./claim";
-import { GameDetailsLink } from "./game-link";
 import { crestOf, Face } from "./next/parts";
 import { useNeedsSignal } from "./next/signal";
 import { dayWord, isPractice, opponentOf } from "./next/words";
 import { BestNight, hasPlus } from "./season-best";
-import { keptOf, type SeasonGame } from "./season-log";
 import {
   ANSWER_WORDS,
   clubSearch,
@@ -43,76 +43,6 @@ import { Suspended, type useSuspension } from "./suspension";
 import { profileTeams } from "./teams";
 
 const ROW = { lead: true, fact: true, badge: true, last: true };
-
-export function positionWords({
-  kind,
-  positions,
-}: Pick<PlayerProfile, "kind" | "positions">) {
-  if (kind === "goalie") return "Goalie";
-  const words = positions
-    .map((position) => POSITION_NAMES[position])
-    .join(", ")
-    .toLowerCase();
-  return words && words[0]?.toUpperCase() + words.slice(1);
-}
-
-/** The next game with my answer, or with theirs when it is one we share. */
-export function NextRow({
-  name,
-  game,
-  answer,
-  mine,
-  serverClock,
-}: {
-  name: string;
-  game: PlayerGameRow;
-  answer?: keyof typeof ANSWER_WORDS | null;
-  mine: boolean;
-  serverClock: Read<object>["serverClock"];
-}) {
-  const now = useNow(serverClock);
-  const zone = game.timeZone ?? DEFAULT_TIMEZONE;
-  return (
-    <Group name={name}>
-      <RowList label={name} cells={{ lead: true, fact: true }}>
-        <ListRow
-          className="stride-season__game"
-          lead={crestOf(game)}
-          open={
-            <GameDetailsLink origin="profile" gameId={game.id}>
-              {null}
-            </GameDetailsLink>
-          }
-          name={
-            isPractice(game) ? `${game.teamName} practice` : opponentOf(game)
-          }
-          meta={[dayWord(game.startsAt, now, zone), game.place]
-            .filter(Boolean)
-            .join(", ")}
-          fact={
-            <>
-              <Face at={game.startsAt} zone={zone} />
-              <span
-                className="stride-season__answer"
-                data-answer={answer ?? ""}
-              >
-                {mine && game.reconfirm ? (
-                  "Confirm again"
-                ) : mine && game.waitlist ? (
-                  <WaitlistLine row={game} />
-                ) : answer ? (
-                  ANSWER_WORDS[answer]
-                ) : (
-                  "No answer"
-                )}
-              </span>
-            </>
-          }
-        />
-      </RowList>
-    </Group>
-  );
-}
 
 function Record({ person, onOpen }: { person: PlayerMe; onOpen: () => void }) {
   const kept = keptOf(person.stats);

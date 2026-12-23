@@ -1,5 +1,10 @@
-import type { PlayerGameRow, PlayerMe, PlayerProfile, StatsLine } from "./api";
-import { scoreOf } from "./next/words";
+import type {
+  PlayerGameRow,
+  PlayerMe,
+  PlayerProfile,
+  StatsLine,
+} from "../../apps/player/api";
+import { scoreOf } from "../../apps/player/next/words";
 
 type LastGame = PlayerProfile["lastGames"][number];
 type SeasonLine = PlayerMe["stats"][number];

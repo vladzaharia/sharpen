@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import {
   type CSSProperties,
   type ReactNode,
@@ -14,28 +13,27 @@ import {
   RowList,
   useMotion,
 } from "../../../packages/ui/src";
-import { paintProps } from "../../../packages/ui/src/paint";
+import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { UNOFFICIAL } from "../../../src/copy";
-import { playerPaths } from "../../routes";
-import type { PlayerGameRow } from "../player/api";
+import { calendarDay } from "../../apps/calendar/dates";
+import { ComingRow } from "../../apps/calendar/pane";
+import {
+  marginsOf,
+  READ_AT_ONCE,
+  recordOf,
+  runWords,
+} from "../../apps/calendar/record";
+import type { PlayerGameRow } from "../../apps/player/api";
 import {
   calledOff,
   endedWords,
   gameLook,
   isAhead,
-} from "../player/calendar-look";
-import { GameDetailsLink } from "../player/game-link";
-import { crestOf } from "../player/next/parts";
-import { isPractice, nameOf, teamPaint } from "../player/next/words";
-import {
-  clubSearch,
-  dateShort,
-  myLineWords,
-  NoShowBadge,
-} from "../player/shared";
-import { calendarDay } from "./dates";
-import { ComingRow } from "./pane";
-import { marginsOf, READ_AT_ONCE, recordOf, runWords } from "./record";
+} from "../../apps/player/calendar-look";
+import { crestOf } from "../../apps/player/next/parts";
+import { isPractice, nameOf, teamPaint } from "../../apps/player/next/words";
+import { dateShort, myLineWords, NoShowBadge } from "../../apps/player/shared";
+import { useSeasonLinks } from "./links";
 
 /** The season in one number, and every game of it as a bar on the red line. */
 export function SeasonRecord({
@@ -133,6 +131,7 @@ export function ResultList({
 }
 
 function ResultRow({ game, teams }: { game: PlayerGameRow; teams: boolean }) {
+  const { Game } = useSeasonLinks();
   const off = calledOff(game);
   const { text, digits } = endedWords(game);
   const line = myLineWords(game.myLine);
@@ -184,11 +183,7 @@ function ResultRow({ game, teams }: { game: PlayerGameRow; teams: boolean }) {
           </>
         )
       }
-      open={
-        <GameDetailsLink origin="games" gameId={game.id}>
-          {null}
-        </GameDetailsLink>
-      }
+      open={<Game origin="games" gameId={game.id} />}
     />
   );
 }
@@ -197,16 +192,15 @@ function ResultRow({ game, teams }: { game: PlayerGameRow; teams: boolean }) {
 export function ComingGames({
   games,
   now,
-  guild,
   action,
   children,
 }: {
   games: PlayerGameRow[];
   now: number;
-  guild: string;
   action: ReactNode;
   children?: ReactNode;
 }) {
+  const { Day } = useSeasonLinks();
   const coming = games
     .filter((game) => isAhead(game, now) && !isPractice(game))
     .slice(0, 5);
@@ -226,12 +220,9 @@ export function ComingGames({
                 startsAt={game.startsAt}
                 zone={game.timeZone}
                 open={
-                  <Link
-                    to={playerPaths.schedule}
-                    search={clubSearch(guild, {
-                      day: calendarDay(game.startsAt, game.timeZone),
-                      replyGame: game.id,
-                    })}
+                  <Day
+                    game={game}
+                    day={calendarDay(game.startsAt, game.timeZone)}
                   />
                 }
               />
@@ -243,3 +234,9 @@ export function ComingGames({
     </div>
   );
 }
+
+/** The dark companion of a team's color. Several teams share none. */
+export const teamField = (color?: string): Paint => {
+  const paint = teamPaint(color);
+  return typeof paint === "object" ? { ...paint, deep: true } : paint;
+};
