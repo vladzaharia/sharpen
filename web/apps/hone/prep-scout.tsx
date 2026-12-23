@@ -2,7 +2,6 @@ import { ChevronDown, Film, ListChecks, Swords } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
   Action,
-  Actions,
   Block,
   Button,
   Empty,
@@ -25,7 +24,7 @@ import { useTop } from "../../shell/stage";
 import { dayLabel, plural, stamp } from "../../team/format";
 import { PlusMark } from "./mark";
 import { Board, Seen, Ticks } from "./prep-board";
-import { chosen, firstOpponent, type Read } from "./prep-words";
+import { chosen, firstOpponent, type Read, result } from "./prep-words";
 import { Control } from "./review/control";
 import {
   matchup,
@@ -140,34 +139,47 @@ export function Opponent({
         surface={surface}
         paint="snow"
         start="rink"
-        name={side.name}
-        fact={plural(side.played, "game")}
+        name="Scouting"
+        fact={plural(game ? 1 : side.played, "game")}
         head={
-          <>
-            <Games games={dates} game={game} change={change} all="All games" />
-            <Button onClick={() => setMenu(true)}>
-              Opponents <ChevronDown aria-hidden />
-            </Button>
-          </>
+          <button
+            type="button"
+            className="hone-prep__who"
+            onClick={() => setMenu(true)}
+          >
+            {side.name} <span>Opponents</span>
+            <ChevronDown aria-hidden />
+          </button>
+        }
+        games={
+          <Games games={dates} game={game} change={change} all="All games" />
         }
         items={items}
         selected={selected}
         choose={(key) => select({ name: "opponent", id, game, key, lead })}
         label="Habits"
         empty={<Empty>No clear observations in this game.</Empty>}
-        seen={read && <Seen read={read} />}
-      >
-        <section {...paintProps("snow")} className="hone-prep__list">
-          {read && (
-            <ByGame
-              read={read}
-              games={side.findings.find((f) => f.key === read.finding.key)}
-              open={(to) =>
-                open({ name: "opponent", id, game: to, key: read.finding.key })
-              }
-            />
-          )}
-          <Actions>
+        seen={
+          read && (
+            <Seen read={read} own={data.name}>
+              <ByGame
+                read={read}
+                games={side.findings.find((f) => f.key === read.finding.key)}
+                own={surface}
+                open={(to) =>
+                  open({
+                    name: "opponent",
+                    id,
+                    game: to,
+                    key: read.finding.key,
+                  })
+                }
+              />
+            </Seen>
+          )
+        }
+        actions={
+          <>
             {id === data.next?.opponent && !game && (
               <Action
                 sign={<ListChecks />}
@@ -186,8 +198,9 @@ export function Opponent({
                 Scout games
               </Action>
             )}
-          </Actions>
-        </section>
+          </>
+        }
+      >
         {game && (
           <Strip
             paint="black"
@@ -243,22 +256,30 @@ export function Games(props: React.ComponentProps<typeof GamePicker>) {
 function ByGame({
   read,
   games,
+  own: { data },
   open,
 }: {
   read: Read;
   games?: Read["finding"];
+  own: Surface;
   open(game: string): void;
 }) {
   const rows = (games ?? read.finding).games;
-  if (rows.length < 2 && !read.game) return null;
   const when = recordingDates(rows.map((g) => g.at));
   return (
     <RowList label="By game">
       {rows.map((g) => (
         <ListRow
           key={g.id}
-          name={`${when(g.at)} · vs ${g.title}`}
-          meta={g.seen > 0 ? count(g) : "No observations"}
+          name={`${when(g.at)} · ${g.title === data.name ? "Against us" : `vs ${g.title}`}`}
+          meta={[
+            g.seen > 0 ? count(g) : "No observations",
+            g.id === data.last?.id && data.last.score
+              ? result(data.last.score)
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
           fact={g.seen > 0 && <Ticks hits={g.hits} seen={g.seen} />}
           open={
             <button

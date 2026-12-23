@@ -45,6 +45,7 @@ vi.mock("../film/drills.css?url", () => ({ default: "/drills.css" }));
 vi.mock("../film/gap.css?url", () => ({ default: "/gap.css" }));
 vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("../film/moments.css?url", () => ({ default: "/moments.css" }));
+vi.mock("../replay/rink.css?url", () => ({ default: "/rink.css" }));
 vi.mock("../replay/answer.css?url", () => ({ default: "/answer.css" }));
 vi.mock("../../../shell/side.css?url", () => ({ default: "/side.css" }));
 vi.mock("./scouting.css?url", () => ({ default: "" }));
@@ -161,10 +162,14 @@ describe("Scouting and team adjustments", () => {
     const html = view();
     expect(html).toContain("Seals");
     expect(html).not.toContain("Sharks");
-    expect(html.indexOf(topics.scout3.name)).toBeLessThan(
-      html.indexOf(topics.scout4.name),
-    );
-    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
+    // Open on the rink, in the words and in the list, and nothing else is.
+    const open3 = [
+      ...html.matchAll(/<button[^>]*aria-pressed="true".*?<\/button>/g),
+    ].map(([button]) => button);
+    expect(open3).toHaveLength(2);
+    for (const button of open3) expect(button).toContain(topics.scout3.name);
+    expect(html).toContain(topics.scout3.observed);
+    expect(html).not.toContain(topics.scout4.observed);
     expect(side.findings.map((f) => f.key)).toEqual(original);
     expect(view(false)).toContain("Review unavailable");
     expect(view(false)).not.toContain("Seals");

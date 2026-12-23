@@ -1,4 +1,4 @@
-import { Film, Play, Shield, Target, Timer } from "lucide-react";
+import { Film, Play, Route, Shield, Spline, Target, Timer } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   Action,
@@ -28,7 +28,7 @@ import { opportunityFor } from "./learning";
 import { usePlayback } from "./lesson/playback";
 import { posterLines } from "./library-words";
 import { PlusMark } from "./mark";
-import { HabitSign } from "./prep-rink";
+import { HabitMap, HabitSign } from "./prep-rink";
 import {
   chosen,
   keeperOf,
@@ -44,15 +44,17 @@ import { useWide } from "./replay/use-wide";
 import { observationTime, type Surface } from "./review/model";
 import { drillFor } from "./training-choice";
 
-type Side = "rink" | "film" | "do";
+type Side = "rink" | "film" | "do" | "drill";
 type Props = {
   surface: Surface;
   paint: Paint;
   /** The line of the page: who it is about and when. */
   name: string;
   fact?: ReactNode;
-  /** What picks the games or the club the habits are from. */
+  /** What picks the club the habits are from. */
   head?: ReactNode;
+  /** What picks the games, under the habits. */
+  games?: ReactNode;
   items: Read[];
   selected?: Metric | null;
   choose(key: Metric): void;
@@ -77,6 +79,7 @@ type Props = {
 export function Board(props: Props) {
   const { surface, paint, items, selected, label, pictures } = props;
   const read = chosen(items, selected);
+  const wide = useWide();
   const board = useRef<HTMLDivElement>(null);
   const pressed = useRef(false);
   const choose = (key: Metric) => {
@@ -97,6 +100,9 @@ export function Board(props: Props) {
   const others = items.length > 1 && read && (
     <Habits items={items} read={read} choose={choose} label={label} />
   );
+  const head = props.head && (
+    <div className="hone-prep__pick">{props.head}</div>
+  );
   return (
     <>
       <div className="hone-prep__board" ref={board}>
@@ -109,12 +115,16 @@ export function Board(props: Props) {
             fact: props.fact,
           }}
         >
-          {props.head && <div className="hone-prep__pick">{props.head}</div>}
+          {!(wide && read) && head}
           {read ? (
             <Habit
               key={key}
               surface={surface}
               read={read}
+              items={items}
+              choose={choose}
+              head={wide && head}
+              games={props.games}
               start={props.start ?? "film"}
               main={props.main}
               actions={props.actions}
@@ -131,11 +141,12 @@ export function Board(props: Props) {
                 )
               }
               rows={!pictures && others}
-              games={pictures && !read.game}
+              sums={pictures && !read.game}
             />
           ) : (
             <div className="hone-prep__none">
               {props.empty}
+              {props.games}
               {props.actions && <Actions>{props.actions}</Actions>}
             </div>
           )}
@@ -149,20 +160,28 @@ export function Board(props: Props) {
 function Habit({
   surface,
   read,
+  items,
+  choose,
+  head,
   start,
   main,
   rows,
   games,
+  sums,
   actions,
   seen,
 }: {
   surface: Surface;
   read: Read;
+  items: Read[];
+  choose(key: Metric): void;
+  head?: ReactNode;
   start: "rink" | "film";
   main?: ReactNode;
   rows?: ReactNode;
   /** Whether the head leaves it to the habit to say how many games. */
-  games?: boolean;
+  sums?: boolean;
+  games?: ReactNode;
   actions?: ReactNode;
   seen?: ReactNode;
 }) {
@@ -181,12 +200,13 @@ function Habit({
       {seen}
     </div>
   );
-  const filmed = side !== "rink" && shown;
-  const line = (
+  const filmed = (side === "film" || side === "do") && shown;
+  // The rows say how often; without them the line does.
+  const line = (filmed || !rows) && (
     <p className="hone-prep__sample">
       {filmed && <strong>{topics[finding.key].name}</strong>}{" "}
       <b>{count(finding)}</b>
-      {games && <small>{sampleLabel(finding)}</small>}
+      {sums && <small>{sampleLabel(finding)}</small>}
     </p>
   );
   const under = (
@@ -197,10 +217,26 @@ function Habit({
             <Play aria-hidden /> Watch it
           </Button>
         )}
+        {side === "rink" && (shown || drill) && (
+          <Button size="big" onClick={() => setSide(shown ? "do" : "drill")}>
+            <Route aria-hidden /> What to do
+          </Button>
+        )}
+        {side === "drill" && (
+          <Button size="big" onClick={() => setSide("rink")}>
+            <Spline aria-hidden /> On the rink
+          </Button>
+        )}
         {main}
       </div>
       {rows}
+      {games}
       <Links surface={surface} read={read}>
+        {filmed && start === "rink" && (
+          <Action sign={<Spline />} onClick={() => setSide("rink")}>
+            On the rink
+          </Action>
+        )}
         {actions}
       </Links>
     </>
@@ -212,6 +248,7 @@ function Habit({
         side={side}
         onSide={setSide}
         line={line}
+        head={head}
         wide={wide}
         seen={below}
       >
@@ -221,9 +258,14 @@ function Habit({
   return (
     <div className="hone-prep__habit">
       <div {...paintProps("black")} className="hone-prep__picture">
-        {drill && <Rink scene={drill.x.pair.show} />}
+        {side === "drill" && drill ? (
+          <Rink scene={drill.x.pair.show} />
+        ) : (
+          <HabitMap items={items} read={read} choose={choose} />
+        )}
       </div>
       <div className="hone-prep__words" tabIndex={-1}>
+        {head}
         {line}
         <Words read={read} />
         {under}
@@ -293,6 +335,7 @@ function OnFilm({
   side,
   onSide,
   line,
+  head,
   wide,
   seen,
   children,
@@ -301,6 +344,7 @@ function OnFilm({
   side: "film" | "do";
   onSide(side: Side): void;
   line: ReactNode;
+  head?: ReactNode;
   wide: boolean;
   seen?: ReactNode;
   children: ReactNode;
@@ -352,6 +396,7 @@ function OnFilm({
         )}
       </div>
       <div className="hone-prep__words" tabIndex={-1}>
+        {head}
         {wide && line}
         <Answer
           moment={moment}
@@ -567,24 +612,35 @@ export function Ticks({ hits, seen }: { hits: number; seen: number }) {
 }
 
 /** The clips the count came from. Each one plays under the pointer. */
-export function Seen({ read }: { read: Read }) {
+export function Seen({
+  read,
+  own,
+  children,
+}: {
+  read: Read;
+  /** Our own name: a game against it was a game against us. */
+  own: string;
+  children?: ReactNode;
+}) {
   const clips = useMemo(() => seenOf(read), [read]);
-  if (!clips.length) return null;
+  if (!clips.length && !children) return null;
   return (
     <section className="hone-prep__clips">
       <Climb as="h2">
         Seen <small>{count(read.finding)}</small>
       </Climb>
-      <ul className="hone-prep__seen">
-        {clips.map((clip) => (
-          <li key={clip.moment.id}>
-            <Clip clip={clip} />
-            <span>
-              {dayLabel(clip.at)} · vs {clip.vs}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {clips.length > 0 && (
+        <ul className="hone-prep__seen">
+          {clips.map((clip) => (
+            <li key={clip.moment.id}>
+              <Clip clip={clip} />
+              <b>{clip.vs === own ? "Against us" : clip.vs}</b>
+              <span>{dayLabel(clip.at)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {children}
     </section>
   );
 }
@@ -600,7 +656,9 @@ function Clip({ clip: { film, moment, at, vs } }: { clip: Shown }) {
         at={moment.decision}
         picture={pictures.decision}
         label={`${dayLabel(at)}, ${vs}`}
-      />
+      >
+        {stamps([moment.decision])[0]}
+      </FilmStill>
     </div>
   );
 }

@@ -18,10 +18,17 @@ import { Task } from "../../shell/side";
 import { useTop } from "../../shell/stage";
 import { dayLabel, plural } from "../../team/format";
 import { PlusMark } from "./mark";
-import { Board } from "./prep-board";
+import { Board, Seen } from "./prep-board";
 import { paintOf } from "./prep-paint";
+import { HabitSign } from "./prep-rink";
 import { Games, Nothing } from "./prep-scout";
-import { firstOpponent, type Read, sweaters, weigh } from "./prep-words";
+import {
+  chosen,
+  firstOpponent,
+  type Read,
+  sweaters,
+  weigh,
+} from "./prep-words";
 import {
   counterFindings,
   matchup,
@@ -98,6 +105,7 @@ export function Match({
       }),
     ),
   ];
+  const shown = chosen(items, page.counter ?? page.key);
   const others = metIn(surface);
   const theirs = [data.next, data.last].find((g) => g?.opponent === id)?.color;
   return (
@@ -178,7 +186,10 @@ export function Match({
                     <b data-lead={row.lead === "ours" || undefined}>
                       {count(row.ours)}
                     </b>
-                    <span>{row.name}</span>
+                    <span>
+                      <HabitSign of={row.key} />
+                      {row.name}
+                    </span>
                     <b data-lead={row.lead === "team" || undefined}>
                       {count(row.team)}
                     </b>
@@ -204,6 +215,7 @@ export function Match({
           selected={page.counter ?? page.key}
           choose={(counter) => select({ ...page, counter })}
           label="How to counter"
+          seen={shown && <Seen read={shown} own={data.name} />}
         />
       )}
       {opponent && (

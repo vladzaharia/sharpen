@@ -53,7 +53,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   assert.equal(await watch.count(), 0);
   await page
     .getByRole("list", { name: "By game" })
-    .locator("li", { hasText: "Blue Team" })
+    .locator("li", { hasText: "Against us" })
     .getByRole("button")
     .click();
   await lit("Wide entries", "0 of 3");

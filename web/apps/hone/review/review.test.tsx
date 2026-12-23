@@ -42,6 +42,7 @@ vi.mock("../film/drills.css?url", () => ({ default: "/drills.css" }));
 vi.mock("../film/gap.css?url", () => ({ default: "/gap.css" }));
 vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("../film/moments.css?url", () => ({ default: "/moments.css" }));
+vi.mock("../replay/rink.css?url", () => ({ default: "/rink.css" }));
 vi.mock("../replay/answer.css?url", () => ({ default: "/answer.css" }));
 vi.mock("../../../shell/side.css?url", () => ({ default: "/side.css" }));
 const now = 1800000000;

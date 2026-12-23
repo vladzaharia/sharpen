@@ -120,7 +120,7 @@ export function PuckDots({
   );
 }
 /** The rink at night: dark ice, and its lines lit. */
-const Ice = memo(function Ice() {
+export const Ice = memo(function Ice() {
   return (
     <g className="hone-rink__lines">
       <rect
