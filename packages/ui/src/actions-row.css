@@ -8,12 +8,13 @@
   .ui-actions-row__item {
     display: grid;
     flex: 1 1 0;
-    align-content: center;
+    /* The signs stand on one line, however long their words are. */
+    align-content: start;
     justify-items: center;
     gap: 5px;
     min-inline-size: min-content;
     min-block-size: max(52px, var(--control-height));
-    padding: 4px;
+    padding: 6px 4px 4px;
     border: 0;
     border-radius: var(--radius);
     background: transparent;

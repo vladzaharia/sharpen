@@ -66,7 +66,8 @@ export function ToggleGroup({
   );
 }
 
-const Legend = memo(function Legend({ scene }: { scene: Scene }) {
+/** Who is who on the ice. */
+export const Legend = memo(function Legend({ scene }: { scene: Scene }) {
   const kit = useJerseys();
   const players = Object.keys(scene.tracks).filter((id) => id !== "p");
   const marker = scene.focus === "p" ? players[0] : scene.focus;
@@ -118,7 +119,7 @@ const Legend = memo(function Legend({ scene }: { scene: Scene }) {
             {number && (
               <>
                 <span className="sr-only">Number {number} · </span>
-                {id} ·{" "}
+                {kit.assigned ? id : "You"} ·{" "}
               </>
             )}
             {label}
@@ -232,7 +233,7 @@ function Board({
   return (
     <fieldset className="hone-board" aria-label={scene.title} ref={stage}>
       <Legend scene={scene} />
-      <Rink scene={scene} time={time} path={opening || path} calls={calls} />
+      <Rink scene={scene} time={time} path={opening || path} calls />
       <ReplayControls
         playback={playback}
         label="Rink replay"

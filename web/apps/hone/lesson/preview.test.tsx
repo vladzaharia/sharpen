@@ -42,7 +42,7 @@ describe("drill previews", () => {
                 `translate(${round(a)} ${round(b)})`,
               );
             expect(html, x.idKey).not.toMatch(
-              /NaN|Infinity|undefined|<text|<image|<animate|<script|<foreignObject|\sid=|\shref=/,
+              /NaN|Infinity|undefined|<image|<animate|<script|<foreignObject|\sid=|\shref=/,
             );
             seen.add(s.asset);
             drawings.add(html);

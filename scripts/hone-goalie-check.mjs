@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { closeAccount, openAccount } from "./account-controls.mjs";
 import { assertTouchLink } from "./browser-media.mjs";
 import { origin } from "./gameday-harness.mjs";
-import { openGoalie, setGoalie, visitHone } from "./hone-menu.mjs";
+import { openDoor, openGoalie, setGoalie, visitHone } from "./hone-menu.mjs";
 import {
   angleIs,
   chooseAngle,
@@ -32,11 +32,18 @@ export function checkGoalie(capture) {
     const add = button("Upload goalie clip");
     const id = staff ? "rally" : "stride";
     const skill = page.getByRole("combobox", { name: "Skill to build" });
+    // The skill plan stands behind the home's drill library.
+    const skillPlan = async () => {
+      await visitHone(page, "Overview");
+      await openDoor(page, "Skill plan");
+    };
     if (!staff) {
       assert.equal(
         await page.getByRole("group", { name: "Coaching view" }).count(),
         0,
       );
+      assert.equal(await add.count(), 0);
+      await skillPlan();
       await heading("What to watch for");
       const skater = await skill.textContent();
       assert.equal(await add.count(), 0);
@@ -49,14 +56,18 @@ export function checkGoalie(capture) {
       assert.ok(await (await openGoalie(page)).isChecked());
       await closeAccount(page);
       await visitHone(page, "Overview");
+      await page.locator(".hone-home").waitFor();
+      assert.equal(await add.count(), 0);
+      assert.equal(await button("My review").count(), 0);
+      await skillPlan();
       await skill.filter({ hasText: "Finding center" }).waitFor();
       assert.equal(await add.count(), 0);
       assert.equal(await button("My review").count(), 0);
       assert.notEqual(await skill.textContent(), skater);
       if (t.size[0] === "desktop") {
         await visitHone(page, "TrainAway Training");
-        await heading("Goalie TrainAway");
-        await visitHone(page, "Overview");
+        await heading("Goalie workout");
+        await skillPlan();
         await skill.filter({ hasText: "Finding center" }).waitFor();
         assert.equal(await add.count(), 0);
       }
@@ -90,12 +101,12 @@ export function checkGoalie(capture) {
       assert.equal(await add.count(), 0);
       await capture(t, "start-findings");
       await setGoalie(page, false);
-      await visitHone(page, "Overview");
+      await skillPlan();
       await skill.filter({ hasText: "Stops and starts" }).waitFor();
       assert.equal(await skill.textContent(), skater);
       if (t.size[0] === "desktop") {
         await visitHone(page, "TrainAway Training");
-        await heading("Skater TrainAway");
+        await heading("A good first one");
       }
       const quick = await openAccount(page);
       const goalies = quick.getByRole("switch", {
@@ -114,7 +125,7 @@ export function checkGoalie(capture) {
       await quick.waitFor({ state: "hidden" });
       assert.ok(await (await openGoalie(page)).isChecked());
       await closeAccount(page);
-      await visitHone(page, "Overview");
+      await skillPlan();
       await skill.filter({ hasText: choice }).waitFor();
       assert.deepEqual(
         traffic.writes.map((w) => w.action === "practice" && w.change.op),
@@ -123,7 +134,7 @@ export function checkGoalie(capture) {
     }
     assert.equal(await add.count(), 0);
     if (staff) {
-      await button("Manage film").click();
+      await openDoor(page, "Manage film");
       await page.getByRole("combobox", { name: "Game", exact: true }).waitFor();
     } else {
       await visitHone(page, "Open ice");

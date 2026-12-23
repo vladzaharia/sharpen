@@ -251,6 +251,16 @@
     .shell-shell > :not(.shell-shell__main) {
       display: none;
     }
+    /* The room of the rail and the bar goes with them, and the page runs on over the sheets. */
+    .shell-shell__page .shell-shell,
+    .shell-shell__page .shell-shell > .shell-shell__main {
+      display: block;
+      block-size: auto;
+      min-block-size: 0;
+      padding: 0;
+      overflow: visible;
+      clip-path: none;
+    }
   }
 
   /* A phone folded around its camera, as the installed app reports it: everything keeps

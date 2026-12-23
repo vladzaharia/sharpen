@@ -182,7 +182,7 @@ export function skaterPaths(skill: SkillBuilder) {
     ),
     skill(
       "s-cover",
-      "Finding the far-side threat",
+      "Finding the open player on the far side",
       "Spot the far receiver. As the puck leaves, stay between them and the net with your blade in the lane.",
       [[5, 1], [5, 2], 39],
       "reverse-lunge",
@@ -200,7 +200,7 @@ export function skaterPaths(skill: SkillBuilder) {
     skill(
       "s-point",
       "Closing on the point",
-      "Move on the pass up the wall. Reach the shooting lane by the catch and stop at least 3 m from the receiver.",
+      "Move on the pass up the wall. Reach the shooting lane by the catch and stop at least 10 feet from the receiver.",
       [21, 23, 33],
       "chair-rise",
     ),

@@ -154,16 +154,23 @@ function setup(
       .fn(() => ({ data: [0, 0, 0, 255] }))
       .mockReturnValueOnce({ data: [0, 0, 0, 0] }),
   };
+  const attached = new Set<unknown>();
+  const body = { appendChild: (video: unknown) => attached.add(video) };
   const createElement = vi.fn((name) => {
     if (name === "canvas") return { getContext: () => probe };
     expect(name).toBe("video");
     const video = new Video();
+    Object.assign(video, { style: {}, remove: () => attached.delete(video) });
+    Object.defineProperty(video, "isConnected", {
+      configurable: true,
+      get: () => attached.has(video),
+    });
     videos.push(video);
     return video;
   });
   vi.stubGlobal(
     "document",
-    Object.assign(new EventTarget(), { createElement, hidden: false }),
+    Object.assign(new EventTarget(), { createElement, body, hidden: false }),
   );
   let id = 0;
   const frames = new Map<number, FrameRequestCallback>();
@@ -220,6 +227,7 @@ function setup(
     return v;
   }
   return {
+    attached,
     deck,
     completed,
     frame,
@@ -286,7 +294,7 @@ describe("private replay deck", () => {
   it.each(["seek", "pause", "failure", "missing part", "dispose"] as const)(
     "does not advance a series on %s",
     async (event) => {
-      const { deck, video, completed } = setup();
+      const { attached, deck, video, completed } = setup();
       deck.cue(10.5, event === "missing part" ? 15 : 11);
       await flush();
       const a = video(0);
@@ -308,6 +316,7 @@ describe("private replay deck", () => {
       }
       expect(completed).not.toHaveBeenCalled();
       deck.dispose();
+      expect(attached.size).toBe(0);
     },
   );
   it("releases a cue without seeking or gaining footage outside the filtered index", async () => {

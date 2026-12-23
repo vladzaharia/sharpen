@@ -138,6 +138,11 @@
   .old-page.old-page--own:has(.hone-room:not([data-clip])) {
     padding-block: 0;
   }
+  /* The coaching home is a stack on the page's own edges, as on Next. */
+  .old-page:has(.hone-home),
+  .hone-root:has(> .hone-home) {
+    display: contents;
+  }
 }
 
 /* Without scripts nothing replaces the frame, and it would cover what says so. */

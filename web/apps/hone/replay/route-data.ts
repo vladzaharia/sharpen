@@ -10,6 +10,7 @@ import {
   validColor,
 } from "../../../../src/team/coaching/replay-print";
 import { activeControl, atEvent, type Log } from "./game-log";
+import { endNames } from "./sides";
 import type { Jump, Window } from "./timeline";
 
 export function rinkPosition(p: LocatedPoint) {
@@ -207,7 +208,6 @@ export function stays(rows: LocatedPoint[]) {
   return list;
 }
 
-export const zoneLabels = ["Left end", "Middle", "Right end"];
 export type Route = ReturnType<typeof routeData>;
 export function routeData(
   points: MotionPoint[],
@@ -285,6 +285,8 @@ export function routeData(
     return dot && located(dot) ? [{ dot, j }] : [];
   });
   return {
+    /** What the thirds are called, for this viewer. */
+    names: endNames(),
     rows,
     dots,
     zones,

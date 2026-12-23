@@ -1,17 +1,5 @@
 @layer tokens, base, components, layout, features, print;
 @layer features {
-  .hp-training-nav {
-    min-inline-size: 0;
-    flex: 1 1 100%;
-    order: 1;
-  }
-  .hp-heading .hp-open-plan {
-    font-variant-numeric: tabular-nums;
-  }
-  .hp-plan-count {
-    min-inline-size: 1ch;
-    color: var(--accent);
-  }
   .hp-catalog,
   .hp-catalog search,
   .hp-searchline,
@@ -86,12 +74,6 @@
   .hp-training-rows .hp-drill-meta > :last-child {
     flex-basis: 100%;
   }
-  .hp-skills .list-row__lead {
-    inline-size: clamp(4rem, 22cqi, 7rem);
-  }
-  .hp-skills .list-row__lead svg {
-    border-radius: var(--space-sm);
-  }
   @container practice (inline-size < 51rem) {
     .hp-refine:not([data-open]) {
       display: none;
@@ -107,13 +89,6 @@
   @container practice (inline-size < 27rem) {
     .hp-refine:has(> .hp-quick):has(> .hone-options) {
       grid-template-columns: minmax(0, 1fr);
-    }
-    .hp-heading:has(.hp-training-nav) > h1 {
-      font-size: var(--text-xl);
-    }
-    .hp-training-nav .segmented > .button {
-      flex: 1 1 auto;
-      font-size: var(--text-sm);
     }
     .hp-results .hp-line h2 {
       font-size: var(--text-lg);
@@ -140,11 +115,6 @@
       padding-inline: var(--space-sm);
     }
   }
-  @container practice (12rem <= inline-size < 21rem) {
-    .hp-open-plan > span:first-of-type {
-      display: none;
-    }
-  }
   @container practice (inline-size < 21rem) {
     .hp-catalog .hp-filter-button svg {
       display: none;
@@ -154,20 +124,11 @@
     }
   }
   @container practice (inline-size < 18rem) {
-    .hp-training-nav .segmented {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
     .hp-searchline:has(.hp-filter-button) {
       grid-template-columns: minmax(0, 1fr);
     }
     .hp-catalog .hp-line > :last-child:not(h2, .button) {
       inline-size: 100%;
-    }
-  }
-  @container practice (inline-size < 12rem) {
-    .hp-heading .hp-open-plan {
-      flex: 1 0 100%;
     }
   }
   @container practice (inline-size >= 51rem) {
@@ -190,22 +151,6 @@
     }
     .hp-results {
       gap: var(--space);
-    }
-  }
-  @container practice (inline-size >= 59rem) {
-    .hp-training-nav {
-      order: 0;
-      flex: 0 0 min(43%, 30rem);
-    }
-    .hp-heading:has(.hp-training-nav) {
-      gap: var(--space);
-    }
-    .hp-heading:has(.hp-training-nav) h1 {
-      flex: 1 1 0;
-      font-size: clamp(var(--text-xl), 4.05cqi, var(--text-display));
-    }
-    .hp-heading .hp-open-plan {
-      min-inline-size: 8rem;
     }
   }
 

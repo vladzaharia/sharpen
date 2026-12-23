@@ -1,7 +1,10 @@
 import { LocateFixed, Search, X } from "lucide-react";
 import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { InFlight } from "../../../../packages/ui/src";
-import { printLabel } from "../../../../src/team/coaching/replay-print";
+import {
+  printKey,
+  printLabel,
+} from "../../../../src/team/coaching/replay-print";
 import { useSignal } from "../../../offline/signal";
 import { ReplaySurface } from "./surface";
 import type { Desk } from "./use-desk";
@@ -110,6 +113,14 @@ export function Stage({
               : undefined
           }
           focus={desk.step ?? desk.witness}
+          cited={
+            desk.moment &&
+            state.seconds >= desk.moment.start &&
+            state.seconds <= desk.moment.end
+              ? desk.moment.print &&
+                printKey(desk.moment.print.number, desk.moment.print.color)
+              : undefined
+          }
         />
       </div>
       {net?.movie}

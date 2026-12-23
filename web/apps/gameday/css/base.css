@@ -221,9 +221,10 @@
       max(1rem, env(safe-area-inset-right));
     padding-block-end: 1rem;
   }
-  /* The account button stays in the corner, over the page's own top. */
+  /* The account button stays in the corner, over the page's own top. A page that
+     opens with a band runs under it, as it does for a player. */
   @media (min-width: 68.75em) {
-    .rally-page.old-page--own {
+    .rally-page.old-page--own:not(:has(.hone-practice--page)) {
       padding-block-start: calc(var(--head) + var(--safe-top));
     }
   }
