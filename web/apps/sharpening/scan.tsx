@@ -91,7 +91,7 @@ export const FAULTS: Record<FaultKind, Screen> = {
   lookup: { sign: TriangleAlert, lines: ["Lookup failed"], ways: ["again"] },
   notsharpen: {
     sign: QrCode,
-    lines: ["Not a", "Sharpen label"],
+    lines: ["Not a Sharpen label"],
     line: "Use a Sharpen QR label.",
     ways: ["again"],
   },
@@ -103,7 +103,7 @@ export const FAULTS: Record<FaultKind, Screen> = {
   },
   noqr: {
     sign: Image,
-    lines: ["No QR code", "found"],
+    lines: ["No QR code found"],
     ways: ["photo", "again"],
   },
   revoked: {
@@ -114,22 +114,34 @@ export const FAULTS: Record<FaultKind, Screen> = {
   },
   operator: {
     sign: CircleAlert,
-    lines: ["Operator access", "required"],
+    lines: ["Operator access required"],
     ways: ["again"],
   },
   signin: { sign: LogIn, lines: ["Sign in again"], ways: ["signin"] },
 };
 
+/** What is said about a label that was read: the picture of it stays. */
+const READ: FaultKind[] = [
+  "unknown",
+  "unavailable",
+  "lookup",
+  "notsharpen",
+  "revoked",
+];
+
 /** The picture of the camera between the two cuts, with the mark a label is held in. */
 export function CamPicture({
   look,
   ready,
+  quiet,
   sign: Sign,
   video,
   children,
 }: {
   look: "aim" | "wait" | "looking" | "wrong" | "held";
   ready?: boolean;
+  /** Held, and nothing was sharpened. */
+  quiet?: boolean;
   /** Stands in the middle where there is no picture. */
   sign?: LucideIcon;
   video?: RefObject<HTMLVideoElement | null>;
@@ -138,8 +150,10 @@ export function CamPicture({
   return (
     <div
       className="grind-scan__cam"
+      data-night
       data-look={look}
       data-ready={ready || undefined}
+      data-quiet={quiet || undefined}
     >
       {video && <video ref={video} playsInline muted autoPlay aria-hidden />}
       <span className="grind-scan__aim" aria-hidden="true">
@@ -222,28 +236,37 @@ export function ScanBody({
             ? "aim"
             : "wait"
           : "wrong";
-  const sign = lost
-    ? CloudOff
-    : view.kind === "held"
-      ? view.sharpened
-        ? Check
-        : X
-      : view.kind === "looking"
-        ? ready
-          ? undefined
-          : RefreshCw
-        : fault
-          ? fault.sign
-          : view.kind === "foreign"
-            ? CircleAlert
-            : view.kind === "unassigned"
-              ? QrCode
-              : undefined;
+  const seen =
+    ready &&
+    !lost &&
+    (view.kind === "foreign" ||
+      view.kind === "unassigned" ||
+      (view.kind === "fault" && READ.includes(view.fault)));
+  const sign = seen
+    ? undefined
+    : lost
+      ? CloudOff
+      : view.kind === "held"
+        ? view.sharpened
+          ? Check
+          : X
+        : view.kind === "looking"
+          ? ready
+            ? undefined
+            : RefreshCw
+          : fault
+            ? fault.sign
+            : view.kind === "foreign"
+              ? CircleAlert
+              : view.kind === "unassigned"
+                ? QrCode
+                : undefined;
   return (
     <div className="grind-scan" data-view={lost ? "lost" : view.kind}>
       <CamPicture
         look={look}
-        ready={ready && look !== "wrong"}
+        quiet={view.kind === "held" && !view.sharpened}
+        ready={ready && (seen || look !== "wrong")}
         sign={sign}
         video={video}
       >
@@ -261,7 +284,7 @@ export function ScanBody({
         </Said>
       ) : view.kind === "looking" ? (
         <Said lines={["Looking up label"]}>
-          <Button size="big" onClick={acts.cancel}>
+          <Button variant="primary" size="big" onClick={acts.cancel}>
             Cancel
           </Button>
         </Said>
@@ -390,7 +413,11 @@ function Held({
       <div role="status">
         <Poster
           as="p"
-          lines={[view.name, view.sharpened ? "sharpened" : "not sharpened"]}
+          lines={
+            view.sharpened
+              ? [`${view.name} sharpened`]
+              : [view.name, "not sharpened"]
+          }
           cap={0.1}
         />
       </div>
@@ -412,7 +439,8 @@ function Held({
             </span>
             {next && (
               <span>
-                Next <Plate number={next.number} /> {next.name}
+                Next <Plate number={next.number} letter={next.letter} />{" "}
+                {next.name}
               </span>
             )}
           </p>

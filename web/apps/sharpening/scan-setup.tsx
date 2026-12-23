@@ -11,6 +11,7 @@ import {
   CalendarPlus,
   Camera,
   History,
+  QrCode,
   RefreshCw,
   ScanLine,
   UserPlus,
@@ -49,8 +50,8 @@ import { Bare, BenchState, Fault } from "./bench/state";
 import { BenchView, keptFor } from "./bench-view";
 import { useBench } from "./frame";
 import { CamPicture, FAULTS, Said } from "./scan";
-import { ScanHost } from "./scan-host";
-import { LinkBench } from "./scan-link";
+import { SCAN_JOB, ScanHost } from "./scan-host";
+import { LinkBody } from "./scan-link";
 import { GrindPlans, walkSteps } from "./work-tours";
 
 declare module "@tanstack/react-router" {
@@ -415,6 +416,9 @@ function WorkSurface({
   // Asked also when it has left the list, for why it did.
   const asked = target?.kind === "event" ? target.id : "";
   const roster = useEventRoster(guild, asked, !!asked);
+  // The pairs under a label that has no session yet.
+  const near = directCode && !target ? (today ?? "") : "";
+  const nearby = useEventRoster(guild, near, !!near);
   const workError = roster.error || error;
   // Whose pairs they were, once the session itself is gone.
   const people = useRef<EventRoster>(undefined);
@@ -527,13 +531,57 @@ function WorkSurface({
           {chooser}
         </>
       );
-    return (
-      <LinkBench
+    const body = (
+      <LinkBody
         sessions={available}
         zone={data.timeZone}
         gone={!!unavailable}
         onOpen={workOn}
       />
+    );
+    const sign = <QrCode aria-hidden />;
+    const near = !unavailable && nearby.data?.workOpen && nearby.data;
+    if (!near)
+      return (
+        <>
+          <div className="grind-scan__bench">
+            <BenchState name="Skate label" sign={sign}>
+              {body}
+            </BenchState>
+          </div>
+          {chooser}
+        </>
+      );
+    const scan = (entry: string) =>
+      void navigate({
+        to: "/apps/sharpening",
+        search: scopedSearch(search, guild, { event: near.id, scan: entry }),
+      });
+    return (
+      <>
+        <BenchView
+          event={near}
+          walkIn={false}
+          sessions={[]}
+          zone={data.timeZone}
+          now={now}
+          error={null}
+          retry={refresh}
+          actions={{
+            onScan: () => scan("1"),
+            onImage: () => scan("1"),
+            onCode: () => scan("1"),
+            onFind: () => scan("find"),
+            onSwitch: () => chooseSessions(),
+            pick: () => scan("find"),
+            reviewing: false,
+          }}
+          resting
+          lead={{ id: "label", paint: "snow", sign, name: "Skate label", body }}
+          onChoose={choose}
+        />
+        {chooser}
+      </>
     );
   }
   if (event && (!roster.data || !canRetainWork(roster.error)))
@@ -589,7 +637,17 @@ function WorkSurface({
               pick,
             }}
             resting={scan.on}
-            scan={scan.body}
+            lead={
+              scan.body
+                ? {
+                    id: SCAN_JOB,
+                    paint: "black",
+                    sign: <ScanLine aria-hidden />,
+                    name: "Scan label",
+                    body: scan.body,
+                  }
+                : undefined
+            }
             onChoose={choose}
           />
           {chooser}

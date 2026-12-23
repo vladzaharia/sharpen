@@ -12,7 +12,7 @@
   .grind-scan__still {
     position: relative;
     overflow: clip;
-    background: #18262b;
+    background: var(--waiting);
     clip-path: polygon(
       0 var(--rise),
       100% 0,
@@ -35,7 +35,7 @@
     content: "";
     position: absolute;
     inset: 58% 0 0;
-    background: #223840;
+    background: var(--steel);
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }
@@ -71,15 +71,15 @@
   }
   .grind-scan__aim i:nth-of-type(2) {
     inset: 0 0 auto auto;
-    rotate: 90deg;
+    rotate: 0.25turn;
   }
   .grind-scan__aim i:nth-of-type(3) {
     inset: auto 0 0 auto;
-    rotate: 180deg;
+    rotate: 0.5turn;
   }
   .grind-scan__aim i:nth-of-type(4) {
     inset: auto auto 0 0;
-    rotate: 270deg;
+    rotate: 0.75turn;
   }
   .grind-scan__line {
     position: absolute;
@@ -131,9 +131,16 @@
     block-size: 84px;
     border-radius: 6px;
     background: var(--accent);
-    color: #000;
+    color: var(--on-accent);
     rotate: var(--cut);
     transform: none;
+  }
+  .grind-scan__cam[data-quiet] i {
+    border-color: var(--snow);
+  }
+  .grind-scan__cam[data-quiet] .grind-scan__sign {
+    background: var(--snow);
+    color: var(--ground);
   }
   .grind-scan__cam[data-look="held"] .grind-scan__sign svg {
     inline-size: 56px;
@@ -192,6 +199,9 @@
       monospace;
     letter-spacing: 0.02em;
   }
+  .grind-scan__said [role="status"] > .ui-poster + p {
+    margin-block-start: 10px;
+  }
   .grind-scan__ways {
     display: flex;
     flex-wrap: wrap;
@@ -200,6 +210,9 @@
   }
   .grind-scan__ways > * {
     flex: 1 1 0;
+    min-block-size: var(--thumb);
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 88%;
     white-space: nowrap;
   }
   .grind-scan__ran {
@@ -222,12 +235,12 @@
   }
   .grind-scan__ticks i {
     flex: 1;
-    background: color-mix(in srgb, var(--ink) 26%, transparent);
-    transform: skewX(-12deg);
+    background: var(--off);
+    transform: skewX(calc(var(--cut) * 2.4));
     transform-origin: 0 100%;
   }
   .grind-scan__ticks [data-done] {
-    background: var(--accent);
+    background: var(--ink);
   }
   .grind-scan__how p {
     display: flex;
@@ -236,7 +249,7 @@
     font: 800 var(--t-lead) / 1.2 var(--heading);
     font-stretch: 80%;
   }
-  .grind-scan__how span {
+  .grind-scan__how p span {
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -246,30 +259,30 @@
   }
 
   /* Finding a player */
-  .grind-find form {
+  .grind-scan__find form {
     position: relative;
   }
-  .grind-find form svg {
+  .grind-scan__find form svg {
     position: absolute;
     inset: 50% auto auto 14px;
     translate: 0 -50%;
     inline-size: 22px;
     pointer-events: none;
   }
-  .grind-find input {
+  .grind-scan__find input {
     inline-size: 100%;
     min-block-size: 52px;
     padding-inline: 46px 12px;
   }
-  .grind-find ul {
+  .grind-scan__find ul {
     margin: 10px 0 0;
     padding: 0;
     list-style: none;
   }
-  .grind-find li + li {
-    border-block-start: 1px solid color-mix(in srgb, #000 20%, var(--block));
+  .grind-scan__find li + li {
+    border-block-start: 1px solid var(--rule);
   }
-  .grind-find li > button {
+  .grind-scan__find li > button {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -283,35 +296,67 @@
     text-align: start;
     cursor: pointer;
   }
-  .grind-find li > button:hover:enabled {
-    background: color-mix(in srgb, var(--ink) 8%, var(--block));
+  .grind-scan__find li > button:hover:enabled {
+    background: var(--held);
   }
-  .grind-find li > button:disabled {
+  .grind-scan__find li > button:disabled {
     opacity: 0.55;
     cursor: default;
   }
-  .grind-find li span {
+  .grind-scan__find li > button > :has(> strong) {
     flex: 1;
     min-inline-size: 0;
   }
-  .grind-find li strong {
+  .grind-scan__find li strong {
     display: block;
     font: 800 var(--t-body) / 1.2 var(--heading);
     overflow-wrap: anywhere;
   }
-  .grind-find li small {
+  .grind-scan__find li small {
     font-size: var(--t-small);
-    color: inherit;
+    color: var(--dim);
   }
-  .grind-find li em {
-    font-style: normal;
+  .grind-scan__find li em {
+    font: 800 var(--t-body) / 1 var(--heading);
+    white-space: nowrap;
+  }
+  .grind-scan__find li > p,
+  .grind-scan__changed > :first-child {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 12px;
     font-weight: 700;
   }
-  .grind-find li > p {
-    margin: 0 0 10px;
-    font-weight: 700;
+  .grind-scan__find li > p svg,
+  .grind-scan__changed svg {
+    flex: none;
+    inline-size: 20px;
+    color: var(--danger);
   }
-  .grind-find__none {
+  .grind-scan__changed {
+    flex: 1 1 100%;
+    margin-block-start: 26px;
+  }
+  .grind-scan__task--changed .layer-footer {
+    position: relative;
+    background: var(--ground);
+  }
+  .grind-scan__task--changed .layer-footer::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    block-size: 60px;
+    border-block-start: 3px solid var(--danger);
+    background: var(--ground);
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+    pointer-events: none;
+  }
+  .grind-scan__changed > * {
+    position: relative;
+  }
+  .grind-scan__none {
     margin: 18px 0;
     font: 800 var(--t-lead) / 1.2 var(--heading);
   }
@@ -319,18 +364,21 @@
   /* A label opened from outside */
   .grind-scan__still {
     --rise: calc(100cqi * var(--tan));
-    --band: calc(100cqh - 100cqw * var(--tan));
     flex: 1 0 calc(var(--rise) + 190px);
     min-block-size: 150px;
     margin: calc(var(--rise) * -1 + 6px) calc(var(--pad-r) * -1) 16px
       calc(var(--pad) * -1);
     container-type: size;
   }
+  .grind-scan__still > * {
+    --band: calc(100cqh - 100cqw * var(--tan));
+    --skate: min(calc(var(--band) * 1.34), 84cqw);
+  }
   .grind-scan__still .grind-skate {
     position: absolute;
     inset-inline-start: 50%;
     inset-block-end: calc(100cqw * var(--tan) / 2 + 8px);
-    inline-size: calc(var(--band) * 1.34);
+    inline-size: var(--skate);
     max-inline-size: none;
     block-size: auto;
     margin: 0;
@@ -340,16 +388,16 @@
   .grind-scan__label {
     position: absolute;
     inset-inline-start: 50%;
-    inset-block-end: calc(100cqw * var(--tan) / 2 + var(--band) * 0.4);
+    inset-block-end: calc(100cqw * var(--tan) / 2 + var(--skate) * 0.3);
     display: grid;
     place-items: center;
-    inline-size: max(56px, calc(var(--band) * 0.27));
+    inline-size: max(56px, calc(var(--skate) * 0.2));
     aspect-ratio: 1;
     translate: -50% 0;
     rotate: var(--cut);
     border-radius: 6px;
-    background: #fff;
-    color: #000;
+    background: var(--snow);
+    color: var(--ground);
   }
   .grind-scan__label svg {
     inline-size: 76%;
@@ -408,6 +456,10 @@
     .grind-scan__ran {
       row-gap: 10px;
     }
+    .grind-scan__said .ui-poster,
+    .grind-scan__ran .ui-poster {
+      max-inline-size: 590px;
+    }
     .grind-scan__ran .grind-scan__ways {
       grid-area: 1 / 2 / span 2;
     }
@@ -426,6 +478,16 @@
     }
     .grind-scan__label {
       inline-size: calc(var(--band) * 0.2);
+    }
+  }
+
+  .grind-scan__bench:not(.grind-bench) {
+    display: contents;
+  }
+  /* The bar stands beside the field here, not on it. */
+  @media (min-width: 1100px) {
+    .grind-scan__bench .ui-stack__block[data-first] .ui-strip {
+      margin-block-start: -72px;
     }
   }
 }

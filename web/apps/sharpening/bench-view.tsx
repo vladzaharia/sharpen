@@ -4,8 +4,14 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { CalendarClock, CheckCheck, ScanLine, UserPlus } from "lucide-react";
-import { type ReactNode, useEffect, useReducer, useState } from "react";
+import { CalendarClock, CheckCheck, UserPlus } from "lucide-react";
+import {
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useReducer,
+  useState,
+} from "react";
 import { Block } from "../../../packages/ui/src";
 import { WALK_IN } from "../../../src/copy";
 import { gameDay } from "../../../src/core/game-clock";
@@ -36,7 +42,6 @@ import {
   walkInJobs,
 } from "./jobs";
 import { PairOver } from "./pair-over";
-import { SCAN_JOB } from "./scan-host";
 import {
   benchWalkSteps,
   GrindPlans,
@@ -59,7 +64,15 @@ export function keptFor(key: string) {
   return kept;
 }
 
-type ScanJob = Job & { kind: "scan" };
+type LeadJob = Job & { kind: "lead" };
+/** What is in hand before the pairs: the scanner, or a label opened by its address. */
+export type Lead = {
+  id: string;
+  paint: "black" | "snow";
+  sign: ReactElement;
+  name: string;
+  body: ReactNode;
+};
 
 /** The bench: the pair in hand, who waits behind it, and what is finished. */
 export function BenchView({
@@ -72,7 +85,7 @@ export function BenchView({
   retry,
   actions,
   resting,
-  scan,
+  lead,
   onChoose,
 }: {
   event?: EventRoster;
@@ -86,8 +99,7 @@ export function BenchView({
   actions: BenchActions;
   /** The camera or a player lies over it. */
   resting: boolean;
-  /** The scanner's block, over the pairs while it is open. */
-  scan?: ReactNode;
+  lead?: Lead;
   onChoose: (session: string) => void;
 }) {
   const { guild, serverClock } = useWorkspace();
@@ -147,11 +159,11 @@ export function BenchView({
     open(pairJob(wanted));
   }, [wanted, listed]);
   const zoneHere = event?.timeZone ?? zone;
-  const jobs: (BenchJob | ScanJob)[] = event
+  const jobs: (BenchJob | LeadJob)[] = event
     ? benchJobs(event, sessions, adding)
     : walkInJobs(sessions);
-  if (scan)
-    jobs.unshift({ id: SCAN_JOB, kind: "scan", place: "bench", rank: -1 });
+  if (lead)
+    jobs.unshift({ id: lead.id, kind: "lead", place: "bench", rank: -1 });
   const [first] = event?.order ?? [];
 
   // The open pair leaves the page while the scanner lies over it, unless the scanner shows a
@@ -196,18 +208,18 @@ export function BenchView({
         first={first}
         quiet={resting || !!error || !canWork}
       />
-      <div className="grind-bench">
+      <div className={lead ? "grind-bench grind-scan__bench" : "grind-bench"}>
         <Next
           jobs={jobs}
           render={{
-            scan: (job) => (
+            lead: (job) => (
               <Block
                 id={job.id}
-                paint="black"
+                paint={lead?.paint ?? "black"}
                 heading="h2"
-                shut={{ sign: <ScanLine aria-hidden />, name: "Scan label" }}
+                shut={{ sign: lead?.sign ?? <></>, name: lead?.name ?? "" }}
               >
-                {scan}
+                {lead?.body}
               </Block>
             ),
             pair: (job) => {

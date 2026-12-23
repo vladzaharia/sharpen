@@ -89,7 +89,7 @@ export function ScanHost({
   const navigate = useNavigate();
   const { history } = useRouter();
   const isCurrent = useCurrentPage();
-  const { on: signal } = useSignal();
+  const { on: signal, retry: listen } = useSignal();
   const scanKey = [guild, target.kind === "event" ? target.id : ""].join(":");
   const scanning = useLocation({
     select: (l) => l.state.grindScan === scanKey,
@@ -203,6 +203,8 @@ export function ScanHost({
       return setCam({ kind: "fault", fault: cause.kind });
     const status = cause instanceof ApiError ? cause.status : undefined;
     if (status === 401 || status === 403) setArmed(false);
+    // Nobody answered: the session on the bench finds out whether there is a signal.
+    if (status === undefined) void listen();
     const message = cause instanceof Error ? cause.message : LOOKUP_ERROR;
     setCam({
       kind: "fault",
@@ -455,7 +457,10 @@ export function ScanHost({
           title="Find player"
           guild={guild}
           roster={roster}
-          onPick={pick}
+          onPick={(player) => {
+            attempt.current?.abort();
+            review(player);
+          }}
           onClose={dismiss}
         />
       )}

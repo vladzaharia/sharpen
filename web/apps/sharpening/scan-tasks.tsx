@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import { CircleAlert, Search } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { Button, Plate } from "../../../packages/ui/src";
+import { WALK_IN } from "../../../src/copy";
 import { clock } from "../../../src/core/game-clock";
 import { playerHollow } from "../../../src/hollows";
 import type { Profile } from "../../../src/profiles";
@@ -24,8 +25,8 @@ import type { WorkTarget } from "../../sharpening";
 import { Task } from "../../shell/side";
 import { Failure, Field, Form, formData, Pending, toast } from "../../ui";
 import { useWrite } from "../../use-write";
+import { Alert } from "./alert";
 import { inches } from "./bench/art";
-import { Fault } from "./bench/state";
 import { finishedWork } from "./jobs";
 import { PairWork } from "./pair";
 import { useWorkProfile } from "./player-query";
@@ -63,7 +64,7 @@ export function CodeTask({
     <Task
       title="Enter code"
       onClose={onClose}
-      className="grind-scan-task"
+      className="grind-scan__task"
       footer={
         <Button
           type="submit"
@@ -114,16 +115,73 @@ export function CodeTask({
   );
 }
 
-/** What stands under a name: when the pair is due or was done, else the team. */
-function about(profile: Profile, roster?: EventRoster) {
-  if (roster) {
-    const done = finishedWork(roster).find(
-      ({ player }) => player === profile.discord_id,
-    );
-    if (done)
-      return `${done.sharpened ? "Done" : "Not sharpened"} ${clock(done.at, roster.timeZone)}`;
-  }
-  return profile.team?.name || profile.team_name || profile.discord_name;
+type Row = {
+  id: string;
+  name: string;
+  number: string;
+  line: string;
+  letter?: "C" | "A";
+  hollow?: string | null;
+};
+
+/** When a pair of this session is due or was done. */
+function timeOf(player: string, roster?: EventRoster) {
+  if (!roster) return;
+  const done = finishedWork(roster).find((item) => item.player === player);
+  if (done)
+    return `${done.sharpened ? "done" : "not sharpened"} ${clock(done.at, roster.timeZone)}`;
+  const booked = roster.reservations.find(({ user_id }) => user_id === player);
+  return (
+    booked &&
+    clock(
+      roster.startsAt + booked.slot * roster.slotMinutes * 60,
+      roster.timeZone,
+    )
+  );
+}
+const said = (...parts: (string | false | null | undefined)[]) => {
+  const line = parts.filter(Boolean).join(", ");
+  return line.charAt(0).toUpperCase() + line.slice(1);
+};
+/** Everybody of the session, those still waiting first. */
+function sessionRows(roster?: EventRoster): Row[] {
+  if (!roster) return [];
+  const people = [
+    ...roster.reservations,
+    ...roster.walkIns,
+    ...roster.walkups,
+  ].map(({ user_id, name, number, hollow_id, letter }) => ({
+    id: user_id,
+    name,
+    number: number ?? "",
+    letter,
+    line: said(timeOf(user_id, roster) ?? WALK_IN),
+    hollow: hollow_id,
+  }));
+  const place = ({ id }: Row) =>
+    (roster.order.indexOf(id) + 1 || Number.MAX_SAFE_INTEGER) as number;
+  return people
+    .filter(({ id }, at) => people.findIndex((p) => p.id === id) === at)
+    .sort((a, b) => place(a) - place(b));
+}
+function profileRow(person: Profile, list: Profile[], roster?: EventRoster) {
+  const name = person.person.name || person.discord_name;
+  const twin = list.some(
+    (other) =>
+      other !== person && (other.person.name || other.discord_name) === name,
+  );
+  return {
+    id: person.discord_id,
+    name,
+    number: person.person.number,
+    line: said(
+      person.team?.name || person.team_name || (twin && "No team"),
+      timeOf(person.discord_id, roster) ??
+        ((twin || !(person.team?.name || person.team_name)) &&
+          person.discord_name),
+    ),
+    hollow: playerHollow(person),
+  };
 }
 
 /** The directory, asked while somebody types. A row is one press. */
@@ -134,6 +192,7 @@ export function FindTask({
   strip,
   refused,
   busy = false,
+  locked = busy,
   onPick,
   onClose,
 }: {
@@ -144,7 +203,9 @@ export function FindTask({
   /** Said under the one it is about. */
   refused?: { player: string; said: string };
   busy?: boolean;
-  onPick: (profile: Profile) => void;
+  /** Nobody can be picked, and the task can still be closed. */
+  locked?: boolean;
+  onPick: (player: string) => void;
   onClose: () => void;
 }) {
   const [input, setInput] = useState("");
@@ -160,7 +221,12 @@ export function FindTask({
     enabled: Boolean(guild && q),
   });
   const ready = q === input.trim() && !found.error;
-  const list = ready && q ? (found.data?.profiles ?? []) : [];
+  const hits = found.data?.profiles ?? [];
+  const list: Row[] = !input.trim()
+    ? sessionRows(roster)
+    : ready
+      ? hits.map((person) => profileRow(person, hits, roster))
+      : [];
   function arrows(event: KeyboardEvent) {
     if (
       event.nativeEvent.isComposing ||
@@ -178,9 +244,15 @@ export function FindTask({
     ]?.focus();
   }
   return (
-    <Task title={title} onClose={onClose} busy={busy} footer={strip}>
+    <Task
+      title={title}
+      onClose={onClose}
+      busy={busy}
+      footer={strip}
+      className={strip ? "grind-scan__task--changed" : undefined}
+    >
       <search
-        className="grind-find"
+        className="grind-scan__find"
         ref={box}
         onKeyDown={arrows}
         aria-label={title}
@@ -191,12 +263,13 @@ export function FindTask({
             const value = input.trim();
             const [only] = list;
             if (
+              value &&
               value === q &&
               only &&
               list.length === 1 &&
               (found.data?.total ?? 1) === 1
             ) {
-              if (!busy) onPick(only);
+              if (!locked) onPick(only.id);
             } else setCommitted(value);
           }}
         >
@@ -220,41 +293,33 @@ export function FindTask({
           <Failure error={found.error} retry={() => void found.refetch()} />
         )}
         {ready && q && found.data && !list.length && (
-          <p className="grind-find__none" role="status">
+          <p className="grind-scan__none" role="status">
             No players found
           </p>
         )}
         <ul>
-          {list.map((person) => {
-            const name = person.person.name || person.discord_name;
-            const twin = list.some(
-              (other) =>
-                other !== person &&
-                (other.person.name || other.discord_name) === name,
-            );
-            const hollow = playerHollow(person);
-            return (
-              <li key={person.discord_id}>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => onPick(person)}
-                >
-                  <Plate number={person.person.number} />
-                  <span>
-                    <strong>{name}</strong>
-                    <small>
-                      {twin ? person.discord_name : about(person, roster)}
-                    </small>
-                  </span>
-                  {hollow && <em>{inches(hollow)}</em>}
-                </button>
-                {refused?.player === person.discord_id && (
-                  <p role="alert">{refused.said}</p>
-                )}
-              </li>
-            );
-          })}
+          {list.map(({ id, name, number, letter, line, hollow }) => (
+            <li key={id}>
+              <button
+                type="button"
+                disabled={locked}
+                onClick={() => onPick(id)}
+              >
+                <Plate number={number} letter={letter} />
+                <span>
+                  <strong>{name}</strong>
+                  <small>{line}</small>
+                </span>
+                {hollow && <em>{inches(hollow)}</em>}
+              </button>
+              {refused?.player === id && (
+                <p role="alert">
+                  <CircleAlert aria-hidden />
+                  {refused.said}
+                </p>
+              )}
+            </li>
+          ))}
         </ul>
       </search>
     </Task>
@@ -281,7 +346,7 @@ export function AssignTask({
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<{ player: string; said: string }>();
   const [changed, setChanged] = useState(false);
-  async function assign({ discord_id: profileId }: Profile) {
+  async function assign(profileId: string) {
     if (busy || changed) return;
     setBusy(true);
     setRefused(undefined);
@@ -309,17 +374,28 @@ export function AssignTask({
       title="Assign label"
       guild={guild}
       roster={roster}
-      busy={busy || changed}
+      busy={busy}
+      locked={busy || changed}
       refused={refused}
       strip={
         changed && (
-          <Fault
-            said="This label’s assignment changed."
-            fix={<Button onClick={() => void onRefresh()}>Refresh</Button>}
-          />
+          <div className="grind-scan__changed">
+            <Alert>
+              <CircleAlert aria-hidden />
+              This label’s assignment changed.
+            </Alert>
+            <Button
+              variant="primary"
+              size="big"
+              wide
+              onClick={() => void onRefresh()}
+            >
+              Refresh
+            </Button>
+          </div>
         )
       }
-      onPick={(profile) => void assign(profile)}
+      onPick={(player) => void assign(player)}
       onClose={onClose}
     />
   );

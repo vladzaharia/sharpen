@@ -3,17 +3,27 @@ import { useState } from "react";
 import { Button } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import { WALK_IN } from "../../../src/copy";
+import { clock } from "../../../src/core/game-clock";
 import type { SharpeningEvents } from "../../client";
 import type { WorkTarget } from "../../sharpening";
-import { Field, Form, formData, when } from "../../ui";
+import { Field, Form, formData } from "../../ui";
 import { Alert } from "./alert";
 import { Skate } from "./bench/art";
-import { BenchState } from "./bench/state";
 
 type Sessions = SharpeningEvents["events"];
 
+/** A day this week by its name, a later one by its date. */
+function starts(seconds: number, timeZone?: string) {
+  const near = seconds * 1000 - Date.now() < 6 * 86_400_000;
+  const day = new Date(seconds * 1000).toLocaleDateString("en-US", {
+    timeZone,
+    ...(near ? { weekday: "short" } : { month: "short", day: "numeric" }),
+  });
+  return `${day}${near ? "" : ","} ${clock(seconds, timeZone)}`;
+}
+
 /** A label opened outside the scanner: what its pair is sharpened for, then the pair. */
-export function LinkBench({
+export function LinkBody({
   sessions,
   zone,
   gone,
@@ -38,8 +48,8 @@ export function LinkBench({
       ? undefined
       : "No open session.";
   return (
-    <BenchState name="Skate label" sign={<QrCode aria-hidden />}>
-      <div className="grind-scan__still" aria-hidden="true">
+    <>
+      <div className="grind-scan__still" data-night aria-hidden="true">
         <Skate />
         <span className="grind-scan__label">
           <QrCode />
@@ -78,7 +88,7 @@ export function LinkBench({
               {!session && <option value="">Choose a session</option>}
               {sessions.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {item.description}, {when(item.startsAt, zone)}
+                  {item.description}, {starts(item.startsAt, zone)}
                 </option>
               ))}
             </select>
@@ -94,6 +104,6 @@ export function LinkBench({
           Open label
         </Button>
       </Form>
-    </BenchState>
+    </>
   );
 }
