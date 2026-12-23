@@ -2033,12 +2033,7 @@ try {
         if (width >= 1100)
           assert.equal(await currentDestination(page), "Teams");
         // The team's crest heads its page, on its sweater.
-        assert.ok(
-          await teamPane
-            .locator(".office-team__sweaters svg")
-            .first()
-            .isVisible(),
-        );
+        await teamPane.locator(".office-team__sweaters svg").first().waitFor();
         // The list stays beside the team on a wide screen.
         if (width >= 1100) {
           const [list, side] = await Promise.all([

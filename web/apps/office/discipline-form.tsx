@@ -49,6 +49,7 @@ export function SuspensionForm({
   const [date, setDate] = useState(current?.onDate ?? today);
   const [note, setNote] = useState(current?.note ?? "");
   const [sent, setSent] = useState(false);
+  const [refused, setRefused] = useState(false);
   const player = members.find((member) => member.personId === who);
   const changed = base && current?.version !== base.version;
   const missing = !base && !!who && !player;
@@ -159,6 +160,9 @@ export function SuspensionForm({
           event.preventDefault();
           setSent(true);
           if (!who && !base) return;
+          // The same bounds as the server's, said before anything is sent.
+          if (!open && !/^[1-9]\d?$/.test(games.trim()))
+            return setRefused(true);
           run(
             {
               ...(base
@@ -224,9 +228,10 @@ export function SuspensionForm({
             max={99}
             value={games}
             disabled={busy}
-            error={said("games")}
+            error={refused ? "Choose 1 to 99 games." : said("games")}
             onChange={(event) => {
               reset();
+              setRefused(false);
               setGames(event.currentTarget.value);
             }}
           />
