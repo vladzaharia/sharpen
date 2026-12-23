@@ -265,7 +265,8 @@ export default function TripPage({ phone }: { phone: Phone }) {
               plan={plan}
               agenda={agenda}
               phone={phone}
-              blocked={blocked}
+              // Minutes are saved on the page, also while the phone app waits for the plan.
+              blocked={!!pending || phone.failed}
               save={save}
               command={command}
             />
