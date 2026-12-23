@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
-import { guildId, mockPlayer, playerUrl } from "./fixture.mjs";
+import {
+  guildId,
+  mockPlayer,
+  PINNED_NOW,
+  playerUrl,
+  sharpeningPayload,
+} from "./fixture.mjs";
+import { sample } from "./mobile-trip.mjs";
 
 // What opens beside a page leaves the page as it is: the same element, at the same place, and
 // nothing of it read again.
@@ -15,7 +22,8 @@ const state = (page) =>
     path: location.pathname,
     side: new URLSearchParams(location.search).get("side"),
     same: !!window.__page?.isConnected,
-    y: scrollY,
+    // From 1100 px the main area scrolls, below that the window.
+    y: scrollY + document.querySelector(".shell-shell__main").scrollTop,
     title: document.querySelector(".shell-side--task h2, [role=dialog] h2")
       ?.textContent,
   }));
@@ -84,8 +92,188 @@ async function links(browser, origin, shots) {
   }
 }
 
+/** Settings and the trips' own parts, beside a page that uses the same fields of the address:
+ * Find ice stays, whatever is pressed beside it. */
+async function trips(browser, origin, width) {
+  const page = await browser.newPage({
+    viewport: { width, height: 900 },
+    reducedMotion: "reduce",
+  });
+  try {
+    await fixtureMedia(page);
+    await mockPlayer(page, origin, {
+      player: true,
+      sharpening: sharpeningPayload(PINNED_NOW),
+    });
+    await page.route(`${origin}/api/player/device**`, (route) =>
+      route.fulfill({ json: sample(PINNED_NOW) }),
+    );
+    await page.goto(`${playerUrl(origin, "/schedule")}&preference=ice`);
+    await page.locator(".calendar-find-ice").waitFor();
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(() => {
+      window.__page = document.querySelector(".calendar-find-ice");
+    });
+    const stands = async (side) => {
+      const said = `${width} Find ice, ${side}`;
+      await page
+        .waitForFunction(
+          (side) => new URLSearchParams(location.search).get("side") === side,
+          side,
+          { timeout: 8000 },
+        )
+        .catch(() => {
+          throw new Error(`${said}: ${page.url()}`);
+        });
+      await page.waitForLoadState("networkidle");
+      assert.deepEqual(
+        await page.evaluate(() => {
+          const fields = new URLSearchParams(location.search);
+          return [
+            location.pathname,
+            fields.get("preference"),
+            fields.get("trip"),
+            !!window.__page?.isConnected,
+          ];
+        }),
+        ["/apps/player/schedule", "ice", null, true],
+        said,
+      );
+    };
+    // The menu has a "Settings" of its own.
+    const beside = page.locator(".shell-side--task, [role=dialog]").last();
+    const press = (name) =>
+      beside
+        .getByRole("button", { name })
+        .or(beside.getByRole("link", { name }))
+        .first()
+        .click({ timeout: 8000 });
+    await go(page, "credits");
+    await stands("credits");
+    await press("Settings");
+    await stands("settings");
+    await press("Trips and alarms");
+    await stands("settings/trips");
+    await press(/^Travel times/);
+    await stands("settings/trips/times");
+    await page.goBack();
+    await stands("settings/trips");
+    await press("Settings");
+    await stands("settings");
+  } finally {
+    await page.close();
+  }
+}
+
+/** On a phone a side has one height, and its title one place, while it reads, when it is read and
+ * when the read failed. Laid out, so the way in is not counted. */
+async function heights(browser, origin) {
+  for (const fails of [false, true]) {
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      reducedMotion: "reduce",
+    });
+    try {
+      await fixtureMedia(page);
+      await mockPlayer(page, origin, { player: true });
+      await page.goto(playerUrl(origin, "/schedule"));
+      await page.locator("main h1, main h2").first().waitFor();
+      await page.waitForLoadState("networkidle");
+      // The sides' own reads are held until the sheet has stood for some frames.
+      let release;
+      const held = new Promise((resolve) => {
+        release = resolve;
+      });
+      await page.route(OWN, async (route) => {
+        await held;
+        return fails ? route.abort() : route.fallback();
+      });
+      await page.evaluate(() => {
+        window.__tall = new Set();
+        const look = () => {
+          const sheet = document.querySelector(".shell-side--sheet");
+          const title = sheet?.querySelector("h2");
+          if (title)
+            window.__tall.add(`${sheet.offsetHeight} ${title.offsetTop}`);
+          requestAnimationFrame(look);
+        };
+        look();
+      });
+      const seen = {};
+      for (const side of [...SIDES, "settings"]) {
+        await page.evaluate(() => window.__tall.clear());
+        await go(page, side);
+        const close = page.getByRole("button", { name: "Close" }).last();
+        await close.waitFor();
+        await page.evaluate(async () => {
+          for (let frame = 0; frame < 10; frame++)
+            await new Promise(requestAnimationFrame);
+        });
+        release();
+        await page.waitForLoadState("networkidle");
+        seen[side] = await page.evaluate(() => [...window.__tall]);
+        await close.click();
+        await close.waitFor({ state: "detached" });
+      }
+      const tall = Object.values(seen).flat();
+      assert.ok(
+        Object.values(seen).every((one) => one.length === 1) &&
+          new Set(tall.map((one) => one.split(" ")[0])).size === 1,
+        `${fails ? "failed" : "read"}: ${JSON.stringify(seen)}`,
+      );
+    } finally {
+      await page.close();
+    }
+  }
+}
+
+/** A side whose code did not come: "Try again" asks for it anew. */
+async function lost(browser, origin) {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: "reduce",
+  });
+  try {
+    await fixtureMedia(page);
+    await mockPlayer(page, origin, { player: true });
+    await page.route(`${origin}/api/people/blocks**`, (route) =>
+      route.fulfill({
+        json: {
+          players: [{ personId: "p2", name: "Pat", number: "7" }],
+          blocked: [],
+        },
+      }),
+    );
+    let signal = false;
+    let asked = 0;
+    await page.route(/player\/blocked/, (route) => {
+      asked += 1;
+      return signal ? route.continue() : route.abort();
+    });
+    await page.goto(playerUrl(origin, "/schedule"));
+    await page.locator("main h1, main h2").first().waitFor();
+    await page.waitForLoadState("networkidle");
+    await go(page, "blocked");
+    const again = page.getByRole("button", { name: "Try again" });
+    await again.waitFor({ timeout: 8000 });
+    signal = true;
+    await again.click();
+    await page
+      .getByLabel("Name or number", { exact: true })
+      .waitFor({ timeout: 8000 })
+      .catch(() => {
+        throw new Error(`Try again brought nothing, asked ${asked} times`);
+      });
+  } finally {
+    await page.close();
+  }
+}
+
 export default async function ({ browser, origin, output }) {
   await links(browser, origin, output);
+  for (const width of [390, 1440]) await trips(browser, origin, width);
+  await heights(browser, origin);
+  await lost(browser, origin);
   for (const width of [390, 820, 1440]) {
     const page = await browser.newPage({
       viewport: { width, height: width < 500 ? 844 : 900 },
@@ -111,10 +299,15 @@ export default async function ({ browser, origin, output }) {
         await page.locator("main h1, main h2").first().waitFor();
         await page.waitForLoadState("networkidle");
         const y = await page.evaluate(() => {
+          const area = document.querySelector(".shell-shell__main");
           window.__page = document.querySelector("main h1, main h2");
+          // Longer than any window, so that every place has somewhere to scroll to.
+          area.style.paddingBlockEnd = "1200px";
           scrollTo(0, 120);
-          return scrollY;
+          area.scrollTop = 120;
+          return scrollY + area.scrollTop;
         });
+        assert.ok(y > 0, `${width} ${place} did not scroll`);
         const path = new URL(page.url()).pathname;
         for (const side of SIDES) {
           const before = reads.length;

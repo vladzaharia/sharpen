@@ -63,7 +63,7 @@ export function useSideQuestion(open: boolean, stays: Stays) {
     latest.current = stays;
   });
   useLayoutEffect(() => {
-    if (open) return history?.guardSide(() => latest.current());
+    if (open) return history?.guardSide((to) => latest.current(to));
   }, [open]);
 }
 

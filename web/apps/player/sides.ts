@@ -1,26 +1,22 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { lazy, useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { BLOCKED_PEOPLE, MY_PROFILE } from "../../../src/copy";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
-import type { Sides } from "../../shell/area";
+import { type Sides, sidePart } from "../../shell/area";
+import { tripsSide } from "../device/preference";
 
-// React's own `lazy`: a route component's suspends by `use`, which fails when a side is pushed.
-const profile = lazy(async () => ({
-  default: (await import("./profile-sheet")).ProfileSheet,
-}));
-const rink = lazy(async () => ({
-  default: (await import("./rinks")).RinkBeside,
-}));
-const settings = lazy(async () => ({
-  default: (await import("./settings")).SettingsSide,
-}));
-const blocked = lazy(async () => ({
-  default: (await import("./blocked")).BlockedSide,
-}));
-const messages = lazy(async () => ({
-  default: (await import("./notices-sheet")).NoticesSide,
-}));
+const profile = sidePart(
+  async () => (await import("./profile-sheet")).ProfileSheet,
+);
+const rink = sidePart(async () => (await import("./rinks")).RinkBeside);
+const settings = sidePart(
+  async () => (await import("./settings")).SettingsSide,
+);
+const blocked = sidePart(async () => (await import("./blocked")).BlockedSide);
+const messages = sidePart(
+  async () => (await import("./notices-sheet")).NoticesSide,
+);
 
 /** An old address of what now opens beside: the same, over the first page. */
 export function useSidePage(to: (search: Search) => Search) {
@@ -61,7 +57,12 @@ export function strideSides(team: boolean): Sides {
       Side: team ? profile : ProfilePlace,
     },
     ...(team && {
-      settings: { title: "Settings", paint: "steel", Side: settings },
+      settings: {
+        title: "Settings",
+        paint: "steel",
+        Side: settings,
+        apart: ["trips"],
+      },
       credits: { title: "Credits", paint: "steel", Side: settings },
       blocked: {
         title: BLOCKED_PEOPLE,
@@ -87,17 +88,17 @@ const PARTS: Record<string, string> = {
   duties: "duties",
 };
 
-/** Where the old settings address leads: the side, over the first page. The phone's own pages of
- * trips and alarms keep their `preference` field. */
+/** Where the old settings address leads: the side, over the first page. */
 export function fromSettings({
   tab,
   preference,
   team,
+  trip,
   ...search
 }: Search): Search {
   const part = tab ? PARTS[tab] : undefined;
   if (preference || tab === "trips")
-    return { ...search, preference, side: "settings/trips" };
+    return { ...search, side: tripsSide(preference, trip) };
   const side =
     tab === "extra-usage"
       ? ["credits", team]

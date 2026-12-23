@@ -923,6 +923,9 @@ describe("the same place", () => {
   it.each([
     ["/game", "/game?side=me", true],
     ["/game?q=owls&side=me", "/game?side=settings/duties&q=owls", true],
+    ["/game?q=owls&week=2", "/game?week=2&side=me&q=owls", true],
+    ["/game?q=red%20owls", "/game?q=red+owls", true],
+    ["/game?team=1&team=2", "/game?team=2&team=1", false],
     ["/game?side=", "/game", true],
     ["/game#main", "/game?side=me", true],
     ["/game?q=owls", "/game?side=me", false],
@@ -1088,12 +1091,35 @@ describe.each([
       expect(app.win.queue).toEqual([]);
       expect(app.trail()).toEqual(["/home", "/game", "[/game]"]);
     });
-    it("is what a link to the page without it does", async () => {
+    it.each(["push", "replace"] as const)(
+      "is what a %s of the page without it does",
+      async (kind) => {
+        const app = await onGame(exact);
+        app.history.push(DUTIES, {});
+        app.history[kind]("/game", {});
+        await app.settle();
+        expect(app.trail()).toEqual(["/home", "[/game]", DUTIES]);
+        app.press();
+        await app.settle();
+        expect(app.history.location.href).toBe("/home");
+      },
+    );
+    it("is what such a replace does where nothing answers", async () => {
       const app = await onGame(exact);
       app.history.push(DUTIES, {});
-      app.history.push("/game", {});
+      app.history.replace("/game", {});
+      app.win.queue.length = 0;
+      await app.giveUp();
+      expect(app.win.queue).toEqual([]);
+      expect(app.trail()).toEqual(["/home", "/game", "[/game]"]);
+    });
+    it("is not what a replace that leaves something in the entry does", async () => {
+      const app = await onGame(exact);
+      app.history.push(DUTIES, {});
+      app.history.replace("/game", { workDialog: "1" });
       await app.settle();
-      expect(app.trail()).toEqual(["/home", "[/game]", DUTIES]);
+      expect(app.trail()).toEqual(["/home", "/game", "[/game]"]);
+      expect(app.history.location.state).toMatchObject({ workDialog: "1" });
     });
   });
 
@@ -1418,6 +1444,23 @@ describe.each([
       await app.land();
       expect(app.win.queue).toEqual([]);
       expect(app.trail()[1]).toBe("[/game]");
+    });
+    it("are told which side would stand there", async () => {
+      const app = await onGame(exact);
+      app.history.push("/game?side=me", {});
+      app.history.push(DUTIES, {});
+      const { asked, answer } = guarded(app);
+      app.history.push("/game?side=settings%2Fduties%2Ft1", {});
+      expect(asked).toHaveBeenLastCalledWith("settings/duties/t1");
+      answer(true);
+      await app.settle();
+      app.press();
+      await app.settle();
+      expect(asked).toHaveBeenLastCalledWith("me");
+      answer(true);
+      await app.settle();
+      app.history.push("/other", {});
+      expect(asked).toHaveBeenLastCalledWith("");
     });
     it("are not asked about by Close, which has asked", async () => {
       const app = await onGame(exact);
