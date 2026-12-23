@@ -102,6 +102,10 @@ export async function openDoor(page, name) {
 const room = (page, name) =>
   page.getByRole("dialog", { name }).or(page.getByRole("region", { name }));
 
+/** What the staff keep beside the drills: film, findings and reviews.
+ * @param {import("playwright").Page} page */
+export const filmPlace = (page) => room(page, "Film and reviews");
+
 /** The open drill library: a sheet, or a named part of the page where the frame has a
  * pane beside it. @param {import("playwright").Page} page */
 export const drillLibrary = (page) => room(page, "Drill library");

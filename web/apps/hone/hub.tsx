@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { Button, Poster, Stack } from "../../../packages/ui/src";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { arrange, openOf } from "../../../packages/ui/src/stack-state";
@@ -7,7 +7,7 @@ import type { LearningJump } from "../../../src/team/coaching/learning-types";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
 import { trainingPosition } from "../../../src/team/coaching/practice-reads";
 import { useRemembered } from "../../shell/memory";
-import { useTop } from "../../shell/stage";
+import { useStage, useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import type { HubData, Screen, Visit } from "./data";
 import { FilmStyles } from "./film/styles";
@@ -90,6 +90,16 @@ export function Hub(props: HomeProps) {
   const first = arrange(blocks, open)[0]?.block.props;
   const lies = first && (open === null || first.id === open);
   useTop(lies ? first.paint : "black", lies ? first.quiet : false);
+  // Black ice has the long cut beside it lit, as on Next.
+  const { setLit } = useStage();
+  const shows = blocks.find(({ id }) => id === open)?.block.props;
+  const lit = shows?.quiet
+    ? JSON.stringify({ paint: shows.paint, quiet: true })
+    : null;
+  useLayoutEffect(() => {
+    setLit(lit && JSON.parse(lit));
+    return () => setLit(null);
+  }, [lit, setLit]);
   const goalie = trainingPosition(data, staff) === "goalie";
   const title = trainingName(plus ? "plus" : "basic");
 

@@ -249,7 +249,7 @@
       margin-block-end: calc(var(--nav) + var(--safe-bottom));
     }
     .hone-home__film {
-      --reel: clamp(330px, 100dvh - 565px, 600px);
+      --reel: clamp(290px, 100dvh - 610px, 600px);
     }
     .hone-home__rink {
       --reel: clamp(260px, 100dvh - 590px, 480px);

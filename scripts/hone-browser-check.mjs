@@ -27,6 +27,7 @@ import { checkLearning, checkTeaching } from "./hone-learning-check.mjs";
 import {
   drillLibrary,
   drillRow,
+  filmPlace,
   hubHeading,
   libraryRow,
   openDoor,
@@ -361,17 +362,20 @@ async function enter(t, options) {
     return field && getComputedStyle(field).backgroundColor === color;
   }, rgb(colors["--theme-paint"]));
   if (options.skating) {
-    // With no play of their own to watch, the review is one of the doors behind the drill's Library.
+    // With no play of their own to watch, the review is one of the doors of Film and reviews.
     await drill
       .getByRole("button", { name: "Start drill", exact: true })
       .waitFor();
-    await drill.getByRole("button", { name: "Library", exact: true }).click();
-    const library = drillLibrary(page);
-    await library
+    await page
+      .locator(".hone-home__tools")
+      .getByRole("button", { name: "Film and reviews", exact: true })
+      .click();
+    const place = filmPlace(page);
+    await place
       .getByRole("button", { name: "My review", exact: true })
       .waitFor();
     await page.keyboard.press("Escape");
-    await library.waitFor({ state: "hidden" });
+    await place.waitFor({ state: "hidden" });
   } else if (!options.archive || options.learning)
     await drill
       .getByRole("button", {

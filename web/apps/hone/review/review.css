@@ -40,6 +40,11 @@
   .hone-review .hr-tight {
     gap: var(--space-sm);
   }
+  /* A bare word stands on the edge of the words above it. */
+  .hone-review :is(.hr-stack, .hr-grid, section) > .button--quiet {
+    justify-self: start;
+    margin-inline-start: -17px;
+  }
   .hone-review .panel {
     padding: var(--review-inset);
     gap: var(--review-gap);

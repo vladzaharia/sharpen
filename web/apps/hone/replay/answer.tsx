@@ -82,6 +82,8 @@ type AnswerProps = {
   self?: string;
   /** Numbers of a whole line, by role. */
   numbers?: Record<string, string>;
+  /** The words run under the picture at every width, never beside it. */
+  under?: boolean;
   /** Draws the end picture at once. */
   steady?: boolean;
 };
@@ -104,7 +106,11 @@ export function Answer(props: AnswerProps) {
     [words, self, numbers],
   );
   const film = (
-    <Says title={words.film} hidden={!!drawn && props.side !== "film"}>
+    <Says
+      title={words.film}
+      hidden={!!drawn && props.side !== "film"}
+      under={props.under}
+    >
       {words.good && <Check aria-hidden />}
       {words.asks}
     </Says>
@@ -193,17 +199,20 @@ export function broken(title: string): string[] {
 function Says({
   title,
   hidden,
+  under,
   children,
 }: {
   title: string;
   hidden: boolean;
+  under?: boolean;
   children?: ReactNode;
 }) {
-  const column = useSyncExternalStore(
+  const beside = useSyncExternalStore(
     onWide,
     () => matchMedia(wide).matches,
     () => false,
   );
+  const column = beside && !under;
   return (
     <div data-hidden={hidden || undefined}>
       <Poster
@@ -228,6 +237,7 @@ function Both({
   play,
   onPlaying,
   clubs,
+  under,
   steady,
   drawn,
   children,
@@ -389,7 +399,7 @@ function Both({
     <div className="hone-answer" ref={root}>
       <div className="hone-answer__says">
         {children}
-        <Says title={drawn.title} hidden={!shows}>
+        <Says title={drawn.title} hidden={!shows} under={under}>
           {(own || drawn.action) && (
             <>
               {own && /^\d+$/.test(own) && <Plate number={own} size={44} />}

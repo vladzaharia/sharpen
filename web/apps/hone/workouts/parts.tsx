@@ -237,7 +237,7 @@ function stand(names: HTMLElement, { spots, width }: Laid) {
       const b = own[k + 1];
       const from = a ? (a.x + a.w + me.x) / 2 : 0;
       const to = b ? (me.x + me.w + b.x) / 2 : width;
-      li.style.cssText = `left:${from}px;width:${to - from}px;top:${s.top}px;height:${s.base - s.top + s.foot}px;--x:${me.x - from}px;--w:${me.w}px;--y:${s.base - s.top + 8}px`;
+      li.style.cssText = `left:${from}px;width:${to - from}px;top:${s.top}px;height:${s.base - s.top + s.foot}px;--x:${me.x - from}px;--w:${me.w}px;--y:${s.base - s.top + (whole ? 16 : 8)}px`;
     });
   }
   names.classList.toggle("hone-workouts__names--tight", tight);
