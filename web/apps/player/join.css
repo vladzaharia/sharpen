@@ -1,15 +1,25 @@
 @layer screens {
   /* Next, for somebody without a number or a team. */
-  .stride-join__top {
-    max-inline-size: 680px;
-    position: relative;
-    z-index: 1;
+
+  /* The picture of the page takes the field between the words and the buttons. */
+  .stride-join__jersey {
+    container-type: size;
+    display: grid;
+    flex: 1 1 180px;
+    min-block-size: 180px;
+    place-items: center;
+    transition:
+      translate var(--time-enter) var(--spring-settle),
+      opacity var(--time-fade) linear;
   }
-  .stride-join__top > :last-child {
-    --sweater: clamp(130px, 38cqi, 240px);
-    position: absolute;
-    inset-block-start: -14px;
-    inset-inline-end: 0;
+  .stride-join__jersey > .ui-sweater {
+    /* The drawing leaves a margin of its own on every side. */
+    --sweater: min(104cqb, 104cqi, 34rem);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stride-join__jersey {
+      transition: none;
+    }
   }
   .stride-join__for {
     margin: 18px 0 0;
@@ -94,5 +104,13 @@
   .stride-join__foot {
     margin-block-start: auto;
     padding-block-start: 10px;
+  }
+}
+@starting-style {
+  @layer screens {
+    .stride-join__jersey {
+      translate: 0 64px;
+      opacity: 0;
+    }
   }
 }
