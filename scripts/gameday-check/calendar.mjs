@@ -689,7 +689,7 @@ async function actions(h) {
   await ready(page);
   await openPlan(page, "event-e1");
   await row(page, "event-e1")
-    .getByText(/Time changed/)
+    .getByText(/time changed/)
     .waitFor();
   assert.equal(await game.count(), 0);
   await closePlan(page, "event-e1");

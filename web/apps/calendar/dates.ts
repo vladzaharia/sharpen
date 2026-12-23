@@ -99,6 +99,21 @@ export function untilWords(startsAt: number, endsAt: number, timeZone: string) {
   return `Until ${clockFrom(startsAt, endsAt, timeZone)} ${zoneShort(endsAt, timeZone)}`;
 }
 
+/** A plan from its start to its end, the start apart so it can stand large:
+ * "6:30" and "to 7:30 PM PT". */
+export function startAndEnd(
+  startsAt: number,
+  endsAt: number,
+  timeZone: string,
+) {
+  const [start = "", half] = clock(startsAt, timeZone).split(/\s+/u);
+  const ends = `to ${clockFrom(startsAt, endsAt, timeZone)} ${zoneShort(endsAt, timeZone)}`;
+  return {
+    start,
+    rest: half && !ends.includes(half) ? `${half} ${ends}` : ends,
+  };
+}
+
 /** A time of a plan that starts at `startsAt`, with the weekday when it falls on another day. */
 export function clockFrom(startsAt: number, at: number, timeZone: string) {
   const day = gameDateTime(at, timeZone).toPlainDate();

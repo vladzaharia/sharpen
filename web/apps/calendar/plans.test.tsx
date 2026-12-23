@@ -2,13 +2,25 @@ import { Temporal } from "@js-temporal/polyfill";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { Stack } from "../../../packages/ui/src";
-import { awayZone, calendarRange, clockFrom, untilWords } from "./dates";
+import {
+  awayZone,
+  calendarRange,
+  clockFrom,
+  startAndEnd,
+  untilWords,
+} from "./dates";
 import { dayBlocks } from "./day";
 import { filterWords } from "./filters";
 import { addsIce } from "./kinds";
 import type { CalendarItem } from "./model";
 import { type Choices, calendarRows, clearedFrom, waiting } from "./selection";
-import { dayStep, openDepth, openFields, openMark } from "./words";
+import {
+  dayStep,
+  linkedGameWords,
+  openDepth,
+  openFields,
+  openMark,
+} from "./words";
 
 const zone = "America/Los_Angeles";
 const at = (iso: string) => Temporal.Instant.from(iso).epochMilliseconds / 1000;
@@ -74,6 +86,35 @@ it("says when a plan ends, and in which zone", () => {
   );
   expect(untilWords(starts, at("2026-12-24T08:20Z"), zone)).toBe(
     "Until Thu 12:20\u00a0AM PT",
+  );
+});
+
+it("says a plan from its start to its end, the start apart", () => {
+  const evening = at("2026-12-24T02:30Z");
+  expect(startAndEnd(evening, at("2026-12-24T03:30Z"), zone)).toEqual({
+    start: "6:30",
+    rest: "to 7:30\u00a0PM PT",
+  });
+  // The start says which half of the day it is in once the end is in the other.
+  expect(
+    startAndEnd(at("2026-12-23T19:30Z"), at("2026-12-23T21:00Z"), zone),
+  ).toEqual({ start: "11:30", rest: "AM to 1:00\u00a0PM PT" });
+});
+
+it("names the game whose time changed", () => {
+  const game = {
+    opponent: "Ice Hogs",
+    startsAt: 200,
+    endsAt: 300,
+    linkedStartsAt: 100,
+  } as Parameters<typeof linkedGameWords>[1];
+  const event = { startsAt: 0, endsAt: 50 };
+  expect(linkedGameWords(event, game)).toBe("Ice Hogs time changed");
+  expect(linkedGameWords(event, { ...game, kind: "practice" })).toBe(
+    "Practice time changed",
+  );
+  expect(linkedGameWords(event, { ...game, linkedStartsAt: 200 })).toBe(
+    "Before Ice Hogs",
   );
 });
 

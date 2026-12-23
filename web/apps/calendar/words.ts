@@ -97,9 +97,9 @@ export function linkedGameWords(
       ? " · Cancelled"
       : game.status === "postponed"
         ? " · Postponed"
-        : game.startsAt !== game.linkedStartsAt
-          ? " · Time changed"
-          : "";
+        : "";
+  if (!now && game.startsAt !== game.linkedStartsAt)
+    return `${what === "practice" ? "Practice" : what} time changed`;
   return `${when} ${what}${now}`;
 }
 

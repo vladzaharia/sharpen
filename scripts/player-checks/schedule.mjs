@@ -285,7 +285,7 @@ async function agenda(browser, origin, output, width) {
   assert.equal(await body.getByText(/\d+ (in|maybe|out)/).count(), 0);
   // 6:30 in the club is 3:30 on Saturday afternoon where this device is.
   await body.getByText("3:30 PM New Zealand Time", { exact: true }).waitFor();
-  await body.getByText(/^Until 7:30\sPM PT$/).waitFor();
+  await body.getByText(/^to 7:30\sPM PT$/).waitFor();
   for (const choice of await answers(body).getByRole("button").all())
     await assertTouchLink(choice);
   await reply(page, button(answers(body), "Maybe"));

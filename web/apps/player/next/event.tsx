@@ -1,4 +1,4 @@
-import { CalendarDays, Disc3, MapPin, Users } from "lucide-react";
+import { CalendarDays, Clock3, Disc3, MapPin, Users } from "lucide-react";
 import {
   Actions,
   Choice,
@@ -7,7 +7,7 @@ import {
   Poster,
 } from "../../../../packages/ui/src";
 import type { Turn } from "../../../shell/next";
-import { untilWords } from "../../calendar/dates";
+import { startAndEnd } from "../../calendar/dates";
 import { eventCountsWords, linkedGameWords } from "../../calendar/words";
 import { GameDetailsLink } from "../game-link";
 import { ANSWER_WORDS, useEventAnswerer } from "../shared";
@@ -45,16 +45,17 @@ export function EventBody({ job, turn }: { job: JobOf<"event">; turn: Turn }) {
   const noSignal = useNeedsSignal("Your answer needs a signal");
   const who = eventCountsWords(counts);
   const zone = zoneOf(job, home);
+  const { start, rest } = startAndEnd(event.startsAt, event.endsAt, zone);
   const game = event.game?.id === event.gameId ? event.game : null;
   return (
     <>
       <Poster
         lede="In or out?"
-        lines={[dayWord(event.startsAt, home.now, zone)]}
-        aside={untilWords(event.startsAt, event.endsAt, zone)}
+        lines={[dayWord(event.startsAt, home.now, zone), start]}
       />
       <Facts
         items={[
+          { icon: Clock3, text: rest },
           ...(event.place ? [{ icon: MapPin, text: event.place }] : []),
           ...(who ? [{ icon: Users, text: who }] : []),
         ]}
