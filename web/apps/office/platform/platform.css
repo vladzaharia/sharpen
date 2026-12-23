@@ -6,6 +6,14 @@
     min-width: 0;
     container: platform / inline-size;
   }
+  /* An open account or server stands beside the page, not over it. */
+  @media (min-width: 68.75em) {
+    .office-platform.platform-page:is([data-wing="over"] *) {
+      max-width: calc(
+        100vw - var(--aisle) - var(--wing) - var(--lean) - 2 * var(--pad, 28px)
+      );
+    }
+  }
   .office-platform .platform-section,
   .office-platform .platform-column,
   .office-platform.platform-pane {

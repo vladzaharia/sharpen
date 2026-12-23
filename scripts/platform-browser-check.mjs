@@ -259,6 +259,8 @@ try {
     const accountQueries = [];
     const accountSignOuts = [];
     let accountGate = Promise.resolve();
+    // The list as it fails to load, and with nobody in it.
+    let accountList;
     const signedOutAccounts = new Set();
     const removedMethods = [];
     const emailRemoved = new Set();
@@ -335,6 +337,12 @@ try {
         if (!id) {
           const q = new URL(request.url()).searchParams.get("q") ?? "";
           accountQueries.push(q);
+          if (accountList === "down")
+            return route.fulfill({ status: 500, json: { error: "Down." } });
+          if (accountList === "none")
+            return route.fulfill({
+              json: { csrf: "csrf-token", accounts: [] },
+            });
           const hits = accountsFixture.filter(
             (item) =>
               !q ||
@@ -1137,6 +1145,18 @@ try {
       const [skater, long] = accountsFixture;
       const shot = (label) =>
         page.screenshot({ path: `${output}/accounts-${label}-${name}.png` });
+      for (const [state, says] of [
+        ["none", "No accounts yet."],
+        ["down", "Try again"],
+      ]) {
+        accountList = state;
+        await page.goto(`${origin}/platform/accounts`);
+        await page.getByText(says).waitFor();
+        await noOverflow(`accounts, ${state}`);
+        await shot(state);
+      }
+      accountList = undefined;
+      accountQueries.length = 0;
       await page.goto(`${origin}/platform/accounts`);
       const people = page
         .getByRole("table", { name: "Accounts" })
@@ -1148,7 +1168,17 @@ try {
         await page.getByRole("heading", { level: 1 }).textContent(),
         "Accounts",
       );
-      await people.getByText(skater.discordId).waitFor();
+      // A narrow table gives the row to the name. The ID is in the account.
+      assert.equal(
+        await people.getByText(skater.discordId).isVisible(),
+        name === "desktop",
+        `${name}: the Discord ID column`,
+      );
+      if (name !== "desktop")
+        assert.ok(
+          (await people.getByText(long.name).boundingBox()).width > width / 2,
+          `${name}: a long name keeps the width of the row`,
+        );
       assert.ok(
         (await people.first().locator("img").getAttribute("src")).includes(
           `/avatars/${skater.discordId}/${avatarHash}.png`,
@@ -1199,6 +1229,16 @@ try {
         }),
       });
       await section.getByText("Discord", { exact: true }).waitFor();
+      if (name === "desktop") {
+        const table = await page
+          .getByRole("table", { name: "Accounts" })
+          .boundingBox();
+        const side = await page.locator(".shell-shell__side").boundingBox();
+        assert.ok(
+          table.x + table.width <= side.x,
+          `${name}: the open account covers no Discord ID`,
+        );
+      }
       const signOut = section.getByRole("button", {
         name: "Sign out everywhere",
         exact: true,
@@ -1268,7 +1308,8 @@ try {
       accountGate = new Promise((resolve) => {
         release = resolve;
       });
-      await confirmButton.click();
+      // By key: Safari gives a clicked button no focus to keep.
+      await confirmButton.press("Enter");
       // While the request is in flight both buttons are disabled, the pressed one keeps the
       // focus, and neither a click nor Enter sends a second request.
       await confirmButton
