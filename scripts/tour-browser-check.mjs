@@ -306,7 +306,7 @@ try {
         document.activeElement ===
         document.querySelector(
           outcome === "done"
-            ? '[data-tour="requests-list"] button:not(:disabled)'
+            ? '[data-tour="requests-list"] input[type="search"]'
             : '[data-tour="shell-apps"]',
         ),
       outcome,
