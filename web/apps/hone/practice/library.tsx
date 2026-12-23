@@ -1,4 +1,3 @@
-import { Button, ListRow, RowList } from "../../../../packages/ui/src";
 import {
   compareTraining,
   sortOptions as sorts,
@@ -19,12 +18,8 @@ import {
   searchRank,
   smallArea,
 } from "../../../../src/training/practice";
-import { goaliePace } from "../../../../src/training/summary";
 
-import { DrillStats } from "../lesson";
-import { DrillPreview } from "../lesson/preview";
-import { LibraryStyles } from "./catalog";
-import type { Draft, DrillChoice, PlanActions } from "./session";
+import type { Draft, DrillChoice } from "./session";
 
 export const sizes = ["Any size", "Solo", "Pair", "Trio"] satisfies [
   string,
@@ -147,69 +142,5 @@ export function search(filters: Filters, plan: Draft, favorites: number[]) {
       compare(a.x, b.x, sort) ||
       searchRank(a.x, query) - searchRank(b.x, query) ||
       (basics ? byBasics(a.i, b.i) : 0),
-  );
-}
-
-export function Choices({
-  label,
-  choices,
-  actions,
-}: {
-  label: string;
-  choices: DrillChoice[];
-  actions: PlanActions;
-}) {
-  return (
-    <>
-      <LibraryStyles />
-      <RowList
-        className="hp-drills"
-        label={label}
-        cells={{ lead: true, last: true }}
-      >
-        {choices.map((choice) => {
-          const { i, x } = choice;
-          const inPlan = actions.plan.drills.includes(i);
-          const wait =
-            !x.parallel &&
-            x.roles.length + Number(x.selectedGoalie) < x.selectedCount;
-          return (
-            <ListRow
-              key={i}
-              className="hp-rated"
-              lead={<DrillPreview x={x} />}
-              name={x.title}
-              open={
-                <button type="button" onClick={() => actions.open(choice)} />
-              }
-              meta={
-                <>
-                  <span className="hp-drill-meta">
-                    <strong>{x.minutes} min</strong> · {x.skill}
-                    {x.selectedGoalie && ` · ${goaliePace(i)}`}
-                    {wait &&
-                      (x.selectedGoalie && !x.roles.length
-                        ? " · Goalie only"
-                        : " · Take turns")}
-                  </span>
-                  <DrillStats i={i} x={x} />
-                </>
-              }
-              menu={
-                <Button
-                  variant="quiet"
-                  disabled={actions.busy}
-                  aria-pressed={inPlan}
-                  aria-label={`${inPlan ? "Remove from plan" : "Add to plan"} · ${x.title}`}
-                  onClick={() => actions.toggle(choice)}
-                >
-                  {inPlan ? "Remove" : "Add"}
-                </Button>
-              }
-            />
-          );
-        })}
-      </RowList>
-    </>
   );
 }

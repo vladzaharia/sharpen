@@ -94,16 +94,6 @@
   .hone-practice .hp-fields .button[aria-expanded="true"] > svg {
     transform: rotate(180deg);
   }
-  .hone-practice .hp-compare {
-    border-block-start: 1px solid var(--line);
-    padding-block-start: var(--space);
-    gap: var(--space-sm);
-  }
-  .hone-practice .hp-compare > summary {
-    color: var(--accent);
-    min-block-size: var(--control-height);
-    font-weight: var(--weight-strong);
-  }
   .hone-practice .hp-steps {
     display: grid;
     gap: var(--space-sm);
@@ -159,19 +149,9 @@
   .hone-practice .hp-history .list-row {
     padding-inline: 0;
   }
-  .hone-practice .hp-countdown {
-    color: var(--accent);
-    font-size: calc(1.75 * var(--text-display));
-    line-height: var(--leading-tight);
-    font-weight: var(--weight-strong);
-    text-align: center;
-  }
   @container practice (inline-size >= 48rem) {
     .hone-practice .hp-columns {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .hone-practice .hp-library {
-      grid-template-columns: minmax(18rem, 1fr) minmax(0, 1.6fr);
     }
     .hone-practice .hp-history {
       max-inline-size: 52rem;
@@ -179,9 +159,6 @@
   }
   /* Reserve the full width for the demonstration on a sideways phone. */
   @media screen and (orientation: landscape) and (max-height: 30rem) {
-    .hone-practice :is(.hp-drill-grid, .hp-columns):has(.hone-board) {
-      grid-template-columns: minmax(0, 1fr);
-    }
     .hone-away:has(.hone-board) {
       padding-block-start: var(--space-xs);
       gap: var(--space-xs);
