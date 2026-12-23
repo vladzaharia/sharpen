@@ -5,6 +5,7 @@ import {
   FDROID_URL,
   TESTFLIGHT,
 } from "../src/core/downloads.ts";
+import { assertReadable } from "./browser-media.mjs";
 
 const footprint = (target) =>
   target.evaluate((node) => [
@@ -34,24 +35,23 @@ export async function checkDownloads(page, app) {
         link.textContent,
         link.href,
         [...mark.classList].find((name) => name.startsWith("platform-mark--")),
-        getComputedStyle(link).getPropertyValue("--primary").trim(),
       ];
     }),
   );
   assert.deepEqual(
     actions,
     [
-      ["TestFlight", TESTFLIGHT[app], "platform-mark--ios", "#4aa5ff"],
+      ["TestFlight", TESTFLIGHT[app], "platform-mark--ios"],
       [
         "APK",
         `${DOWNLOADS_URL}#${name.toLowerCase()}`,
         "platform-mark--android",
-        "#34a853",
       ],
-      ["F-Droid", FDROID_URL, "platform-mark--fdroid", "#8ab000"],
+      ["F-Droid", FDROID_URL, "platform-mark--fdroid"],
     ],
     `${name} downloads`,
   );
+  await assertReadable(page, ".download-links .button", `${name} downloads`);
 }
 
 const said = (page, text) =>

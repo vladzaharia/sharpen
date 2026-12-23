@@ -81,7 +81,7 @@ export function downloadLink(
   return h(
     "a",
     {
-      className: "button button--primary download-link",
+      className: "button",
       "data-platform": platform,
       "aria-description": platform === "ios" ? "iPhone and iPad" : "Android",
       ...props,
