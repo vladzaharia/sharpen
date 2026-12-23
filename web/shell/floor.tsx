@@ -43,7 +43,6 @@ export function Floor({ colors }: { colors?: SweaterColors }) {
           {
             ...rinkInks,
             "--dry": mix(ICE.sheet, ICE.crease, 0.45),
-            "--skin": mix(ICE.open, ICE.sheet, 0.55),
             "--cloth": kit.body,
             "--trim": kit.stripe,
           } as CSSProperties
@@ -79,20 +78,8 @@ export function Floor({ colors }: { colors?: SweaterColors }) {
           <path data-part="dry" d="M84 24h42v44H84z" />
           <rect data-part="dark" x="24" y="16" width="48" height="60" rx="5" />
           <ellipse data-part="wheel" cx="65" cy="46" rx="4" ry="11" />
-          <path data-part="arms" d="M40 30l12-1 10 8M40 62l12 1 10-8" />
-          <rect
-            data-part="driver"
-            x="29"
-            y="26"
-            width="19"
-            height="40"
-            rx="5"
-          />
-          <circle data-part="skin" cx="63" cy="38" r="4" />
-          <circle data-part="skin" cx="63" cy="54" r="4" />
-          <path data-part="skin" d="M46 39h7v14h-7z" />
-          <rect data-part="snow" x="28" y="35" width="23" height="22" rx="10" />
-          <path data-part="band" d="M29 46h21" />
+          <path data-part="seat" d="M30 33h14a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H30z" />
+          <path data-part="back" d="M28 32v28" />
           <path data-part="light" d="M142 20h5v12h-5zM142 60h5v12h-5z" />
         </svg>
       </div>
