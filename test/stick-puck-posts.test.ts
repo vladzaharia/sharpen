@@ -36,6 +36,7 @@ import {
   verifyStored,
   workshop,
 } from "./helpers";
+import { messageViolations } from "./message-rules";
 import { expectLogs, outbound } from "./setup";
 import {
   arenaWeek,
@@ -118,7 +119,9 @@ function discord() {
   });
 }
 const sent = (method: string) => calls.filter((c) => c.method === method);
-const text = (call: Call | undefined) => JSON.stringify(call?.body ?? {});
+// Clocks and counts are tied with hard spaces.
+const text = (call: Call | undefined) =>
+  JSON.stringify(call?.body ?? {}).replaceAll("\u00a0", " ");
 const named = (call: Call) =>
   SEATTLE.rinks.find((r) => text(call).includes(r.name))?.id;
 
@@ -201,7 +204,12 @@ describe("weekly posts", () => {
     await pass();
     expect(sent("POST").map(named)).toEqual(RINKS);
     expect(sent("POST").every((c) => c.url.includes(CHANNEL))).toBe(true);
-    for (const call of calls)
+    // Last week's messages go once the new ones stand.
+    expect(calls.map((c) => c.method)).toEqual([
+      ...RINKS.map(() => "POST"),
+      ...RINKS.map(() => "DELETE"),
+    ]);
+    for (const call of sent("POST"))
       expect(call.body.allowed_mentions).toEqual({ parse: [] });
   });
 
@@ -299,9 +307,14 @@ describe("weekly posts", () => {
   });
 
   it("edits the arena once when a session with spots starts, with no feed change", async () => {
-    const sessions = fixtureSessions().map((s) =>
-      s.rinkId === "kraken" ? { ...s, spots: { left: 9, capacity: 34 } } : s,
-    );
+    // A week of few times says each one's spots.
+    const sessions = [
+      ...fixtureSessions(["kraken"]),
+      ...fixtureSessions()
+        .filter((s) => s.rinkId === "kraken")
+        .slice(0, 3)
+        .map((s) => ({ ...s, spots: { left: 9, capacity: 34 } })),
+    ];
     feed.weeks.set(WEEK, snapshotOf(WEEK, sessions, "s1"));
     now("2026-12-14T02:00:00Z");
     await pass();
@@ -311,9 +324,13 @@ describe("weekly posts", () => {
         list
           .map(text)
           .join("")
-          .match(/ 9 left/g) ?? []
+          .match(/ 9 spots/g) ?? []
       ).length;
-    const before = count(sent("POST").filter((c) => named(c) === "kraken"));
+    const before = count(
+      sent("POST")
+        .filter((c) => named(c) === "kraken")
+        .slice(-1),
+    );
     expect(before).toBeGreaterThan(0);
     calls.length = 0;
     vi.setSystemTime(first.startsAt * 1000 + MINUTE_MS);
@@ -326,7 +343,7 @@ describe("weekly posts", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("makes no edit when a session with no published capacity starts", async () => {
+  it("takes a time off the post when it starts, with no published capacity", async () => {
     const sessions = fixtureSessions().map(
       ({ spots: _spots, goalies: _goalies, ...session }) => session,
     );
@@ -334,10 +351,20 @@ describe("weekly posts", () => {
     now("2026-12-14T02:00:00Z");
     await pass();
     const first = sessions.find((s) => s.rinkId === "kraken") as Session;
+    const before = text(
+      sent("POST")
+        .filter((c) => named(c) === "kraken")
+        .at(-1),
+    );
     calls.length = 0;
     vi.setSystemTime(first.startsAt * 1000 + MINUTE_MS);
     await pass();
-    expect(sent("PATCH")).toEqual([]);
+    const edit = sent("PATCH").find((c) => named(c) === "kraken");
+    expect(before).toContain("**Mon 14** 5:00 AM");
+    expect(text(edit)).not.toContain("**Mon 14** 5:00 AM");
+    calls.length = 0;
+    await pass();
+    expect(calls).toHaveLength(0);
   });
 
   it("keeps the posts as they were when the feed is unreachable", async () => {
@@ -349,7 +376,10 @@ describe("weekly posts", () => {
     now("2026-12-14T02:05:00Z");
     await pass();
     expect(calls).toHaveLength(0);
-    expect((await spPosts()).every((p) => p.message_id && p.active)).toBe(true);
+    const standing = (await spPosts()).filter((p) =>
+      p.id.startsWith(`sp:${WEEK}:`),
+    );
+    expect(standing.every((p) => p.message_id && p.active)).toBe(true);
   });
 
   it("drops past days at local midnight and retires the posts at the week's end", async () => {
@@ -358,13 +388,13 @@ describe("weekly posts", () => {
     const first = sent("POST")
       .filter((c) => named(c) === "kraken")
       .at(-1);
-    expect(text(first)).toContain("Mon, Dec 14");
+    expect(text(first)).toContain("**Mon 14**");
     calls.length = 0;
     now("2026-12-16T08:00:01Z");
     await pass();
     const edited = sent("PATCH").find((c) => named(c) === "kraken");
-    expect(text(edited)).not.toContain("Mon, Dec 14");
-    expect(text(edited)).toContain("Wed, Dec 16");
+    expect(text(edited)).not.toContain("**Mon 14**");
+    expect(text(edited)).toContain("**Today** 5:00 AM");
     // With no next week listed, the post says so for a week, then goes.
     calls.length = 0;
     now("2026-12-21T08:00:01Z");
@@ -388,13 +418,19 @@ describe("weekly posts", () => {
     await configure({ channelId: OTHER_CHANNEL });
     await pass();
     const fresh = sent("POST").filter((c) => c.url.includes(OTHER_CHANNEL));
-    expect(fresh.map(named).sort()).toEqual([...RINKS, ...RINKS].sort());
-    // Retire both weeks in the old channel.
-    const gone = sent("DELETE");
-    expect(gone).toHaveLength(2 * RINKS.length);
+    const standing = (await spPosts()).filter(
+      (p) => p.active && p.message_id && p.channel_id === OTHER_CHANNEL,
+    );
+    expect(standing.map((p) => p.id).sort()).toEqual(
+      RINKS.map((id) => `sp:${WEEK}:${id}`).sort(),
+    );
+    expect(new Set(fresh.map(named))).toEqual(new Set(RINKS));
+    // The old channel's messages go.
     expect(
-      gone.every((c) => c.url.includes(`/channels/${CHANNEL}/messages/`)),
-    ).toBe(true);
+      sent("DELETE").filter((c) =>
+        c.url.includes(`/channels/${CHANNEL}/messages/`),
+      ),
+    ).toHaveLength(RINKS.length);
     expect(await cleanupRows()).toEqual([]);
   });
 
@@ -443,7 +479,7 @@ describe("weekly posts", () => {
     expect(await unposted()).toEqual([]);
   });
 
-  it("splits a long arena into a continuation message", async () => {
+  it("keeps a long arena's week in one message within Discord's limits", async () => {
     const renton = fixtureSessions().filter(
       (s) => s.rinkId === "snoking-renton",
     );
@@ -458,8 +494,9 @@ describe("weekly posts", () => {
     now("2026-12-14T02:00:00Z");
     await pass();
     const ids = (await spPosts()).map((p) => p.id);
-    expect(ids).toContain(`sp:${WEEK}:snoking-renton:2`);
-    expect(ids).not.toContain(`sp:${WEEK}:kraken:2`);
+    expect(ids.filter((id) => id.endsWith(":2"))).toEqual([]);
+    const post = sent("POST").find((c) => named(c) === "snoking-renton");
+    expect(messageViolations(post?.body as never)).toEqual([]);
   });
 });
 
@@ -498,14 +535,13 @@ describe("retired posts", () => {
     now("2026-12-14T02:00:00Z");
     await configure();
     await pass();
+    // Last week's messages went as these were posted.
+    calls.length = 0;
   });
 
-  it("deletes both expired weeks once under duplicate ticks", async () => {
-    const week = [
-      ...(await messagesOf(PAST)),
-      ...(await messagesOf(WEEK)),
-    ].sort();
-    expect(week).toHaveLength(2 * RINKS.length);
+  it("deletes an expired week once under duplicate ticks", async () => {
+    const week = await messagesOf(WEEK);
+    expect(week).toHaveLength(RINKS.length);
     now("2026-12-28T08:00:01Z");
     await pass();
     expect(deletedIds()).toEqual(week);
@@ -515,7 +551,7 @@ describe("retired posts", () => {
       runDurableObjectAlarm(workshop()),
     ]);
     await pass(2);
-    expect(sent("DELETE")).toHaveLength(2 * RINKS.length);
+    expect(sent("DELETE")).toHaveLength(RINKS.length);
     expect(await cleanupRows()).toEqual([]);
   });
 
@@ -571,88 +607,55 @@ describe("retired posts", () => {
     expect(await cleanupRows()).toEqual([]);
   });
 
-  it("deletes a continuation message that is no longer needed, and posts it again when it is", async () => {
-    const renton = fixtureSessions().filter(
-      (s) => s.rinkId === "snoking-renton",
+  it("takes down a continuation message an older week left behind", async () => {
+    const part2 = `sp:${WEEK}:snoking-renton:2`;
+    await runInDurableObject(workshop(), (_instance, state) =>
+      state.storage.sql.exec(
+        `INSERT INTO posts (id, kind, channel_id, message_id, expires_at, publish_at, next_attempt, module, subject)
+         SELECT ?, kind, channel_id, '100000000000000999', expires_at, publish_at, 0, module, subject
+         FROM posts WHERE id = ?`,
+        part2,
+        `sp:${WEEK}:snoking-renton`,
+      ),
     );
-    const extra = Array.from({ length: 70 }, (_, i): Session => {
-      const base = renton[i % renton.length] as Session;
-      return { ...base, ref: `extra-${i}`, startsAt: base.startsAt + 60 };
-    });
-    const long = snapshotOf(WEEK, [...renton, ...extra], "long");
-    feed.weeks.set(WEEK, long);
     now("2026-12-14T02:05:00Z");
     await pass();
-    const part2 = `sp:${WEEK}:snoking-renton:2`;
-    const rowOf = async () => (await spPosts()).find((p) => p.id === part2);
-    const message = (await rowOf())?.message_id;
-    expect(message).toBeTruthy();
-    // A pull that finds no sessions retires it.
-    feed.weeks.set(WEEK, snapshotOf(WEEK, [], "none"));
-    calls.length = 0;
-    now("2026-12-14T02:10:00Z");
-    await pass(3);
-    expect(await rowOf()).toMatchObject({ active: 0, message_id: null });
-    expect(deletedIds()).toEqual([message]);
-    // The sessions come back: the part is active again and has a new message.
-    feed.weeks.set(WEEK, snapshotOf(WEEK, [...renton, ...extra], "back"));
-    calls.length = 0;
-    now("2026-12-14T02:15:00Z");
-    await pass(3);
-    const back = await rowOf();
-    expect(back?.active).toBe(1);
-    expect(back?.message_id).toBeTruthy();
-    expect(back?.message_id).not.toBe(message);
-    expect(sent("DELETE")).toHaveLength(0);
+    expect(deletedIds()).toEqual(["100000000000000999"]);
+    expect((await spPosts()).find((p) => p.id === part2)).toMatchObject({
+      active: 0,
+      message_id: null,
+    });
   });
 
   it("deletes the message of a post retired on purpose even when its last edit had failed, and keeps one that gave up", async () => {
-    const renton = fixtureSessions().filter(
-      (s) => s.rinkId === "snoking-renton",
-    );
-    const extra = Array.from({ length: 70 }, (_, i): Session => {
-      const base = renton[i % renton.length] as Session;
-      return { ...base, ref: `extra-${i}`, startsAt: base.startsAt + 60 };
-    });
-    feed.weeks.set(WEEK, snapshotOf(WEEK, [...renton, ...extra], "long"));
-    now("2026-12-14T02:05:00Z");
-    await pass();
-    const part2 = `sp:${WEEK}:snoking-renton:2`;
+    const renton = `sp:${WEEK}:snoking-renton`;
     const kraken = `sp:${WEEK}:kraken`;
     const rowOf = async (id: string) =>
       (await spPosts()).find((p) => p.id === id);
-    const continuation = (await rowOf(part2))?.message_id;
-    const failed = (await rowOf(kraken))?.message_id;
-    expect(continuation).toBeTruthy();
-    // The continuation's last edit failed in passing; the other post gave up (its message was deleted in Discord).
+    const kept = (await rowOf(kraken))?.message_id;
+    const gone = (await rowOf(renton))?.message_id as string;
+    // One post's last edit failed in passing; the other gave up (its message was deleted in Discord).
     await runInDurableObject(workshop(), (_instance, state) => {
       state.storage.sql.exec(
         "UPDATE posts SET last_error = 'Discord kept failing. Repost to try again.' WHERE id = ?",
-        part2,
+        renton,
       );
       state.storage.sql.exec(
         "UPDATE posts SET active = 0, last_error = 'Announcement was deleted.' WHERE id = ?",
         kraken,
       );
     });
-    // The continuation is no longer needed.
-    feed.weeks.set(
-      WEEK,
-      snapshotOf(WEEK, fixtureSessions(["snoking-renton"]), "short"),
-    );
+    // The next week's posts stand: this week's go.
     calls.length = 0;
-    now("2026-12-14T02:10:00Z");
-    await pass(3);
-    expect(await rowOf(part2)).toMatchObject({ active: 0, message_id: null });
-    expect(deletedIds()).toEqual([continuation]);
-    expect((await rowOf(kraken))?.message_id).toBe(failed);
+    now("2026-12-21T02:00:00Z");
+    await pass();
+    expect(await rowOf(renton)).toMatchObject({ active: 0, message_id: null });
+    expect(deletedIds()).toContain(gone);
+    expect((await rowOf(kraken))?.message_id).toBe(kept);
   });
 
   it("deletes the messages when the area is cleared", async () => {
-    const old = [
-      ...(await messagesOf(PAST)),
-      ...(await messagesOf(WEEK)),
-    ].sort();
+    const old = await messagesOf(WEEK);
     await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.sql.exec("UPDATE sp_settings SET area = NULL WHERE id = 1"),
     );
@@ -720,41 +723,48 @@ describe("a week the feed cannot give", () => {
   });
 });
 
-describe("an arena that does not fit", () => {
-  it("is logged with its rink and leaves the other arenas posted", async () => {
-    expectLogs("sp_arena_sync_failed");
+describe("an arena that cannot be read", () => {
+  const rentonAs = async (sessions: (base: Session) => Session[]) => {
     discord();
     now("2026-12-14T02:00:00Z");
     await configure();
-    const renton = fixtureSessions().filter(
+    const base = fixtureSessions().find(
       (s) => s.rinkId === "snoking-renton",
-    );
-    const base = renton[0] as Session;
-    const huge = [
-      { ...base, ref: "normal", surface: "East" },
-      { ...base, ref: "unrenderable", surface: "x".repeat(4100) },
-    ];
+    ) as Session;
     feed.weeks.set(
       WEEK,
       snapshotOf(
         WEEK,
-        [...fixtureSessions(["snoking-renton"]), ...huge],
-        "huge",
+        [...fixtureSessions(["snoking-renton"]), ...sessions(base)],
+        "odd",
       ),
     );
+  };
+
+  it("is logged with its rink and leaves the other arenas posted", async () => {
+    expectLogs("post_render_failed");
+    // No date can be made of this start.
+    await rentonAs((base) => [{ ...base, ref: "broken", startsAt: 1e20 }]);
     const logged = vi.spyOn(console, "error");
-    await pass(2);
-    expect(
-      sent("POST")
-        .filter((c) => c.url.includes(CHANNEL))
-        .map(named)
-        .filter((id) => id !== "snoking-renton"),
-    ).toHaveLength(2 * (RINKS.length - 1));
+    await pass();
+    expect(new Set(sent("POST").map(named))).toEqual(
+      new Set(RINKS.filter((id) => id !== "snoking-renton")),
+    );
     expect(
       logged.mock.calls.some(([line]) =>
-        String(line).includes('"rinkId":"snoking-renton"'),
+        String(line).includes("snoking-renton"),
       ),
     ).toBe(true);
+  });
+
+  it("cuts an unreasonably long sheet name so the message still fits", async () => {
+    await rentonAs((base) => [
+      { ...base, ref: "normal", surface: "East" },
+      { ...base, ref: "long", surface: "x".repeat(4100) },
+    ]);
+    await pass();
+    const post = sent("POST").find((c) => named(c) === "snoking-renton");
+    expect(messageViolations(post?.body as never)).toEqual([]);
   });
 });
 
@@ -868,7 +878,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     "sp:2026-12-14:snoking-snoqualmie": "bbe620de:0:1:2026-12-14:0",
   };
 
-  it("an upgraded server keeps its messages when the feed already holds new-format weeks and serves a new version", async () => {
+  it("an upgraded server keeps and restyles its messages when the feed already holds new-format weeks and serves a new version", async () => {
     await configure({ dropInChannelId: null });
     now("2026-12-14T02:00:00Z");
     await pass();
@@ -917,18 +927,21 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
           .one(),
       ),
     ).toEqual({ version: `new-${WEEK}` });
-    expect([
-      sent("POST").length,
-      sent("PATCH").length,
-      sent("DELETE").length,
-    ]).toEqual([0, 0, 0]);
+    // Each message takes the new look once; nothing is posted or deleted.
+    expect([sent("POST").length, sent("DELETE").length]).toEqual([0, 0]);
+    expect(sent("PATCH").map(named)).toEqual(
+      RINKS.filter((id) => `sp:${WEEK}:${id}` in LEGACY_PHASES),
+    );
+    calls.length = 0;
+    await pass();
+    expect(calls).toHaveLength(0);
     expect((await spPosts()).map((p) => [p.id, p.message_id])).toEqual(before);
     expect(
       await sql((db) => db.exec("SELECT user_id FROM sp_going").toArray()),
     ).toEqual([{ user_id: "900000000000000001" }]);
   });
 
-  it("an upgraded server keeps its Stick and Puck messages and picks", async () => {
+  it("an upgraded server keeps and restyles its Stick and Puck messages and picks", async () => {
     await configure({ dropInChannelId: null });
     now("2026-12-14T02:00:00Z");
     await pass();
@@ -978,11 +991,14 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     now("2026-12-14T02:05:00Z");
     await pass();
     await pass();
-    expect([
-      sent("POST").length,
-      sent("PATCH").length,
-      sent("DELETE").length,
-    ]).toEqual([0, 0, 0]);
+    // Each message takes the new look once; nothing is posted or deleted.
+    expect([sent("POST").length, sent("DELETE").length]).toEqual([0, 0]);
+    expect(sent("PATCH").map(named)).toEqual(
+      RINKS.filter((id) => `sp:${WEEK}:${id}` in LEGACY_PHASES),
+    );
+    calls.length = 0;
+    await pass();
+    expect(calls).toHaveLength(0);
     expect((await spPosts()).map((p) => [p.id, p.message_id])).toEqual(before);
     expect((await spPosts()).map((p) => p.id)).toContain(`sp:${WEEK}:kraken`);
     expect(
@@ -1068,9 +1084,9 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     await pass();
     if ((await spPosts()).some((row) => row.active && !row.message_id))
       await runDurableObjectAlarm(workshop());
-    const rows = await spPosts();
+    const rows = (await spPosts()).filter((row) => row.active);
     expect(rows.every((row) => row.message_id)).toBe(true);
-    expect(sent("POST")).toHaveLength(rows.length);
+    expect(sent("POST")).toHaveLength((await spPosts()).length);
   };
 
   it("a drop-in change edits only that message", async () => {
@@ -1237,32 +1253,20 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     ).toHaveLength(1);
   });
 
-  it("one channel for both: headings carry the kind", async () => {
+  it("one channel for both: each message names its kind, and a channel split moves only the drop-ins", async () => {
     await configure({ dropInChannelId: CHANNEL });
     now("2026-12-10T20:00:00Z");
     await pass();
     const kraken = SEATTLE.rinks.find((r) => r.id === "kraken")?.name as string;
     const bodies = sent("POST").map(text);
-    expect(
-      bodies.some((b) => b.includes(`### Stick and Puck · ${kraken}`)),
-    ).toBe(true);
-    expect(bodies.some((b) => b.includes(`### Drop in · ${kraken}`))).toBe(
-      true,
-    );
+    expect(bodies.some((b) => /### Stick and Puck /.test(b))).toBe(true);
+    expect(bodies.some((b) => /### Drop-in /.test(b))).toBe(true);
     expect(sent("POST").every((c) => c.url.includes(CHANNEL))).toBe(true);
     const dropInMessages = (await idsOf("di:")).map((p) => p.message_id).sort();
     calls.length = 0;
     await configure({ dropInChannelId: OTHER_CHANNEL });
     await pass();
-    const edits = sent("PATCH");
-    expect(edits).toHaveLength(RINKS.length);
-    expect(edits.every((c) => !text(c).includes("Stick and Puck ·"))).toBe(
-      true,
-    );
-    expect(edits.every((c) => c.url.includes(CHANNEL))).toBe(true);
-    expect(text(edits.find((c) => named(c) === "kraken"))).toContain(
-      `### ${kraken}`,
-    );
+    expect(sent("PATCH")).toHaveLength(0);
     expect(sent("POST").every((c) => c.url.includes(OTHER_CHANNEL))).toBe(true);
     expect(deletedIds()).toEqual(dropInMessages);
   });
@@ -1292,7 +1296,8 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     await pass();
     expect(sent("PATCH")).toHaveLength(1);
     expect(sent("PATCH")[0]?.url).toContain(target);
-    expect(text(sent("PATCH")[0])).toContain("Female only");
+    // The added time is listed; its audience stands in the picker.
+    expect(text(sent("PATCH")[0])).toContain("**Mon 14** 5:00 AM, 6:00 AM");
     expect(sent("POST")).toHaveLength(0);
     expect(sent("DELETE")).toHaveLength(0);
     await runInDurableObject(workshop(), (_instance, state) =>
@@ -1313,7 +1318,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     await configure({ groups: [] });
     await pass();
     expect(sent("PATCH")).toHaveLength(1);
-    expect(text(sent("PATCH")[0])).not.toContain("Female only");
+    expect(text(sent("PATCH")[0])).not.toContain("6:00 AM");
     expect(sent("POST")).toHaveLength(0);
     expect(sent("DELETE")).toHaveLength(0);
     expect(

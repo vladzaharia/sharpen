@@ -15,6 +15,7 @@ import {
 import {
   type Button,
   type Buttons,
+  cut,
   type Fact,
   fact,
   list,
@@ -375,8 +376,8 @@ function lines(week: ArenaWeek, live: IceTime[], skating: Skating): string {
       const { skate, inGoal, session, name, audience } = time;
       const what = [
         `**${day(time)}** ${tied(time.clock)}${even ? "" : ` to ${tied(time.end)}`}`,
-        sheets && session.surface && tied(session.surface),
-        name,
+        sheets && session.surface && tied(cut(session.surface, 40)),
+        name && cut(name, 60),
         spotsOf(time, week.kind),
         audience && tied(audience),
       ]
