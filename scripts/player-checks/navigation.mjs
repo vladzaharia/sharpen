@@ -352,6 +352,27 @@ async function teamShortcuts(browser, origin, output) {
   await page.context().close();
 }
 
+/** A shut group's row of signs has a name on each, on hover and read out. */
+async function foldedGroups(browser, origin) {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+  });
+  await fixtureMedia(page);
+  await mockPlayer(page, origin);
+  await page.goto(playerUrl(origin));
+  const fold = places(page).locator("button[aria-expanded=false]").first();
+  const signs = fold.locator(".shell-everything__signs > span");
+  await signs.first().waitFor();
+  const names = await signs.evaluateAll((found) =>
+    found.map((sign) => sign.title),
+  );
+  assert.ok(names.length && names.every(Boolean), `Unnamed signs: ${names}`);
+  assert.ok(
+    (await fold.locator("[hidden]").textContent()).startsWith(names.join(", ")),
+  );
+  await page.context().close();
+}
+
 /** Every link of the account card: what is about the person opens beside the
  * page, and only their skates and their sign-in account are pages of their own. */
 async function accountLinks(browser, origin) {
@@ -522,6 +543,7 @@ async function deadEnds(browser, origin) {
 export default async function ({ browser, origin, output }) {
   await deadEnds(browser, origin);
   await accountLinks(browser, origin);
+  await foldedGroups(browser, origin);
   await teamShortcuts(browser, origin, output);
   await pendingTabs(browser, origin);
   await switchClub(browser, origin, output);
