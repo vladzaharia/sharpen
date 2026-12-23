@@ -34,6 +34,8 @@ import type { HubData, Screen, Visit } from "./data";
 export type Door = { name: string; icon: LucideIcon } & (
   | { go: [page: Screen, detail?: string] }
   | { visit: Visit }
+  /** A page of the guides, which opens beside Hone. */
+  | { doc: string }
 );
 export type Wing = {
   name: "Film" | "On the ice" | "In goal" | "Off the ice";
@@ -120,6 +122,11 @@ export function wings(data: HubData, staff: boolean, goalie: boolean): Wing[] {
                 go: ["matchups"],
               },
             staff && { name: MANAGE_FILM, icon: Upload, go: ["video"] },
+            {
+              name: "Hone+ guide",
+              icon: BookOpen,
+              doc: `/docs/hone+/${staff ? "captain" : "player"}`,
+            },
           ]
         : [],
     ],

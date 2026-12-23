@@ -79,6 +79,12 @@ function markup(start: PracticeProps["start"], data: PracticeState = state) {
   );
 }
 
+describe("A running session", () => {
+  it("stands in the page's frame, not under the header", () => {
+    expect(markup("skate")).toContain('class="app-content hone-practice"');
+  });
+});
+
 describe("Practice library", () => {
   const empty = draftOf(null);
   it("searches the exact setup and keeps bookmarks separate from plans", () => {

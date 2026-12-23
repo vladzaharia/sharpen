@@ -182,7 +182,7 @@ export function Yours(room: Room) {
 }
 
 /** Where the workout under way stopped. */
-function Stopped({ active }: { active: ActiveWorkout }) {
+export function Stopped({ active }: { active: ActiveWorkout }) {
   const sheet = activeSheet(active);
   const next = sheet && nextSet(sheet);
   const exercise = next && movementFor(next.line.id).title;
@@ -209,10 +209,6 @@ export function Workouts(room: Browse) {
   const done = lastDone(state, work);
   const list = browseWorkouts(filters);
   const first = !state.log.length && !state.plan?.length;
-  const plan = state.plan ?? [];
-  const _planned = plan.length ? ofKey(planKey(plan) ?? "") : undefined;
-  const _routines = (state.routines ?? []).map(ofRoutine);
-  const _log = logged(state.log);
   const count = used(filters, room.role);
   return (
     <Place

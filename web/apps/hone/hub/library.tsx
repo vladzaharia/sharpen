@@ -3,7 +3,9 @@ import { ListRow, RowList, Ruler } from "../../../../packages/ui/src";
 import { trainingPosition } from "../../../../src/team/coaching/practice-reads";
 import { previewDrill } from "../../../../src/training/practice";
 import { summaries } from "../../../../src/training/summary";
+import { appHref } from "../../../client";
 import { Task } from "../../../shell/side";
+import { ExternalLink } from "../../../workspace";
 import { DrillStill } from "../film";
 import type { HomeProps } from "../hub";
 import { wings } from "../places";
@@ -84,15 +86,22 @@ export function Library({
             <ul>
               {doors.map((door) => (
                 <li key={door.name}>
-                  <button
-                    type="button"
-                    onClick={leave(() =>
-                      "go" in door ? go(...door.go) : visit?.(door.visit),
-                    )}
-                  >
-                    <door.icon aria-hidden />
-                    {door.name}
-                  </button>
+                  {"doc" in door ? (
+                    <ExternalLink href={appHref(door.doc)}>
+                      <door.icon aria-hidden />
+                      {door.name}
+                    </ExternalLink>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={leave(() =>
+                        "go" in door ? go(...door.go) : visit?.(door.visit),
+                      )}
+                    >
+                      <door.icon aria-hidden />
+                      {door.name}
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

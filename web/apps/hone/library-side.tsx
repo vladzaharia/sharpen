@@ -9,6 +9,7 @@ import { type CSSProperties, type ReactNode, useContext } from "react";
 import { Button, IconButton } from "../../../packages/ui/src";
 import type { PracticeLog } from "../../../src/team/coaching/practice-api";
 import { elapsedSeconds } from "../../../src/training/timing";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { FrameContext } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { plural } from "../../team/format";
@@ -180,7 +181,10 @@ export function PlanSide({
 }
 
 const part = (at: number, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat("en-US", options).format(new Date(at * 1000));
+  new Intl.DateTimeFormat("en-US", {
+    ...options,
+    timeZone: DEFAULT_TIMEZONE,
+  }).format(new Date(at * 1000));
 
 function Last({ session }: { session: PracticeLog }) {
   const { at, people, goalie, minutes } = session;

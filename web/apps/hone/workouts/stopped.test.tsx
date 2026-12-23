@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { defaultSheet } from "../../../../src/training/away/session";
 import type { ActiveWorkout } from "../../../../src/training/away/workout";
 import { StageContext } from "../../../shell/stage";
+import { TrainAway } from "../away";
 import { Workouts } from "./workouts";
 
 /** First strides, with this many of its sets done in order. */
@@ -21,6 +22,8 @@ function running(done: number, paused?: number): ActiveWorkout {
 // A linked stylesheet with no address is a React error, and a test fails on it.
 vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
 vi.mock("./workouts.css?url", () => ({ default: "/workouts.css" }));
+
+vi.mock("../film/drills.css?url", () => ({ default: "/drills.css" }));
 
 const nothing = () => {};
 const stage = {
@@ -78,5 +81,42 @@ describe("The line of a workout under way", () => {
   });
   it("is absent while no workout is under way", () => {
     expect(line()).toBeUndefined();
+  });
+});
+
+/** A tab of the workouts, with this workout under way. */
+function tab(detail: string, active?: ActiveWorkout) {
+  const yes = async () => true;
+  const data = {
+    now: 100,
+    practice: { strength: { saved: [], log: [], active } },
+  } as unknown as Parameters<typeof TrainAway>[0]["data"];
+  return renderToStaticMarkup(
+    <StageContext value={stage}>
+      <TrainAway
+        data={data}
+        detail={detail}
+        receivedAt={0}
+        busy={false}
+        send={yes}
+        onBack={nothing}
+        ice={nothing}
+      />
+    </StageContext>,
+  ).replace(/<[^>]+>/g, "|");
+}
+
+describe("A workout under way, on the other tabs", () => {
+  it.each(["skills", "exercises", "log"])(
+    "can be resumed from %s",
+    (detail) => {
+      const page = tab(detail, running(1, 60));
+      expect(page).toContain("Resume");
+      expect(page).toContain("Paused");
+      expect(page).toContain("Set 2 of 2");
+    },
+  );
+  it("is not offered while none is under way", () => {
+    expect(tab("exercises")).not.toContain("Resume");
   });
 });

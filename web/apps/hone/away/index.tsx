@@ -25,11 +25,11 @@ import { Exercises } from "../workouts/exercises";
 import { WorkoutGuide } from "../workouts/guide";
 import { Log, LoggedPage } from "../workouts/log";
 import { type Filters, ofKey, type Room } from "../workouts/model";
-import { Stale } from "../workouts/parts";
+import { Running, Stale, Start } from "../workouts/parts";
 import { Plan } from "../workouts/plan";
 import { Skill, Skills } from "../workouts/skills";
 import { WorkoutPage } from "../workouts/workout";
-import { Gone, Workouts } from "../workouts/workouts";
+import { Gone, Stopped, Workouts } from "../workouts/workouts";
 import styles from "./away.css?url";
 import { Editor, type RoutineDraft } from "./editor";
 import logStyles from "./log.css?url";
@@ -245,7 +245,20 @@ export function TrainAway({
   }
   return (
     <div ref={root} tabIndex={-1}>
-      <Stale value={stale}>{screen()}</Stale>
+      <Stale value={stale}>
+        <Running
+          value={
+            active && (
+              <>
+                <Stopped active={active} />
+                <Start {...{ state, busy, open }} begin={async () => true} />
+              </>
+            )
+          }
+        >
+          {screen()}
+        </Running>
+      </Stale>
     </div>
   );
 }

@@ -10,6 +10,7 @@ import {
 import type { PracticeLog } from "../../../src/team/coaching/practice-api";
 import { practiceGroupLabel } from "../../../src/training/practice";
 import { elapsedSeconds } from "../../../src/training/timing";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { plural, stamp } from "../../team/format";
 import { clock } from "./away/tools";
 import { SaveWorkout } from "./health";
@@ -19,7 +20,10 @@ import { drillsOf, GROUPS } from "./library-words";
 import type { Editor, OpenDrill } from "./practice/session";
 
 const date = (at: number, part: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat("en-US", part).format(new Date(at * 1000));
+  new Intl.DateTimeFormat("en-US", {
+    ...part,
+    timeZone: DEFAULT_TIMEZONE,
+  }).format(new Date(at * 1000));
 
 function Entry({
   session,

@@ -109,7 +109,7 @@ export function useHoneHistory(guild: string, team: string) {
   // A practice draft belongs to its mounted workspace. The same link can
   // appear twice in history with different drafts, so compare the visits.
   const protectPlan = useCallback<Nested["protectPlan"]>(
-    (confirm) =>
+    (confirm, session) =>
       router.history.block({
         enableBeforeUnload: true,
         blockerFn: ({ currentLocation, nextLocation }) => {
@@ -120,7 +120,11 @@ export function useHoneHistory(guild: string, team: string) {
             return false;
           const current = entries.current.get(entryKey(currentLocation.state));
           const next = entries.current.get(entryKey(nextLocation.state));
-          if (next?.inner?.practice && next.visit === current?.visit)
+          if (
+            !session &&
+            next?.inner?.practice &&
+            next.visit === current?.visit
+          )
             return false;
           return confirm();
         },

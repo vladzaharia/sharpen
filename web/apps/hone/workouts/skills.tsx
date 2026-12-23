@@ -84,6 +84,9 @@ function Hero({
 }: { skill: AwaySkill; as?: "h1"; children?: ReactNode } & Ice &
   Pick<Room, "open">) {
   const [time, move] = useState(0);
+  const [playing] = useState(
+    () => !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
+  );
   const work = ofKey(skill.workout);
   const drill = onIce.find((s) => s.id === skill.onIce);
   const stage = drill && stages(drill)[0];
@@ -99,9 +102,10 @@ function Hero({
               id={first.id}
               label={first.title}
               time={time}
-              playing
+              playing={playing}
               move={move}
               press={() => open(first.id)}
+              opens
             />
           )}
         </div>

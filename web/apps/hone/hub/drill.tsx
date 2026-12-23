@@ -1,5 +1,6 @@
 import {
   Bookmark,
+  ChevronRight,
   History,
   Layers,
   ListChecks,
@@ -8,7 +9,6 @@ import {
   Timer,
   X,
 } from "lucide-react";
-import { useState } from "react";
 import type { BlockProps } from "../../../../packages/ui/src";
 import {
   Action,
@@ -163,6 +163,7 @@ function Body({
         <Actions>
           <Action
             sign={<Bookmark fill={saved ? "currentColor" : "none"} />}
+            disabled={busy}
             onClick={() =>
               void send({ op: "favorite", drill: i, save: !saved })
             }
@@ -208,10 +209,11 @@ function From({
       ? `Team · ${sources[study.source]}`
       : sources[study.source];
   return (
-    <RowList label="From">
+    <RowList label="From" cells={{ fact: true }}>
       <ListRow
         className="hone-home__from"
         name={study.title}
+        fact={<ChevronRight aria-hidden />}
         meta={[
           suggested ? source : shared ? "Game focus" : "My focus",
           !staff && reading?.shift && `During shift ${reading.shift}`,
@@ -245,8 +247,7 @@ function Drawn({
   scene: Activity["pair"]["show"];
   title: string;
 }) {
-  const [slow] = useState(false);
-  const playback = usePlayback(scene, slow);
+  const playback = usePlayback(scene, false);
   return (
     <div className="hone-home__rink">
       <DrillReel scene={scene} playback={playback} bleed plays />
