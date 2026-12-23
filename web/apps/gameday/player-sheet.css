@@ -1,0 +1,95 @@
+/* Where they play: both lines in the hand, one press moves. */
+@layer screens {
+  .rally-player {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .rally-player__where {
+    display: grid;
+    grid-template-columns: repeat(
+        auto-fit,
+        minmax(min(100%, max(9.5rem, 40%)), 1fr)
+      );
+    gap: 12px 14px;
+  }
+  .rally-player__where h3 {
+    margin: 0;
+    padding-block-end: 4px;
+    font-size: var(--t-body);
+    font-weight: 750;
+    text-align: center;
+  }
+  .rally-player__where section > div {
+    display: flex;
+    justify-content: center;
+  }
+  .rally-player__put {
+    --plate: 2.75rem;
+    flex: 0 1 56px;
+    display: grid;
+    place-items: center;
+    min-inline-size: 0;
+    inline-size: 56px;
+    block-size: 52px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .rally-player__put:disabled {
+    cursor: not-allowed;
+  }
+  .rally-player__put[aria-current] {
+    --plate: 3.125rem;
+    --plate-face: var(--accent);
+    --plate-ink: var(--on-accent);
+  }
+  .rally-player__where > .rally-player__off {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-block-start: 10px;
+    border-block-start: 1px solid var(--rule);
+  }
+  .rally-player__off > div {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .rally-player__off h3 {
+    padding: 0;
+  }
+  .rally-player__plus {
+    display: grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: var(--raised);
+    color: inherit;
+    cursor: pointer;
+  }
+  .rally-player__plus:disabled {
+    color: var(--muted);
+    cursor: not-allowed;
+  }
+  .rally-player__plus > svg {
+    inline-size: 20px;
+    block-size: 20px;
+    stroke-width: 2.6;
+  }
+  .rally-player__put:focus-visible,
+  .rally-player__plus:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: -1px;
+  }
+}

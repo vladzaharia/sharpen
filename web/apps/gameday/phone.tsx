@@ -234,7 +234,7 @@ function EditPhone({
         personId,
         phone: value.trim() || null,
       });
-      toast("Saved.");
+      toast("Number saved");
       // The next edit is a new request.
       setRequestId(crypto.randomUUID());
       // The number is read again: the server's normal form is what the sheet shows.

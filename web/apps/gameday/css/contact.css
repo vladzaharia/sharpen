@@ -1,13 +1,13 @@
 /* The contact block of a player sheet: Call, Text and Discord, one dim line, and the number's own small form. */
-@layer features {
+@layer screens {
   .gd-contact {
     display: grid;
-    gap: var(--space-sm);
+    gap: 8px;
   }
   .gd-contact-actions {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-sm);
+    gap: 8px;
   }
   .gd-contact-action {
     display: flex;
@@ -16,20 +16,21 @@
     justify-content: center;
     gap: 0.25rem;
     min-inline-size: 0;
-    min-block-size: calc(var(--control-height) * 1.45);
+    min-block-size: 64px;
     overflow-wrap: anywhere;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-control);
+    border: 0;
+    border-radius: var(--radius);
     background: var(--raised);
-    color: var(--ink);
+    color: var(--snow);
     font: inherit;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
+    font-size: var(--t-small);
+    font-weight: 700;
     line-height: 1.2;
     text-decoration: none;
     cursor: pointer;
   }
   .gd-contact-action:disabled {
+    color: var(--muted);
     cursor: not-allowed;
   }
   .gd-contact-action svg {
@@ -37,8 +38,7 @@
     block-size: 1.25rem;
   }
   .gd-contact-action:not(:disabled):hover {
-    border-color: var(--line-strong);
-    background: var(--input);
+    background: var(--steel);
   }
   .gd-contact-line {
     display: flex;
@@ -48,8 +48,8 @@
     gap: 0.25rem 0.5rem;
     min-block-size: var(--control-height);
     margin: 0;
-    color: var(--dim);
-    font-size: var(--text-sm);
+    color: var(--muted);
+    font-size: var(--t-small);
     font-variant-numeric: tabular-nums;
   }
   .gd-contact-line > span:empty {
@@ -58,27 +58,25 @@
   .gd-contact-edit {
     min-block-size: var(--control-height);
     padding-inline: 0.5rem;
-    font-size: var(--text-sm);
+    font-size: var(--t-small);
   }
   .gd-contact-form {
     display: grid;
-    gap: var(--space-sm);
+    gap: 8px;
   }
   .gd-contact-who {
     margin: 0;
-    color: var(--dim);
-    font-size: var(--text-sm);
+    color: var(--muted);
+    font-size: var(--t-small);
   }
   .gd-contact-buttons {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-sm);
+    gap: 8px;
   }
   @media (prefers-reduced-motion: no-preference) {
     .gd-contact-action {
-      transition:
-        background var(--gd-fast, 120ms) var(--gd-ease, ease),
-        border-color var(--gd-fast, 120ms) var(--gd-ease, ease);
+      transition: background 120ms var(--ease);
     }
   }
   .gd-phone-field {
@@ -100,16 +98,16 @@
   /* The Approved control of a player the league roster leaves out. */
   .gd-approval {
     display: grid;
-    gap: var(--space-sm);
+    gap: 8px;
   }
   .gd-approval-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-sm);
+    gap: 8px;
   }
   .gd-playoff {
     display: flex;
     align-items: center;
-    gap: var(--space-sm);
+    gap: 8px;
   }
 }

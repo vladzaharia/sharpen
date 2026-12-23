@@ -49,6 +49,7 @@ import { usePhone } from "../device/context";
 import { HoneStyles } from "../hone/styles";
 import { useRulebookBack } from "../rulebook-link";
 import { AnywayDialog, anywayOf } from "./anyway";
+import { Lineup } from "./board";
 import { calendarLink, rallySelection } from "./calendar-search";
 import { gameKey, readFailure, useGameRead, useToday } from "./data";
 import { isDiscipline } from "./discipline-ops";
@@ -56,7 +57,6 @@ import { GamePage, GameShell, rallyRoom, type ScreenProps } from "./frame";
 import { GameInformation } from "./game-information";
 import { gameBack, gameLink } from "./game-links";
 import { Home, ListFailure, refusal, ToHome } from "./home";
-import { Lineup } from "./lineup";
 import {
   type Conflict,
   deniedBy,
