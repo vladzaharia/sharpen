@@ -399,13 +399,13 @@ export function hollowModal(
   if (mode === "book" && !currentHollow)
     modal.addLabelComponents(
       new LabelBuilder()
-        .setLabel("Hollow on your skates")
+        .setLabel("Hollow on your skates now")
         .setStringSelectMenuComponent(
           new StringSelectMenuBuilder()
             .setCustomId("current_hollow")
             .setRequired(true)
             .addOptions(
-              { label: "Same as requested", value: "same" },
+              { label: "The same", value: "same" },
               { label: "I don’t know", value: "change" },
               ...HOLLOW_CATALOG.map((ring) => ({
                 label: ring.label,

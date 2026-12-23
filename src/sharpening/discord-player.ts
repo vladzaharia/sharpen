@@ -1,11 +1,4 @@
-import {
-  counted,
-  HOLLOW_CHANGE_DETAIL,
-  HOLLOW_CHANGE_ORDER,
-  HOLLOW_CHANGE_RULE,
-  NO_RESERVATION,
-  SHARPENING_OFF,
-} from "../copy";
+import { counted, NO_RESERVATION, SHARPENING_OFF } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Post } from "../core/module";
 import { closeOfferOnReservation, endOffers } from "../core/offers";
@@ -25,12 +18,10 @@ import { hollowWords, textEmoji } from "../emojis";
 import type { HollowStock } from "../hollows";
 import { bookable, HOLLOW_CATALOG, hollowImage, hollowLabel } from "../hollows";
 import {
-  cancelButton,
   InputError,
   phase,
   type Reservation,
   renderSession,
-  reservationCard,
   type SessionConfig,
 } from "../model";
 import type { Membership } from "../player/registration";
@@ -50,6 +41,7 @@ import {
   swapOffer,
 } from "../team/offer-discord";
 import { recordOfferMessage } from "../team/offer-store";
+import { changeCheck, slotCancelled, slotCard } from "./discord-slot";
 
 /** How long Discord accepts a reply to an interaction. */
 export const TOKEN_MS = 14 * 60 * 1000;
@@ -146,7 +138,7 @@ export function playerRoute(
       );
       return hollowModal(
         `sharpen:book:${config.id}`,
-        "Reserve slot",
+        "Reserve a slot",
         h.stock(),
         "book",
         profile.current_hollow ?? pending.hollow_id,
@@ -179,7 +171,7 @@ export function playerRoute(
         undefined,
         "No reservation for this session",
       );
-    const card = reservationCard(config, own, h.postUrl(config));
+    const card = slotCard(config, own, h.postUrl(config));
     return privateMessage(card, i);
   }
   const requestStart = i.type === 3 && custom === "hollows:request";
@@ -362,7 +354,7 @@ export function playerRoute(
   }
   const own = h.bookings(config.id).find((r) => r.user_id === actor.id);
   if (i.type === 3 && action === "reserve" && own)
-    return privateMessage(reservationCard(config, own, h.postUrl(config)));
+    return privateMessage(slotCard(config, own, h.postUrl(config)));
   if (i.type === 3 && (action === "reserve" || action === "change")) {
     canBook(h, config, actor, action === "change");
     if (!h.profiles.read(actor.id).registered_at)
@@ -374,7 +366,7 @@ export function playerRoute(
       );
     return hollowModal(
       `sharpen:book:${config.id}`,
-      "Reserve slot",
+      "Reserve a slot",
       h.stock(),
       "book",
       h.profiles.read(actor.id).preferred_hollow ?? undefined,
@@ -406,31 +398,11 @@ export function playerRoute(
         );
         return h.respond(
           i,
-          richMessage(
-            "Confirm hollow change",
-            [
-              `${baseline ? hollowWords(baseline) : "Hollow on skates unknown"} ${textEmoji("next")} ${hollowWords(hollow)}`,
-              HOLLOW_CHANGE_DETAIL,
-            ],
-            [
-              {
-                type: 1,
-                components: [
-                  {
-                    type: 2,
-                    style: 1,
-                    label: "Confirm reservation",
-                    custom_id: `sharpen:confirm-hollow:${i.id}`,
-                  },
-                  {
-                    type: 2,
-                    style: 2,
-                    label: "Go back",
-                    custom_id: `sharpen:revise-hollow:${i.id}`,
-                  },
-                ],
-              },
-            ],
+          changeCheck(
+            baseline,
+            hollow,
+            `sharpen:confirm-hollow:${i.id}`,
+            `sharpen:revise-hollow:${i.id}`,
           ),
         );
       }
@@ -607,7 +579,7 @@ function dmReserveOpen(
   if (action === "reserve")
     return hollowModal(
       `${here}:reserve-submit`,
-      "Reserve slot",
+      "Reserve a slot",
       h.stock(),
       "book",
       profile.preferred_hollow ?? undefined,
@@ -660,31 +632,11 @@ function dmReserveOpen(
       );
       return {
         type: 4,
-        data: richMessage(
-          "Confirm hollow change",
-          [
-            `${baseline ? hollowWords(baseline) : "Hollow on skates unknown"} ${textEmoji("next")} ${hollowWords(hollow)}`,
-            HOLLOW_CHANGE_DETAIL,
-          ],
-          [
-            {
-              type: 1,
-              components: [
-                {
-                  type: 2,
-                  style: 1,
-                  label: "Confirm reservation",
-                  custom_id: `tm:dm:${guildId}:${i.id}:reserve-confirm`,
-                },
-                {
-                  type: 2,
-                  style: 2,
-                  label: "Go back",
-                  custom_id: `${here}:revise-hollow`,
-                },
-              ],
-            },
-          ],
+        data: changeCheck(
+          baseline,
+          hollow,
+          `tm:dm:${guildId}:${i.id}:reserve-confirm`,
+          `${here}:revise-hollow`,
         ),
       };
     }
@@ -887,20 +839,10 @@ export function reserve(
     h.settings().sharpening.offerExtra,
   );
   h.dirty(config.id);
-  const time = config.startsAt + slot * (config.slotMinutes ?? 5) * 60;
-  return hollowConfirmation(
-    change
-      ? h.escape(config.description)
-      : `Slot ${slot + 1} · ${h.escape(config.description)}`,
-    hollow,
-    cancelButton(config.id),
-    [
-      ...(change
-        ? [
-            `${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE} · ${HOLLOW_CHANGE_ORDER}`,
-          ]
-        : [`Starts <t:${time}:F> · <t:${time}:R>`]),
-    ],
+  return slotCard(
+    config,
+    { slot, hollow_id: hollow, hollow_change: Number(change) },
+    h.postUrl(config),
   );
 }
 export function hollowConfirmation(
@@ -939,31 +881,5 @@ export function cancel(
       "No reservation for this session",
     );
   h.release(config, booking);
-  return richMessage(
-    `${textEmoji("cancel")} Reservation cancelled`,
-    [h.escape(config.description), `Slot ${booking.slot + 1} is open again`],
-    [
-      {
-        type: 1,
-        components: [
-          ...(phase(config, Math.floor(Date.now() / 1000)) === "closed"
-            ? []
-            : [
-                {
-                  type: 2 as const,
-                  style: 1 as const,
-                  label: "Reserve again",
-                  custom_id: `sharpen:reserve:${config.id}`,
-                },
-              ]),
-          {
-            type: 2,
-            style: 2,
-            label: "View session",
-            custom_id: `sharpen:view:${config.id}`,
-          },
-        ],
-      },
-    ],
-  );
+  return slotCancelled(config, booking.slot);
 }

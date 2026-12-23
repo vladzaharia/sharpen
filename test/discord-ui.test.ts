@@ -18,14 +18,11 @@ import {
   type HollowStock,
   INITIAL_HOLLOWS,
 } from "../src/hollows";
-import {
-  renderSession,
-  reservationCard,
-  type SessionConfig,
-} from "../src/model";
+import { renderSession, type SessionConfig } from "../src/model";
 import type { PictureSpec } from "../src/pictures/spec";
 import type { Interaction, Message } from "../src/protocol";
 import { DEFAULT_SETTINGS } from "../src/settings";
+import { slotCard } from "../src/sharpening/discord-slot";
 import {
   action,
   admin,
@@ -223,13 +220,10 @@ describe("rich Discord interactions", () => {
     );
     const reply = JSON.parse(queued[0]?.response ?? "{}");
     expect(reply.flags).toBe(COMPONENTS_V2);
-    expect(reply.components[0].components[0].components[0].content).toContain(
+    expect(text(reply)).toContain(
       `${textEmoji("radius_ring")} ${textEmoji("hollow_1_2")}`,
     );
-    expect(reply.components[0].components[0].accessory.type).toBe(11);
-    expect(reply.components[0].components[1].components[0].custom_id).toBe(
-      `sharpen:cancel:${create.id}`,
-    );
+    expect(text(reply)).toContain(`sharpen:cancel:${create.id}`);
     outbound.mockImplementation(async () => Response.json({ id: nextId() }));
     await due();
     await runDurableObjectAlarm(workshop());
@@ -494,12 +488,12 @@ describe("player flows in Discord", () => {
       cancellationCloseAt: 1_999_999_999,
     };
     const booking = { slot: 0, user_id: userId, hollow_id: "radius-1_2" };
-    const card = text(reservationCard(closed, booking as never));
+    const card = text(slotCard(closed, booking as never));
     expect(card).not.toContain("sharpen:change");
     expect(card).toContain("sharpen:cancel");
     expect(
       text(
-        reservationCard(
+        slotCard(
           { ...closed, bookingCloseAt: 1_999_999_000 },
           booking as never,
         ),
@@ -533,7 +527,7 @@ describe("player flows in Discord", () => {
     expect(await workshop().handle(cancel)).toMatchObject({ type: 6 });
     expect(await workshop().handle(cancel)).toMatchObject({ type: 6 });
     expect(await reservations(id)).toHaveLength(0);
-    expect(text(await queued())).toContain("Reservation cancelled");
+    expect(text(await queued())).toContain("slot is cancelled");
     const events = await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.sql
         .exec("SELECT id FROM events WHERE kind = 'cancelled'")

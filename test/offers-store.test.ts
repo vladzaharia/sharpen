@@ -1515,7 +1515,7 @@ describe("offer messages", () => {
     const asked = await workshop().handleDm(
       dmPress(s, player, "reserve-submit", 5, hollowSubmit),
     );
-    expect(json(asked)).toContain("Confirm hollow change");
+    expect(json(asked)).toContain("10 passes per blade");
     const pending = await inside(
       (storage) =>
         storage.sql
