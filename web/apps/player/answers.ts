@@ -8,7 +8,6 @@ import {
   useState,
 } from "react";
 import { matchupName } from "../../../src/copy";
-import type { TeamEvent } from "../../../src/team/events";
 import { ApiError, post } from "../../client";
 import { saidIn } from "../../themes/wear";
 import { toast } from "../../ui";
@@ -21,6 +20,7 @@ import type {
   AnswerStatus,
   PlayerGameRow,
   PlayerHome,
+  TeamEvent,
 } from "./api";
 
 /** What a person says about a game waits for a signal. Everything else in Stride needs one. */

@@ -45,7 +45,12 @@
     > .ui-stack__field
     > .ui-stack__inside {
     padding-block-start: calc(
-      var(--head) + var(--safe-top) - 100vw * var(--tan) + 8px * var(--lip)
+      var(--head) +
+      var(--safe-top) -
+      100vw *
+      var(--tan) +
+      8px *
+      var(--lip)
     );
   }
   .shell-shell[data-strip] .ui-poster {

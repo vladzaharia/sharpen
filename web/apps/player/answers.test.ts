@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-import type { TeamEvent } from "../../../src/team/events";
 import { ApiError } from "../../client";
 import type { Op } from "../queue-store";
 import {
@@ -9,7 +8,7 @@ import {
   refused,
   withWaiting,
 } from "./answers";
-import type { Actions, PlayerGameRow } from "./api";
+import type { Actions, PlayerGameRow, TeamEvent } from "./api";
 
 const row = {
   id: "g",
