@@ -13,8 +13,16 @@ export function markerIn(cookies: string): string | undefined {
   return values.length === 1 && value && VALUE.test(value) ? value : undefined;
 }
 
-export const currentMarker = () =>
-  typeof document === "undefined" ? undefined : markerIn(document.cookie);
+export function currentMarker() {
+  try {
+    return typeof document === "undefined"
+      ? undefined
+      : markerIn(document.cookie);
+  } catch {
+    // A browser that keeps cookies from the page: no session is known here.
+    return undefined;
+  }
+}
 
 let restored: string | undefined;
 /** Remembers the session whose saved answers this page first showed. */
