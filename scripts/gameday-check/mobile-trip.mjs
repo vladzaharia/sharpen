@@ -396,7 +396,9 @@ export async function run(h, size) {
         }),
       );
       await page.goto(h.url(""));
-      await page.getByRole("heading", { name: "Captains only" }).waitFor();
+      await page
+        .getByRole("heading", { name: "Captains and Alternates only" })
+        .waitFor();
       const expired = await openAccount(page);
       await button(expired, "Sign out").waitFor();
       assert.equal(

@@ -1,5 +1,5 @@
 import { useSearch } from "@tanstack/react-router";
-import { ChevronRight, Search } from "lucide-react";
+import { ChevronRight, Search, Trophy } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Board,
@@ -286,7 +286,12 @@ export function RollMarks({
           </div>
         )}
         <div className="rally-roll__row">
-          <IconButton label="Find player" variant="secondary" onClick={onFind}>
+          <IconButton
+            label="Find player"
+            variant="secondary"
+            data-tour="gd-player"
+            onClick={onFind}
+          >
             <Search aria-hidden />
           </IconButton>
           {locked ? (
@@ -605,6 +610,12 @@ export function RollCall(props: ScreenProps) {
           heading="Roll call"
           paint="snow"
           opened={lineOf(props)}
+          next={{
+            sign: <Trophy aria-hidden />,
+            name: "Wrap-up",
+            tour: "gd-step-after",
+            go: () => props.onStep("after"),
+          }}
         >
           <Queue props={props} />
           {ids.length ? (

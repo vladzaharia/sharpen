@@ -24,7 +24,7 @@ import {
   Poster,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
-import { SUB_LIST } from "../../../../src/copy";
+import { CA_ONLY, SUB_LIST } from "../../../../src/copy";
 import type { Job } from "../../../../src/shell/jobs";
 import { ApiError, appHref } from "../../../client";
 import { mayPass } from "../../../refusals";
@@ -262,7 +262,7 @@ export function FailedGate({
     );
   if (refused?.status === 403 && !mayPass(refused))
     return (
-      <RallyGate word="Captains only" shape="bench">
+      <RallyGate word={CA_ONLY} shape="bench">
         <ExternalLink className={GATE_LINK} href={appHref("/apps/player")}>
           Open Stride
         </ExternalLink>

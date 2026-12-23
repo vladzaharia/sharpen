@@ -119,7 +119,7 @@ export async function run(h, size) {
       403,
       "not-captain",
       "Captains and Alternates only",
-      "Captains only",
+      "Captains and Alternates only",
     ],
     ["teams-off", 403, "teams-off", "Teams is off.", "Teams is off."],
   ]) {

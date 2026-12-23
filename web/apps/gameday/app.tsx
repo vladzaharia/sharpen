@@ -46,7 +46,6 @@ export function RallyFrame() {
     | undefined;
   const last = useRef<typeof team>(undefined);
   const loading = !!facts.teamLoading;
-  useTourTeam(team?.id);
   // A disabled query can still hold the roster from before a game refusal. Only a game asks here;
   // the other pages read the list themselves.
   const list = useToday(guild, Boolean(gameId && (team || last.current)));
@@ -67,6 +66,8 @@ export function RallyFrame() {
       list.error instanceof ApiError && [401, 403].includes(list.error.status),
   });
   last.current = known;
+  // A page between two reads tells no team; a running tour keeps the standing one.
+  useTourTeam(known?.id);
   const day = known ? list.data : undefined;
 
   // Discord's own parameters stay with every link inside its window.

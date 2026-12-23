@@ -118,6 +118,7 @@ export function Block({
                 type="button"
                 className="ui-strip__press"
                 id={own}
+                data-tour={line.tour}
                 aria-expanded={open}
                 aria-controls={open ? `${own}body` : undefined}
                 onClick={() => press(id)}

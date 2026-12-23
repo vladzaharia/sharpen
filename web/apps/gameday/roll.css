@@ -1,3 +1,9 @@
+/* A sweater that takes the focus stops clear of the bars at the foot: the page's own scroll. */
+@layer held {
+  html:has(.rally-roll__foot--marks) {
+    scroll-padding-block-end: 8.5rem;
+  }
+}
 @layer screens {
   .rally-roll__page {
     display: contents;
@@ -238,9 +244,11 @@
     .rally-roll__full .ui-poster[data-capped] {
       --tall: 0.18;
     }
-    /* The way on takes the left half, the quiet actions the right one. */
+    /* The quiet actions stand next to the way on, not out on their own. */
     .rally-roll__foot--beside:has(> :nth-child(2)) {
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 34rem) auto;
+      justify-content: start;
+      column-gap: 24px;
       align-items: center;
     }
   }

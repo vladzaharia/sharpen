@@ -306,8 +306,7 @@ export async function run(h, size) {
     );
     for (const path of ["/g1", ""]) {
       await t.page.goto(url(path));
-      // The game says the server's words; Home has its own gate.
-      const refusal = path ? "Captains and Alternates only" : "Captains only";
+      const refusal = "Captains and Alternates only";
       await t.page.getByText(refusal).first().waitFor();
       assert.equal(await t.page.getByText("Post failed").count(), 0);
       assert.equal(await t.page.getByText(/League .* differs/).count(), 0);

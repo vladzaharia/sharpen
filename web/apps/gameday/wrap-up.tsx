@@ -738,6 +738,9 @@ export function WrapUp(props: ScreenProps) {
                 shut={{
                   sign: <Icon aria-hidden />,
                   name,
+                  // Before the puck drops there is no score to enter: the tour points at its line.
+                  tour:
+                    job === "result" && !may ? "gd-score-fields" : undefined,
                   fact: fact || undefined,
                 }}
                 opened={opened}

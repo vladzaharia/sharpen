@@ -299,18 +299,26 @@ export function OneBlock({
   opened,
   children,
   heading,
+  next,
 }: {
   id: string;
   paint: Paint;
   heading: string;
   opened: { sign: ReactElement; name: string; fact?: ReactNode };
   children: ReactNode;
+  /** The line of the page after this one, under the block: a press goes there. */
+  next?: { sign: ReactElement; name: string; tour?: string; go: () => void };
 }) {
   return (
-    <Stack label={heading} open={id} onOpen={() => {}}>
+    <Stack label={heading} open={id} onOpen={(job) => job !== id && next?.go()}>
       <Block id={id} paint={paint} pinned shut={opened} opened={opened}>
         {children}
       </Block>
+      {next && (
+        <Block id="next" paint="black" shut={next}>
+          {null}
+        </Block>
+      )}
     </Stack>
   );
 }

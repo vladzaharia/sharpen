@@ -148,7 +148,7 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
   const alone1 = picked ? undefined : one;
   return (
     <>
-      <div className="rally-day__first">
+      <div className="rally-day__first" data-tour="gd-who">
         {alone1 ? (
           <Poster lede="In or out," lines={[`${firstName(alone1.name)}?`]} />
         ) : (
@@ -236,6 +236,7 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
           >
             Mark out
           </Action>
+          <TabAction game={game} tab="lineup" />
           <LaterAction {...turn} />
           <DetailsPlace />
         </Actions>

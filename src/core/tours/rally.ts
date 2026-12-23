@@ -8,6 +8,9 @@ export const RALLY_PAGES = {
     "apps/gameday/hero.tsx",
     "apps/gameday/game-actions.tsx",
     "apps/gameday/steps.tsx",
+    "apps/gameday/day/chase.tsx",
+    "apps/gameday/day/parts.tsx",
+    "apps/gameday/day/roll.tsx",
   ],
   "/apps/gameday/$gameId": [
     "apps/gameday/app.tsx",
@@ -20,6 +23,7 @@ export const RALLY_PAGES = {
     "apps/gameday/views/find-sub.tsx",
     "apps/gameday/roll.tsx",
     "apps/gameday/wrap-up.tsx",
+    "apps/gameday/bench.tsx",
   ],
 } as const;
 

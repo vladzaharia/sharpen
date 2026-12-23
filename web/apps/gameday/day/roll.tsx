@@ -81,7 +81,7 @@ export function RollBody({ job, turn }: { job: RollJob; turn: Turn }) {
     });
   return (
     <>
-      <div className="rally-day__first">
+      <div className="rally-day__first" data-tour="gd-who">
         <Poster cap={0.1} lines={[`${hereWords(roll)} here`]} />
       </div>
       {rest.length > 0 && (
