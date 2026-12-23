@@ -139,18 +139,19 @@ describe("rich empty states, errors, and request controls", () => {
     const requests = Array.from({ length: 12 }, () => ({
       user_id: nextId(),
       hollow_id: "radius-3_8",
+      name: "*".repeat(32),
       note: "*".repeat(200),
       created_at: Date.now(),
     }));
     const seen: string[] = [];
-    for (let page = 0; page < 3; page++) {
-      const message = requestsMessage(requests, "radius-3_8", page);
+    for (let page = 0; page < 2; page++) {
+      const message = requestsMessage(requests, page);
       expectRich(message);
       const json = JSON.stringify(message);
       expect(json).not.toContain("more");
       seen.push(
         ...requests
-          .filter((r) => json.includes(`<@${r.user_id}>`))
+          .filter((r) => json.includes(`hollows:done:${r.user_id}:`))
           .map((r) => r.user_id),
       );
     }
@@ -276,6 +277,8 @@ describe("emoji carry meaning", () => {
       "sharpen:change:s": "hollow_change",
       "hollows:list": null,
       "hollows:manage": null,
+      "hollows:done:1:radius-1_2:2": null,
+      "hollows:dismiss:1:radius-1_2:2": null,
       "profile:history:1": "history",
       "hollows:review-page:radius-1_2:1": null,
     };

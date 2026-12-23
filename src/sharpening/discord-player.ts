@@ -11,12 +11,7 @@ import {
   profileMessage,
   registrationModal,
 } from "../discord-profiles";
-import {
-  myRequests,
-  requestForm,
-  requestNote,
-  requestsMessage,
-} from "../discord-requests";
+import { myRequests, requestForm, requestNote } from "../discord-requests";
 import {
   modalValue,
   privateMessage,
@@ -256,25 +251,6 @@ export function playerRoute(
     );
   const mine = (page?: number) =>
     myRequests(h.requestRows(actor.id), h.settings().timeZone, page);
-  if (i.type === 3 && custom === "hollows:review") {
-    h.operator(actor);
-    return privateMessage(
-      requestsMessage(h.requestRows(), i.data?.values?.[0]),
-      i,
-    );
-  }
-  const requestPage = /^hollows:review-page:([a-z0-9_-]+):(\d{1,3})$/.exec(
-    custom,
-  );
-  if (i.type === 3 && requestPage) {
-    h.operator(actor);
-    const message = requestsMessage(
-      h.requestRows(),
-      requestPage[1],
-      Number(requestPage[2]),
-    );
-    return privateMessage(message, i);
-  }
   const withdraw = /^hollows:withdraw:([a-z0-9_-]+)$/.exec(custom);
   if (i.type === 3 && withdraw) {
     h.withdrawRequest(actor.id, withdraw[1] ?? "");

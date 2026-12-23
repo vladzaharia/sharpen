@@ -37,6 +37,19 @@ const booked = sharpening({
     Tay: "radius-7_16",
   },
 });
+const asked: Add = (bench) =>
+  bench.inServer((_, sql) => {
+    for (const [at, player, note] of [
+      [2, "Bo", "For Sun, Dec 20\nOnly for the tournament"],
+      [1, "Sam", ""],
+    ] as const)
+      sql.exec(
+        "INSERT INTO requests (user_id, hollow_id, note, created_at) VALUES (?, 'radius-5_16', ?, ?)",
+        PEOPLE[player].id,
+        note,
+        at,
+      );
+  });
 const press =
   (to: string, values?: string[]): Add =>
   (bench) =>
@@ -204,6 +217,12 @@ export default [
   ),
   scene("Nobody left", open, ...times(8), press("sharpen:bench-more", ["no"])),
   ...eight.map((title, at) => full(title, ...times(at))),
+  scene(
+    "Hollow requests",
+    asked,
+    open,
+    press("sharpen:bench-more", ["requests"]),
+  ),
   ringScene("A ring's life", half),
   ringScene("Low", low),
   ringScene("Log sharpening", half, press("hollows:usage")),

@@ -166,6 +166,8 @@ export const ACTIONS = {
   replace: ["Replace ring", "plain"],
   off: ["Take out of use", "plain"],
   shopstats: ["Statistics", "plain"],
+  askdone: ["Done", "yes"],
+  askno: ["Dismiss", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 

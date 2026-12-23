@@ -182,4 +182,35 @@ describe("the sharpener's queue", () => {
     });
     expect(asked).toContain(`sharpen:confirm-drop:${session}:${players[0]}:0`);
   });
+
+  it("answers a hollow request once and tells its player", async () => {
+    const { players } = await club("radius-1_2");
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO requests (user_id, hollow_id, note, created_at) VALUES (?, 'radius-5_16', 'Only for the tournament', 7)",
+        players[0],
+      );
+    });
+    const list = await registeredHandle(
+      interaction({
+        type: 3,
+        member: {
+          user: { id: operator.id, username: "Sharpener" },
+          roles: operator.roles,
+          permissions: "0",
+        },
+        data: { custom_id: "hollows:requests" },
+      }),
+    );
+    expect(JSON.stringify(list)).toContain("1 person wants 5/16″");
+    const done = `hollows:done:${players[0]}:radius-5_16:7`;
+    expect(await press(done)).toContain("No hollow requests");
+    expect(await press(done)).toContain("No hollow requests");
+    expect(await stored("SELECT * FROM requests")).toEqual([]);
+    expect(
+      await stored(
+        "SELECT id FROM notices WHERE id LIKE 'request-resolved:%'",
+      ),
+    ).toHaveLength(1);
+  });
 });

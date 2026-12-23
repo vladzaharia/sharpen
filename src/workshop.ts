@@ -7357,6 +7357,36 @@ export class Workshop extends DurableObject<Env> {
       const ring = this.stock().find((h) => h.id === usage.hollow_id);
       return this.queue(i, this.ringDetails(ring as HollowStock));
     }
+    const asked =
+      /^hollows:(done|dismiss):(\d{17,20}):([a-z0-9_-]+):(\d{1,16})$/.exec(
+        custom,
+      );
+    if (i.type === 3 && asked) {
+      this.operator(actor);
+      const [, act, player = "", hollow = "", at] = asked;
+      // Someone else may have answered it, or the player asked again: the list as it stands says so.
+      this.ctx.storage.transactionSync(() =>
+        this.answerRequest(
+          player,
+          hollow,
+          act === "done" ? "resolved" : "dismissed",
+          Number(at),
+        ),
+      );
+      return this.queue(i, requestsMessage(this.requestRows()));
+    }
+    // An older list paged inside one hollow; its page number still holds.
+    const paged =
+      /^hollows:review(?:-page)?(?::[a-z0-9_-]+)??(?::(\d{1,3}))?$/.exec(
+        custom,
+      );
+    if (i.type === 3 && paged) {
+      this.operator(actor);
+      return this.respond(
+        i,
+        requestsMessage(this.requestRows(), Number(paged[1] ?? 0)),
+      );
+    }
     if (i.type === 3 && custom === "hollows:rings:all") {
       this.operator(actor);
       return this.respond(i, this.ringList());
@@ -8295,6 +8325,37 @@ export class Workshop extends DurableObject<Env> {
       );
     }
     this.dirtyPanels();
+  }
+  /** Takes one request off the list and tells its player; false when it is no longer there as it was seen. */
+  private answerRequest(
+    userId: string,
+    hollow: string,
+    outcome: "resolved" | "dismissed",
+    createdAt?: number,
+  ): boolean {
+    const request = this.ctx.storage.sql
+      .exec<{ created_at: number }>(
+        "DELETE FROM requests WHERE user_id = ? AND hollow_id = ? AND (? IS NULL OR created_at = ?) RETURNING created_at",
+        userId,
+        hollow,
+        createdAt ?? null,
+        createdAt ?? null,
+      )
+      .toArray()[0];
+    if (!request) return false;
+    this.notify(
+      `request-${outcome}:${hollow}:${userId}:${request.created_at}`,
+      userId,
+      requestAnswered(
+        hollow,
+        outcome,
+        this.serverBrand()?.name,
+        this.serverId(),
+      ),
+      "dm.hollow",
+      { startsAt: null },
+    );
+    return true;
   }
   private requestRows(userId?: string): RequestRow[] {
     return this.ctx.storage.sql
@@ -10431,8 +10492,6 @@ export class Workshop extends DurableObject<Env> {
         throw new InputError("Choose a Discord channel.");
       this.queuePanel(channelId);
     } else if (payload.action === "request-resolve") {
-      const outcome =
-        payload.outcome === "dismissed" ? "dismissed" : "resolved";
       const hollow = String(payload.hollow);
       if (
         !isSnowflake(payload.userId) ||
@@ -10442,30 +10501,17 @@ export class Workshop extends DurableObject<Env> {
       const expected = payload.expectedCreatedAt;
       if (expected !== undefined && !Number.isSafeInteger(expected))
         throw new InputError("The request changed.", "expectedCreatedAt");
-      const request = this.ctx.storage.sql
-        .exec<{ created_at: number }>(
-          "DELETE FROM requests WHERE user_id = ? AND hollow_id = ? AND (? IS NULL OR created_at = ?) RETURNING created_at",
+      if (
+        !this.answerRequest(
           payload.userId,
           hollow,
-          expected ?? null,
-          expected ?? null,
+          payload.outcome === "dismissed" ? "dismissed" : "resolved",
+          expected as number | undefined,
         )
-        .toArray()[0];
-      if (!request && expected !== undefined)
-        throw new InputError("The request changed.", "expectedCreatedAt");
-      if (!request) throw new InputError("Request not found.");
-      this.notify(
-        `request-${outcome}:${hollow}:${payload.userId}:${request.created_at}`,
-        payload.userId,
-        requestAnswered(
-          hollow,
-          outcome,
-          this.serverBrand()?.name,
-          this.serverId(),
-        ),
-        "dm.hollow",
-        { startsAt: null },
-      );
+      )
+        throw expected === undefined
+          ? new InputError("Request not found.")
+          : new InputError("The request changed.", "expectedCreatedAt");
     } else if (
       payload.action === "post-channel" ||
       payload.action === "post-repost"
