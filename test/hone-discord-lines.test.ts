@@ -19,7 +19,7 @@ import type { Metric } from "../src/team/coaching/topics";
 import { type HoneData, honeView } from "../src/team/coaching/view";
 import { teamModule } from "../src/team/module";
 import { setOverride } from "../src/team/ranks";
-import { guildId, interaction, nextId, workshop } from "./helpers";
+import { guildId, interaction, nextId, shown, workshop } from "./helpers";
 import { partsOf } from "./message-aggregate";
 import { scrimmageFixture } from "./scrimmage-fixture";
 import { outbound } from "./setup";
@@ -176,7 +176,8 @@ function withinLimits(data: Message) {
 }
 
 async function open(id = captain, action = why, value?: string, flags = 64) {
-  const response: object = await workshop().handle(
+  const response: object = await shown(
+    await workshop().handle(
     interaction({
       type: 3,
       member: { user: { id, username: "Skater" }, roles: [], permissions: "0" },
@@ -186,6 +187,7 @@ async function open(id = captain, action = why, value?: string, flags = 64) {
         values: value === undefined ? undefined : [value],
       },
     }),
+    ),
   );
   const { data, type } = response as { data: Message; type: number };
   expect(data.flags).toBe(32832);
@@ -266,7 +268,7 @@ describe("Private Discord lineup decisions", () => {
     expect(visible).not.toContain(privateClip);
     expect(page.drill?.options).toMatchObject([{ value: "1.3s" }]);
     const lesson = await open(alternate, String(page.drill?.custom_id), "1.3s");
-    const animated = lesson.controls.find((b) => b.label === "Animated lesson");
+    const animated = lesson.controls.find((b) => b.label === "Open it");
     expect(target(new URL(String(animated?.url)))).toEqual({
       team: "t",
       section: "1",

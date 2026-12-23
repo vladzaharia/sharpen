@@ -15,7 +15,7 @@ import type { StudyLessons } from "../src/team/coaching/study-index";
 import { parseTeamId } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
 import { setOverride } from "../src/team/ranks";
-import { guildId, interaction, nextId, userId, workshop } from "./helpers";
+import { guildId, interaction, nextId, shown, userId, workshop } from "./helpers";
 import { partsOf } from "./message-aggregate";
 import { scrimmageFixture } from "./scrimmage-fixture";
 import { outbound } from "./setup";
@@ -146,7 +146,7 @@ type Page = {
   choose: (index: number, label?: string) => Promise<Page>;
 };
 async function handle(request: Interaction): Promise<Page> {
-  const response = await workshop().handle(request);
+  const response = await shown(await workshop().handle(request));
   expect.assert("type" in response && "data" in response);
   const { type } = response;
   expect.assert(type === 4 || type === 7);
@@ -310,7 +310,7 @@ describe("Team resources from private Discord scrimmages", () => {
       ).toHaveLength(25);
       const practice = await notes.click("Practice drill");
       expect(practice.text).toContain("Wall escape");
-      expect((await practice.click("Back to observation")).text).toBe(
+      expect((await practice.click("Back")).text).toBe(
         notes.text,
       );
       expect(notes.has("TrainAway")).toBe(!staff);
@@ -411,8 +411,8 @@ describe("Team resources from private Discord scrimmages", () => {
         replay: "31.625",
       });
       const drill = await example.click("Practice drill");
-      link(drill, "Animated lesson", staff, { section: "1", detail: "3s" });
-      const back = await drill.click("Back to example");
+      link(drill, "Open it", staff, { section: "1", detail: "3s" });
+      const back = await drill.click("Back");
       expect(back.text).toBe(example.text);
       expect((await back.click("Back to scrimmage")).text).toBe(page.text);
       const focus = await example.click(staff ? "Game focus" : "My focus");
@@ -438,7 +438,7 @@ describe("Team resources from private Discord scrimmages", () => {
         game: date,
         replay: "210",
       });
-      link(await moment.click("Practice drill"), "Animated lesson", staff, {
+      link(await moment.click("Practice drill"), "Open it", staff, {
         section: "6",
         detail: "2s",
       });
@@ -608,7 +608,7 @@ describe("Team resources from private Discord scrimmages", () => {
     ] as const) {
       const example = await report.click("More examples");
       const drill = await example.click("Practice drill");
-      const restored = await drill.click("Back to example");
+      const restored = await drill.click("Back");
       expect(restored.text).toBe(example.text);
       expect((await restored.click(back)).text).toBe(report.text);
     }
@@ -623,7 +623,7 @@ describe("Team resources from private Discord scrimmages", () => {
     refused(await page.choose(0));
     refused(await before.click("Practice drill"));
     const current = await (await archive()).choose(0);
-    link(await current.click("Practice drill"), "Animated lesson", false, {
+    link(await current.click("Practice drill"), "Open it", false, {
       section: "1",
       detail: "2s",
     });
@@ -644,7 +644,7 @@ describe("Team resources from private Discord scrimmages", () => {
     refused(await page.choose(0));
     refused(await example.click("Practice drill"));
     refused(await example.click("Game focus"));
-    refused(await drill.click("Back to example"));
+    refused(await drill.click("Back"));
     const refreshed = await archive(captain);
     expect(refreshed.options()).toHaveLength(1);
     const fresh = await refreshed.choose(0);

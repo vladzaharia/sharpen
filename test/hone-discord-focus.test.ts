@@ -23,7 +23,7 @@ import { honeView } from "../src/team/coaching/view";
 import { parseTeamId } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
 import { setOverride } from "../src/team/ranks";
-import { guildId, interaction, nextId, userId, workshop } from "./helpers";
+import { guildId, interaction, nextId, shown, userId, workshop } from "./helpers";
 import { partsOf } from "./message-aggregate";
 import { outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
@@ -153,7 +153,7 @@ function press(custom_id: string, id = me, value?: string, flags = 64) {
   });
 }
 async function handle(i: Interaction) {
-  const response: object = await workshop().handle(i);
+  const response: object = await shown(await workshop().handle(i));
   const { data, type } = response as { data: Message; type: number };
   expect([4, 7]).toContain(type);
   expect(data.flags).toBe(32832);
@@ -270,7 +270,7 @@ describe("Private focus in Discord", () => {
     link(choice, "All examples", "focus", card.id);
     link(choice, "Animated lesson", "2", "2s");
     link(choice, "Movement demo", "away", "band-press");
-    link(await click(choice.id("OnIce")), "Animated lesson", "2", "2s");
+    link(await click(choice.id("OnIce")), "Open it", "2", "2s");
     link(
       await click(choice.id("TrainAway")),
       "Movement demo",
@@ -1245,8 +1245,8 @@ describe("Focus examples", () => {
     );
     link(session, "Open in app", "sessions", "f2-2s");
     const drill = await click(session.id("View a drill"), me, "2.2s");
-    link(drill, "Animated lesson", "2", "2s");
-    expect((await click(drill.id("Back to session"))).text).toBe(session.text);
+    link(drill, "Open it", "2", "2s");
+    expect((await click(drill.id("Back"))).text).toBe(session.text);
     const workout = await click(choice.id("Workout"));
     expect(workout.text).toContain("Passing from a turn");
     expect(workout.has("Start workout")).toBe(true);
@@ -1366,7 +1366,7 @@ describe("Focus examples", () => {
       link(session, "Open in app", "sessions", "f48-3g", staff);
       link(
         await click(session.id("View a drill"), id, "48.3g"),
-        "Animated lesson",
+        "Open it",
         "48",
         "3g",
         staff,
@@ -1377,14 +1377,14 @@ describe("Focus examples", () => {
         );
       link(
         await click(card.id("Practice solo"), id),
-        "Animated lesson",
+        "Open it",
         "28",
         "1g",
         staff,
       );
       link(
         await click(card.id("OnIce"), id),
-        "Animated lesson",
+        "Open it",
         "48",
         "3g",
         staff,

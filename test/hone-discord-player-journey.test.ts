@@ -15,7 +15,7 @@ import type { StudyLessons } from "../src/team/coaching/study-index";
 import { parseTeamId } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
 import { setOverride } from "../src/team/ranks";
-import { guildId, interaction, nextId, userId, workshop } from "./helpers";
+import { guildId, interaction, nextId, shown, userId, workshop } from "./helpers";
 import { partsOf } from "./message-aggregate";
 import { scrimmageFixture } from "./scrimmage-fixture";
 import { outbound } from "./setup";
@@ -85,7 +85,7 @@ const member = (id: string) => ({
 });
 type Choice = { label: string; value: string; default?: boolean };
 async function handle(request: Interaction) {
-  const response = await workshop().handle(request);
+  const response = await shown(await workshop().handle(request));
   expect.assert("type" in response && "data" in response);
   expect([4, 7]).toContain(response.type);
   const data = response.data as Message;
@@ -420,7 +420,7 @@ describe("Player training from scrimmage reports in Discord", () => {
     expect(hub.has("Group ice")).toBe(false);
     expect((await click(hub.id("My focus"))).text).toContain("1:21");
     const drill = await click(coaching.id("OnIce"));
-    const demo = drill.url("Animated lesson");
+    const demo = drill.url("Open it");
     expect(internalPath(demo)).toBe("/apps/player/hone");
     expect(demo.searchParams.get("section")).toBe("6");
     expect(demo.searchParams.get("detail")).toBe("2s");
@@ -449,7 +449,7 @@ describe("Player training from scrimmage reports in Discord", () => {
     ).toBe(earlier);
     expect(
       (await click(previous.id("OnIce")))
-        .url("Animated lesson")
+        .url("Open it")
         .searchParams.get("detail"),
     ).toBe("3s");
   });
