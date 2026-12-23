@@ -10,10 +10,10 @@ import { MY_SEASON } from "../../../src/copy";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { ApiError } from "../../client";
 import { playerPaths } from "../../routes";
+import { SideLink, useSide } from "../../shell/area";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { dayWord } from "./next/words";
 import { ALL_TEAMS } from "./preferred-team";
-import { RegisterDialog } from "./register-sheet";
 import { SeasonBack } from "./season-back";
 import { Beside } from "./season-beside";
 import {
@@ -102,7 +102,7 @@ const ShareButton = (props: { disabled?: boolean; onClick?: () => void }) => (
   </Button>
 );
 
-type Task = "edit" | "pick" | "record" | "share";
+type Task = "pick" | "record" | "share";
 
 function Ready({
   person,
@@ -114,6 +114,7 @@ function Ready({
   const place = useSeasonPlace();
   const season = useMySeason(person, place);
   const suspension = useSuspension(person);
+  const side = useSide();
   const [task, setTask] = useState<Task | null>(null);
   const close = () => setTask(null);
   const { teams } = person;
@@ -197,14 +198,10 @@ function Ready({
                 <p>{season.name}</p>
               )}
               {!season.season && (
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  onClick={() => setTask("edit")}
-                >
+                <SideLink side="profile">
                   <SquarePen aria-hidden />{" "}
                   {person.registered ? "Edit" : "Register"}
-                </button>
+                </SideLink>
               )}
             </>
           )
@@ -226,7 +223,7 @@ function Ready({
                 season={season}
                 lone={lone}
                 fresh={fresh}
-                onEdit={() => setTask("edit")}
+                onEdit={() => side.open("profile")}
               />
             ) : line ? (
               <MyCard
@@ -243,7 +240,6 @@ function Ready({
         )}
       </SeasonFrame>
       {suspension.dialog}
-      {task === "edit" && <RegisterDialog me={person} onClose={close} />}
       {task === "record" && (
         <RecordTask person={person} suspension={suspension} onClose={close} />
       )}
