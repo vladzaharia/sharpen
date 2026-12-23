@@ -4,9 +4,11 @@ import {
   CalendarX,
   Clock3,
   Map as MapIcon,
+  Share2,
   Trophy,
 } from "lucide-react";
 import {
+  Action,
   Actions,
   Button,
   Climb,
@@ -27,6 +29,7 @@ import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
+import { useSharePage } from "../../page-actions";
 import type { PlayerGameRow } from "../api";
 import { useDropOut } from "../drop-out";
 import { GameDetailsLink } from "../game-link";
@@ -116,6 +119,7 @@ export function LiveBody({ job }: { job: GameJob }) {
           <DetailsPlace />
         </Actions>
       </Foot>
+      {sharing?.dialog}
       <NightPane job={job} />
     </>
   );
@@ -164,6 +168,9 @@ export function FinalBody({ job }: { job: GameJob }) {
   const mvp = game.guest ? null : game.result?.mvp;
   const best = !!mvp && mvp === me?.name;
   const number = numberOf(game, me);
+  const sharing = useSharePage(
+    `${playerPaths.game.replace("$gameId", encodeURIComponent(game.id))}?${new URLSearchParams(Object.entries(clubSearch(guild)).filter(([, value]) => value) as [string, string][])}`,
+  );
   return (
     <>
       {score && (
@@ -233,6 +240,11 @@ export function FinalBody({ job }: { job: GameJob }) {
           {isPractice(game) ? "Practice details" : "Game details"}
         </GameDetailsLink>
         <Actions>
+          {sharing && !isPractice(game) && (
+            <Action sign={<Share2 aria-hidden />} onClick={sharing.share}>
+              Share
+            </Action>
+          )}
           {!isPractice(game) && (
             <Link
               className={ACTION}

@@ -33,8 +33,9 @@ export function OpenInApp() {
 
 /** Installed windows have no address bar. Share only the public destination,
  * even when this install is still using an old app origin. */
-export function useSharePage() {
-  const page = devicePage(new URL(usePagePath(), location.origin));
+export function useSharePage(of?: string) {
+  const here = usePagePath();
+  const page = devicePage(new URL(of ?? here, location.origin));
   const current = useCurrentPage();
   const [manual, setManual] = useState(false);
   const link = useRef<HTMLInputElement>(null);
