@@ -513,6 +513,22 @@ describe("the sharpener's queue", () => {
     expect(shown).not.toContain("sharpen:done:");
   });
 
+  it("takes a ring out of use once, however often it is chosen", async () => {
+    await club("radius-1_2");
+    const enabled = async () =>
+      (
+        await stored<{ enabled: number }>(
+          "SELECT enabled FROM hollows WHERE id = 'radius-1_2'",
+        )
+      )[0]?.enabled;
+    const shown = await press("hollows:ring:radius-1_2");
+    const more = /hollows:more:[a-z0-9_:-]+/.exec(shown)?.[0] ?? "";
+    const value = /\\?"value\\?":\\?"(off|toggle)\\?"/.exec(shown)?.[1] ?? "";
+    await press(more, { values: [value] });
+    await press(more, { values: [value] });
+    expect(await enabled()).toBe(0);
+  });
+
   it("says that a skipped pair is already done", async () => {
     const { session, players } = await club("radius-1_2", "radius-1_2");
     await press(`sharpen:done:${session}:${players[0]}`);

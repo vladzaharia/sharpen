@@ -7585,10 +7585,13 @@ export class Workshop extends DurableObject<Env> {
         );
       } else if (i.type === 3 && action === "replace-confirm") {
         this.replaceRing(ring.id, actor.id, ring.generation, epoch);
-      } else if (i.type === 3 && action === "toggle") {
+      } else if (i.type === 3 && (action === "toggle" || action === "off")) {
+        // An older message's button names no state, and flips it.
+        const wanted =
+          action === "off" ? false : ringAction[3] ? true : !ring.enabled;
         this.setInventory(
           stock
-            .filter((h) => (h.id === ring.id ? !h.enabled : h.enabled))
+            .filter((h) => (h.id === ring.id ? wanted : h.enabled))
             .map((h) => h.id),
         );
       } else {

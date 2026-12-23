@@ -602,13 +602,14 @@ export function oneRing(ring: Ring, booked: number): Message {
   const x = hollowSize(ring.id);
   const target = ringTarget(ring, ring.epoch);
   const rings = press("rings", "hollows:rings:all");
-  const toggle = equipmentTarget(`hollows:toggle:${ring.id}`, ring.epoch);
+  // Says which way it goes, so that a second press changes nothing.
+  const enable = equipmentTarget(`hollows:toggle:${ring.id}:1`, ring.epoch);
   if (!ring.enabled)
     return only(
       sentence({
         say: `${x} is out of use. Nobody can book it`,
         buttons: [
-          press("off", toggle, { label: "Put it back in use", look: "main" }),
+          press("off", enable, { label: "Put it back in use", look: "main" }),
           rings,
         ],
       }),
@@ -650,7 +651,7 @@ export function oneRing(ring: Ring, booked: number): Message {
           { label: "Replace ring", value: "replace" },
           {
             label: "Take out of use",
-            value: "toggle",
+            value: "off",
             note: "Nobody can book it",
           },
         ]),
