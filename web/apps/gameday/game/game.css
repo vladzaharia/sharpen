@@ -2,6 +2,10 @@
   .rally-game {
     display: contents;
   }
+  /* The black side stays black in the bright theme, where --muted is dark ink. */
+  .rally-game [data-paint="black"] .ui-group__fact {
+    color: var(--dim);
+  }
   .rally-game__face {
     display: flex;
     flex: 1 0 auto;
