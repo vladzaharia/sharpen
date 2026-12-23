@@ -3,12 +3,14 @@ import { stored } from "./bench";
 import {
   answers,
   barnOwls,
+  changed,
   club,
   crests,
   game,
   lineup,
   positions,
   season,
+  sheets,
   subSpot,
 } from "./club";
 import type { Scene } from "./scene";
@@ -239,7 +241,20 @@ const scenes: Scene[] = [
   {
     page: "02",
     title: "One list, and the two used last",
-    ...stored(club(wed, season), (b) => b.command("everything", [], "Bo")),
+    ...stored(club(wed, season, positions, lineup(), sheets, changed), (b) =>
+      b.command("everything", [], "Bo"),
+    ),
+  },
+  {
+    page: "02",
+    title: "What changed",
+    ...stored(
+      club(wed, season, positions, lineup(), sheets, changed),
+      async (b) => {
+        await b.command("everything", [], "Bo");
+        return b.press("tm:me:-:open-view", "Bo", ["changed"]);
+      },
+    ),
   },
 ];
 export default scenes;

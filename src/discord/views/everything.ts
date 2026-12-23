@@ -1,11 +1,15 @@
 /** Everything: one list of the player's other views, and the two used last. */
 import type { TeamContext, TeamHandler } from "../../team/discord-controls";
 import { type Button, pick, press, row, text, view } from "../parts";
+import { everythingNotes } from "./everything-notes";
 import { answerTo, four, idOf, seat } from "./private";
+import { CHANGE_HANDLERS } from "./what-changed";
 
 const VIEWS = [
   { value: "stats", label: "My season", emoji: "stats", team: true },
   { value: "leaders", label: "Leaders", emoji: "league", team: true },
+  { value: "changed", label: "What changed", emoji: "history", team: true },
+  { value: "profile", label: "My profile", emoji: "label", team: false },
   { value: "ranks", label: "Positions", emoji: "positions", team: true },
   {
     value: "sub-prefs",
@@ -26,9 +30,16 @@ const lastUsed = (context: TeamContext) =>
 type Views = (context: TeamContext) => Partial<Record<string, TeamHandler>>;
 
 export function everythingView(context: TeamContext, views: Views) {
-  const onTeam = !!seat(context);
-  const known = views(context);
-  const list = VIEWS.filter((one) => (onTeam || !one.team) && known[one.value]);
+  const mine = seat(context);
+  const known: ReturnType<Views> = { ...views(context), ...CHANGE_HANDLERS };
+  const notes = mine ? everythingNotes(context, mine) : {};
+  const list = VIEWS.filter(
+    (one) =>
+      (mine || !one.team) && known[one.value] && notes[one.value] !== false,
+  ).map((one) => {
+    const note = notes[one.value];
+    return note ? { ...one, note } : one;
+  });
   const two = lastUsed(context)
     .flatMap((used) => list.filter((one) => one.value === used))
     .slice(0, 2)
@@ -53,7 +64,9 @@ export const everythingHandlers = (
   "open-view": (context) => {
     const chosen = context.i.data?.values?.[0] ?? "";
     const listed = VIEWS.some((one) => one.value === chosen);
-    const open = listed ? views(context)[chosen] : undefined;
+    const open = listed
+      ? { ...views(context), ...CHANGE_HANDLERS }[chosen]
+      : undefined;
     if (!open) return answerTo(context, everythingView(context, views));
     context.core.storage.kv.put(
       lastKey(context),

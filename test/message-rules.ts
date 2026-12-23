@@ -72,6 +72,8 @@ const DATA = [
   // Training surface names use the spelling in TRAINING_TITLES.
   /\b(?:TrainAway|OnIce) Training\b/g,
   /#\d+/g,
+  // Days are proper nouns.
+  /\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b/g,
   // The schedule and guide can use different official venue and sheet names.
   new RegExp(
     Object.values(PACKS)

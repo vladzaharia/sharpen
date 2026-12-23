@@ -285,6 +285,20 @@ describe("drawing a picture", () => {
     expect(await pictureKey(spec({ time: "10:00 PM" }))).not.toBe(first.key);
   });
 
+  it("draws a player's own ticket, home or away, with and without a number", async () => {
+    const own = (data: object) => {
+      const game = spec();
+      return drawPicture({
+        ...game,
+        face: "yours",
+        data: { ...game.data, who: "Bo", word: "Line 2", ...data },
+      });
+    };
+    const home = await own({ number: "8", kit: "dark" });
+    expect(await png(home)).toBeTruthy();
+    expect(await own({ kit: "light" })).not.toEqual(home);
+  });
+
   it("draws a practice, clubs without logos, and names in any script", {
     timeout: 60_000,
   }, async () => {

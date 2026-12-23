@@ -11,6 +11,7 @@ import {
 } from "../discord/views/everything";
 import { NEXT_HANDLERS, nextView } from "../discord/views/next";
 import { answerTo, four, seat } from "../discord/views/private";
+import { CHANGE_HANDLERS } from "../discord/views/what-changed";
 import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
 import type { Interaction, Message, MessageRows } from "../protocol";
@@ -83,6 +84,7 @@ import { teamRoom } from "./rink/room";
 import { privatePlaceLine } from "./rink/room-controls";
 import { ROOM_HANDLERS } from "./rink/room-discord";
 import {
+  rulebooks,
   rulesAutocomplete,
   rulesCommand,
   rulesComponent,
@@ -262,10 +264,18 @@ function forOthers(context: TeamContext) {
 const ownViews = (
   context: TeamContext,
 ): Partial<Record<string, TeamHandler>> => {
-  if (context.dm) return DM_HANDLERS;
-  return written(context.core, context.actor).length
-    ? { ...ME_HANDLERS, manage }
-    : ME_HANDLERS;
+  const rules: TeamHandler = (own) =>
+    answerTo(own, rulebooks(own.core, own.dm).open());
+  if (context.dm) return { ...DM_HANDLERS, rules };
+  return {
+    ...ME_HANDLERS,
+    rules,
+    profile: (own) => {
+      if (!own.core.profileCard) throw unknownControl();
+      return answerTo(own, own.core.profileCard());
+    },
+    ...(written(context.core, context.actor).length && { manage }),
+  };
 };
 /** The private place: the same handlers in a server and in a direct message. */
 const VIEW_HANDLERS: Partial<Record<string, TeamHandler>> = {
@@ -273,6 +283,7 @@ const VIEW_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "my-games": (context) => answerTo(context, nextView(context)),
   ...CALENDAR_HANDLERS,
   ...everythingHandlers(ownViews),
+  ...CHANGE_HANDLERS,
 };
 /** The member's own controls, `tm:me:<subject>:<action>`, by action. */
 export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {

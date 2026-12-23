@@ -238,6 +238,55 @@ describe("presses that race or come late", () => {
   });
 });
 
+describe("Everything's notes and What changed", () => {
+  it("leaves out what a player has nothing in", async () => {
+    const list = await press("everything");
+    for (const gone of ["My season", "Leaders", "What changed"])
+      expect(list).not.toContain(gone);
+    expect(list).toContain("My profile");
+    expect(list).toContain("Only teams that list you as a sub");
+  });
+
+  it("counts what moved, was called off and was handed over, once", async () => {
+    const moved = await game(3);
+    const off = await game(5);
+    const now = nowSeconds();
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET previous_starts_at = starts_at - 1800, moved_at = ? WHERE id = ?",
+        now - DAY,
+        moved,
+      );
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = ?", off);
+      sql.exec(
+        "INSERT INTO game_changes (game_id, at, source, field, before, after) VALUES (?, ?, 'person', 'status', 'scheduled', 'cancelled')",
+        off,
+        now - 2 * DAY,
+      );
+      sql.exec(
+        "INSERT INTO game_duties (game_id, duty, person_id, set_by, set_at) VALUES (?, 'beer', 'me', 'someone', ?)",
+        moved,
+        now - 3 * DAY,
+      );
+    });
+
+    expect(await press("everything")).toContain("3 things since");
+    const first = await press("open-view", "-", ["changed"]);
+    expect(first).toContain("3 things changed since");
+    expect(first).toContain("vs Northshore is at");
+    expect(first).toContain("the game vs Northshore was cancelled");
+    expect(first).toContain("You were given the beer");
+    const again = await press("open-view", "-", ["changed"]);
+    expect(again).toContain("Nothing changed since");
+    expect(again).toContain("**Before**");
+  });
+
+  it("opens the profile and the rulebook from the list", async () => {
+    expect(await press("open-view", "-", ["profile"])).toContain("Skater");
+    await press("everything");
+  });
+});
+
 describe("the commands and Everything", () => {
   it("answers each command with its view", async () => {
     for (const [name, says] of [

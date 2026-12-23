@@ -6837,6 +6837,7 @@ export class Workshop extends DurableObject<Env> {
           env: this.env,
           respond: (message) =>
             privateMessage(message, i, (shown) => this.respond(i, shown)),
+          profileCard: () => this.ownProfile(i, actor),
         },
         i,
         actor,
@@ -7080,15 +7081,7 @@ export class Workshop extends DurableObject<Env> {
       (i.type === 2 && name === "profile") ||
       (i.type === 3 && custom === "profile:view")
     )
-      return privateMessage(
-        profileMessage(
-          this.profiles.read(actor.id),
-          "",
-          i.guild_id,
-          isOperator(actor, this.settings(), this.sharpeningOn()),
-          this.profileSection(actor),
-        ),
-      );
+      return privateMessage(this.ownProfile(i, actor));
     if (i.type === 3 && custom === "profile:reservation") {
       const config = this.config(i.data?.values?.[0] ?? "");
       const own = config
@@ -11799,6 +11792,16 @@ export class Workshop extends DurableObject<Env> {
   private readonly enabledFailed = new Set<string>();
   /** Modules whose posts may run; a throwing enabled() counts as disabled and is logged once. */
   /** What the enabled modules add to this member's profile card; a module that throws adds nothing. */
+  private ownProfile(i: Interaction, actor: Actor) {
+    return profileMessage(
+      this.profiles.read(actor.id),
+      "",
+      i.guild_id,
+      isOperator(actor, this.settings(), this.sharpeningOn()),
+      this.profileSection(actor),
+    );
+  }
+
   private profileSection(actor: Actor): ProfileSection | null {
     const enabled = this.enabledModules();
     const sections: ProfileSection[] = [];
