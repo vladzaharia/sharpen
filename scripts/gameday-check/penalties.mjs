@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
 
+/** Wrap-up, opened at its penalties. */
+const penaltiesPage = async (t, url) => {
+  await t.page.goto(`${url("/g1")}&tab=after`);
+  await t.page.getByRole("button", { name: /^Any penalties\?/ }).click();
+};
+
 /** Penalties on Wrap-up. */
 export async function run(h, size) {
   const { open, shot, url, game } = h;
@@ -37,14 +43,18 @@ export async function run(h, size) {
       s.games = [game("g1", penaltiesOf({}))];
       settle(s);
     });
-    await empty.page.goto(`${url("/g1")}&tab=after`);
+    await penaltiesPage(empty, url);
     await empty.page.getByText("No penalties").waitFor();
     await empty.page
       .locator(".penalty-section")
       .evaluate((el) => el.scrollIntoView({ block: "start" }));
     await shot(empty, "penalties-empty");
     await empty.page.getByRole("button", { name: "Add penalty" }).click();
-    const sheet = empty.page.getByRole("dialog", { name: "New penalty" });
+    // At desktop width the form stands in the side pane.
+    const sheet = empty.page.getByRole(
+      size[0] === "desktop" ? "region" : "dialog",
+      { name: "New penalty" },
+    );
     await sheet.waitFor();
     await sheet
       .getByRole("button", { name: "Add penalty", exact: true })
@@ -55,7 +65,7 @@ export async function run(h, size) {
     const early = await open(size, (s) => {
       s.games = [game("g1", { penalties: penaltiesOf({}).penalties })];
     });
-    await early.page.goto(`${url("/g1")}&tab=after`);
+    await penaltiesPage(early, url);
     await early.page.getByText("No penalties").waitFor();
     assert.equal(
       await early.page.getByRole("button", { name: "Add penalty" }).count(),
@@ -82,7 +92,7 @@ export async function run(h, size) {
       ];
       settle(s);
     });
-    await t.page.goto(`${url("/g1")}&tab=after`);
+    await penaltiesPage(t, url);
     await t.page.getByText("Tripping").waitFor();
     await t.page.getByText("Class unknown").waitFor();
     await t.page
@@ -136,7 +146,7 @@ export async function run(h, size) {
       ];
       settle(s);
     });
-    await held.page.goto(`${url("/g1")}&tab=after`);
+    await penaltiesPage(held, url);
     await held.page.getByRole("button", { name: "Use league" }).waitFor();
     await held.page
       .locator(".penalty-section")

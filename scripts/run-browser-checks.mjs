@@ -106,6 +106,7 @@ if (list) {
   console.log(JSON.stringify(plan));
 } else {
   const ci = process.env.GITHUB_ACTIONS === "true";
+  const red = [];
   for (const suite of plan.suites) {
     const env =
       suite === "gameday-browser-check" && plan.gameDayShard
@@ -127,6 +128,11 @@ if (list) {
     if (ci) console.log("::endgroup::");
     if (error) throw error;
     if (signal) console.error(`${suite} stopped with ${signal}`);
-    if (status !== 0) process.exit(status ?? 1);
+    // The next suite still runs, so that one run names every red one.
+    if (status !== 0) red.push(suite);
+  }
+  if (red.length) {
+    console.error(`Failed: ${red.join(", ")}`);
+    process.exit(1);
   }
 }

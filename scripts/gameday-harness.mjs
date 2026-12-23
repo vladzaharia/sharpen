@@ -273,7 +273,11 @@ export async function open(
           team: { ...team, minDressed: 6 },
           teams: server.teams,
           today: isToday
-            ? { ...gameSnapshot(live[0]), standing: standing(live[0]) }
+            ? {
+                ...gameSnapshot(live[0]),
+                standing: standing(live[0]),
+                wrapUp: live[0].wrapUp ?? true,
+              }
             : null,
           upcoming: upcoming.map((item) => ({
             ...item,
@@ -1156,8 +1160,11 @@ export const guide = async (t, name) => {
       if (
         box.width &&
         box.right > width + 1 &&
-        // A drawing clips its own lines. Its frame is measured like any other.
-        !node.ownerSVGElement &&
+        // A drawing cuts off its own shapes. The drawing itself is measured.
+        !(
+          node.ownerSVGElement &&
+          getComputedStyle(node.ownerSVGElement).overflow !== "visible"
+        ) &&
         !node.closest(".sr-only, [hidden], .sheet-viewport, .modal-viewport") &&
         // A result's halves stand aside for the winner; their board clips them.
         !node.closest(".ui-score-entry__board") &&

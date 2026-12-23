@@ -12,7 +12,10 @@ export const lineupWords = (
       : "No lineup yet";
 
 export function gameOutcome(
-  game: Home["played"][number],
+  game: Pick<
+    Home["played"][number],
+    "kind" | "opponent" | "status" | "result" | "startsAt" | "endsAt"
+  >,
   team: { name: string },
   now: number,
   timeZone: string,

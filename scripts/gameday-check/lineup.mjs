@@ -149,32 +149,46 @@ export async function run(h, size) {
     assert.match(t.page.url(), /tab=after/);
     // A receipt from the Lineup tab does not follow to After.
     await t.page.locator(".toast").waitFor({ state: "detached" });
+    // Who played: the counts stand over the list of players, behind "Details" below the desktop.
+    await t.page.getByRole("button", { name: /^Who played\?/ }).click();
+    const behind = size[0] !== "desktop";
+    if (behind)
+      await t.page
+        .getByRole("button", { name: "Details", exact: true })
+        .click();
     // The summary cells are apart and each holds its own text.
-    const cells = await t.page.evaluate(() =>
-      [...document.querySelectorAll(".filter-chips .segmented > .button")].map(
-        (b) => {
-          const r = b.getBoundingClientRect();
-          return {
-            left: r.left,
-            right: r.right,
-            fits: b.scrollWidth <= b.clientWidth,
-          };
-        },
-      ),
+    const chips = t.page.getByRole("group", { name: "Show" });
+    const cells = await chips.locator("button").evaluateAll((buttons) =>
+      buttons.map((b) => {
+        const r = b.getBoundingClientRect();
+        return {
+          text: b.textContent,
+          left: r.left,
+          right: r.right,
+          top: r.top,
+          bottom: r.bottom,
+          fits: b.scrollWidth <= b.clientWidth,
+        };
+      }),
     );
-    assert.equal(cells.length, 4);
+    assert.deepEqual(
+      cells.map((c) => c.text),
+      ["All 6", "Not marked 6", "Here 0", "Late 0", "No-show 0", "Excused 0"],
+    );
     cells.forEach((c, i) => {
       assert.ok(c.fits, `after ${size[0]}: summary cell ${i} overflows`);
-      if (i)
+      for (const [j, other] of cells.slice(0, i).entries())
         assert.ok(
-          c.left - cells[i - 1].right >= 4,
-          `after ${size[0]}: summary cells ${i - 1} and ${i} touch`,
+          c.top >= other.bottom ||
+            other.top >= c.bottom ||
+            c.left - other.right >= 4 ||
+            other.left - c.right >= 4,
+          `after ${size[0]}: summary cells ${j} and ${i} touch`,
         );
     });
-    await t.page.getByRole("button", { name: "Choose MVP" }).first().waitFor();
     await noOverflow(t, "after");
     await shot(t, "after");
-    await row(t, "Kim Lee").click();
+    await t.page.getByRole("button", { name: "Mark, Kim Lee" }).click();
     const here = await t.written(
       () =>
         t.page
@@ -184,22 +198,29 @@ export async function run(h, size) {
       (p) => p.action === "attendance-mark",
     );
     assert.equal(here.status, "here");
-    await t.page.keyboard.press("Escape");
-    await t.page.getByRole("button", { name: "Choose MVP" }).first().click();
-    const picker = t.page.getByRole("dialog", { name: "MVP" });
+    await t.page
+      .getByRole("dialog", { name: "Kim Lee" })
+      .waitFor({ state: "detached" });
+    if (behind) await t.page.keyboard.press("Escape");
+    await t.page.getByRole("button", { name: "MVP", exact: true }).click();
+    const picker = t.page.getByRole("group", { name: "MVP" });
     // The candidates are the server's list, never a list the app builds.
     assert.deepEqual(
-      await picker.locator(".work-option strong").allTextContents(),
-      ["Kim Lee", "Sam Ortiz", "Jo Park", "Alex Wu", "Dana Cruz"],
+      await picker
+        .getByRole("button")
+        .evaluateAll((buttons) =>
+          buttons.map((b) => b.getAttribute("aria-label")?.split(",")[0]),
+        ),
+      ["Kim", "Sam", "Jo", "Alex", "Dana"],
     );
-    await picker.getByText("Kim Lee").click();
+    await picker.getByRole("button", { name: /^Kim, 19/ }).click();
     await shot(t, "after-mvp");
     const mvp = await t.written(
-      () => picker.getByRole("button", { name: "Save MVP" }).click(),
+      () => t.page.getByRole("button", { name: "Save MVP" }).click(),
       (p) => p.action === "mvp-set",
     );
     assert.deepEqual([mvp.personId, mvp.expectedVersion], ["p1", null]);
-    await t.page.getByText("MVP Kim Lee").waitFor();
+    await t.page.getByRole("button", { name: "MVP Kim" }).waitFor();
     await t.context.close();
   }
   // Lineup method: the control is the Captain's, switching redraws the draft, locks stay, the control never moves.

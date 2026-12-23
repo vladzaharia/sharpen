@@ -145,11 +145,12 @@ export function useAttendance(props: ScreenProps) {
       },
       { settle },
     );
+    return deviceAt;
   };
 
   const request = (row: RollRow, status: Mark, settle = false) => {
     setEditing(null);
-    submit({ kind: "mark", id: row.person.id, status, settle });
+    return submit({ kind: "mark", id: row.person.id, status, settle });
   };
   // A queued mark changes the disc immediately. Only the matching server row enables Undo.
   const saved =

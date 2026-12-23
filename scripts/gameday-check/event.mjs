@@ -95,7 +95,20 @@ export async function run(h, size) {
     );
     return trigger().then(async () => (await landed).postDataJSON());
   };
-  const titles = (t) => t.page.locator(".gd-game strong").allTextContents();
+  const list = (t) => t.page.getByRole("list", { name: "Games", exact: true });
+  const row = (t, text) =>
+    list(t).getByRole("listitem").filter({ hasText: text });
+  // The team's games and events: beside the page, or behind Details below the desktop width.
+  const games = async (t) => {
+    if (size[0] !== "desktop")
+      await t.page.getByRole("button", { name: "Details" }).click();
+    await list(t).waitFor();
+  };
+  const addEvent = async (t) => {
+    await t.page.getByRole("button", { name: "More games actions" }).click();
+    await t.page.getByRole("menuitem", { name: "Add event" }).click();
+  };
+  const titles = (t) => list(t).locator(".list-row__name").allTextContents();
 
   // A player is not offered the form.
   {
@@ -135,27 +148,27 @@ export async function run(h, size) {
   await t.page.clock.install({ time: now * 1000 });
   await serve(t, state);
   await t.page.goto(url());
-  await t.page
-    .getByRole("main")
-    .getByRole("heading", { name: "Games" })
+  await games(t);
+  await row(t, "Team dinner")
+    .getByText(/ · Luigi's$/)
     .waitFor();
-  await t.page.getByText("Team dinner").waitFor();
-  const kind = t.page.locator(".gd-event").first();
-  assert.match(
-    await kind.locator("small").textContent(),
-    /^Event · .* · Luigi's$/,
-  );
-  assert.equal(
-    await t.page.locator(".gd-event svg").count(),
-    0,
-    "event rows carry no icon",
-  );
 
   // The empty form, then the times the zone refuses.
-  const head = await t.page
-    .locator(".gd-games-panel .gd-panel-head")
-    .boundingBox();
-  await t.page.getByRole("button", { name: "Add event" }).click();
+  const header = t.page
+    .locator(".ui-group__head")
+    .filter({ has: t.page.getByRole("heading", { name: "Games" }) });
+  // Below the desktop the list stands in a sheet, which grows upward with a row: the head is
+  // measured inside it.
+  const placed = async () => {
+    const sheet = t.page.getByRole("dialog", { name: /^(Tonight|Games)/ });
+    const frame = (await sheet.count())
+      ? await sheet.boundingBox()
+      : { x: 0, y: 0 };
+    const box = await header.boundingBox();
+    return { ...box, x: box.x - frame.x, y: box.y - frame.y };
+  };
+  const head = await placed();
+  await addEvent(t);
   const dialog = t.page.getByRole("dialog", { name: "Add event" });
   await dialog.getByLabel("Title").waitFor();
   await dialog.getByText("The team sees the title and place.").waitFor();
@@ -206,9 +219,7 @@ export async function run(h, size) {
     "Team dinner",
     "Skills clinic",
   ]);
-  const after = await t.page
-    .locator(".gd-games-panel .gd-panel-head")
-    .boundingBox();
+  const after = await placed();
   assert.deepEqual(after, head, "the panel head moved when an event was added");
   await noOverflow(t, "event list");
   await shot(t, "event-list");
@@ -258,14 +269,11 @@ export async function run(h, size) {
     confirm.getByRole("button", { name: "Cancel event" }).click(),
   );
   assert.equal(cancelled.action, "event-cancel");
-  await t.page
-    .locator(".gd-event", { hasText: "Mine" })
-    .getByText("Cancelled")
-    .waitFor();
+  await row(t, "Mine").getByText("Cancelled").waitFor();
 
   // Offline: the change is kept, shown as waiting, and sent when the network is back.
   await t.context.setOffline(true);
-  await t.page.getByRole("button", { name: "Add event" }).click();
+  await addEvent(t);
   const late = t.page.getByRole("dialog", { name: "Add event" });
   await late.getByLabel("Title").fill("Pizza after");
   await late.getByLabel("Date", { exact: true }).fill("2027-03-21");
@@ -273,7 +281,7 @@ export async function run(h, size) {
   await late.getByLabel("End · PT").fill("21:00");
   await late.getByRole("button", { name: "Add event" }).click();
   await late.waitFor({ state: "hidden" });
-  const waiting = t.page.locator(".gd-event", { hasText: "Pizza after" });
+  const waiting = row(t, "Pizza after");
   await waiting.getByText("To send").waitFor();
   assert.equal(t.posts.filter((p) => p.title === "Pizza after").length, 0);
   await noOverflow(t, "event offline");
@@ -295,10 +303,7 @@ export async function run(h, size) {
   await edit.getByLabel("Title").fill("Queued edit");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await edit.waitFor({ state: "hidden" });
-  await t.page
-    .locator(".gd-event", { hasText: "Queued edit" })
-    .getByText("To send")
-    .waitFor();
+  await row(t, "Queued edit").getByText("To send").waitFor();
   state.conflict = true;
   await t.context.setOffline(false);
   await edit
@@ -322,14 +327,14 @@ export async function run(h, size) {
   await t.context.setOffline(false);
   await t.page.getByText("Sam cancelled this event.").first().waitFor();
   assert.equal(
-    await t.page.getByRole("dialog").count(),
+    await edit.or(t.page.getByLabel("Title")).count(),
     0,
     "a sheet opened on a cancelled event",
   );
 
   // An add sent twice (the first answer lost) is one event.
   state.drop = true;
-  await t.page.getByRole("button", { name: "Add event" }).click();
+  await addEvent(t);
   const twice = t.page.getByRole("dialog", { name: "Add event" });
   await twice.getByLabel("Title").fill("Twice");
   await twice.getByLabel("Date", { exact: true }).fill("2027-04-02");
@@ -337,16 +342,12 @@ export async function run(h, size) {
   await twice.getByLabel("End · PT").fill("19:00");
   await twice.getByRole("button", { name: "Add event" }).click();
   await twice.waitFor({ state: "hidden" });
-  await t.page
-    .locator(".gd-event", { hasText: "Twice" })
+  await row(t, "Twice")
     .getByText("To send")
     .waitFor({ state: "hidden", timeout: 20_000 });
   const sends = t.posts.filter((p) => p.title === "Twice");
   assert.ok(sends.length >= 2, "the add was not sent again");
   assert.equal(new Set(sends.map((p) => p.requestId)).size, 1);
-  assert.equal(
-    await t.page.locator(".gd-event", { hasText: "Twice" }).count(),
-    1,
-  );
+  assert.equal(await row(t, "Twice").count(), 1);
   await t.context.close();
 }

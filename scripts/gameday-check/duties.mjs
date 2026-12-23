@@ -25,9 +25,11 @@ const fresh = (over = {}) => ({
   ...over,
 });
 
-/** Duties on a game's Home, and a player's record in the sheet: who may see them, Set, offline, and no jump. */
+/** Duties on a game's page, and a player's record in the sheet: who may see them, Set, offline, and no jump. */
 export async function run(h, size) {
   const { open, shot, noOverflow, url, origin } = h;
+  // The duties panel stands on the game's own page. Home has the Duties task.
+  const gamePage = url("/g1").replace("?", "?tab=game&");
   const refuse = (route) =>
     route.fulfill({
       status: 403,
@@ -104,9 +106,19 @@ export async function run(h, size) {
     const gate = new Promise((resolve) => {
       release = resolve;
     });
-    const t = await open(size);
+    const t = await open(size, (server) => {
+      // How many duties the team has on holds the panel's height.
+      server.games[0].information = {
+        seated: [],
+        maybe: 0,
+        out: 0,
+        waitlist: 0,
+        noReply: 0,
+        duties: 4,
+      };
+    });
     await serve(t, { read: fresh(), gate });
-    await t.page.goto(url());
+    await t.page.goto(gamePage);
     const nav = t.page.locator(".gd-duties");
     await t.page.locator(".gd-duty[data-waiting]").first().waitFor();
     const spot = () =>
@@ -130,7 +142,7 @@ export async function run(h, size) {
     const state = { read: fresh() };
     const t = await open(size);
     await serve(t, state);
-    await t.page.goto(url());
+    await t.page.goto(gamePage);
     const rows = t.page.locator(".gd-duty");
     await rows.first().waitFor();
     assert.equal(await rows.count(), 4);
@@ -247,7 +259,7 @@ export async function run(h, size) {
     const state = { read: fresh() };
     const t = await open(size);
     await serve(t, state);
-    await t.page.goto(url());
+    await t.page.goto(gamePage);
     const water = t.page.locator(".gd-duty").filter({ hasText: "Water" });
     await water.getByText("Open", { exact: true }).waitFor();
     await t.context.setOffline(true);
@@ -299,7 +311,7 @@ export async function run(h, size) {
         });
       },
     });
-    await t.page.goto(url());
+    await t.page.goto(gamePage);
     const water = t.page.locator(".gd-duty").filter({ hasText: "Water" });
     await water.getByRole("button", { name: "Set Water" }).click();
     await t.page
@@ -320,7 +332,7 @@ export async function run(h, size) {
     };
     const t = await open(size);
     await serve(t, state);
-    await t.page.goto(url());
+    await t.page.goto(gamePage);
     await t.page.locator(".gd-duty").first().waitFor();
     assert.equal(
       await panel(t).getByRole("button").count(),
@@ -334,7 +346,7 @@ export async function run(h, size) {
   {
     const t = await open(size);
     await serve(t, { read: fresh({ eligible: [] }) });
-    await t.page.goto(url());
+    await t.page.goto(gamePage);
     await t.page.getByRole("button", { name: "Set Water" }).click();
     await t.page.getByText("No one is in yet.").waitFor();
     await t.context.close();
@@ -347,10 +359,10 @@ export async function run(h, size) {
     const asked = t.page.waitForResponse((r) =>
       r.url().includes("/api/gameday/bench/duties"),
     );
-    await t.page.goto(url());
+    await t.page.goto(gamePage);
     await asked;
-    await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
-    assert.equal(await t.page.locator(".gd-duties").count(), 0);
+    await t.page.locator(".gd-information").waitFor();
+    await t.page.locator(".gd-duties").waitFor({ state: "detached" });
     assert.equal(
       await t.page.getByRole("heading", { name: "Duties" }).count(),
       0,

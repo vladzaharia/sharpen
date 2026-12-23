@@ -12,6 +12,7 @@ import {
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { moduleOn } from "../../../../src/core/module-registry";
 import { playerPaths } from "../../../routes";
+import { Floor } from "../../../shell/floor";
 import { DetailsPlace } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
@@ -21,7 +22,6 @@ import { GoalNet, Stick } from "../../calendar/signs";
 import { TIMED } from "../rows";
 import { clock, clubSearch, dayNumber, weekday } from "../shared";
 import { useHome } from "./context";
-import { Floor } from "./floor";
 import iceNear from "./ice-near.css?url";
 import { ComingUp, LastGame } from "./night";
 import { ACTION, crestOf, inAction, RinkDoor } from "./parts";
@@ -53,7 +53,7 @@ export function FindIce({
 
 /** Nothing needs the person: what is ahead, and ice to fill the evening with. */
 export function Clear() {
-  const { ahead, now, data } = useHome();
+  const { ahead, now, data, me } = useHome();
   const { guild } = useWorkspace();
   const search = clubSearch(guild);
   return (
@@ -82,7 +82,7 @@ export function Clear() {
           <DetailsPlace />
         </Actions>
       </Foot>
-      <Floor />
+      <Floor colors={me?.teams[0]?.jerseyColors?.home} />
       <Touches of="clear" title="Coming up" paint="snow">
         <ComingUp rows={ahead} />
         <IceNear />

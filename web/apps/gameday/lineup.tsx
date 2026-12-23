@@ -30,6 +30,7 @@ import { alertPlace, inPlace, LineupAlert } from "./alerts";
 import { ApprovedControl } from "./approval";
 import { DisciplineLine } from "./discipline-line";
 import type { DockLine } from "./dock";
+import { FindPlayer, samePosition } from "./find-player";
 import { GameFrame, type ScreenProps } from "./frame";
 import { NudgeButton } from "./game-actions";
 import {
@@ -60,7 +61,6 @@ import {
 import { Jersey } from "./parts";
 import { PhoneRow } from "./phone";
 import { PlayoffLine } from "./playoff-line";
-import { FindPlayer, samePosition } from "./roll-call";
 import { Tactics, useGamePlace } from "./tactics";
 
 const FindSubPanel = lazy(() =>

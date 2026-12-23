@@ -549,9 +549,12 @@ export default function TourEngine({
         frame: round(frame),
         dialog: host && round(host.getBoundingClientRect()),
         spot: round({
-          left: rect.left - SPOT_PAD,
+          // An anchor from edge to edge keeps its outline on the screen.
+          left: Math.max(0, rect.left - SPOT_PAD),
           top: fieldTop - SPOT_PAD,
-          width: rect.width + 2 * SPOT_PAD,
+          width:
+            Math.min(innerWidth, rect.right + SPOT_PAD) -
+            Math.max(0, rect.left - SPOT_PAD),
           height: rect.bottom - fieldTop + 2 * SPOT_PAD,
         }),
         layer: round(layer.current.getBoundingClientRect()),

@@ -1,18 +1,28 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { type ReactNode, useContext, useLayoutEffect } from "react";
+import { useContext, useLayoutEffect } from "react";
 import { CA_ONLY } from "../../../src/copy";
-
+import { moduleOn } from "../../../src/core/module-registry";
+import { Crest, clubCrest } from "../../brand";
 import { ApiError } from "../../client";
-
 import { mayPass } from "../../refusals";
-import { Button, Empty, Failure, Pending } from "../../ui";
+import { Styles } from "../../shell/styles";
+import { Empty, Failure } from "../../ui";
 import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import { useTell } from "../frame";
 import { readFailure, useHome, useToday } from "./data";
+import { GameWeek } from "./day/game-week";
+import {
+  FailedGate,
+  GateSign,
+  LoadingGate,
+  MissingGate,
+  NoTeamsGate,
+  OffGate,
+} from "./day/gate";
+import styles from "./day.css?url";
 import { useOnline } from "./gameday";
 import { HomeGame } from "./home-game";
-import { HomeManage } from "./home-manage";
-import { RallyPage } from "./page";
 import { RallyQueues } from "./queues";
 import { useTeam } from "./team";
 import { RallyTells } from "./tells";
@@ -51,64 +61,60 @@ export function ListFailure({
   return <Failure error={readFailure(error, online)} retry={retry} />;
 }
 
-/** Home: the team's game when there is one today, else its games and who has not replied. */
+/** Rally's first page: the game of today, else the next one, and the one thing to do now. */
 export function Home() {
-  const { guild } = useWorkspace();
+  const scope = useWorkspace();
+  const { guild } = scope;
+  const on = moduleOn(scope, "team");
   const online = useOnline();
   const list = useToday(guild);
   const { team, teams } = useTeam(list.data?.teams, guild, list.data?.timeZone);
   usePageDefaults({ guild, team: list.error ? undefined : team?.id });
   const home = useHome(guild, list.error ? undefined : team?.id, online);
-  const today = home.data?.today ?? null;
   const counts = home.data;
   const tell = useContext(RallyTells);
   useLayoutEffect(() => {
     tell({
-      counts: counts && { players: counts.players, subs: counts.subs },
+      counts: counts && {
+        players: counts.players,
+        subs: counts.subs,
+        week: counts.weekGames,
+      },
     });
     return () => tell({ counts: undefined });
   }, [counts, tell]);
-  const frame = (children: ReactNode) => (
-    <RallyPage title="Next" team={team} teamLoading={list.isLoading}>
-      <div className="gd-home">{children}</div>
-    </RallyPage>
-  );
-
-  if (list.error || (!list.data && list.isPaused))
-    return frame(
-      <ListFailure
-        error={list.error}
-        online={online}
-        retry={() => void list.refetch()}
-      />,
-    );
-  if (!list.data) return frame(<Pending page />);
-  if (!team)
-    return frame(
-      teams.length ? (
-        <Empty action={<ToHome />}>Team not found.</Empty>
+  useTell({
+    team: team && { ...team, guildId: guild },
+    teamLoading: list.isLoading,
+  });
+  const page = () => {
+    if (!on) return <OffGate />;
+    if (list.error || (!list.data && list.isPaused))
+      return (
+        <FailedGate
+          error={list.error}
+          online={online}
+          retry={() => void list.refetch()}
+        />
+      );
+    if (!list.data) return <LoadingGate />;
+    if (!team)
+      return teams.length ? (
+        <MissingGate />
       ) : (
-        <Empty
-          action={
-            <Button onClick={() => void list.refetch()}>Try again</Button>
-          }
-        >
-          No teams.
-        </Empty>
-      ),
-    );
-  if (home.error || (!home.data && home.isPaused))
-    return frame(
-      <ListFailure
-        error={home.error}
-        online={online}
-        retry={() => void home.refetch()}
-      />,
-    );
-  if (!home.data) return frame(<Pending page />);
-
-  return (
-    <RallyPage title="Next" team={team}>
+        <NoTeamsGate retry={() => void list.refetch()} />
+      );
+    if (home.error || (!home.data && home.isPaused))
+      return (
+        <FailedGate
+          error={home.error}
+          online={online}
+          retry={() => void home.refetch()}
+        />
+      );
+    if (!home.data) return <LoadingGate />;
+    const { today } = home.data;
+    return (
       <RallyQueues
         guild={guild}
         team={team.id}
@@ -125,7 +131,7 @@ export function Home() {
             online={online}
           />
         ) : (
-          <HomeManage
+          <GameWeek
             key={team.id}
             home={home.data}
             guild={guild}
@@ -133,6 +139,16 @@ export function Home() {
           />
         )}
       </RallyQueues>
-    </RallyPage>
+    );
+  };
+  return (
+    <div className="rally-day">
+      <Styles href={styles} />
+      <GateSign
+        value={team && <Crest team={clubCrest(team)} size={32} decorative />}
+      >
+        {page()}
+      </GateSign>
+    </div>
   );
 }

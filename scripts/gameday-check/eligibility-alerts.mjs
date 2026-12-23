@@ -12,6 +12,19 @@ const reviews = [
   { id: "w1", personId: "p3", name: "Max Hill", minimum: 2, openEnded: false },
 ];
 
+/** The needs are with Who's in: in the side pane, or behind "Details" where there is no pane. */
+async function needs(page) {
+  const panel = page.locator(".gd-need-rows");
+  const details = page.getByRole("button", { name: "Details", exact: true });
+  await panel.or(details).first().waitFor();
+  if (await details.isVisible()) await details.click();
+  return panel;
+}
+
+/** A form is a sheet, or takes the side pane where there is one. */
+const form = (page, name) =>
+  page.getByRole("dialog", { name }).or(page.getByRole("region", { name }));
+
 /** The open eligibility and below-start states and a likely suspension, on Home and in the game's Alerts sheet. */
 export async function run(h, size) {
   const { open, shot, noOverflow, url, game } = h;
@@ -20,7 +33,7 @@ export async function run(h, size) {
       s.games = [game("g1", { eligibility, reviews, reviewDates: dates })];
     });
     await t.page.goto(url());
-    const panel = t.page.locator(".gd-needs");
+    const panel = await needs(t.page);
     await panel.getByText("Suspended player in the lineup").waitFor();
     await panel.getByText("Below the league minimum").waitFor();
     await panel.getByText("Likely suspension").waitFor();
@@ -29,9 +42,9 @@ export async function run(h, size) {
     await shot(t, "elig-alerts-home");
     // Add suspension asks what Discord asks.
     await panel.getByRole("button", { name: "Add suspension" }).click();
-    const sheet = t.page.getByRole("dialog", { name: "Add suspension" });
+    const sheet = form(t.page, "Add suspension");
     await sheet.getByText("Length").waitFor();
-    await sheet.getByText("Date").waitFor();
+    await sheet.getByRole("combobox", { name: "From" }).waitFor();
     await shot(t, "elig-alerts-add");
     const added = await t.written(
       () => sheet.getByRole("button", { name: "Add suspension" }).click(),
@@ -55,15 +68,16 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(url());
-    const panel = t.page.locator(".gd-needs");
+    const panel = await needs(t.page);
     await panel.getByRole("button", { name: "Dismiss" }).click();
-    const sheet = t.page.getByRole("dialog", { name: "Dismiss" });
+    const sheet = form(t.page, "Dismiss");
     await shot(t, "elig-alerts-dismiss");
-    await sheet.getByRole("button", { name: "Dismiss" }).click();
     // A reason is required first.
-    assert.equal(await sheet.count(), 1);
-    await sheet.getByRole("combobox", { name: "Reason" }).click();
-    await t.page.getByRole("option", { name: "Other" }).click();
+    assert.equal(
+      await sheet.getByRole("button", { name: "Dismiss" }).isDisabled(),
+      true,
+    );
+    await sheet.getByText("Other", { exact: true }).click();
     const kept = await t.written(
       () => sheet.getByRole("button", { name: "Dismiss" }).click(),
       (p) => p.action === "susp-review",

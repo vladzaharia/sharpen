@@ -19,6 +19,7 @@
     "./**/*.tsx",
     "../test/queue.test.ts",
     "../test/grind-places.test.ts",
+    "../test/ui-echo.test.ts",
     "../test/brand-kit.test.tsx",
     "../test/controls.test.ts",
     "../test/parts-controls.test.tsx",

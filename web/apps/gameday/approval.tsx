@@ -33,7 +33,7 @@ export function ApprovedControl({
 }: {
   game: Pick<Game, "id" | "approvals" | "inSeason" | "timeZone">;
   person: Person;
-  send: (payload: Payload) => Promise<void>;
+  send: (payload: Payload) => Promise<unknown>;
   disabled: boolean;
 }) {
   const [open, setOpen] = useState(false);

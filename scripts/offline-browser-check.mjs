@@ -3,7 +3,6 @@ import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
-import { json } from "node:stream/consumers";
 import { chromium, webkit } from "playwright";
 import { userAgent } from "./mobile-browser-fixture.mjs";
 import { bundleWorker } from "./offline-worker.mjs";
@@ -451,7 +450,7 @@ async function playerApi(rename = (text) => text) {
       json: { csrf: "csrf", guildId, ...payload("upcoming", now) },
     },
   };
-  return async ({ url, method }, body = {}) => {
+  return async ({ url, method }) => {
     const { href, pathname } = new URL(url, "http://x");
     const reply =
       own[pathname] ??
@@ -459,7 +458,7 @@ async function playerApi(rename = (text) => text) {
         const request = () => ({
           url: () => href,
           method: () => method,
-          postDataJSON: () => body,
+          postDataJSON: () => ({}),
         });
         answer({ request, fulfill }).catch(reject);
       }));
@@ -866,7 +865,7 @@ async function covered(browser) {
   // Goes with the page if the page is taken down.
   await page.evaluate(() => {
     const draft = document.createElement("textarea");
-    document.querySelector("main").append(draft);
+    document.querySelector(".app-content").append(draft);
     draft.focus();
   });
   const draft = page.locator("textarea");
@@ -1570,36 +1569,34 @@ async function safari(browser) {
 try {
   const chrome = await chromium.launch();
   try {
-    for (const check of process.env.ONLY
-      ? [tripAndBag]
-      : [
-          names,
-          failedInstall,
-          plantedFiles,
-          restartedWorker,
-          stalledPicture,
-          changedCopies,
-          wrongBytes,
-          staleBrowserCache,
-          oldPages,
-          refilled,
-          foreignPages,
-          savedAddress,
-          fullStorage,
-          unreachablePage,
-          hangingPage,
-          widerScope,
-          apps,
-          network,
-          updates,
-          minimumBuild,
-          withoutWorkers,
-          nextPage,
-          tripAndBag,
-          people,
-          covered,
-          plans,
-        ]) {
+    for (const check of [
+      names,
+      failedInstall,
+      plantedFiles,
+      restartedWorker,
+      stalledPicture,
+      changedCopies,
+      wrongBytes,
+      staleBrowserCache,
+      oldPages,
+      refilled,
+      foreignPages,
+      savedAddress,
+      fullStorage,
+      unreachablePage,
+      hangingPage,
+      widerScope,
+      apps,
+      network,
+      updates,
+      minimumBuild,
+      withoutWorkers,
+      nextPage,
+      tripAndBag,
+      people,
+      covered,
+      plans,
+    ]) {
       await check(chrome);
       console.log(`offline: ${check.name} passed`);
     }

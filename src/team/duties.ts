@@ -242,6 +242,7 @@ type Held = {
   counted: number;
   set_by: string;
   version: number;
+  skipped: number;
 };
 
 const findGame = (sql: Sql, gameId: string): Game => {
@@ -276,22 +277,27 @@ const opensAt = (game: Pick<Game, "starts_at" | "time_zone">) =>
 const heldRows = (sql: Sql, gameId: string): Held[] =>
   sql
     .exec<Held>(
-      "SELECT duty, person_id, counted, set_by, version FROM game_duties WHERE game_id = ?",
+      "SELECT duty, person_id, counted, set_by, version, skipped FROM game_duties WHERE game_id = ?",
       gameId,
     )
     .toArray();
 
-/** Who holds each of the team's duties for a game, in the fixed order; null while nobody does. */
+/** The duties nobody brings to this game. */
+export const skippedDuties = (sql: Sql, gameId: string): Duty[] =>
+  inOrder(
+    heldRows(sql, gameId).flatMap((row) => (row.skipped ? [row.duty] : [])),
+  );
+
+/** Who holds each of the team's duties for a game, in the fixed order; null while nobody does. A skipped duty is left out. */
 export function gameDuties(
   sql: Sql,
   gameId: string,
 ): { duty: Duty; personId: string | null }[] {
   const game = findGame(sql, gameId);
   const rows = new Map(heldRows(sql, gameId).map((row) => [row.duty, row]));
-  return dutiesOn(sql, game.team_id).map((duty) => ({
-    duty,
-    personId: rows.get(duty)?.person_id ?? null,
-  }));
+  return dutiesOn(sql, game.team_id)
+    .filter((duty) => !rows.get(duty)?.skipped)
+    .map((duty) => ({ duty, personId: rows.get(duty)?.person_id ?? null }));
 }
 
 /** Every duty a person holds for a game, in the fixed duty order; empty when none. */
@@ -473,7 +479,7 @@ function give(
   sql.exec(
     `INSERT INTO game_duties (game_id, duty, person_id, counted, set_by, set_at, version) VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(game_id, duty) DO UPDATE SET person_id = excluded.person_id, counted = excluded.counted,
-       set_by = excluded.set_by, set_at = excluded.set_at, version = excluded.version`,
+       set_by = excluded.set_by, set_at = excluded.set_at, version = excluded.version, skipped = 0`,
     game.id,
     duty,
     personId,
@@ -598,13 +604,12 @@ export function settleDuties(sql: Sql, now: number) {
   for (const id of dutyGames(sql, now)) assignDuties(sql, id, now);
 }
 
-/** A Captain or Alternate sets who holds a duty for a game, or leaves it open with null. */
-export function setDuty(
+/** The game, for a Captain or Alternate changing one of its duties before it starts. */
+function editable(
   sql: Sql,
-  who: Pick<Answerer, "personId" | "rank">,
+  who: Pick<Answerer, "rank">,
   gameId: string,
   duty: Duty,
-  personId: string | null,
   now: number,
 ) {
   const game = findGame(sql, gameId);
@@ -613,11 +618,55 @@ export function setDuty(
   if (!isDuty(duty) || !dutiesOn(sql, game.team_id).includes(duty))
     throw new InputError("That duty is not on for this team.");
   if (!open(game, now)) throw new InputError("This game has started.");
+  return game;
+}
+
+/**
+ * A Captain or Alternate skips a duty for one game, or takes the skip back. Skipping frees the holder and costs nobody
+ * a turn; taking it back returns the duty to the rotation. Repeating either changes nothing.
+ */
+export function skipDuty(
+  sql: Sql,
+  who: Pick<Answerer, "personId" | "rank">,
+  gameId: string,
+  duty: Duty,
+  skipped: boolean,
+  now: number,
+) {
+  const game = editable(sql, who, gameId, duty, now);
+  const row = heldRows(sql, gameId).find((r) => r.duty === duty);
+  if (!!row?.skipped === skipped) return;
+  give(sql, game, duty, null, skipped ? who.personId : ROTATION, now);
+  if (skipped)
+    sql.exec(
+      "UPDATE game_duties SET skipped = 1 WHERE game_id = ? AND duty = ?",
+      gameId,
+      duty,
+    );
+  else assignDuties(sql, gameId, now);
+  // The cached game read counts the duties.
+  sql.exec(
+    "UPDATE games SET gameday_revision = gameday_revision + 1 WHERE id = ?",
+    gameId,
+  );
+}
+
+/** A Captain or Alternate sets who holds a duty for a game, or leaves it open with null. Either undoes a skip. */
+export function setDuty(
+  sql: Sql,
+  who: Pick<Answerer, "personId" | "rank">,
+  gameId: string,
+  duty: Duty,
+  personId: string | null,
+  now: number,
+) {
+  const game = editable(sql, who, gameId, duty, now);
   if (personId && !seated(sql, gameId).has(personId))
     throw new InputError("Only a player who is in can hold a duty.");
   const row = heldRows(sql, gameId).find((r) => r.duty === duty);
   if (
     row &&
+    !row.skipped &&
     row.person_id === personId &&
     (personId || row.set_by === who.personId)
   )

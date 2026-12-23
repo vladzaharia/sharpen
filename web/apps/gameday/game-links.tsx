@@ -63,12 +63,14 @@ type Venue = {
   teamId: string;
   game: { id: string; rink: string };
   origin: "hero" | "list" | "calendar";
+  /** Instead of the rink's name. */
+  words?: string;
 };
 
 // The next game can occur twice on Home. Only restore the link we left.
 let returning: string | undefined;
 
-function VenueLink({ guild, teamId, game, origin }: Venue) {
+function VenueLink({ guild, teamId, game, origin, words }: Venue) {
   const search = useSearch({ strict: false });
   const link = gameLink(
     search,
@@ -89,7 +91,7 @@ function VenueLink({ guild, teamId, game, origin }: Venue) {
       {...link}
       ref={ref}
       className="rink-place-link"
-      aria-label={`Rink guide, ${game.rink}`}
+      aria-label={`Rink guide, ${words ?? game.rink}`}
       search={{
         ...link.search,
         entry: "venue",
@@ -108,7 +110,7 @@ function VenueLink({ guild, teamId, game, origin }: Venue) {
           returning = target;
       }}
     >
-      {game.rink}
+      {words ?? game.rink}
     </Link>
   );
 }
@@ -118,10 +120,17 @@ export function rallyPlaceLink(
   teamId: string,
   game: Venue["game"],
   origin: Venue["origin"],
+  words?: string,
 ) {
   if (!rinkGuideFor(game.rink)) return;
   return (
-    <VenueLink guild={guild} teamId={teamId} game={game} origin={origin} />
+    <VenueLink
+      guild={guild}
+      teamId={teamId}
+      game={game}
+      origin={origin}
+      words={words}
+    />
   );
 }
 

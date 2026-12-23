@@ -1,21 +1,8 @@
-import type { CSSProperties } from "react";
 import { Sweater, type SweaterColors } from "../../../../packages/ui/src";
-import { ICE } from "../../../../packages/ui/src/ice";
-import { mix } from "../../../../packages/ui/src/palette";
+import { rinkInks } from "../../../shell/inks";
 import type { Night } from "../jobs";
 import { useHome } from "./context";
 import { kitOf, numberOf } from "./parts";
-
-export const rinkInks = {
-  "--ice": ICE.sheet,
-  "--on-ice": ICE.ink,
-  "--ice-line": ICE.blue,
-  "--paint": ICE.crease,
-  "--mark": ICE.red,
-  "--mesh": ICE.boards,
-  "--kick": ICE.open,
-  "--glass": mix(ICE.sheet, ICE.ink, 0.1),
-} as CSSProperties;
 
 const MESH =
   "M136 236l14 48h100l14-48M150 236l8 48M168 236l5 48M186 236l2 48M200 236v48M214 236l-2 48M232 236l-5 48M250 236l-8 48M139 248h122M143 260h114M147 272h106";
