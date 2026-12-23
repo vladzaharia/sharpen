@@ -28,7 +28,7 @@ export function goalie(
   net: HTMLElement,
   controls: ReturnType<typeof transport>,
 ) {
-  const box = net.closest("#goalie, .guide-scene");
+  const box = net.closest("#goalie");
   const next = box?.querySelector<HTMLButtonElement>("[data-next]");
   const invite = box?.querySelector<HTMLElement>("[data-invitation]");
   const replay = box?.querySelector<HTMLButtonElement>("[data-replay]");

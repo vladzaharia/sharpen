@@ -172,7 +172,7 @@ export function signedInPage(
   const rows = [
     guild &&
       row(
-        scoped("/apps/player/profile"),
+        scoped("/apps/player?side=profile"),
         "profile",
         identity ? "My profile" : "Register",
       ),

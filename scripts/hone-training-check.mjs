@@ -134,13 +134,17 @@ async function landscape(t, step) {
       await controls(t).button(step).click();
       const chart = await board.locator(":scope > svg").boundingBox();
       const tools = await board.locator(".hone-tools").boundingBox();
-      // What a person sees of the page: the screen, less the header over its top and the
+      // What a person sees of the page: its main pane, less the header over its top and the
       // bar across its bottom. A wide phone has neither bar nor header in the way.
+      const pane = await page.getByRole("main").boundingBox();
       const header = await page.locator(".shell-header").boundingBox();
       const bar = await page.locator(".shell-bar").boundingBox();
-      assert.ok(chart && tools);
-      const top = Math.max(0, header ? header.y + header.height : 0);
-      const bottom = bar ? Math.min(size.height, bar.y) : size.height;
+      assert.ok(chart && tools && pane);
+      const top = Math.max(0, pane.y, header ? header.y + header.height : 0);
+      const bottom = Math.min(
+        pane.y + pane.height,
+        bar ? Math.min(size.height, bar.y) : size.height,
+      );
       assert.ok(
         chart.x + chart.width <= tools.x,
         "Keep the demo beside its steps",
@@ -403,8 +407,8 @@ export function checkCoaching(capture) {
       const slider = page.getByRole("slider", { name: "Game clock" });
       await checkAutoplay(page, 33);
       await replayFrame(page, "blue");
-      assert.equal(await slider.inputValue(), "33");
-      assert.equal(await slider.getAttribute("max"), "41");
+      assert.equal(await slider.getAttribute("aria-valuenow"), "33");
+      assert.equal(await slider.getAttribute("aria-valuemax"), "41");
       assert.deepEqual(traffic.clips, ["second"]);
       assert.equal(traffic.replays[0]?.id, "team-0");
       assert.ok(traffic.replays.every((r) => r.id === "team-0"));

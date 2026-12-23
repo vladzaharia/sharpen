@@ -27,7 +27,9 @@ import {
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { EVENT_TO_SEND, OPPONENT_FALLBACK } from "../../../src/copy";
+import { findInMaps, sideOfRink } from "../../rinks/browse";
 import type { Search } from "../../router";
+import { SideLink } from "../../shell/area";
 import { DetailsPlace } from "../../shell/place";
 import { Touches } from "../../shell/side";
 import { dayLabel, plural } from "../../team/format";
@@ -146,17 +148,17 @@ function GameDay({
   const off = offOf(game);
   const name = `${practice ? "practice" : `game vs ${opponentOf(game)}`} · ${dayLabel(startsAt, timeZone)}`;
   // Back from any of its pages opens the game again.
-  const link = (tab: "game" | "lineup" | "rink" | "after" | "roll") => {
+  const link = (tab: "game" | "lineup" | "after" | "roll") => {
     const to = gameLink(search, guild, { id, teamId: team.id }, tab, true);
     return {
       ...to,
       search: {
         ...to.search,
         replyGame: id,
-        ...(tab === "rink" && { entry: "venue" }),
       },
     };
   };
+  const guide = sideOfRink(game.rink);
   const day = dayWord(startsAt, now, timeZone);
   const active = !!standing && !off && now < endsAt;
   const plusWords = `${practice ? "Practice" : "Game"} details`;
@@ -187,8 +189,7 @@ function GameDay({
                   icon: MapPin,
                   text: (
                     <span className="cal-place">
-                      {rallyPlaceLink(guild, team.id, game, "calendar") ??
-                        game.rink}
+                      {rallyPlaceLink(game.rink) ?? game.rink}
                     </span>
                   ),
                 },
@@ -287,10 +288,21 @@ function GameDay({
           <Link className={ACTION} {...link("game")}>
             {inAction(<Disc3 aria-hidden />, plusWords)}
           </Link>
-          {game.rink && (
-            <Link className={ACTION} {...link("rink")}>
+          {guide ? (
+            <SideLink className={ACTION} side={guide}>
               {inAction(<MapSign aria-hidden />, "Rink guide")}
-            </Link>
+            </SideLink>
+          ) : (
+            game.rink && (
+              <a
+                className={ACTION}
+                href={findInMaps(game.rink)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {inAction(<MapSign aria-hidden />, "Find in Maps")}
+              </a>
+            )
           )}
           <DetailsPlace />
         </Actions>

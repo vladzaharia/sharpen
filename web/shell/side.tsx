@@ -1,9 +1,11 @@
 import { Ellipsis, X } from "lucide-react";
 import {
+  createContext,
   type ReactNode,
   type Ref,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useImperativeHandle,
@@ -19,7 +21,7 @@ import { topLayer, watchLayers } from "../../packages/ui/src/layer-stack";
 import { ConfirmDialog, Sheet } from "../../packages/ui/src/layers";
 import { type Paint, paintProps } from "../../packages/ui/src/paint";
 import { useFrame } from "./frame";
-import { useBackCloses, useLayer } from "./layers";
+import { useBackCloses, useLayer, useSideQuestion } from "./layers";
 import side from "./side.css?url";
 import { Styles } from "./styles";
 import { useTyped } from "./typed";
@@ -218,6 +220,7 @@ export function Touches({
   paint = "accent",
   fact,
   news = false,
+  waiting = false,
   tour,
   children,
 }: {
@@ -225,6 +228,8 @@ export function Touches({
   title: string;
   paint?: Paint;
   fact?: ReactNode;
+  /** What stands above "Details" is not read yet and would push it down. */
+  waiting?: boolean;
   /** Something in it is new. The button of a phone shows a dot. */
   news?: boolean;
   /** The tour anchor on "Details", which leads to the step's own control in the sheet. */
@@ -279,6 +284,7 @@ export function Touches({
         at.held.own,
       )}
       {!wide &&
+        !waiting &&
         (quiet
           ? createPortal(
               <Action
@@ -335,6 +341,12 @@ export function Touches({
 /** Leaves the task for what the caller does next, after asking about typed words. */
 export type Leaving = (next: () => void) => void;
 
+/** The address holds what is drawn inside, so Back needs nothing from it. The value says whether
+ * a step to another side takes it away. */
+export const Addressed = createContext<false | ((to: string) => boolean)>(
+  false,
+);
+
 export type TaskProps = {
   title: string;
   onClose: () => void;
@@ -389,17 +401,44 @@ function TaskFrame({
   const inPane = at.placed === "pane" && wide;
   const typed = useTyped(at.held.own);
   const [asking, setAsking] = useState<{ next: () => void }>();
-  const through = (next: () => void) => {
-    if (!(unsaved ?? typed())) return next();
+  const ask = (next: () => void) => {
     // The dialog gives the focus back to what has it now.
     at.held.focused()?.focus({ preventScroll: true });
     setAsking({ next });
+  };
+  const through = (next: () => void) => {
+    if (!(unsaved ?? typed())) return next();
+    ask(next);
     return false;
   };
   /** Escape, Back, a press outside and Close. Unsaved words are asked about first. */
   const leave = () => through(onClose);
+  /** A step that takes the side away is waiting: true keeps it. */
+  const answer = useRef<((stays: boolean) => void) | null>(null);
+  const settle = (stays: boolean) => {
+    const waiting = answer.current;
+    answer.current = null;
+    waiting?.(stays);
+    return !!waiting;
+  };
   // While busy it stays, and Back keeps its place.
-  useBackCloses(inPane, () => (busy ? false : leave()));
+  const addressed = useContext(Addressed);
+  useBackCloses(inPane && !addressed, () => (busy ? false : leave()));
+  useSideQuestion(!!addressed, (to) => {
+    if (addressed && !addressed(to)) return false;
+    if (busy) return true;
+    if (!(unsaved ?? typed())) return false;
+    ask(onClose);
+    return new Promise<boolean>((resolve) => {
+      answer.current = resolve;
+    });
+  });
+  useEffect(
+    () => () => {
+      answer.current?.(true);
+    },
+    [],
+  );
 
   const latest = useRef({ busy, leave, through });
   useLayoutEffect(() => {
@@ -417,10 +456,14 @@ function TaskFrame({
       title="Discard changes?"
       tone="danger"
       confirm="Discard"
-      onClose={() => setAsking(undefined)}
+      onClose={() => {
+        setAsking(undefined);
+        settle(true);
+      }}
       onConfirm={() => {
         setAsking(undefined);
-        asking.next();
+        // A waiting step goes on by itself.
+        if (!settle(false)) asking.next();
       }}
     />
   );
@@ -486,7 +529,11 @@ function TaskFrame({
   return (
     <>
       <Styles href={side} />
-      {createPortal(children, at.held.own)}
+      {/* A task inside a side's body keeps its own entry for Back. */}
+      {createPortal(
+        <Addressed value={false}>{children}</Addressed>,
+        at.held.own,
+      )}
       {pane &&
         at.in("pane") &&
         createPortal(
@@ -528,7 +575,8 @@ function TaskFrame({
           fact={fact}
           footer={footer}
           busy={busy}
-          className={`shell-side--sheet ${className ?? ""}`}
+          addressed={!!addressed}
+          className={`shell-side--sheet ${addressed ? "shell-side--tall" : ""} ${className ?? ""}`}
           onClose={leave}
         >
           <div className="shell-side__slot" ref={at.sheet} />

@@ -29,6 +29,8 @@ export const ACCESS_ERRORS = {
   stale: "This page is out of date.",
 };
 export const CHOOSE_GAME = "Choose a game.";
+export const PUCK_UNSEEN = "Puck not seen";
+export const ANALYZE = "Analyze";
 export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;
@@ -773,6 +775,7 @@ export const LEAGUE_RECEIVES = {
 export const ROLE_REQUESTED = "Discord role requested";
 /** The profile destination, one spelling in the header, the menu and the page. */
 export const MY_PROFILE = "My profile";
+export const MY_SEASON = "My season";
 
 /** Accepting the league matches the app suggests: one verb and noun on the Players and Season pages. */
 export const acceptMatches = (count: number) =>

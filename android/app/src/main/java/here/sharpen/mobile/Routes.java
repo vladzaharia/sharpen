@@ -40,7 +40,9 @@ final class Routes {
             }
             default -> throw new IllegalArgumentException("Unknown app");
         }
-        this.pages = Pattern.compile(root + "(?:/[A-Za-z0-9_-]{1,100}){0,3}");
+        // A rink guide is the list or one rink, nothing below it.
+        this.pages = Pattern.compile(
+                root + "(?!/rink-guides/[^/]*/)(?:/[A-Za-z0-9_-]{1,100}){0,3}");
         this.home = publicUrl(host, "/");
     }
 

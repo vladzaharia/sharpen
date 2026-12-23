@@ -132,6 +132,13 @@
   .old-page--own.app-content {
     padding-block-start: calc(var(--head) + var(--safe-top) + 18px);
   }
+  /* The replay brings its own top, back and sides. */
+  .old-page:has(.hone-room:not([data-clip])) > .old-page__back {
+    display: none;
+  }
+  .old-page.old-page--own:has(.hone-room:not([data-clip])) {
+    padding-block: 0;
+  }
 }
 
 /* Without scripts nothing replaces the frame, and it would cover what says so. */

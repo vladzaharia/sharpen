@@ -418,7 +418,7 @@ try {
   await page.waitForURL((url) => !url.searchParams.has("event"));
   await choose(/Saturday skate/);
   await page.waitForURL((url) => url.searchParams.get("event") === current.id);
-  await by("link", "Next", places).click();
+  await by("link", /^Next/, places).click();
   await heading(current);
   for (const [label, path, title] of [
     ["Hollows", "hollows", "Hollows"],

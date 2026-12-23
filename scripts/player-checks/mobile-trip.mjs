@@ -803,9 +803,9 @@ async function gameDay(t) {
   await page.goto(url("/settings"));
   await page.getByRole("link", { name: "Trips and alarms" }).click();
   await page.waitForURL(
-    (to) => to.searchParams.get("preference") === "trips.times",
+    (to) => to.searchParams.get("side") === "settings/trips",
   );
-  await page.locator(".device-trip-settings").waitFor();
+  await page.getByRole("button", { name: /^Travel times/ }).waitFor();
   await page.goto(url("/games/g1"));
   // The trip is followed and opened from the game's details.
   await button(page, "Details").click();
@@ -1154,7 +1154,10 @@ async function onPhone(page, shot) {
 }
 
 /** What the phone and the account offer. */
-async function playerControls(page, shot) {
+async function playerControls(t, shot) {
+  const { page } = t;
+  // Rink search and widgets stand on the trip's own settings page.
+  await page.goto(`${t.url("/schedule")}&preference=trips.times`);
   await onPhone(page, shot);
   await toPlace(page, "All settings");
   const origin = new URL(page.url()).origin;
@@ -1260,6 +1263,13 @@ async function savedCopy(options) {
   }
 }
 
+/** The settings' trips open as a list, and the usual times are one of its rows. */
+async function travelTimes(page) {
+  await page.getByRole("link", { name: "Trips and alarms" }).click();
+  await page.getByRole("button", { name: /^Travel times/ }).click();
+  await page.getByRole("form", { name: "Travel times" }).waitFor();
+}
+
 export default async function run(options) {
   await savedCopy(options);
   await calendarSearch(options);
@@ -1276,15 +1286,13 @@ export default async function run(options) {
       await toPlace(t.page, "All settings");
       // The browser reads no trips until a player opens them.
       if (!platform) assert.equal(t.state.tripReads ?? 0, 0);
-      await t.page.getByRole("link", { name: "Trips and alarms" }).click();
-      await t.page.getByRole("form", { name: "Travel times" }).waitFor();
+      await travelTimes(t.page);
       await snap(t, platform ? "settings" : "web-settings");
       if (platform) {
-        await playerControls(t.page, (name) => snap(t, name));
+        await playerControls(t, (name) => snap(t, name));
         // The controls end in the account view; the trips stand beside it.
         await t.page.locator(".stride-settings__back").click();
-        await t.page.getByRole("link", { name: "Trips and alarms" }).click();
-        await t.page.getByRole("form", { name: "Travel times" }).waitFor();
+        await travelTimes(t.page);
       }
       if (!platform) {
         assert.equal(await button(t.page, "Phone features").count(), 0);

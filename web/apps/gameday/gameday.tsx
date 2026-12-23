@@ -20,9 +20,7 @@ import {
 import { Ban } from "lucide-react";
 import {
   type ComponentType,
-  lazy,
   type ReactNode,
-  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -31,6 +29,7 @@ import {
 } from "react";
 import { BLOCKED_PEOPLE, RULEBOOK, SUBS } from "../../../src/copy";
 import { ApiError } from "../../client";
+import { useRinkTab } from "../../rinks/browse";
 import { serverNowMs } from "../../session-clock";
 import { useBlockedCount } from "../../shell/account/block";
 import { plural } from "../../team/format";
@@ -46,13 +45,14 @@ import {
 import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
 import { usePhone } from "../device/context";
+import { CREDITS_TAB, Credits, useCreditTeams } from "../hone/credits";
 import { HoneStyles } from "../hone/styles";
 import { useRulebookBack } from "../rulebook-link";
 import { AnywayDialog, anywayOf } from "./anyway";
 import { calendarLink, rallySelection } from "./calendar-search";
 import { gameKey, readFailure, useGameRead, useToday } from "./data";
 import { isDiscipline } from "./discipline-ops";
-import { GamePage, GameShell, rallyRoom, type ScreenProps } from "./frame";
+import { GamePage, GameShell, type ScreenProps } from "./frame";
 import { GameInformation } from "./game-information";
 import { gameBack, gameLink } from "./game-links";
 import { Home, ListFailure, refusal, ToHome } from "./home";
@@ -218,6 +218,17 @@ function TeamView({ view }: { view: string }) {
     retry: false,
   });
   const View = loaded.data?.default;
+  // The credits of the team stand on a page of their own, at an address of Settings.
+  const creditsOpen =
+    useCreditTeams(
+      { surface: "gameday", guild },
+      team &&
+        team.coaching !== false &&
+        view === "settings" &&
+        search.tab === CREDITS_TAB
+        ? [team]
+        : [],
+    ).length > 0;
   const frame = (
     children: ReactNode,
     title = loaded.data?.title ?? VIEW_NAMES[view] ?? "Page not found",
@@ -282,6 +293,16 @@ function TeamView({ view }: { view: string }) {
       </Empty>,
     );
   if (!View || !today || !team) return frame(<Pending page />);
+  if (creditsOpen)
+    return (
+      <Credits
+        key={team.id}
+        surface="gameday"
+        guild={guild}
+        team={team.id}
+        teams={[team]}
+      />
+    );
   return frame(
     <RallyQueues
       guild={guild}
@@ -299,7 +320,6 @@ export type { Held } from "./game-queue";
 /** Said once per page when the browser keeps no queue on disk. */
 const warnVolatile = volatileWarning((message) => toast_error(message));
 
-const GameGuide = lazy(() => import("../../rinks/game"));
 function GameScreen({ id }: { id: string }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -319,8 +339,7 @@ function GameScreen({ id }: { id: string }) {
   }, [stands, id, navigate, search]);
   // A cached fixture alone is not a current captain grant. Keep the
   // existing offline path, but await an online Calendar entry's first read.
-  const rink = search.tab === "rink";
-  const information = search.tab === "game" || rink;
+  const information = search.tab === "game" || search.tab === "rink";
   const checking =
     (search.origin === "schedule" || information) &&
     !query.isFetchedAfterMount &&
@@ -335,6 +354,7 @@ function GameScreen({ id }: { id: string }) {
     !checking && canRead && gameScreen(query.data, query.error) === "game"
       ? query.data
       : undefined;
+  useRinkTab(game && (game.rink ?? null), "game");
   const denied = deniedBy(query.error);
   const exit = gameBack(search, guild, game?.teamId, game?.id);
   const error =
@@ -342,17 +362,9 @@ function GameScreen({ id }: { id: string }) {
   return (
     <GameShell
       game={game}
-      back={
-        rink && game && search.entry !== "venue"
-          ? {
-              ...gameLink(search, guild, game, "game"),
-              replace: true,
-              label: "Game details",
-            }
-          : exit
-      }
+      back={exit}
       loading={query.isLoading || checking}
-      rink={rink}
+      waiting={!game && !denied && !error}
       information={information}
     >
       {game ? (
@@ -621,23 +633,7 @@ export function OpenGame({
           : WrapUp;
   return (
     <>
-      {renderHome ? (
-        renderHome(props)
-      ) : asked === "rink" ? (
-        <GamePage className="gd-page">
-          <div className="gd-home">
-            <Suspense fallback={<Pending page />}>
-              <GameGuide
-                rink={game.rink}
-                context={rallyRoom(game, guild)}
-                title={gameTitle(game)}
-              />
-            </Suspense>
-          </div>
-        </GamePage>
-      ) : (
-        <Screen {...props} />
-      )}
+      {renderHome ? renderHome(props) : <Screen {...props} />}
       {anyway && (
         <AnywayDialog
           ask={anyway}

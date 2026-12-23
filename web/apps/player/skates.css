@@ -12,6 +12,11 @@
       0 100%
     );
   }
+  /* The drawing runs under the heading and takes none of its presses. */
+  .stride-skates__hero .stride-skates__steel,
+  .stride-skates__hero svg {
+    pointer-events: none;
+  }
   .stride-skates__slope {
     position: relative;
     margin-top: calc(100cqi * var(--tan, 0));
@@ -230,25 +235,6 @@
   .stride-skates__deck.is-home > .ui-climb {
     margin-bottom: 4px;
   }
-  .stride-skates__ghost {
-    display: block;
-    width: 180px;
-    height: 0.8em;
-    border-radius: 2px;
-    background: currentColor;
-    opacity: 0.28;
-  }
-  .stride-skates__ghost.is-line {
-    grid-column: 1 / -1;
-    width: 62%;
-    height: 20px;
-  }
-  .stride-skates__ghost.is-button {
-    width: 100%;
-    height: 60px;
-    border-radius: 8px;
-  }
-
   /* The life of a cut: one slat a skate. */
   .stride-skates__laps {
     position: relative;
@@ -910,5 +896,13 @@
     from {
       translate: 0 -14px;
     }
+  }
+}
+
+@layer screens {
+  .stride-skates__wait {
+    display: grid;
+    align-content: center;
+    min-block-size: 70svh;
   }
 }

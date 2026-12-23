@@ -16,6 +16,7 @@ import { emojiDefs as emojiDefsOf } from "./emoji.mjs";
 import { buildHome } from "./home/build.mjs";
 import { MARK_BOX, markPaths } from "./mark.mjs";
 import { prepareNapkins } from "./napkin/studies.mjs";
+import { buildPlus } from "./plus/build.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const EMOJI = join(DIR, "../../assets/emojis");
@@ -238,24 +239,25 @@ const legacy = homepage(html, "current")
       `<style>${transformSync(css, { loader: "css", minifyWhitespace: true }).code}</style>`,
   );
 const { page: current, asset } = await buildHome(source, metadata);
-for (const [name, page] of [
-  ["site", current],
+const plus = await buildPlus();
+for (const [name, page, own] of [
+  ["site", current, asset],
+  ["plus", plus.page, plus.asset],
   ["napkin-review", napkinPreview(legacy, napkinParts)],
   ["rinkside", homepage(html, "rinkside")],
   ["motion-review", reviewPage()],
   ["game-sheet", sheetPage()],
 ]) {
-  const script = name === "site" ? asset.bytes : 0;
+  const script = own?.bytes ?? 0;
   const kb = (Buffer.byteLength(page) + script) / 1024;
   if (kb > 300) throw new Error(`${name} over 300 KB: ${kb.toFixed(1)}`);
   writeGenerated(`${name}.html`, page);
   writeGenerated(
     `${name}-csp.json`,
     JSON.stringify({
-      script:
-        name === "site"
-          ? `${hashes(page, "script", asset)} '${asset.integrity}'`
-          : hashes(page, "script"),
+      script: own
+        ? `${hashes(page, "script", own)} '${own.integrity}'`
+        : hashes(page, "script"),
       style: hashes(page, "style"),
     }),
   );

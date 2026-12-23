@@ -440,10 +440,13 @@ export default async function ({ browser, origin, output }) {
     });
     await heading(page, "No profile yet").waitFor();
     const link = page.getByRole("link", { name: "Open my profile" });
-    assert.equal(
-      new URL(await link.getAttribute("href"), origin).href,
-      playerUrl(origin, "/profile"),
-    );
+    // It opens beside the page one is on, in place of the settings.
+    const to = new URL(await link.getAttribute("href"), origin);
+    assert.equal(to.pathname, new URL(page.url()).pathname);
+    assert.equal(to.searchParams.get("side"), "profile");
+    await link.click();
+    await page.getByRole("dialog", { name: "Register" }).waitFor();
+    assert.equal(new URL(page.url()).pathname, to.pathname);
     await context.close();
   }
 
