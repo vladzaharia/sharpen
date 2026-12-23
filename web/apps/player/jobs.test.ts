@@ -181,6 +181,34 @@ describe("what comes up in Next", () => {
       }),
     ).toEqual(["game", "event"]);
   });
+
+  it("calls it a clash only when both games are answered In", () => {
+    const other = (id: string) => ({ id, name: id, startsAt: NOW, out: "" });
+    const answered = (status?: string) =>
+      (status ? { status, version: 1 } : null) as PlayerGameRow["mine"];
+    // The server names the other game while this one is not Out, if the other is In.
+    const read = (near: string | undefined, far = "in") => ({
+      hero: hero("day", { mine: answered(far) }),
+      stream: [
+        row(
+          near ? "game" : "unanswered",
+          game("near", {
+            startsAt: NOW + 4 * HOUR,
+            mine: answered(near),
+            clashWith: { ...other("tonight"), startsAt: NOW + 3 * HOUR },
+          }),
+        ),
+      ],
+    });
+    // B unanswered: its own question, and tonight keeps its place.
+    expect(kinds(read(undefined))).toEqual(["game", "game"]);
+    expect(strideJobs({ ...read(undefined), sharpening: [] }, {}, NOW)[0])
+      .toMatchObject({ id: "game-tonight", pinned: true });
+    expect(kinds(read("maybe"))).toEqual(["game"]);
+    // An Out that still waits for a signal shows on the row.
+    expect(kinds(read("out"))).toEqual(["game"]);
+    expect(kinds(read("in"))).toEqual(["clash", "game"]);
+  });
 });
 
 it("lists what is ahead and asks for nothing", () => {
