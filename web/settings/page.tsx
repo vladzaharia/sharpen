@@ -18,6 +18,7 @@ import {
   type SectionId,
   viewableFields,
 } from "../../src/core/sections";
+import { RolesPage } from "../apps/office/roles";
 import { RulebooksPage } from "../apps/office/rulebooks";
 import { workspaceKey } from "../client";
 import { QueryContent, SettingsReadContent } from "../dashboard";
@@ -200,6 +201,14 @@ function SettingsPage({ read, id }: { read: PageData; id?: string }) {
       >
         This settings page is unavailable
       </Empty>
+    );
+  if (active.section === "roles")
+    return (
+      <RolesPage
+        key={`${who.guild}/${access.administrator}`}
+        data={data}
+        notice={notice}
+      />
     );
   if (active.section === "teams" && active.part === "rulebooks")
     return (
