@@ -85,11 +85,15 @@ export async function openDoor(page, name) {
   await library.or(details).first().waitFor();
   if (!(await library.isVisible())) await details.click();
   await library.click();
-  await page
-    .getByRole("dialog", { name: "Drill library" })
-    .getByRole("button", { name, exact: true })
-    .click();
+  await drillLibrary(page).getByRole("button", { name, exact: true }).click();
 }
+
+/** The open drill library: a sheet, or a named part of the page where the frame has a
+ * pane beside it. @param {import("playwright").Page} page */
+export const drillLibrary = (page) =>
+  page
+    .getByRole("dialog", { name: "Drill library" })
+    .or(page.getByRole("region", { name: "Drill library" }));
 
 /** A drill's row in the library, by its title; the row's plan button is another.
  * @param {import("playwright").Page} page @param {string} title */

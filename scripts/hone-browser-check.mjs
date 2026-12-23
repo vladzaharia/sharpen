@@ -24,7 +24,7 @@ import { checkDesk } from "./hone-desk-check.mjs";
 import { checkGoalie } from "./hone-goalie-check.mjs";
 import { checkIce } from "./hone-ice-check.mjs";
 import { checkLearning, checkTeaching } from "./hone-learning-check.mjs";
-import { drillRow, hubHeading, visitHone } from "./hone-menu.mjs";
+import { drillLibrary, drillRow, hubHeading, visitHone } from "./hone-menu.mjs";
 import {
   checkAutoplay,
   checkGameReplay,
@@ -358,7 +358,7 @@ async function enter(t, options) {
   } else {
     // Without Hone+ every other place is behind the drill's Library.
     await button(page, "Library").click();
-    const library = page.getByRole("dialog", { name: "Drill library" });
+    const library = drillLibrary(page);
     await library
       .getByRole("button", { name: "OnIce Training", exact: true })
       .waitFor();

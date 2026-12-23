@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import {
   drillRow,
-  openDoor,
   hubHeading,
+  openDoor,
   setGoalie,
   visitHone,
 } from "./hone-menu.mjs";

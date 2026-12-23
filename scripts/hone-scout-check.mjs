@@ -1,9 +1,9 @@
 // @ts-check
 
-import { openDoor } from "./hone-menu.mjs";
 import assert from "node:assert/strict";
 import { keyOf } from "../src/team/coaching/report-key.ts";
 import topics from "../src/team/coaching/topics.json" with { type: "json" };
+import { openDoor } from "./hone-menu.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
 /** @typedef {import("./hone-browser-fixture.mjs").Traffic} Traffic */

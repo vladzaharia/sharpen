@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { closeAccount } from "./account-controls.mjs";
 import { output } from "./gameday-harness.mjs";
 import { gameName } from "./hone-browser-fixture.mjs";
-import { openDoor, hubHeading, openGoalie, visitHone } from "./hone-menu.mjs";
+import { hubHeading, openDoor, openGoalie, visitHone } from "./hone-menu.mjs";
 import { checkAutoplay, frame } from "./hone-replay-check.mjs";
 import { gameId } from "./hone-replay-fixture.mjs";
 import { guildId, PINNED_NOW as now } from "./player-checks/fixture.mjs";
