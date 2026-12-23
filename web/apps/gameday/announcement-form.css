@@ -73,6 +73,10 @@
     resize: none;
   }
   @container layer-screen (height >= 200px) and (height < 464px) {
+    /* Both lines come first: the label scrolls away before the second one is covered. */
+    .rally-announcement-form__task:is(:root[data-native="iOS"] .sheet) {
+      --draft-start: clamp(6px, var(--draft-room) - 2lh - 18px, 1lh + 12px);
+    }
     .rally-announcement-form__task:is(:root[data-native="iOS"] .sheet)
       textarea {
       min-block-size: min(2lh + 12px, var(--draft-room) - 14px);

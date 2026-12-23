@@ -180,7 +180,10 @@ async function checkDynamicType(page) {
 // previous visual viewport, or even a zero height, after folding the phone.
 export async function checkKeyboardDraft(page, receipt) {
   // A sheet below 1100 px, and from there the same task in the side pane.
-  const dialog = page.locator('[role="dialog"], .shell-side--task');
+  // It can stand over another sheet: the one with the words is meant.
+  const dialog = page
+    .locator('[role="dialog"], .shell-side--task')
+    .filter({ has: page.locator("textarea") });
   const draft = dialog.locator("textarea");
   const text = "Wear red\nGate 3\nRoom 4\nPads on\nBy 8";
   const message = "Home game tonight so bring both jerseys and the tape";
