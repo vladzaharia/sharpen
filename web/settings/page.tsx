@@ -6,6 +6,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { buttonClass } from "../../packages/ui/src/buttons";
 import {
   SERVER_PAUSED,
   SETTING_GROUP_NAMES,
@@ -21,6 +22,8 @@ import {
 import { RulebooksPage } from "../apps/office/rulebooks";
 import { workspaceKey } from "../client";
 import { QueryContent, SettingsReadContent } from "../dashboard";
+import { Onward } from "../onward";
+import { Missing } from "../shell/missing";
 import { useTourPlan } from "../tour/context";
 import { Button, Empty, Notice } from "../ui";
 import { scopedSearch, useWorkspace } from "../workspace";
@@ -185,21 +188,22 @@ function SettingsPage({ read, id }: { read: PageData; id?: string }) {
     entries.find((entry) => entry.part === search.part) ?? entries[0];
   if (!active)
     return (
-      <Empty
+      <Missing
+        calm
         action={
-          manager && (
+          manager ? (
             <Link
               to="/settings"
               search={scopedSearch(search, who.guild)}
-              className="button"
+              className={buttonClass({ variant: "primary" })}
             >
               Settings
             </Link>
+          ) : (
+            <Onward staff />
           )
         }
-      >
-        This settings page is unavailable
-      </Empty>
+      />
     );
   if (active.section === "teams" && active.part === "rulebooks")
     return (

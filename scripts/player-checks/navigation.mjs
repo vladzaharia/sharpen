@@ -532,6 +532,14 @@ async function deadEnds(browser, origin) {
   const onward = page.locator("a.button").filter({ hasText: /^Next$/ });
   for (const path of ["/nowhere", "/results"]) {
     await page.goto(playerUrl(origin, path));
+    await main.getByRole("heading", { name: "Page not found" }).waitFor();
+    // The frame stands: the menu is there, and nothing is wider than the page.
+    await page.getByRole("navigation").first().waitFor();
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
     await onward.click();
     await page.waitForURL((url) => url.pathname === "/apps/player");
   }

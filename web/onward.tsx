@@ -1,4 +1,5 @@
 import { Link, useRouter } from "@tanstack/react-router";
+import { buttonClass } from "../packages/ui/src/buttons";
 import { APP_NAMES } from "../src/core/app-names";
 import type { Search } from "./router";
 import { scopedSearch } from "./scoped-search";
@@ -12,7 +13,7 @@ const HOMES = [
 ] as const;
 
 /** The one button on a page that is not there, or not this person's to open. */
-export function Onward({ staff }: { staff?: boolean }) {
+export function Onward({ staff, big }: { staff?: boolean; big?: boolean }) {
   const router = useRouter({ warn: false });
   if (!router) return null;
   const { pathname, search } = router.state.location;
@@ -26,7 +27,10 @@ export function Onward({ staff }: { staff?: boolean }) {
         : (["/apps", "My apps"] as const);
   return (
     <Link
-      className="button button--primary"
+      className={buttonClass({
+        variant: "primary",
+        size: big ? "big" : undefined,
+      })}
       to={to}
       search={scopedSearch(search as Search, (search as Search).guild ?? "")}
     >

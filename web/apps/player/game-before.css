@@ -296,7 +296,6 @@
   }
 }
 @layer screens {
-  .stride-game-before__gone,
   .stride-game-before__unread {
     display: grid;
     gap: 18px;
@@ -304,13 +303,5 @@
     min-height: 100dvh;
     box-sizing: border-box;
     padding: calc(var(--head) + 24px) var(--gutter, 16px) 24px;
-  }
-  .stride-game-before__gone {
-    justify-items: start;
-    background: var(--block);
-    color: var(--ink);
-  }
-  .stride-game-before__gone > .ui-poster {
-    width: 100%;
   }
 }

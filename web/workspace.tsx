@@ -81,10 +81,11 @@ import { accessLost } from "./query-client";
 import { mayPass } from "./refusals";
 import type { Search } from "./router";
 import { scopedSearch } from "./scoped-search";
+import { Missing } from "./shell/missing";
 
 export { scopedSearch };
 
-import { grindPaths, isGrindPath, playerPaths } from "./routes";
+import { grindPaths, inGrind, isGrindPath, playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
 import { SessionCover } from "./session-cover";
 import { FrameContext } from "./shell/frame";
@@ -623,12 +624,7 @@ function LabelAccess({
 
 export function NotFound() {
   const staff = hasDashboardShell(useWorkspace());
-  return (
-    <div className="not-found">
-      <PageHeading title="Page not found" />
-      <Empty action={<Onward staff={staff} />}>This page does not exist.</Empty>
-    </div>
-  );
+  return <Missing calm action={<Onward staff={staff} />} />;
 }
 
 export function WorkspaceRedirect({
@@ -768,7 +764,7 @@ function WorkspaceScope() {
   // Game Day and the Player app run bare, outside the dashboard.
   const gameday = /^\/apps\/(gameday|player)(\/|$)/.test(pathname);
   const localApp = gameday && appWindow();
-  const scanner = isGrindPath(pathname) || /^\/s\//i.test(pathname) || gameday;
+  const scanner = inGrind(pathname) || /^\/s\//i.test(pathname) || gameday;
   const directScan = /^\/s\//i.test(pathname);
   const host = useActivityGuild();
   const operators = useQuery({

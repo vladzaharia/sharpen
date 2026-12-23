@@ -450,7 +450,7 @@ export default async function ({ browser, origin, output }) {
     .getByRole("link", { name: /Ice Hogs/ })
     .click();
   await page.waitForURL(/\/apps\/player\/games\/u1/);
-  await page.getByText("This game is no longer available.").waitFor();
+  await page.getByRole("heading", { name: "Game not found" }).waitFor();
   // The empty page offers its own way back, at every width.
   const backToList = page.getByRole("link", { name: "Back to Games" });
   assert.equal(
