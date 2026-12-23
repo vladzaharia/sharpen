@@ -1,322 +1,552 @@
-import { ActionRowBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import {
-  ARENA_SITE,
-  CHOOSE_DAY,
-  CHOOSE_SESSIONS,
-  counted,
-  FULL,
-  GOALIE,
   GOING_EXPIRED,
-  GOING_GONE,
-  GOING_STARTED,
-  goingTo,
-  ICE_JERSEY,
-  KIND_NAMES,
-  NOT_GOING,
-  PICKS_UNCHANGED,
+  GOING_NO_SESSIONS,
+  GOING_WEEK_ENDED,
   SCHEDULE_NOT_AVAILABLE,
-  SKATER,
 } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
-import { refused } from "../discord/refusals";
-import { escapeMarkdown, keepOrder } from "../discord-layout";
-import { privateMessage, richMessage } from "../discord-ui";
-import { componentEmoji, textEmoji } from "../emojis";
-import type { Interaction, Message, MessageRows } from "../protocol";
-import { suggestSweater } from "../team/coaching/ice-source";
-import { refusalRows } from "../team/dm";
-import { type ArenaWeek, pickState } from "./arena-week";
+import { publicRinkPath } from "../core/rink-guides";
 import {
-  arenaOptions,
+  type Button,
+  type Buttons,
+  cut,
+  list,
+  only,
+  pick,
+  press,
+  refusal,
+  sentence,
+  text,
+  ticket,
+} from "../discord/parts";
+import { refused, refuse as refuseFor } from "../discord/refusals";
+import { webUrl } from "../discord-layout";
+import { privateMessage } from "../discord-ui";
+import type { Interaction, Message } from "../protocol";
+import { refusalRows } from "../team/dm";
+import type { ArenaWeek } from "./arena-week";
+import {
+  type GoingRole,
   goingGate,
   pickRefusal,
   type SessionOption,
   setPicks,
 } from "./going";
 import { PACKS } from "./packs/index";
-import { arenaWeekOf } from "./posts";
-import { arenaVenues, dayLabel } from "./render";
-import { spSettings } from "./settings";
-import { localDate } from "./time";
-import { type PackId, type SessionKind, sessionKey } from "./types";
+import { arenaPostId, arenaWeekOf } from "./posts";
+import {
+  arenaVenues,
+  dayLabel,
+  goingButtonId,
+  roomsOf,
+  siteOf,
+  timeId,
+} from "./render";
+import { kindChannel, spSettings } from "./settings";
+import { localDate, mondayOf } from "./time";
+import {
+  called,
+  club,
+  dayNumber,
+  few,
+  type IceTime,
+  plural,
+  type Skating,
+  shut,
+  skatingOf,
+  spotsOf,
+  timesOf,
+  upper,
+  weekday,
+  whenAt,
+  whenOf,
+} from "./times";
+import type { SessionKind } from "./types";
 
 /** Discord's most options in one select. */
 const MOST = 25;
-const ID =
+const PICKER =
   /^sp:(going|going-day|going-pick|dropin|dropin-day|dropin-pick|dropin-goalie):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+)(?::(\d{4}-\d{2}-\d{2}))?$/;
+const ONE =
+  /^sp:(go|goal|off):(sp|di):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+):([0-9a-f]+)$/;
 
-/** Every going control of either kind: the post's button, the day select and the session select. */
+/** Every going control of either kind: the post's buttons, the day select and the time selects. */
 export const isGoingId = (customId: string) =>
-  /^sp:(?:going|dropin)(?:-|:)/.test(customId);
+  /^sp:(?:(?:going|dropin)[-:]|(?:go|goal|off):)/.test(customId);
 
-const optionDate = (week: ArenaWeek, option: SessionOption) =>
-  localDate(Number(option.key.split(":")[1]), week.pack.timeZone);
-
-const optionsOf = (week: ArenaWeek, options: SessionOption[], date: string) =>
-  options.filter((o) => optionDate(week, o) === date);
-
-const select = (customId: string) =>
-  new StringSelectMenuBuilder().setCustomId(customId);
-const rowOf = (menu: StringSelectMenuBuilder) =>
-  new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu).toJSON();
-
-/** The id prefix of a kind's going controls. */
+/** The id prefix of a kind's pickers. */
 const PREFIX: Record<SessionKind, string> = {
   "stick-puck": "going",
   "drop-in": "dropin",
 };
+type Side = { core: Core; i: Interaction; user: string; now: number };
 
-/** The private Going message: the arena's name, what the member is going to, and the selects.
- *  `notice` is the title of a refused change, shown with the picker again. */
-export function goingMessage(
-  core: Core,
-  monday: string,
-  rinkId: string,
-  userId: string,
-  now: number,
-  date?: string,
-  notice?: string,
-  kind: SessionKind = "stick-puck",
-  member?: Pick<Interaction, "guild_id" | "member">,
-): Message {
-  const prefix = PREFIX[kind];
-  const area = spSettings(core.storage.sql).area;
-  const week = area ? arenaWeekOf(core, area, monday, rinkId, now, kind) : null;
-  if (!week) return refusal(SCHEDULE_NOT_AVAILABLE, rinkId, kind, area);
-  const options = arenaOptions(week, now).filter(
-    (o) => o.roles.length || week.going.get(o.key)?.includes(userId),
+/** A refusal before the arena is known. */
+export const refuse = (i: Interaction, title: string) =>
+  privateMessage(refused(title, refusalRows(false)), i);
+
+const another = (week: ArenaWeek, label?: string) =>
+  press("another", goingButtonId(week.monday, week.rink.id, week.kind), {
+    label,
+  });
+const site = (week: ArenaWeek) => press("site", siteOf(week));
+/** The rink's guide, where there is one. */
+function guide(week: ArenaWeek, times: IceTime[]): Button[] {
+  const [first] = arenaVenues(
+    week,
+    times.map(({ session }) => session.surface),
+  ).guides;
+  return first
+    ? [press("guide", webUrl(publicRinkPath(first[0].id, first[1]), ""))]
+    : [];
+}
+const row = (...buttons: Button[]) => buttons as unknown as Buttons;
+
+const seen = ({ core }: Side, week: ArenaWeek) =>
+  `Everyone who can read <#${kindChannel(core, week.kind)}> sees your name`;
+const goes = (time: IceTime, user: string) => club(time).includes(user);
+const others = (time: IceTime, user: string, skating: Skating) =>
+  few(
+    called(
+      club(time).filter((id) => id !== user),
+      skating,
+    ),
   );
-  if (!options.length) return refusal(notice ?? FULL, rinkId, kind, area);
-  const mine = new Set(
-    options
-      .filter((o) => week.going.get(o.key)?.includes(userId))
-      .map((o) => o.key),
-  );
-  const goalies = new Set(
-    options
-      .filter((o) => week.goalies.get(o.key)?.includes(userId))
-      .map((o) => o.key),
-  );
-  const rows: MessageRows = [];
-  const byDay = !!options.length && options.length > MOST;
-  const days = [...new Set(options.map((o) => optionDate(week, o)))];
-  const chosen = byDay && date && days.includes(date) ? date : undefined;
-  if (byDay) {
-    const menu = select(`sp:${prefix}-day:${monday}:${rinkId}`)
-      .setPlaceholder(CHOOSE_DAY)
-      .addOptions(
-        days.map((day) => {
-          const ofDay = optionsOf(week, options, day);
-          const going = ofDay.filter((o) => mine.has(o.key)).length;
-          const emoji = going ? componentEmoji("answer_in") : undefined;
-          return {
-            label: dayLabel(day),
-            value: day,
-            description: `${counted(ofDay.length, "session")}${going ? ` · going to ${going}` : ""}`,
-            default: day === chosen,
-            ...(emoji && { emoji }),
-          };
-        }),
-      );
-    rows.push(rowOf(menu));
-  }
-  const shown = chosen ? optionsOf(week, options, chosen) : options;
-  if (!byDay || chosen) {
-    const suffix = `${monday}:${rinkId}${chosen ? `:${chosen}` : ""}`;
-    const sessionSelect = (
-      action: string,
-      placeholder: string,
-      picked: (key: string) => boolean,
-    ) => {
-      const offered = shown.filter(
-        (o) =>
-          !pickRefusal(
-            week,
-            o,
-            userId,
-            action === "goalie" ? "goalie" : "skater",
-          ),
-      );
-      if (!offered.length) return;
-      rows.push(
-        rowOf(
-          select(`sp:${prefix}-${action}:${suffix}`)
-            .setPlaceholder(placeholder)
-            .setMinValues(0)
-            .setMaxValues(offered.length)
-            .addOptions(
-              offered.map((o) => ({
-                label: o.label,
-                value: o.key,
-                ...(o.description && { description: o.description }),
-                default: picked(o.key),
-              })),
-            ),
+const daysOf = (times: IceTime[], today: string) =>
+  list([...new Set(times.map((time) => whenOf(time, today)))]);
+
+/** What was saved: one time with its rooms and who else skates, or each time on a line. */
+function saved(side: Side, week: ArenaWeek, times: IceTime[]): Message {
+  const { user, core } = side;
+  const skating = skatingOf(core, week);
+  const [one] = times;
+  if (times.length === 1 && one) {
+    const goal = one.inGoal.includes(user);
+    const what = `You're ${goal ? "in goal" : "going"} ${whenAt(one, week.today)}`;
+    const who = others(one, user, skating);
+    const say = who ? `${what}, with ${who}` : what;
+    const fits = say.length <= 60;
+    const { surface } = one.session;
+    const where = [surface, roomsOf(one.session)].filter(Boolean).join(", ");
+    return only(
+      sentence({
+        mark: "answer_in",
+        say: fits ? say : what,
+        note: [
+          !fits && `With ${who}`,
+          where,
+          `${seen(side, week)}. Spots are booked at the arena`,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        buttons: row(
+          site(week),
+          press("notgoing", timeId("off", week, one)),
+          ...guide(week, [one]),
         ),
-      );
-    };
-    if (kind === "drop-in") {
-      sessionSelect("pick", SKATER, (k) => mine.has(k) && !goalies.has(k));
-      sessionSelect("goalie", GOALIE, (k) => goalies.has(k));
-    } else sessionSelect("pick", CHOOSE_SESSIONS, (k) => mine.has(k));
+      }),
+    );
   }
-  const arena = escapeMarkdown(
-    arenaVenues(
-      week,
-      shown.map((o) => o.surface),
-    ).name,
+  const days = `You're going ${daysOf(times, week.today)}`;
+  return only(
+    sentence({
+      mark: "answer_in",
+      say:
+        days.length <= 60
+          ? days
+          : `You're going ${plural(times.length, "time")} this week`,
+      note: times
+        .map((time) => {
+          const who = others(time, user, skating);
+          return `${upper(whenAt(time, week.today))}${time.inGoal.includes(user) ? ", in goal" : ""}${who ? `, with ${who}` : ""}`;
+        })
+        .join("\n"),
+      buttons: row(another(week), site(week), ...guide(week, times)),
+    }),
   );
-  const name = kind === "drop-in" ? `${KIND_NAMES[kind]} · ${arena}` : arena;
-  if (notice)
-    return unprivate(refused(notice, keepOrder(rows), PICKS_UNCHANGED));
-  const line = mine.size
-    ? `${textEmoji("answer_in")} ${goingTo(mine.size)}`.trim()
-    : NOT_GOING;
-  const lines = [line];
-  if (
-    mine.size > goalies.size &&
-    suggestSweater(core, member?.guild_id, userId, member?.member?.roles)
-  )
-    lines.push(ICE_JERSEY);
-  const message = richMessage(name, lines, keepOrder(rows));
-  return kind === "drop-in" ? labelRoleSelects(message) : message;
 }
 
-const ROLE_LABELS: Record<string, string> = {
-  pick: SKATER,
-  goalie: GOALIE,
-};
+const notGoing = (week: ArenaWeek, off: IceTime[]) =>
+  only(
+    sentence({
+      mark: "answer_out",
+      say: `You're not going ${daysOf(off, week.today)}`,
+      note: "Your name is off the post. A spot you booked is still yours at the arena",
+      buttons: row(another(week), site(week)),
+    }),
+  );
 
-/** A select shows its placeholder only while nothing is chosen, so a text display above each role select names it. */
-function labelRoleSelects(message: Message): Message {
-  const container = message.components?.[0] as
-    | { components: { type: number; components?: { custom_id?: string }[] }[] }
-    | undefined;
-  if (!container) return message;
-  container.components = container.components.flatMap((part) => {
-    const id = part.components?.[0]?.custom_id ?? "";
-    const label = ROLE_LABELS[/^sp:dropin-(pick|goalie):/.exec(id)?.[1] ?? ""];
-    return label ? [{ type: 10, content: `**${label}**` }, part] : [part];
-  }) as typeof container.components;
-  return message;
+function unchanged(week: ArenaWeek, mine: IceTime[]) {
+  const days = `Nothing changed. You go ${daysOf(mine, week.today)}`;
+  return only(
+    sentence({
+      say: !mine.length
+        ? "Nothing changed. You are not going this week"
+        : days.length <= 60
+          ? days
+          : `Nothing changed. You go ${plural(mine.length, "time")} this week`,
+      note: mine.length
+        ? upper(list(mine.map((time) => whenAt(time, week.today))))
+        : undefined,
+      buttons: row(another(week)),
+    }),
+  );
 }
 
-/** A private reply's message without the private flag, for a reply that updates a message in place. */
-const unprivate = (message: Message): Message => ({
-  ...message,
-  flags: (message.flags ?? 0) & ~64,
-});
+const full = (week: ArenaWeek, time: IceTime) =>
+  refuseFor(
+    "ice_full",
+    { when: upper(whenAt(time, week.today)) },
+    {
+      another: goingButtonId(week.monday, week.rink.id, week.kind),
+      site: siteOf(week),
+    },
+  );
+const late = (week: ArenaWeek, time: IceTime) =>
+  refuseFor(
+    "ice_started",
+    { when: upper(whenOf(time, week.today)), at: time.clock },
+    { another: goingButtonId(week.monday, week.rink.id, week.kind) },
+  );
+const outdated = (week: ArenaWeek) =>
+  refusal({
+    say: "This list is out of date. Nothing was saved",
+    buttons: row(another(week, "Open it again")),
+  });
 
-/** The refusal card, with the arena's site as its control when the arena is known; the profile otherwise. */
-function refusal(
-  title: string,
-  rinkId?: string,
-  kind: SessionKind = "stick-puck",
-  area: PackId | null = null,
+/** Why the arena's week can't be acted on, with the way on. */
+function closed(
+  { core, i, now }: Side,
+  why: string,
+  rinkId: string | undefined,
+  kind: SessionKind,
+  again: string,
 ): Message {
-  const rink = (area ? PACKS[area] : undefined)?.rinks.find(
-    (r) => r.id === rinkId,
-  );
-  const url = kind === "drop-in" ? (rink?.dropInUrl ?? rink?.url) : rink?.url;
-  const rows: MessageRows = url
-    ? [
+  const { area } = spSettings(core.storage.sql);
+  const pack = area ? PACKS[area] : undefined;
+  const rink = pack?.rinks.find(({ id }) => id === rinkId);
+  if (!pack || !rink || why === GOING_EXPIRED)
+    return refused(GOING_EXPIRED, refusalRows(false));
+  const url = siteOf({ rink, kind });
+  if (why === SCHEDULE_NOT_AVAILABLE)
+    return refuseFor("ice_unread", { rink: rink.name }, { again, site: url });
+  if (why === GOING_WEEK_ENDED) {
+    const monday = mondayOf(localDate(Math.floor(now / 1000), pack.timeZone));
+    const post = core.storage.sql
+      .exec<{ channel_id: string; message_id: string }>(
+        "SELECT channel_id, message_id FROM posts WHERE id = ? AND active = 1 AND message_id IS NOT NULL",
+        arenaPostId(kind, monday, rink.id),
+      )
+      .toArray()[0];
+    return refusal({
+      say: "That week is over. Nothing was saved",
+      buttons: row(
+        post && i.guild_id
+          ? press(
+              "post",
+              `https://discord.com/channels/${i.guild_id}/${post.channel_id}/${post.message_id}`,
+            )
+          : press("site", url),
+      ),
+    });
+  }
+  return refusal({
+    say: "No times are left this week. Nothing was saved",
+    buttons: row(press("site", url)),
+  });
+}
+
+/** The private list of times to go to: the day first when there are more than one select holds. */
+function picker(
+  side: Side,
+  week: ArenaWeek,
+  options: SessionOption[],
+  day?: string,
+): Message {
+  const { user } = side;
+  const { monday, today, kind, rink } = week;
+  const offers = new Map(options.map((option) => [option.key, option]));
+  const times = timesOf(week).filter((time) => {
+    const option = offers.get(time.key);
+    return option && (option.roles.length || goes(time, user));
+  });
+  const id = (action: string, date?: string) =>
+    `sp:${PREFIX[kind]}${action}:${monday}:${rink.id}${date ? `:${date}` : ""}`;
+  const days = [...new Set(times.map(({ date }) => date))];
+  const chosen =
+    times.length > MOST && day && days.includes(day) ? day : undefined;
+  if (times.length > MOST && !chosen)
+    return only(
+      ticket({
+        say: "Which day?",
+        more: [
+          pick(
+            id("-day"),
+            "Pick a day",
+            days.map((date) => {
+              const all = timesOf(week).filter(
+                (time) => time.date === date && !time.started,
+              );
+              const mine = all.filter((time) => goes(time, user)).length;
+              const first = all[0] as IceTime;
+              const when = whenOf(first, today);
+              return {
+                value: date,
+                label:
+                  date === today
+                    ? `${upper(when)}, ${dayLabel(date).split(", ")[1]}`
+                    : dayLabel(date),
+                note: [
+                  plural(all.length, "time"),
+                  mine ? `you go to ${mine}` : all.every(shut) && "all full",
+                ]
+                  .filter(Boolean)
+                  .join(", "),
+              };
+            }),
+          ),
+          { type: 1, components: [site(week), ...guide(week, times)] },
+        ],
+      }),
+    );
+  const shown = chosen ? times.filter(({ date }) => date === chosen) : times;
+  const skating = skatingOf(side.core, week);
+  const sheets = new Set(shown.map(({ session }) => session.surface)).size > 1;
+  const select = (role: GoingRole, action: string) => {
+    const mine = (time: IceTime) =>
+      (role === "goalie" ? time.inGoal : time.skate).includes(user);
+    const open = shown.filter((time) => {
+      const option = offers.get(time.key);
+      return option && !pickRefusal(week, option, user, role);
+    });
+    return open.length
+      ? [
+          {
+            type: 1 as const,
+            components: [
+              {
+                type: 3 as const,
+                custom_id: id(action, chosen),
+                placeholder: "Pick your times",
+                min_values: 0,
+                max_values: open.length,
+                options: open.map((time) => {
+                  const who = others(time, user, skating);
+                  const most = club(time).filter((one) => one !== user).length;
+                  const note = [
+                    upper(spotsOf(time, kind)),
+                    time.audience,
+                    who && `${who} ${most > 1 ? "go" : "goes"}`,
+                  ]
+                    .filter(Boolean)
+                    .join(", ");
+                  return {
+                    label: cut(
+                      [
+                        `${weekday(time.date)} ${dayNumber(time.date)}`,
+                        time.clock,
+                        sheets && time.session.surface,
+                        time.name,
+                      ]
+                        .filter(Boolean)
+                        .join(", "),
+                      100,
+                    ),
+                    value: time.key,
+                    ...(note && { description: cut(note, 100) }),
+                    ...(mine(time) && { default: true }),
+                  };
+                }),
+              },
+            ],
+          },
+        ]
+      : [];
+  };
+  const skate = select("skater", "-pick");
+  const goal = kind === "drop-in" ? select("goalie", "-goalie") : [];
+  return only(
+    ticket({
+      say:
+        kind === "drop-in"
+          ? "Which Drop-ins are you going to?"
+          : "Which times are you going to?",
+      note: seen(side, week),
+      more: [
+        ...(kind === "drop-in" && skate.length
+          ? [text("**As a skater**")]
+          : []),
+        ...skate,
+        ...(goal.length ? [text("**In goal**"), ...goal] : []),
         {
           type: 1,
-          components: [{ type: 2, style: 5, label: ARENA_SITE, url }],
+          components: [
+            ...(chosen ? [press("days", id(""))] : []),
+            site(week),
+            ...guide(week, shown),
+          ],
         },
-      ]
-    : refusalRows(false);
-  return unprivate(refused(title, rows));
+      ],
+    }),
+  );
 }
 
-/** A refusal answered where it was asked: in place inside the private picker, else as a new private message, so a control on the arena's own message never overwrites it. */
-export function refuse(
-  i: Interaction,
-  title: string,
-  rinkId?: string,
-  kind: SessionKind = "stick-puck",
-  area: PackId | null = null,
-) {
-  const message = refusal(title, rinkId, kind, area);
-  return privateMessage(message, i);
-}
-
-/** Answers a going control: the button opens the picker, the selects update it in place. */
-export function routeGoing(core: Core, i: Interaction, userId: string): object {
-  const custom = i.data?.custom_id ?? "";
-  const match = ID.exec(custom);
-  const now = Date.now();
-  const [, action, monday = "", rinkId = "", date] = match ?? [];
-  const kind: SessionKind = action?.startsWith("dropin")
-    ? "drop-in"
-    : "stick-puck";
-  const opens = action === "going" || action === "dropin";
-  const area = spSettings(core.storage.sql).area;
-  if (!match) return refuse(i, GOING_EXPIRED, undefined, kind, area);
-  const gate = goingGate(core, monday, rinkId, kind, now);
-  if ("refusal" in gate)
-    return refuse(i, gate.refusal, gate.rinkId, kind, area);
-  const { week, options } = gate;
-  const open = (day?: string, notice?: string) =>
-    goingMessage(core, monday, rinkId, userId, now, day, notice, kind, i);
-  if (opens) return privateMessage(open());
-  const values = i.data?.values ?? [];
-  if (action === "going-day" || action === "dropin-day")
-    return { type: 7, data: open(values[0]) };
-  // The sessions on offer come from the id and the stored schedule, never from the payload.
-  return runMutation(core.storage, "mutations", `sp-int:${i.id}`, () => {
-    const offered = (date ? optionsOf(week, options, date) : options).map(
-      (o) => o.key,
+/** Saves one time for a member and answers with what stands after it. */
+function pressOne(
+  side: Side,
+  week: ArenaWeek,
+  options: SessionOption[],
+  action: string,
+  tag: string,
+): Message {
+  const { core, user, now } = side;
+  const { monday, rink, kind } = week;
+  const time = timesOf(week).find((one) => one.tag === tag);
+  if (!time) return outdated(week);
+  if (time.started) return late(week, time);
+  const option = options.find(({ key }) => key === time.key);
+  if (!option) return outdated(week);
+  const off = action === "off";
+  if (off && !goes(time, user))
+    return unchanged(
+      week,
+      timesOf(week).filter((one) => !one.started && goes(one, user)),
     );
-    if (!values.every((key) => offered.includes(key))) {
-      const started = values.some((key) =>
-        week.sessions.some(
-          (s) => sessionKey(s) === key && pickState(s, now) === "started",
-        ),
+  const role = action === "goal" ? "goalie" : "skater";
+  if (!off && pickRefusal(week, option, user, role)) return full(week, time);
+  const picked = off ? [] : [time.key];
+  setPicks(
+    core,
+    monday,
+    rink.id,
+    user,
+    [time.key],
+    picked,
+    now,
+    kind,
+    role === "goalie" ? picked : [],
+  );
+  const after = again(side, week);
+  const stands = timesOf(after).find((one) => one.tag === tag) as IceTime;
+  return off ? notGoing(after, [stands]) : saved(side, after, [stands]);
+}
+/** The same week with the picks as they stand now. */
+const again = ({ core, now }: Side, week: ArenaWeek) => {
+  const { area } = spSettings(core.storage.sql);
+  return (
+    (area &&
+      arenaWeekOf(core, area, week.monday, week.rink.id, now, week.kind)) ||
+    week
+  );
+};
+
+/** Saves the times of one list. The times on offer come from the id and the stored week, never from the payload. */
+function pressList(
+  side: Side,
+  week: ArenaWeek,
+  options: SessionOption[],
+  values: string[],
+  goalie: boolean,
+  day?: string,
+): Message {
+  const { core, user, now } = side;
+  const { monday, rink, kind } = week;
+  const before = timesOf(week);
+  const known = new Map(before.map((time) => [time.key, time]));
+  const offers = new Map(options.map((option) => [option.key, option]));
+  const offered = before
+    .filter(({ key, date }) => offers.has(key) && (!day || date === day))
+    .map(({ key }) => key);
+  for (const key of values) {
+    const time = known.get(key);
+    if (time?.started) return late(week, time);
+    const option = offers.get(key);
+    if (!time || !option || !offered.includes(key)) return outdated(week);
+    if (pickRefusal(week, option, user, goalie ? "goalie" : "skater"))
+      return full(week, time);
+  }
+  // Each list sets its own role; a time chosen here moves out of the other one.
+  const kept =
+    kind === "drop-in"
+      ? offered.filter((key) => {
+          const time = known.get(key) as IceTime;
+          return (
+            !values.includes(key) &&
+            (goalie ? time.skate : time.inGoal).includes(user)
+          );
+        })
+      : [];
+  const changed = setPicks(
+    core,
+    monday,
+    rink.id,
+    user,
+    offered,
+    [...values, ...kept],
+    now,
+    kind,
+    goalie ? values : kept,
+  );
+  const after = again(side, week);
+  const mine = timesOf(after).filter(
+    (time) => !time.started && goes(time, user),
+  );
+  if (!changed) return unchanged(after, mine);
+  return mine.length
+    ? saved(side, after, mine)
+    : notGoing(
+        after,
+        before.filter((time) => !time.started && goes(time, user)),
       );
-      return {
-        type: 7,
-        data: open(date, started ? GOING_STARTED : GOING_GONE),
-      };
+}
+
+/** Answers a going control: one press saves one time, the lists save theirs, and the rest only show. */
+export function routeGoing(core: Core, i: Interaction, user: string): object {
+  const custom = i.data?.custom_id ?? "";
+  const side: Side = { core, i, user, now: Date.now() };
+  const answer = (message: Message) => privateMessage(message, i);
+  const one = ONE.exec(custom);
+  const listed = PICKER.exec(custom);
+  if (!one && !listed) return refuse(i, GOING_EXPIRED);
+  const [action = "", monday = "", rinkId = ""] = one
+    ? [one[1], one[3], one[4]]
+    : [listed?.[1], listed?.[2], listed?.[3]];
+  const kind: SessionKind =
+    one?.[2] === "di" || action.startsWith("dropin") ? "drop-in" : "stick-puck";
+  const save = one || /-(pick|goalie)$/.test(action);
+  const run = (): object => {
+    const gate = goingGate(core, monday, rinkId, kind, side.now);
+    if ("refusal" in gate) {
+      // A single press names a time, so its own words say it has started.
+      const { area } = spSettings(core.storage.sql);
+      const week =
+        one && area && gate.refusal === GOING_NO_SESSIONS
+          ? arenaWeekOf(core, area, monday, rinkId, side.now, kind)
+          : null;
+      return answer(
+        week
+          ? pressOne(side, week, [], action, one?.[5] ?? "")
+          : closed(side, gate.refusal, gate.rinkId, kind, custom),
+      );
     }
-    for (const option of options) {
-      if (!values.includes(option.key)) continue;
-      const refusal = pickRefusal(
-        week,
-        option,
-        userId,
-        action === "dropin-goalie" ? "goalie" : "skater",
-      );
-      if (refusal) return { type: 7, data: open(date, refusal) };
-    }
-    if (kind === "drop-in") {
-      // Each select sets its own role; the other role's picks stay as stored. A session chosen here moves out of the other role.
-      const inGoal = (key: string) =>
-        week.goalies.get(key)?.includes(userId) ?? false;
-      const there = offered.filter((key) =>
-        week.going.get(key)?.includes(userId),
-      );
-      const goalie = action === "dropin-goalie";
-      const kept = there.filter(
-        (key) => inGoal(key) !== goalie && !values.includes(key),
-      );
-      const skaters = goalie ? kept : values;
-      const goalies = goalie ? values : kept;
-      setPicks(
-        core,
-        monday,
-        rinkId,
-        userId,
-        offered,
-        [...skaters, ...goalies],
-        now,
-        kind,
-        goalies,
-      );
-      return { type: 7, data: open(date) };
-    }
-    setPicks(core, monday, rinkId, userId, offered, values, now, kind);
-    return { type: 7, data: open(date) };
-  });
+    const { week, options } = gate;
+    if (one) return answer(pressOne(side, week, options, action, one[5] ?? ""));
+    const values = i.data?.values ?? [];
+    return answer(
+      save
+        ? pressList(
+            side,
+            week,
+            options,
+            values,
+            action.endsWith("-goalie"),
+            listed?.[4],
+          )
+        : picker(side, week, options, values[0]),
+    );
+  };
+  return save
+    ? runMutation(core.storage, "mutations", `sp-int:${i.id}`, run)
+    : run();
 }

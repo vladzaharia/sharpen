@@ -1,49 +1,54 @@
-import { ButtonBuilder } from "@discordjs/builders";
 import {
-  ARENA_SITE,
-  CONTINUED,
   FULL,
   GOALIES_FULL,
-  GOING,
-  goalieList,
   goalieSpotsLeft,
-  IM_GOING,
   iceRoomHeading,
-  iceVariant,
-  KIND_NAMES,
-  listedThrough,
-  NOT_LISTED_YET,
-  noDropIn,
-  noStickAndPuck,
-  SCHEDULE_NOT_AVAILABLE,
   SKATERS_FULL,
   skaterSpotsLeft,
   spotsLeftShort,
 } from "../copy";
 import {
   gameSheet,
-  publicRinkPath,
   type RinkGuide,
   scheduleRinkGuide,
 } from "../core/rink-guides";
-import { escapeMarkdown, linkedMessage, webUrl } from "../discord-layout";
-import { textEmoji } from "../emojis";
-import type { Message } from "../protocol";
 import {
-  type ArenaWeek,
-  compareSessions,
-  horizonOf,
-  listedSessions,
-  loaded,
-} from "./arena-week";
-import { iceAudience, postedGear } from "./labels";
-import { addDays, localDate } from "./time";
-import { type Session, type SessionKind, sessionKey } from "./types";
+  type Button,
+  type Buttons,
+  type Fact,
+  fact,
+  list,
+  names,
+  press,
+  ticket,
+} from "../discord/parts";
+import { textEmoji } from "../emojis";
+import { clubLetters } from "../pictures/club";
+import type { PictureSpec, WeekPicture } from "../pictures/spec";
+import type { Message } from "../protocol";
+import { type ArenaWeek, horizonOf, loaded } from "./arena-week";
+import { addDays } from "./time";
+import {
+  called,
+  club,
+  dayNumber,
+  few,
+  type IceTime,
+  kindName,
+  noGoalie,
+  plural,
+  type Skating,
+  shut,
+  spotsOf,
+  tied,
+  timesOf,
+  upper,
+  weekday,
+  whenAt,
+  whenOf,
+} from "./times";
+import type { Session, SessionKind } from "./types";
 
-const GREEN = 0x28a07c;
-const GREY = 0x747f8d;
-const AMBER = 0xdb8e3c;
-const SHOWN = 3;
 const MONTHS = [
   "Jan",
   "Feb",
@@ -116,10 +121,6 @@ export function dropInSpotsLabel(
   return [skaters, goalie].filter(Boolean).join(" · ");
 }
 
-/** The arena name, with the kind in front when the server gets both kinds in one channel. */
-export const arenaHeading = (week: ArenaWeek, name = week.rink.name) =>
-  week.titled ? `${KIND_NAMES[week.kind]} · ${name}` : name;
-
 /** A post covers only one kind. Another session can start on a different
  * sheet at the same time even when this post shows only one sheet. */
 export const showSurface = (rinkId: string, count: number) =>
@@ -158,204 +159,367 @@ export const spotsLabel = (session: Pick<Session, "spots">): string | null =>
       : spotsLeftShort(session.spots.left)
     : null;
 
-const mentionList = (users: string[]) => {
-  const mentions = users.slice(0, SHOWN).map((id) => `<@${id}>`);
-  const more = users.length > SHOWN ? ` +${users.length - SHOWN} more` : "";
-  return `${mentions.join(" ")}${more}`;
-};
+/** The arena's own page for a kind of ice. */
+export const siteOf = ({ rink, kind }: Pick<ArenaWeek, "rink" | "kind">) =>
+  kind === "drop-in" ? (rink.dropInUrl ?? rink.url) : rink.url;
+/** A press on one time: going, in goal or not going. */
+export const timeId = (
+  action: "go" | "goal" | "off",
+  week: Pick<ArenaWeek, "kind" | "monday" | "rink">,
+  time: Pick<IceTime, "tag">,
+) =>
+  `sp:${action}:${week.kind === "drop-in" ? "di" : "sp"}:${week.monday}:${week.rink.id}:${time.tag}`;
 
-/** Everyone going, skaters first, then goalies after the word. */
-function goingLine(users: string[], goalies: string[] = []): string {
-  const skaters = users.filter((id) => !goalies.includes(id));
-  const label = [textEmoji("answer_in"), `${GOING} ${users.length}`]
+/** The one value of all, or nothing when they differ. */
+const same = <T>(values: readonly T[]) =>
+  new Set(values).size === 1 ? values[0] : undefined;
+const FIRST = 60;
+/** More times than this get a line a day. */
+const SINGLE = 10;
+
+/** The rooms of a time, "rooms 5 and 6". */
+export const roomsOf = ({ lockerRooms }: Session) =>
+  lockerRooms &&
+  `room${/&|,| and /.test(lockerRooms) ? "s" : ""} ${list(
+    lockerRooms.split(/\s*(?:&|,| and )\s*/).filter(Boolean),
+  )}`;
+const gearOf = ({ posting }: Session) =>
+  [
+    posting?.fullGear && "Full gear",
+    posting?.bringPucks && "Bring your own pucks",
+  ]
+    .filter(Boolean)
+    .join(". ");
+
+function drawn(
+  week: ArenaWeek,
+  times: IceTime[],
+  skating: Skating,
+  first: string,
+  next: IceTime | undefined,
+  word: string | undefined,
+): PictureSpec {
+  const live = times.filter((time) => !time.started);
+  const open = live.filter((time) => !shut(time));
+  const out = live.length > 0 && !open.length;
+  const range = weekRange(week.monday);
+  const days = Array.from({ length: 7 }, (_, at) => {
+    const date = addDays(week.monday, at);
+    const all = times.filter((time) => time.date === date);
+    const left = all.filter((time) => !time.started);
+    return {
+      date,
+      left,
+      over: date < week.today || (all.length > 0 && !left.length),
+    };
+  });
+  const dayOf = (time: IceTime) =>
+    days.findIndex(({ date }) => date === time.date);
+  const number = (id: string) => skating.people.get(id)?.number ?? "";
+  const data: WeekPicture = {
+    us: skating.us ?? {
+      name: week.rink.name,
+      short: clubLetters(week.rink.name),
+    },
+    kind: week.kind,
+    rink: week.rink.name,
+    days: days.map(({ date, left, over }) => ({
+      day: weekday(date),
+      date: dayNumber(date),
+      ...(date === week.today && { today: true }),
+      ...(over && { over }),
+      times: over
+        ? []
+        : left.map((time) => ({
+            at: time.at,
+            pm: time.pm,
+            ...(shut(time) && { full: true }),
+            ...(time.left === 0 && !!time.goalies && { goalie: true }),
+          })),
+    })),
+    meet: live
+      .filter((time) => club(time).length > 1)
+      .slice(0, 2)
+      .map((time) => {
+        const on = dayOf(time);
+        return {
+          on,
+          time: days[on]?.left.indexOf(time) ?? 0,
+          numbers: club(time).map(number),
+          ...(noGoalie(time) && { hole: true }),
+        };
+      }),
+    next: out
+      ? { day: "All", date: "Full" }
+      : next
+        ? {
+            day:
+              next.date === week.today
+                ? upper(whenOf(next, week.today))
+                : weekday(next.date),
+            date: dayNumber(next.date),
+          }
+        : {
+            day: range.split(" ")[0] ?? "",
+            date: dayNumber(week.monday),
+          },
+    ...(word && { word }),
+    ...(!loaded(week) && word === CHECK && { unread: true }),
+    ...(next && open.length && { wait: dayOf(next) }),
+    ...(out && { out }),
+  };
+  const open_ = word
+    ? word.toLowerCase()
+    : out
+      ? "every time is full"
+      : plural(open.length, "open time");
+  return {
+    face: "week",
+    alt: `${first.replace(/\.? ?(Who's going|Goalie)\?$/, "")}. ${kindName(week.kind)} at ${week.rink.name}, ${range}: ${open_}`,
+    data,
+  };
+}
+const CHECK = "Check the rink";
+
+/** The time most of the club goes to, else the next one with a place to skate. */
+const pressed = (live: IceTime[]) =>
+  live
+    .filter((time) => time.left !== 0)
+    .toSorted((a, b) => club(b).length - club(a).length)[0];
+
+function firstLine(
+  week: ArenaWeek,
+  live: IceTime[],
+  skating: Skating,
+): { say: string; note?: string } {
+  const kind = kindName(week.kind);
+  const { name } = week.rink;
+  // A long rink name goes under the line.
+  const at = (long: string, short: string) =>
+    long.length <= FIRST ? { say: long } : { say: short, note: name };
+  if (!live.length)
+    return at(
+      `${kind} at ${name} is over for this week`,
+      `${kind} is over for this week`,
+    );
+  const next = pressed(live);
+  const best =
+    next && club(next).length
+      ? next
+      : next
+        ? undefined
+        : live
+            .filter((time) => club(time).length)
+            .toSorted((a, b) => club(b).length - club(a).length)[0];
+  if (best) {
+    const going = club(best);
+    const rest = `${going.length > 1 ? "skate" : "skates"} ${whenAt(best, week.today)}${noGoalie(best) ? ". Goalie?" : ""}`;
+    const who = few(called(going, skating));
+    const line = `${who} ${rest}`;
+    return {
+      say:
+        line.length <= FIRST
+          ? line
+          : `${plural(going.length, "player")} ${rest}`,
+    };
+  }
+  const open = next ?? live.find((time) => !shut(time));
+  return open
+    ? { say: `${kind} ${whenAt(open, week.today)}. Who's going?` }
+    : at(`${kind} at ${name} is full this week`, `${kind} is full this week`);
+}
+
+const byDay = (times: IceTime[]) =>
+  [...new Set(times.map(({ date }) => date))].map(
+    (date) => [date, times.filter((time) => time.date === date)] as const,
+  );
+
+function lines(week: ArenaWeek, live: IceTime[], skating: Skating): string {
+  const day = (time: IceTime) => {
+    const when = whenOf(time, week.today);
+    return time.date === week.today && time.date === live[0]?.date
+      ? upper(when)
+      : `${weekday(time.date)} ${dayNumber(time.date)}`;
+  };
+  if (live.length > SINGLE)
+    return byDay(live)
+      .map(
+        ([date, times]) =>
+          `**${weekday(date)} ${dayNumber(date)}** ${times.map(({ clock }) => tied(clock)).join(", ")}`,
+      )
+      .join("\n");
+  const even = same(live.map(({ minutes }) => minutes)) !== undefined;
+  const sheets = same(live.map(({ session }) => session.surface)) === undefined;
+  const full = live.filter((time) => shut(time) && !club(time).length);
+  const groups = live.reduce(
+    (sum, { skate, inGoal }) => sum + +!!skate.length + +!!inGoal.length,
+    0,
+  );
+  const people = (ids: string[]) =>
+    names(called(ids, skating), Math.min(20, Math.floor(90 / groups)));
+  const shown = live
+    .filter((time) => !full.includes(time))
+    .map((time) => {
+      const { skate, inGoal, session, name, audience } = time;
+      const what = [
+        `**${day(time)}** ${tied(time.clock)}${even ? "" : ` to ${tied(time.end)}`}`,
+        sheets && session.surface && tied(session.surface),
+        name,
+        tied(spotsOf(time, week.kind)),
+        audience && tied(audience),
+      ]
+        .filter(Boolean)
+        .join(", ");
+      return [
+        what,
+        skate.length &&
+          fact(
+            "answer_in",
+            week.kind === "drop-in"
+              ? plural(skate.length, "skater")
+              : `${skate.length} going`,
+            people(skate),
+          ),
+        inGoal.length && fact("pos_g", "In goal", people(inGoal)),
+      ]
+        .filter(Boolean)
+        .join("\n");
+    });
+  if (!full.length) return shown.join("\n");
+  return [
+    ...shown,
+    full.length === live.length
+      ? byDay(full)
+          .map(
+            ([, times]) =>
+              `**${day(times[0] as IceTime)}** ${times.map(({ clock }) => tied(clock)).join(", ")}, full`,
+          )
+          .join("\n")
+      : `**Full:** ${full
+          .map(
+            (time, i) =>
+              `${full[i - 1]?.date === time.date ? "" : `${weekday(time.date)} `}${tied(time.clock)}`,
+          )
+          .join(", ")}`,
+  ].join("\n");
+}
+
+const hours = (minutes: number) =>
+  [
+    minutes >= 60 && plural(Math.floor(minutes / 60), "hour"),
+    minutes % 60 && plural(minutes % 60, "minute"),
+  ]
     .filter(Boolean)
     .join(" ");
-  const parts = [
-    skaters.length ? mentionList(skaters) : "",
-    goalies.length ? goalieList(mentionList(goalies), goalies.length) : "",
-  ].filter(Boolean);
-  return `-# ${label} · ${parts.join(" · ")}`;
-}
 
-export const BUDGET = { text: 3900, components: 40 } as const;
-type DayBlock = {
-  date: string;
-  key: string;
-  text: string;
-  surfaces: Set<string | undefined>;
-};
-/** Keep a session together with its spots and names, repeating the date on a continuation. */
-export function dayBlocks(week: ArenaWeek): DayBlock[] {
-  if (!loaded(week)) return [];
-  const first = [week.today, week.monday].sort().at(-1) ?? week.monday;
-  const horizon = horizonOf(week.status, week.monday, week.today);
-  const last = addDays(week.monday, 6);
-  const byDay = new Map<string, Session[]>();
-  for (const session of listedSessions(week, horizon)) {
-    const date = localDate(session.startsAt, week.pack.timeZone);
-    if (date < first || date > last) continue;
-    byDay.set(date, [...(byDay.get(date) ?? []), session]);
-  }
-  const header = `### ${escapeMarkdown(arenaHeading(week))} · ${CONTINUED}`;
-  const footer =
-    horizon.state === "partial" ? listedThrough(dayLabel(horizon.through)) : "";
-  const maxText = BUDGET.text - header.length - footer.length;
-  return [...byDay.keys()].sort().flatMap((date) => {
-    const sessions = (byDay.get(date) ?? []).toSorted(
-      (a, b) =>
-        compareSessions(a, b) || (a.name ?? "").localeCompare(b.name ?? ""),
-    );
-    const surfaces = new Set(sessions.map((s) => s.surface ?? ""));
-    const blocks: DayBlock[] = [];
-    const heading = `**${dayLabel(date)}**`;
-    const start = (key: string): DayBlock => ({
-      date,
-      key,
-      text: heading,
-      surfaces: new Set(),
+function buttonsOf(week: ArenaWeek, live: IceTime[]): Buttons {
+  const { today } = week;
+  const open = live.filter((time) => !shut(time));
+  const next = pressed(live);
+  const wants = open.find(noGoalie);
+  const goal =
+    wants &&
+    press("goal", timeId("goal", week, wants), {
+      label: `I'm in goal ${whenOf(wants, today)}`,
     });
-    let block = start(date);
-    for (const session of sessions) {
-      const lines: string[] = [];
-      const surface =
-        showSurface(week.rink.id, surfaces.size) && session.surface
-          ? ` · ${escapeMarkdown(session.surface)}`
-          : "";
-      const started = session.startsAt * 1000 <= week.now;
-      const room = roomLabel(session);
-      const time = `<t:${session.startsAt}:t> to <t:${session.endsAt}:t>${surface}${room ? ` · ${room}` : ""}`;
-      const group = iceAudience(week.pack, session);
-      if (week.kind === "drop-in") {
-        const title = iceVariant(session.name, group);
-        lines.push(title ? `${time} · ${escapeMarkdown(title)}` : time);
-        const spots = started ? null : dropInSpotsLabel(session);
-        if (spots) lines.push(`-# ${spots}`);
-      } else {
-        const spots = started ? null : spotsLabel(session);
-        const tail =
-          spots === FULL ? ` · **${FULL}**` : spots ? ` · ${spots}` : "";
-        lines.push(`${time}${group ? ` · ${group}` : ""}${tail}`);
-      }
-      const gear = postedGear(session.posting);
-      if (gear) lines.push(`-# ${gear}`);
-      const users = week.going.get(sessionKey(session)) ?? [];
-      const goalies = week.goalies.get(sessionKey(session)) ?? [];
-      if (users.length) lines.push(goingLine(users, goalies));
-      const entry = lines.join("\n");
-      if (
-        block.text !== heading &&
-        block.text.length + 1 + entry.length > maxText
-      ) {
-        blocks.push(block);
-        block = start(`${date}/${blocks.length + 1}`);
-      }
-      block.surfaces.add(session.surface);
-      block.text += `\n${entry}`;
-    }
-    blocks.push(block);
-    return blocks;
+  const site = press("site", siteOf(week));
+  if (!next) return goal ? [goal, site] : [site];
+  const when = whenOf(next, today);
+  const alone = live.filter(({ date }) => date === next.date).length === 1;
+  const going = press("going", timeId("go", week, next), {
+    label: `I'm going ${/^[a-z]/.test(when) && alone ? when : `${when} ${next.clock}`}`,
   });
+  const more: Button[] = [
+    ...(goal ? [goal] : []),
+    ...(open.length > 1
+      ? [press("another", goingButtonId(week.monday, week.rink.id, week.kind))]
+      : []),
+    ...(goal ? [] : [site]),
+  ];
+  return [going, ...more] as unknown as Buttons;
 }
 
-/** part: 1-based; days: the dates this part shows (all of dayBlocks when parts = 1). Null when this part has
- *  nothing of its own to show: the post system retires it. */
+/** One arena's week as its post: the picture, who skates next, every time, and the press the first line asks for. */
 export function arenaMessage(
   week: ArenaWeek,
-  part: number,
-  _total: number,
-  days: string[],
-  blocks = dayBlocks(week),
-): Message | null {
-  const shown = blocks.filter((b) => days.includes(b.key));
-  const venues = arenaVenues(
-    week,
-    shown.flatMap((b) => [...b.surfaces]),
-  );
-  const name = escapeMarkdown(arenaHeading(week, venues.name));
-  const link = {
-    label: ARENA_SITE,
-    url:
-      week.kind === "drop-in"
-        ? (week.rink.dropInUrl ?? week.rink.url)
-        : week.rink.url,
-  };
-  const lowest = part === 1;
-  // Arena schedules are public. A guide here never names a game or server.
-  const rows = venues.guides.size
-    ? [
-        {
-          type: 1 as const,
-          components: [...venues.guides].map(([guide, sheet]) =>
-            new ButtonBuilder()
-              .setStyle(5)
-              .setLabel(
-                venues.guides.size > 1
-                  ? `${guide.sheets[0]} guide`
-                  : "Rink guide",
-              )
-              .setURL(webUrl(publicRinkPath(guide.id, sheet), ""))
-              .toJSON(),
-          ),
-        },
-      ]
-    : [];
-  if (!loaded(week))
-    return lowest
-      ? linkedMessage(name, link, [SCHEDULE_NOT_AVAILABLE], rows, AMBER)
-      : null;
+  skating: Skating = { people: new Map() },
+): Message {
+  const kind = kindName(week.kind);
+  const { name } = week.rink;
+  const range = weekRange(week.monday);
+  const site = press("site", siteOf(week));
+  const times = timesOf(week);
+  const live = times.filter((time) => !time.started);
   const horizon = horizonOf(week.status, week.monday, week.today);
-  if (horizon.state === "not-listed")
-    return lowest
-      ? linkedMessage(name, link, [NOT_LISTED_YET], rows, GREY)
-      : null;
-  if (!blocks.length)
-    return lowest
-      ? linkedMessage(
-          name,
-          link,
-          [
-            (week.kind === "drop-in" ? noDropIn : noStickAndPuck)(
-              weekRange(
-                week.monday,
-                week.today,
-                horizon.state === "partial" ? horizon.through : undefined,
-              ),
-            ),
-          ],
-          rows,
-          GREY,
-        )
-      : null;
-  const first = shown[0];
-  const last = shown.at(-1);
-  if (!first || !last) return null;
-  const earlier = blocks[0] !== first;
-  const later = blocks.at(-1) !== last;
-  return linkedMessage(
-    earlier ? `${name} · ${CONTINUED}` : name,
-    link,
-    [
-      ...shown.map((b) => b.text),
-      ...(!later && horizon.state === "partial"
-        ? [listedThrough(dayLabel(horizon.through))]
-        : []),
-    ],
-    later
-      ? rows
-      : [
-          ...rows,
-          {
-            type: 1,
-            components: [
-              {
-                type: 2,
-                style: 3,
-                label: IM_GOING,
-                custom_id: goingButtonId(week.monday, week.rink.id, week.kind),
-              },
-            ],
-          },
-        ],
-    GREEN,
-  );
+  const through =
+    horizon.state === "partial"
+      ? `${textEmoji("calendar")} Listed through ${dayLabel(horizon.through)}`
+      : undefined;
+  const ended = week.today > addDays(week.monday, 6);
+  if (!ended && (!loaded(week) || !times.length)) {
+    const [long, short, word] = !loaded(week)
+      ? [
+          `${name}'s times can't be read right now`,
+          "The times can't be read right now",
+          CHECK,
+        ]
+      : horizon.state === "not-listed"
+        ? [
+            `${name} has not listed ${kind} yet`,
+            `${kind} is not listed yet`,
+            "Not listed yet",
+          ]
+        : [
+            `No ${kind} at ${name} this week`,
+            `No ${kind} this week`,
+            "None this week",
+          ];
+    const fits = long.length <= FIRST;
+    const say = fits ? long : short;
+    return ticket({
+      face: drawn(week, [], skating, say, undefined, word),
+      say,
+      note: fits ? range : `${name}, ${range}`,
+      facts: [through],
+      buttons: [site],
+    });
+  }
+  const { say, note } = firstLine(week, ended ? [] : live, skating);
+  if (ended || !live.length)
+    return ticket({
+      face: drawn(
+        { ...week, status: { ...week.status, stale: false } },
+        times,
+        skating,
+        say,
+        times.at(-1),
+        "Over for this week",
+      ),
+      say,
+      note,
+      buttons: [site],
+    });
+  const next = pressed(live) ?? live.find((time) => !shut(time)) ?? live[0];
+  const many = live.length > SINGLE;
+  const sessions = live.map(({ session }) => session);
+  const sheet = many ? undefined : same(sessions.map(({ surface }) => surface));
+  const rooms = many ? undefined : same(sessions.map(roomsOf));
+  const minutes = same(live.map((time) => time.minutes));
+  const buttons = buttonsOf(week, live);
+  const facts: (Fact | false | undefined)[] = [
+    `${textEmoji("rink")} ${[kind, sheet ?? name, rooms].filter(Boolean).join(", ")}`,
+    !many && same(sessions.map(gearOf)),
+    minutes !== undefined && `${hours(minutes)} each`,
+    many && "Open spots are in Another time",
+    through,
+    !buttons.some((one) => "url" in one) &&
+      `${textEmoji("venue")} [Arena site](${siteOf(week)})`,
+  ];
+  return ticket({
+    face: drawn(week, times, skating, say, next, undefined),
+    say,
+    note: [note, lines(week, live, skating)].filter(Boolean).join("\n"),
+    facts: facts.map((one) => one || undefined),
+    buttons,
+  });
 }

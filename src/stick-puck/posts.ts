@@ -1,11 +1,9 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { POST_DELETED } from "../copy";
 import type { Core, Post, PostKind } from "../core/module";
-import { press, ticket } from "../discord/parts";
 import type { Message } from "../protocol";
 import { type ArenaWeek, horizonOf, listedSessions } from "./arena-week";
 import { forgetMessage } from "./cleanup";
-import { partsFor, splitDays } from "./layout";
 import { followedRinks, PACKS, packOf, rinkSource } from "./packs/index";
 import { arenaMessage } from "./render";
 import { dueWeeks, publishAt } from "./schedule";
@@ -15,10 +13,10 @@ import {
   kindChannel,
   type SpSettings,
   serverZone,
-  sharedChannel,
   spSettings,
 } from "./settings";
 import { addDays, localDate, weekBounds } from "./time";
+import { fnv, skatingOf } from "./times";
 import {
   DI_KIND,
   kindOf,
@@ -43,18 +41,14 @@ const ID_PREFIX: Record<SessionKind, string> = {
   "stick-puck": "sp",
   "drop-in": "di",
 };
-/** Part 1 is the arena's message; a continuation is `${id}:${part}`, part >= 2. */
 export const arenaPostId = (
   kind: SessionKind,
   monday: string,
   rinkId: string,
-  part = 1,
-) =>
-  part === 1
-    ? `${ID_PREFIX[kind]}:${monday}:${rinkId}`
-    : `${ID_PREFIX[kind]}:${monday}:${rinkId}:${part}`;
-export const spPostId = (monday: string, rinkId: string, part = 1) =>
-  arenaPostId("stick-puck", monday, rinkId, part);
+) => `${ID_PREFIX[kind]}:${monday}:${rinkId}`;
+export const spPostId = (monday: string, rinkId: string) =>
+  arenaPostId("stick-puck", monday, rinkId);
+// An older week could continue in a second message, `${id}:2`; it is taken down.
 const POST_ID = /^(sp|di):(\d{4}-\d{2}-\d{2}):([a-z0-9-]+)(?::(\d+))?$/;
 const LATE_MS = 15 * 60_000;
 
@@ -150,8 +144,8 @@ const arenaRow = (
   kind: SessionKind,
 ) =>
   core.storage.sql
-    .exec<{ parts: number; going_rev: number }>(
-      "SELECT parts, going_rev FROM sp_arenas WHERE pack_id = ? AND week_start = ? AND rink_id = ? AND kind = ?",
+    .exec<{ going_rev: number }>(
+      "SELECT going_rev FROM sp_arenas WHERE pack_id = ? AND week_start = ? AND rink_id = ? AND kind = ?",
       pack,
       monday,
       rinkId,
@@ -224,7 +218,6 @@ export function arenaWeekOf(
     pack,
     rink,
     kind,
-    titled: sharedChannel(core),
     monday,
     today: localDate(Math.floor(now / 1000), pack.timeZone),
     now,
@@ -244,7 +237,7 @@ export function arenaWeekOf(
 const weekEndMs = (monday: string, zone: string) =>
   weekBounds(monday, zone).end * 1000;
 
-/** Inside the caller's transaction, for each kind that has a channel, each due week with a snapshot and each rink of the pack that lists the kind: stores the part count and upserts the rows. A row that was retired comes back when its part is needed again; with `rearm`, a failed one does too. An arena that throws is logged and skipped. No-op without an area. */
+/** Inside the caller's transaction, for each kind that has a channel, each due week with a snapshot and each rink of the pack that lists the kind: upserts its row. A row that was retired comes back; with `rearm`, a failed one does too. An arena that throws is logged and skipped. No-op without an area. */
 export function syncArenaPosts(core: Core, now: number, rearm = false): void {
   const s = spSettings(core.storage.sql);
   const pack = packOf(s.area);
@@ -321,67 +314,45 @@ function syncArena(
       .toArray().length
   )
     return;
-  const arena = arenaWeekOf(core, pack.id, monday, rinkId, now, kind);
-  if (!arena) return;
-  const previous = arenaRow(core, pack.id, monday, rinkId, kind);
-  const parts = partsFor(arena, previous?.parts ?? 1);
+  if (!arenaWeekOf(core, pack.id, monday, rinkId, now, kind)) return;
+  // Its successor already stands: it is not brought back.
+  if (followed(core, channel, kind, { monday, rinkId })) return;
   sql.exec(
-    "INSERT INTO sp_arenas (pack_id, week_start, rink_id, kind, parts) VALUES (?, ?, ?, ?, ?) ON CONFLICT(pack_id, week_start, rink_id, kind) DO UPDATE SET parts = excluded.parts",
+    "INSERT INTO sp_arenas (pack_id, week_start, rink_id, kind) VALUES (?, ?, ?, ?) ON CONFLICT(pack_id, week_start, rink_id, kind) DO NOTHING",
     pack.id,
     monday,
     rinkId,
     kind,
-    parts,
   );
-  const first = sql
-    .exec<{ publish_at: number }>(
-      "SELECT publish_at FROM posts WHERE id = ?",
-      arenaPostId(kind, monday, rinkId),
-    )
-    .toArray()[0]?.publish_at;
-  const days = parts > 1 ? splitDays(arena, parts) : [];
-  for (let part = 1; part <= parts; part++) {
-    // A continuation with no days renders nothing; it is not woken until it has some.
-    if (part > 1 && !days[part - 1]?.length) continue;
-    const id = arenaPostId(kind, monday, rinkId, part);
-    const old = sql
-      .exec<{ channel_id: string; message_id: string | null }>(
-        "SELECT channel_id, message_id FROM posts WHERE id = ?",
-        id,
-      )
-      .toArray()[0];
-    if (old?.message_id && old.channel_id !== channel)
-      forgetMessage(sql, old.channel_id, old.message_id);
-    sql.exec(
-      `INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject)
-       VALUES (?, ?, ?, ?, ?, 0, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         message_id = CASE WHEN posts.channel_id <> excluded.channel_id OR posts.last_error = ? THEN NULL ELSE posts.message_id END,
-         channel_id = excluded.channel_id, active = 1,
-         revision = posts.revision + 1, generation = posts.generation + 1, attempts = 0, next_attempt = 0
-       WHERE posts.channel_id <> excluded.channel_id
-         OR (posts.active = 0 AND (posts.last_error IS NULL OR ?))`,
-      id,
-      POST_KINDS[kind],
-      channel,
-      weekEndMs(monday, pack.timeZone),
-      first ?? Math.max(at, now),
-      MODULE,
-      monday,
-      POST_DELETED,
-      rearm ? 1 : 0,
-    );
-  }
-}
-
-/** FNV-1a, 32 bits. */
-function fnv(text: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash.toString(16);
+  const id = arenaPostId(kind, monday, rinkId);
+  const old = sql
+    .exec<{
+      channel_id: string;
+      message_id: string | null;
+      publish_at: number;
+    }>("SELECT channel_id, message_id, publish_at FROM posts WHERE id = ?", id)
+    .toArray()[0];
+  if (old?.message_id && old.channel_id !== channel)
+    forgetMessage(sql, old.channel_id, old.message_id);
+  sql.exec(
+    `INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject)
+     VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       message_id = CASE WHEN posts.channel_id <> excluded.channel_id OR posts.last_error = ? THEN NULL ELSE posts.message_id END,
+       channel_id = excluded.channel_id, active = 1,
+       revision = posts.revision + 1, generation = posts.generation + 1, attempts = 0, next_attempt = 0
+     WHERE posts.channel_id <> excluded.channel_id
+       OR (posts.active = 0 AND (posts.last_error IS NULL OR ?))`,
+    id,
+    POST_KINDS[kind],
+    channel,
+    weekEndMs(monday, pack.timeZone),
+    old?.publish_at ?? Math.max(at, now),
+    MODULE,
+    monday,
+    POST_DELETED,
+    rearm ? 1 : 0,
+  );
 }
 
 /** A session as stored before drop-ins, with a drop-in's own fields added only when it has them: a plain Stick and Puck arena hashes as it always did, so an upgrade edits nothing. */
@@ -414,53 +385,31 @@ export function arenaHash(week: ArenaWeek): string {
 }
 
 const WEEK_MS = 7 * 24 * 3_600_000;
-const KIND_NAME: Record<SessionKind, string> = {
-  "stick-puck": "Stick and Puck",
-  "drop-in": "Drop-in",
-};
-
-/** Last week's post goes once this week's stands, and a week after its end in any case. */
-function replaced(
+/** Whether the next week's post stands in the channel. */
+const followed = (
+  core: Core,
+  channel: string,
+  kind: SessionKind,
+  { monday, rinkId }: { monday: string; rinkId: string },
+) =>
+  core.storage.sql
+    .exec(
+      "SELECT 1 FROM posts WHERE id = ? AND channel_id = ? AND active = 1 AND message_id IS NOT NULL",
+      arenaPostId(kind, addDays(monday, 7), rinkId),
+      channel,
+    )
+    .toArray().length > 0;
+/** A week's post goes once the next week's stands, and a week after its end in any case. */
+const replaced = (
   core: Core,
   post: Post,
   kind: SessionKind,
   id: { monday: string; rinkId: string },
   zone: string,
   now: number,
-): boolean {
-  const end = weekEndMs(id.monday, zone);
-  if (now < end) return false;
-  if (now >= end + WEEK_MS) return true;
-  return (
-    core.storage.sql
-      .exec(
-        "SELECT 1 FROM posts WHERE id = ? AND channel_id = ? AND message_id IS NOT NULL",
-        arenaPostId(kind, addDays(id.monday, 7), id.rinkId),
-        post.channel_id,
-      )
-      .toArray().length > 0
-  );
-}
-
-/** What the arena's post says from its week's end until next week's stands. */
-function weekOver(
-  pack: Pack,
-  kind: SessionKind,
-  rinkId: string,
-): Message | null {
-  const rink = pack.rinks.find((r) => r.id === rinkId);
-  if (!rink) return null;
-  const url = kind === "drop-in" ? (rink.dropInUrl ?? rink.url) : rink.url;
-  const name = KIND_NAME[kind];
-  const line = `${name} at ${rink.name} is over for this week`;
-  return ticket({
-    // A first line holds 60 characters: a long rink name goes under it.
-    ...(line.length <= 60
-      ? { say: line }
-      : { say: `${name} is over for this week`, note: rink.name }),
-    buttons: [press("site", url)],
-  });
-}
+) =>
+  now >= weekEndMs(id.monday, zone) + WEEK_MS ||
+  followed(core, post.channel_id, kind, id);
 
 const arenaKind = (kind: SessionKind): PostKind => ({
   ring: "ice.week",
@@ -477,15 +426,9 @@ const arenaKind = (kind: SessionKind): PostKind => ({
       return null;
     const pack = PACKS[s.area];
     if (replaced(core, post, kind, id, pack.timeZone, now)) return null;
-    if (now >= weekEndMs(id.monday, pack.timeZone))
-      return id.part > 1 ? null : weekOver(pack, kind, id.rinkId);
-    const arena = arenaRow(core, pack.id, id.monday, id.rinkId, kind);
-    if (!arena || id.part > arena.parts) return null;
+    if (id.part > 1) return null;
     const week = arenaWeekOf(core, pack.id, id.monday, id.rinkId, now, kind);
-    if (!week) return null;
-    const days = splitDays(week, arena.parts)[id.part - 1] ?? [];
-    if (id.part > 1 && !days.length) return null;
-    return arenaMessage(week, id.part, arena.parts, days);
+    return week && arenaMessage(week, skatingOf(core, week));
   },
   phase(core: Core, post: Post): string {
     const id = parseArenaPostId(post.id);
@@ -503,19 +446,19 @@ const arenaKind = (kind: SessionKind): PostKind => ({
     if (now >= weekEndMs(id.monday, pack.timeZone)) return "ended";
     const arena = arenaRow(core, pack.id, id.monday, id.rinkId, kind);
     const week = arenaWeekOf(core, pack.id, id.monday, id.rinkId, now, kind);
-    if (!arena || !week) return "none";
+    if (!arena || !week || id.part > 1) return "none";
     const day = [week.today, id.monday].sort().at(-1);
     const started = week.sessions.filter(
-      (x) => (x.spots || x.goalies) && x.startsAt * 1000 <= now,
+      (x) => x.startsAt * 1000 <= now,
     ).length;
-    return `${arenaHash(week)}:${arena.going_rev}:${arena.parts}:${day}:${started}${week.titled ? ":titled" : ""}`;
+    return `ticket:${arenaHash(week)}:${arena.going_rev}:${day}:${started}`;
   },
   edges(core: Core, post: Post): number[] {
     const id = parseArenaPostId(post.id);
     const s = spSettings(core.storage.sql);
     if (!id || id.kind !== kind || !s.area) return [];
     const zone = PACKS[s.area].timeZone;
-    // The start of each session with spots: its spots text goes then.
+    // A time leaves the post when it starts.
     const arena = arenaWeekOf(
       core,
       s.area,
@@ -524,9 +467,7 @@ const arenaKind = (kind: SessionKind): PostKind => ({
       Date.now(),
       kind,
     );
-    const starts = (arena?.sessions ?? [])
-      .filter((x) => x.spots || x.goalies)
-      .map((x) => x.startsAt * 1000);
+    const starts = (arena?.sessions ?? []).map((x) => x.startsAt * 1000);
     // Each local midnight, the last of them the week's end.
     return starts.concat(
       Array.from(

@@ -104,6 +104,13 @@ export const ACTIONS = {
   score: ["Enter the score", "main"],
   sessions: ["View sessions", "plain"],
   channel: ["Open the channel", "plain"],
+  going: ["I'm going", "yes"],
+  goal: ["I'm in goal", "main"],
+  notgoing: ["Not going", "plain"],
+  another: ["Another time", "plain"],
+  days: ["Other days", "plain"],
+  post: ["This week's post", "plain"],
+  guide: ["Rink guide", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 

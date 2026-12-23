@@ -5,7 +5,6 @@ export type ArenaWeek = {
   pack: Pack;
   rink: Rink;
   kind: SessionKind; // sessions are already this kind and its posted groups
-  titled: boolean; // the heading carries the kind
   monday: string;
   today: string;
   now: number; // epoch ms; a session that has started shows no spots
