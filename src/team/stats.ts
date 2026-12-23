@@ -524,3 +524,49 @@ export function playoffGames(
     fromRollCall: lines.filter((line) => line.roll).length,
   };
 }
+
+export type PlayedGame = GameLine & {
+  startsAt: number;
+  opponent: string;
+  shotsAgainst: number;
+  /** "provider:league:season", or "" for a game entered by hand. */
+  seasonId: string;
+};
+
+/** A person's own games with a sheet line, oldest first, penalty minutes included. */
+export function playedGames(sql: Sql, personId: string): PlayedGame[] {
+  return sql
+    .exec<{
+      starts_at: number;
+      opponent: string;
+      season_id: string | null;
+      in_goal: number;
+      goals: number | null;
+      assists: number | null;
+      pim: number | null;
+      saves: number | null;
+      shots_against: number | null;
+      goals_against: number | null;
+    }>(
+      `SELECT g.starts_at, g.opponent, g.provider || ':' || g.league_ref || ':' || g.season_ref AS season_id,
+         ${IN_GOAL} AS in_goal, gps.goals, gps.assists, gps.pim, gps.saves, gps.shots_against, gps.goals_against
+       ${LINES}
+       WHERE COALESCE(pl.person_id, gps.person_id) = ?
+       ORDER BY g.starts_at, g.id`,
+      personId,
+    )
+    .toArray()
+    .map((row) => ({
+      startsAt: row.starts_at,
+      opponent: row.opponent,
+      seasonId: row.season_id ?? "",
+      goalie: row.in_goal === 1,
+      goals: row.goals ?? 0,
+      assists: row.assists ?? 0,
+      points: (row.goals ?? 0) + (row.assists ?? 0),
+      pim: row.pim ?? 0,
+      saves: row.saves ?? 0,
+      shotsAgainst: row.shots_against ?? 0,
+      goalsAgainst: row.goals_against ?? 0,
+    }));
+}

@@ -89,7 +89,13 @@ import {
   rulesComponent,
 } from "./rules/discord";
 import { scheduleAlert } from "./schedule-alerts";
-import { filmHandler, leadersHandler, statsHandler } from "./stats-discord";
+import {
+  filmHandler,
+  leadersFigure,
+  leadersHandler,
+  seasonTerm,
+  statsHandler,
+} from "./stats-discord";
 import { DM_SUB_HANDLERS, SUB_HANDLERS } from "./subs-discord";
 import { people } from "./whos-in";
 
@@ -304,6 +310,8 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   stats: statsHandler,
   film: filmHandler,
   leaders: leadersHandler,
+  "leaders-figure": leadersFigure,
+  "season-term": seasonTerm,
 };
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {

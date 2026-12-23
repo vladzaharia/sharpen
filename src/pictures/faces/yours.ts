@@ -31,7 +31,9 @@ const SHIRT =
 const SLEEVE = "M144 24Q160 28 165 45L190 143 165 151 146 82Z";
 
 /** The colours of a sweater, made from the club's two. */
-function sweaterPaint(game: Yours) {
+type Named = Pick<Yours, "us" | "kit" | "who" | "number">;
+
+function sweaterPaint(game: Named) {
   const p = paint(game.us);
   const deep = mix(p.deep, "#000000", 0.2);
   return game.kit === "light"
@@ -52,7 +54,7 @@ function sweaterPaint(game: Yours) {
 }
 
 /** His sweater from the back, with his name and number. */
-function sweater(game: Yours, x: number, y: number, s: number) {
+export function named(game: Named, x: number, y: number, s: number) {
   const c = sweaterPaint(game);
   const seam = `fill="none" stroke="${game.kit === "light" ? "#3b4a56" : "#05090d"}" stroke-width="2.4" stroke-linejoin="round"`;
   const stripes: [string, string][] = [
@@ -97,7 +99,7 @@ export function yours(game: Yours, alt: string) {
       words(game.word, 280, 308, 42, 250, INK, { wide: 78 }) +
       words(game.rink, 280, 382, 42, 146, u.onDeep, { wide: 78 }) +
       sign(game.us, 440, 290, 104) +
-      sweater(game, -12, 54, 300),
+      named(game, -12, 54, 300),
     stub(game, u.deep, u.onDeep),
   );
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escapeXml(alt)}"><title>${escapeXml(alt)}</title>${drawn}</svg>`;

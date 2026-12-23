@@ -651,9 +651,8 @@ describe("game stats", () => {
     const first = await workshop().handle(click("tm:me:-:leaders"));
     const shown = text(first);
     expect(first).toMatchObject({ data: { flags: expect.any(Number) } });
-    expect(shown).toContain("Skaters");
-    for (const line of expected.points)
-      expect(shown).toContain(`${line.name} · 1 game`);
+    expect(shown).toContain("leads the");
+    for (const line of expected.points) expect(shown).toContain(line.name);
     expect(expected.points[0]?.goals).toBe(4);
     expect(shown.indexOf(expected.points[0]?.name ?? "")).toBeLessThan(
       shown.indexOf(expected.points[1]?.name ?? ""),
@@ -704,9 +703,11 @@ describe("game stats", () => {
       .map((m) => m[1] ?? "")
       .join("");
     expect(content.length).toBeLessThan(4000);
-    const select = JSON.parse(body).data.components[0].components.find(
-      (c: { type: number }) => c.type === 1,
-    ).components[0];
+    const select = JSON.parse(body)
+      .data.components.flatMap(
+        (c: { components?: { custom_id?: string }[] }) => c.components ?? [],
+      )
+      .find((c: { custom_id?: string }) => c.custom_id === "tm:me:-:leaders");
     expect(select.options.length).toBeLessThanOrEqual(25);
     const picked = await workshop().handle(
       interaction({
@@ -833,8 +834,8 @@ describe("game stats", () => {
   it("My stats is private and refuses a stranger", async () => {
     await seed();
     const mine = await workshop().handle(click("tm:me:-:stats"));
-    expect(mine).toMatchObject({ type: 4, data: { flags: 32832 } });
-    expect(text(mine)).toContain("My stats");
+    expect(mine).toMatchObject({ data: { flags: 32832 } });
+    expect(text(mine)).toContain("No stats yet");
     const stranger = await workshop().handle(
       click("tm:me:-:stats", {
         user: { id: "100000000000000999", username: "Nobody" },
@@ -905,7 +906,7 @@ describe("private training from My stats", () => {
     const older = await game();
     const newer = await game();
     expect(text(await workshop().handle(click("tm:me:-:stats")))).not.toContain(
-      "My training",
+      '"label":"Training"',
     );
     await inServer((sql) => {
       sql.exec(
@@ -940,11 +941,11 @@ describe("private training from My stats", () => {
       }
     });
     expect(text(await workshop().handle(click("tm:me:-:stats")))).toContain(
-      "My training",
+      '"label":"Training"',
     );
     expect(
       text(await workshop().handle(click(`tm:me:${other}:stats`))),
-    ).not.toContain("My training");
+    ).not.toContain('"label":"Training"');
     const latest = await workshop().handle({
       ...click("tm:me:-:film"),
       message: { id: "100000000000000050", flags: 0 },

@@ -109,6 +109,8 @@ export const ACTIONS = {
   leavelist: ["Leave the waitlist", "plain"],
   stats: ["Game stats", "plain"],
   next: ["Next", "plain"],
+  board: ["Leaders", "plain"],
+  season: ["My season", "plain"],
   calendar: ["Calendar", "plain"],
   training: ["Training", "plain"],
   hone: ["Hone+", "plain"],
@@ -156,6 +158,7 @@ export type Action = keyof typeof ACTIONS;
 
 /** Drawn with words alone, whatever the same id carries elsewhere. */
 const PLAIN: ReadonlySet<Action> = new Set([
+  "board",
   "open",
   "reserve",
   "sure",
