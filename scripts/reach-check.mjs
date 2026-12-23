@@ -30,6 +30,11 @@ const stride = [
   "/settings",
   "/hone",
   "/players/p1",
+  // What opens beside Next.
+  "?side=credits",
+  "?side=account",
+  "?side=profile",
+  "?side=messages",
 ].map((path) => ({ app: "stride", path: `/apps/player${path}` }));
 const rally = [
   "",
@@ -53,6 +58,8 @@ const aheadOnly = [
 /** Runs in the page: the controls that something else answers for. */
 function blocked() {
   const found = [];
+  /** Points that could not be put in the window, so that nothing can be said about them. */
+  const untested = [];
   const name = (el) =>
     !el
       ? "nothing"
@@ -92,12 +99,13 @@ function blocked() {
       inline: "center",
       behavior: "instant",
     });
-    const box = [...el.getClientRects()].sort(
-      (a, b) => b.width * b.height - a.width * a.height,
-    )[0];
-    // Text kept for screen readers only, and controls moved off the page until focused.
+    const measure = () =>
+      [...el.getClientRects()].sort(
+        (a, b) => b.width * b.height - a.width * a.height,
+      )[0];
+    let box = measure();
+    // Text kept for screen readers only.
     if (!box || box.width < 3 || box.height < 3) continue;
-    if (box.right <= 0 || box.bottom <= 0 || box.left >= innerWidth) continue;
     const round = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
     const r = Math.min(round, box.width / 2, box.height / 2);
     const dx = Math.min(
@@ -105,14 +113,34 @@ function blocked() {
       box.width / 3,
     );
     const dy = Math.min(Math.max(4, r * 0.3 + 1), box.height / 3);
-    for (const [at, x, y] of [
-      ["centre", box.left + box.width / 2, box.top + box.height / 2],
-      ["top left", box.left + dx, box.top + dy],
-      ["top right", box.right - dx, box.top + dy],
-      ["bottom left", box.left + dx, box.bottom - dy],
-      ["bottom right", box.right - dx, box.bottom - dy],
+    for (const [at, point] of [
+      ["centre", (b) => [b.left + b.width / 2, b.top + b.height / 2]],
+      ["top left", (b) => [b.left + dx, b.top + dy]],
+      ["top right", (b) => [b.right - dx, b.top + dy]],
+      ["bottom left", (b) => [b.left + dx, b.bottom - dy]],
+      ["bottom right", (b) => [b.right - dx, b.bottom - dy]],
     ]) {
-      if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+      const outside = ([x, y]) =>
+        x < 0 || y < 0 || x >= innerWidth || y >= innerHeight;
+      let [x, y] = point(box);
+      // Every box around the control is scrolled in turn until the point is in the window.
+      for (
+        let node = el.parentElement;
+        node && outside([x, y]);
+        node = node.parentElement
+      ) {
+        node.scrollBy({
+          left: x - innerWidth / 2,
+          top: y - innerHeight / 2,
+          behavior: "instant",
+        });
+        box = measure();
+        [x, y] = point(box);
+      }
+      if (outside([x, y])) {
+        untested.push(`${name(el)}: ${at}`);
+        continue;
+      }
       const hit = document.elementFromPoint(x, y);
       const own =
         hit &&
@@ -128,7 +156,13 @@ function blocked() {
   scrollTo(0, 0);
   const wide = document.documentElement.scrollWidth - innerWidth;
   if (wide > 1) found.push(`the page is ${wide}px wider than the window`);
-  return found;
+  // From 1100px the main area scrolls, so the document stays as wide as the window whatever it holds.
+  for (const main of document.querySelectorAll("main")) {
+    const over = main.scrollWidth - main.clientWidth;
+    if (main.checkVisibility() && main.clientWidth && over > 1)
+      found.push(`main is ${over}px wider than itself`);
+  }
+  return { found, untested };
 }
 
 /** Resolves once the page has asked for nothing for a third of a second. */
@@ -141,7 +175,7 @@ async function quiet(page, pending) {
 }
 
 /** One app in one state, in one page: the first place is loaded, the rest are moved to inside it. */
-async function visit(browser, engine, { places, app, ahead }) {
+async function visit(browser, engine, { places, app, ahead, failed }) {
   const context = await browser.newContext({
     viewport: shots[0],
     reducedMotion: "reduce",
@@ -160,11 +194,28 @@ async function visit(browser, engine, { places, app, ahead }) {
       : route.abort(),
   );
   await (app === "rally" ? emptyRally : emptyStride)(page, origin, { ahead });
+  // The empty team answers no block list: without this the page is only its failure.
+  if (!failed)
+    await page.route(`${origin}/api/people/blocks**`, (route) =>
+      route.fulfill({ json: { players: [], blocked: [] } }),
+    );
+  // A read the server refuses leaves a failure where the page's controls would be.
+  const refused = new Set();
+  page.on("response", (response) => {
+    const { pathname } = new URL(response.url());
+    if (pathname.startsWith("/api/") && response.status() >= 400)
+      refused.add(`${response.status()} ${pathname}`);
+  });
   const failures = [];
   let loaded = false;
   for (const path of places) {
     const from = Date.now();
-    const where = `${engine} ${ahead ? "one game ahead" : "no games"} ${path}`;
+    const state = failed
+      ? "reads refused"
+      : ahead
+        ? "one game ahead"
+        : "no games";
+    const where = `${engine} ${state} ${path}`;
     try {
       await page.setViewportSize(shots[0]);
       await page.evaluate(() => {
@@ -179,6 +230,11 @@ async function visit(browser, engine, { places, app, ahead }) {
       loaded = true;
       await quiet(page, pending);
       await page.locator("main").first().waitFor({ state: "attached" });
+      if (path.includes("side="))
+        await page
+          .locator('[class*="shell-side--"] .layer-heading h2')
+          .first()
+          .waitFor({ timeout: 10_000 });
       for (const { width, height, text } of shots) {
         await page.setViewportSize({ width, height });
         await page.evaluate(async (scale) => {
@@ -187,12 +243,16 @@ async function visit(browser, engine, { places, app, ahead }) {
             requestAnimationFrame(() => requestAnimationFrame(done)),
           );
         }, text);
-        let lines = await page.evaluate(blocked);
+        let { found: lines, untested } = await page.evaluate(blocked);
         // A poster measures itself again after the window changes: ask once more before saying so.
         if (lines.length) {
           await page.waitForTimeout(300);
-          lines = await page.evaluate(blocked);
+          ({ found: lines, untested } = await page.evaluate(blocked));
         }
+        for (const point of untested)
+          unseen.add(
+            `${where}: ${point} [${width}x${height}${text > 1 ? " doubled text" : ""}]`,
+          );
         for (const line of lines)
           failures.push({
             line: `${where}: ${line}`,
@@ -205,6 +265,10 @@ async function visit(browser, engine, { places, app, ahead }) {
         at: "",
       });
     }
+    if (!failed)
+      for (const read of refused)
+        failures.push({ line: `${where}: refused: ${read}`, at: "" });
+    refused.clear();
     if (process.env.REACH_VERBOSE)
       console.log(
         `${engine} ${ahead ? "ahead" : "empty"} ${path} ${Date.now() - from} ms, ${failures.length} so far`,
@@ -216,41 +280,54 @@ async function visit(browser, engine, { places, app, ahead }) {
 
 const started = Date.now();
 const failures = [];
-await Promise.all(
-  [
-    ["webkit", webkit],
-    ["chromium", chromium],
-  ].map(async ([engine, type]) => {
-    const browser = await type.launch();
-    const jobs = [false, true].flatMap((ahead) =>
-      [
-        ["stride", stride],
-        ["rally", rally],
-      ].map(([app, list]) => ({
-        app,
-        ahead,
-        places: [...list, ...(ahead ? aheadOnly : [])]
-          .filter((place) => place.app === app)
-          .map((place) => place.path)
-          .filter((path) => !only || path.includes(only)),
-      })),
-    );
-    const found = await Promise.all(
-      jobs
-        .filter((job) => job.places.length)
-        .map((job) => visit(browser, engine, job)),
-    );
-    failures.push(...found.flat());
-    await browser.close();
-  }),
+const unseen = new Set();
+// One browser at a time. REACH_ENGINE=webkit or chromium runs only that one.
+const engines = Object.entries({ chromium, webkit }).filter(
+  ([engine]) =>
+    !process.env.REACH_ENGINE || engine === process.env.REACH_ENGINE,
 );
+if (!engines.length) throw new Error("No engine matched.");
+for (const [engine, type] of engines) {
+  const browser = await type.launch();
+  const jobs = [false, true].flatMap((ahead) =>
+    [
+      ["stride", stride],
+      ["rally", rally],
+    ].map(([app, list]) => ({
+      app,
+      ahead,
+      places: [...list, ...(ahead ? aheadOnly : [])]
+        .filter((place) => place.app === app)
+        .map((place) => place.path)
+        .filter((path) => !only || path.includes(only)),
+    })),
+  );
+  // The failure a page draws has controls of its own.
+  jobs.push({
+    app: "rally",
+    ahead: false,
+    failed: true,
+    places: ["/apps/gameday/team/blocked"].filter(
+      (path) => !only || path.includes(only),
+    ),
+  });
+  const found = await Promise.all(
+    jobs
+      .filter((job) => job.places.length)
+      .map((job) => visit(browser, engine, job)),
+  );
+  failures.push(...found.flat());
+  await browser.close();
+}
 
 const grouped = new Map();
 for (const { line, at } of failures)
   grouped.set(line, [...(grouped.get(line) ?? []), at]);
 for (const [line, at] of [...grouped].sort())
   console.error(`${line} [${at.join(", ")}]`);
+// A point nothing can bring into the window is a control nobody can press there.
+for (const line of [...unseen].sort()) console.error(`not tested: ${line}`);
 console.log(
-  `reach check: ${grouped.size} unreachable, ${Math.round((Date.now() - started) / 1000)} s`,
+  `reach check: ${unseen.size} points not tested, ${grouped.size} unreachable, ${Math.round((Date.now() - started) / 1000)} s`,
 );
-if (grouped.size) process.exitCode = 1;
+if (grouped.size || unseen.size) process.exitCode = 1;
