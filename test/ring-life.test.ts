@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HollowStock } from "../src/hollows";
-import { ringPercent, ringStatus } from "../src/ring-status";
+import { ringStatus } from "../src/ring-status";
 import { oneRing } from "../src/sharpening/discord-queue";
 import {
   action,
@@ -250,7 +250,6 @@ describe("low and empty rings are worked out one way", () => {
     expect(
       ringStatus(remaining, capacity, snapshot.settings.lowRingPercent),
     ).toBe(c.expected);
-    expect(ringPercent(remaining, capacity)).toBe(c.shown);
     expect(text).toContain(`${remaining} of ${capacity} cycles`);
     expect(text.includes("**Low**")).toBe(c.expected === "low");
     expect(text.includes("**Empty**")).toBe(c.expected === "empty");

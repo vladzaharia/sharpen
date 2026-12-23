@@ -35,8 +35,7 @@ export const PASSES = "passes";
 export const PASSES_PER_BLADE = "Passes per blade";
 export const HOLLOW_CHANGE_PASSES = 10;
 
-/** The hollow-change rule, as a label, a badge and a sentence. */
-export const HOLLOW_CHANGE_RULE = `Hollow change · ${HOLLOW_CHANGE_PASSES} ${PASSES} per blade`;
+/** The hollow-change rule, as a badge and a sentence. */
 export const HOLLOW_CHANGE_BADGE = `${HOLLOW_CHANGE_PASSES} ${PASSES}`;
 export const HOLLOW_CHANGE_ORDER = "takes longer · sharpened last";
 export const HOLLOW_CHANGE_NEEDS = `Hollow change needs ${HOLLOW_CHANGE_PASSES} ${PASSES} per blade.`;
@@ -89,7 +88,6 @@ export const NOT_ON_OFFER = "Not on offer";
 
 /** The one name for sharpening outside a session. */
 export const WALK_IN = "Walk-in";
-export const ADD_WALK_IN = "Add Walk-in";
 /** What a sharpener writes on a pair, and who reads it. */
 export const SHARPENER_NOTE = "Note for sharpeners";
 /** A rostered player taken out of tonight's lineup, on Discord and the web. */
@@ -1659,8 +1657,6 @@ export const resultChanged = (by: string | null, words: string | null) =>
 export const SYNC_NOW = "Sync now";
 export const SYNC_CHECKING = "Checking the league for changes";
 export const WATCH_HEADING = "Players to look out for";
-const count = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
 export const CHOOSE_REASON = "Choose a reason";
 /** A source's value for a game's time, rink or locker room, held until a Captain, an Alternate or a manager answers. */
 const SCHEDULE_WHAT = {

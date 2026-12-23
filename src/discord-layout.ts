@@ -94,8 +94,6 @@ export const built = (message: Message) => {
 };
 /** How much of a message's text is shown before the rest is cut. */
 const TEXT_LIMIT = 3800;
-export const fitsMessage = (title: string, lines: string[]) =>
-  title.length + 4 + lines.join("\n").length <= TEXT_LIMIT;
 export type MessageImage = { url: string; description: string };
 export function richMessage(
   title: string,

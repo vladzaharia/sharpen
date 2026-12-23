@@ -1,14 +1,9 @@
 // The picture of a scheduled game, read from the database.
-import {
-  MediaGalleryBuilder,
-  MediaGalleryItemBuilder,
-} from "@discordjs/builders";
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../core/module";
-import type { Message } from "../protocol";
 import type { CardGame } from "../team/card";
 import { clubLetters, teamClub } from "./club";
-import { type GameSpec, PICTURE_FILE, type PictureClub } from "./spec";
+import type { GameSpec, PictureClub } from "./spec";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
@@ -139,27 +134,4 @@ export function yoursPicture(
       },
     }
   );
-}
-
-/** The drawing stands above the card's container. */
-export function withPicture(
-  message: Message,
-  spec: GameSpec | undefined,
-): Message {
-  if (!spec) return message;
-  const gallery = new MediaGalleryBuilder()
-    .addItems(
-      new MediaGalleryItemBuilder()
-        .setURL(`attachment://${PICTURE_FILE}`)
-        .setDescription(spec.alt.slice(0, 1024)),
-    )
-    .toJSON();
-  const components = [...(message.components ?? [])];
-  const at = components.findIndex((part) => part.type === 17);
-  components.splice(Math.max(at, 0), 0, gallery);
-  return {
-    ...message,
-    components: components as NonNullable<Message["components"]>,
-    pictures: [spec],
-  };
 }

@@ -3,7 +3,6 @@ import {
   ModalBuilder,
   StringSelectMenuBuilder,
 } from "@discordjs/builders";
-import { PASSES_PER_BLADE } from "./copy";
 import { refused } from "./discord/refusals";
 import { hollowRingEmoji } from "./emojis";
 
@@ -90,23 +89,6 @@ export function sessionModal(settings: Settings, channelId?: string) {
       ),
     ],
   );
-}
-
-function _cycleField(cycles: number) {
-  return new LabelBuilder()
-    .setLabel(PASSES_PER_BLADE)
-    .setStringSelectMenuComponent(
-      new StringSelectMenuBuilder()
-        .setCustomId("cycles")
-        .setRequired(true)
-        .addOptions(
-          Array.from({ length: 20 }, (_, i) => ({
-            label: String(i + 1),
-            value: String(i + 1),
-            default: i + 1 === cycles,
-          })),
-        ),
-    );
 }
 
 // Keep older controls valid on servers that have never changed pools.

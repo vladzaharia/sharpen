@@ -12,15 +12,9 @@ import {
   registrationModal,
 } from "../discord-profiles";
 import { myRequests, requestForm, requestNote } from "../discord-requests";
-import {
-  modalValue,
-  privateMessage,
-  privateReply,
-  richMessage,
-} from "../discord-ui";
-import { hollowWords } from "../emojis";
+import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import type { HollowStock } from "../hollows";
-import { bookable, HOLLOW_CATALOG, hollowImage, hollowLabel } from "../hollows";
+import { bookable, HOLLOW_CATALOG } from "../hollows";
 import {
   InputError,
   phase,
@@ -895,19 +889,6 @@ export function reserve(
       earlier: h.profiles.read(actor.id).history.length > 0,
       url: h.postUrl(config),
     },
-  );
-}
-export function hollowConfirmation(
-  title: string,
-  hollow: string,
-  rows: import("../protocol").MessageRows = [],
-  lines: string[] = [],
-): Message {
-  return richMessage(
-    title,
-    [...lines, `Hollow · ${hollowWords(hollow)}`],
-    rows,
-    [{ url: hollowImage(hollow), description: hollowLabel(hollow) }],
   );
 }
 export function cancel(
