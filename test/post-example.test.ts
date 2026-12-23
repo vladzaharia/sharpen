@@ -4,6 +4,7 @@ import { recordVerified } from "../src/core/slots";
 import { exampleInput } from "../src/post-example";
 import type { Actor } from "../src/settings";
 import { saveSpSettings } from "../src/stick-puck/settings";
+import { saveGameSettings } from "../src/team/settings";
 import { admin, guildId, namespace, nextId, workshop } from "./helpers";
 import { outbound } from "./setup";
 import { arenaWeek } from "./stick-puck-fixtures";
@@ -146,9 +147,6 @@ describe("the next post as an example", () => {
       { example: "result" },
       { example: "card", team: "a'b" },
       { example: "card", team: "x".repeat(65) },
-      { example: "card", pingRole: "1" },
-      { example: "reminder", gameday: "1h" },
-      { example: "nudge", nudge: "on" },
       { example: "session", zone: "Mars/Olympus" },
       { example: "week", postDay: "8" },
       { example: "week", postHour: "24" },
@@ -169,31 +167,26 @@ describe("the next post as an example", () => {
       expect((await read({ example })).post, example).toBeNull();
   });
 
-  it("builds the card of the next game with what is typed, and nothing to press", async () => {
+  it("builds the card of the next game, with nothing to press", async () => {
     await seedGame();
-    const plain = await read({ example: "card", team: "t1", pingRole: "no" });
-    expect(words(plain.post)).toContain("Wolves");
-    expect(words(plain.post)).not.toContain("@Blue Team");
-    expect(words(plain.post)).not.toMatch(/custom_id|https?:|<t:|<@/);
-    expect(
-      words((await read({ example: "card", pingRole: "yes" })).post),
-    ).toContain("@Blue Team");
+    const card = await read({ example: "card", team: "t1" });
+    expect(words(card.post)).toContain("Wolves");
+    expect(words(card.post)).not.toMatch(/custom_id|https?:|<t:|<@/);
     // No lineup is out, so there is no lineup post to show.
     expect((await read({ example: "lineup" })).post).toBeNull();
   });
 
-  it("shows no reminder that is typed off", async () => {
+  it("shows the reminders as they are saved", async () => {
     await seedGame();
-    expect(
-      words((await read({ example: "reminder", gameday: "noon" })).post),
-    ).toContain("Wolves");
-    expect(
-      (await read({ example: "reminder", gameday: "off" })).post,
-    ).toBeNull();
-    expect(
-      (await read({ example: "nudge", nudge: "yes" })).post,
-    ).not.toBeNull();
-    expect((await read({ example: "nudge", nudge: "no" })).post).toBeNull();
+    expect(words((await read({ example: "reminder" })).post)).toContain(
+      "Wolves",
+    );
+    expect((await read({ example: "nudge" })).post).not.toBeNull();
+    await inServer((sql) =>
+      saveGameSettings(sql, "t1", { gameday: "off", nudge: false }),
+    );
+    expect((await read({ example: "reminder" })).post).toBeNull();
+    expect((await read({ example: "nudge" })).post).toBeNull();
   });
 
   it("lists what goes out for sessions, in the zone typed", async () => {

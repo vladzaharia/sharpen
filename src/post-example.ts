@@ -72,9 +72,6 @@ export type PostExample = {
 export type ExampleTyped = {
   kind: ExampleKind;
   team?: string;
-  pingRole?: boolean;
-  gameday?: "noon" | "3h" | "off";
-  nudge?: boolean;
   zone?: string;
   postDay?: number;
   postHour?: number;
@@ -88,15 +85,6 @@ export function exampleInput(
 ): ExampleTyped {
   const kind = given.example as ExampleKind;
   if (!EXAMPLE_KINDS.includes(kind)) throw bad();
-  const oneOf = <T extends string>(value: string | undefined, all: T[]) => {
-    if (value === undefined) return undefined;
-    if (!all.includes(value as T)) throw bad();
-    return value as T;
-  };
-  const flag = (value: string | undefined) => {
-    const word = oneOf(value, ["yes", "no"]);
-    return word && word === "yes";
-  };
   const whole = (value: string | undefined, low: number, high: number) => {
     if (value === undefined) return undefined;
     if (!/^\d{1,2}$/.test(value)) throw bad();
@@ -109,9 +97,6 @@ export function exampleInput(
   return {
     kind,
     team: given.team,
-    pingRole: flag(given.pingRole),
-    gameday: oneOf(given.gameday, ["noon", "3h", "off"]),
-    nudge: flag(given.nudge),
     zone: given.zone === undefined ? undefined : timeZoneName(given.zone),
     postDay: whole(given.postDay, 1, 7),
     postHour: whole(given.postHour, 0, 23),
@@ -157,6 +142,9 @@ const relative = (seconds: number) => {
 
 export function exampleWords(text: string, { role, now, zone }: Names) {
   return text
+    .replace(/\[([^\]]*)\]\(<?https?:[^)]*\)/g, "$1")
+    .replace(/<https?:[^>\s]*>|https?:\/\/\S+/g, "")
+    .replace(/<#\d+>/g, "#channel")
     .replace(/<t:(\d+)(?::([tTdDfFR]))?>/g, (_, at, style = "f") =>
       style === "R"
         ? relative(Number(at) - now)
@@ -315,14 +303,13 @@ function gameExample(
     )
       return null;
     const at = Math.max(now, cardOpensAt(sql, game, time));
-    const ring = typed.pingRole ?? settings.ping_role;
-    const message = gameTicket(core, game, at, Boolean(ring));
+    const message = gameTicket(core, game, at, Boolean(settings.ping_role));
     return message && { message, at, channelId, zone: time.timeZone };
   }
   const room = teamRoom(sql, game.id, now);
   if (!room || !guildId) return null;
   if (typed.kind === "nudge") {
-    if (!(typed.nudge ?? Boolean(settings.nudge))) return null;
+    if (!settings.nudge) return null;
     const at = Math.max(now, game.starts_at - settings.nudge_minutes * 60);
     return {
       message: nudgeMessage(game, guildId, null, room),
@@ -331,7 +318,7 @@ function gameExample(
       zone: time.timeZone,
     };
   }
-  const when = typed.gameday ?? settings.gameday;
+  const when = settings.gameday;
   if (when === "off") return null;
   const published = readRoster(sql, game.id)?.state === "published";
   const going = sql
