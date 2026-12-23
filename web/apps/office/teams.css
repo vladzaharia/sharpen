@@ -6,13 +6,6 @@
     color: var(--ink);
     font-size: var(--text-md);
   }
-  /* The pane stands beside the list, not over it. */
-  @media (min-width: 68.75em) {
-    .office-teams:is([data-wing="over"] *),
-    .office-teams__do:is([data-wing="over"] *) {
-      margin-inline-end: calc(var(--wing) + var(--lean));
-    }
-  }
   .office-teams__do {
     display: flex;
     justify-content: flex-end;

@@ -6,13 +6,6 @@
     color: var(--ink);
     font-size: var(--text-md);
   }
-  /* The pane stands beside the list, not over it. */
-  @media (min-width: 68.75em) {
-    .office-games:is([data-wing="over"] *),
-    .office-games__do:is([data-wing="over"] *) {
-      margin-inline-end: calc(var(--wing) + var(--lean));
-    }
-  }
   .office-games__do {
     display: flex;
     align-items: center;

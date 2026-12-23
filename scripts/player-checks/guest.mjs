@@ -192,7 +192,7 @@ const open = async (
     assert.equal(
       await page
         .getByRole("button", {
-          name: /^(In|Maybe|Out|Answer|Still in|Running late|Add note|Skip games)$/,
+          name: /^(In|Maybe|Out|Answer|Still in|Confirm I’m in|Running late|Add note|Skip games)$/,
         })
         .count(),
       0,
@@ -248,7 +248,7 @@ export default async function ({ browser, origin, output }) {
       await button("I’m in").waitFor();
       await page
         .getByText(
-          poster(path) ? "Answer by 12:05 PM" : "Answer by Thu 12:05 PM PT",
+          poster(path) ? "Answer by 12:05 PM" : "Answer by 12:05 PM PT",
           { exact: true },
         )
         .waitFor();
@@ -334,7 +334,7 @@ export default async function ({ browser, origin, output }) {
         await button("I’m in").waitFor();
         if (!poster(path)) {
           const heading = page.locator(".player-ask__heading");
-          await heading.getByText(/Answer by Thu 9:03\sPM PT/).waitFor();
+          await heading.getByText(/Answer by 9:03\sPM PT/).waitFor();
           await heading
             .getByText("Fri 12:03 AM EST", { exact: true })
             .waitFor();

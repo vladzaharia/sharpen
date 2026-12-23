@@ -1,14 +1,7 @@
-import {
-  Check,
-  CircleQuestionMark,
-  Clock3,
-  Hand,
-  Hourglass,
-  ListOrdered,
-  X,
-} from "lucide-react";
-import type { DayLook } from "../calendar/model";
+import { Check, Clock3, Hand, Hourglass, ListOrdered, X } from "lucide-react";
+import type { DayLook, DayState } from "../calendar/model";
 import { Cone } from "../calendar/signs";
+import { asking, isUnderway, underway } from "../calendar/waits";
 import type { PlayerGameRow } from "./api";
 import { crestOf } from "./next/parts";
 import {
@@ -95,7 +88,18 @@ export function endedWords(game: PlayerGameRow) {
     : { text: "No score" };
 }
 
-function stateOf(game: PlayerGameRow, now: number) {
+function stateOf(game: PlayerGameRow, now: number): DayState[] {
+  const said = saidOf(game, now);
+  if (calledOff(game) || isOver(game, now) || !isUnderway(game, now))
+    return said;
+  /* Once it is on, nothing is asked any more. */
+  return [
+    underway(),
+    ...said.filter(({ waits, text }) => !waits && text !== "Can you sub?"),
+  ];
+}
+
+function saidOf(game: PlayerGameRow, now: number): DayState[] {
   if (isOver(game, now) || calledOff(game)) return [];
   if (game.guest)
     return game.guest.state === "asked"
@@ -128,7 +132,7 @@ function stateOf(game: PlayerGameRow, now: number) {
         ? { sign: <Hourglass aria-hidden />, text: "Maybe" }
         : said === "out"
           ? { sign: <X aria-hidden />, text: "Out" }
-          : { sign: <CircleQuestionMark aria-hidden />, text: "In or out?" };
+          : asking();
   return [
     mine,
     ...(game.clash

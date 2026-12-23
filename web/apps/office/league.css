@@ -315,12 +315,6 @@
     }
   }
 
-  @media (min-width: 68.75em) {
-    .office-league:is([data-wing="over"] *),
-    .office-league__do:is([data-wing="over"] *) {
-      margin-inline-end: calc(var(--wing) + var(--lean));
-    }
-  }
   @media (max-width: 40em) {
     .office-league__name {
       display: none;

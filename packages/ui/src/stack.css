@@ -300,4 +300,26 @@
       border-block-end: 1px solid;
     }
   }
+  /* What waits has a bar down its right edge: an answer, or what is on. The
+     black line parts it from a row of its own color. */
+  .ui-stack__block[data-bar] > .ui-stack__field > .ui-stack__inside::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    inset: 0 0 0 auto;
+    inline-size: 7px;
+    border-inline-start: 2px solid var(--black);
+    background: var(--warning);
+    pointer-events: none;
+  }
+  .ui-stack__block[data-bar="underway"]
+    > .ui-stack__field
+    > .ui-stack__inside::after {
+    background: var(--accent);
+  }
+  @media (min-width: 48em) {
+    .ui-stack__block[data-bar] > .ui-stack__field > .ui-stack__inside::after {
+      inline-size: 8px;
+    }
+  }
 }

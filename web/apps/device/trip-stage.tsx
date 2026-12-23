@@ -23,6 +23,7 @@ import { kitOf, numberOf } from "../player/next/parts";
 import { dayWord, scoreOf, timeParts } from "../player/next/words";
 import { opponentTeam, ownTeam, previousTime } from "../player/shared";
 import { feel } from "./feel";
+import { canFollow } from "./plans";
 import { Road } from "./road";
 import { minuteAt, nightOf, timeAt } from "./road-map";
 import { factsOf } from "./trip-facts";
@@ -86,7 +87,7 @@ export function TripStage(props: TripProps) {
   const navigate = useNavigate();
   const me = usePlayerIdentity().data;
   const { parking } = phone.settings.trip;
-  const { row, hero } = useTripGame(plan, agenda);
+  const { gameId, row, hero } = useTripGame(plan, agenda);
 
   const parts = useMemo(() => partsOf(plan), [plan]);
   const stops = useMemo(() => stopsOf(plan, parking), [plan, parking]);
@@ -163,7 +164,21 @@ export function TripStage(props: TripProps) {
   const kit = row && kitOf(row, me);
   const score = part === "home" && row?.state === "final" && scoreOf(row);
   const line = tripLine(plan, row, !!score);
-  const pack = plan.pack !== undefined && part === "night" && !asks;
+  // Where the big button is not the bag, the bag has its own row; never both.
+  const pack =
+    plan.pack !== undefined &&
+    part === "night" &&
+    !asks &&
+    canFollow(plan, snapshot, phone) &&
+    phone.status?.following !== plan.id;
+  const near =
+    !!row &&
+    !again &&
+    !!row.mine &&
+    !row.guest &&
+    hero?.stage === "day" &&
+    hero.game.id === row.id &&
+    (part === "night" || part === "drive" || part === "arrive");
   const idle = parts.slice(index + 1, index + (pack ? 2 : 3));
   const answers = (answerer: Answerer) =>
     row && <GameAnswer row={row} now={now / 1000} answerer={answerer} />;
@@ -177,10 +192,12 @@ export function TripStage(props: TripProps) {
         now={now}
         isLive={isLive}
         row={row}
+        gameId={gameId}
         lines={!!hero?.lineup}
         ended={!!score}
         answerer={answerer}
         answers={again && answerer ? answers(answerer) : undefined}
+        kept={near && answerer ? answers(answerer) : undefined}
         late={() => setLate(true)}
       />
     );

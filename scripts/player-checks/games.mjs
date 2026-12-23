@@ -151,6 +151,19 @@ export default async function ({ browser, origin, output }) {
     bounds.y >= slab.y + slab.height,
     "Skip games stands under the segments",
   );
+  const count = await page.getByText(/^\d+ games?$/).boundingBox();
+  assert.ok(
+    count.y < bounds.y + bounds.height && bounds.y < count.y + count.height,
+    "Skip games stands in the head of the list",
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const beside = await skipButton.boundingBox();
+  const views = await segments(page).boundingBox();
+  assert.ok(
+    beside.y < views.y + views.height && beside.x >= views.x + views.width,
+    "Skip games stands beside the segments where they leave room",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
   await skipButton.click({ trial: true });
   // Team choice lives in the header and My account, not beside the segments.
   assert.equal(await page.getByRole("combobox", { name: "Team" }).count(), 0);
@@ -210,41 +223,32 @@ export default async function ({ browser, origin, output }) {
   // The divider and the dimmed rows beyond it; the cancelled game is badged.
   await page.getByText(/^After /).waitFor();
   await page.getByText("Cancelled").waitFor();
-  // The urgent stripe marks exactly what waits on my answer: Bears and the moved Hawks, not Owls.
+  // The rail at the left, or the bar at the right, marks exactly what waits on
+  // my answer: Bears and the moved Hawks, not Owls.
+  const marked = ".player-game--rail, .player-game[data-bar]";
   const bears = upcoming(page, "Bears");
-  assert.equal(
-    await bears.evaluate((el) => el.matches(".player-game--rail")),
-    true,
-  );
-  assert.equal(
-    await upcoming(page, "Hawks").evaluate((el) =>
-      el.matches(".player-game--rail"),
-    ),
-    true,
-  );
-  assert.equal(
-    await upcoming(page, "Owls").evaluate((el) =>
-      el.matches(".player-game--rail"),
-    ),
-    false,
-  );
-  assert.equal(await page.locator(".player-game--rail").count(), 2);
+  const marks = (row) => row.evaluate((el, at) => el.matches(at), marked);
+  assert.equal(await marks(bears), true);
+  assert.equal(await marks(upcoming(page, "Hawks")), true);
+  assert.equal(await marks(upcoming(page, "Owls")), false);
+  assert.equal(await page.locator(marked).count(), 2);
   // Answering an unanswered row.
   const answeredBears = actionDone(page, (a) => a.action === "answer");
   await bears.getByText("Maybe", { exact: true }).click();
   await answeredBears;
   assert.equal(state.actions.at(-1).status, "maybe");
   await page.waitForFunction(
-    () =>
-      ![...document.querySelectorAll(".player-game--rail")].some((el) =>
+    (at) =>
+      ![...document.querySelectorAll(at)].some((el) =>
         el.textContent?.includes("Bears"),
       ),
+    marked,
   );
   // A range applies to this team alone, and individual games can be excluded.
   await pickTeam(page, "Blue Team");
   await page.getByRole("button", { name: "Skip games" }).click();
-  const from = page.getByLabel("From");
-  const to = page.getByLabel("To");
+  const from = page.getByLabel("From", { exact: true });
+  const to = page.getByLabel("To", { exact: true });
   await to.fill("2026-12-14");
   await from.fill("2026-12-15");
   assert.ok(await from.evaluate((input) => input.validity.rangeOverflow));
@@ -418,6 +422,16 @@ export default async function ({ browser, origin, output }) {
     // The season page takes over, so the tab is pressed, not checked.
     await segments(page).getByRole("radio", { name: view }).click();
     await page.waitForURL(/\/apps\/player\/profile/);
+    // The same tabs, in the same order, stand on the season's own pages.
+    const tabs = page.getByRole("radiogroup", { name: "Season" });
+    await tabs.getByRole("radio", { name: "Upcoming" }).waitFor();
+    assert.deepEqual((await tabs.innerText()).split("\n"), [
+      "Upcoming",
+      "Me",
+      "Results",
+      "Leaders",
+      "Team",
+    ]);
     await page.goBack();
     await segments(page).waitFor();
   }
@@ -427,7 +441,7 @@ export default async function ({ browser, origin, output }) {
     .getByRole("link", { name: /Ice Hogs/ })
     .click();
   await page.waitForURL(/\/apps\/player\/games\/u1/);
-  await page.getByText("This game is no longer available.").waitFor();
+  await page.getByRole("heading", { name: "Game not found" }).waitFor();
   // The empty page offers its own way back, at every width.
   const backToList = page.getByRole("link", { name: "Back to Games" });
   assert.equal(

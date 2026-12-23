@@ -28,6 +28,7 @@ import { type Level, trainingName } from "../src/shell/level";
 import { placeName } from "../src/shell/place-names";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Hollow } from "./client";
+import { Onward } from "./onward";
 import { ProductIcon } from "./product-icon";
 import { FrameContext } from "./shell/frame";
 
@@ -72,9 +73,23 @@ export function Failure({
   retry,
   ...props
 }: ComponentProps<typeof UiFailure>) {
-  const missing = error instanceof ApiError && error.status === 404;
+  const status = error instanceof ApiError ? error.status : undefined;
+  const missing = status === 404;
+  // Only a page read that found nothing leads on. A read hands in its retry; a
+  // form that retries its save turns this off with `action={false}`.
+  const onward = missing && !!retry;
   return (
-    <UiFailure {...props} error={error} retry={missing ? undefined : retry} />
+    <UiFailure
+      {...props}
+      error={error}
+      retry={missing ? undefined : retry}
+      // `false` asks for no way on; left as is it would take the retry too.
+      action={
+        props.action === false
+          ? undefined
+          : (props.action ?? (onward ? <Onward /> : undefined))
+      }
+    />
   );
 }
 

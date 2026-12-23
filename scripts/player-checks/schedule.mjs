@@ -285,7 +285,7 @@ async function agenda(browser, origin, output, width) {
   assert.equal(await body.getByText(/\d+ (in|maybe|out)/).count(), 0);
   // 6:30 in the club is 3:30 on Saturday afternoon where this device is.
   await body.getByText("3:30 PM New Zealand Time", { exact: true }).waitFor();
-  await body.getByText(/^Until 7:30\sPM PT$/).waitFor();
+  await body.getByText(/^to 7:30\sPM PT$/).waitFor();
   for (const choice of await answers(body).getByRole("button").all())
     await assertTouchLink(choice);
   await reply(page, button(answers(body), "Maybe"));
@@ -670,7 +670,20 @@ async function publicIce(browser, origin, output) {
     await sheet(page).waitFor({ state: "hidden" });
   };
 
-  let body = await open(/^Stick and Puck 11:30/);
+  await line(page, /^Stick and Puck In progress/).waitFor();
+  await settle(page);
+  // A state is read whole on the thinnest row.
+  assert.deepEqual(
+    await days(page)
+      .locator(".calendar-schedule__day-states")
+      .evaluateAll((all) =>
+        all
+          .filter((node) => node.scrollWidth > node.clientWidth)
+          .map((node) => node.textContent),
+      ),
+    [],
+  );
+  let body = await open(/^Stick and Puck In progress 11:30/);
   await rinkLink(body, venue, "Main Rink").waitFor();
   await exact(body, "In progress");
   assert.equal(await body.locator("fieldset").count(), 0);
@@ -1067,6 +1080,16 @@ async function back(browser, origin) {
       )
         .and(page.locator(":focus"))
         .waitFor();
+      // The focus can come back a frame before the router puts the place back.
+      await page.waitForFunction(
+        (top) =>
+          Math.abs(
+            (innerWidth < 1100
+              ? scrollY
+              : document.querySelector("main").scrollTop) - top,
+          ) < 2,
+        top,
+      );
       assert.ok(
         Math.abs((await scrollTop()) - top) < 2,
         `Calendar position on ${from}: ${await scrollTop()} was ${top}`,
@@ -1102,8 +1125,11 @@ async function keyboard(browser, origin, output) {
     "none",
   );
   const list = page.locator(".calendar-schedule__days");
-  // Real touches: the pull takes hold of the pointer.
-  const fingers = await page.context().newCDPSession(page);
+  // Real touches: the pull takes hold of the pointer. Only Chromium's CDP can
+  // send them, so another engine leaves the pulls out, and only those.
+  const chromium = page.context().browser().browserType().name() === "chromium";
+  if (!chromium) console.log("schedule: the pulls need Chromium's CDP");
+  const fingers = chromium && (await page.context().newCDPSession(page));
   const swipe = async (from, to, y = 5, on = list) => {
     await settle(page);
     await on.scrollIntoViewIfNeeded();
@@ -1119,14 +1145,16 @@ async function keyboard(browser, origin, output) {
       await touch("touchMove", from + ((to - from) * step) / 6, (y * step) / 6);
     await touch("touchEnd");
   };
-  await swipe(233, 55);
-  await expectDay(page, "2026-12-17");
-  await swipe(50, 230);
-  await expectDay(page, "2026-12-10");
-  // Far enough to turn, but more down than across.
-  await swipe(230, 130, 110);
-  await settle(page);
-  assert.equal(query(page).get("day"), "2026-12-10");
+  if (chromium) {
+    await swipe(233, 55);
+    await expectDay(page, "2026-12-17");
+    await swipe(50, 230);
+    await expectDay(page, "2026-12-10");
+    // Far enough to turn, but more down than across.
+    await swipe(230, 130, 110);
+    await settle(page);
+    assert.equal(query(page).get("day"), "2026-12-10");
+  }
   await button(page, "Next week").click();
   await expectDay(page, "2026-12-17");
   await button(page, "Next week").click();
@@ -1157,14 +1185,16 @@ async function keyboard(browser, origin, output) {
     await expectDay(page, date, true);
   }
   await shot(page, output, "large-month");
-  // In the month view the month itself is pulled.
-  await swipe(235, 35, 5, page.locator("main [data-day][aria-pressed=true]"));
-  await expectDay(page, "2027-01-19");
-  // The plans under it are of one day, and are pulled from day to day.
-  await swipe(233, 55);
-  await expectDay(page, "2027-01-20");
-  await swipe(50, 230);
-  await expectDay(page, "2027-01-19");
+  if (chromium) {
+    // In the month view the month itself is pulled.
+    await swipe(235, 35, 5, page.locator("main [data-day][aria-pressed=true]"));
+    await expectDay(page, "2027-01-19");
+    // The plans under it are of one day, and are pulled from day to day.
+    await swipe(233, 55);
+    await expectDay(page, "2027-01-20");
+    await swipe(50, 230);
+    await expectDay(page, "2027-01-19");
+  }
   await page
     .getByRole("button", { name: /, go to date$/ })
     .first()

@@ -2996,6 +2996,7 @@ export class Workshop extends DurableObject<Env> {
         actorName: actor.name,
         personId: teamOn ? personOf(sql, actor.id) : undefined,
         rank: who?.rank ?? (() => null),
+        ranks: this.settings(),
         now: Math.floor(Date.now() / 1000),
         zone: this.settings().timeZone,
         roles: actor.roles,

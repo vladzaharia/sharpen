@@ -16,7 +16,7 @@ type Viewer = {
   zone?: string;
 };
 
-/** Project only the viewer's own answer, plus totals for the current roster. */
+/** Project the viewer's own answer, totals for the current roster and the numbers in. */
 function playerEvents(
   sql: Sql,
   events: EventRecord[],
@@ -44,6 +44,9 @@ function playerEvents(
         canAnswer:
           !!viewer.personId && !event.cancelled && viewer.now < event.endsAt,
         counts,
+        inNumbers: answers.flatMap((a) =>
+          a.status === "in" && a.numeral ? [a.numeral] : [],
+        ),
       };
     },
   );

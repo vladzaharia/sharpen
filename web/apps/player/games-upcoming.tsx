@@ -7,7 +7,9 @@ import { playerPaths } from "../../routes";
 import { Badge, Panel } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { CalendarTime } from "../calendar/row";
+import { type Waits, waitsOf } from "../calendar/waits";
 import type { PlayerGameRow, PlayerGames } from "./api";
+import { gameLook } from "./calendar-look";
 import { GameDetailsLink, gamePlaceLink } from "./game-link";
 import {
   AnswerBlock,
@@ -24,7 +26,6 @@ import {
   needsAnswer,
   opponentTeam,
   ownTeam,
-  PlayerEmpty,
   previousTime,
   Reconfirm,
   TimeChangedBadge,
@@ -38,19 +39,23 @@ function GameItem({
   row,
   compact = false,
   score,
+  bar,
   children,
 }: {
   row: PlayerGameRow;
   compact?: boolean;
   score?: React.ReactNode;
+  bar?: Waits;
   children?: React.ReactNode;
 }) {
   const cancelled = row.state === "cancelled" || row.state === "postponed";
-  const rail = !compact && needsAnswer(row);
+  /* The rail marks what else waits; a bar already says "In or out?". */
+  const rail = !compact && !bar && needsAnswer(row);
   const date = dateShort(row.startsAt, row.timeZone);
   const place = gamePlaceLink(row);
   return (
     <li
+      data-bar={bar}
       className={`player-game${rail ? " player-game--rail" : ""}${cancelled || compact ? " player-game--quiet" : ""}`}
     >
       <div className="player-tv-row">
@@ -132,6 +137,7 @@ function UpcomingRow({
     <GameItem
       row={row}
       compact={compact}
+      bar={waitsOf(gameLook(row, now))}
       score={underway ? <b>{stage.label}</b> : null}
     >
       {!compact && showNotes ? (

@@ -232,6 +232,7 @@ export function Touches({
   fact,
   news = false,
   waiting = false,
+  beside = false,
   tour,
   children,
 }: {
@@ -245,6 +246,9 @@ export function Touches({
   news?: boolean;
   /** The tour anchor on "Details", which leads to the step's own control in the sheet. */
   tour?: string;
+  /** It is no one thing's details: it stands in the pane, and below that width there is
+   * nothing to open. */
+  beside?: boolean;
   children: ReactNode;
 }) {
   const { quiet } = useFrame();
@@ -296,6 +300,7 @@ export function Touches({
       )}
       {!wide &&
         !waiting &&
+        !beside &&
         (quiet
           ? createPortal(
               <Action
