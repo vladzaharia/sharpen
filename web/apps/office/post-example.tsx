@@ -197,8 +197,9 @@ export function Example({
     placeholderData: keepPreviousData,
   });
   const data = read.data;
-  if (read.isPending) return null;
-  if (!data?.post && !data?.out.length && !out) return fallback;
+  // Its place is held while the post is read, so that the page does not move when it comes.
+  if (!read.isPending && !data?.post && !data?.out.length && !out)
+    return fallback;
   const to = channel || data?.post?.channelId;
   const name = channels?.find((one) => one.id === to)?.name;
   return (
@@ -211,8 +212,12 @@ export function Example({
             <Parts parts={data.post.parts} />
           </figure>
         )}
-        {out ?? (data && <Sent sent={data.out} data={data} />)}
-        {below}
+        {!read.isPending && (
+          <>
+            {out ?? (data && <Sent sent={data.out} data={data} />)}
+            {below}
+          </>
+        )}
       </div>
     </Touches>
   );
