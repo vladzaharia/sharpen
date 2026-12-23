@@ -202,8 +202,9 @@ describe("what comes up in Next", () => {
     });
     // B unanswered: its own question, and tonight keeps its place.
     expect(kinds(read(undefined))).toEqual(["game", "game"]);
-    expect(strideJobs({ ...read(undefined), sharpening: [] }, {}, NOW)[0])
-      .toMatchObject({ id: "game-tonight", pinned: true });
+    expect(
+      strideJobs({ ...read(undefined), sharpening: [] }, {}, NOW)[0],
+    ).toMatchObject({ id: "game-tonight", pinned: true });
     expect(kinds(read("maybe"))).toEqual(["game"]);
     // An Out that still waits for a signal shows on the row.
     expect(kinds(read("out"))).toEqual(["game"]);

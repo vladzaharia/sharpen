@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useMemo, useRef } from "react";
+import { matchupName } from "../../../src/copy";
 import { ApiError, post } from "../../client";
 import { toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
@@ -28,7 +29,9 @@ export const waits = (action: ActionName): action is WaitingAction =>
 type Said = {
   [Name in WaitingAction]: { action: Name } & Actions[Name]["body"];
 }[WaitingAction];
-const said = (op: Op) => op.payload as Said;
+/** `about` names the game in a refusal, also after a reload. It is not sent. */
+const said = (op: Op) => op.payload as Said & { about?: string };
+const names = new Map<string, string>();
 
 /** What stands after a change that has not been sent. */
 export function withWaiting(row: PlayerGameRow, ops: readonly Op[]) {
@@ -95,6 +98,32 @@ export function followed(change: Said, ops: readonly Op[]): Said {
   return rest as Said;
 }
 
+const WHAT: Record<WaitingAction, string> = {
+  answer: "answer",
+  "still-in": "answer",
+  "running-late": "change",
+  "on-time": "change",
+  note: "note",
+};
+
+/** What goes with a refused change: the rest of that game's, but an answer is sent for itself. */
+export function refused(op: Op, waiting: readonly Op[], reason: string) {
+  const { gameId, about = "a game" } = said(op);
+  const gone = waiting.filter((other) => {
+    const { action, gameId: game } = said(other);
+    return (
+      other.opId !== op.opId && game === gameId && WHAT[action] !== "answer"
+    );
+  });
+  const what = [
+    ...new Set([op, ...gone].map((one) => WHAT[said(one).action])),
+  ].join(" and ");
+  return {
+    gone: gone.map(({ opId }) => opId),
+    words: `Your ${what} for ${about} ${what.includes(" and ") ? "were" : "was"} not saved. ${reason}`,
+  };
+}
+
 /** Signed out or not allowed right now: it stays. Anything else the server refuses never passes. */
 export function classify(error: unknown): Outcome {
   const status = error instanceof ApiError ? error.status : undefined;
@@ -111,14 +140,16 @@ export function useAnswers(
   const { queue, ops } = useOfflineQueue<unknown>(
     "player",
     `${guild}:${viewer ?? ""}:answers`,
-    (payload, requestId, signal) =>
-      post(
+    (payload, requestId, signal) => {
+      const { about: _, ...body } = payload as Said & { about?: string };
+      return post(
         "/api/player/action",
         guild,
         csrf ?? "",
-        { ...payload, requestId },
+        { ...body, requestId },
         signal,
-      ),
+      );
+    },
     {
       classify,
       onResult(_op, _answer, awaited) {
@@ -129,13 +160,13 @@ export function useAnswers(
           });
       },
       onDrop(op, error) {
-        const { gameId } = said(op);
-        remove.current?.(
-          latest.current
-            .filter((o) => o !== op && said(o).gameId === gameId)
-            .map(({ opId }) => opId),
+        const { gone, words } = refused(
+          op,
+          latest.current,
+          (error as Error).message,
         );
-        toast((error as Error).message, "error", `answer-${gameId}`);
+        remove.current?.(gone);
+        toast(words, "error", `answer-${op.opId}`);
         void client.invalidateQueries({
           predicate: ({ queryKey }) => queryKey.includes("player"),
         });
@@ -150,7 +181,11 @@ export function useAnswers(
     () => ({
       ops,
       /** Undefined while it waits. Throws what the server refuses at once. */
-      send: (change: Said) => queue.send(followed(change, queue.ops())),
+      send: (change: Said) =>
+        queue.send({
+          ...followed(change, queue.ops()),
+          about: names.get(change.gameId),
+        }),
     }),
     [ops, queue],
   );
@@ -166,6 +201,7 @@ export const AnswersContext = createContext<Answers>(NONE);
 /** The game with what the person has said since, and whether that still waits. */
 export function useWaiting(row: PlayerGameRow) {
   const { ops } = useContext(AnswersContext);
+  names.set(row.id, matchupName(row.teamName, row));
   return useMemo(() => withWaiting(row, ops), [row, ops]);
 }
 

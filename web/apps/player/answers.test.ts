@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { ApiError } from "../../client";
 import type { Op } from "../queue-store";
-import { classify, followed, withWaiting } from "./answers";
+import { classify, followed, refused, withWaiting } from "./answers";
 import type { PlayerGameRow } from "./api";
 
 const row = {
@@ -51,4 +51,27 @@ it("keeps an answer while the person is signed out and drops a refusal", () => {
   expect(classify(refused(409))).toBe("drop");
   expect(classify(refused(500))).toBe("retry");
   expect(classify(new Error("offline"))).toBe("retry");
+});
+
+it("sends a later answer after a refusal and names what was not saved", () => {
+  const change = (opId: string, action: string, gameId = "g"): Op => ({
+    opId,
+    at: 0,
+    payload: { action, gameId, about: "Owls vs Pucks" },
+  });
+  const note = change("1", "note");
+  const waiting = [
+    note,
+    change("2", "answer"),
+    change("3", "running-late"),
+    change("4", "note", "other"),
+  ];
+  expect(refused(note, waiting, "Too long.")).toEqual({
+    gone: ["3"],
+    words: "Your note and change for Owls vs Pucks were not saved. Too long.",
+  });
+  expect(refused(note, [note, waiting[1] as Op], "Too long.")).toEqual({
+    gone: [],
+    words: "Your note for Owls vs Pucks was not saved. Too long.",
+  });
 });
