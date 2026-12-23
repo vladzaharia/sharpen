@@ -218,12 +218,14 @@ export function useCalendarReturn(
       remember();
       // A reader may already have tabbed to a control while another feed loaded.
       const active = document.activeElement;
-      // The frame puts the focus on the heading of a page that arrives: nobody chose that.
+      // The frame puts the focus on the heading of a page that arrives, or on what was pressed
+      // in the row that was left: nobody chose that.
       if (
         active !== document.body &&
         active !== page &&
         active !== target &&
-        !active?.matches("h1")
+        !active?.matches("h1") &&
+        !row?.contains(active)
       )
         return;
       page.scrollTop = position.top;

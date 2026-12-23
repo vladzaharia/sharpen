@@ -1031,6 +1031,8 @@ async function back(browser, origin) {
     } else {
       await match.click();
       await back.waitFor();
+      // The first game opened has its page still to load.
+      await match.waitFor({ state: "detached" });
       // A game is a page of its own, under none of the bar's places.
       await current.waitFor({ state: "detached" });
       assert.equal(query(page).get("origin"), "schedule");

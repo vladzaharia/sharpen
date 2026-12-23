@@ -212,9 +212,10 @@ export async function run(h, size) {
         side: "rink/iceplex/2",
       });
       await t.page.goBack();
-      // The next game's rink stands twice; Back returns to a link to that rink.
-      await t.page.locator(`.rink-place-link[href="${rink}"]:focus`).waitFor();
-      await t.page.getByRole("button", { name: "Details" }).click();
+      // The guide took the place of Details, so Back returns to its button.
+      const details = t.page.getByRole("button", { name: "Details" });
+      await details.and(t.page.locator(":focus")).waitFor();
+      await details.click();
     }
     await games.waitFor();
     assert.equal(

@@ -372,12 +372,7 @@ export async function run(h, size) {
   await shot(t, "calendar-overview");
   await action(game, "Rink guide").click();
   await h.planMark(page, "r1");
-  assert.deepEqual(params(page), {
-    ...open,
-    origin: "schedule",
-    tab: "rink",
-    entry: "venue",
-  });
+  assert.deepEqual(params(page), { ...open, side: "rink/kirkland/1" });
   await page.getByText("Screens", { exact: true }).waitFor();
   Object.assign(room, {
     source: "team",
@@ -394,21 +389,15 @@ export async function run(h, size) {
       '.rinks-plan__view:not([data-old]) [data-pin="l3"][aria-pressed="true"]',
     )
     .waitFor();
-  await backControl(page).click();
+  await page.goBack();
   await action(game, "Rink guide").waitFor();
   assert.deepEqual(params(page), open);
   const venue = game.locator(".rink-place-link");
   await venue.focus();
   await page.keyboard.press("Enter");
   await h.planMark(page, "r1");
-  assert.equal(new URL(page.url()).pathname, "/apps/gameday/g1");
-  assert.deepEqual(params(page), {
-    ...open,
-    origin: "schedule",
-    tab: "rink",
-    entry: "venue",
-  });
-  await backControl(page).click();
+  assert.deepEqual(params(page), { ...open, side: "rink/kirkland/1" });
+  await page.goBack();
   await game.locator(".rink-place-link:focus").waitFor();
   assert.deepEqual(params(page), open);
   await link.focus();

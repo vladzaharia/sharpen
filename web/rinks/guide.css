@@ -146,15 +146,6 @@
       display: grid;
     }
   }
-  @container shell-main (max-width: 24rem) {
-    .rinks-guide__rail[data-bare][data-bare][data-bare] > .ui-slab {
-      flex-basis: 84px;
-      margin-inline-end: 0;
-    }
-    .rinks-guide__rail[data-bare] .rinks-guide__signs {
-      gap: 0;
-    }
-  }
   .rinks-guide__signs svg {
     inline-size: 25px;
     block-size: 25px;
@@ -472,6 +463,27 @@
         grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
         gap: 14px;
         align-items: center;
+      }
+    }
+  }
+  /* A narrow place beside the pane keeps every sign clear of the cut. */
+  @container shell-main (max-width: 27rem) {
+    .rinks-guide:not(.rinks-guide--side) .rinks-guide__rail[data-bare] {
+      padding-inline-end: 52px;
+      gap: 4px;
+
+      & > .ui-slab {
+        flex: 0 0 84px;
+        margin-inline-end: 0;
+      }
+      & > .rinks-guide__signs {
+        flex: 1 1 0;
+        min-inline-size: 0;
+        gap: 0;
+      }
+      & > .rinks-guide__signs > button {
+        flex: 1 1 0;
+        min-inline-size: 0;
       }
     }
   }
