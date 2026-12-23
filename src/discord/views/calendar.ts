@@ -263,6 +263,7 @@ function nightView(
 ) {
   const status = statusOf(mine, game);
   const practice = game.kind === "practice";
+  const own = mine.answers.get(game.id)?.note;
   const said = status
     ? `You are ${status === "maybe" ? "a maybe" : status}`
     : "In or out?";
@@ -275,7 +276,11 @@ function nightView(
     body: [
       text(`### ${name}. ${said}`),
       text(
-        [...whenAndWear(game), ...whoLines(context, game, mine)]
+        [
+          ...whenAndWear(game),
+          ...whoLines(context, game, mine),
+          own && fact("note", "Your note", escapeMarkdown(own)),
+        ]
           .filter(Boolean)
           .join("\n"),
       ),

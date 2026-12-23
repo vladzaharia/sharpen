@@ -286,9 +286,7 @@ export function messageViolations(message: unknown): string[] {
       const paging =
         /^(?:Previous|Next)$/.test(label) &&
         !/^tm:(?:me|dm):.*:next$/.test(control.custom_id);
-      const icon = paging
-        ? undefined
-        : actionEmoji(control.custom_id);
+      const icon = paging ? undefined : actionEmoji(control.custom_id);
       // A button may carry less than the map gives (a control that shares an id with another meaning), never more.
       if (emoji && !sameEmoji(emoji, icon && componentEmoji(icon)))
         found.push(`emoji not from the action map: ${control.custom_id}`);

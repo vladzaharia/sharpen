@@ -10,7 +10,7 @@ import {
   everythingView,
 } from "../discord/views/everything";
 import { NEXT_HANDLERS, nextView } from "../discord/views/next";
-import { answerTo, four } from "../discord/views/private";
+import { answerTo, four, guildOf } from "../discord/views/private";
 import { CHANGE_HANDLERS } from "../discord/views/what-changed";
 import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
@@ -332,7 +332,14 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
     answerTo(
       context,
       view({
-        body: [text("### Training opens in your team's server")],
+        body: [
+          text("### Training opens in your team's server"),
+          row([
+            press("training", webUrl("/apps/player", guildOf(context)), {
+              label: "Open Stride",
+            }),
+          ]),
+        ],
         ways: four(context, "next"),
       }),
     ),
