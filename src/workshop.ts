@@ -230,8 +230,15 @@ import {
   discordUpload,
   type RateInfo,
 } from "./discord";
-import { forget, heldForm, hold, remember, reopen } from "./discord/held";
-import { todaysId } from "./discord/old-ids";
+import {
+  forget,
+  heldForm,
+  hold,
+  offersForm,
+  remember,
+  reopen,
+} from "./discord/held";
+import { todaysInteraction } from "./discord/old-ids";
 import { outsideServer, refuse, refused, says } from "./discord/refusals";
 import { type Clock, type NoticeRing, rung, waitsUntil } from "./discord/rings";
 import {
@@ -6418,8 +6425,7 @@ export class Workshop extends DurableObject<Env> {
     return visible;
   }
   async handle(interaction: Interaction, origin?: string) {
-    if (interaction.type === 3 && interaction.data?.custom_id)
-      interaction.data.custom_id = todaysId(interaction.data.custom_id);
+    todaysInteraction(interaction);
     if (this.suspended()) return this.pausedReply(interaction, origin);
     const member = interaction.member;
     if (!member || !interaction.guild_id || !interaction.channel_id)
@@ -6576,7 +6582,7 @@ export class Workshop extends DurableObject<Env> {
    * router in one transaction, as in handle().
    */
   async handleDm(interaction: Interaction, origin?: string) {
-    const guildId = dmGuild(interaction);
+    const guildId = dmGuild(todaysInteraction(interaction));
     const user = interaction.user;
     // The last button's league counts belong to that interaction, never to this one.
     this.syncStatus = null;
@@ -6628,6 +6634,12 @@ export class Workshop extends DurableObject<Env> {
       // Direct-message actions never need administrator bits.
       permissions: "0",
     };
+    const form = heldForm(interaction);
+    if (form)
+      return (
+        reopen(this.ctx.storage.sql, actor.id, form, Date.now()) ??
+        reply(says("form_gone", {}))
+      );
     let response: object;
     try {
       response = this.ctx.storage.transactionSync(() => {
@@ -6641,24 +6653,27 @@ export class Workshop extends DurableObject<Env> {
         if (off) return reply(says("module_off", { what: MODULE_OFF[off] }));
         const owner = this.moduleFor(interaction);
         if (owner?.id !== "team") return reply(TEAMS_UNAVAILABLE);
-        const reserving = this.dmReserve(interaction, actor, guildId);
-        if (reserving) return reserving;
-        return withWebOrigin(origin, guildId, () =>
-          owner.route(
-            { storage: this.ctx.storage },
-            interaction,
-            actor,
-            computeAccess(actor, this.settings(), this.sharpeningOn()),
-          ),
-        );
+        const answer =
+          this.dmReserve(interaction, actor, guildId) ??
+          withWebOrigin(origin, guildId, () =>
+            owner.route(
+              { storage: this.ctx.storage },
+              interaction,
+              actor,
+              computeAccess(actor, this.settings(), this.sharpeningOn()),
+            ),
+          );
+        this.keepForm(interaction, actor, answer);
+        return answer;
       });
     } catch (error) {
-      response =
-        error instanceof InputError
-          ? reply(error.discord ?? error.message)
-          : withWebOrigin(origin, "", () =>
-              privateMessage(this.rolledBack(dmRows())),
-            );
+      response = withWebOrigin(origin, "", () =>
+        privateMessage(
+          error instanceof InputError
+            ? this.refusedPress(interaction, actor, error, dmRows())
+            : this.rolledBack(dmRows()),
+        ),
+      );
     }
     await this.schedule();
     return response;
@@ -11466,10 +11481,7 @@ export class Workshop extends DurableObject<Env> {
     if (type === 9 && data)
       remember(this.ctx.storage.sql, actor.id, data, Date.now());
     // A reply that offers the form again keeps it.
-    else if (
-      interaction.type === 5 &&
-      !JSON.stringify(answer).includes("tm:v:-:form:")
-    )
+    else if (interaction.type === 5 && !offersForm(answer))
       forget(this.ctx.storage.sql, actor.id, interaction.data?.custom_id ?? "");
   }
   /** The answer to a press that a rule refused. A field a form got wrong offers the form again, still filled in. */
@@ -11477,17 +11489,14 @@ export class Workshop extends DurableObject<Env> {
     interaction: Interaction,
     actor: Actor,
     error: InputError,
+    rows = this.errorControlsFor(interaction.data?.custom_id, actor),
   ): Message {
     const wrong = modalValue(interaction, error.field ?? "");
     const reopen =
       interaction.type === 5 && wrong
         ? hold(this.ctx.storage.sql, actor.id, interaction, Date.now())
         : undefined;
-    if (!reopen)
-      return refused(
-        error.discord ?? error.message,
-        this.errorControlsFor(interaction.data?.custom_id, actor),
-      );
+    if (!reopen) return refused(error.discord ?? error.message, rows);
     const typed = wrong?.value;
     if (typed && error.discord === UNREAD)
       return refuse(

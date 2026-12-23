@@ -1,7 +1,13 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MODULES } from "../src/core/module";
+import { type OLD_IDS, todaysInteraction } from "../src/discord/old-ids";
+import { InputError } from "../src/errors";
 import type { Interaction } from "../src/protocol";
+import { dmGuild } from "../src/team/dm";
 import { guildId, interaction, userId, workshop } from "./helpers";
+import { outbound } from "./setup";
+import { useTeamModule } from "./team-stub";
 
 const NOW = Date.parse("2030-01-01T20:00:00Z");
 const other = "100000000000000077";
@@ -110,5 +116,88 @@ describe("a form that was refused", () => {
     vi.setSystemTime(NOW + 24 * 3_600_000);
     await runDurableObjectAlarm(workshop());
     expect(await held()).toBe(0);
+  });
+});
+
+describe("a form that was refused in a direct message", () => {
+  const ask = `tm:dm:${guildId}:-:ask-day`;
+  const inDm = (type: 3 | 5, custom_id: string, day?: string): Interaction => {
+    const { guild_id: _g, member: _m, ...rest } = interaction({ type });
+    return {
+      ...rest,
+      user: { id: userId, username: "Skater" },
+      data: {
+        custom_id,
+        ...(day && {
+          components: [
+            { type: 18, component: { type: 4, custom_id: "date", value: day } },
+          ],
+        }),
+      },
+    } as Interaction;
+  };
+  const handleDm = async (request: Interaction) =>
+    JSON.parse(JSON.stringify(await workshop().handleDm(request))) as {
+      type: number;
+      data: object;
+    };
+  let undo = () => {};
+  beforeEach(async () => {
+    const team = MODULES.find((module) => module.id === "team");
+    if (!team) throw new Error("No team module");
+    undo = useTeamModule({
+      ...team,
+      route: (_core, i) => {
+        if (i.type === 5) {
+          if (i.data?.components?.[0]?.component?.value === "2030-01-08")
+            return { type: 7, data: { content: "Saved" } };
+          throw new InputError("Pick another day", "date");
+        }
+        return {
+          type: 9,
+          data: {
+            custom_id: ask,
+            title: "Which day",
+            components: [
+              {
+                type: 18,
+                label: "Day",
+                component: { type: 4, custom_id: "date" },
+              },
+            ],
+          },
+        };
+      },
+    });
+    await workshop().bootstrap(guildId);
+    outbound.mockImplementation(async () =>
+      Response.json({ user: { id: userId }, roles: [] }),
+    );
+  });
+  afterEach(() => undo());
+
+  it("opens again there with everything in it, and is gone once accepted", async () => {
+    expect((await handleDm(inDm(3, ask))).type).toBe(9);
+    const refused = JSON.stringify(await handleDm(inDm(5, ask, "someday")));
+    expect(refused).toContain("Pick another day");
+    const id =
+      /tm:dm:\d+:[0-9a-f-]{36}:open-form/.exec(refused)?.[0] ?? "no way back";
+    // The way back names its server, so the press reaches it.
+    expect(dmGuild(inDm(3, id))).toBe(guildId);
+    const form = await handleDm(inDm(3, id));
+    expect(form.type).toBe(9);
+    expect(JSON.stringify(form)).toContain('"value":"someday"');
+    await handleDm(inDm(5, ask, "2030-01-08"));
+    const gone = JSON.stringify(await handleDm(inDm(3, id)));
+    expect(gone).toContain("That form is no longer kept");
+  });
+
+  it("is reached by an old id too, pressed or submitted", () => {
+    const table: typeof OLD_IDS = [[/^old:(\d+)$/, "tm:dm:$1:-:ask-day"]];
+    for (const type of [3, 5] as const) {
+      const i = todaysInteraction(inDm(type, `old:${guildId}`), table);
+      expect(dmGuild(i)).toBe(guildId);
+    }
+    expect(todaysInteraction(inDm(3, ask), table).data?.custom_id).toBe(ask);
   });
 });

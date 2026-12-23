@@ -135,6 +135,7 @@ import { ownAccount, signedServer } from "./server-brand";
 
 export { brandKey, signedServer } from "./server-brand";
 
+import { todaysInteraction } from "./discord/old-ids";
 import { botLines } from "./stick-puck/adapters/index";
 import { rinkLimits } from "./stick-puck/packs/index";
 import { dmGuild } from "./team/dm";
@@ -1247,7 +1248,7 @@ async function route(
   if (interaction.application_id !== env.DISCORD_APPLICATION_ID)
     return new Response("Wrong application", { status: 403 });
   // A team button in a direct message carries its server: only those reach a Workshop from a DM.
-  const dmServer = dmGuild(interaction);
+  const dmServer = dmGuild(todaysInteraction(interaction));
   if (dmServer)
     try {
       return Response.json(

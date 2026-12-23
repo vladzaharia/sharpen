@@ -5,13 +5,30 @@
 import type { Interaction, ModalComponent } from "../protocol";
 
 const DAY = 24 * 60 * 60 * 1000;
-const REOPEN = /^tm:v:-:form:([0-9a-f-]{36})$/;
+const UUID = "([0-9a-f-]{36})";
+const REOPEN = new RegExp(
+  `^(?:tm:v:-:form:${UUID}|tm:dm:\\d{17,20}:${UUID}:open-form)$`,
+);
 type Given = Record<string, string | string[]>;
 type Modal = { custom_id: string; title: string; components: unknown[] };
 
 /** The form a press asks to open again. */
 export const heldForm = (i: Interaction) =>
-  i.type === 3 ? REOPEN.exec(i.data?.custom_id ?? "")?.[1] : undefined;
+  i.type === 3
+    ? REOPEN.exec(i.data?.custom_id ?? "")
+        ?.slice(1)
+        .find(Boolean)
+    : undefined;
+
+/** The button of a held form. In a direct message it names its server, as every button there does. */
+const openForm = (id: string, customId: string) => {
+  const guild = /^tm:dm:(\d{17,20}):/.exec(customId)?.[1];
+  return guild ? `tm:dm:${guild}:${id}:open-form` : `tm:v:-:form:${id}`;
+};
+
+/** Whether an answer offers a held form again. */
+export const offersForm = (answer: object) =>
+  /"tm:v:-:form:|:open-form"/.test(JSON.stringify(answer));
 
 export function remember(
   sql: SqlStorage,
@@ -54,7 +71,7 @@ export function hold(
       now,
     )
     .toArray()[0];
-  return row && `tm:v:-:form:${row.id}`;
+  return row && openForm(row.id, i.data?.custom_id ?? "");
 }
 function given(parts: ModalComponent[], found: Given = {}): Given {
   for (const part of parts) {
@@ -84,7 +101,7 @@ export function heldAs(
     .toArray()[0];
   return (
     row && {
-      reopen: `tm:v:-:form:${row.id}`,
+      reopen: openForm(row.id, customId),
       values: JSON.parse(row.values) as Given,
     }
   );
