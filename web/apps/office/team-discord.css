@@ -1,0 +1,75 @@
+@layer screens {
+  .office-link__rows {
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .office-link__rows > li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .office-link__rows > li + li {
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-link__rows label {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+    min-inline-size: 0;
+    min-block-size: 52px;
+    padding-block: 6px;
+    cursor: pointer;
+  }
+  .office-link__rows label:has(input:disabled) {
+    cursor: default;
+  }
+  .office-link__rows input {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+    margin: 0;
+  }
+  .office-link__dot {
+    flex: none;
+    inline-size: 12px;
+    block-size: 12px;
+    border-radius: 50%;
+    background: var(--line-strong);
+  }
+  .office-link__who {
+    display: grid;
+    flex: 1 1 6em;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .office-link__who b {
+    font-weight: 600;
+  }
+  .office-link__who small {
+    color: var(--muted);
+  }
+  .office-link__state {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+    margin-block-end: 12px;
+  }
+  .office-link__versus {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0;
+    inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+  .office-link__versus dt {
+    color: var(--muted);
+  }
+  .office-link__versus dd {
+    margin: 0;
+    font-weight: 600;
+  }
+}
