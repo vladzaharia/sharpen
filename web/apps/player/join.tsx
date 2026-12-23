@@ -85,7 +85,14 @@ export function Join({ teams }: { teams: PlayerHome["teams"] }) {
 
 function Unregistered({ me }: { me: PlayerMe }) {
   const [registering, setRegistering] = useState(false);
+  const club = useWorkspace().server?.name;
   const mine = me.registration.memberships ?? [];
+  const forWhom = [
+    mine.map(({ name }) => name).join(", ") || club,
+    me.registration.season,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   // Whoever has a number on every team is not asked to pick one.
   const given =
     mine.length && mine.every(({ numeral }) => numeral) ? mine[0]?.numeral : "";
@@ -111,6 +118,7 @@ function Unregistered({ me }: { me: PlayerMe }) {
           }
         />
       </div>
+      {forWhom && <p className="stride-join__for">{forWhom}</p>}
       {me.personId && <ClaimRows person={me} />}
       <Foot className="stride-join__foot">
         <Button
@@ -151,6 +159,11 @@ function Teamless({
   return (
     <>
       <Poster lines={["No team", "yet"]} cap={0.26} />
+      {!listed.length && scope.server && (
+        <p className="stride-join__for">
+          {scope.server.name} managers add players
+        </p>
+      )}
       {!!listed.length && (
         <ul className="stride-join__asks" aria-label="My teams">
           {listed.map((team) => {

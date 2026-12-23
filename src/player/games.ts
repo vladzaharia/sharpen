@@ -761,7 +761,7 @@ function leadersWithPeople(ctx: PlayerCtx, found: ReturnType<typeof leaders>) {
 }
 
 /** The seasons stats are kept for on these teams, newest first. */
-function seasonsFor(ctx: PlayerCtx, teamIds: string[]) {
+export function seasonsFor(ctx: PlayerCtx, teamIds: string[]) {
   if (teamIds.length === 0) return [];
   const seen = new Set<string>();
   const seasons = ctx.sql

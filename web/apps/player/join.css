@@ -11,6 +11,11 @@
     inset-block-start: -14px;
     inset-inline-end: 0;
   }
+  .stride-join__for {
+    margin: 18px 0 0;
+    font: 800 var(--t-lead) / 1.2 var(--heading);
+    font-stretch: 82%;
+  }
   .stride-join__claims {
     padding-block-start: 44px;
   }
