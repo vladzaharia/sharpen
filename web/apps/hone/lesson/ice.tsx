@@ -1,4 +1,5 @@
 import { type CSSProperties, memo } from "react";
+import { RinkLines } from "../../../../packages/ui/src/rink-lines";
 import { clamp } from "./geometry";
 
 /** The sheet itself. */
@@ -7,35 +8,21 @@ export const iceColor = "#e6f2f7";
 export const iceStyle = { "--hone-ice": iceColor } as CSSProperties;
 const red = "#c96070";
 const blue = "#4485c3";
-const boardsAtGoal = 28 - Math.sqrt(28 ** 2 - (28 - 11) ** 2);
 
 function EndZone({ width, mini }: { width: number; mini: boolean }) {
   const unit = width / 500;
   const seam = clamp(unit * 2.35, 0.2, 0.75);
   return (
     <g stroke={red} fill="none">
-      <path
-        d="M74.5 0V85"
-        stroke={blue}
-        strokeWidth={Math.max(1, unit * (mini ? 7 : 4))}
-      />
-      <path
-        d={`M11 ${boardsAtGoal}V${85 - boardsAtGoal}`}
-        strokeWidth={Math.max(0.22, unit * (mini ? 4 : 2))}
-      />
       {[20.5, 64.5].map((y) => (
         <g key={y} transform={`translate(31 ${y})`}>
-          <circle cx={49} r={1} fill={red} />
           <circle r={15} />
-          <circle r={1} fill={red} />
           {!mini && (
             <>
               <path d="M-2-14.87v-2M2-14.87v-2M-2 14.87v2M2 14.87v2M-6-1.5h4v-3M6-1.5h-4v-3M-6 1.5h4v3M6 1.5h-4v3" />
-              <path
-                d="M-.66-.52v1.04M.66-.52v1.04"
-                stroke="#fff"
-                strokeWidth={0.22}
-              />
+              {/* An open spot: a full one reads as a puck. */}
+              <circle r={1} />
+              <circle cx={49} r={1} />
             </>
           )}
         </g>
@@ -126,17 +113,8 @@ export const Ice = memo(function Ice({
     >
       <Boards unit={unit} mini={mini} />
       <rect width={200} height={85} rx={28} fill={iceColor} />
-      <path d="M100 0V85" stroke={red} strokeWidth={Math.max(1, unit * 4)} />
-      {!mini && (
-        <path
-          d="M100 0V85"
-          stroke="#fff"
-          strokeDasharray="1 1"
-          strokeWidth={0.28}
-        />
-      )}
       <circle cx={100} cy={42.5} r={15} stroke={blue} fill="none" />
-      <circle cx={100} cy={42.5} r={0.6} fill={blue} />
+      <RinkLines px={unit * (mini ? 1.6 : 1)} />
       <EndZone width={width} mini={mini} />
       <g transform="translate(200 0) scale(-1 1)">
         <EndZone width={width} mini={mini} />

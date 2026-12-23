@@ -109,7 +109,9 @@ export function SessionPage({
                   {x.title}
                   <small>{x.skill}</small>
                 </span>
-                <b>{x.minutes}</b>
+                <b>
+                  {x.minutes} <small>min</small>
+                </b>
               </span>
             </li>
           ))}

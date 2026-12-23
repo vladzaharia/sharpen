@@ -203,7 +203,8 @@
   /* A drill is as tall as it is drawn, and level above. */
   .hone-reel--drill > .hone-reel__cut {
     block-size: auto;
-    padding-block-end: calc(var(--rise) * 0.8);
+    /* The ruler under it leans up into it. */
+    padding-block: var(--rise) calc(1.6 * var(--rise));
     background: var(--sheet);
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
   }

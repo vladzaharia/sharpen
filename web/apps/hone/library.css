@@ -605,10 +605,16 @@
     margin-block-start: 0;
   }
   .hone-library .hone-library__deep > .hone-drills__still {
-    inset-inline-end: min(30cqi, 200px);
+    inset: 0 auto 0 0;
+    inline-size: 54cqi;
   }
+  /* The whole drawing in its own half: the words never lie on it. */
   .hone-library .hone-library__deep > .hone-drills__still > svg {
-    inline-size: 100%;
+    inset: calc(var(--up) * 0.6) 0 calc(var(--up) * 0.6) 4px;
+    inline-size: calc(100% - 4px);
+    block-size: calc(100% - var(--up) * 1.2);
+    overflow: visible;
+    transform: none;
   }
   /* The one playing in the pane. */
   .hone-library__deep > [aria-current] ~ .hone-library__tag {
@@ -634,8 +640,10 @@
     align-items: center;
     gap: 14px;
     min-block-size: 48px;
-    max-inline-size: 78%;
+    box-sizing: border-box;
+    inline-size: 46cqi;
     margin: auto 0 calc(var(--up) - 1px);
+    justify-content: space-between;
     padding: 4px var(--pad-r) 4px 20px;
     background: var(--ground);
     color: var(--snow);
@@ -655,6 +663,11 @@
   .hone-library__tag > b {
     font: 900 2.25rem / 0.8 var(--heading);
     font-stretch: 64%;
+    white-space: nowrap;
+  }
+  .hone-library__tag > b > small {
+    display: inline;
+    font-size: var(--t-small);
   }
   @keyframes hone-library-drop {
     from {

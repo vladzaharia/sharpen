@@ -5,7 +5,7 @@ import { clamp } from "../lesson/geometry";
 /** The share of the picture that stays film. */
 export const REST = 0.17;
 /** The one who acts is larger than ours, theirs are smaller. */
-const ACTS = 1.28;
+const ACTS = 1.4;
 const THEIRS = 0.84;
 
 const course = (track: Scene["tracks"][string]): readonly Keyframe[] =>
@@ -170,7 +170,7 @@ export function boardOf(play: Play, frame: Frame) {
   const rise = width * tan;
   const left = small ? 0 : width * REST + 14;
   const right = frame.leans ? height * tan : 0;
-  const [least, most] = small ? [13, 22] : [34, 100];
+  const [least, most] = small ? [13, 22] : [34, 120];
   const large = clamp(
     Math.min(height * (small ? 0.34 : 0.2), width * 0.17),
     least,

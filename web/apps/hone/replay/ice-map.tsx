@@ -16,6 +16,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Button, IconButton, InFlight } from "../../../../packages/ui/src";
+import { RinkLines } from "../../../../packages/ui/src/rink-lines";
 import { Slab } from "../../../../packages/ui/src/slab";
 import type {
   LocatedPoint,
@@ -129,12 +130,9 @@ const Ice = memo(function Ice() {
         height={83.8}
         rx={27.4}
       />
-      <path data-wide="" d="M100 1.2V83.8" />
       <circle data-blue="" cx={100} cy={42.5} r={15} />
       {["", "translate(200 0) scale(-1 1)"].map((transform) => (
         <g key={transform} transform={transform || undefined}>
-          <path data-blue="" data-wide="" d="M74.5 1.2V83.8" />
-          <path d="M11 6.5V78.5" />
           <path data-net="" d="M11 39.5H7.4V45.5H11" />
           <path
             data-crease=""
@@ -143,13 +141,14 @@ const Ice = memo(function Ice() {
           {[20.5, 64.5].map((y) => (
             <g key={y} transform={`translate(31 ${y})`}>
               <circle r={15} />
-              <circle data-dot="" r={1} />
-              <circle data-dot="" cx={49} r={1} />
+              <circle r={1} />
+              <circle cx={49} r={1} />
               <path d="M-2-14.87v-2M2-14.87v-2M-2 14.87v2M2 14.87v2M-6-1.5h4v-3M6-1.5h-4v-3M-6 1.5h4v3M6 1.5h-4v3" />
             </g>
           ))}
         </g>
       ))}
+      <RinkLines px={0.22} />
     </g>
   );
 });

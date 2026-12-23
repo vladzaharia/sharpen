@@ -194,10 +194,6 @@ export function DrillReel({
     observer.observe(element);
     return () => observer.disconnect();
   }, [plays, still, stage]);
-  const kit = useJerseys();
-  const calls = scene.calls
-    ?.filter(({ from, to }) => time >= from && time <= to)
-    .map((call) => ({ ...call, text: rinkCue(call.text, scene, kit) }));
   return (
     <fieldset
       ref={stage}
@@ -212,7 +208,7 @@ export function DrillReel({
           scene={scene}
           time={time}
           path={!!path || (time === 0 && !playing)}
-          calls={calls}
+          calls
         />
       </div>
     </fieldset>

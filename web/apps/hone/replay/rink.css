@@ -141,16 +141,11 @@
     fill: none;
     stroke: var(--film-red);
     stroke-width: 0.5;
-  }
-  .hone-rink__lines [data-wide] {
-    stroke-width: 1.1;
+    --rink-red: var(--film-red);
+    --rink-blue: var(--film-blue);
   }
   .hone-rink__lines [data-blue] {
     stroke: var(--film-blue);
-  }
-  .hone-rink__lines [data-dot] {
-    fill: var(--film-red);
-    stroke: none;
   }
   .hone-rink__lines [data-crease] {
     fill: var(--crease);
