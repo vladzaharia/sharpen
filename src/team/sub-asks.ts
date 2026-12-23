@@ -541,6 +541,15 @@ function spotTaken(sql: Sql, ask: AskRow) {
   );
 }
 
+const isIn = (sql: Sql, gameId: string, personId: string) =>
+  sql
+    .exec(
+      "SELECT 1 FROM availability WHERE game_id = ? AND person_id = ? AND status = 'in'",
+      gameId,
+      personId,
+    )
+    .toArray().length > 0;
+
 /**
  * A sub says no after a yes, their own or one said for them: they are out as by their own Out, and the ask goes on where it was
  * unless a waiting player has the spot now. Those who heard nothing yet, or said yes to the filled spot and so lost
@@ -555,6 +564,8 @@ function takeBack(
 ) {
   const key = ask.kind === "goalie" ? "goalies" : "skaters";
   const held = benchCount(sql, ask.game_id)[key].in;
+  // Marked Out since their yes, they are not in that count.
+  const counted = isIn(sql, ask.game_id, personId);
   answer(sql, { personId, rank: () => "player", onTeam: () => false }, now, {
     gameId: ask.game_id,
     status: "out",
@@ -583,7 +594,7 @@ function takeBack(
       .toArray().length > 0;
   if (
     otherGoalieAsk ||
-    benchCount(sql, ask.game_id)[key].in >= held ||
+    (counted && benchCount(sql, ask.game_id)[key].in >= held) ||
     spotTaken(sql, ask)
   ) {
     endAsk(sql, ask.id, "ended", now);
@@ -676,6 +687,12 @@ export function replyAsk(
       );
   }
   if (person.state === "accepted") {
+    // Marked Out since their yes: they take the spot again, if it is still there.
+    if (!isIn(sql, ask.game_id, personId)) {
+      if (spotTaken(sql, ask)) return { state: "taken" };
+      seatSub(sql, ask.game_id, personId, now, by);
+      return { state: "subbing" };
+    }
     // Still in, after the game went to another date.
     if (
       by === null &&

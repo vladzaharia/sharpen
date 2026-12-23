@@ -236,7 +236,6 @@ function rebuildOp(
   }
 }
 
-/** Publish Lineup (a draft) and Update Lineup (a published one): the same write, card revision and told count as Discord's button. */
 /** "Put him in and publish": the one move the publish carries, saved with it or not at all. Never a swap. */
 function putIn(
   sql: Sql,
@@ -266,6 +265,7 @@ function putIn(
   );
 }
 
+/** Publish Lineup (a draft) and Update Lineup (a published one): the same write, card revision and told count as Discord's button. */
 function publishOp(
   caller: LineupCaller,
   now: number,

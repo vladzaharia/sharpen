@@ -464,7 +464,7 @@ function FinalBody({
   const us = home.data?.team.name ?? homeOf(props).team?.name ?? "";
   const them = against(game);
   const { queued, saved } = shownResult(game, ops);
-  const steps = goalsOf(game, score);
+  const steps = goalsOf(game, score, queued?.decidedIn ?? saved?.decidedIn);
   const { read, duties, nameOf } = useDuties({
     guild,
     team: game.teamId,

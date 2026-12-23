@@ -555,6 +555,32 @@ export async function run(h, size) {
   }
 
   {
+    // A later read that fails keeps the list already read.
+    const fake = server(h);
+    const t = await open(size, later);
+    await fake.install(t);
+    await t.page.goto(url("/team/subs"));
+    await t.page.getByRole("button", { name: "Add sub" }).waitFor();
+    await t.page.route(`${h.origin}/api/gameday/bench/subs**`, (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill({ status: 500, json: { error: "Broken" } })
+        : route.fallback(),
+    );
+    const failed = t.page.waitForResponse((r) => r.status() === 500);
+    await t.page.getByRole("button", { name: "Move Cole up" }).click();
+    await failed;
+    await t.page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
+    assert.equal(await t.page.getByText("Couldn’t load subs.").count(), 0);
+    assert.deepEqual(await names(t, /Goalies/), ["Cole", "Remy", "Ines"]);
+    await t.context.close();
+  }
+
+  {
     // Offline the moves wait in order, each carrying the version the one before will make.
     const fake = server(h);
     const t = await open(size, later);

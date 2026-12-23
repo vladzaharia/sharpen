@@ -103,6 +103,9 @@ export async function run(h, size) {
   assert.equal(await hone.count(), 0);
   await shutSetup();
   await p.getByRole("heading", { name: "Lineups off" }).waitFor();
+  await p
+    .getByRole("link", { name: /^Change game, / })
+    .waitFor({ timeout: 5000 });
   await p.getByRole("button", { name: /Maybe 0/ }).waitFor();
   await p
     .getByRole("list", { name: "Players" })

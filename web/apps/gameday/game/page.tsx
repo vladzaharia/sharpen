@@ -18,6 +18,7 @@ import { plural } from "../../../team/format";
 import { Badge } from "../../../ui";
 import { PhoneButton } from "../../device/phone";
 import { untilLine } from "../../player/game/words";
+import { RulebookLink } from "../../rulebook-link";
 import { useRollRows } from "../attendance";
 import {
   BenchPage,
@@ -214,10 +215,11 @@ export function GameDetails(props: ScreenProps) {
     title &&
     (own.roster || (inside && (!off || own.fallbackLineup?.length)))
   ) {
+    const { forwards, defenders } = skatersOf(places, own.answers);
     const line = {
       sign: (<Users aria-hidden />) as ReactElement,
       name: title,
-      fact: own.roster ? plural(skatersOf(places), "skater") : undefined,
+      fact: own.roster ? plural(forwards + defenders, "skater") : undefined,
     };
     parts.push({
       id: "lineup",
@@ -243,7 +245,7 @@ export function GameDetails(props: ScreenProps) {
               name={own.lineupEnabled === false ? "Replies" : "Edit lineup"}
             />
           ) : (
-            <Way to={to("roll")} name="Roll call" />
+            !off && <Way to={to("roll")} name="Roll call" />
           )}
         </>
       ),
@@ -318,6 +320,7 @@ export function GameDetails(props: ScreenProps) {
                 </Link>
               </>
             )}
+            <RulebookLink game team={own.teamId} />
             {own.cardUrl && (
               <a
                 className={buttonClass({})}

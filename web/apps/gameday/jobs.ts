@@ -2,6 +2,7 @@ import type { Job } from "../../../src/shell/jobs";
 import type { Finding } from "../../../src/team/coaching/topics";
 import type { GamedayHome } from "../../../src/team/gameday-home";
 import { sameSpot, slotKind } from "../../../src/team/lineup-slots";
+import { skatersOf } from "./game/places";
 import type { Game } from "./ops";
 import type { GameStep } from "./steps";
 
@@ -151,18 +152,7 @@ export function skatersIn(
   game: Pick<Game, "roster" | "answers" | "lineupEnabled">,
 ) {
   if (game.lineupEnabled === false || !game.roster) return null;
-  const out = new Set(
-    game.answers.flatMap(({ personId, status }) =>
-      status === "in" ? [] : [personId],
-    ),
-  );
-  const seats = game.roster.slots.filter(
-    ({ personId }) => personId && !out.has(personId),
-  );
-  return {
-    forwards: seats.filter(({ slot }) => slotKind(slot) === "line").length,
-    defenders: seats.filter(({ slot }) => slotKind(slot) === "pair").length,
-  };
+  return skatersOf(game.roster.slots, game.answers);
 }
 
 export function troubleOf(

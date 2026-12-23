@@ -254,6 +254,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
   // keys, once the form has left and taken its place in the history with it.
   const closed = !events.layers && added;
   const there = shown?.event.id;
+  const sought = useRef<string>(undefined);
   useEffect(() => {
     if (!closed) return;
     let frame = 0;
@@ -263,7 +264,14 @@ export function EventsPage({ team, guild, today }: ViewProps) {
         return;
       }
       if (there !== closed) {
-        chosen.open(closed);
+        // Opened once: one that no read holds is not sought again after another is chosen.
+        if (sought.current !== closed) {
+          sought.current = closed;
+          chosen.open(closed);
+        } else if (chosen.value !== closed) {
+          adding.current = false;
+          setAdded(undefined);
+        }
         return;
       }
       const heading = document.querySelector<HTMLElement>(
@@ -277,7 +285,7 @@ export function EventsPage({ team, guild, today }: ViewProps) {
     };
     frame = requestAnimationFrame(go);
     return () => cancelAnimationFrame(frame);
-  }, [closed, there, chosen.open]);
+  }, [closed, there, chosen.value, chosen.open]);
 
   const tell = useContext(RallyTells);
   // Rows of a read still on its way say nothing about how many are coming.

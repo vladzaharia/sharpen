@@ -425,24 +425,22 @@ export function Lineup(props: ScreenProps) {
                   width={0.7}
                   lines={enabled ? [up?.name ?? "Line 1"] : ["Lineups off"]}
                   aside={
-                    enabled && (
-                      <span className="rally-board__when">
-                        <ChangeGame props={props} className="rally-board__game">
-                          <Crest
-                            size={34}
-                            decorative
-                            team={clubCrest({
-                              name: String(game.opponent ?? "Practice"),
-                              logo: game.opponentLogo as string | null,
-                              color:
-                                (game.opponentColor as string | null) ?? null,
-                            })}
-                          />
-                          <b>{String(game.opponent ?? "Practice")}</b>
-                        </ChangeGame>
-                        <Clock {...timeParts(game.startsAt, game.timeZone)} />
-                      </span>
-                    )
+                    <span className="rally-board__when">
+                      <ChangeGame props={props} className="rally-board__game">
+                        <Crest
+                          size={34}
+                          decorative
+                          team={clubCrest({
+                            name: String(game.opponent ?? "Practice"),
+                            logo: game.opponentLogo as string | null,
+                            color:
+                              (game.opponentColor as string | null) ?? null,
+                          })}
+                        />
+                        <b>{String(game.opponent ?? "Practice")}</b>
+                      </ChangeGame>
+                      <Clock {...timeParts(game.startsAt, game.timeZone)} />
+                    </span>
                   }
                 />
               </div>
