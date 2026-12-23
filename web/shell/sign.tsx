@@ -61,6 +61,7 @@ import {
   UserPlus,
   UserRound,
   Users,
+  Utensils,
 } from "lucide-react";
 import { createContext, type ReactElement, useContext } from "react";
 import { Crest, type CrestTeam, Plate } from "../../packages/ui/src";
@@ -128,6 +129,7 @@ const icons: Record<string, LucideIcon> = {
   "user-plus": UserPlus,
   "user-round": UserRound,
   users: Users,
+  utensils: Utensils,
 };
 /** Drawn on the grid of the icons, for what they lack. */
 const glyphs: Record<string, ReactElement> = {
