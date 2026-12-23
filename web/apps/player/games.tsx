@@ -89,8 +89,9 @@ export function GamesPage() {
     team &&
     ((games.error instanceof ApiError && games.error.status === 400) ||
       (data && !teams.some((entry) => entry.id === team)));
+  // The season list is taken from this read only once the results are drawn.
   const missingSeason =
-    data && season && !seasons.some((entry) => entry.id === season);
+    data && !ahead && season && !seasons.some((entry) => entry.id === season);
   useEffect(() => {
     if ((!missingTeam && !missingSeason) || !isCurrent()) return;
     void navigate({
