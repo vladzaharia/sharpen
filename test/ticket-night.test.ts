@@ -27,6 +27,8 @@ const inServer = <T>(run: (core: Core, sql: SqlStorage) => T | Promise<T>) =>
 type Sent = { method: string; url: string; id: string; body: string };
 let sent: Sent[] = [];
 let down = false;
+/** Discord refuses a new message for good. */
+let refused = false;
 const posts = () => sent.filter((one) => one.method === "POST");
 const edits = (id: string) =>
   sent.filter((one) => one.method === "PATCH" && one.id === id);
@@ -35,6 +37,7 @@ beforeEach(() => {
   vi.setSystemTime(NOON);
   sent = [];
   down = false;
+  refused = false;
   outbound.mockImplementation(async (input: unknown, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     const url = String(input);
@@ -44,6 +47,11 @@ beforeEach(() => {
         : String(init?.body ?? "");
     if (down && method === "POST")
       return Response.json({ code: 0, message: "No" }, { status: 500 });
+    if (refused && method === "POST" && url.includes(`/channels/${channelId}/`))
+      return Response.json(
+        { code: 50013, message: "Missing Permissions" },
+        { status: 403 },
+      );
     const id = url.match(/messages\/(\d+)/)?.[1] ?? nextId();
     if (url.includes(`/channels/${channelId}/`))
       sent.push({ method, url, id, body });
@@ -198,6 +206,22 @@ it("leaves the first alone until the second has an id, also after a restart", as
   await wakeAt(at(3, 1));
   expect(posts()).toHaveLength(2);
   shrunkTo(first, posts()[1]?.id as string);
+});
+
+it("keeps the first ticket alive when the second can never be sent", async () => {
+  expectLogs("picture_refused", "post_unavailable");
+  const first = await posted();
+  refused = true;
+  await wakeAt(at(3));
+  await wake();
+  await inServer((_, sql) => {
+    sql.exec("UPDATE games SET status = 'cancelled' WHERE id = 'g1'");
+    sql.exec("UPDATE posts SET revision = revision + 1, next_attempt = 0");
+  });
+  await wakeAt(at(3, 1));
+  await wake();
+  expect(posts()).toHaveLength(1);
+  expect(edits(first).at(-1)?.body).toMatch(/cancel/i);
 });
 
 it("posts none for a game moved out of today, and one on its new day", async () => {

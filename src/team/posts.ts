@@ -27,6 +27,7 @@ import { finalTicket } from "./ticket/final";
 import {
   NIGHT_STATES,
   nightTicket,
+  mergeUnsent,
   splitTicket,
   weekLine,
 } from "./ticket/night";
@@ -504,6 +505,7 @@ export function nightfall(core: Core, now: number) {
     const game = gameOf(core, post);
     if (game) splitTicket(core, game, factsOf(core, game), now);
   }
+  mergeUnsent(core);
 }
 
 /** Puts a ticket that was deleted twice back in its channel. One that stands is left alone. */

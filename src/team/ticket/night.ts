@@ -402,3 +402,25 @@ export function splitTicket(
     cardPostId(game.id),
   );
 }
+
+/**
+ * A night's ticket that was never sent and will not be gives the first message back, so it goes on saying what the
+ * game is. The week row stays, retired, so that the night does not split a second time.
+ */
+export function mergeUnsent(core: Core) {
+  const { sql } = core.storage;
+  for (const week of sql
+    .exec<{ id: string; card: string; message_id: string }>(
+      `SELECT w.id, c.id AS card, w.message_id FROM posts w JOIN posts c ON c.id = 'game:' || w.subject || ':card'
+       WHERE w.module = 'team' AND w.kind = 'game-week' AND w.active = 1 AND w.message_id IS NOT NULL
+         AND w.published_phase = 'full' AND c.active = 0 AND c.message_id IS NULL`,
+    )
+    .toArray()) {
+    sql.exec("UPDATE posts SET active = 0 WHERE id = ?", week.id);
+    sql.exec(
+      "UPDATE posts SET active = 1, message_id = ?, published_revision = -1, revision = revision + 1, attempts = 0, next_attempt = 0, last_error = NULL WHERE id = ?",
+      week.message_id,
+      week.card,
+    );
+  }
+}
