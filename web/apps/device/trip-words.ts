@@ -26,11 +26,19 @@ export function lostTrip(plans: Plan[], chosen?: string) {
 }
 /** What a trip that is no longer ahead has to say: which game, and what became of it. */
 export function changedWords(
-  plan?: Pick<Plan, "cancelled" | "final">,
+  plan?: Pick<Plan, "cancelled" | "final" | "start" | "place">,
   row?: Pick<
     PlayerGameRow,
-    "state" | "startsAt" | "timeZone" | "place" | "opponent" | "kind"
+    | "state"
+    | "startsAt"
+    | "endsAt"
+    | "timeZone"
+    | "place"
+    | "opponent"
+    | "kind"
+    | "mine"
   >,
+  now = Date.now(),
 ) {
   const name =
     row &&
@@ -44,10 +52,15 @@ export function changedWords(
           ? "Final"
           : undefined;
   if (state) return { name, lines: [state] };
-  if (!row) return plan && { name, lines: ["Over"] };
+  if (row?.mine?.status === "out") return { name, lines: ["Out"] };
+  if (!row || row.endsAt * 1000 <= now)
+    return (plan || row) && { name, lines: ["Over"] };
   return {
     name,
-    moved: true,
+    // Only what the trip knew can have changed. A rink's room is not another place.
+    moved:
+      !!plan &&
+      (plan.start !== row.startsAt * 1000 || !row.place.startsWith(plan.place)),
     lines: [
       dateShort(row.startsAt, row.timeZone),
       clock(row.startsAt, row.timeZone),

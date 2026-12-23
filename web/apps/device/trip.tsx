@@ -218,6 +218,7 @@ export default function TripPage({ phone }: { phone: Phone }) {
               plan={past}
               agenda={agenda}
               left={options.length}
+              now={now}
             />
             {trouble}
             {!!options.length && (
@@ -314,14 +315,16 @@ function Changed({
   plan,
   agenda,
   left,
+  now,
 }: {
   id?: string;
   plan?: Plan;
   agenda: Agenda;
   left: number;
+  now: number;
 }) {
   const row = useNamedGame(id, agenda);
-  const said = changedWords(plan, row);
+  const said = changedWords(plan, row, now);
   if (!said)
     return (
       <Poster
