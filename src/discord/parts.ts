@@ -96,7 +96,6 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   next: "next",
   calendar: "calendar",
   leavelist: "waitlist",
-  here: "roll_here",
   else: "people",
   session: "blade",
   browse: "radius_ring",

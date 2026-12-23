@@ -192,7 +192,6 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("answer_in", [
     "inlate",
     "ontime",
-    "here",
     "in",
     "in-other",
     "still-in",
@@ -264,7 +263,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("lineup_published", ["publish-anyway"]),
   ...anyOf("waitlist", ["to-waitlist"]),
   ...anyOf("mvp", ["mvp"]),
-  ...anyOf("roll_here", ["confirm-roll"]),
+  ...anyOf("roll_here", ["confirm-roll", "here"]),
   ...anyOf("sync", ["sync", "retry"]),
   ...anyOf("link_linked", ["claim", "link"]),
   ...anyOf("link_unlinked", ["not-me", "unlink"]),

@@ -143,7 +143,7 @@ const inFor = async (b: Bench) => {
   await b.alarm();
   return b.press("tm:game:northshore:in");
 };
-const nextView = (b: Bench) => b.press("Next");
+const nextView = (b: Bench) => b.command("next", [], "Bo");
 /** The offer's own button, and its form. */
 const takeOffer = async (b: Bench) => {
   await b.press("Reserve a slot");
