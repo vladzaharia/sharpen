@@ -100,10 +100,11 @@ const first = (sessions: Session[]) => sessions[0] as Session;
 
 beforeEach(async () => {
   // Only the arenas the tests use have sessions: each tick renders every session it is fed.
-  feed.sessions = ["kraken", "snoking-kirkland"].flatMap((id) => [
-    ...arenaWeek(id, 0).sessions,
-    ...dropInWeek(id, 0).sessions,
-  ]);
+  feed.sessions = [
+    ...stickPucks(),
+    ...dropIns(),
+    ...dropInWeek("snoking-kirkland", 0).sessions,
+  ];
   calls.length = 0;
   vi.setSystemTime(Date.parse(SUNDAY));
   outbound.mockImplementation(async (url, init) => {
@@ -124,7 +125,12 @@ beforeEach(async () => {
     );
   });
   await verifyStored();
-  await pass();
+  // Until a pass sends nothing: an arena posted out of turn is posted again.
+  let sent = -1;
+  while (calls.length > sent) {
+    sent = calls.length;
+    await pass();
+  }
   calls.length = 0;
 });
 
@@ -184,6 +190,9 @@ const picksOf = (reply: Reply) =>
     .flatMap((s) => s.options ?? [])
     .filter((o) => o.default)
     .map((o) => o.value);
+/** What a member's picker has ticked when they open it again. */
+const ticked = async (user: string) =>
+  picksOf(await handled(press(BUTTON, user)));
 const rows = () =>
   sql((db) =>
     db
@@ -206,7 +215,7 @@ describe("I'm going for drop-ins", () => {
   it("the button opens a picker of drop-ins only", async () => {
     const reply = await handled(press(BUTTON, MAYA));
     expect(reply.type).toBe(4);
-    expect(words(reply)).toContain("Drop in · Kraken Community Iceplex");
+    expect(words(reply)).toContain("Which Drop-ins are you going to?");
     const [menu] = selects(reply);
     expect(menu?.custom_id).toBe(`${PICK}`);
     const options = menu?.options ?? [];
@@ -226,11 +235,9 @@ describe("I'm going for drop-ins", () => {
     const option = selects(again)[0]?.options?.find(
       (o) => o.value === sessionKey(planned),
     );
-    expect(option?.label).toBe(
-      "Thu, Dec 17 · 6:00 AM to 7:15 AM · Rink 2 · Novice",
-    );
-    expect(option?.description).toBe(
-      "12 skater spots left · 1 goalie spot left",
+    expect(option?.label).toBe("Thu 17, 6:00 AM, Rink 2, Novice");
+    expect(option?.description?.replaceAll("\u00a0", " ")).toBe(
+      "12 skater and 1 goalie spot",
     );
   });
 
@@ -239,12 +246,13 @@ describe("I'm going for drop-ins", () => {
     const target = await urlOf(`di:${WEEK}:kraken`);
     const reply = await handled(press(PICK, MAYA, [key]));
     expect(reply.type).toBe(7);
-    expect(picksOf(reply)).toEqual([key]);
+    expect(words(reply)).toContain("You're going");
+    expect(await ticked(MAYA)).toEqual([key]);
     expect(await rows()).toEqual([{ session_key: key, user_id: MAYA }]);
     await pass();
     expect(patches()).toHaveLength(1);
     expect(patches()[0]?.url).toContain(target);
-    expect(JSON.stringify(patches()[0]?.body)).toContain(`<@${MAYA}>`);
+    expect(JSON.stringify(patches()[0]?.body)).toContain("Skater skates");
     expect(calls.filter((c) => c.method !== "PATCH")).toEqual([]);
     expect(await revs()).toEqual([
       { kind: "drop-in", going_rev: 1 },
@@ -282,7 +290,7 @@ describe("I'm going for drop-ins", () => {
     diUrl = await urlOf(`di:${WEEK}:kraken`);
     const reply = await handled(press(PICK, MAYA, []));
     await pass();
-    expect(picksOf(reply)).toEqual([]);
+    expect(words(reply)).toContain("You're not going");
     expect((await rows()).map((r) => r.session_key)).toEqual([spKey]);
     expect(patches().map((c) => c.url)).toEqual([
       expect.stringContaining(diUrl),
@@ -306,8 +314,7 @@ describe("I'm going for drop-ins", () => {
       { session_key: keys[0], user_id: MAYA },
       { session_key: keys[1], user_id: THEO },
     ]);
-    const reply = await handled(press(PICK, MAYA, [keys[0] as string]));
-    expect(picksOf(reply)).toEqual([keys[0]]);
+    expect(await ticked(MAYA)).toEqual([keys[0]]);
   });
 
   it("offers only open positions and refuses a stale choice without dropping an earlier pick", async () => {
@@ -326,7 +333,7 @@ describe("I'm going for drop-ins", () => {
     );
     expect(selects(reply)[1]?.options?.some((o) => o.value === key)).toBe(true);
     expect(words(await handled(press(PICK, THEO, [key])))).toContain(
-      "Skaters full",
+      "is full. You were not added",
     );
     expect(picksOf(await handled(press(BUTTON, MAYA)))).toEqual([key]);
     expect(await rows()).toEqual([{ session_key: key, user_id: MAYA }]);
@@ -341,7 +348,7 @@ describe("I'm going for drop-ins", () => {
     await pass();
     calls.length = 0;
     const again = await handled(press(PICK, MAYA, [key], id));
-    expect(picksOf(again)).toEqual([key]);
+    expect(words(again)).toContain("Nothing changed");
     expect(await rows()).toEqual([{ session_key: key, user_id: MAYA }]);
     await pass();
     expect(await revs()).toEqual([
@@ -357,7 +364,7 @@ describe("I'm going for drop-ins", () => {
     await evictDurableObject(workshop());
     const reply = await handled(press(PICK, MAYA, [key]));
     expect(reply.type).toBe(7);
-    expect(picksOf(reply)).toEqual([key]);
+    expect(words(reply)).toContain("You're going");
     expect(await rows()).toEqual([{ session_key: key, user_id: MAYA }]);
   });
 
@@ -378,7 +385,7 @@ describe("I'm going for drop-ins", () => {
     vi.setSystemTime(Date.parse("2026-12-14T20:00:00Z"));
     const reply = await handled(press(PICK, MAYA, [key]));
     expect(reply.type).toBe(7);
-    expect(words(reply)).toContain("Already started");
+    expect(words(reply)).toContain("You were not added");
     expect(await rows()).toEqual([]);
   });
 
