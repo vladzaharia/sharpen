@@ -526,7 +526,7 @@ function Hem({ club }: { club: Club }) {
         next.focus();
       }}
     >
-      {club.rows.map(({ app, server }) => {
+      {club.rows.map(({ app, server }, index, { length }) => {
         // Two apps can describe the same game. That fact is said once, beside Stride.
         const same =
           app.id === "gameday" && server.context === player?.server.context;
@@ -537,7 +537,10 @@ function Hem({ club }: { club: Club }) {
             ? ""
             : teams;
         const preload = APP_PRELOAD[app.id];
-        const own = { "--own": APP_DEFAULT_ACCENTS[app.id] } as CSSProperties;
+        const own = {
+          "--own": APP_DEFAULT_ACCENTS[app.id],
+          "--at": (index + 0.5) / length - 0.5,
+        } as CSSProperties;
         const face = (
           <span className="home-apps__in" key={app.id}>
             <span
@@ -557,6 +560,7 @@ function Hem({ club }: { club: Club }) {
           <ExternalLink
             key={app.id}
             className="home-apps__stripe"
+            data-app={app.id}
             style={own}
             href={appHref(
               `${app.route}?guild=${encodeURIComponent(club.guildId)}`,
@@ -568,6 +572,7 @@ function Hem({ club }: { club: Club }) {
           <Link
             key={app.id}
             className="home-apps__stripe"
+            data-app={app.id}
             style={own}
             to={app.route}
             search={search}

@@ -247,6 +247,8 @@
   @media (min-width: 68.75em) {
     .shell-door:is(:has(> .shell-door__side > *), [data-pane-held] *) {
       --wing: clamp(400px, 31vw, 560px);
+      /* How far the cut takes the page's end back, for each pixel down. */
+      --bite: var(--tan);
 
       grid-template-columns: minmax(0, 1fr) var(--wing);
 
