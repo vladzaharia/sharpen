@@ -180,7 +180,13 @@ describe("the state of a ticket", () => {
   it("changes by itself only at the moments it names", () => {
     const given = facts({ moved: { at: week, from: START - HOUR } });
     const edges = ticketEdges(given, week);
-    expect(edges).toEqual([week + 2 * DAY, noon, START, editedUntil(given)]);
+    expect(edges).toEqual([
+      week + 2 * DAY,
+      at("2026-12-17T08:00Z"),
+      noon,
+      START,
+      editedUntil(given),
+    ]);
     for (let now = week; now < START + DAY; now += HOUR / 4) {
       const before = ticketState(given, now);
       const next = ticketEdges(given, now)[0] as number;

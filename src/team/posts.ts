@@ -36,6 +36,7 @@ import {
   ticketFacts,
   ticketState,
 } from "./ticket/state";
+import { gameDayFrom } from "./ticket/times";
 import { weekTicket } from "./ticket/week";
 import { quietAdjust } from "./timing";
 import { whoIsIn } from "./whos-in";
@@ -410,7 +411,13 @@ export const gameCard: PostKind = {
     const now = Date.now() / 1000;
     if (now >= editedUntil({ endsAt: game.ends_at })) return "kept";
     const facts = ticketFacts(core.storage.sql, game);
-    return `${ticketState(facts, now)}${isNight(facts, now) ? ":night" : ""}`;
+    const night = isNight(facts, now);
+    // The night's ticket carries the day's word, which midnight changes.
+    const early =
+      night && now < gameDayFrom(facts.startsAt, facts.timeZone)
+        ? ":tomorrow"
+        : "";
+    return `${ticketState(facts, now)}${early}${night ? ":night" : ""}`;
   },
   edges(core, post) {
     const game = gameOf(core, post);

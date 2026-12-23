@@ -27,7 +27,7 @@ import { readRoster } from "../roster";
 import { whoIsIn } from "../whos-in";
 import { whoFacts } from "../whos-in-discord";
 import { isNight, type TicketFacts, type TicketState } from "./state";
-import { clock, dayClock } from "./times";
+import { clock, dayClock, dayWord } from "./times";
 import { gameWords, kitFact } from "./week";
 
 /** The states the second ticket draws itself; a move or a call off reads the same day and night. */
@@ -49,19 +49,6 @@ const zoned = (at: number, timeZone: string) =>
   );
 const dateOf = (at: number, timeZone: string) =>
   zoned(at, timeZone).toPlainDate();
-
-/** "Tonight", "Today" for a game in daylight, "Tomorrow" the evening before an early one. */
-function dayWord(game: CardGame, now: number) {
-  const starts = zoned(game.starts_at, game.time_zone);
-  if (
-    Temporal.PlainDate.compare(
-      dateOf(now, game.time_zone),
-      starts.toPlainDate(),
-    ) < 0
-  )
-    return "Tomorrow";
-  return starts.hour < 17 ? "Today" : "Tonight";
-}
 
 const personName = (core: Core, personId: string) =>
   core.storage.sql
@@ -149,7 +136,7 @@ export function nightTicket(
   now: number,
 ): Message {
   const practice = game.kind === "practice";
-  const word = dayWord(game, now);
+  const word = dayWord(game.starts_at, game.time_zone, now);
   const rink = name(game.rink.trim());
   const at = clock(game.starts_at, game.time_zone);
   const against = game.opponent ? `vs ${name(game.opponent)}` : versus(game);

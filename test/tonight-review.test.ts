@@ -86,3 +86,45 @@ describe.skipIf(brokenMode)("In, and late into a full game", () => {
     }).build();
   });
 });
+
+const second = (bench: Bench) =>
+  JSON.stringify(
+    bench.out.findLast(
+      (out) =>
+        !out.reader &&
+        JSON.stringify(out.message).includes("tm:game:northshore:"),
+    )?.message,
+  );
+const posted = async (bench: Bench, local: string) => {
+  bench.at(local);
+  await bench.alarm();
+};
+
+describe.skipIf(brokenMode)("the day's word", () => {
+  it("is Today on the morning of a game posted the evening before", async () => {
+    await stored(
+      club("2026-12-16T09:00", game({ at: "2026-12-17T12:00" }), lines),
+      async (bench) => {
+        await bench.alarm();
+        await posted(bench, "2026-12-16T18:10");
+        expect(second(bench)).toContain("Tomorrow");
+        await posted(bench, "2026-12-17T00:05");
+        expect(second(bench)).toContain("Today");
+        expect(second(bench)).not.toContain("Tomorrow");
+      },
+    ).build();
+  });
+
+  it("is Tonight all evening before a 12:15 AM game", async () => {
+    await stored(
+      club("2026-12-17T09:00", game({ at: "2026-12-18T00:15" }), lines),
+      async (bench) => {
+        await bench.alarm();
+        await posted(bench, "2026-12-17T18:10");
+        expect(second(bench)).toContain("Tonight");
+        await posted(bench, "2026-12-18T00:05");
+        expect(second(bench)).toContain("Tonight");
+      },
+    ).build();
+  });
+});

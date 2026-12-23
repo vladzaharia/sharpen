@@ -8,7 +8,13 @@ import { teamRoom } from "../rink/room";
 import { readRoster } from "../roster";
 import { gameSettings } from "../settings";
 import { benchCount } from "../waitlist";
-import { EDITED_FOR, MOVED_FOR, nightFrom, sameEvening } from "./times";
+import {
+  EDITED_FOR,
+  gameDayFrom,
+  MOVED_FOR,
+  nightFrom,
+  sameEvening,
+} from "./times";
 
 export type TicketState =
   // The week
@@ -125,7 +131,13 @@ export function ticketEdges(facts: TicketFacts, now: number): number[] {
   ].flatMap((at) => (at ? [at + MOVED_FOR] : []));
   const live =
     facts.status === "scheduled"
-      ? [night(facts), facts.startsAt, ...moves]
+      ? [
+          night(facts),
+          // "Tomorrow" becomes the day's own word.
+          gameDayFrom(facts.startsAt, facts.timeZone),
+          facts.startsAt,
+          ...moves,
+        ]
       : [];
   return [...new Set([...live, editedUntil(facts)])]
     .filter((at) => at > now)
