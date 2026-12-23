@@ -812,9 +812,7 @@ describe("Ice plans from Discord", () => {
       goalie: true,
       drills: session.plan?.drills,
     });
-    expect((await click(now.id("Log it"))).text).toContain(
-      "plan changed",
-    );
+    expect((await click(now.id("Log it"))).text).toContain("plan changed");
     expect((await state()).log).toHaveLength(1);
     expect((await build("4g")).text).toContain("Choose players");
     expect((await build("1s", "121")).text).toContain("Choose 5 to 120");

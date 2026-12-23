@@ -85,7 +85,7 @@ const planTaken = async (bench: Bench) => {
 };
 const entry = async (bench: Bench) => {
   await done(bench);
-  await bench.press("Workout log", "Bo");
+  await bench.press("Training log", "Bo");
   return bench.press(id("away-entry"), "Bo", [first(bench)]);
 };
 
@@ -199,7 +199,7 @@ const scenes: Scene[] = [
   scene("Done", done),
   scene("Workout log", async (bench) => {
     await done(bench);
-    return bench.press("Workout log", "Bo");
+    return bench.press("Training log", "Bo");
   }),
   scene("A logged workout", entry),
   scene("Remove from log", async (bench) => {

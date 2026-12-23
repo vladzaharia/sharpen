@@ -1,12 +1,10 @@
 import { counted } from "../../copy";
 import { clock } from "../../core/game-clock";
-import { DEFAULT_TIMEZONE } from "../../zones";
-import { loggedSheet } from "../../training/away/session";
-import type { WorkoutLog } from "../../training/away/workout";
-import { awayAction } from "./discord-away";
 import { cut, fact, pick, press, text } from "../../discord/parts";
 import { local } from "../../discord/views/private";
 import { escapeMarkdown } from "../../discord-layout";
+import { loggedSheet } from "../../training/away/session";
+import type { WorkoutLog } from "../../training/away/workout";
 import {
   activity,
   groupLabel,
@@ -15,6 +13,8 @@ import {
 } from "../../training/practice";
 import { goalieSessionPace, validSetup } from "../../training/summary";
 import { elapsedSeconds } from "../../training/timing";
+import { DEFAULT_TIMEZONE } from "../../zones";
+import { awayAction } from "./discord-away";
 import { check, keyOf, type Training } from "./discord-controls";
 import {
   drawn,
@@ -204,11 +204,12 @@ function history(
         (page + 1) * 25 < entries.length &&
           press("older", c.id(action, page + 1)),
       ),
-      !shared && some(
-        press("logmore", c.id("library"), {
-          label: entries.length ? undefined : "Log a drill",
-        }),
-      ),
+      !shared &&
+        some(
+          press("logmore", c.id("library"), {
+            label: entries.length ? undefined : "Log a drill",
+          }),
+        ),
     ],
     done,
     back: c.id("plan"),

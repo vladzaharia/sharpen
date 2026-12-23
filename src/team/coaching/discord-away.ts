@@ -38,9 +38,9 @@ import {
 import { ratingText } from "../../training/platform";
 import { awayLibrary, browse } from "./discord-away-library";
 import { check, keyOf, link, type Training } from "./discord-controls";
-import { trainingLog } from "./discord-sessions";
 import { panel, some, usClub } from "./discord-library";
 import { overview, routines } from "./discord-routines";
+import { trainingLog } from "./discord-sessions";
 import { editWorkout, finishPrompt } from "./discord-workout";
 
 function instructions(x: Exercise) {

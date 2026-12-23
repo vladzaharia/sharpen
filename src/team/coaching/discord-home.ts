@@ -162,11 +162,7 @@ export function home(c: Training, picker: object[]) {
             : "### No drill yet",
         ),
         ...(next
-          ? [
-              text(
-                `${textEmoji("game")} ${escapeMarkdown(next.title)}`,
-              ),
-            ]
+          ? [text(`${textEmoji("game")} ${escapeMarkdown(next.title)}`)]
           : []),
         ...(buttons.length ? [row(buttons as unknown as Buttons)] : []),
         pick(c.id("more"), "More training", more),
