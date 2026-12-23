@@ -66,7 +66,7 @@ export function checkGoalie(capture) {
       assert.notEqual(await skill.textContent(), skater);
       if (t.size[0] === "desktop") {
         await visitHone(page, "TrainAway Training");
-        await heading("Goalie TrainAway");
+        await heading("Goalie workout");
         await skillPlan();
         await skill.filter({ hasText: "Finding center" }).waitFor();
         assert.equal(await add.count(), 0);
@@ -106,7 +106,7 @@ export function checkGoalie(capture) {
       assert.equal(await skill.textContent(), skater);
       if (t.size[0] === "desktop") {
         await visitHone(page, "TrainAway Training");
-        await heading("Skater TrainAway");
+        await heading("A good first one");
       }
       const quick = await openAccount(page);
       const goalies = quick.getByRole("switch", {
