@@ -77,6 +77,12 @@ describe("the unlisted Hone+ guide", () => {
     }
   });
 
+  it("keeps its pictures to its own pages", () => {
+    for (const [path, html] of Object.entries(pages))
+      if (!unlisted.includes(path))
+        expect(html, path).not.toMatch(/\/docs\/img\/hone-plus-/);
+  });
+
   it("is named in no list", async () => {
     // Every other guide, with its menu, search and links; the home page is one.
     for (const [path, html] of Object.entries(pages))
