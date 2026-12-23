@@ -934,6 +934,58 @@ export const messagesFixture = {
   },
 };
 
+/** The next game with its headcount, as the week's games are read. */
+export const nextGames = (skaters = 11, goalies = 1) => {
+  const at = new Date(nextTimes * 1000);
+  const clock = (options) =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Los_Angeles",
+      ...options,
+    }).format(at);
+  return {
+    today: new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Los_Angeles",
+    }).format(new Date()),
+    likely: [],
+    teams: [
+      {
+        id: team.id,
+        name: team.name,
+        logo: team.logo_emoji_id,
+        color: team.label_color,
+      },
+    ],
+    games: [
+      {
+        id: "g-next",
+        teamId: team.id,
+        startsAt: nextTimes,
+        endsAt: nextTimes + 4500,
+        home: true,
+        date: clock({}),
+        time: clock({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
+        opponent: "Fog Hawks",
+        opponentColor: null,
+        opponentLogo: null,
+        rink: "Harbor Ice",
+        lockerRoom: "",
+        jersey: null,
+        kind: "league",
+        counts: { in: skaters + goalies, maybe: 0, out: 0, noReply: 2 },
+        lineup: null,
+        seats: {
+          skaters,
+          maximum: 12,
+          goalies: Array.from({ length: goalies }, (_, index) => ({
+            name: `Goalie ${index + 1}`,
+          })),
+        },
+        postFailed: false,
+      },
+    ],
+  };
+};
+
 const ruleSet = {
   id: "set1",
   authority: "league",
@@ -984,7 +1036,7 @@ export async function officeReads(page) {
       teams: teams.map(({ id, name }) => ({ id, name })),
       likelySuspensions: 0,
     }),
-    "/api/team/overview-games": () => ({ teams: [], games: [] }),
+    "/api/team/overview-games": () => nextGames(),
     "/api/team/league": () => leagueStates.healthy,
     "/api/team/season": () => ({ ...seasonStates.open, guildId }),
     "/api/team/players": () => ({
