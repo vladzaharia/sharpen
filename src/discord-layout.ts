@@ -296,7 +296,8 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("link_linked", ["claim", "link"]),
   ...anyOf("link_unlinked", ["not-me", "unlink"]),
   ...anyOf("link_suggested", ["ask-access"]),
-  ...anyOf("stats", ["stats", "season", "game-stats", "leaders", "film"]),
+  ...anyOf("stats", ["stats", "season", "game-stats", "leaders"]),
+  ...anyOf("film", ["film"]),
   ...anyOf("history", [
     "train-away-log",
     "group-away-log",

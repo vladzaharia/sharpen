@@ -2,6 +2,11 @@
 // Discord keeps the artwork of an emoji for good and messages already in channels name it by id, so new artwork
 // goes up under a new name (`<file name>_<hash of the PNG>`) beside the old, and nothing is deleted unless asked.
 
+// What Discord takes: emoji per application, characters in a name, bytes in a file.
+const PLACES = 2000;
+const NAME_LENGTH = 32;
+const FILE_BYTES = 256 * 1024;
+
 export type EmojiFile = { file: string; bytes: Uint8Array<ArrayBuffer> };
 export type EmojiEntry = {
   id: string;
@@ -53,7 +58,6 @@ function dataUrl({ file, bytes }: EmojiFile) {
   const header = String.fromCharCode(...bytes.subarray(0, 6));
   const valid =
     bytes.length >= 24 &&
-    bytes.length <= 256 * 1024 &&
     (gif
       ? /^GIF8[79]a$/.test(header) &&
         view.getUint16(6, true) === 128 &&
@@ -69,29 +73,68 @@ function dataUrl({ file, bytes }: EmojiFile) {
 
 /**
  * Uploads every file whose artwork the application does not have, and returns the ids of the set. A rerun
- * uploads nothing. `deleteOld` removes the earlier artwork of these files, never anything else: run it only once
- * the ids of the new artwork are live.
+ * uploads nothing. `deleteOld` removes the earlier artwork of these files, never anything else, and messages
+ * already posted lose it. It is refused unless every file is already uploaded and `live`, the committed ids of
+ * the deployed app, are the ones it would keep. Every refusal comes before anything is sent.
  */
 export async function registerEmojis({
   applicationId,
   files,
   request,
   deleteOld = false,
+  live,
 }: {
   applicationId: string;
   files: EmojiFile[];
   request: EmojiRequest;
   deleteOld?: boolean;
+  live?: EmojiIds;
 }): Promise<{ ids: EmojiIds; uploaded: string[]; deleted: string[] }> {
   const base = `/applications/${applicationId}/emojis`;
-  const images = files.map((file) => ({ file, image: dataUrl(file) }));
+  const planned = await Promise.all(
+    files.map(async (file) => {
+      const art = await artHash(file.bytes);
+      const name = `${file.file.replace(/\.(png|gif)$/, "")}_${art}`;
+      if (name.length > NAME_LENGTH)
+        throw new Error(
+          `${name} cannot be uploaded: its name is ${name.length} characters long and Discord allows ${NAME_LENGTH}.`,
+        );
+      if (file.bytes.length > FILE_BYTES)
+        throw new Error(
+          `${name} cannot be uploaded: its file is ${file.bytes.length} bytes and Discord allows ${FILE_BYTES}.`,
+        );
+      return { key: emojiKey(file.file), art, name, image: dataUrl(file) };
+    }),
+  );
   const existing =
     ((await request("GET", base)) as { items?: Remote[] } | null)?.items ?? [];
+  const missing = planned.filter(
+    ({ name }) => !existing.some((item) => item.name === name),
+  );
+  const free = Math.max(0, PLACES - existing.length);
+  if (missing.length > free)
+    throw new Error(
+      `${missing[free]!.name} cannot be uploaded: the application has ${free} free places of ${PLACES} and ${missing.length} emoji are new.`,
+    );
+  if (deleteOld) {
+    if (missing.length)
+      throw new Error(
+        `Nothing was deleted: ${missing.length} emoji are not uploaded yet (${missing[0]!.name} first). Upload without --delete-old, commit the ids and deploy.`,
+      );
+    const differs = planned.find(
+      ({ key, name }) =>
+        live?.applicationId !== applicationId ||
+        live.emojis[key]?.id !==
+          existing.find((item) => item.name === name)!.id,
+    );
+    if (differs)
+      throw new Error(
+        `Nothing was deleted: the id of ${differs.name} is not the one committed at origin/main. Merge and deploy the ids first.`,
+      );
+  }
   const ids: EmojiIds = { applicationId, emojis: {} };
   const uploaded: string[] = [];
-  for (const { file, image } of images) {
-    const art = await artHash(file.bytes);
-    const name = `${file.file.replace(/\.(png|gif)$/, "")}_${art}`;
+  for (const { key, art, name, image } of planned) {
     let emoji = existing.find((item) => item.name === name);
     if (!emoji) {
       const made = await request("POST", base, { name, image });
@@ -99,7 +142,7 @@ export async function registerEmojis({
       if (!emoji) throw new Error(`Discord did not create ${name}`);
       uploaded.push(name);
     }
-    ids.emojis[emojiKey(file.file)] = {
+    ids.emojis[key] = {
       id: emoji.id,
       name: emoji.name,
       animated: Boolean(emoji.animated),

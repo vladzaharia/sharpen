@@ -116,15 +116,55 @@ describe("registering emoji", () => {
 
   it("deletes only the earlier artwork of the set, and only when told to", async () => {
     const app = application(old);
+    const run = { applicationId, files, request: app.request };
+    const { ids } = await registerEmojis(run);
     const { deleted } = await registerEmojis({
-      applicationId,
-      files,
-      request: app.request,
+      ...run,
       deleteOld: true,
+      live: ids,
     });
     expect(deleted.sort()).toEqual(["number_07", "sharpen", "sharpen_clock"]);
     expect(app.items.map((item) => item.name)).toContain("sharpen_retired");
     expect(app.items.map((item) => item.name)).toContain("t0123456789_rivals");
+  });
+
+  it("deletes nothing on a first run or before the new ids are committed", async () => {
+    const app = application(old);
+    const run = { applicationId, files, request: app.request };
+    await expect(registerEmojis({ ...run, deleteOld: true })).rejects.toThrow(
+      "not uploaded yet",
+    );
+    expect(app.calls).toEqual([]);
+    const { ids } = await registerEmojis(run);
+    app.calls.length = 0;
+    ids.emojis.clock!.id = "1";
+    await expect(
+      registerEmojis({ ...run, deleteOld: true, live: ids }),
+    ).rejects.toThrow("sharpen_clock_");
+    expect(app.calls).toEqual([]);
+  });
+
+  it.each([
+    [`sharpen_${"a".repeat(20)}.png`, 24, "characters long"],
+    ["sharpen_heavy.png", 256 * 1024 + 1, "bytes"],
+  ])("names %s and why it cannot go up", async (file, size, reason) => {
+    const app = application();
+    const send = registerEmojis({
+      applicationId,
+      files: [...files, { file, bytes: new Uint8Array(size) }],
+      request: app.request,
+    });
+    await expect(send).rejects.toThrow(file.replace(".png", "_"));
+    await expect(send).rejects.toThrow(reason);
+    expect(app.calls).toEqual([]);
+  });
+
+  it("uploads nothing when the application has no room for the whole set", async () => {
+    const app = application(Array.from({ length: 1999 }, (_, i) => `e${i}`));
+    await expect(
+      registerEmojis({ applicationId, files, request: app.request }),
+    ).rejects.toThrow("1 free places of 2000");
+    expect(app.calls).toEqual([]);
   });
 
   it("refuses a file Discord would not take before it sends anything", async () => {
