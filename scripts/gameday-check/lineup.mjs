@@ -7,12 +7,24 @@ const lineupPanels = ".method-switch, .player-panel";
 
 /** Lineup and Wrap-up. */
 export async function run(h, size) {
-  const { open, shot, noOverflow, url, now, lineupGame, alert, step, row } = h;
+  const {
+    open,
+    shot,
+    noOverflow,
+    url,
+    now,
+    lineupGame,
+    alert,
+    step,
+    row,
+    layer,
+  } = h;
   // Lineup and After tabs.
   {
     const t = await open(size, (s) => {
       s.games = [
         lineupGame({
+          endsAt: now + 113 * 60,
           alerts: [
             alert("a1", "late-out", {
               slot: "L1W1",
@@ -32,30 +44,39 @@ export async function run(h, size) {
         }),
       ];
     });
-    await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await t.page.getByText("Late out · Sam Ortiz (Line 1)").waitFor();
-    assert.deepEqual(
-      await t.page.locator("[data-step] strong").allTextContents(),
-      ["Lineup", "Roll call", "Wrap-up"],
-    );
-    await step(t, "lineup")
-      .and(t.page.locator("[aria-current=step]"))
+    // The page of the game offers all three of its steps.
+    await t.page.goto(`${url("/g1")}&team=t1&tab=game`);
+    const ways = t.page.locator(".rally-game__foot");
+    for (const name of ["Lineup", "Roll call", "Wrap-up"])
+      await ways.getByRole("link", { name, exact: true }).waitFor();
+    await ways.getByRole("link", { name: "Lineup", exact: true }).click();
+    await t.page.waitForURL(/tab=lineup/);
+    await t.page
+      .getByRole("heading", { name: "Lineup", exact: true })
       .waitFor();
-    await t.page.getByText("Late out · Sam Ortiz (Line 1)").waitFor();
-    await t.page.getByText("Late in · Jo Park").waitFor();
-    await t.page.getByText("Goalie out · Dana Cruz").waitFor();
-    await t.page.getByText("Sam is on it").waitFor();
-    await t.page.getByText("In 1 · need 8").waitFor();
-    await t.page.getByText("Game sheet differs").waitFor();
+    // The goal still has its goalie, so all five wait behind the strip over the benches.
+    const strip = t.page.getByRole("status").filter({ hasText: "to settle" });
+    await strip.getByText("5 to settle").waitFor();
     await noOverflow(t, "lineup");
     await shot(t, "lineup-alerts");
+    await strip.getByRole("button", { name: "Review" }).click();
+    const settle = layer(t, "To settle");
+    await settle.getByText("Sam Ortiz dropped out late").waitFor();
+    await settle.getByText("Jo Park can make it after all").waitFor();
+    await settle.getByText("Dana Cruz is out").waitFor();
+    await settle.getByText("Sam is on it").waitFor();
+    await settle.getByText("In 1 · need 8").waitFor();
+    await settle.getByText("Game sheet differs").waitFor();
+    await shot(t, "lineup-settle");
     // Someone else's claim never stops this Captain: the goalie alert keeps Dismiss.
-    const goalie = t.page.locator(".gd-alert", { hasText: "Goalie out" });
+    const goalie = settle
+      .getByRole("listitem")
+      .filter({ hasText: "Dana Cruz is out" });
     assert.equal(await goalie.getByRole("button").count(), 1);
     // The offer applies on the revision it was made for.
     const applied = t.answered((p) => p.action === "alert-apply");
     const apply = await t.written(
-      () => t.page.getByRole("button", { name: /^Max Hill →/ }).click(),
+      () => settle.getByRole("button", { name: /^Move Max Hill to / }).click(),
       (p) => p.action === "alert-apply",
     );
     await applied;
@@ -68,17 +89,19 @@ export async function run(h, size) {
       [apply.slot, apply.personId, apply.revision],
       ["L1W1", "p7", 3],
     );
-    // Dealt with, it stays where it was until dismissed.
-    await t.page
-      .locator(".gd-alert", { hasText: "Late out" })
-      .getByText("Dealt with")
-      .waitFor();
-    // Dismiss hides it here only; the list keeps its place.
-    await t.page
-      .locator(".gd-alert", { hasText: "Game sheet differs" })
-      .getByRole("button", { name: "Dismiss" })
-      .click();
-    await t.page.getByText("Game sheet differs").waitFor({ state: "detached" });
+    // Dealt with, it leaves what there is to settle.
+    await settle
+      .getByText("Sam Ortiz dropped out late")
+      .waitFor({ state: "detached" });
+    // Putting it away hides it here only; the rest stay in the list.
+    const differs = settle
+      .getByRole("listitem")
+      .filter({ hasText: "Game sheet differs" });
+    await differs.getByRole("button", { name: /^Put away/ }).click();
+    await differs.waitFor({ state: "detached" });
+    await settle.getByText("Jo Park can make it after all").waitFor();
+    await t.page.keyboard.press("Escape");
+    await settle.waitFor({ state: "detached" });
     await shot(t, "lineup");
     // A move from the player sheet goes out on the revision the apply saved.
     const lineupUrl = t.page.url();
@@ -145,7 +168,8 @@ export async function run(h, size) {
     await t.page.getByText("Lineup updated").waitFor();
     await assertToastClear(t.page, `lineup ${size[0]}`);
     // After: correct a mark, then choose the MVP.
-    await step(t, "after").click();
+    await t.page.goBack();
+    await ways.getByRole("link", { name: "Wrap-up", exact: true }).click();
     assert.match(t.page.url(), /tab=after/);
     // A receipt from the Lineup tab does not follow to After.
     await t.page.locator(".toast").waitFor({ state: "detached" });

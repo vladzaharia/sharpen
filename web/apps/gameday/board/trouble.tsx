@@ -1,5 +1,6 @@
 import { TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
+import { findWho } from "../../../../src/copy";
 import { Task } from "../../../shell/side";
 import { inPlace, LineupAlert } from "../alerts";
 import { firstName } from "../day/words";
@@ -9,7 +10,7 @@ import type { Payload } from "../ops";
 import { readDismissed, writeDismissed } from "./dismissed";
 
 /** What came up since the lineup went out: said in one line over the benches, with the way to settle it. */
-export function useTrouble(props: ScreenProps) {
+export function useTrouble(props: ScreenProps, goalOpen: boolean) {
   const { game, online, time } = props;
   const [dismissed, setDismissed] = useState(() => readDismissed(game));
   const rank = (alert: GameAlert) =>
@@ -18,9 +19,10 @@ export function useTrouble(props: ScreenProps) {
     .filter(({ id }) => inPlace(game, id) && !dismissed.has(id))
     .sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
   return {
-    // The open goal and the bar under it already say it; it is settled where a goalie is found.
     goalie: shown.filter(({ kind }) => kind === "goalie-out"),
-    shown: shown.filter(({ kind }) => kind !== "goalie-out"),
+    // An open goal and the bar under it already say it. A goalie who dropped out can
+    // still stand in net: then the strip is the only way to it.
+    shown: shown.filter(({ kind }) => kind !== "goalie-out" || !goalOpen),
     canAct: online && time.lineupOpen,
     dismiss: (alert: GameAlert) => {
       const next = new Set(dismissed).add(alert.id);
@@ -63,9 +65,11 @@ type Way = { label: string; go: () => void; off?: boolean };
 export function TroubleStrip({
   props,
   trouble,
+  onGoalie,
 }: {
   props: ScreenProps;
   trouble: Trouble;
+  onGoalie: () => void;
 }) {
   const { game } = props;
   const [all, setAll] = useState(false);
@@ -132,15 +136,20 @@ export function TroubleStrip({
               },
             ],
           ]
-        : alert.kind === "sheet-differs"
+        : alert.kind === "goalie-out"
           ? [
-              "League sheet differs",
-              [{ label: "Review", go: () => props.onStep("after") }],
+              `${who} out${by}`,
+              [{ label: findWho("goalie", null), go: onGoalie }, ...claim],
             ]
-          : [
-              `${game.answers.filter(({ status }) => status === "in").length} in, ${game.team?.minDressed ?? 0} needed${by}`,
-              claim,
-            ];
+          : alert.kind === "sheet-differs"
+            ? [
+                "League sheet differs",
+                [{ label: "Review", go: () => props.onStep("after") }],
+              ]
+            : [
+                `${game.answers.filter(({ status }) => status === "in").length} in, ${game.team?.minDressed ?? 0} needed${by}`,
+                claim,
+              ];
   return (
     <>
       <div

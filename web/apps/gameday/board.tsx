@@ -57,7 +57,10 @@ export function Lineup(props: ScreenProps) {
   const { game, ops, online, send, time, held, conflicts, onStep } = props;
   const it = useLineup(props);
   const { board, enabled, roster, people, open } = it;
-  const trouble = useTrouble(props);
+  const trouble = useTrouble(
+    props,
+    it.open.some(({ slot }) => slot.startsWith("G")),
+  );
   const place = useGamePlace();
   const wide = useWide();
   const search = useSearch({ strict: false });
@@ -458,7 +461,11 @@ export function Lineup(props: ScreenProps) {
               <Queue props={props} />
             </div>
             {trouble.shown.length ? (
-              <TroubleStrip props={props} trouble={trouble} />
+              <TroubleStrip
+                props={props}
+                trouble={trouble}
+                onGoalie={() => setLayer("goalie")}
+              />
             ) : (
               issues.length > 0 && (
                 <div
