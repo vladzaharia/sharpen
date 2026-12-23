@@ -1,6 +1,7 @@
 import { ChevronRight, Hand } from "lucide-react";
 import {
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -330,9 +331,17 @@ export function Preferences({
 }) {
   const [asked] = useSide().rest.split("/");
   // Two parts can each hold something unsaved; neither may clear the other's.
-  const [typing, setTyping] = useState(false);
-  const [choosing, setChoosing] = useState(false);
-  useEffect(() => onUnsaved(typing || choosing), [typing, choosing, onUnsaved]);
+  // Told in the same commit as the part's own change: a later one moves the focus.
+  const held = useRef({ typing: false, choosing: false });
+  const hold = useCallback(
+    (part: "typing" | "choosing", unsaved: boolean) => {
+      held.current[part] = unsaved;
+      onUnsaved(held.current.typing || held.current.choosing);
+    },
+    [onUnsaved],
+  );
+  const setTyping = useCallback((v: boolean) => hold("typing", v), [hold]);
+  const setChoosing = useCallback((v: boolean) => hold("choosing", v), [hold]);
   const box = useRef<HTMLDivElement>(null);
   const parts: [string, string, ReactNode][] = [];
   if (data.prefs)
