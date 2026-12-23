@@ -683,7 +683,7 @@ try {
     }
     await page.getByRole("link", { name: /Harbor Ice · Drop in/ }).waitFor();
     await navigation("Hollows");
-    await page.getByRole("heading", { name: "Rings", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Hollows", exact: true }).waitFor();
     // A wide screen reads the rings as a table; a narrow one as rows that open.
     const wide = width >= 1100;
     const cut = ring.label.replace(/["″]$/, "″");
@@ -805,9 +805,12 @@ try {
     await refreshed;
     await remaining.waitFor({ state: "hidden" });
     // The list stays on screen, so focus goes back to what opened the form.
+    const opener = wide
+      ? stock.getByRole("button", { name: `Actions for ${cut}`, exact: true })
+      : stock.getByRole("button", { name: new RegExp(`${cut}.*cycles`) });
     await page.waitForFunction(
-      (label) => document.activeElement?.getAttribute("aria-label") === label,
-      `${ring.label} actions`,
+      (node) => document.activeElement === node,
+      await opener.elementHandle(),
     );
     assert.equal(writes.length, beforeRefresh);
     await openAdjustment();
