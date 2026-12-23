@@ -1435,6 +1435,9 @@ try {
           await page.evaluate(() =>
             [...document.querySelectorAll("main *")]
               .filter((element) => {
+                // A row of views scrolls sideways itself; the row has to fit.
+                if (element.parentElement.closest(".ui-slab[data-views]"))
+                  return false;
                 const box = element.getBoundingClientRect();
                 return (
                   (box.width > 0 && box.right > innerWidth + 0.5) ||

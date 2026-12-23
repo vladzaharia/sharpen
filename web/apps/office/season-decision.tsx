@@ -75,7 +75,6 @@ export function SeasonDecision({
     );
   };
   const dates = seasonDates(preview.first, preview.last, data.timeZone);
-  const schedule = `${plural(preview.games, "game")}, ${plural(preview.teams.length, "team")}`;
   if (blocked)
     return (
       <ConfirmDialog
@@ -111,8 +110,10 @@ export function SeasonDecision({
     >
       <Facts
         rows={[
+          ["Source", data.source],
           ["Dates", dates],
-          ["Schedule", schedule],
+          ["Schedule", plural(preview.games, "game")],
+          ["Teams", preview.teams.join(", ")],
           ["Team links", restoring ? teamLinks(preview) : ""],
         ]}
       />

@@ -100,6 +100,7 @@ export function SeasonList({
   const match = (season: Entry) =>
     !words ||
     [
+      season.id,
       season.name,
       season.source,
       dates(season.first, season.last, data.timeZone),
@@ -141,8 +142,12 @@ export function SeasonList({
       </Empty>
     );
 
-  const rows = (list: Entry[], head: boolean) => (
-    <ul className="office-season__lanes office-season__lanes--years" data-do>
+  const rows = (label: string, list: Entry[], head: boolean) => (
+    <ul
+      className="office-season__lanes office-season__lanes--years"
+      aria-label={label}
+      data-do
+    >
       {head && <Head line={line} now={now} />}
       {list.map((season) => {
         const key = season.key ?? season.id;
@@ -236,9 +241,11 @@ export function SeasonList({
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
       />
-      {shown.length > 0 && rows(shown, true)}
+      {shown.length > 0 && rows("Seasons", shown, true)}
       {gone.length > 0 && (
-        <Group name="Deleted">{rows(gone, shown.length === 0)}</Group>
+        <Group name="Deleted">
+          {rows("Deleted seasons", gone, shown.length === 0)}
+        </Group>
       )}
       {!shown.length && !gone.length && (
         <Empty
