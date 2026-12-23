@@ -86,7 +86,7 @@ const planTaken = async (bench: Bench) => {
 const entry = async (bench: Bench) => {
   await done(bench);
   await bench.press("Training log", "Bo");
-  return bench.press(id("away-entry"), "Bo", [first(bench)]);
+  return bench.press(id("entry"), "Bo", [first(bench)]);
 };
 
 const done = async (bench: Bench) => {
