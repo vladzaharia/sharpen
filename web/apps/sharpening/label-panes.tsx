@@ -1020,6 +1020,7 @@ function LabelEditor({
             </div>
             <Count
               label="Copies"
+              error={whole(copies, 1, COPIES) ? undefined : `Choose 1 to ${COPIES}.`}
               value={copies}
               onChange={setCopies}
               min={1}

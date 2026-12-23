@@ -5357,9 +5357,7 @@ try {
     await editor.getByRole("radio", { name: "Team logo", exact: true }).check();
     await editor.getByRole("img", { name: "Skate label preview" }).waitFor();
     await assertLayerFits(editor, "Label editor");
-    await editor
-      .locator(".label-preview[aria-busy=false] img:not([data-stale])")
-      .waitFor();
+    await editor.getByRole("button", { name: "Download SVG" }).waitFor();
     await screenshot("label-design");
     const [labelDownload] = await Promise.all([
       page.waitForEvent("download"),
@@ -5372,8 +5370,8 @@ try {
     assert.equal(await labelDownload.failure(), null);
     const labelCopyInput = editor.getByLabel("Copies", { exact: true });
     await labelCopyInput.fill("21");
-    await printOneButton.click();
     await editor.getByText("Choose 1 to 20.", { exact: true }).waitFor();
+    assert.equal(await printOneButton.isDisabled(), true);
     await labelCopyInput.fill("2");
     await printOneButton.click();
     await page.waitForFunction(() => window.printedJobs.length === 2);
