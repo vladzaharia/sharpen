@@ -10,128 +10,32 @@ import { checkKeyboardDraft, checkRail } from "../native-browser-check.mjs";
 
 const HOUR = 3600;
 
-/** The frame every game shares: the steps track, the dock's one line, the states, and the team switch. */
+/** The frame every game shares: the page the clock picks, the roll call's one line, the states, and the team switch. */
 export async function run(h, size) {
   const { open, shot, noOverflow, url, origin, guildId, game, now, logo } = h;
   const name = size[0];
 
-  // The default follows the clock: the roll call and the wrap up are pages of their own.
-  const page = (t, step) =>
-    t.page.getByRole("region", {
-      name: step === "roll" ? "Roll call" : "Wrap up",
-      exact: true,
-    });
-  const arrived = async (t, step) => {
-    await page(t, step).waitFor();
-    assert.equal(new URL(t.page.url()).searchParams.get("tab"), step);
-  };
+  // The default follows the clock: each of the three is a page of its own, named for itself.
+  const REGIONS = { roll: "Roll call", lineup: "Lineup", after: "Wrap up" };
   for (const [label, startsAt, want] of [
     ["soon", now + 38 * 60, "roll"],
+    ["later", now + 3 * HOUR, "lineup"],
     ["over", now - 3 * HOUR, "after"],
   ]) {
     const t = await open(size, (s) => (s.games = [game("g1", { startsAt })]));
     await t.page.goto(url("/g1"));
-    await arrived(t, want);
+    await t.page
+      .getByRole("region", { name: REGIONS[want], exact: true })
+      .waitFor();
+    assert.equal(new URL(t.page.url()).searchParams.get("tab"), want);
     await noOverflow(t, `page ${label}`);
     await shot(t, `game-${want}`);
-    await t.context.close();
-  }
-  // The lineup's steps track: only the active step is marked, keys move between steps.
-  {
-    const [label, startsAt, want, states] = [
-      "later",
-      now + 3 * HOUR,
-      "lineup",
-      ["now", "next", "next"],
-    ];
-    const t = await open(size, (s) => (s.games = [game("g1", { startsAt })]));
-    await t.page.goto(url("/g1"));
-    const current = t.page.locator(
-      `[data-step="${want}"][aria-current="step"]`,
-    );
-    await current.waitFor();
-    assert.deepEqual(
-      await t.page
-        .locator(".gd-steps li")
-        .evaluateAll((items) => items.map((item) => item.dataset.state)),
-      states,
-      `${label}: the track marks done, now and next`,
-    );
-    assert.deepEqual(
-      await t.page.locator("[data-step] strong").allTextContents(),
-      ["Lineup", "Roll call", "Wrap-up"],
-    );
-    for (const button of await t.page.locator("[data-step]").all()) {
-      const box = await button.boundingBox();
-      assert.ok(
-        box && box.height >= 43.5,
-        `${label} ${name}: a step is a full control`,
-      );
-    }
-    const cuts = await t.page.locator("[data-step]").evaluateAll((buttons) =>
-      buttons.flatMap((button) => {
-        const style = getComputedStyle(button, "::before");
-        if (style.content === "none") return [];
-        const width = Number.parseFloat(style.width);
-        return [
-          {
-            step: button.dataset.step,
-            inside: width > 0 && width < button.clientWidth,
-            centered:
-              Math.abs(
-                Number.parseFloat(style.marginLeft) -
-                  Number.parseFloat(style.marginRight),
-              ) < 0.1,
-            still: button.getAnimations({ subtree: true }).length === 0,
-          },
-        ];
-      }),
-    );
-    assert.deepEqual(
-      cuts,
-      [{ step: want, inside: true, centered: true, still: true }],
-      `${label}: only the current step has a centered, static rule under reduced motion`,
-    );
-    await noOverflow(t, `steps ${label}`);
-    assert.match(t.page.url(), /tab=lineup/);
-    assert.equal(
-      await t.page.locator("#game-panel").getAttribute("aria-label"),
-      "Lineup",
-    );
-    await shot(t, "game-lineup");
-    if (name === "phone") {
+    if (want === "lineup" && name === "phone") {
       await t.page.setViewportSize({ width: 320, height: 568 });
       await t.page.evaluate(() => {
         document.documentElement.style.fontSize = "200%";
       });
-      const times = await t.page
-        .locator(".gd-steps small")
-        .evaluateAll((notes) =>
-          notes.slice(1).map((note) => {
-            const start = note.textContent.search(/\d+:\d\d\s[AP]M/);
-            if (start < 0) return false;
-            const time = document.createRange();
-            time.selectNodeContents(note);
-            time.setStart(note.firstChild, start);
-            return time.getClientRects().length === 1;
-          }),
-        );
-      assert.deepEqual(times, [true, true], "Step times stay with AM or PM");
-      await noOverflow(t, "enlarged steps");
-      await t.page.evaluate(() => {
-        document.documentElement.style.removeProperty("font-size");
-      });
-      await t.page.setViewportSize({ width: size[1], height: size[2] });
-    }
-    // The keys leave the lineup for the other two pages.
-    for (const [key, step] of [
-      ["ArrowRight", "roll"],
-      ["ArrowDown", "roll"],
-      ["End", "after"],
-    ]) {
-      await t.page.goto(`${url("/g1")}&tab=lineup`);
-      await t.page.locator('[data-step="lineup"]').press(key);
-      await arrived(t, step);
+      await noOverflow(t, "enlarged lineup");
     }
     await t.context.close();
   }
@@ -209,14 +113,14 @@ export async function run(h, size) {
   }
 
   // The states: a game that is gone and a view that is not there offer a direct path Home and one app switcher.
-  for (const [path, text] of [
-    ["/nope", "Game not found."],
-    ["/team/nope", "Page not found."],
+  for (const [path, said, way] of [
+    ["/nope", "Not found", "My team"],
+    ["/team/nope", "Page not found.", "Back to Next"],
   ]) {
     const t = await open(size);
     await t.page.goto(url(path));
 
-    await t.page.getByText(text).waitFor();
+    await t.page.getByText(said, { exact: true }).waitFor();
     assert.equal(
       await t.page
         .getByRole("banner")
@@ -225,7 +129,7 @@ export async function run(h, size) {
       1,
     );
     await shot(t, path === "/nope" ? "missing-game" : "missing-page");
-    const home = t.page.getByRole("link", { name: "Back to Next" });
+    const home = t.page.getByRole("link", { name: way, exact: true });
     assert.equal(new URL(await home.getAttribute("href"), origin).href, url());
     await home.click();
     // Home immediately resolves the only team and replaces the server-only URL.
