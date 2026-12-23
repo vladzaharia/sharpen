@@ -4,11 +4,13 @@ import { DescriptionList, KeyValue } from "../../packages/ui/src";
 import { isReviewGuild } from "../../src/core/review-scope";
 import {
   type CreditFeature,
+  type CreditPlan,
   type CreditStatement,
   creditRate,
   EXTRA_USAGE,
   features,
   monthlyActivity,
+  plans,
 } from "../../src/credits/catalog";
 import { Crest, clubCrest } from "../brand";
 import { get, workspaceKey } from "../client";
@@ -60,6 +62,32 @@ function Prices({ personal }: { personal: boolean }) {
   );
 }
 
+/** The summary's own shape, unseen, so what follows Extra Usage starts where it will stay. */
+function Waiting({ personal }: { personal: boolean }) {
+  return (
+    <div className="credit-waiting">
+      <CreditSummary
+        personal={personal}
+        balance={{
+          plan: Object.keys(plans)[0] as CreditPlan,
+          month: new Date().toISOString().slice(0, 7),
+          included: 0,
+          used: 0,
+          reserved: 0,
+          grantBalance: 0,
+          available: 0,
+        }}
+      >
+        <div className="credit-actions">
+          <Button disabled>Activity</Button>
+          <Button disabled>Credit rates</Button>
+        </div>
+      </CreditSummary>
+      <Pending />
+    </div>
+  );
+}
+
 function Statement({ scope }: { scope: Scope }) {
   const { guild, team, surface } = scope;
   const [sheet, open] = useState<"history" | "prices" | null>(null);
@@ -94,19 +122,22 @@ function Statement({ scope }: { scope: Scope }) {
   ) : null;
   return (
     <>
-      {status ||
-        (current && (
-          <CreditSummary balance={current.balance} personal={personal}>
-            <div className="credit-actions">
-              <Button aria-haspopup="dialog" onClick={() => open("history")}>
-                Activity
-              </Button>
-              <Button aria-haspopup="dialog" onClick={() => open("prices")}>
-                Credit rates
-              </Button>
-            </div>
-          </CreditSummary>
-        ))}
+      {query.isError ? (
+        status
+      ) : !current ? (
+        <Waiting personal={personal} />
+      ) : (
+        <CreditSummary balance={current.balance} personal={personal}>
+          <div className="credit-actions">
+            <Button aria-haspopup="dialog" onClick={() => open("history")}>
+              Activity
+            </Button>
+            <Button aria-haspopup="dialog" onClick={() => open("prices")}>
+              Credit rates
+            </Button>
+          </div>
+        </CreditSummary>
+      )}
       {sheet === "prices" && !query.isError && (
         <Sheet title="Credit rates" onClose={() => open(null)}>
           <Prices personal={personal} />

@@ -17,8 +17,6 @@ const EXPECTED_RED = {
   "stride my season, without numbers": "F2",
   "stride results": "F4",
   "stride leaders": "F4",
-  // Extra Usage lands above Account and pushes it down.
-  "rally settings": "open",
 };
 
 const SLACK = 8;

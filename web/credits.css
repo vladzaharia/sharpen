@@ -25,6 +25,17 @@
   .extra-usage {
     container: extra-usage / inline-size;
   }
+  .credit-waiting {
+    display: grid;
+  }
+  .credit-waiting > * {
+    grid-area: 1 / 1;
+    place-self: center;
+  }
+  .credit-waiting > .credit-summary {
+    place-self: stretch;
+    visibility: hidden;
+  }
   .credit-summary {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
