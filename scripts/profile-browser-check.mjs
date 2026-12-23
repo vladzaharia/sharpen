@@ -2790,10 +2790,10 @@ try {
         ["Sam Ilves", "players-unlinked"],
       ]) {
         await players.getByRole("button", { name }).first().click();
-        await page.getByRole("dialog").waitFor();
+        const player = task(name);
+        await player.waitFor();
         if (name === "Jane Doe") {
           // Either side of midnight on the server, two days there and one for the device.
-          const player = page.getByRole("dialog");
           await player
             .getByRole("radio", { name: "Account", exact: true })
             .check();
@@ -2807,13 +2807,12 @@ try {
         // Escape steps out of the record first, then closes the player.
         if (name === "Jane Doe") {
           await page.keyboard.press("Escape");
-          await page
-            .getByRole("dialog")
+          await player
             .getByRole("radio", { name: "Account", exact: true })
             .waitFor();
         }
         await page.keyboard.press("Escape");
-        await page.getByRole("dialog").waitFor({ state: "detached" });
+        await player.waitFor({ state: "detached" });
       }
       // Link account on a league-only player: the Merge profiles choice, then Unlink.
       const openJamie = () =>
