@@ -1,20 +1,23 @@
-import { HOLLOW_CHANGE_ORDER, HOLLOW_CHANGE_RULE } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
 import { freeSlots, offersOn } from "../core/offers";
 import { DiscordError, discordRequest } from "../discord";
-import { COMPONENTS_V2, escapeMarkdown, richMessage } from "../discord-layout";
+import { line } from "../discord/parts";
+import { COMPONENTS_V2 } from "../discord-layout";
 import { privateMessage } from "../discord-ui";
-import { componentEmoji, hollowWords, textEmoji } from "../emojis";
-import { cancelButton } from "../model";
-import type { Message, MessageRows } from "../protocol";
-import { reservationArrival } from "../session-state";
+import type { Message } from "../protocol";
+import {
+  cancelledTail,
+  endedTail,
+  overTail,
+  reservedTail,
+} from "../sharpening/discord-slot";
 import type { TeamContext } from "./discord";
-import { dmRows } from "./dm";
 import {
   declineOffer,
   offerFor,
   offerShownInDm,
+  offerZone,
   pendingEdits,
   pendingTokenEdits,
   recordOfferMessage,
@@ -23,23 +26,43 @@ import {
   sessionConfig,
 } from "./offer-store";
 
-const GREY = 0x747f8d;
 type Sql = Pick<SqlStorage, "exec">;
 type Component = { type: number; components?: unknown[] };
 
-const mentions = (component: unknown, sessionId: string) =>
-  JSON.stringify(component).includes(`${sessionId}:no-thanks"`);
-/** The offer's own container among a message's components. */
+/** Where the offer, or the reservation it became, stands among a message's components: its line, its words, its buttons. */
+function span(
+  components: Component[],
+  sessionId: string,
+  action: "no-thanks" | "cancel",
+): [from: number, to: number] | undefined {
+  const at = components.findIndex(
+    // The container is how offers sent before looked.
+    (c) =>
+      (c.type === 1 || c.type === 17) &&
+      new RegExp(
+        `${sessionId}:${action}"${action === "cancel" ? `|sharpen:cancel:${sessionId}"` : ""}`,
+      ).test(JSON.stringify(c)),
+  );
+  if (at < 0) return undefined;
+  let from = at;
+  if (components[at]?.type === 1 && components[from - 1]?.type === 10) from--;
+  if (from < at && components[from - 1]?.type === 14) from--;
+  return [from, at + 1];
+}
+/** Whether a message still carries the open offer. */
 export const hasOffer = (components: Component[], sessionId: string) =>
-  components.some((c) => c.type === 17 && mentions(c, sessionId));
+  !!span(components, sessionId, "no-thanks");
+/** The parts under what stands before them, with a line between. */
+const under = (before: Component[], parts: Component[]) =>
+  before.length && before.at(-1)?.type !== 14 ? [line, ...parts] : parts;
 
 /** The reservation, in words, as the offer's replacement. */
-function reservedContainer(
+function reservedParts(
   sql: Sql,
   sessionId: string,
   userId: string,
   dm: boolean,
-): Component {
+): Component[] {
   const config = sessionConfig(sql, sessionId);
   const booking = sql
     .exec<{ slot: number; hollow_id: string; hollow_change: number }>(
@@ -48,106 +71,30 @@ function reservedContainer(
       userId,
     )
     .toArray()[0];
-  const lines: string[] = [];
-  if (booking && config) {
-    const at = reservationArrival(config.startsAt, booking, config.slotMinutes);
-    const when = `<t:${at}:F> · <t:${at}:R>`;
-    if (booking.hollow_change)
-      lines.push(
-        `Arrive ${when}`,
-        `${textEmoji("hollow_change")} ${HOLLOW_CHANGE_RULE} · ${HOLLOW_CHANGE_ORDER}`,
-      );
-    else lines.push(when);
-  }
-  if (booking) lines.push(`Hollow · ${hollowWords(booking.hollow_id)}`);
-  return richMessage(
-    booking
-      ? `Slot ${booking.slot + 1} · ${escapeMarkdown(config?.description ?? "")}`
-      : escapeMarkdown(config?.description ?? "Your reservation"),
-    lines,
-    dm
-      ? [
-          {
-            type: 1,
-            components: [
-              {
-                type: 2,
-                style: 2,
-                label: "Cancel reservation",
-                custom_id: `tm:dm:${config?.guildId}:${sessionId}:cancel`,
-                emoji: componentEmoji("cancel"),
-              },
-            ],
-          },
-        ]
-      : cancelButton(sessionId),
-  ).components?.[0] as Component;
+  return config && booking
+    ? reservedTail(config, booking, offerZone(sql, sessionId), dm)
+    : endedTail(config, false, dm);
 }
 
-/** The DM's Reserved container swapped for the cancellation, the rest of the message kept. */
+/** The DM's reservation swapped for its cancellation, the rest of the message kept. */
 export function cancelledInDm(
   components: Component[],
   sql: Sql,
   sessionId: string,
+  slot: number,
 ): Component[] {
   const config = sessionConfig(sql, sessionId);
-  const cancelled = richMessage(
-    `${textEmoji("cancel")} Reservation cancelled`,
-    [escapeMarkdown(config?.description ?? "")],
-    dmRows(),
-  ).components?.[0] as Component;
-  return components.map((c) =>
-    c.type === 17 && JSON.stringify(c).includes(`${sessionId}:cancel"`)
-      ? cancelled
-      : c,
-  );
+  const at = span(components, sessionId, "cancel");
+  if (!at || !config) return components;
+  const before = components.slice(0, at[0]);
+  return [
+    ...before,
+    ...under(before, cancelledTail(config, slot, offerZone(sql, sessionId))),
+    ...components.slice(at[1]),
+  ];
 }
 
-function endedContainer(
-  sql: Sql,
-  sessionId: string,
-  userId: string,
-  outcome: string,
-  dm: boolean,
-): Component {
-  if (outcome === "reserved")
-    return reservedContainer(sql, sessionId, userId, dm);
-  const config = sessionConfig(sql, sessionId);
-  const reason =
-    {
-      declined: "Offer declined",
-      expired: "Offer expired",
-      withdrawn: "Offer withdrawn",
-      full: "Session full",
-    }[outcome] ?? "Offer ended";
-  const open = config ? freeSlots(sql, config) > 0 : false;
-  const button = (label: string, custom_id: string, style: 1 | 2 = 2) =>
-    ({ type: 2, style, label, custom_id }) as const;
-  const rows: MessageRows = dm
-    ? [
-        {
-          type: 1,
-          components: [
-            button("My games", `tm:dm:${config?.guildId}:-:my-games`),
-            ...(dmRows()[0]?.components ?? []),
-          ],
-        },
-      ]
-    : [
-        {
-          type: 1,
-          components: [
-            ...(open
-              ? [button("Reserve slot", `sharpen:reserve:${sessionId}`, 1)]
-              : []),
-            button("My games", "tm:me:-:my-games"),
-          ],
-        },
-      ];
-  return richMessage(reason, [], rows, [], GREY).components?.[0] as Component;
-}
-
-/** A message's components with the offer container gone, or swapped for the outcome when it was the only one or the outcome is a reservation. */
+/** A message with its offer taken out, or swapped where there is something to say: a slot, a full or a cancelled session. */
 export function swapOffer(
   components: Component[],
   sql: Sql,
@@ -156,22 +103,28 @@ export function swapOffer(
   outcome: string,
   dm: boolean,
 ): Component[] {
-  const kept = components.filter(
-    (c) => !(c.type === 17 && mentions(c, sessionId)),
-  );
-  const ended = () => endedContainer(sql, sessionId, userId, outcome, dm);
-  if (outcome === "reserved") {
-    const at = components.findIndex(
-      (c) => c.type === 17 && mentions(c, sessionId),
-    );
-    return at === -1
-      ? [...kept, ended()]
-      : [...kept.slice(0, at), ended(), ...kept.slice(at)];
-  }
-  return kept.length ? kept : [ended()];
+  const config = sessionConfig(sql, sessionId);
+  const zone = offerZone(sql, sessionId);
+  const [from, to] = span(components, sessionId, "no-thanks") ?? [
+    components.length,
+    components.length,
+  ];
+  const before = components.slice(0, from);
+  const after = components.slice(to);
+  const told =
+    outcome === "reserved"
+      ? reservedParts(sql, sessionId, userId, dm)
+      : outcome === "full" && config
+        ? overTail(config, "full", zone, dm)
+        : outcome === "withdrawn" && config?.cancelled
+          ? overTail(config, "cancelled", zone, dm)
+          : [];
+  if (!told.length && !before.length && !after.length)
+    return endedTail(config, !!config && freeSlots(sql, config) > 0, dm);
+  return [...before, ...(told.length ? under(before, told) : []), ...after];
 }
 
-/** The reply to a press on an offer that is over, with a control that relates to it. */
+/** The reply to a press on an offer that is over: the slot he has, or that he has none. */
 export function offerEnded(
   sql: Sql,
   sessionId: string,
@@ -186,44 +139,12 @@ export function offerEnded(
         userId,
       )
       .toArray().length > 0;
-  const guildId = sessionConfig(sql, sessionId)?.guildId;
-  const rows: MessageRows = dm
-    ? [
-        {
-          type: 1,
-          components: [
-            {
-              type: 2,
-              style: 2,
-              label: "My games",
-              custom_id: `tm:dm:${guildId}:-:my-games`,
-            },
-            ...(dmRows()[0]?.components ?? []),
-          ],
-        },
-      ]
-    : reserved
-      ? cancelButton(sessionId)
-      : [
-          {
-            type: 1,
-            components: [
-              {
-                type: 2,
-                style: 1,
-                label: "Reserve slot",
-                custom_id: `sharpen:reserve:${sessionId}`,
-              },
-            ],
-          },
-        ];
+  const config = sessionConfig(sql, sessionId);
   return privateMessage(
-    richMessage(
-      reserved ? "Already reserved" : "Offer ended",
-      [],
-      rows,
-      [],
-      GREY,
+    whole(
+      reserved
+        ? reservedParts(sql, sessionId, userId, dm)
+        : endedTail(config, !!config && freeSlots(sql, config) > 0, dm),
     ),
   );
 }
@@ -405,16 +326,24 @@ export function keepDmOffer(
   return appendOffer(message, offer);
 }
 
+/** The offer under a message; where the ways to the other pages stand last, it goes before them. */
 function appendOffer(message: Message, offer: Message | null): Message {
-  return offer
-    ? {
-        ...message,
-        components: [
-          ...(message.components ?? []),
-          ...(offer.components ?? []),
-        ],
-      }
-    : message;
+  if (!offer) return message;
+  const parts = message.components ?? [];
+  const ways =
+    parts.at(-2)?.type === 14 &&
+    JSON.stringify(parts.at(-1)).includes('"label":"Calendar"')
+      ? parts.length - 2
+      : parts.length;
+  const before = parts.slice(0, ways);
+  return {
+    ...message,
+    components: [
+      ...before,
+      ...under(before, offer.components ?? []),
+      ...parts.slice(ways),
+    ] as Message["components"],
+  };
 }
 
 /**
@@ -457,15 +386,16 @@ export function withOffer(
   return appendOffer(message, offer);
 }
 
-/** The Reserved container as a whole message, for the card that confirmed it. */
+const whole = (components: Component[]) =>
+  ({
+    flags: COMPONENTS_V2,
+    components,
+    allowed_mentions: { parse: [] },
+  }) as Message;
+/** The reservation as a whole message, for the card that confirmed it. */
 export const reservedMessage = (
   sql: Sql,
   sessionId: string,
   userId: string,
   dm: boolean,
-): Message =>
-  ({
-    flags: COMPONENTS_V2,
-    components: [reservedContainer(sql, sessionId, userId, dm)],
-    allowed_mentions: { parse: [] },
-  }) as Message;
+): Message => whole(reservedParts(sql, sessionId, userId, dm));

@@ -436,6 +436,7 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "hollows:replace-confirm": "cycles",
   "hollows:remaining": "cycles",
   "hollows:ring": ([id]) => ring(id),
+  "hollows:browse": "radius_ring",
   "hollows:catalog": ([kind]) => (kind === "common" ? undefined : ring(kind)),
   "hollows:request": "request",
   "hollows:mine": "request",

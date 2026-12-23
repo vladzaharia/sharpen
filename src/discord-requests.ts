@@ -1,9 +1,21 @@
 import { ActionRowBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { counted } from "./copy";
+import { dayLabel } from "./core/game-clock";
+import { F, form, jobs, only, press, sentence } from "./discord/parts";
 import { escapeMarkdown, richMessage } from "./discord-layout";
-import { hollowRingEmoji, hollowWords } from "./emojis";
-import { hollowImage, hollowLabel } from "./hollows";
-import type { Message, MessageRows } from "./protocol";
+import { modalValue, privateMessage } from "./discord-ui";
+import { hollowRingEmoji, hollowSize, hollowWords } from "./emojis";
+import {
+  bookable,
+  HOLLOW_CATALOG,
+  type HollowStock,
+  hollowImage,
+  hollowLabel,
+} from "./hollows";
+import type { Interaction, Message, MessageRows } from "./protocol";
+import { hollowFact } from "./sharpening/words";
+
+const SEEN = "Sharpeners see it";
 
 type RequestEntry = {
   user_id: string;
@@ -11,9 +23,90 @@ type RequestEntry = {
   note: string;
   created_at: number;
 };
+/** What a player asked for, each with the way to take it back. */
+export function myRequests(
+  requests: readonly RequestEntry[],
+  zone: string,
+): Message {
+  const browse = press("browse", "hollows:catalog:common");
+  const ask = press("askhollow", "hollows:request");
+  if (!requests.length)
+    return only(sentence({ say: "No requests yet", buttons: [ask, browse] }));
+  return only(
+    jobs({
+      say: `You asked for ${counted(requests.length, "hollow")}`,
+      items: requests.slice(0, 7).map((one) => {
+        const [first = "", ...more] = one.note.split("\n");
+        const session = /^For (.+)$/.exec(first)?.[1];
+        const note = session ? more.join("\n") : one.note;
+        const [, ...date] = dayLabel(one.created_at / 1000, zone).split(" ");
+        return {
+          say: `${hollowFact(one.hollow_id)}${session ? ` for ${escapeMarkdown(session)}` : ""}`,
+          note: [note && escapeMarkdown(note), `Requested ${date.join(" ")}`]
+            .filter(Boolean)
+            .join("\n"),
+          button: press("withdraw", `hollows:withdraw:${one.hollow_id}`),
+        };
+      }),
+      buttons: [ask, browse],
+    }),
+  );
+}
+
+/** The form behind "Request a hollow". `days`: the sessions it can be wanted for. */
+export function requestForm(
+  stock: readonly HollowStock[],
+  days: readonly string[],
+) {
+  const hollows = HOLLOW_CATALOG.filter(
+    (one) => !stock.some((ring) => ring.id === one.id && bookable(ring)),
+  );
+  if (!hollows.length)
+    return privateMessage(
+      sentence({
+        say: "Every hollow is here to pick from",
+        buttons: [
+          press("browse", "hollows:catalog:common"),
+          press("sessions", "sharpen:upcoming"),
+        ],
+      }),
+    );
+  const hollow = F.select(
+    "hollow",
+    "Hollow",
+    hollows.map((one) => ({ label: hollowSize(one.id), value: one.id })),
+  );
+  const note = F.write("note", "Note", { long: true, max: 170, hint: SEEN });
+  return form(
+    "hollows:request-submit",
+    "Request a hollow",
+    days.length
+      ? [
+          hollow,
+          F.select(
+            "session",
+            "For a session",
+            days.map((day) => ({ label: day, value: day })),
+            false,
+            "Any session",
+          ),
+          note,
+        ]
+      : [hollow, note],
+  );
+}
+/** The request as it is kept: the session it is for, then the player's own words. */
+export const requestNote = (i: Interaction) =>
+  [
+    modalValue(i, "session")?.values?.[0]?.replace(/^/, "For ").slice(0, 28),
+    modalValue(i, "note")?.value,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+/** The requests of one hollow, for whoever answers them. */
 export function requestsMessage(
   requests: RequestEntry[],
-  review = false,
   selected?: string,
   page = 0,
 ): Message {
@@ -28,7 +121,7 @@ export function requestsMessage(
       new ActionRowBuilder<StringSelectMenuBuilder>()
         .addComponents(
           new StringSelectMenuBuilder()
-            .setCustomId(review ? "hollows:review" : "hollows:my-request")
+            .setCustomId("hollows:review")
             .setPlaceholder("Choose a hollow")
             .addOptions(
               ids.map((id) => ({
@@ -42,14 +135,7 @@ export function requestsMessage(
         .toJSON(),
     );
   const actions: MessageRows[number] = { type: 1, components: [] };
-  if (!review && hollow)
-    actions.components.push({
-      type: 2,
-      style: 2,
-      label: "Withdraw request",
-      custom_id: `hollows:withdraw:${hollow}`,
-    });
-  if (review && hollow && pages > 1)
+  if (hollow && pages > 1)
     actions.components.push(
       {
         type: 2,
@@ -66,35 +152,26 @@ export function requestsMessage(
         disabled: currentPage + 1 === pages,
       },
     );
-  actions.components.push(
-    review
-      ? {
-          type: 2,
-          style: 2,
-          label: "Manage rings",
-          custom_id: "hollows:manage",
-        }
-      : {
-          type: 2,
-          style: 1,
-          label: "Request a hollow",
-          custom_id: "hollows:request",
-        },
-  );
+  actions.components.push({
+    type: 2,
+    style: 2,
+    label: "Manage rings",
+    custom_id: "hollows:manage",
+  });
   rows.push(actions);
   const lines = hollow
     ? [
-        `${hollowWords(hollow)}${review ? ` · ${counted(entries.length, "request")}${pages > 1 ? ` · page ${currentPage + 1} of ${pages}` : ""}` : ""}`,
+        `${hollowWords(hollow)} · ${counted(entries.length, "request")}${pages > 1 ? ` · page ${currentPage + 1} of ${pages}` : ""}`,
         ...entries
           .slice(currentPage * 5, currentPage * 5 + 5)
           .map(
             (r) =>
-              `${review ? `<@${r.user_id}> · ` : ""}Requested <t:${Math.floor(r.created_at / 1000)}:d>${r.note ? `\n${escapeMarkdown(r.note)}` : ""}`,
+              `<@${r.user_id}> · Requested <t:${Math.floor(r.created_at / 1000)}:d>${r.note ? `\n${escapeMarkdown(r.note)}` : ""}`,
           ),
       ]
     : ["No requests yet."];
   return richMessage(
-    review ? "Hollow requests" : "My hollow requests",
+    "Hollow requests",
     lines,
     rows,
     hollow

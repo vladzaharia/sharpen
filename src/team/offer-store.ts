@@ -1,4 +1,3 @@
-import { NO_THANKS } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import {
   endOffers,
@@ -10,11 +9,12 @@ import {
   outstandingOffers,
   withdrawSurplus,
 } from "../core/offers";
-import { escapeMarkdown, richMessage } from "../discord-layout";
-import { hollowWords } from "../emojis";
+import { line } from "../discord/parts";
+import { COMPONENTS_V2 } from "../discord-layout";
 import { phase, type SessionConfig } from "../model";
 import type { Message } from "../protocol";
 import { DEFAULT_SETTINGS, type Settings } from "../settings";
+import { offerTail } from "../sharpening/discord-slot";
 import {
   type Answer,
   type Answerer,
@@ -49,7 +49,6 @@ export const DM_SECONDS = 12 * 3600;
 export const LAST_DM_SECONDS = 3600;
 /** When the last sweep ran, epoch ms. */
 const SWEPT_KEY = "offers-swept-at";
-const SHARPEN_COLOR = 0x28a07c;
 
 export type OfferRow = {
   session_id: string;
@@ -589,6 +588,7 @@ export function offerMessage(
   config: SessionConfig,
   free: number,
   hollow: string | null,
+  zone: string,
   game?: Message | null,
 ): Message {
   // Without a server the ids are the server forms: Reserve Slot opens the hollow modal, No Thanks is a team control.
@@ -598,43 +598,28 @@ export function offerMessage(
       : action === "reserve"
         ? `sharpen:reserve:${config.id}`
         : `tm:offer:${config.id}:${action}`;
-  const offer = richMessage(
-    "Sharpen before the game?",
-    [
-      `**${escapeMarkdown(config.description)}** · <t:${config.startsAt}:F> · <t:${config.startsAt}:R>`,
-      `Hollow · ${hollow ? hollowWords(hollow) : "not saved"}`,
-      `${free} ${free === 1 ? "slot" : "slots"} left`,
-    ],
-    [
-      {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 1,
-            label: "Reserve slot",
-            custom_id: control("reserve"),
-          },
-          {
-            type: 2,
-            style: 2,
-            label: NO_THANKS,
-            custom_id: control("no-thanks"),
-          },
-        ],
-      },
-    ],
-    [],
-    SHARPEN_COLOR,
-  );
-  // A DM names the game it is for in a container above the offer.
-  return game
-    ? {
-        ...offer,
-        components: [...(game.components ?? []), ...(offer.components ?? [])],
-      }
-    : offer;
+  const offer = offerTail(config, free, hollow, zone, {
+    reserve: control("reserve"),
+    no: control("no-thanks"),
+  });
+  // A DM names the game it is for above the offer.
+  return {
+    flags: COMPONENTS_V2,
+    components: game ? [...(game.components ?? []), line, ...offer] : offer,
+    allowed_mentions: { parse: [] },
+  };
 }
+
+/** The clock of the rink an offer's game is played at. */
+export const offerZone = (sql: Sql, sessionId: string): string =>
+  (tableExists(sql, "games") &&
+    sql
+      .exec<{ time_zone: string }>(
+        "SELECT g.time_zone FROM sharpen_offers o JOIN games g ON g.id = o.game_id WHERE o.session_id = ? LIMIT 1",
+        sessionId,
+      )
+      .toArray()[0]?.time_zone) ||
+  DEFAULT_SETTINGS.timeZone;
 
 /** The game container of an offer DM: the game's name and time with its card. */
 function gameContainer(
@@ -677,7 +662,13 @@ export function offerFor(
         userId,
       )
       .toArray()[0]?.preferred_hollow ?? null;
-  return offerMessage({ guildId }, config, freeSlots(sql, config), hollow);
+  return offerMessage(
+    { guildId },
+    config,
+    freeSlots(sql, config),
+    hollow,
+    offerZone(sql, sessionId),
+  );
 }
 
 /** Where an offer was shown in a direct message, so its end can edit it. */
@@ -799,6 +790,7 @@ function queueDm(
       config,
       freeSlots(storage.sql, config),
       hollow,
+      offerZone(storage.sql, config.id),
       gameContainer(storage.sql, ctx.guildId, gameId),
     ),
   });
@@ -1266,7 +1258,7 @@ export function gameDayWithOffer(
   return {
     message: JSON.stringify({
       ...dm,
-      components: [...(dm.components ?? []), ...(offer.components ?? [])],
+      components: [...(dm.components ?? []), line, ...(offer.components ?? [])],
     }),
     offerNotice,
   };

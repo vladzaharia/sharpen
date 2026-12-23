@@ -101,7 +101,17 @@ export const ACTIONS = {
   keep: ["Keep ours", "plain"],
   use: ["Use theirs", "main"],
   score: ["Enter the score", "main"],
-  sessions: ["View sessions", "plain"],
+  sessions: ["Other sessions", "plain"],
+  slots: ["See the slots", "plain"],
+  browse: ["Browse hollows", "plain"],
+  askhollow: ["Request a hollow", "plain"],
+  requests: ["My requests", "plain"],
+  withdraw: ["Withdraw", "plain"],
+  older: ["Next page", "plain"],
+  newer: ["Previous page", "plain"],
+  past: ["Sharpening history", "plain"],
+  create: ["Create session", "main"],
+  nothanks: ["No thanks", "plain"],
   channel: ["Open the channel", "plain"],
   change: ["Change hollow", "plain"],
   giveup: ["Cancel reservation", "danger"],
@@ -451,9 +461,12 @@ const field = (label: string, component: object, description?: string) => ({
   ...(description && { description: cut(description, 100) }),
   component,
 });
-export type Field = ReturnType<typeof field>;
+const said = (content: string) => ({ type: 10 as const, content });
+export type Field = ReturnType<typeof field> | ReturnType<typeof said>;
 /** The fields of a form. */
 export const F = {
+  /** A line of words above the fields. */
+  say: said,
   choose: (id: string, label: string, options: readonly Option[]) =>
     field(label, { type: 21, custom_id: id, options: options.map(option) }),
   tick: (id: string, label: string, options: readonly Option[]) =>
@@ -496,11 +509,13 @@ export const F = {
     label: string,
     options: readonly Option[],
     must = true,
+    hint = "",
   ) =>
     field(label, {
       type: 3,
       custom_id: id,
       required: must,
+      ...(hint && { placeholder: hint }),
       options: options.slice(0, 25).map(option),
     }),
   person: (id: string, label: string, must = false) =>

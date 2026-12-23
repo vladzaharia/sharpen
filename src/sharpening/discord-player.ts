@@ -1,27 +1,31 @@
-import { counted, NO_RESERVATION, SHARPENING_OFF } from "../copy";
+import { NO_RESERVATION, SHARPENING_OFF } from "../copy";
+import { clock } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
 import type { Post } from "../core/module";
 import { closeOfferOnReservation, endOffers } from "../core/offers";
+import { only } from "../discord/parts";
 import { says } from "../discord/refusals";
 import { COMPONENTS_V2 } from "../discord-layout";
 import { profileMessage, registrationModal } from "../discord-profiles";
-import { requestsMessage } from "../discord-requests";
 import {
-  hollowModal,
+  myRequests,
+  requestForm,
+  requestNote,
+  requestsMessage,
+} from "../discord-requests";
+import {
   modalValue,
   privateMessage,
   privateReply,
-  renderPanel,
   richMessage,
 } from "../discord-ui";
-import { hollowWords, textEmoji } from "../emojis";
+import { hollowWords } from "../emojis";
 import type { HollowStock } from "../hollows";
 import { bookable, HOLLOW_CATALOG, hollowImage, hollowLabel } from "../hollows";
 import {
   InputError,
   phase,
   type Reservation,
-  renderSession,
   type SessionConfig,
 } from "../model";
 import type { Membership } from "../player/registration";
@@ -41,7 +45,21 @@ import {
   swapOffer,
 } from "../team/offer-discord";
 import { recordOfferMessage } from "../team/offer-store";
-import { changeCheck, slotCancelled, slotCard } from "./discord-slot";
+import { renderSession, upcomingMessage } from "./discord-session";
+import {
+  changeCheck,
+  renderPanel,
+  slotCancelled,
+  slotCard,
+  slotForm,
+} from "./discord-slot";
+import {
+  dayAndTime,
+  listDay,
+  type SessionPlace,
+  sessionGame,
+  slotAt,
+} from "./words";
 
 /** How long Discord accepts a reply to an interaction. */
 export const TOKEN_MS = 14 * 60 * 1000;
@@ -94,6 +112,73 @@ export type PlayerHost = {
   postUrl(config: SessionConfig): string | undefined;
 };
 
+const placeOf = (h: PlayerHost, config: SessionConfig): SessionPlace => {
+  const zone = h.settings().timeZone;
+  return { zone, game: sessionGame(h.storage.sql, config, zone) };
+};
+/** When it closed: the hour alone on the day itself. */
+const since = (h: PlayerHost, at: number) => {
+  const { timeZone } = h.settings();
+  return dayAndTime(at, Date.now() / 1000, timeZone).replace(
+    /^(today|tonight) at /,
+    "",
+  );
+};
+const choice = (i: Interaction, id: string) => {
+  const given = modalValue(i, id);
+  return given?.values?.[0] ?? given?.value;
+};
+/** The reservation form, or what there is to pick from when no hollow can be reserved. */
+function askSlot(
+  h: PlayerHost,
+  config: SessionConfig,
+  userId: string,
+  id: string,
+) {
+  const stock = h.stock();
+  if (!stock.some(bookable)) return privateMessage(renderPanel(stock));
+  return slotForm(
+    id,
+    config,
+    h.bookings(config.id).filter((one) => one.user_id !== userId),
+    h.settings().timeZone,
+    stock,
+    h.profiles.read(userId),
+  );
+}
+/** The question before a hollow that is not on the skates, with the slot it would take. */
+function askChange(
+  h: PlayerHost,
+  config: SessionConfig,
+  userId: string,
+  from: string | null,
+  to: string,
+  yes: string,
+  back: string,
+) {
+  const taken = h.bookings(config.id).filter((one) => one.user_id !== userId);
+  const slot = Array.from({ length: config.capacity }, (_, at) => at)
+    .filter((at) => !taken.some((one) => one.slot === at))
+    .at(-1);
+  return changeCheck(from, to, yes, back, {
+    at: slotAt(config, slot ?? 0),
+    zone: h.settings().timeZone,
+    never: !h.profiles.read(userId).history.some((one) => one.hollow_id === to),
+  });
+}
+type Upcoming = { config: string; message_id: string | null; active: number };
+/** The sessions to come in the channels this player can read. */
+const upcoming = (h: PlayerHost) =>
+  h.storage.sql
+    .exec<Upcoming>(
+      "SELECT config, message_id, posts.active FROM sessions JOIN posts ON sessions.id = posts.id WHERE posts.active = 1 AND json_extract(config, '$.startsAt') > ? AND COALESCE(json_extract(config, '$.cancelled'), 0) = 0 ORDER BY json_extract(config, '$.startsAt')",
+      Math.floor(Date.now() / 1000),
+    )
+    .toArray()
+    .map((one) => ({ ...one, config: JSON.parse(one.config) as SessionConfig }))
+    .filter((one) => h.viewable?.has(one.config.channelId))
+    .slice(0, 10);
+
 /**
  * What a player does with sharpening in Discord: see a session, reserve with
  * the hollow form, cancel, ask for a hollow, and answer an offer.
@@ -104,6 +189,8 @@ export function playerRoute(
   actor: Actor,
 ): object | undefined {
   const custom = i.data?.custom_id ?? "";
+  const show = (message: Message) =>
+    privateMessage(only(message), i, (drawn) => h.respond(i, drawn));
   const pendingAction =
     /^sharpen:(confirm-hollow|revise-hollow):(\d{17,20})$/.exec(custom);
   if (i.type === 3 && pendingAction) {
@@ -130,20 +217,13 @@ export function playerRoute(
     if (!config || config.guildId !== i.guild_id)
       throw new InputError("Session not found.");
     canBook(h, config, actor, true);
-    const profile = h.profiles.read(actor.id);
+    const _profile = h.profiles.read(actor.id);
     if (pendingAction[1] === "revise-hollow") {
       h.storage.sql.exec(
         "DELETE FROM pending_bookings WHERE id=?",
         pendingAction[2],
       );
-      return hollowModal(
-        `sharpen:book:${config.id}`,
-        "Reserve a slot",
-        h.stock(),
-        "book",
-        profile.current_hollow ?? pending.hollow_id,
-        profile.current_hollow,
-      );
+      return askSlot(h, config, actor.id, `sharpen:book:${config.id}`);
     }
     const message = reserve(
       h,
@@ -171,8 +251,7 @@ export function playerRoute(
         undefined,
         "No reservation for this session",
       );
-    const card = slotCard(config, own, h.postUrl(config));
-    return privateMessage(card, i);
+    return show(ownCard(h, config, own));
   }
   const requestStart = i.type === 3 && custom === "hollows:request";
   if (requestStart && !h.profiles.read(actor.id).registered_at)
@@ -182,18 +261,13 @@ export function playerRoute(
       h.profiles.teams(),
       h.registrationTeams(actor),
     );
-  if (
-    i.type === 3 &&
-    ["hollows:my-request", "hollows:review"].includes(custom)
-  ) {
-    const review = custom === "hollows:review";
-    if (review) h.operator(actor);
-    const message = requestsMessage(
-      h.requestRows(review ? undefined : actor.id),
-      review,
-      i.data?.values?.[0],
+  const mine = () => myRequests(h.requestRows(actor.id), h.settings().timeZone);
+  if (i.type === 3 && custom === "hollows:review") {
+    h.operator(actor);
+    return privateMessage(
+      requestsMessage(h.requestRows(), i.data?.values?.[0]),
+      i,
     );
-    return privateMessage(message, i);
   }
   const requestPage = /^hollows:review-page:([a-z0-9_-]+):(\d{1,3})$/.exec(
     custom,
@@ -202,7 +276,6 @@ export function playerRoute(
     h.operator(actor);
     const message = requestsMessage(
       h.requestRows(),
-      true,
       requestPage[1],
       Number(requestPage[2]),
     );
@@ -211,80 +284,26 @@ export function playerRoute(
   const withdraw = /^hollows:withdraw:([a-z0-9_-]+)$/.exec(custom);
   if (i.type === 3 && withdraw) {
     h.withdrawRequest(actor.id, withdraw[1] ?? "");
-    return h.queue(i, requestsMessage(h.requestRows(actor.id)));
+    return h.queue(i, mine());
   }
-  if (i.type === 3 && custom === "sharpen:upcoming") {
-    const sessions = h.storage.sql
-      .exec<{ config: string; message_id: string | null; active: number }>(
-        "SELECT config, message_id, posts.active FROM sessions JOIN posts ON sessions.id = posts.id WHERE posts.active = 1 AND json_extract(config, '$.startsAt') > ? AND COALESCE(json_extract(config, '$.cancelled'), 0) = 0 ORDER BY json_extract(config, '$.startsAt')",
+  if (i.type === 3 && custom === "sharpen:upcoming")
+    return show(
+      upcomingMessage(
+        upcoming(h).map(({ config, message_id, active }) => ({
+          config,
+          taken: h.bookings(config.id).length,
+          posted: !!message_id,
+          pickable: sessionListed(
+            { message_id, active },
+            config.channelId,
+            h.viewable ?? new Set(),
+          ),
+        })),
         Math.floor(Date.now() / 1000),
-      )
-      .toArray()
-      .filter((s) => h.viewable?.has(JSON.parse(s.config).channelId))
-      .slice(0, 10);
-    const choices = sessions.filter((s) =>
-      sessionListed(s, JSON.parse(s.config).channelId, h.viewable ?? new Set()),
-    );
-    const components: import("../protocol").MessageRows = [];
-    if (choices.length)
-      components.push({
-        type: 1,
-        components: [
-          {
-            type: 3,
-            custom_id: "sharpen:choose-session",
-            placeholder: "Choose a session",
-            options: choices.map((s) => {
-              const config: SessionConfig = JSON.parse(s.config);
-              return {
-                label: config.description.slice(0, 100),
-                value: config.id,
-                description: new Date(config.startsAt * 1000).toLocaleString(
-                  "en-US",
-                  {
-                    timeZone: h.settings().timeZone,
-                    dateStyle: "short",
-                    timeStyle: "short",
-                  },
-                ),
-              };
-            }),
-          },
-        ],
-      });
-    components.push({
-      type: 1,
-      components: canSchedule(actor, h.settings(), h.sharpeningOn())
-        ? [
-            {
-              type: 2,
-              style: 1,
-              label: "Create session",
-              custom_id: "sharpen:new",
-            },
-          ]
-        : [
-            {
-              type: 2,
-              style: 2,
-              label: "My profile",
-              custom_id: "profile:view",
-            },
-          ],
-    });
-    return privateMessage(
-      richMessage(
-        "Upcoming sessions",
-        sessions.length
-          ? sessions.map((s) => {
-              const config: SessionConfig = JSON.parse(s.config);
-              return `${s.message_id ? `[${h.escape(config.description)}](https://discord.com/channels/${config.guildId}/${config.channelId}/${s.message_id})` : h.escape(config.description)} · Starts <t:${config.startsAt}:f>${s.message_id ? ` · ${counted(config.capacity - h.bookings(config.id).length, "slot")} left` : config.publishAt ? ` · Posts <t:${config.publishAt}:R>` : ""}`;
-            })
-          : ["No upcoming sessions"],
-        components,
+        h.settings().timeZone,
+        canSchedule(actor, h.settings(), h.sharpeningOn()),
       ),
     );
-  }
   if (i.type === 3 && custom === "sharpen:choose-session") {
     const id = i.data?.values?.[0];
     const post = h.storage.sql
@@ -307,27 +326,24 @@ export function playerRoute(
     );
   }
   if (i.data?.custom_id === "hollows:request")
-    return hollowModal(
-      "hollows:request-submit",
-      "Request a hollow",
-      h.stock(),
-      "request",
-    );
+    return requestForm(h.stock(), [
+      ...new Set(
+        upcoming(h).map(({ config }) =>
+          listDay(config.startsAt, Date.now() / 1000, h.settings().timeZone),
+        ),
+      ),
+    ]);
   if (i.type === 3 && custom === "hollows:list")
-    return privateMessage(renderPanel(h.stock()));
-  if (i.type === 3 && custom === "hollows:mine")
-    return privateMessage(requestsMessage(h.requestRows(actor.id)));
+    return show(renderPanel(h.stock()));
+  if (i.type === 3 && ["hollows:mine", "hollows:my-request"].includes(custom))
+    return show(mine());
   if (i.type === 5 && custom === "hollows:request-submit") {
     if (!h.profiles.read(actor.id).registered_at)
       return privateMessage(
         profileMessage(h.profiles.read(actor.id), "request"),
       );
-    const hollow = h.requestHollow(
-      actor.id,
-      modalValue(i, "hollow")?.values?.[0],
-      modalValue(i, "note")?.value ?? "",
-    );
-    return h.queue(i, requestsMessage(h.requestRows(actor.id), false, hollow));
+    h.requestHollow(actor.id, choice(i, "hollow"), requestNote(i));
+    return h.queue(i, mine());
   }
   const match =
     /^sharpen:(view|reserve|change|book|cancel):([a-zA-Z0-9-]{1,40})(?::(\d{17,20}|\d{1,2}))?(?::e(\d{1,9}))?(?::(w|\d{1,2}))?$/.exec(
@@ -341,20 +357,27 @@ export function playerRoute(
   if (config.channelId !== i.channel_id && !h.viewable?.has(config.channelId))
     throw new InputError("This session is no longer available.");
   if (i.type === 3 && action === "view") {
-    const view = renderSession(
-      config,
-      h.bookings(config.id),
-      Math.floor(Date.now() / 1000),
-      h.stock(),
-      config.channelId === i.channel_id &&
-        (actor.id === config.creatorId ||
-          isOperator(actor, h.settings(), h.sharpeningOn())),
+    const bookings = h.bookings(config.id);
+    return show(
+      renderSession(
+        config,
+        bookings,
+        Math.floor(Date.now() / 1000),
+        placeOf(h, config),
+        h.stock(),
+        {
+          slot: bookings.find((r) => r.user_id === actor.id),
+          manage:
+            config.channelId === i.channel_id &&
+            (actor.id === config.creatorId ||
+              isOperator(actor, h.settings(), h.sharpeningOn())),
+        },
+      ),
     );
-    return privateMessage(view, i);
   }
   const own = h.bookings(config.id).find((r) => r.user_id === actor.id);
   if (i.type === 3 && action === "reserve" && own)
-    return privateMessage(slotCard(config, own, h.postUrl(config)));
+    return show(ownCard(h, config, own));
   if (i.type === 3 && (action === "reserve" || action === "change")) {
     canBook(h, config, actor, action === "change");
     if (!h.profiles.read(actor.id).registered_at)
@@ -364,14 +387,7 @@ export function playerRoute(
         h.profiles.teams(),
         h.registrationTeams(actor),
       );
-    return hollowModal(
-      `sharpen:book:${config.id}`,
-      "Reserve a slot",
-      h.stock(),
-      "book",
-      h.profiles.read(actor.id).preferred_hollow ?? undefined,
-      h.profiles.read(actor.id).current_hollow,
-    );
+    return askSlot(h, config, actor.id, `sharpen:book:${config.id}`);
   }
   if (i.type === 5 && action === "book") {
     try {
@@ -380,8 +396,8 @@ export function playerRoute(
         return privateMessage(
           profileMessage(h.profiles.read(actor.id), `reserve:${config.id}`),
         );
-      const hollow = modalValue(i, "hollow")?.values?.[0] ?? "";
-      const current = modalValue(i, "current_hollow")?.values?.[0];
+      const hollow = choice(i, "hollow") ?? "";
+      const current = choice(i, "current_hollow");
       const profile = h.profiles.read(actor.id);
       if (!h.stock().some((h) => h.id === hollow && bookable(h)))
         throw new InputError("Choose an available hollow.");
@@ -398,7 +414,10 @@ export function playerRoute(
         );
         return h.respond(
           i,
-          changeCheck(
+          askChange(
+            h,
+            config,
+            actor.id,
             baseline,
             hollow,
             `sharpen:confirm-hollow:${i.id}`,
@@ -418,6 +437,11 @@ export function playerRoute(
     return h.respond(i, cancel(h, config, actor.id));
   return undefined;
 }
+const ownCard = (h: PlayerHost, config: SessionConfig, own: Reservation) =>
+  slotCard(config, own, placeOf(h, config), {
+    from: h.profiles.read(own.user_id).current_hollow,
+    url: h.postUrl(config),
+  });
 /** A Reserve Slot answer inside an offer message keeps the rest of that message and swaps only the offer for the reservation. */
 function inOffer(
   h: PlayerHost,
@@ -429,8 +453,10 @@ function inOffer(
 ): Message {
   const components = i.message?.components;
   if (!components || !hasOffer(components, sessionId)) return message;
+  // The answer's own picture stays; the slot's would take its place.
+  const { pictures: _, ...rest } = message;
   return {
-    ...message,
+    ...rest,
     flags: (message.flags ?? i.message?.flags ?? 0) & ~64,
     components: swapOffer(
       components,
@@ -471,6 +497,8 @@ export function dmReserve(
     if (!config || config.guildId !== guildId)
       throw new InputError("This session is no longer available.");
     return runMutation(h.storage, "mutations", `tm-int:${i.id}`, () => {
+      const slot =
+        h.bookings(config.id).find((r) => r.user_id === actor.id)?.slot ?? 0;
       cancel(h, config, actor.id);
       return {
         type: 7,
@@ -480,6 +508,7 @@ export function dmReserve(
             i.message?.components ?? [],
             sql,
             config.id,
+            slot,
           ),
         },
       };
@@ -577,14 +606,7 @@ function dmReserveOpen(
   if (!profile.registered_at)
     throw new InputError("Open Sharpen to finish your profile.");
   if (action === "reserve")
-    return hollowModal(
-      `${here}:reserve-submit`,
-      "Reserve a slot",
-      h.stock(),
-      "book",
-      profile.preferred_hollow ?? undefined,
-      profile.current_hollow,
-    );
+    return askSlot(h, config, actor.id, `${here}:reserve-submit`);
   return runMutation(h.storage, "mutations", `tm-int:${i.id}`, () => {
     const finish = (message: Message) => {
       // The offer message itself was replaced; otherwise the tick edits it.
@@ -615,8 +637,8 @@ function dmReserveOpen(
       sql.exec("DELETE FROM pending_bookings WHERE id = ?", pendingId);
       return finish(reservedMessage(sql, sessionId, actor.id, true));
     }
-    const hollow = modalValue(i, "hollow")?.values?.[0] ?? "";
-    const current = modalValue(i, "current_hollow")?.values?.[0];
+    const hollow = choice(i, "hollow") ?? "";
+    const current = choice(i, "current_hollow");
     if (!h.stock().some((h) => h.id === hollow && bookable(h)))
       throw new InputError("Choose an available hollow.");
     const baseline = profile.current_hollow ?? reportedCut(current, hollow);
@@ -630,15 +652,19 @@ function dmReserveOpen(
         current ?? null,
         Date.now() + TOKEN_MS,
       );
-      return {
-        type: 4,
-        data: changeCheck(
+      // Beside the offer, which stays to be edited.
+      return h.queue(
+        i,
+        askChange(
+          h,
+          config,
+          actor.id,
           baseline,
           hollow,
           `tm:dm:${guildId}:${i.id}:reserve-confirm`,
           `${here}:revise-hollow`,
         ),
-      };
+      );
     }
     reserve(h, config, actor, hollow, current, false, false);
     return finish(reservedMessage(sql, sessionId, actor.id, true));
@@ -713,7 +739,10 @@ export function canBook(
     throw new InputError(
       "Bookings are closed for this session.",
       undefined,
-      says("reserve_late", {}),
+      says("reserve_late", {
+        since: since(h, config.bookingCloseAt ?? config.startsAt),
+        by: config.creatorId,
+      }),
     );
   if (
     h.storage.sql
@@ -744,7 +773,14 @@ export function canBook(
     throw new InputError(
       `Booking is open to <@&${config.priorityRoleId}> first. Everyone can book <t:${config.publicAt}:R>.`,
       undefined,
-      `<@&${config.priorityRoleId}> reserves first · everyone <t:${config.publicAt}:R>`,
+      says("book_first", {
+        role: config.priorityRoleId,
+        from: dayAndTime(
+          config.publicAt ?? config.startsAt,
+          now,
+          h.settings().timeZone,
+        ),
+      }),
     );
   if (
     h.bookings(config.id).filter((r) => r.user_id !== actor.id).length >=
@@ -842,7 +878,8 @@ export function reserve(
   return slotCard(
     config,
     { slot, hollow_id: hollow, hollow_change: Number(change) },
-    h.postUrl(config),
+    placeOf(h, config),
+    { from: baseline, url: h.postUrl(config) },
   );
 }
 export function hollowConfirmation(
@@ -871,7 +908,16 @@ export function cancel(
     throw new InputError(
       "Cancellations are closed for this session.",
       undefined,
-      says("cancel_late", {}),
+      says("cancel_late", {
+        since: since(h, config.cancellationCloseAt ?? config.startsAt),
+        slot: clock(
+          slotAt(
+            config,
+            h.bookings(config.id).find((r) => r.user_id === userId)?.slot ?? 0,
+          ),
+          h.settings().timeZone,
+        ),
+      }),
     );
   const booking = h.bookings(config.id).find((r) => r.user_id === userId);
   if (!booking)
@@ -881,5 +927,5 @@ export function cancel(
       "No reservation for this session",
     );
   h.release(config, booking);
-  return slotCancelled(config, booking.slot);
+  return slotCancelled(config, booking.slot, h.settings().timeZone);
 }

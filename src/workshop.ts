@@ -239,7 +239,6 @@ import { type Clock, type NoticeRing, rung, waitsUntil } from "./discord/rings";
 import {
   escapeMarkdown,
   forServer,
-  playerSharpeningLink,
   webUrl,
   withWebOrigin,
 } from "./discord-layout";
@@ -250,7 +249,6 @@ import {
 } from "./discord-profiles";
 import { requestsMessage } from "./discord-requests";
 import {
-  catalogueMessage,
   completionModal,
   equipmentTarget,
   hollowModal,
@@ -260,7 +258,6 @@ import {
   privateMessage,
   privateReply,
   remainingModal,
-  renderPanel,
   richMessage,
   ringMessage,
   ringTarget,
@@ -378,6 +375,13 @@ import {
 } from "./settings";
 import { sha256Hex } from "./sha256";
 import {
+  cancelledNotice,
+  hollowHere,
+  notDoneYet,
+  requestAnswered,
+  settledNotice,
+} from "./sharpening/discord-notices";
+import {
   canBook,
   cancel,
   dmReserve,
@@ -388,6 +392,7 @@ import {
   reserve,
   TOKEN_MS,
 } from "./sharpening/discord-player";
+import { catalogueMessage, renderPanel } from "./sharpening/discord-slot";
 import {
   drainEquipment,
   nextEquipmentAttempt,
@@ -402,6 +407,7 @@ import {
   UNDO_MS,
   withdrawSettledNotices,
 } from "./sharpening/settled-notices";
+import { sessionGame, slotAt } from "./sharpening/words";
 import { ringCycles, waitingOrder } from "./sharpening/work";
 import { signInJersey } from "./sign-in-jersey";
 import { forgetDepartedGoing, icePick as pickIce } from "./stick-puck/going";
@@ -900,6 +906,7 @@ export class Workshop extends DurableObject<Env> {
         config: (id) => this.config(id),
         bookings: (id) => this.bookings(id),
         stock: () => this.stock(),
+        zone: () => this.settings().timeZone,
         expandSeries: () => this.expandDueSeries(),
         fulfilRequests: () =>
           this.ctx.storage.transactionSync(() => this.fulfilRequests()),
@@ -4552,7 +4559,12 @@ export class Workshop extends DurableObject<Env> {
       else if (payload.action === "walkin-remove")
         this.removeWalkIn(this.sessionOf(payload.sessionId), id);
       else if (payload.action === "reservation-cancel")
-        this.cancelFor(this.sessionOf(payload.sessionId), id, payload.slot);
+        this.cancelFor(
+          this.sessionOf(payload.sessionId),
+          id,
+          payload.slot,
+          actor.id,
+        );
       else if (
         payload.action === "profile-sharpen" ||
         payload.action === "profile-complete"
@@ -5064,13 +5076,14 @@ export class Workshop extends DurableObject<Env> {
       this.ctx.storage,
       sessionId,
       userId,
-      richMessage(
-        "Your skates are not done yet",
-        [
-          `${this.escape(config.description)} · Starts <t:${config.startsAt}:f>`,
-          "They are waiting to be sharpened.",
-        ],
-        this.sessionLink(config),
+      notDoneYet(
+        this.settings().timeZone,
+        this.serverBrand()?.name,
+        {
+          at: slotAt(config, booking.slot),
+          hollow: booking.hollow_id ?? "radius-1_2",
+        },
+        this.sessionUrl(config),
       ),
     );
   }
@@ -6010,22 +6023,15 @@ export class Workshop extends DurableObject<Env> {
       this.notify(
         `request:${request.hollow_id}:${request.user_id}:${request.created_at}`,
         request.user_id,
-        richMessage(
-          "Hollow available",
-          [`${hollowWords(request.hollow_id)} · you asked for it`],
-          this.noticeLink(
-            session ? "Open session" : "Open server",
-            session
-              ? `https://discord.com/channels/${session.guildId}/${session.channelId}/${next?.message_id}`
-              : `https://discord.com/channels/${guildId}`,
-            session ? "calendar" : undefined,
-          ),
-          [
-            {
-              url: hollowImage(request.hollow_id),
-              description: hollowLabel(request.hollow_id),
-            },
-          ],
+        hollowHere(
+          request.hollow_id,
+          this.settings().timeZone,
+          this.serverBrand()?.name,
+          guildId,
+          session && {
+            at: session.startsAt,
+            url: `https://discord.com/channels/${session.guildId}/${session.channelId}/${next?.message_id}`,
+          },
         ),
         "dm.hollow",
         { startsAt: null },
@@ -6044,6 +6050,8 @@ export class Workshop extends DurableObject<Env> {
   /** At most 10 notices per enabled module, sharpening's first; a hold stops all. A module that is off keeps its notices. */
   private async deliverNotices(): Promise<void> {
     const sql = this.ctx.storage.sql;
+    const core: Core = { storage: this.ctx.storage, env: this.env };
+    const drawings = { left: DRAWINGS_PER_PASS };
     const enabled = this.enabledModules();
     // Offer DMs are held while offers are off and re-checked against their cutoff when they come back.
     const held = offersOn(this.ctx.storage) ? 0 : 1;
@@ -6104,6 +6112,60 @@ export class Workshop extends DurableObject<Env> {
       };
       let cached = false;
       try {
+        // The picture is made before anything is checked or sent; making it may have let other work in.
+        const spec = (JSON.parse(notice.message) as Message).pictures?.[0];
+        const drawn = await postPicture(
+          core,
+          "notices",
+          spec,
+          drawings,
+          this.ctx.exports.Pictures as unknown as Painter,
+        );
+        if (drawn === "later") continue;
+        if (spec) {
+          const kept = sql
+            .exec<{ message: string }>(
+              "SELECT message FROM notices WHERE id = ?",
+              notice.id,
+            )
+            .toArray()[0];
+          if (kept?.message !== notice.message) continue;
+        }
+        const deliver = async (
+          method: "POST" | "PATCH",
+          path: string,
+          message: Message,
+        ) => {
+          // An edit rings nobody.
+          const payload = (file: boolean) =>
+            method === "POST"
+              ? rung(notice.ring, outgoing(message, file))
+              : outgoing(message, file);
+          type Sent = { id?: string; channel_id?: string };
+          const words = () =>
+            discordRequest<Sent>(
+              method,
+              path,
+              payload(false),
+              this.env.DISCORD_BOT_TOKEN,
+            );
+          // A message rebuilt since then may show another picture.
+          if (
+            !drawn ||
+            JSON.stringify(message.pictures?.[0]) !== JSON.stringify(spec)
+          )
+            return words();
+          return discordUpload<Sent>(
+            method,
+            path,
+            payload(true),
+            [drawn.file],
+            this.env.DISCORD_BOT_TOKEN,
+          ).catch((error) => {
+            if (!refusesFile(core, "notices", error)) throw error;
+            return words();
+          });
+        };
         // A queued DM is re-checked by its module from stored state first; a throw retries it with its backoff.
         if (!offer) {
           if (
@@ -6134,11 +6196,10 @@ export class Workshop extends DurableObject<Env> {
           continue;
         }
         if (target) {
-          await discordRequest(
+          await deliver(
             "PATCH",
             `/channels/${target.channelId}/messages/${target.messageId}`,
             JSON.parse(notice.message),
-            this.env.DISCORD_BOT_TOKEN,
           );
           drop();
           notice.module.noticeSent?.(
@@ -6238,16 +6299,11 @@ export class Workshop extends DurableObject<Env> {
           notice.attempts + 1,
           notice.id,
         );
-        const sent = await discordRequest<{ id?: string; channel_id?: string }>(
-          "POST",
-          `/channels/${channelId}/messages`,
-          rung(notice.ring, {
-            ...JSON.parse(notice.message),
-            nonce,
-            enforce_nonce: true,
-          }),
-          this.env.DISCORD_BOT_TOKEN,
-        );
+        const sent = await deliver("POST", `/channels/${channelId}/messages`, {
+          ...JSON.parse(notice.message),
+          nonce,
+          enforce_nonce: true,
+        });
         drop();
         done();
         if (sent?.id && channelId)
@@ -7035,6 +7091,7 @@ export class Workshop extends DurableObject<Env> {
       const message = historyMessage(
         this.profiles.read(actor.id),
         Number(history[1]),
+        this.settings().timeZone,
       );
       return privateMessage(message, i);
     }
@@ -7368,24 +7425,24 @@ export class Workshop extends DurableObject<Env> {
           equipmentTarget("hollows:configure-submit", this.equipmentEpoch()),
           "Available hollows",
           this.stock(),
-          "configure",
         );
       if (sub?.name === "requests")
-        return privateMessage(requestsMessage(this.requestRows(), true));
+        return privateMessage(requestsMessage(this.requestRows()));
     }
     const catalogue =
       /^hollows:catalog:(common|radius|fire|radius-more|radius-last)$/.exec(
         custom,
       );
-    if (i.type === 3 && catalogue) {
+    if (i.type === 3 && (catalogue || custom === "hollows:browse")) {
       const message = catalogueMessage(
         this.stock(),
-        catalogue[1] as
+        (catalogue?.[1] ?? "common") as
           | "common"
           | "radius"
           | "fire"
           | "radius-more"
           | "radius-last",
+        this.profiles.read(actor.id).current_hollow,
       );
       return privateMessage(message, i);
     }
@@ -7451,7 +7508,7 @@ export class Workshop extends DurableObject<Env> {
       // The place the question names; the player may have booked, left or moved since it was asked.
       const place = reserved ? String(pair.slot) : "w";
       if (action === "confirm-drop" && match[5] === place) {
-        if (reserved) this.cancelFor(config, pair.user_id, pair.slot);
+        if (reserved) this.cancelFor(config, pair.user_id, pair.slot, actor.id);
         else this.removeWalkIn(config, pair.user_id);
         return this.respond(i, this.jobCard(config, actor));
       }
@@ -7705,7 +7762,12 @@ export class Workshop extends DurableObject<Env> {
     this.dirty(config.id);
   }
   /** A sharpener or manager cancels for a player, also after the player's own cutoff. The player is told. */
-  private cancelFor(config: SessionConfig, userId: string, slot: unknown) {
+  private cancelFor(
+    config: SessionConfig,
+    userId: string,
+    slot: unknown,
+    by: string,
+  ) {
     this.openSession(config);
     const booking = this.reservationOf(config, userId, slot);
     this.release(config, booking);
@@ -7715,10 +7777,12 @@ export class Workshop extends DurableObject<Env> {
     this.notify(
       `cancelled:${config.id}:${userId}:${Date.now()}`,
       userId,
-      richMessage(
-        `${textEmoji("cancel")} Reservation cancelled`,
-        [this.escape(config.description), `Was <t:${at}:F>`],
-        this.sessionLink(config),
+      cancelledNotice(
+        config,
+        this.sessionPlace(config),
+        this.serverBrand()?.name,
+        { at, hollow: booking.hollow_id ?? "radius-1_2", by },
+        this.sessionUrl(config),
       ),
       "dm.cancelled",
       { startsAt: at },
@@ -7934,18 +7998,16 @@ export class Workshop extends DurableObject<Env> {
     this.notify(
       settledNoticeId(config.id, booking.user_id, completedAt),
       booking.user_id,
-      richMessage(
-        pairs
-          ? `${textEmoji("complete")} Skates sharpened`
-          : `${textEmoji("skipped")} Not sharpened`,
-        [
-          `${this.escape(config.description)} · Held <t:${config.startsAt}:f>`,
-          ...(pairs ? [`Hollow · ${hollowWords(hollow)}`] : []),
-        ],
-        this.sessionLink(config),
-        pairs
-          ? [{ url: hollowImage(hollow), description: hollowLabel(hollow) }]
-          : [],
+      settledNotice(
+        this.settings().timeZone,
+        this.serverBrand()?.name,
+        {
+          done: !!pairs,
+          at: Math.floor(completedAt / 1000),
+          hollow,
+          by: actorId,
+        },
+        this.sessionUrl(config),
       ),
       "dm.sharpened",
       { at: completedAt + SETTLED_NOTICE_DELAY_MS, startsAt: null },
@@ -7958,6 +8020,16 @@ export class Workshop extends DurableObject<Env> {
     if (typeof note !== "string" || note.length > 200)
       throw new InputError("Keep the note under 200 characters.");
     return note.trim();
+  }
+  private sessionPlace(config: SessionConfig) {
+    const zone = this.settings().timeZone;
+    return { zone, game: sessionGame(this.ctx.storage.sql, config, zone) };
+  }
+  private sessionUrl(config: SessionConfig) {
+    return (
+      this.postUrl(config) ??
+      `https://discord.com/channels/${config.guildId}/${config.channelId}`
+    );
   }
   private sessionLink(config: SessionConfig): MessageRows {
     return this.noticeLink(
@@ -10156,33 +10228,11 @@ export class Workshop extends DurableObject<Env> {
       this.notify(
         `request-${outcome}:${hollow}:${payload.userId}:${request.created_at}`,
         payload.userId,
-        richMessage(
-          outcome === "resolved"
-            ? `${textEmoji("complete")} Hollow request done`
-            : "Hollow request dismissed",
-          [hollowWords(hollow)],
-          outcome === "dismissed"
-            ? [
-                {
-                  type: 1,
-                  components: [
-                    {
-                      type: 2 as const,
-                      style: 5 as const,
-                      label: "Open server",
-                      url: `https://discord.com/channels/${this.serverId()}`,
-                    },
-                    ...[playerSharpeningLink(this.serverId())].filter(
-                      (link) => !!link,
-                    ),
-                  ],
-                },
-              ]
-            : this.noticeLink(
-                "Open server",
-                `https://discord.com/channels/${this.serverId()}`,
-              ),
-          [{ url: hollowImage(hollow), description: hollowLabel(hollow) }],
+        requestAnswered(
+          hollow,
+          outcome,
+          this.serverBrand()?.name,
+          this.serverId(),
         ),
         "dm.hollow",
         { startsAt: null },

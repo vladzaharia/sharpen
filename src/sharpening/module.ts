@@ -1,21 +1,25 @@
 import type { Core, Module, Post, PostKind } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
-import { renderPanel } from "../discord-ui";
 import { bookable, type HollowStock } from "../hollows";
 import type { Reservation, SessionConfig } from "../model";
-import { phase, renderSession } from "../model";
+import { phase } from "../model";
 import { sessionLifecycle, workEndsAt } from "../session-state";
+import { renderSession } from "./discord-session";
+import { renderPanel } from "./discord-slot";
 import {
   settledNoticeEdit,
   settledNoticeReady,
   settledNoticeSent,
 } from "./settled-notices";
+import { dayEdges, sessionDay, sessionGame } from "./words";
 
 /** The Workshop reads the sharpening post kinds need. */
 export interface SharpeningHost {
   config(id: string): SessionConfig | undefined;
   bookings(id: string): Reservation[];
   stock(): HollowStock[];
+  /** The server's time zone. */
+  zone(): string;
   /** Expands the session series that are due (future occurrences only). */
   expandSeries(): void;
   /** Tells requesters their hollow can be booked. */
@@ -37,7 +41,7 @@ export function sharpeningModule(host: SharpeningHost): Module {
     post.kind === "session" ? host.config(post.id) : undefined;
   const kind: PostKind = {
     ring: "ice.session",
-    render(_: Core, post) {
+    render(core: Core, post) {
       const config = configOf(post);
       if (
         config &&
@@ -50,6 +54,10 @@ export function sharpeningModule(host: SharpeningHost): Module {
             config,
             host.bookings(post.id),
             nowSeconds(),
+            {
+              zone: host.zone(),
+              game: sessionGame(core.storage.sql, config, host.zone()),
+            },
             host.stock(),
           )
         : renderPanel(host.stock());
@@ -61,7 +69,7 @@ export function sharpeningModule(host: SharpeningHost): Module {
       const lifecycle = config ? sessionLifecycle(config) : undefined;
       if (lifecycle === "working" || lifecycle === "complete") return lifecycle;
       return config
-        ? `${phase(config, nowSeconds())}:${nowSeconds() >= (config.cancellationCloseAt ?? config.startsAt)}`
+        ? `${phase(config, nowSeconds())}:${sessionDay(config.startsAt, nowSeconds(), host.zone())}`
         : "panel";
     },
     edges(_: Core, post) {
@@ -71,7 +79,7 @@ export function sharpeningModule(host: SharpeningHost): Module {
         config.startsAt,
         config.publicAt,
         config.bookingCloseAt ?? config.startsAt,
-        config.cancellationCloseAt ?? config.startsAt,
+        ...dayEdges(config.startsAt, host.zone()),
         workEndsAt(config),
       ].flatMap((time) => (time === null ? [] : [time * 1000]));
     },

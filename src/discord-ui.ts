@@ -1,13 +1,10 @@
 import {
   ActionRowBuilder,
-  ContainerBuilder,
   LabelBuilder,
   ModalBuilder,
-  SectionBuilder,
   StringSelectMenuBuilder,
   TextDisplayBuilder,
   TextInputBuilder,
-  ThumbnailBuilder,
   UserSelectMenuBuilder,
 } from "@discordjs/builders";
 import {
@@ -21,13 +18,7 @@ import {
   WALK_IN,
 } from "./copy";
 import { refused } from "./discord/refusals";
-import {
-  COMPONENTS_V2,
-  escapeMarkdown,
-  fitsMessage,
-  messageRows,
-  richMessage,
-} from "./discord-layout";
+import { escapeMarkdown, fitsMessage, richMessage } from "./discord-layout";
 import {
   componentEmoji,
   hollowRingEmoji,
@@ -41,22 +32,18 @@ export { richMessage } from "./discord-layout";
 import {
   bookable,
   commonHollowIds,
-  FIRE_GUIDE_URL,
   HOLLOW_CATALOG,
-  HOLLOW_GUIDE_URL,
   type HollowStock,
-  hollowGuideLines,
   hollowImage,
   hollowLabel,
 } from "./hollows";
 import type { Reservation, SessionConfig, WalkIn } from "./model";
 import { outgoing } from "./pictures/spec";
-import {
-  type Interaction,
-  type Message,
-  type MessageRows,
-  type ModalComponent,
-  noMentions,
+import type {
+  Interaction,
+  Message,
+  MessageRows,
+  ModalComponent,
 } from "./protocol";
 import { ringPercent, ringStatus } from "./ring-status";
 import { sessionLifecycle, workOpen } from "./session-state";
@@ -331,61 +318,27 @@ export function ringMessage(
     [{ url: hollowImage(ring.id), description: hollowLabel(ring.id) }],
   );
 }
+/** Which hollows the shop has. */
 export function hollowModal(
   customId: string,
   title: string,
   stock: HollowStock[],
-  mode: "book" | "request" | "configure",
-  preferredHollow?: string,
-  currentHollow?: string | null,
 ) {
   const common = commonHollowIds(stock);
-  const options =
-    mode === "book"
-      ? HOLLOW_CATALOG.filter((h) =>
-          stock.some((s) => s.id === h.id && bookable(s)),
-        )
-      : mode === "request"
-        ? HOLLOW_CATALOG.filter(
-            (h) => !stock.some((s) => s.id === h.id && s.enabled),
-          )
-        : [...HOLLOW_CATALOG];
-  options.sort(
+  const options = [...HOLLOW_CATALOG].sort(
     (a, b) => Number(common.includes(b.id)) - Number(common.includes(a.id)),
   );
-  if (!options.length)
-    return privateMessage(
-      richMessage(
-        mode === "book" ? "No hollows available" : "All hollows available",
-        [],
-        [
-          {
-            type: 1,
-            components: [
-              {
-                type: 2,
-                style: 2,
-                label: "Browse hollows",
-                custom_id: "hollows:catalog:common",
-              },
-            ],
-          },
-        ],
-      ),
-    );
   const select = new StringSelectMenuBuilder()
     .setCustomId("hollow")
-    .setMinValues(mode === "configure" ? 0 : 1)
-    .setMaxValues(mode === "configure" ? options.length : 1)
-    .setRequired(mode !== "configure")
+    .setMinValues(0)
+    .setMaxValues(options.length)
+    .setRequired(false)
     .addOptions(
       options.map((h) => ({
         label: h.label,
         value: h.id,
         emoji: hollowRingEmoji(h.id),
-        ...(mode === "configure"
-          ? { default: stock.some((s) => s.id === h.id && s.enabled) }
-          : { default: h.id === preferredHollow }),
+        default: stock.some((s) => s.id === h.id && s.enabled),
       })),
     );
   const modal = new ModalBuilder()
@@ -393,39 +346,8 @@ export function hollowModal(
     .setTitle(title)
     .addLabelComponents(
       new LabelBuilder()
-        .setLabel(mode === "configure" ? "Available hollows" : "Hollow")
+        .setLabel("Available hollows")
         .setStringSelectMenuComponent(select),
-    );
-  if (mode === "book" && !currentHollow)
-    modal.addLabelComponents(
-      new LabelBuilder()
-        .setLabel("Hollow on your skates now")
-        .setStringSelectMenuComponent(
-          new StringSelectMenuBuilder()
-            .setCustomId("current_hollow")
-            .setRequired(true)
-            .addOptions(
-              { label: "The same", value: "same" },
-              { label: "I don’t know", value: "change" },
-              ...HOLLOW_CATALOG.map((ring) => ({
-                label: ring.label,
-                value: ring.id,
-                emoji: hollowRingEmoji(ring.id),
-              })),
-            ),
-        ),
-    );
-  if (mode === "request")
-    modal.addLabelComponents(
-      new LabelBuilder()
-        .setLabel("Future session or note (optional)")
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("note")
-            .setStyle(1)
-            .setRequired(false)
-            .setMaxLength(200),
-        ),
     );
   return { type: 9, data: modal.toJSON() };
 }
@@ -603,50 +525,6 @@ export function managementMessage(
     [80, 40, 20].find((max) => fitsMessage(title, lines(max))) ?? 0;
   return richMessage(title, lines(noteLength), components);
 }
-export function renderPanel(stock: HollowStock[]): Message {
-  const available = stock.filter(bookable);
-  return richMessage(
-    "Available hollows",
-    [
-      available.length
-        ? available.map((hollow) => hollowWords(hollow.id)).join(" · ")
-        : "None yet",
-    ],
-    [
-      {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 1,
-            label: "Request a hollow",
-            custom_id: "hollows:request",
-          },
-          {
-            type: 2,
-            style: 2,
-            label: "Browse hollows",
-            custom_id: "hollows:catalog:common",
-          },
-          {
-            type: 2,
-            style: 2,
-            label: "My requests",
-            custom_id: "hollows:mine",
-          },
-          {
-            type: 2,
-            style: 2,
-            label: "View sessions",
-            custom_id: "sharpen:upcoming",
-          },
-          { type: 2, style: 2, label: "My profile", custom_id: "profile:view" },
-        ],
-      },
-    ],
-  );
-}
-
 export function statisticsMessage(
   snapshot: {
     stats: {
@@ -760,117 +638,6 @@ export function statisticsMessage(
   );
 }
 
-export function catalogueMessage(
-  stock: HollowStock[],
-  category: "common" | "radius" | "fire" | "radius-more" | "radius-last",
-): Message {
-  const common = commonHollowIds(stock);
-  const radius = category.startsWith("radius");
-  const hollows = HOLLOW_CATALOG.filter((hollow) =>
-    category === "common"
-      ? common.includes(hollow.id)
-      : !common.includes(hollow.id) &&
-        hollow.kind === (radius ? "Radius" : "FIRE"),
-  );
-  if (category === "common")
-    hollows.sort((a, b) => common.indexOf(a.id) - common.indexOf(b.id));
-  const pages = Math.max(1, Math.ceil(hollows.length / 6));
-  const page = Math.min(
-    pages - 1,
-    category === "radius-last" ? 2 : category === "radius-more" ? 1 : 0,
-  );
-  const visible = hollows.slice(page * 6, (page + 1) * 6);
-  const container = new ContainerBuilder()
-    .setAccentColor(0x28a07c)
-    .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        `## ${category === "common" ? "Common hollows" : category === "fire" ? `${textEmoji("fire_ring")} Other FIRE hollows` : `${textEmoji("radius_ring")} Other radius hollows · ${page + 1}/${pages}`}\n-# [Sparx bite / glide guide](${HOLLOW_GUIDE_URL}) · [FIRE comparisons](${FIRE_GUIDE_URL})`,
-      ),
-    );
-  for (const hollow of visible)
-    container.addSectionComponents(
-      new SectionBuilder()
-        .addTextDisplayComponents(
-          new TextDisplayBuilder().setContent(
-            `${hollowWords(hollow.id)}${stock.some((item) => item.id === hollow.id && bookable(item)) ? "" : stock.some((item) => item.id === hollow.id && item.enabled) ? " · Ring empty" : " · By request"}\n${hollowGuideLines(hollow.id).join("\n")}`,
-          ),
-        )
-        .setThumbnailAccessory(
-          new ThumbnailBuilder()
-            .setURL(hollowImage(hollow.id))
-            .setDescription(hollow.label),
-        ),
-    );
-  const rows: MessageRows = [
-    {
-      type: 1,
-      components: [
-        {
-          type: 2,
-          style: 2,
-          label: "Common",
-          custom_id: "hollows:catalog:common",
-          disabled: category === "common",
-        },
-        {
-          type: 2,
-          style: 2,
-          label: "Other radius",
-          custom_id: "hollows:catalog:radius",
-          disabled: radius && page === 0,
-        },
-        {
-          type: 2,
-          style: 2,
-          label: "Other FIRE",
-          custom_id: "hollows:catalog:fire",
-          disabled: category === "fire",
-        },
-        {
-          type: 2,
-          style: 1,
-          label: "Request a hollow",
-          custom_id: "hollows:request",
-        },
-      ],
-    },
-  ];
-  const pageId = (index: number) =>
-    ["radius", "radius-more", "radius-last"][index] ?? "radius";
-  // Page buttons share the category ids, so they skip the action emoji: paging is plain navigation.
-  const paging: MessageRows[number]["components"] = [
-    ...(radius && page > 0
-      ? [
-          {
-            type: 2 as const,
-            style: 2 as const,
-            label: "Previous",
-            custom_id: `hollows:catalog:${pageId(page - 1)}`,
-          },
-        ]
-      : []),
-    ...(radius && page < pages - 1
-      ? [
-          {
-            type: 2 as const,
-            style: 2 as const,
-            label: "Next",
-            custom_id: `hollows:catalog:${pageId(page + 1)}`,
-          },
-        ]
-      : []),
-  ];
-  for (const row of [
-    ...messageRows(rows),
-    ...(paging.length ? [{ type: 1 as const, components: paging }] : []),
-  ])
-    container.addActionRowComponents(row);
-  return {
-    flags: COMPONENTS_V2,
-    components: [container.toJSON()],
-    allowed_mentions: noMentions,
-  };
-}
 /** Adds somebody without a reservation to the pairs waiting in a session. */
 export function walkInModal(sessionId: string) {
   return {

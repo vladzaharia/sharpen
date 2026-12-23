@@ -32,11 +32,17 @@ export const REASONS = {
     next: "back",
   },
   reserve_late: {
-    say: () => "Too late to reserve. You have no slot",
+    say: (_: { since: string; by: string }) =>
+      "Too late to reserve. You have no slot",
+    note: (f: { since: string; by: string }) =>
+      `Closed since ${f.since}. <@${f.by}> can still take you as a Walk-in`,
     next: "back",
   },
   cancel_late: {
-    say: () => "Too late to cancel. Your slot stands",
+    say: (_: { since: string; slot: string }) =>
+      "Too late to cancel. Your slot stands",
+    note: (f: { since: string; slot: string }) =>
+      `Closed since ${f.since}. Skates in at ${f.slot}`,
     next: "back",
   },
   underway: {
@@ -63,6 +69,13 @@ export const REASONS = {
   },
   server_press: {
     say: () => "That only works in the server. Nothing was saved",
+    next: "back",
+  },
+  book_first: {
+    say: (f: { role: string; from: string }) =>
+      `<@&${f.role}> book first. You have no slot yet`,
+    note: (f: { role: string; from: string }) =>
+      `Everyone can reserve from ${f.from}`,
     next: "back",
   },
   role_only: {
