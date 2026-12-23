@@ -8,17 +8,6 @@
 import * as harness from "./gameday-harness.mjs";
 import { pages } from "./no-flash-pages.mjs";
 
-/** Pages that others are repairing right now, and the one still open. Remove a name when its repair is joined. */
-const EXPECTED_RED = {
-  "stride next, a result": "F1",
-  "rally next": "F1",
-  "stride next, clean sheet with a drill": "F1",
-  "stride my season": "F2",
-  "stride my season, without numbers": "F2",
-  "stride results": "F4",
-  "stride leaders": "F4",
-};
-
 const SLACK = 8;
 const LANES = 4;
 /** Only so that a page that never comes to rest is named instead of hanging the run. */
@@ -336,18 +325,8 @@ try {
 } finally {
   await harness.browser.close();
 }
-let failed = 0;
-for (const [page, said] of red) {
-  const owner = EXPECTED_RED[page];
-  if (!owner) failed++;
-  console.log(
-    `${owner ? `expected red (${owner})` : "RED"}: ${page}\n${said.join("\n")}`,
-  );
-}
-for (const [page, owner] of Object.entries(EXPECTED_RED))
-  if (tried.has(page) && !red.has(page))
-    console.log(`green now, take it off the list (${owner}): ${page}`);
+for (const [page, said] of red) console.log(`RED: ${page}\n${said.join("\n")}`);
 console.log(
-  `No flash: ${tried.size} pages, ${failed} red, ${[...red.keys()].filter((page) => EXPECTED_RED[page]).length} expected red, ${Math.round((Date.now() - started) / 1000)} s.`,
+  `No flash: ${tried.size} pages, ${red.size} red, ${Math.round((Date.now() - started) / 1000)} s.`,
 );
-if (failed) process.exitCode = 1;
+if (red.size) process.exitCode = 1;
