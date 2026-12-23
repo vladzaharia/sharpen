@@ -21,6 +21,7 @@ import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL } from "../src/copy";
 import { APP_NAMES, type AppId } from "../src/core/app-names";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Hollow } from "./client";
+import { Onward } from "./onward";
 import { ProductIcon } from "./product-icon";
 
 export * from "../packages/ui/src";
@@ -45,9 +46,16 @@ export function Failure({
   retry,
   ...props
 }: ComponentProps<typeof UiFailure>) {
-  const missing = error instanceof ApiError && error.status === 404;
+  const status = error instanceof ApiError ? error.status : undefined;
+  // What is gone, or not this person's to open, leads on rather than asking again.
+  const ended = status === 403 || status === 404;
   return (
-    <UiFailure {...props} error={error} retry={missing ? undefined : retry} />
+    <UiFailure
+      {...props}
+      error={error}
+      retry={ended ? undefined : retry}
+      action={props.action ?? (ended ? <Onward /> : undefined)}
+    />
   );
 }
 

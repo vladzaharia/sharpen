@@ -352,6 +352,38 @@ async function teamShortcuts(browser, origin, output) {
   await page.context().close();
 }
 
+/** Every link of the account card: what is about the person opens beside the
+ * page, and only their skates and their sign-in account are pages of their own. */
+async function accountLinks(browser, origin) {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
+  });
+  await fixtureMedia(page);
+  await mockPlayer(page, origin);
+  const opens = [
+    ["My profile", "/apps/player", "profile"],
+    ["My skates", "/apps/player/sharpening", null],
+    ["Settings", "/apps/player", "settings"],
+    ["Account", "/account", null],
+  ];
+  const card = async () => {
+    await page.goto(playerUrl(origin));
+    return (await openAccount(page)).getByRole("link");
+  };
+  assert.deepEqual(
+    await (await card()).allInnerTexts(),
+    opens.map(([name]) => name),
+  );
+  for (const [name, path, side] of opens) {
+    await (await card()).filter({ hasText: name }).click();
+    await page.waitForURL((url) => url.pathname === path);
+    if (side) await page.getByRole("dialog", { name }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("side"), side, name);
+  }
+  await page.context().close();
+}
+
 /** From 1100 px the account is a card in the upper right corner, over the dimmed page. */
 async function accountCard(browser, origin) {
   const viewport = { width: 1440, height: 900 };
@@ -465,7 +497,31 @@ async function pendingTabs(browser, origin) {
   }
 }
 
+/** An address with nothing behind it names what it can and leads to Next. */
+async function deadEnds(browser, origin) {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  await fixtureMedia(page);
+  await mockPlayer(page, origin);
+  await page.route(`${origin}/api/player/games?*`, (route) =>
+    route.fulfill({ status: 404, json: { error: "Not found." } }),
+  );
+  const main = page.getByRole("main");
+  const onward = page.locator("a.button").filter({ hasText: /^Next$/ });
+  for (const path of ["/nowhere", "/results"]) {
+    await page.goto(playerUrl(origin, path));
+    await onward.click();
+    await page.waitForURL((url) => url.pathname === "/apps/player");
+  }
+  await page.goto(`${playerUrl(origin, "/hone")}&team=gone`);
+  await main.locator("h3", { hasText: "Training" }).waitFor();
+  await page.context().close();
+}
+
 export default async function ({ browser, origin, output }) {
+  await deadEnds(browser, origin);
+  await accountLinks(browser, origin);
   await teamShortcuts(browser, origin, output);
   await pendingTabs(browser, origin);
   await switchClub(browser, origin, output);

@@ -75,10 +75,15 @@ import {
   teamScoped,
 } from "./navigation";
 import { offlineOf } from "./offline/attached";
+import { Onward } from "./onward";
 import { ownProfileDoor } from "./own-profile";
 import { accessLost } from "./query-client";
 import { mayPass } from "./refusals";
 import type { Search } from "./router";
+import { scopedSearch } from "./scoped-search";
+
+export { scopedSearch };
+
 import { grindPaths, isGrindPath, playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
 import { SessionCover } from "./session-cover";
@@ -109,31 +114,6 @@ const WorkspaceContext = createContext<Scope>({
   scheduler: false,
 });
 export const useWorkspace = () => useContext(WorkspaceContext);
-
-export function scopedSearch(
-  search: Search,
-  guild: string,
-  values: Search = {},
-) {
-  const context = Object.fromEntries(
-    embedded
-      ? Object.entries(search).filter(([key]) =>
-          [
-            "frame_id",
-            "instance_id",
-            "guild_id",
-            "channel_id",
-            "platform",
-            "location_id",
-            "custom_id",
-            "mobile_orientation",
-            "parent_origin",
-          ].includes(key),
-        )
-      : [],
-  );
-  return { ...context, guild: guild || undefined, ...values };
-}
 
 /**
  * The search of a link inside the dashboard: what `scopedSearch` carries, plus the team in view when the
@@ -642,26 +622,11 @@ function LabelAccess({
 }
 
 export function NotFound() {
-  const workspace = useWorkspace();
-  const { guild } = workspace;
-  const staff = hasDashboardShell(workspace);
-  const search = useSearch({ strict: false }) as Search;
+  const staff = hasDashboardShell(useWorkspace());
   return (
     <>
       <PageHeading title="Page not found" />
-      <Empty
-        action={
-          <Link
-            className="button button--primary"
-            to={staff ? "/dashboard" : "/apps"}
-            search={scopedSearch(search, guild)}
-          >
-            {staff ? "This week" : "My apps"}
-          </Link>
-        }
-      >
-        This page does not exist.
-      </Empty>
+      <Empty action={<Onward staff={staff} />}>This page does not exist.</Empty>
     </>
   );
 }

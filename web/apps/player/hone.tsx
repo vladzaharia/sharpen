@@ -53,6 +53,7 @@ export function HonePage() {
         <Hone team={active.id} guild={guild} staff={false} />
       ) : (
         <Empty
+          heading={title}
           action={
             teams[0] ? (
               <Link
