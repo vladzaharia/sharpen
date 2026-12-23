@@ -233,7 +233,14 @@ export function checkDraft(capture) {
   return async function lines(t, traffic) {
     const { page } = t;
     const { button } = controls(t);
-    await button("Why these lines").click();
+    // The games wait under their own line on the home.
+    await page
+      .locator('.hone-home [data-job="games"] button.ui-strip__press')
+      .click();
+    await page
+      .locator('.hone-home [data-job="games"]')
+      .getByRole("button", { name: /^Why these lines/ })
+      .click();
     const sheet = page.getByRole("dialog", { name: "Why these lines" });
     await sheet.getByText(/shared ice in multiple sessions/).waitFor();
     assert.doesNotMatch(
