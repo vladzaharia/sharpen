@@ -215,8 +215,14 @@ export async function check({ page }) {
   await page.setViewportSize({ width, height: 420 });
   const send = button(form, "Add game");
   await send.scrollIntoViewIfNeeded();
-  const box = await send.boundingBox();
-  assert.ok(box.y >= 0 && box.y + box.height <= 421, "The button is hidden");
+  // The sheet follows the smaller window a moment later.
+  await page.waitForFunction(
+    (node) => {
+      const { top, bottom } = node.getBoundingClientRect();
+      return innerHeight === 420 && top >= 0 && bottom <= innerHeight + 1;
+    },
+    await send.elementHandle(),
+  );
   await page.setViewportSize({ width, height });
   await page.keyboard.press("Escape");
   await gone(page);
