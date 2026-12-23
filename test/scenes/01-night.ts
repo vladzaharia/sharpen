@@ -38,6 +38,7 @@ const week = (...adds: Add[]) =>
   [
     "2026-12-10T09:00",
     game({ rink: RINK }),
+    crests,
     alarm,
     at("2026-12-10T18:10"),
     ...adds,
@@ -204,6 +205,18 @@ export default [
             "INSERT INTO team_game_settings (team_id, max_dressed, goalies, max_skaters) VALUES (?, 16, 1, 11)",
             TEAM,
           );
+          for (const [names, at] of [
+            [["Kim", "Rae", "Bo", "Sam", "Tay", "Lu"], "W"],
+            [["Nik", "Moe", "Ola"], "D"],
+          ] as const)
+            for (const name of names)
+              savePositions(
+                sql,
+                name,
+                { kind: "skater", C: null, W: null, D: null, [at]: 1 },
+                "self",
+                name,
+              );
         }),
       goalie,
       everyone,

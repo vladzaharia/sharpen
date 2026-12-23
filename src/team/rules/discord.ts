@@ -154,6 +154,7 @@ function topicPick(
           note: other.book.federation,
         })),
     ],
+    current,
   );
 }
 
@@ -229,8 +230,6 @@ function card(
   }: { more?: Part; back?: Button; page?: number; query?: string } = {},
 ) {
   const lines: string[] = [];
-  if (entry.league_decides)
-    lines.push(`${textEmoji("league_decides")} League decides`);
   const national =
     entry.replaces &&
     lib.entries.find(

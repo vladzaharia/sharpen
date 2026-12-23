@@ -29,14 +29,14 @@ export type Season = {
   games: number[];
   /** Games played: the stub's count. */
   played: number;
-  /** Whether a game is coming. */
-  next: boolean;
+  /** Games of the season still to come. */
+  toCome: number;
   season: string;
 };
 
 /** A mark for each game on the ice line: a taller one for a night that scored. */
 function marks(data: Season, ink: string) {
-  const count = data.games.length + (data.next ? 1 : 0);
+  const count = data.games.length + data.toCome;
   const step = Math.min(27, 508 / Math.max(count, 1));
   const w = Math.min(15, step * 0.66);
   const up = Math.min(15, 45 / Math.max(1, ...data.games));
@@ -49,8 +49,8 @@ function marks(data: Season, ink: string) {
     const h = w + points * up;
     return `<rect x="${f1(x)}" y="${f1(y - h)}" width="${f1(w)}" height="${f1(h)}" rx="${f1(w / 2)}" fill="${ink}"/>`;
   });
-  if (data.next) {
-    const { x, y } = at(data.games.length);
+  for (let i = 0; i < data.toCome; i += 1) {
+    const { x, y } = at(data.games.length + i);
     played.push(
       `<circle cx="${f1(x + w / 2)}" cy="${f1(y - w / 2)}" r="${f1(w / 2 - 1.5)}" fill="none" stroke="${ink}" stroke-width="2.4" opacity=".55"/>`,
     );

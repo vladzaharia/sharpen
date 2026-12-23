@@ -166,7 +166,12 @@ export function nightTicket(
     say = `${word}, ${where}${state === "tonight_open" && open > 0 ? `. ${open} ${open === 1 ? "spot" : "spots"} open` : ""}`;
 
   const lines = lineupFacts(core, game.id, goalie);
-  const who = () => whoFacts(whoIsIn(core.storage.sql, game.id, ""));
+  const who = () =>
+    whoFacts(
+      whoIsIn(core.storage.sql, game.id, ""),
+      true,
+      state === "started" ? 0 : open,
+    );
   const beer = gameDuties(core.storage.sql, game.id).find(
     (duty) => duty.duty === "beer",
   )?.personId;
