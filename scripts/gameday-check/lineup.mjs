@@ -42,6 +42,36 @@ export async function run(h, size) {
     await t.page.goto(`${url("/g1")}&team=t1&tab=lineup`);
     const strip = t.page.getByRole("status").filter({ hasText: "Dana out" });
     await strip.getByRole("button", { name: "Find goalie" }).waitFor();
+    // The strip stands under the sweaters: no name or number is covered, also
+    // where the ice is as wide as its column or as tall as the screen allows.
+    const uncovered = () =>
+      t.page
+        .getByRole("region", { name: "Lineup", exact: true })
+        .getByRole("button", { name: /, \d+(, late)?$/ })
+        .evaluateAll((sweaters) =>
+          sweaters.flatMap((sweater) => {
+            const box = sweater.getBoundingClientRect();
+            const at = document.elementFromPoint(
+              box.x + box.width / 2,
+              box.bottom - 3,
+            );
+            return sweater.contains(at)
+              ? []
+              : [sweater.getAttribute("aria-label")];
+          }),
+        );
+    const shapes =
+      size[0] === "desktop"
+        ? [
+            [1440, 900],
+            [1280, 800],
+            [size[1], size[2]],
+          ]
+        : [[size[1], size[2]]];
+    for (const [width, height] of shapes) {
+      await t.page.setViewportSize({ width, height });
+      assert.deepEqual(await uncovered(), [], `covered at ${width}x${height}`);
+    }
     await noOverflow(t, "lone goalie");
     await shot(t, "lineup-lone-goalie");
     await strip.getByRole("button", { name: "Find goalie" }).click();
