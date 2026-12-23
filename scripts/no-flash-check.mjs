@@ -2,7 +2,8 @@
 // and they are let go one at a time, in the order they were asked and then in reverse. After each one:
 // whatever was drawn as content (heading, poster, paint, main button, pane titles, the header's team)
 // is still there, is the same thing and has not moved by more than 8 px, and the address has not
-// changed by itself (a parameter added to it is not counted). The order of the reads decides, never the clock: the page's clock stands still
+// changed by itself (a parameter added to it is not counted). Nor may anything that was drawn be hidden
+// while a part under it waits for its code or its styles, however short. The order of the reads decides, never the clock: the page's clock stands still
 // and is moved by hand. A read the server refuses and an error thrown by the page fail the run, unless the
 // page's entry lists the refusal. `node scripts/no-flash-check.mjs games` runs the pages whose name has
 // "games"; NO_FLASH_ENGINE=webkit runs them in WebKit.
@@ -90,6 +91,30 @@ function look() {
   if (where && words(where))
     found.push({ kind: "header", text: words(where), at: null });
   return found;
+}
+
+/** Notes what React hides again after it was drawn, to show a waiting state in its place. */
+function watch() {
+  window.hiddenAgain = [];
+  const WAITING = ".first-frame, .pending, [aria-busy='true']";
+  new MutationObserver((changes) => {
+    for (const { target } of changes) {
+      if (
+        target.style?.display !== "none" ||
+        target.style.getPropertyPriority("display") !== "important"
+      )
+        continue;
+      const had = [
+        ...target.querySelectorAll("h1, h2, h3, button, a[href], li"),
+      ].find((element) => !element.closest(WAITING) && element.textContent);
+      if (had)
+        window.hiddenAgain.push(had.textContent.replace(/\s+/g, " ").trim());
+    }
+  }).observe(document, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["style"],
+  });
 }
 
 /** Holds every read of the page. Writes and files go through. */
@@ -247,6 +272,7 @@ async function one(entry, order) {
   try {
     await page.emulateMedia({ reducedMotion: "reduce" });
     reads = await gate(page);
+    await page.addInitScript(watch);
     await page.goto(entry.url);
     // The page has asked for something or shown something, now and after each answer:
     // a busy machine is still at the script that does it.
@@ -270,6 +296,8 @@ async function one(entry, order) {
       const { faults, came } = broken(seen, now);
       if (address && sent(address, now.address))
         faults.push(`address: ${address} -> ${now.address}`);
+      for (const text of await page.evaluate(() => window.hiddenAgain))
+        faults.push(`hidden again: "${text.slice(0, 60)}"`);
       if (faults.length) await picture();
       if (faults.length)
         return {

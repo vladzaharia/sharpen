@@ -7,6 +7,7 @@ import {
   type FormEvent,
   type ReactElement,
   type ReactNode,
+  useContext,
   useEffect,
   useRef,
 } from "react";
@@ -18,14 +19,17 @@ import {
   Failure as UiFailure,
   Pending as UiPending,
 } from "../packages/ui/src";
-import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL } from "../src/copy";
+import { waitSays } from "../packages/ui/src/wait";
+import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL, TRAINING } from "../src/copy";
 import { APP_NAMES, type AppId } from "../src/core/app-names";
 import { entryApp } from "../src/core/sweater";
 import { hostRole, internalPath } from "../src/hosts";
+import { type Level, trainingName } from "../src/shell/level";
 import { placeBeside, placeName } from "../src/shell/place-names";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Hollow } from "./client";
 import { ProductIcon } from "./product-icon";
+import { FrameContext } from "./shell/frame";
 
 export * from "../packages/ui/src";
 
@@ -45,7 +49,8 @@ export function Brand({
 
 /** The banner of a page says the place of the address, in the words of the menus. */
 export function Pending({ page }: { page?: boolean }) {
-  return page ? <UiPending page name={placeHere()} /> : <UiPending />;
+  const level = useContext(FrameContext)?.level;
+  return page ? <UiPending page name={placeHere(level)} /> : <UiPending />;
 }
 function here() {
   const url = new URL(location.href);
@@ -54,7 +59,13 @@ function here() {
   const app = entryApp(path) ?? (role === "auth" ? "auth" : "launcher");
   return [app, path] as const;
 }
-const placeHere = () => placeName(...here());
+function placeHere(level: Level | undefined) {
+  const name = placeName(...here());
+  // A wait that began before the team was known keeps the name it began with.
+  return name === TRAINING && level && !waitSays()?.endsWith(TRAINING)
+    ? trainingName(level)
+    : name;
+}
 /** Whether the address opens a side of Home beside the page. */
 export const sideHere = () => placeBeside(...here());
 
