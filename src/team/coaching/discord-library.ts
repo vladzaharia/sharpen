@@ -39,13 +39,7 @@ import {
   technique,
   validSetup,
 } from "../../training/summary";
-import {
-  row as actions,
-  check,
-  link,
-  select,
-  type Training,
-} from "./discord-controls";
+import { check, select, type Training } from "./discord-controls";
 
 export const groups = [1, 2, 3].flatMap((people) =>
   [false, true].map((goalie) => ({
@@ -202,7 +196,6 @@ function library(c: Training, action: string) {
       choices[Number(BigInt(c.context.i.id) % BigInt(choices.length))];
     if (one) return lesson(c, one.i, one.x);
   }
-  const who = net === undefined ? "" : net ? " for goalies" : " for skaters";
   // The first line says what is there, or what was looked for and not found.
   const forWhom = selected
     ? ` for ${selected.label}`
@@ -292,12 +285,57 @@ function library(c: Training, action: string) {
   );
 }
 
+/** A private view of Training: what was done, a picture, a first line, the lines under it and its controls. */
+export function panel(
+  c: Training,
+  {
+    title,
+    lines = [],
+    body = [],
+    done,
+    picture,
+    back = c.id(),
+    planned = false,
+  }: {
+    title: string;
+    lines?: string[];
+    body?: (object | false | undefined)[];
+    done?: string;
+    picture?: PictureSpec;
+    back?: string;
+    planned?: boolean;
+  },
+) {
+  const words = lines.filter(Boolean).join("\n");
+  return answerTo(
+    c.context,
+    view({
+      done,
+      ...(picture && { picture }),
+      body: [
+        text(`### ${title}`),
+        ...(words ? [text(words)] : []),
+        ...(body.filter(Boolean) as never[]),
+      ],
+      ways: ways(c, back, planned),
+    }),
+  );
+}
+/** A row of the buttons that are there, if any is. */
+export const some = (...buttons: (object | false | undefined)[]) => {
+  const given = buttons.filter(Boolean);
+  return given.length
+    ? row(given.slice(0, 4) as unknown as Buttons)
+    : undefined;
+};
+
 const ways = (c: Training, back: string, planned: boolean): Buttons => {
   const first = press("back", back);
   const next = press("next", idOf(c.context, "next"));
-  return planned
-    ? [first, press(c.staff ? "groupplan" : "myplan", c.id("plan")), next]
-    : [first, next];
+  const plan = () => press(c.staff ? "groupplan" : "myplan", c.id("plan"));
+  if (!planned) return [first, next];
+  // Where Back would lead to the plan too, the plan's own name stands alone.
+  return back === c.id("plan") ? [plan(), next] : [first, plan(), next];
 };
 
 /** "6 minutes, 2 players, easy" */
@@ -322,14 +360,6 @@ export function lessonLines(i: number, x: Activity) {
     `**Technique** ${x.fix}`,
     x.progression ? `**Progression** ${x.progression}` : "",
   ];
-}
-export function lessonLinks(c: Training, i: number, x: Activity) {
-  const { video, guide } = technique(i, x.idKey);
-  return actions(
-    c.open("Animated lesson", { drill: i, group: groupOf(x) }),
-    link("Technique video", video),
-    link("Guide", guide),
-  );
 }
 
 const PARTS = {

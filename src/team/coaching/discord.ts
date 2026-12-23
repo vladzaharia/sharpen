@@ -283,7 +283,10 @@ export function training(
         {
           ...context,
           i: { ...i, data: { ...i.data, values: undefined } },
-          target: { ...target, action: `train-${chosen}` },
+          target: {
+            ...target,
+            action: `${staff ? "group" : "train"}-${chosen}`,
+          },
         } as TeamContext,
         teamId,
         picker,

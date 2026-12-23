@@ -236,10 +236,9 @@ async function build(
   scope = personal,
 ) {
   const plan = await click(`${scope}-plan`, member);
-  const modal = await click(
-    plan.id(plan.has("Build session") ? "Build session" : "Rebuild session"),
-    member,
-  );
+  const modal = plan.has("Build session")
+    ? await click(plan.id("Build session"), member)
+    : await choose(plan, "More on this plan", member, "build");
   return form(modal, { group, minutes, focus: "0" }, member);
 }
 function choose(page: Page, label: string, member = me, value?: string) {
@@ -488,7 +487,7 @@ describe("Private training in Discord", () => {
     await Promise.all([handle(replay), handle(replay)]);
     expect((await state()).log).toHaveLength(1);
     const log = await click(`${personal}-log`);
-    const entry = await choose(log, "Choose a session");
+    const entry = await choose(log, "Open one");
     const confirm = await click(entry.id("Forget session"));
     expect((await state()).log).toHaveLength(1);
     expect((await click(confirm.id("Forget session"))).text).toContain(
@@ -563,8 +562,8 @@ describe("Practice sessions in Discord", () => {
         expect((await state()).revision).toBe(i);
         page = await click(page.id("Replace plan"));
       }
-      expect(page.has("Start session")).toBe(true);
-      expect(page.has("Share session")).toBe(false);
+      expect(page.has("Start")).toBe(true);
+      expect(page.has("Share")).toBe(false);
       expect(await state()).toMatchObject({
         revision: i + 1,
         plan: { ...setup, drills, participants: [] },
@@ -581,10 +580,10 @@ describe("Practice sessions in Discord", () => {
     const pressOnce = press(empty.id("Use session"));
     const [plan] = await Promise.all([handle(pressOnce), handle(pressOnce)]);
     expect((await state()).revision).toBe(1);
-    const players = await click(plan.id("Choose players"));
+    const players = await choose(plan, "More on this plan", me, "players");
     const partner = await choose(players, "Choose skater 1", me, "p0");
     const named = await choose(partner, "Choose skater 2", me, "p1");
-    const share = await click(named.id("Share session"));
+    const share = await click(named.id("Share"));
     const detail = await choose(named, menu, me, "9");
     const drill = await choose(detail, "View a drill", me, "7.1g");
     expect((await click(drill.id("Back"))).text).toBe(detail.text);
@@ -595,7 +594,7 @@ describe("Practice sessions in Discord", () => {
     expect((await click(confirm.id("Back"))).text).toBe(detail.text);
     expect((await state()).plan?.participants).toHaveLength(2);
     expect((await state(peer)).shared).toEqual([]);
-    await click(share.id("Share session"));
+    await click(share.id("Share"));
     for (const id of [
       empty.id("Use session"),
       detail.id("Use session"),
@@ -616,10 +615,10 @@ describe("Practice sessions in Discord", () => {
     expect((await state(peer)).shared.map((s) => s.drills)).toEqual([
       quickSessions[4]?.drills,
     ]);
-    expect((await click(share.id("Share session"))).text).toContain(
+    expect((await click(share.id("Share"))).text).toContain(
       "Choose your teammates first",
     );
-    let run = await click(saved.id("Start session"));
+    let run = await click(saved.id("Start"));
     expect(run.text).toContain("In net");
     for (let n = 1; n < (quickSessions[9]?.drills.length ?? 0); n++)
       run = await click(run.id("Complete drill"));
@@ -668,7 +667,7 @@ describe("Practice sessions in Discord", () => {
     expect(groupPlan.text).toContain("Group plan");
     expect(groupPlan.has("Log session")).toBe(false);
     expect(groupPlan.has("Training log")).toBe(false);
-    let step = await click(groupPlan.id("Start session"), captain);
+    let step = await click(groupPlan.id("Start"), captain);
     for (let n = 1; n < (quickSessions[11]?.drills.length ?? 0); n++)
       step = await click(step.id("Next drill"), captain);
     expect(step.has("Complete session")).toBe(false);
@@ -733,7 +732,7 @@ describe("Practice sessions in Discord", () => {
         (await click(detail.id("View a drill"), me, other)).has("Open it"),
       ).toBe(false);
     const use = detail.id("Use session");
-    expect((await click(use, me, "1")).has("Start session")).toBe(false);
+    expect((await click(use, me, "1")).has("Start")).toBe(false);
     expect((await click(use.replace(".0.", ".1."))).text).toContain(
       "plan changed",
     );
@@ -759,7 +758,7 @@ describe("Ice plans from Discord", () => {
     for (const n of [1, 2, 3])
       for (const g of ["s", "g"]) {
         const plan = await build(`${n}${g}`, "20");
-        expect(plan.has("Share session")).toBe(false);
+        expect(plan.has("Share")).toBe(false);
         expect((await state()).plan).toMatchObject({
           people: n,
           goalie: g === "g",
@@ -768,7 +767,7 @@ describe("Ice plans from Discord", () => {
         });
       }
     const plan = await click(`${personal}-plan`);
-    let now = await click(plan.id("Start session"));
+    let now = await click(plan.id("Start"));
     expect(now.text).toContain("In net");
     expect(now.url("Animated lesson").searchParams.get("detail")).toBe("3g");
     expect(now.text).toContain("Drill 1 of");
@@ -777,7 +776,7 @@ describe("Ice plans from Discord", () => {
     for (let i = 1; i < (session.plan?.drills.length ?? 0); i++)
       now = await click(now.id("Complete drill"));
     const result = await click(now.id("Complete session"));
-    expect(result.text).toContain("Training log");
+    expect(result.text).toContain("Logged");
     expect((await state()).log[0]).toMatchObject({
       people: 3,
       goalie: true,
@@ -793,10 +792,10 @@ describe("Ice plans from Discord", () => {
   it("refuses stale sharing after a Stride edit and blocks a saved control when Teams is off", async () => {
     await seed();
     const plan = await build("2s");
-    const first = await click(plan.id("Choose players"));
+    const first = await choose(plan, "More on this plan", me, "players");
     const next = await choose(first, "Choose skater 1", me, "p0");
     const complete = await choose(next, "Choose skater 2", me, "p1");
-    const confirm = await click(complete.id("Share session"));
+    const confirm = await click(complete.id("Share"));
     const saved = await state();
     const edited = await workshop().honePanel(
       {
@@ -820,23 +819,19 @@ describe("Ice plans from Discord", () => {
       },
     );
     expect(edited).toHaveProperty("result");
-    expect((await click(confirm.id("Share session"))).text).toContain(
-      "group changed",
-    );
+    expect((await click(confirm.id("Share"))).text).toContain("group changed");
     expect((await state(peer)).shared).toEqual([]);
     expect((await state()).shared).toEqual([]);
-    const updated = await click(complete.id("Share session"));
+    const updated = await click(complete.id("Share"));
     expect(updated.text).toContain("Player 3");
     await teamsOff();
-    expect((await click(updated.id("Share session"))).text).toContain(
-      TEAMS_OFF,
-    );
+    expect((await click(updated.id("Share"))).text).toContain(TEAMS_OFF);
     expect((await state()).shared).toEqual([]);
   });
   it("requires named players, confirms sharing, copies only for recipients, and revokes future access", async () => {
     await seed();
     const plan = await build("3g");
-    const goalie = await click(plan.id("Choose players"));
+    const goalie = await choose(plan, "More on this plan", me, "players");
     expect(goalie.text).toContain("Choose the goalie");
     const skater = await choose(goalie, "Choose the goalie", me, "p1");
     expect(
@@ -844,17 +839,17 @@ describe("Ice plans from Discord", () => {
     ).not.toContain("p1");
     const second = await choose(skater, "Choose skater 1", me, "p0");
     const named = await choose(second, "Choose skater 2", me, "p2");
-    expect(named.text).toContain("Goalie · Player 2");
-    const share = await click(named.id("Share session"));
+    expect(named.text).toContain("Goalie Player 2");
+    const share = await click(named.id("Share"));
     expect(share.text).toContain("will see the players, drills and timing");
     expect((await state(peer)).shared).toHaveLength(0);
-    const shared = await click(share.id("Share session"));
+    const shared = await click(share.id("Share"));
     expect(
       (await state(peer)).shared[0]?.participants.map((p) => p.id),
     ).toEqual(["p1", "p0", "p2"]);
     const peerList = await click(`${personal}-shared`, peer);
-    const mine = await choose(shared, "Choose a session");
-    const theirs = await choose(peerList, "Choose a session", peer);
+    const mine = await choose(shared, "Open one");
+    const theirs = await choose(peerList, "Open one", peer);
     expect(theirs.has("Stop sharing")).toBe(false);
     expect((await click(`${personal}-shared`, other)).text).toContain(
       "No shared plans",
@@ -895,26 +890,26 @@ describe("Ice plans from Discord", () => {
     });
     expect((await click(personal, captain)).id("Group ice")).toBe(staff);
     const plan = await build("2s", "30", alternate, staff);
-    const pick = await click(plan.id("Choose players"), alternate);
+    const pick = await choose(plan, "More on this plan", alternate, "players");
     expect(pick.control("Choose skater 1").options).toHaveLength(25);
-    const next = await click(pick.id("Next"), alternate);
-    expect(next.has("Previous")).toBe(true);
+    const next = await click(pick.id("Next page"), alternate);
+    expect(next.has("Previous page")).toBe(true);
     const last = await choose(pick, "Choose skater 1", alternate, "p1");
     const ready = await choose(last, "Choose skater 2", captain, "p2");
-    const confirm = await click(ready.id("Share session"), captain);
-    expect((await click(confirm.id("Share session"), me)).text).toContain(
+    const confirm = await click(ready.id("Share"), captain);
+    expect((await click(confirm.id("Share"), me)).text).toContain(
       "Training unavailable",
     );
     expect((await state(peer)).shared).toHaveLength(0);
-    await click(confirm.id("Share session"), alternate);
+    await click(confirm.id("Share"), alternate);
     expect((await state(peer)).shared).toHaveLength(1);
     expect((await state()).plan).toBeNull();
     expect((await state(me, true)).plan?.participants.map((p) => p.id)).toEqual(
       ["p1", "p2"],
     );
-    const turn = await click(ready.id("Choose players"), captain);
+    const turn = await choose(ready, "More on this plan", captain, "players");
     const clear = await click(turn.id("Clear names"), captain);
-    expect(clear.has("Share session")).toBe(false);
+    expect(clear.has("Share")).toBe(false);
   });
 });
 

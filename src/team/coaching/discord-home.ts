@@ -28,6 +28,10 @@ import { reviewButton } from "./discord-review";
 
 /** What "More training" may open, by the action that answers it. */
 export const MORE = [
+  "players",
+  "adjust",
+  "finish",
+  "build",
   "plan",
   "library",
   "saved",

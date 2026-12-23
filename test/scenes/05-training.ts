@@ -36,10 +36,29 @@ const more = async (bench: Bench, what: string) => {
   return bench.press(id("more"), "Bo", [what]);
 };
 
+/** Two drills put into the plan. */
+const planned = async (bench: Bench) => {
+  for (const drill of ["0.1s", "16.1s"]) {
+    await library(bench);
+    await bench.press(id("drill"), "Bo", [drill]);
+    await bench.press(id("add"), "Bo");
+  }
+};
+
 const scenes: Scene[] = [
   scene("Training home", home),
   scene("My plan, nothing yet", (bench) => more(bench, "plan")),
+  scene("My plan", async (bench) => {
+    await planned(bench);
+    return more(bench, "plan");
+  }),
   scene("Training log", (bench) => more(bench, "log")),
+  scene("The log", async (bench) => {
+    await planned(bench);
+    await more(bench, "plan");
+    await bench.press(id("more"), "Bo", ["finish"]);
+    return bench.press(id("complete"), "Bo");
+  }),
   scene("A drill", opened),
   scene("Another part of it", async (bench) => {
     await opened(bench);

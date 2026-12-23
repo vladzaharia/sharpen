@@ -3,14 +3,29 @@ import {
   ModalBuilder,
   TextInputBuilder,
 } from "@discordjs/builders";
+import { counted } from "../../copy";
+import { pick, press } from "../../discord/parts";
+import { local } from "../../discord/views/private";
+import { escapeMarkdown } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
 import type { MessageRows } from "../../protocol";
 import { ratingText } from "../../training/platform";
-import { activity, groupLabel } from "../../training/practice";
+import {
+  activity,
+  groupLabel,
+  practiceGroupLabel,
+} from "../../training/practice";
 import { quickSessions } from "../../training/sessions";
 import { fitsSession, goalieSessionPace } from "../../training/summary";
-import { check, keyOf, row, select, type Training } from "./discord-controls";
-import { groups, lesson, plannedOption } from "./discord-library";
+import { check, keyOf, select, type Training } from "./discord-controls";
+import {
+  drawn,
+  groups,
+  lesson,
+  panel,
+  plannedOption,
+  some,
+} from "./discord-library";
 import {
   label,
   recipients,
@@ -125,33 +140,42 @@ function preset(c: Training, action: string) {
       plan && c.arg === token("replace"),
       "Your plan changed. Open it again.",
     );
-    return c.page(
-      "Replace your plan?",
-      [
+    return panel(c, {
+      title: "Replace your plan?",
+      lines: [
         `**${title}**`,
         ...lines,
         plan.participants.length ? "This clears your player choices." : "",
       ],
-      [
-        row(
-          c.button("use", "Replace plan", token("use"), 4),
-          c.button("session", "Back", index),
-        ),
-      ],
-    );
+      body: [some(press("replaceplan", c.id("use", token("use"))))],
+      back: c.id("session", index),
+    });
   }
   const next = plan ? "replace" : "use";
-  return c.page(title, lines, [
-    c.select(
-      "session-drill",
-      "View a drill",
-      drills.map((i) => plannedOption(i, setup)),
-      index,
-    ),
-    row(c.button(next, "Use session", token(next), 1), c.plan, c.home),
-    ...sessionMenu(c, index),
-    row(c.open("Open in app", { session: index })),
-  ]);
+  return panel(c, {
+    title,
+    lines,
+    body: [
+      pick(
+        c.id("session-drill", index),
+        "View a drill",
+        drills.map((i) => {
+          const { label, value, description } = plannedOption(i, setup);
+          return { label, value, note: description };
+        }),
+      ),
+      some(press("usesession", c.id(next, token(next)))),
+      ...sessionMenu(c, index),
+      some(
+        press(
+          "openapp",
+          (c.open("Open in app", { session: index }) as { url: string }).url,
+        ),
+      ),
+    ],
+    back: c.id("plan"),
+    planned: !!plan?.drills.length,
+  });
 }
 
 function form(c: Training, build: boolean) {
@@ -287,124 +311,188 @@ function picker(c: Training, plan: IcePlan, slot: number, requested: number) {
     ? "Choose the goalie"
     : `Choose skater ${slot + 1 - Number(plan.goalie)}`;
   const choices = available.slice(page * 25, page * 25 + 25);
-  const rows: MessageRows = [];
-  if (choices.length)
-    rows.push(
-      c.select(
-        "picked",
-        title,
-        choices.map((p) => ({
-          label: label(p),
-          value: p.id,
-          default: plan.participants[slot]?.id === p.id,
-          ...(p.id === c.practice.self?.id ? { description: "You" } : {}),
-        })),
-        c.stamp(slot),
-      ),
-    );
-  const nav = [];
-  if (page > 0)
-    nav.push(c.button("players", "Previous", c.stamp(`${slot}.${page - 1}`)));
-  if ((page + 1) * 25 < available.length)
-    nav.push(c.button("players", "Next", c.stamp(`${slot}.${page + 1}`)));
-  if (nav.length) rows.push(row(...nav));
   const slots = [];
-  for (let n = 0; n < plan.people && n <= plan.participants.length; n++) {
+  for (let n = 0; n < plan.people && n <= plan.participants.length; n++)
     if (n !== slot)
       slots.push(
-        c.button(
-          "players",
-          plan.goalie && n === 0
-            ? "Goalie"
-            : `Skater ${n + 1 - Number(plan.goalie)}`,
-          c.stamp(n),
-        ),
+        press("person", c.id("players", c.stamp(n)), {
+          label:
+            plan.goalie && n === 0
+              ? "Goalie"
+              : `Skater ${n + 1 - Number(plan.goalie)}`,
+        }),
       );
-  }
-  rows.push(
-    row(
-      ...slots,
-      ...(plan.participants.length
-        ? [c.button("unnamed", "Clear names", c.stamp())]
-        : []),
-      c.plan,
-    ),
-  );
-  return c.page(
+  return panel(c, {
     title,
-    [
+    lines: [
       ...setupLines(plan).slice(0, 1 + plan.participants.length),
       choices.length ? "" : "No more teammates available",
     ],
-    rows,
-  );
+    body: [
+      choices.length > 0 &&
+        pick(
+          c.id("picked", c.stamp(slot)),
+          title,
+          choices.map((p) => ({
+            label: label(p),
+            value: p.id,
+            note: p.id === c.practice.self?.id ? "You" : undefined,
+          })),
+          plan.participants[slot]?.id,
+        ),
+      some(
+        page > 0 &&
+          press("newer", c.id("players", c.stamp(`${slot}.${page - 1}`))),
+        (page + 1) * 25 < available.length &&
+          press("older", c.id("players", c.stamp(`${slot}.${page + 1}`))),
+      ),
+      some(
+        ...slots,
+        plan.participants.length > 0 &&
+          press("clearnames", c.id("unnamed", c.stamp())),
+      ),
+    ],
+    back: c.id("plan"),
+    planned: true,
+  });
 }
 
-function planPage(c: Training) {
+/** The plan: the chosen drill's picture, one line of facts, the drills in order and what can be done with each. */
+function planPage(c: Training, at = 0, done?: string) {
   const plan = c.practice.plan;
-  const active = plan && plan.drills.length > 0;
-  const rows: MessageRows = sessionMenu(c);
-  if (active) {
-    rows.push(
-      c.select(
-        "drill",
-        "View or remove a drill",
-        plan.drills.map((i) => plannedOption(i, plan)),
-      ),
-    );
-    rows.push(
-      row(
-        c.button("run", "Start session", c.stamp(0), 1),
-        ...(!c.staff ? [c.button("finish", "Log session", c.stamp())] : []),
-      ),
-    );
-  }
-  rows.push(
-    row(
-      c.button(
-        "build",
-        active ? "Rebuild session" : "Build session",
-        "",
-        active ? 2 : 1,
-      ),
-      c.button("adjust", "Adjust plan"),
-      ...(plan && c.practice.roster.length
+  const drills = plan?.drills ?? [];
+  const chosen = Math.min(at, drills.length - 1);
+  const planned = drills.map((i) =>
+    activity(i, plan?.people ?? 1, plan?.goalie ?? false),
+  );
+  const one = planned[chosen];
+  const id = drills[chosen];
+  const share = plan && recipients(c, plan).length;
+  const next = c.data.next;
+  const minutes = plan ? counted(plan.minutes, "minute") : "";
+  const title = !drills.length
+    ? "No drills planned"
+    : c.staff
+      ? `Group plan, ${minutes}`
+      : next
+        ? `${minutes} for ${local(next.startsAt).toLocaleString("en-US", { weekday: "long" })}`
+        : `My plan, ${minutes}`;
+  const choosing = !!plan && c.practice.roster.length > 0;
+  const more = [
+    ...(choosing ? [{ label: "Choose players", value: "players" }] : []),
+    ...(plan && !drills.length
+      ? [{ label: "Change minutes or players", value: "adjust" }]
+      : []),
+    ...(drills.length && !c.staff
+      ? [{ label: "Log the whole session", value: "finish" }]
+      : []),
+    ...(drills.length
+      ? [{ label: "Build another session", value: "build" }]
+      : []),
+    { label: "Shared plans", value: "shared" },
+    ...(!c.staff ? [{ label: "Training log", value: "log" }] : []),
+    { label: "Drill library", value: "library" },
+  ];
+  const url = drills.length
+    ? (c.open("Open plan", "plan") as { url: string }).url
+    : "";
+  return panel(c, {
+    title,
+    done,
+    picture: one && drawn(c, one),
+    lines: [
+      c.staff ? escapeMarkdown(c.data.name) : "",
+      plan
         ? [
-            c.button(
-              "players",
-              "Choose players",
-              c.stamp(
-                plan.participants.length < plan.people
-                  ? plan.participants.length
-                  : 0,
-              ),
+            drills.length ? "" : minutes,
+            practiceGroupLabel(plan),
+            plan.goalie ? goalieSessionPace(drills) : "",
+            ...plan.participants.flatMap((p, n) =>
+              p.id === c.practice.self?.id
+                ? []
+                : [
+                    `${plan.goalie && n === 0 ? "Goalie " : ""}${escapeMarkdown(label(p))}`,
+                  ],
             ),
           ]
-        : []),
-    ),
+            .filter(Boolean)
+            .join(", ")
+        : "",
+      ...planned.map(
+        (x, n) => `${n + 1}. **${x.title}** ${counted(x.minutes, "minute")}`,
+      ),
+    ],
+    body: [
+      one &&
+        pick(
+          c.id("planat", c.stamp()),
+          "View or change a drill",
+          planned.map((x, n) => ({
+            label: `${n + 1}. ${x.title}`,
+            value: String(n),
+          })),
+          String(chosen),
+        ),
+      one &&
+        id !== undefined &&
+        some(
+          press(
+            "howto",
+            c.id(
+              "drill",
+              `${id}.${one.selectedCount}${one.selectedGoalie ? "g" : "s"}`,
+            ),
+          ),
+          chosen > 0 && press("moveup", c.id("moveup", c.stamp(chosen))),
+          press("takeout", c.id("takeout", c.stamp(chosen))),
+          !c.staff &&
+            press(
+              "logit",
+              c.id(
+                "single",
+                c.stamp(
+                  `${id}.${one.selectedCount}${one.selectedGoalie ? "g" : "s"}`,
+                ),
+              ),
+            ),
+        ),
+      some(
+        drills.length
+          ? press("start", c.id("run", c.stamp(0)))
+          : press("buildplan", c.id("build")),
+        drills.length > 0 && press("changeplan", c.id("adjust")),
+        !!share && press("sharesession", c.id("share")),
+      ),
+      url !== "" && some(press(c.staff ? "openplan" : "timer", url)),
+      ...sessionMenu(c),
+      pick(c.id("more", c.stamp()), "More on this plan", more),
+    ],
+  });
+}
+
+/** Another drill of the plan shown, or one moved earlier or taken out. */
+function reorder(c: Training, action: string) {
+  const plan = c.practice.plan;
+  const [rev, raw] = c.arg.split(".");
+  const at = Number(action === "planat" ? c.value : raw);
+  check(
+    plan && rev === c.stamp() && plan.drills[at] !== undefined,
+    "Your plan changed. Open it again.",
   );
-  const share = plan && recipients(c, plan).length;
-  rows.push(
-    row(
-      ...(share ? [c.button("share", "Share session")] : []),
-      c.button("shared", "Shared plans"),
-      ...(!c.staff ? [c.button("log", "Training log")] : []),
-    ),
-  );
-  rows.push(
-    row(
-      c.button("library", "Drill library"),
-      c.home,
-      ...(active
-        ? [c.open(c.staff ? "Open plan" : "Session timer", "plan")]
-        : []),
-    ),
-  );
-  return c.page(
-    c.staff ? "Group plan" : "My plan",
-    [...(plan ? setupLines(plan) : []), active ? "" : "No drills planned"],
-    rows,
-  );
+  if (action === "planat") return planPage(c, at);
+  const drills = [...plan.drills];
+  const [moved] = drills.splice(at, 1);
+  check(moved !== undefined && (action === "takeout" || at > 0));
+  if (action === "moveup") drills.splice(at - 1, 0, moved);
+  c.change({
+    op: "edit",
+    setup: plan,
+    participants: plan.participants.map((p) => p.id),
+    drills,
+  });
+  return action === "moveup"
+    ? planPage(c, at - 1, "Moved up")
+    : planPage(c, 0, "Taken out");
 }
 
 export function planAction(c: Training, action: string) {
@@ -416,6 +504,10 @@ export function planAction(c: Training, action: string) {
       return preset(c, action);
     case "plan":
       return planPage(c);
+    case "planat":
+    case "moveup":
+    case "takeout":
+      return reorder(c, action);
     case "build":
     case "adjust":
       return form(c, action === "build");

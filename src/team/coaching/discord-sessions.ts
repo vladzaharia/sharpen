@@ -1,21 +1,28 @@
 import { counted } from "../../copy";
 import { clock, dayLabel } from "../../core/game-clock";
+import { cut, fact, pick, press, text } from "../../discord/parts";
+import { local } from "../../discord/views/private";
 import { escapeMarkdown } from "../../discord-layout";
-import type { MessageRows } from "../../protocol";
 import {
   activity,
   groupLabel,
   practiceGroupLabel,
   turnList,
 } from "../../training/practice";
-import { goalieSessionPace, validSetup } from "../../training/summary";
-import { elapsedSeconds } from "../../training/timing";
-import { check, keyOf, row, type Training } from "./discord-controls";
 import {
+  goalieSessionPace,
+  technique,
+  validSetup,
+} from "../../training/summary";
+import { elapsedSeconds } from "../../training/timing";
+import { check, keyOf, type Training } from "./discord-controls";
+import {
+  drawn,
   groups,
   lessonLines,
-  lessonLinks,
+  panel,
   plannedOption,
+  some,
 } from "./discord-library";
 import type {
   IcePlan,
@@ -78,16 +85,19 @@ function share(c: Training, confirm: boolean) {
   if (confirm) {
     check(c.arg === arg, "Your group changed. Review the plan again.");
     c.change({ op: "share" });
-    return history(c, true, 0);
+    return history(c, true, 0, "Session shared");
   }
-  return c.page(
-    "Share session?",
-    [
+  return panel(c, {
+    title: "Share session?",
+    lines: [
       `${audience.map((p) => escapeMarkdown(label(p))).join(", ")} will see the players, drills and timing.`,
       ...setupLines(plan),
     ],
-    [row(c.button("share-yes", "Share session", arg, 1), c.plan)],
-  );
+    body: [
+      some(press("sharesession", c.id("share-yes", arg), { look: "main" })),
+    ],
+    back: c.id("plan"),
+  });
 }
 
 function sessionLabel(item: PracticeLog | SharedSkate) {
@@ -96,7 +106,24 @@ function sessionLabel(item: PracticeLog | SharedSkate) {
     : practiceGroupLabel(item);
 }
 
-function history(c: Training, shared: boolean, requested: number) {
+/** "3 times this week", or how many are kept. */
+function count(c: Training, entries: (PracticeLog | SharedSkate)[]) {
+  const week = (at: number) => {
+    const { yearOfWeek, weekOfYear } = local(at);
+    return `${yearOfWeek}-${weekOfYear}`;
+  };
+  const n = entries.filter((e) => week(e.at) === week(c.data.now)).length;
+  return n
+    ? `${counted(n, "time")} this week`
+    : `${counted(entries.length, "session")} logged`;
+}
+
+function history(
+  c: Training,
+  shared: boolean,
+  requested: number,
+  done?: string,
+) {
   const entries: (PracticeLog | SharedSkate)[] = shared
     ? c.practice.shared
     : c.practice.log;
@@ -106,44 +133,50 @@ function history(c: Training, shared: boolean, requested: number) {
     Math.min(requested, Math.ceil(entries.length / 25) - 1),
   );
   const items = entries.slice(page * 25, page * 25 + 25);
-  const rows: MessageRows = [];
-  if (items.length)
-    rows.push(
-      c.select(
-        shared ? "skate" : "entry",
-        "Choose a session",
-        items.map((item) => ({
-          label: sessionLabel(item),
-          description: `${dayLabel(item.at)} ${clock(item.at)} · ${sessionTime(item)} · ${counted(item.drills.length, "drill")}`,
-          value: keyOf(item.id),
-        })),
-      ),
-    );
-  rows.push(
-    row(
-      ...(page > 0 ? [c.button(action, "Previous", page - 1)] : []),
-      ...((page + 1) * 25 < entries.length
-        ? [c.button(action, "Next", page + 1)]
-        : []),
-      c.plan,
-      c.home,
-    ),
-  );
-  return c.page(
-    shared ? "Shared plans" : "Training log",
-    items.length
-      ? items.map(
-          (item) =>
-            `<t:${item.at}:f> · ${escapeMarkdown(sessionLabel(item))} · ${sessionTime(item)} · ${counted(item.drills.length, "drill")}`,
+  const about = (item: PracticeLog | SharedSkate) =>
+    `${sessionTime(item)}, ${counted(item.drills.length, "drill")}`;
+  return panel(c, {
+    title: !entries.length
+      ? shared
+        ? "No shared plans"
+        : "No sessions logged"
+      : shared
+        ? "Shared plans"
+        : count(c, entries),
+    lines: items.slice(0, 5).map((item) => {
+      const titles = item.drills
+        .map(
+          (id, at) => activity(id, stage(item, at).people, item.goalie).title,
         )
-      : [shared ? "No shared plans" : "No sessions logged"],
-    rows,
-  );
+        .join(", ");
+      return `**${dayLabel(item.at)}** ${escapeMarkdown(sessionLabel(item))}, ${about(item)}\n${cut(titles, 90)}`;
+    }),
+    body: [
+      items.length > 0 &&
+        pick(
+          c.id(shared ? "skate" : "entry"),
+          "Open one",
+          items.map((item) => ({
+            label: `${dayLabel(item.at)}, ${clock(item.at)}`,
+            note: `${sessionLabel(item)}, ${about(item)}`,
+            value: keyOf(item.id),
+          })),
+        ),
+      some(
+        page > 0 && press("newer", c.id(action, page - 1)),
+        (page + 1) * 25 < entries.length &&
+          press("older", c.id(action, page + 1)),
+      ),
+      !shared && some(press("logmore", c.id("library"))),
+    ],
+    done,
+    back: c.id("plan"),
+  });
 }
 
 function entry(c: Training, action: string) {
   const shared = !["entry", "forget", "forgot"].includes(action);
-  const key = c.value ?? c.arg.split(".").at(-1);
+  const key = c.value && action !== "drill" ? c.value : c.arg.split(".").at(-1);
   const entries: (PracticeLog | SharedSkate)[] = shared
     ? c.practice.shared
     : c.practice.log;
@@ -161,8 +194,19 @@ function entry(c: Training, action: string) {
           : "forget";
     c.change({ op, id: item.id });
     if (op === "copy")
-      return c.page("Session copied", setupLines(item), [row(c.plan, c.home)]);
-    return history(c, shared, 0);
+      return panel(c, {
+        title: "My plan",
+        done: "Session copied",
+        lines: setupLines(item),
+        back: c.id("plan"),
+        planned: true,
+      });
+    return history(
+      c,
+      shared,
+      0,
+      op === "unshare" ? "Sharing stopped" : "Session forgotten",
+    );
   }
   const lines = [
     `<t:${item.at}:f>`,
@@ -183,40 +227,48 @@ function entry(c: Training, action: string) {
           : shared
             ? "Shared session"
             : "Completed session";
-  const rows: MessageRows = [];
+  const list = shared ? "shared" : "log";
   if (confirm) {
     const yes =
       action === "copy"
-        ? c.button("copied", "Copy session", c.stamp(key), 1)
+        ? press("copysession", c.id("copied", c.stamp(key)))
         : action === "unshare"
-          ? c.button("unshared", "Stop sharing", c.stamp(key), 4)
-          : c.button("forgot", "Forget session", c.stamp(key), 4);
-    rows.push(row(yes, c.button(shared ? "skate" : "entry", "Back", key)));
-  } else {
-    rows.push(
-      c.select(
-        "drill",
+          ? press("stopsharing", c.id("unshared", c.stamp(key)))
+          : press("forget", c.id("forgot", c.stamp(key)));
+    return panel(c, {
+      title,
+      lines,
+      body: [some(yes)],
+      back: c.id(shared ? "skate" : "entry", key),
+    });
+  }
+  return panel(c, {
+    title,
+    lines,
+    body: [
+      pick(
+        c.id("drill"),
         "Choose a drill",
-        item.drills.map((i, index) => plannedOption(i, stage(item, index))),
+        item.drills.map((i, index) => {
+          const {
+            label: said,
+            value,
+            description,
+          } = plannedOption(i, stage(item, index));
+          return { label: said, value, note: description };
+        }),
       ),
-    );
-    rows.push(
-      row(
+      some(
         ...(shared
           ? [
-              c.button("copy", "Copy session", key),
-              ...(mine ? [c.button("unshare", "Stop sharing", key)] : []),
+              press("copysession", c.id("copy", key), { look: "plain" }),
+              mine && press("stopsharing", c.id("unshare", key)),
             ]
-          : [c.button("forget", "Forget session", key)]),
-        c.button(
-          shared ? "shared" : "log",
-          shared ? "Shared plans" : "Training log",
-        ),
-        c.plan,
+          : [press("forget", c.id("forget", key))]),
       ),
-    );
-  }
-  return c.page(title, lines, rows);
+    ],
+    back: c.id(list),
+  });
 }
 
 function runDrill(c: Training) {
@@ -247,44 +299,62 @@ function runDrill(c: Training) {
   const end = until ? Number.parseInt(until, 36) : c.data.now + x.minutes * 60;
   check(Number.isSafeInteger(end) && end > 0);
   const last = index + 1 === plan.drills.length;
-  const advance = last
-    ? c.staff
-      ? []
-      : [c.button("complete", "Complete session", c.stamp(), 1)]
-    : [
-        c.button(
-          "run",
-          c.staff ? "Next drill" : "Complete drill",
-          c.stamp(index + 1),
-          1,
-        ),
-      ];
-  const lines = [
-    `Drill ${index + 1} of ${plan.drills.length} · Finish <t:${end}:R>`,
-    goalie ? `In net · ${goalie}` : "",
-    ...rotation.map(
-      (t) => `${t.letter ? `${t.letter} · ` : ""}${t.name} · ${t.role}`,
-    ),
-    ...lessonLines(i, x),
-  ];
-  return c.page(x.title, lines, [
-    row(
-      ...advance,
-      ...(names.length > 1 && !x.parallel && x.roles.length
-        ? [
-            c.button(
+  const following = plan.drills[index + 1];
+  const { video, guide } = technique(i, x.idKey);
+  return panel(c, {
+    title: `Drill ${index + 1} of ${plan.drills.length}`,
+    picture: drawn(c, x),
+    lines: [
+      `**${escapeMarkdown(x.title)}**`,
+      fact("clock", "Until", `<t:${end}:t>, <t:${end}:R>`),
+      goalie ? `In net: ${goalie}` : "",
+      ...rotation.map(
+        (t) => `${t.letter ? `${t.letter}: ` : ""}${t.name}, ${t.role}`,
+      ),
+      following === undefined
+        ? ""
+        : `**Then:** ${activity(following, plan.people, plan.goalie).title}`,
+    ],
+    body: [
+      text(lessonLines(i, x).filter(Boolean).join("\n")),
+      some(
+        last
+          ? !c.staff && press("complete", c.id("complete", c.stamp()))
+          : press(
+              c.staff ? "nextdrill" : "completedrill",
+              c.id("run", c.stamp(index + 1)),
+            ),
+        names.length > 1 &&
+          !x.parallel &&
+          x.roles.length > 0 &&
+          press(
+            "rotate",
+            c.id(
               "run",
-              "Rotate",
               c.stamp(
                 `${index}.${(turn + 1) % names.length}.${end.toString(36)}`,
               ),
             ),
-          ]
-        : []),
-      c.plan,
-    ),
-    lessonLinks(c, i, x),
-  ]);
+          ),
+      ),
+      some(
+        press(
+          "openplan",
+          (
+            c.open("Animated lesson", {
+              drill: i,
+              group: `${x.selectedCount}${x.selectedGoalie ? "g" : "s"}`,
+            }) as { url: string }
+          ).url,
+          { label: "Animated lesson" },
+        ),
+        press("openplan", video, { label: "Technique video" }),
+        press("guide", guide),
+      ),
+    ],
+    back: c.id("plan"),
+    planned: true,
+  });
 }
 
 function finish(c: Training, action: string) {
@@ -302,16 +372,17 @@ function finish(c: Training, action: string) {
   const { people, goalie, drills } = session;
   if (action === "complete") {
     c.change({ op: "complete", people, goalie, drills });
-    return history(c, false, 0);
+    return history(c, false, 0, "Logged");
   }
-  return c.page(
-    raw === undefined ? "Log session?" : "Log drill?",
-    [
+  return panel(c, {
+    title: raw === undefined ? "Log session?" : "Log drill?",
+    lines: [
       groupLabel(people, goalie),
       ...drills.map((i) => activity(i, people, goalie).title),
     ],
-    [row(c.button("complete", "Confirm completion", c.arg, 1), c.plan)],
-  );
+    body: [some(press("confirmlog", c.id("complete", c.arg)))],
+    back: c.id("plan"),
+  });
 }
 
 export function sessionAction(c: Training, action: string) {

@@ -1300,7 +1300,7 @@ describe("Focus examples", () => {
     const confirm = await click(back.id("Use session"));
     const request = press(confirm.id("Replace plan"));
     const saved = await handle(request);
-    expect(saved.has("Start session")).toBe(true);
+    expect(saved.has("Start")).toBe(true);
     await evictDurableObject(workshop());
     expect((await handle(request)).text).toBe(saved.text);
     expect(await plan()).toMatchObject({
