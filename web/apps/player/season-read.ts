@@ -74,6 +74,8 @@ export function useMySeason(
     goalie: !!line && !!person && inGoal(person.kind, line),
     /** Which games there were is not known yet. */
     waiting: results.isLoading || lost,
+    /** An older season that could not be read: not the same as one without games. */
+    unread: older && !data && !results.isLoading,
     error: lost ? null : error,
     retry: () => void results.refetch(),
   };
