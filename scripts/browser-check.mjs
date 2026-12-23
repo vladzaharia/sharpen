@@ -1332,7 +1332,7 @@ try {
     assert.equal(slotsSaved.values.slotMinutes, 6);
     await page.goto(`${origin}/settings/time`);
     await page
-      .getByLabel("Club time", { exact: true })
+      .getByLabel("Time zone", { exact: true })
       .selectOption("America/Toronto");
     await screenshot("booking-time-zone");
     const zoneSaved = await written(() => save.click());

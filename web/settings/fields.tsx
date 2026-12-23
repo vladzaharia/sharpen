@@ -79,6 +79,12 @@ export const fieldLabel = (field: SectionField): string | undefined =>
       ? ROLE_SLOT_COPY[field.slot as RoleSlotId].label
       : FIELD_LABELS[field.id as keyof typeof FIELD_LABELS];
 
+/** A field's unit for the number it stands beside. */
+export const unitFor = (field: SectionField, value: unknown) =>
+  field.unit === "days before" && Number(value) === 1
+    ? "day before"
+    : field.unit;
+
 /** Words for the values of a `choice` field, by field. */
 export const CHOICES: Record<string, Record<string, string>> = {
   dutiesOn: DUTY_NAMES,
@@ -118,7 +124,8 @@ export function fieldSummary(props: ControlProps) {
         .join(", ") || "None"
     );
   if (field.id === "postHour") return hourName(Number(value));
-  if (field.unit) return value + (field.unit === "%" ? "" : " ") + field.unit;
+  if (field.unit)
+    return value + (field.unit === "%" ? "" : " ") + unitFor(field, value);
   return value;
 }
 
@@ -134,7 +141,7 @@ function IntegerControl({
   error,
 }: ControlProps) {
   return (
-    <Field label={label} suffix={field.unit} error={error}>
+    <Field label={label} suffix={unitFor(field, draft)} error={error}>
       <input
         name={field.id}
         type="number"

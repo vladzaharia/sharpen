@@ -1606,7 +1606,7 @@ try {
       await open("/time");
       const time = panel();
       await time.waitFor();
-      await locked(time, "timeZone", "Club time", "Pacific time");
+      await locked(time, "timeZone", "Time zone", "Pacific time");
       assert.equal(
         await time.getByLabel("Quiet hours from").isDisabled(),
         false,

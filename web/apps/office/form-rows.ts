@@ -66,13 +66,11 @@ export function rowsOf({
     const renderer = rendererOf(field);
     const said = source?.[LABEL_LINES[field.id] ?? ""];
     const label =
-      field.id === "timeZone" && section.id === "time"
-        ? "Club time"
-        : field.id === "fetchScope"
-          ? "League updates"
-          : typeof said === "string"
-            ? said
-            : fieldLabel(field);
+      field.id === "fetchScope"
+        ? "League updates"
+        : typeof said === "string"
+          ? said
+          : fieldLabel(field);
     if (!renderer || !label || field.kind === "messages") return [];
     const options = optionsOf(source, field.id);
     if (CHOICE_LINES[field.id] && !options?.length) return [];

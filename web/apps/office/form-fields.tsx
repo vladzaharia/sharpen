@@ -21,6 +21,7 @@ import {
   type ControlProps,
   fieldSummary,
   type Renderer,
+  unitFor,
   ZONES,
 } from "../../settings/fields";
 import { sectionControl } from "./settings-sections/controls";
@@ -338,7 +339,7 @@ export function SettingRow({
 }) {
   const { field, renderer, props, altered, editable, saved } = row;
   const shape = shapeOf(field);
-  const unit = shape === "number" ? field.unit : undefined;
+  const unit = shape === "number" ? unitFor(field, props.draft) : undefined;
   const before = { ...props, draft: saved };
   const was =
     altered && (shape === "number" || shape === "pick" || shape === "text")
