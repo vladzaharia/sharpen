@@ -638,18 +638,6 @@ describe("the card", () => {
 describe("/team", () => {
   const team = () => interaction({ member, data: { name: "team" } });
 
-  it("lists the next game and where the player stands", async () => {
-    await seed();
-    const id = await game(nowSeconds() + DAY);
-    const before = text(await workshop().handle(team()));
-    expect(before).toContain("Blue Team");
-    expect(before).toContain("Next");
-    expect(before).toContain("You haven't answered");
-    expect(before).toContain(`tm:game:${id}:in`);
-    await workshop().handle(click(`tm:game:${id}:maybe`));
-    expect(text(await workshop().handle(team()))).toContain("You're a maybe");
-  });
-
   it("says so when there are no games, and nothing is reachable with teams off", async () => {
     await seed();
     expect(text(await workshop().handle(team()))).toContain("No games yet");

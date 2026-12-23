@@ -29,7 +29,12 @@ import {
   writable,
 } from "../src/pictures/draw";
 import { drawPicture, PICTURE_WIDTH, Pictures } from "../src/pictures/render";
-import { outgoing, type PictureSpec, pictureKey } from "../src/pictures/spec";
+import {
+  type GameSpec,
+  outgoing,
+  type PictureSpec,
+  pictureKey,
+} from "../src/pictures/spec";
 import { KEEP_BYTES, type Painter, picture } from "../src/pictures/store";
 import { teamModule } from "../src/team/module";
 import { planGamePosts } from "../src/team/posts";
@@ -62,9 +67,9 @@ const inServer = <T>(run: (core: Core, sql: SqlStorage) => T | Promise<T>) =>
   );
 
 const spec = (
-  data: Partial<PictureSpec["data"]> = {},
+  data: Partial<GameSpec["data"]> = {},
   alt = "Thu, Dec 17, 9:30 PM, Ice Owls vs Northshore, Rink 2",
-): PictureSpec => ({
+): GameSpec => ({
   face: "announced",
   alt,
   data: {
@@ -296,6 +301,20 @@ describe("drawing a picture", () => {
     const again = await drawn(spec({}, "Other words"));
     expect(again).toMatchObject({ key: first.key, cached: true });
     expect(await pictureKey(spec({ time: "10:00 PM" }))).not.toBe(first.key);
+  });
+
+  it("draws a player's own ticket, home or away, with and without a number", async () => {
+    const own = (data: object) => {
+      const game = spec();
+      return drawPicture({
+        ...game,
+        face: "yours",
+        data: { ...game.data, who: "Bo", word: "Line 2", ...data },
+      });
+    };
+    const home = await own({ number: "8", kit: "dark" });
+    expect(await png(home)).toBeTruthy();
+    expect(await own({ kit: "light" })).not.toEqual(home);
   });
 
   it("draws a practice, clubs without logos, and names in any script", {

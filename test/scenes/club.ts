@@ -13,6 +13,7 @@ import { planGamePosts } from "../../src/team/posts";
 import { admin, guildId, registerPlayer } from "../helpers";
 import { fakeRinks } from "../stick-puck-fixtures";
 import { type Bench, clock } from "./bench";
+import { CRESTS } from "./crests";
 
 // The design's own cast (cast.js): the same names, numbers and days, so a built scene can be laid beside a drawn one.
 const roles = {
@@ -118,6 +119,7 @@ export const game =
     rink = "Rink 2",
     jersey = "dark",
     kind = "game",
+    team = TEAM,
   } = {}): Add =>
   (bench) =>
     bench.inServer((core, sql) => {
@@ -125,7 +127,7 @@ export const game =
       sql.exec(
         "INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, rink, jersey, kind, source, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'America/Los_Angeles', ?, ?, ?, ?, ?, ?, 'manual', 'scheduled', 0, 0)",
         id,
-        TEAM,
+        team,
         clock(at),
         clock(at) + 75 * 60,
         date,
@@ -316,3 +318,232 @@ export const iceTimes =
     });
     if (times.some(({ going, goal }) => going || goal)) await bench.alarm();
   };
+
+/** The second club some of its players also skate for: the Barn Owls. */
+export const barnOwls: Add = (bench) =>
+  bench.inServer((_, sql) => {
+    sql.exec(
+      "INSERT INTO teams (id, name, label_color) VALUES ('barn-owls', 'Barn Owls', '#c9a66b')",
+    );
+    sql.exec(
+      "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('barn-owls', '100000000000000303', 'test', 0)",
+    );
+    sql.exec(
+      "UPDATE profiles SET roles = ? WHERE person_id = 'Bo'",
+      JSON.stringify([roles.team, "100000000000000303"]),
+    );
+    // What Discord sends with the press says the same.
+    const held = PEOPLE.Bo.roles;
+    PEOPLE.Bo.roles = [...held, "100000000000000303"];
+    bench.undo.push(() => {
+      PEOPLE.Bo.roles = held;
+    });
+  });
+
+/** The four games after the first: two weeks of the Ice Owls. */
+export const season: Add = async (bench) => {
+  await game()(bench);
+  await game({
+    id: "foghawks",
+    at: "2026-12-23T21:00",
+    opponent: "Fog Hawks",
+    rink: "Rink 1",
+  })(bench);
+  await game({
+    id: "practice",
+    at: "2026-12-29T20:15",
+    opponent: "",
+    rink: "Rink 1",
+    kind: "practice",
+  })(bench);
+  await game({
+    id: "ducks",
+    at: "2027-01-02T19:45",
+    opponent: "Puddle Ducks",
+    rink: "Rink 1",
+  })(bench);
+};
+
+/** The drawings' crests: ours and the Barn Owls' as their logos, and each opponent's on a team kept only for its sign. */
+export const crests: Add = (bench) =>
+  bench.inServer((_, sql) => {
+    for (const [id, png] of Object.entries(CRESTS)) {
+      const name = id
+        .split("-")
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(" ");
+      sql.exec(
+        "INSERT OR IGNORE INTO logo_images (hash, bytes, content_type, created_at) VALUES (?, ?, 'image/png', 0)",
+        id,
+        Uint8Array.from(atob(png), (c) => c.charCodeAt(0)),
+      );
+      sql.exec(
+        "INSERT OR IGNORE INTO teams (id, name, label_color, archived_at) VALUES (?, ?, '#7fd6f7', 1)",
+        id,
+        name,
+      );
+      sql.exec(
+        "UPDATE teams SET logo_source = 'upload', upload_image = ? WHERE id = ?",
+        id,
+        id,
+      );
+      sql.exec(
+        "UPDATE games SET opponent_team_id = ? WHERE opponent = ?",
+        id,
+        name,
+      );
+    }
+  });
+
+/** Where the drawings' skaters play: Kim, Rae and Tay up front, Nik on defense, Dee in goal. */
+export const positions: Add = (bench) =>
+  bench.inServer((_, sql) => {
+    for (const [person, played] of [
+      ["Bo", "W"],
+      ["Kim", "W"],
+      ["Rae", "W"],
+      ["Tay", "C"],
+      ["Nik", "D"],
+    ])
+      for (const position of ["C", "W", "D"])
+        sql.exec(
+          "INSERT INTO position_ranks (person_id, position, rank, source, updated_by, updated_at) VALUES (?, ?, ?, 'self', 'test', 0)",
+          person,
+          position,
+          position === played ? 1 : null,
+        );
+    sql.exec(
+      "INSERT INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at) VALUES ('Dee', '', 'goalie', 'self', 'test', 0)",
+    );
+  });
+
+/** The published lineup of a game: Bo on Line 2 between Rae and Tay, and the beer is his. */
+export const lineup =
+  (gameId = "northshore"): Add =>
+  (bench) =>
+    bench.inServer((_, sql) => {
+      const slots = [
+        ["L2W1", "Rae", "W"],
+        ["L2C", "Bo", "C"],
+        ["L2W2", "Tay", "W"],
+      ].map(([slot, personId, position]) => ({
+        slot,
+        personId,
+        position,
+        line: 2,
+      }));
+      sql.exec(
+        "INSERT INTO rosters (game_id, state, published_slots, published_at, publishes, updated_at) VALUES (?, 'published', ?, unixepoch(?), 1, 0)",
+        gameId,
+        JSON.stringify(slots),
+        "2026-12-15T20:00:00Z",
+      );
+      sql.exec(
+        "INSERT OR IGNORE INTO team_duty_own (team_id) SELECT team_id FROM games WHERE id = ?",
+        gameId,
+      );
+      sql.exec(
+        "INSERT OR IGNORE INTO team_duties (team_id, duty) SELECT team_id, 'beer' FROM games WHERE id = ?",
+        gameId,
+      );
+      sql.exec(
+        "INSERT INTO game_duties (game_id, duty, person_id, set_by, set_at) VALUES (?, 'beer', 'Bo', 'Kim', unixepoch(?))",
+        gameId,
+        "2026-12-12T20:00:00Z",
+      );
+    });
+
+/** Sunday the 20th with the Puddle Ducks: their Captain asked and Bo said yes. */
+export const subSpot: Add = async (bench) => {
+  await bench.inServer((_, sql) => {
+    sql.exec(
+      "INSERT OR IGNORE INTO teams (id, name, label_color) VALUES ('puddle-ducks', 'Puddle Ducks', '#ffd23f')",
+    );
+  });
+  await game({
+    id: "ducks-sub",
+    at: "2026-12-20T18:00",
+    opponent: "Wolves",
+    rink: "Rink 1",
+    team: "puddle-ducks",
+  })(bench);
+  await bench.inServer((_, sql) => {
+    sql.exec(
+      "INSERT INTO sub_asks (id, game_id, kind, position, mode, state, started_by, started_at) VALUES ('ask', 'ducks-sub', 'skater', 'W', 'all', 'filled', 'test', 0)",
+    );
+    sql.exec(
+      "INSERT INTO sub_ask_people (ask_id, person_id, seq, state) VALUES ('ask', 'Bo', 0, 'accepted')",
+    );
+  });
+};
+
+/** Bo's season as drawn: 9 goals and 7 assists in 11 games, second in points to Rae. */
+export const sheets: Add = async (bench) => {
+  for (let night = 1; night <= 11; night += 1) {
+    const id = `past-${night}`;
+    await game({
+      id,
+      at: `2026-10-${String(night).padStart(2, "0")}T20:00`,
+      opponent: "Harbour Seals",
+      rink: "Rink 1",
+    })(bench);
+    await bench.inServer((_, sql) => {
+      for (const [person, goals, assists] of [
+        ["Bo", night <= 9 ? 1 : 0, night <= 7 ? 1 : 0],
+        ["Rae", 2, 1],
+      ] as const)
+        sql.exec(
+          `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, person_id,
+             sheet_name, goals, assists, pim, goalie, source, sheet_hash, fetched_at)
+           VALUES ('team', 'ice-owls', ?, ?, 'ice-owls', ?, ?, ?, ?, 0, 0, 'upload', 'h', 0)`,
+          id,
+          person,
+          person,
+          person,
+          goals,
+          assists,
+        );
+    });
+  }
+};
+
+/** What happened around the drawn Wednesday: a moved game, and before Monday a duty and a game called off. */
+export const changed: Add = async (bench) => {
+  await game({
+    id: "called-off",
+    at: "2026-12-18T20:00",
+    opponent: "Wolves",
+    rink: "Rink 1",
+  })(bench);
+  await bench.inServer((_, sql) => {
+    const at = (when: string) => Date.parse(when) / 1000;
+    sql.exec("UPDATE games SET status = 'cancelled' WHERE id = 'called-off'");
+    sql.exec(
+      "INSERT INTO game_changes (game_id, at, source, field, before, after) VALUES ('called-off', ?, 'person', 'status', 'scheduled', 'cancelled')",
+      at("2026-12-09T20:00:00Z"),
+    );
+    sql.exec(
+      "UPDATE games SET previous_starts_at = starts_at - 1800, moved_at = ? WHERE id = 'foghawks'",
+      at("2026-12-15T21:00:00Z"),
+    );
+    sql.exec(
+      "UPDATE game_duties SET set_at = ? WHERE person_id = 'Bo'",
+      at("2026-12-12T20:00:00Z"),
+    );
+    sql.exec(
+      "INSERT INTO duty_optins (team_id, person_id, duty, at) VALUES ('ice-owls', 'Bo', 'beer', 0), ('ice-owls', 'Bo', 'pucks', 0)",
+    );
+    sql.exec("UPDATE people SET number = '8' WHERE id = 'Bo'");
+    sql.exec(
+      "UPDATE profiles SET preferred_hollow = '1/2' WHERE discord_id = ?",
+      PEOPLE.Bo.id,
+    );
+  });
+  await bench.inServer((core) => {
+    core.storage.kv.put(
+      `changes:${PEOPLE.Bo.id}`,
+      Date.parse("2026-12-14T20:00:00Z") / 1000,
+    );
+    core.storage.kv.put(`views:${PEOPLE.Bo.id}`, ["stats", "sub-prefs"]);
+  });
+};

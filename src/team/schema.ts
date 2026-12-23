@@ -23,6 +23,7 @@ import {
   KHL_LEGACY_LEAGUE_REF,
 } from "./league/sources/khl/refs";
 import { checkValue, keysOf } from "./rules/values";
+import { timeAwaySchema } from "./time-away";
 
 /** Canonical JSON, so two writings of one value compare equal. */
 const canonical = (value: unknown): string =>
@@ -2075,4 +2076,5 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  { name: "team-0071-time-away", run: timeAwaySchema },
 ];

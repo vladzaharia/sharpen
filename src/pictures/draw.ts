@@ -359,22 +359,27 @@ export const band = (y0: number, y1: number, color: string) =>
     [0, y1],
   );
 /** The perforation: a bite at each end and small holes between. */
-export function holes() {
-  const r = 15;
-  const n = Math.floor((HEIGHT - 2 * r - 20) / 19);
-  const y0 = HEIGHT / 2 - (n - 1) * 9.5;
-  const bite = (y: number) => `<circle cx="${STUB_X}" cy="${y}" r="${r}"/>`;
+export function holes(x = STUB_X, height = HEIGHT, r = 15) {
+  const n = Math.floor((height - 2 * r - 20) / 19);
+  const y0 = height / 2 - (n - 1) * 9.5;
+  const bite = (y: number) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;
   return (
     bite(0) +
-    bite(HEIGHT) +
+    bite(height) +
     Array.from(
       { length: n },
       (_, i) => `<circle cx="${STUB_X}" cy="${f1(y0 + i * 19)}" r="3.6"/>`,
     ).join("")
   );
 }
-const punch = (id: string, body: string, cut: string) =>
-  `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${WIDTH}" height="${HEIGHT}"><path fill="#fff" d="M0 0H${WIDTH}v${HEIGHT}H0Z"/><g fill="#000">${cut}</g></mask><g mask="url(#${id})">${body}</g>`;
+export const punch = (
+  id: string,
+  body: string,
+  cut: string,
+  w = WIDTH,
+  h = HEIGHT,
+) =>
+  `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}"><path fill="#fff" d="M0 0H${w}v${h}H0Z"/><g fill="#000">${cut}</g></mask><g mask="url(#${id})">${body}</g>`;
 /** `cut` goes through the paper, like the holes. */
 export const ticket = (body: string, stubbed: string, cut = "") =>
   punch("m", body + stubbed, holes() + cut);
@@ -466,4 +471,15 @@ export function sign(club: Club, x: number, y: number, s: number) {
       })
     : puck(color);
   return `<g transform="translate(${f1(x)} ${f1(y)}) scale(${(s / 160).toFixed(4)})">${inner}</g>`;
+}
+
+/** Figures over the whole face, cut across by a strip: what is under it stands a step lower. */
+export function split(text: string, up: string, down: string) {
+  const figures = giant(text, 254, 496);
+  const y = 200;
+  const gap = 68;
+  const top = y - figures.h * 0.528;
+  const half = (id: string, from: number, height: number, color: string) =>
+    `<clipPath id="${id}"><path d="M-20 ${from}H${WIDTH + 40}V${height}H-20Z"/></clipPath><g clip-path="url(#${id})"><path fill="${color}" d="${figures.d}" transform="translate(26 ${f1(top)})"/></g>`;
+  return `<g ${CLIMB}>${half("up", -200, y + 0.4, up)}<g transform="translate(0 ${gap})">${half("down", y - 0.4, 900, down)}</g></g>${band(y, y + gap, WHITE)}`;
 }

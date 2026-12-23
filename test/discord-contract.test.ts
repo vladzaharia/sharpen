@@ -26,7 +26,8 @@ import {
 import { allowNoControl, outbound } from "./setup";
 
 const entrypoints = commands.flatMap((command) => {
-  const subcommands = command.options?.filter((o) => o.type === 1) ?? [];
+  const options = "options" in command ? (command.options ?? []) : [];
+  const subcommands = options.filter((o) => o.type === 1);
   return subcommands.length
     ? subcommands.map((s) => ({ command: command.name, sub: s.name }))
     : [{ command: command.name, sub: "" }];

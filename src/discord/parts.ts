@@ -85,7 +85,6 @@ export const LINK: Partial<Record<Action, EmojiName | false>> = {
  * "Open the game" says neither word of the manage emoji, and the question before a drop is words alone. */
 export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   open: false,
-  next: false,
   leave: false,
   stay: false,
   again: "sync",
@@ -133,6 +132,7 @@ export const ACTIONS = {
   another: ["Another time", "plain"],
   days: ["Other days", "plain"],
   week: ["This week's post", "plain"],
+  subs: ["Sub requests", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 
@@ -360,7 +360,13 @@ export const sheet = (
 type Drawn =
   | { picture?: Face; plate?: Words & { thumb: Thumb } }
   | { picture?: undefined; plate?: Words & { face: Face } };
-type Shown = { done?: string; body: readonly Part[]; ways: Buttons };
+type Shown = {
+  done?: string;
+  /** The done line's emoji, when it says more than "done". */
+  mark?: EmojiName;
+  body: readonly Part[];
+  ways: Buttons;
+};
 /**
  * The private place. `done`: what the last press did. `picture`: on top. `plate`: the first words with a player
  * beside them, from an address (`thumb`) or drawn (`face`). `ways`: the tabs, or Back and Next.
@@ -375,6 +381,7 @@ export function view(
 export function view(given: Drawn & Shown): Message;
 export function view({
   done,
+  mark = "complete",
   picture,
   plate,
   body,
@@ -388,7 +395,7 @@ export function view({
   return only(
     message(
       [
-        !!done && text(`${textEmoji("complete")} **${done}**`),
+        !!done && text(`${textEmoji(mark)} **${done}**`),
         !!done && line,
         picture && pic(picture),
         plate && thumb && beside(headed(plate), thumb),

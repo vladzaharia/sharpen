@@ -68,9 +68,13 @@ const PROPER = new Set([
 ]);
 /** Values a test supplies as data: names of people, teams, rinks and servers. */
 const DATA = [
+  // A line or pair is named by its number.
+  /\b(?:Line|Pair) \d\b(?! [A-Z])/g,
   // Training surface names use the spelling in TRAINING_TITLES.
   /\b(?:TrainAway|OnIce) Training\b/g,
   /#\d+/g,
+  // Days are proper nouns.
+  /\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b/g,
   // The schedule and guide can use different official venue and sheet names.
   new RegExp(
     Object.values(PACKS)
@@ -85,7 +89,7 @@ const DATA = [
     ({ name }) => new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"),
   ),
   /Blue Team|Red Team|First team|Large Ice|Small Ice|Rink \d|Player/g,
-  /Ice Owls|Northshore|Wolves|Wolverines of th…|Wolverines of the Northern Valley|Alex Skater|Pat Lee|Jamie Park|Theo Brandt|Bea\b|Kraken Community Iceplex|Sno-King \w+|Everett Community Ice Rink|Lynnwood Ice Center|Olympicview Arena|Kent Valley Ice Centre|Scale rink \d+|Slot \d|Friday game|Game night/g,
+  /Ice Owls|Barn Owls|Fog Hawks|Puddle Ducks|Northshore|Wolves|Wolverines of th…|Wolverines of the Northern Valley|Alex Skater|Pat Lee|Jamie Park|Theo Brandt|Bea\b|Kraken Community Iceplex|Sno-King \w+|Everett Community Ice Rink|Lynnwood Ice Center|Olympicview Arena|Kent Valley Ice Centre|Scale rink \d+|Slot \d|Friday game|Game night/g,
   // Opponents on the isolated mobile practice team.
   /\b(?:Lake Lanterns|Copper Kites|Gullwing Lynx)\b/g,
   // The people of the drawn scenes (test/scenes/club.ts), and the kind of ice as every message names it.
@@ -300,9 +304,11 @@ export function messageViolations(message: unknown): string[] {
     if (control.type !== 2) continue;
     const emoji = control.emoji as { id?: string } | undefined;
     if (typeof control.custom_id === "string") {
-      const icon = /^(?:Previous|Next)$/.test(label)
-        ? undefined
-        : actionEmoji(control.custom_id);
+      // "Next" pages a list, except the private view of the next game.
+      const paging =
+        /^(?:Previous|Next)$/.test(label) &&
+        !/^tm:(?:me|dm):.*:next$/.test(control.custom_id);
+      const icon = paging ? undefined : actionEmoji(control.custom_id);
       // A button may carry less than the map gives (a control that shares an id with another meaning), never more.
       if (
         emoji &&

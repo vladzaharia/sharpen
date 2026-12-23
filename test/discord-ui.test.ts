@@ -73,7 +73,9 @@ describe("rich Discord interactions", () => {
   it("offers bare slash commands and respects configured form defaults", () => {
     const command = commands.find((c) => c.name === "sharpen");
     expect(
-      command?.options?.every((o) => !("required" in o) || !o.required),
+      (command && "options" in command ? command.options : undefined)?.every(
+        (o) => !("required" in o) || !o.required,
+      ),
     ).toBe(true);
     const modal = sessionModal({
       ...DEFAULT_SETTINGS,

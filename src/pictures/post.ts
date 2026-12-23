@@ -65,9 +65,9 @@ const failed = (face: PictureSpec["face"], error: unknown) =>
   );
 
 /** A spec that cannot be built leaves the message in words, as a failed drawing does. */
-export function orWords(
-  build: () => PictureSpec | undefined,
-): PictureSpec | undefined {
+export function orWords<Spec extends PictureSpec>(
+  build: () => Spec | undefined,
+): Spec | undefined {
   try {
     return build();
   } catch (error) {

@@ -63,6 +63,10 @@ export interface Core {
   env?: Env;
   /** `RinkFeed`, for the Stick and Puck tick. */
   rinks?: RinkPort;
+  /** Answers only the person who pressed, drawing the picture first; absent where nothing can be queued. */
+  respond?: (message: Message) => object;
+  /** The presser's own profile, in a server: it is built where profiles are kept. */
+  profileCard?: () => Message;
 }
 
 export interface PostKind {

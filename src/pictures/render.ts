@@ -6,7 +6,10 @@ import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import wasm from "@resvg/resvg-wasm/index_bg.wasm";
 import type { Club, Logo } from "./draw";
 import { announced } from "./faces/announced";
+import { clash } from "./faces/clash";
+import { moved } from "./faces/moved";
 import { week } from "./faces/week";
+import { yours } from "./faces/yours";
 import type { PictureClub, PictureSpec } from "./spec";
 
 export const PICTURE_WIDTH = 1020;
@@ -95,6 +98,35 @@ const club = (of: PictureClub, logos: Map<string, Logo>): Club => {
   };
 };
 
+/** The picture of a spec, as SVG. */
+function drawn(spec: PictureSpec, logos: Map<string, Logo>): string {
+  if (spec.face === "week")
+    return week({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt);
+  const { us, them, ...when } = spec.data;
+  const game = {
+    ...when,
+    us: club(us, logos),
+    them: them && club(them, logos),
+  };
+  switch (spec.face) {
+    case "clash":
+      return clash(
+        { club: game.us, time: when.time },
+        { club: game.them ?? game.us, time: when.other ?? when.time },
+        spec.alt,
+      );
+    case "yours":
+      return yours(
+        { ...game, word: when.word ?? "", kit: when.kit ?? "dark" },
+        spec.alt,
+      );
+    case "moved":
+      return moved(game, spec.alt);
+    case "announced":
+      return announced(game, spec.alt);
+  }
+}
+
 /** `images` holds the readable logos of the spec's clubs by their hash. */
 export async function drawPicture(
   spec: PictureSpec,
@@ -105,18 +137,7 @@ export async function drawPicture(
     const tones = await logoTones(image.href, image.w, image.h);
     if (tones.length) logos.set(hash, { ...image, tones });
   }
-  const svg =
-    spec.face === "week"
-      ? week({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt)
-      : announced(
-          {
-            ...spec.data,
-            us: club(spec.data.us, logos),
-            them: spec.data.them && club(spec.data.them, logos),
-          },
-          spec.alt,
-        );
-  return raster(svg, PICTURE_WIDTH, (image) => image.asPng());
+  return raster(drawn(spec, logos), PICTURE_WIDTH, (image) => image.asPng());
 }
 
 /**

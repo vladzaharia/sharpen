@@ -303,6 +303,15 @@ const searchText = (i: Interaction) => {
   return typeof value === "string" ? value : "";
 };
 
+/** The enabled books' names, and the message that opens them. */
+export const rulebooks = (core: Core, dm = false) => {
+  const lib = library(core, dm);
+  return {
+    titles: lib.federations.flatMap((f) => f.books).map((b) => b.book.title),
+    open: () => federations(lib),
+  };
+};
+
 export function rulesCommand(core: Core, i: Interaction) {
   return ruleReply(core, searchText(i));
 }

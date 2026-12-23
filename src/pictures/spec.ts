@@ -28,6 +28,13 @@ export type GamePicture = {
   month: string;
   time: string;
   rink: string;
+  /** The second game's time, where two clash. */
+  other?: string;
+  /** On his own ticket: his name, number, place and sweater. */
+  who?: string;
+  number?: string;
+  word?: string;
+  kit?: "dark" | "light";
 };
 export type WeekPicture = {
   us: PictureClub;
@@ -54,11 +61,15 @@ export type WeekPicture = {
   /** Every time is full. */
   out?: boolean;
 };
+/** The faces of one game. */
+export type GameSpec = {
+  face: "announced" | "moved" | "clash" | "yours";
+  alt: string;
+  data: GamePicture;
+};
 /** What a picture shows: plain JSON, never bytes and never an address. */
-export type PictureSpec = { alt: string } & (
-  | { face: "announced"; data: GamePicture }
-  | { face: "week"; data: WeekPicture }
-);
+export type PictureSpec =
+  GameSpec | { face: "week"; alt: string; data: WeekPicture };
 
 export async function pictureKey(spec: PictureSpec): Promise<string> {
   const text = JSON.stringify([ART_VERSION, spec.face, spec.data]);
