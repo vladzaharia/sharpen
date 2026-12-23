@@ -26,6 +26,12 @@
     outline-offset: -2px;
     transition: scale var(--time-fade) var(--ease);
   }
+  /* Enlarged text: each takes the width of its words, and the row wraps. */
+  @container (width < 18rem) {
+    .ui-actions-row__item {
+      flex-basis: auto;
+    }
+  }
   .ui-actions-row__item > span {
     min-inline-size: 36px;
   }
