@@ -6,11 +6,11 @@ import { IconButton, Menu, MenuItem, MenuLink } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import { Place } from "../../shell/place";
 import { Styles } from "../../shell/styles";
-import { UploadFile } from "../../team/league";
 import { scopedSearch, useTeamOverview, useWorkspace } from "../../workspace";
 import css from "./league.css?url";
 import { fetchLeague, type LeagueData } from "./league-changes";
 import { TraceKey } from "./parts/trace";
+import { UploadFile } from "./upload";
 
 export type LeagueAt = "teams" | "review" | "seasons" | "history";
 

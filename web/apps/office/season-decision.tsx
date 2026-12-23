@@ -1,25 +1,31 @@
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
-import type { SeasonView } from "../../src/team/season";
-import { ApiError } from "../client";
-import { Button, ConfirmDialog, Notice, toast } from "../ui";
-import { scopedSearch, useWorkspace } from "../workspace";
-import { plural } from "./format";
-import { useScheduleWrite } from "./schedule";
-import { seasonDates } from "./season-list";
+import { Button, ConfirmDialog, Notice, toast } from "../../../packages/ui/src";
+import { ApiError } from "../../client";
+import { plural } from "../../team/format";
+import { useScheduleWrite } from "../../team/schedule";
+import { scopedSearch, useWorkspace } from "../../workspace";
+import { type SeasonData, seasonDates } from "./season-lanes";
 
-type Impact = NonNullable<SeasonView["removal"]>;
+export type Removal = NonNullable<SeasonData["removal"]>;
 
-export function SeasonImpact({ preview }: { preview: Impact }) {
+export const teamLinks = (preview: Removal) =>
+  preview.connected
+    ? plural(preview.connected, "current team link")
+    : "No current team links";
+
+export function Facts({ rows }: { rows: [string, string][] }) {
   return (
-    <div className="season-impact">
-      <strong>
-        {plural(preview.games, "game")} · {plural(preview.teams.length, "team")}
-      </strong>
-      {preview.teams.length > 0 && (
-        <p className="muted">{preview.teams.join(" · ")}</p>
-      )}
-    </div>
+    <dl className="office-season__said">
+      {rows
+        .filter(([, value]) => value)
+        .map(([name, value]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+    </dl>
   );
 }
 
@@ -30,8 +36,8 @@ export function SeasonDecision({
   onClose,
   onRefresh,
 }: {
-  data: SeasonView & { timeZone: string; csrf: string };
-  preview: Impact;
+  data: SeasonData;
+  preview: Removal;
   onClose: () => void;
   onRefresh: () => void;
 }) {
@@ -68,10 +74,34 @@ export function SeasonDecision({
       },
     );
   };
+  const dates = seasonDates(preview.first, preview.last, data.timeZone);
+  const schedule = `${plural(preview.games, "game")}, ${plural(preview.teams.length, "team")}`;
+  if (blocked)
+    return (
+      <ConfirmDialog
+        title={`${data.name} still has games`}
+        confirm="Review games"
+        cancel="Close"
+        tone="primary"
+        onClose={onClose}
+        onConfirm={() => {
+          if (preview.firstBlocker)
+            void navigate({
+              to: "/games/$gameId",
+              params: { gameId: preview.firstBlocker },
+              search: scopedSearch(search, guild, { season: data.key }),
+            });
+        }}
+        disabled={!preview.firstBlocker}
+      >
+        <p>{plural(preview.blocking, "open game")}</p>
+      </ConfirmDialog>
+    );
   return (
     <ConfirmDialog
-      title={restoring ? "Restore season?" : "Delete season?"}
+      title={`${restoring ? "Restore" : "Delete"} ${data.name}?`}
       confirm={restoring ? "Restore season" : "Delete season"}
+      cancel={restoring ? "Leave it" : "Keep season"}
       tone={restoring ? "primary" : "danger"}
       onClose={onClose}
       onConfirm={submit}
@@ -79,37 +109,20 @@ export function SeasonDecision({
       busy={write.isPending}
       error={stale ? null : write.error}
     >
-      <div className="season-impact">
-        <strong>{data.name}</strong>
-        <span className="muted">{data.source}</span>
-        <span>{seasonDates(preview.first, preview.last, data.timeZone)}</span>
-      </div>
-      <SeasonImpact preview={preview} />
-      {blocked ? (
-        <Notice tone="warning">
-          {plural(preview.blocking, "open game")}.{" "}
-          {preview.firstBlocker && (
-            <Link
-              to="/games/$gameId"
-              params={{ gameId: preview.firstBlocker }}
-              search={scopedSearch(search, guild, { season: data.key })}
-            >
-              Review game
-            </Link>
-          )}
-        </Notice>
-      ) : restoring ? (
-        <p>
-          {preview.connected
-            ? plural(preview.connected, "current team link")
-            : "No current team links"}
-          . No posts for past games.
-        </p>
+      <Facts
+        rows={[
+          ["Dates", dates],
+          ["Schedule", schedule],
+          ["Team links", restoring ? teamLinks(preview) : ""],
+        ]}
+      />
+      {restoring ? (
+        <p>No posts for past games.</p>
       ) : (
         <>
           <p>League updates stop. Games and player records stay in history.</p>
           {outstanding && (
-            <label className="check-row season-acknowledge">
+            <label className="check-row">
               <input
                 type="checkbox"
                 checked={acknowledged}
@@ -120,7 +133,7 @@ export function SeasonDecision({
                 {preview.missing > 0 &&
                   `Keep ${plural(preview.missing, "game")} without a score`}
                 {preview.reviews > 0 &&
-                  `${preview.missing > 0 ? " and close" : "Close"} ${plural(preview.reviews, "open review")}`}
+                  `${preview.missing > 0 ? " and close " : "Close "}${plural(preview.reviews, "open review")}`}
               </span>
             </label>
           )}

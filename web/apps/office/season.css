@@ -1,0 +1,591 @@
+/* Seasons: one line of games per team, one bar per season. */
+@layer screens {
+  .office-season,
+  .office-season__list {
+    container-type: inline-size;
+    min-inline-size: 0;
+  }
+
+  .office-season__lanes {
+    --name: 13.125rem;
+    --n: 7.75rem;
+    --do: 0px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .office-season__lanes[data-do] {
+    --do: 5.75rem;
+  }
+  .office-season__lanes[data-wide] {
+    --name: 16rem;
+  }
+  .office-season__lane {
+    display: grid;
+    grid-template-columns: var(--name) minmax(0, 1fr) var(--n) var(--do);
+    align-items: center;
+    min-block-size: 76px;
+    border-block-start: 1px solid var(--rule);
+    &:last-child {
+      border-block-end: 1px solid var(--rule);
+    }
+  }
+  .office-season__lane--head {
+    min-block-size: 32px;
+    border: 0;
+    & .office-season__run {
+      block-size: 32px;
+    }
+    & .rail {
+      display: none;
+    }
+  }
+  .office-season__lane-team {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-inline-size: 0;
+    padding-inline-end: 12px;
+    & > span {
+      display: grid;
+      gap: 2px;
+      min-inline-size: 0;
+    }
+    & :is(a, b) {
+      color: var(--snow);
+      font-weight: 650;
+      overflow-wrap: anywhere;
+      text-decoration: none;
+    }
+    & small {
+      color: var(--muted);
+      font-size: var(--t-small);
+    }
+  }
+  .office-season__run {
+    position: relative;
+    align-self: stretch;
+    min-inline-size: 0;
+    & .m {
+      position: absolute;
+      inset: 0 auto 0 calc(var(--x) * 100%);
+      display: flex;
+      align-items: center;
+      padding-inline-start: 8px;
+      border-inline-start: 1px solid var(--rule);
+      color: var(--muted);
+      font: 600 var(--t-small) / 1 var(--body);
+      font-style: normal;
+      white-space: nowrap;
+    }
+    & .rail {
+      position: absolute;
+      inset-inline: 0;
+      inset-block-start: 50%;
+      block-size: 1.5px;
+      background: var(--steel);
+    }
+    & .g {
+      position: absolute;
+      inset-inline-start: calc(var(--x) * 100%);
+      inset-block-start: 50%;
+      inline-size: 5px;
+      block-size: 24px;
+      margin: -12px 0 0 -2px;
+      background: var(--snow);
+      transform: skewX(var(--slant));
+      &[data-past] {
+        block-size: 12px;
+        margin-block-start: -6px;
+        background: var(--line-strong);
+      }
+      &[data-tone] {
+        background: var(--warning);
+      }
+      &[data-tone="clash"] {
+        inline-size: 9px;
+        margin-inline-start: -4px;
+      }
+    }
+    & .now {
+      position: absolute;
+      z-index: 1;
+      inset-inline-start: calc(var(--x) * 100%);
+      inset-block: 0;
+      inline-size: 1.5px;
+      background: var(--accent);
+      & b {
+        position: absolute;
+        inset-inline-start: 0;
+        inset-block-start: 50%;
+        translate: 0 -50%;
+        padding: 4px 6px;
+        background: var(--accent);
+        color: var(--on-accent);
+        font: 750 var(--t-small) / 1 var(--body);
+        white-space: nowrap;
+        &[data-left] {
+          inset-inline: auto 0;
+        }
+      }
+    }
+  }
+  .office-season__lane-n {
+    display: grid;
+    justify-items: end;
+    gap: 3px;
+    text-align: end;
+    & b {
+      font: 650 var(--t-body) / 1.2 var(--body);
+      white-space: nowrap;
+    }
+    & small {
+      color: var(--muted);
+      font-size: var(--t-small);
+      line-height: 1.2;
+    }
+    & small.is-warn {
+      color: var(--warning);
+      font-weight: 650;
+    }
+    & button {
+      min-block-size: 32px;
+      margin: -5px 0 -8px;
+      padding: 0;
+      border: 0;
+      background: none;
+      box-shadow: none;
+      color: var(--warning);
+      font: 650 var(--t-small) / 1.2 var(--body);
+      text-decoration: underline 1.5px;
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+  }
+  .office-season__lane-do {
+    display: flex;
+    justify-content: flex-end;
+    & > :is(a, button) {
+      white-space: nowrap;
+    }
+    & > span {
+      color: var(--muted);
+      font-weight: 600;
+    }
+    &:empty {
+      display: none;
+    }
+  }
+  .office-season__lanes:not([data-do]) .office-season__lane-do {
+    display: none;
+  }
+  .office-season__lane[data-new] .g {
+    animation: office-drop 260ms var(--ease) backwards;
+    animation-delay: calc(var(--i) * 26ms);
+  }
+  @keyframes office-drop {
+    from {
+      opacity: 0;
+      translate: 0 -14px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .office-season__lane[data-new] .g {
+      animation: none;
+    }
+  }
+
+  /* The list of seasons. */
+  .office-season__list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    & > .search-field {
+      max-inline-size: 420px;
+    }
+  }
+  .office-season__lanes--years {
+    --name: 14.375rem;
+    --do: 10.75rem;
+    & .office-season__lane {
+      position: relative;
+      grid-template-columns: var(--name) minmax(0, 1fr) var(--do);
+      min-block-size: 64px;
+    }
+    & .office-season__lane--head {
+      min-block-size: 32px;
+    }
+    & .office-season__lane-team {
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 2px;
+      min-block-size: 60px;
+    }
+    & .office-season__lane-team a::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+    & .office-season__lane-team a:focus-visible {
+      outline: none;
+    }
+    & .office-season__lane-team a:focus-visible::after {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+    & .office-season__lane-do {
+      position: relative;
+      z-index: 1;
+      pointer-events: none;
+      & > a {
+        pointer-events: auto;
+      }
+    }
+    & .bar {
+      position: absolute;
+      inset-inline-start: calc(var(--x) * 100%);
+      inset-block-start: 50%;
+      inline-size: calc(var(--w) * 100%);
+      block-size: 20px;
+      margin-block-start: -10px;
+      background: var(--line-strong);
+      transform: skewX(var(--slant));
+      & i {
+        position: absolute;
+        inset: 0;
+        inline-size: calc(var(--played) * 100%);
+        background: var(--snow);
+      }
+      &[data-is="ahead"] {
+        background: var(--ground);
+        box-shadow: inset 0 0 0 2px var(--snow);
+      }
+      &[data-is="deleted"] {
+        background: var(--ground);
+        box-shadow: inset 0 0 0 2px var(--line-strong);
+      }
+    }
+  }
+  @media (hover: hover) {
+    .office-season__lanes--years
+      .office-season__lane:not(.office-season__lane--head):hover {
+      background: var(--surface);
+    }
+  }
+
+  @container (inline-size <= 53.75em) {
+    .office-season__lanes {
+      --name: 188px;
+      --n: 108px;
+    }
+    .office-season__lanes[data-wide] {
+      --name: 236px;
+    }
+    .office-season__lanes[data-do] {
+      --do: 84px;
+    }
+    .office-season__lanes.office-season__lanes--years {
+      --name: 178px;
+      --do: 140px;
+    }
+    .office-season__run .now b {
+      padding: 4px 3px;
+      font-size: 0.75rem;
+    }
+  }
+  @container (inline-size <= 40em) {
+    .office-season__lanes .office-season__lane {
+      grid-template-columns: minmax(0, 1fr) auto;
+      padding-block: 8px 14px;
+      & .office-season__run {
+        grid-area: 2 / 1 / 3 / -1;
+        block-size: 34px;
+      }
+      & .office-season__lane-do {
+        grid-area: 1 / 2;
+      }
+    }
+    .office-season__lanes .office-season__lane-team {
+      min-block-size: 48px;
+    }
+    .office-season__lanes[data-do]
+      .office-season__lane:has(.office-season__lane-do > a)
+      .office-season__lane-n {
+      grid-area: 3 / 1 / 4 / -1;
+      justify-items: start;
+      margin-block-start: 8px;
+      text-align: start;
+    }
+    .office-season__lanes .office-season__lane[data-bare] {
+      padding-block-end: 8px;
+      & .office-season__run {
+        display: none;
+      }
+    }
+    .office-season__lanes .office-season__lane--head {
+      display: block;
+      min-block-size: 26px;
+      padding: 6px 0 0;
+      & .office-season__run {
+        block-size: 26px;
+      }
+      & .m {
+        padding-inline-start: 6px;
+      }
+      & .m:first-child {
+        padding-inline-start: 0;
+        border-color: transparent;
+      }
+    }
+    .office-season__lanes--years .m[data-minor] {
+      font-size: 0;
+    }
+    .office-season__lanes--years .bar {
+      block-size: 16px;
+      margin-block-start: -8px;
+    }
+    .office-season__lanes.office-season__lanes--years
+      .office-season__lane:not(.office-season__lane--head) {
+      min-block-size: 76px;
+      padding-block: 12px 10px;
+      row-gap: 6px;
+      & .office-season__run {
+        block-size: 24px;
+      }
+      & .office-season__lane-team {
+        flex-flow: row wrap;
+        align-items: baseline;
+        align-content: center;
+        justify-content: flex-start;
+        gap: 0 10px;
+        min-block-size: 0;
+      }
+    }
+  }
+  @container (inline-size <= 17em) {
+    .office-season__lanes .office-season__lane {
+      grid-template-columns: minmax(0, 1fr);
+      &
+        :is(
+          .office-season__lane-n,
+          .office-season__run,
+          .office-season__lane-do
+        ) {
+        grid-area: auto;
+      }
+      & .office-season__lane-n {
+        justify-items: start;
+        text-align: start;
+      }
+      & .office-season__lane-do {
+        justify-content: flex-start;
+      }
+    }
+    .office-season__lanes .office-season__lane--head .m:not(:first-child) {
+      font-size: 0;
+    }
+  }
+
+  /* The games two teams share a time for. */
+  .office-season__overlaps {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    & a {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-block-size: 48px;
+      border-block-end: 1px solid var(--rule);
+      color: var(--snow);
+      text-decoration: none;
+    }
+    & a > span {
+      display: grid;
+    }
+    & small {
+      color: var(--muted);
+      font-size: var(--t-small);
+    }
+    & em {
+      font-style: normal;
+      white-space: nowrap;
+    }
+  }
+
+  /* One season. */
+  .office-season__about {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    margin: 0 0 14px;
+    padding: 0;
+    list-style: none;
+    color: var(--muted);
+    font-weight: 600;
+    & li {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    & svg {
+      inline-size: 18px;
+      block-size: 18px;
+      color: var(--muted);
+    }
+  }
+  .office-season__feet {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0 48px;
+    & > * {
+      min-inline-size: 0;
+      padding-block-start: 30px;
+    }
+  }
+  @container (inline-size >= 50em) {
+    .office-season__feet {
+      grid-template-columns: minmax(0, 1.35fr) minmax(260px, 1fr);
+      align-items: start;
+    }
+    .office-season__feet:not(:has(> :nth-child(2))) {
+      grid-template-columns: minmax(0, 420px);
+    }
+  }
+  .office-season__gone {
+    max-inline-size: 420px;
+  }
+  .office-season__set {
+    display: grid;
+    gap: 14px;
+  }
+  .office-season__said {
+    display: grid;
+    margin: 0;
+    & > div {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      padding-block: 12px;
+      border-block-start: 1px solid var(--rule);
+    }
+    & > div:last-child {
+      border-block-end: 1px solid var(--rule);
+    }
+    & dt {
+      color: var(--muted);
+      font-weight: 600;
+    }
+    & dd {
+      margin: 0;
+      font-weight: 650;
+      text-align: end;
+      overflow-wrap: anywhere;
+    }
+  }
+  .office-season__short {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    & > li {
+      display: grid;
+      grid-template-columns: 36px minmax(4.5rem, 1fr) minmax(80px, 1.1fr) 3.4rem 11.2rem;
+      align-items: center;
+      gap: 4px 12px;
+      min-block-size: 56px;
+      border-block-start: 1px solid var(--rule);
+    }
+    & > li:last-child {
+      border-block-end: 1px solid var(--rule);
+    }
+    & > li > button {
+      justify-self: end;
+      white-space: nowrap;
+    }
+  }
+  .office-season__short-who {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    & b {
+      display: block;
+      font-weight: 650;
+    }
+    & small {
+      color: var(--muted);
+      font-size: var(--t-small);
+    }
+  }
+  .office-season__short-ticks {
+    display: flex;
+    gap: 3px;
+    block-size: 12px;
+    & i {
+      flex: 1;
+      max-inline-size: 14px;
+      background: var(--steel);
+      transform: skewX(var(--slant));
+    }
+    & i[data-on] {
+      background: var(--muted);
+    }
+  }
+  .office-season__short-count {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  @container (inline-size <= 40em) {
+    .office-season__short > li {
+      grid-template-columns: 36px minmax(0, 1fr) auto;
+      align-content: center;
+      min-block-size: 64px;
+      & > :first-child {
+        grid-row: 1 / span 2;
+      }
+      & > .office-season__short-who {
+        grid-area: 1 / 2;
+        align-self: end;
+        & small {
+          display: none;
+        }
+      }
+      & > .office-season__short-ticks {
+        display: none;
+      }
+      & > .office-season__short-count {
+        grid-area: 2 / 2;
+        align-self: start;
+        color: var(--muted);
+        font-size: var(--t-small);
+      }
+      & > button {
+        grid-area: 1 / 3 / span 2;
+      }
+    }
+  }
+  @container (inline-size <= 17em) {
+    .office-season__short > li {
+      grid-template-columns: 36px minmax(0, 1fr);
+      padding-block: 8px;
+      & > button {
+        grid-area: 3 / 2;
+        justify-self: start;
+      }
+    }
+  }
+}
+
+@layer screens {
+  @media (pointer: coarse) {
+    .office-season__lane-team a {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: 44px;
+      margin-block: -11px;
+    }
+    .office-season__lanes button {
+      min-block-size: 44px;
+    }
+  }
+}

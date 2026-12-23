@@ -177,7 +177,10 @@ const rules = createRoute({
 const season = createRoute({
   getParentRoute: () => root,
   path: "/league/seasons/$seasonId",
-  component: lazyRouteComponent(() => import("./team/season"), "SeasonPage"),
+  component: lazyRouteComponent(
+    () => import("./apps/office/season"),
+    "SeasonPage",
+  ),
 });
 /** The list stays in place under an open game. */
 const game = createRoute({
