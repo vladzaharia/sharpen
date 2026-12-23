@@ -186,13 +186,8 @@ export function PersonPane({
     const player =
       data.players.find((item) => item.personId === other.personId) ??
       accounts.find((item) => item.personId === other.personId);
-    return [
-      other.name,
-      player?.number && `#${player.number}`,
-      player?.team && `· ${player.team}`,
-    ]
-      .filter(Boolean)
-      .join(" ");
+    const who = [other.name, player?.number].filter(Boolean).join(" ");
+    return [who, player?.team].filter(Boolean).join(", ");
   };
   const linkAccount = (discordId: string) => {
     const account = accounts.find((a) => a.discordId === discordId);
@@ -838,7 +833,7 @@ export function PersonPane({
               <dt>To</dt>
               <dd>
                 {name}
-                {row.number ? ` #${row.number}` : ""}
+                {row.number ? ` ${row.number}` : ""}
               </dd>
             </div>
             {moving.others.length > 0 && (
