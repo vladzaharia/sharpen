@@ -69,6 +69,12 @@ export async function emptyStride(page, origin, { ahead = false } = {}) {
     }),
   });
   await answer("/api/player/hone", honeRead);
+  // Credits list the Ice that can be spent on: a team with nothing has none.
+  await answer("/api/player/hone/ice", {
+    ...base,
+    teamId: team.id,
+    events: [],
+  });
   await answer("/api/player/players/p1", {
     ...base,
     personId: "p1",
