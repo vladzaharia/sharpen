@@ -44,10 +44,10 @@ import { answerWithOffer, type ShownOffer } from "../../team/offer-store";
 import { resultGame, scoreWords } from "../../team/result";
 import { teamRooms } from "../../team/rink/room";
 import { privatePlaceLine, roomEntry } from "../../team/rink/room-controls";
-import { faceOf } from "../../team/ticket/night";
 import { publishedSpot } from "../../team/roster";
 import { currentSeason, gameStats, myStats } from "../../team/stats";
 import { lineFact } from "../../team/ticket/answers";
+import { faceOf } from "../../team/ticket/night";
 import { whoIsIn } from "../../team/whos-in";
 import { whoFacts } from "../../team/whos-in-discord";
 import {

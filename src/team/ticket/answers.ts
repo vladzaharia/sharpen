@@ -1,8 +1,8 @@
 /** What one player sees after a press on the ticket, when the ticket itself cannot say it. */
 import { NOTE_TIMING_CHOICES, ordinal } from "../../copy";
 import {
-  type Buttons,
   alert,
+  type Buttons,
   F,
   type Fact,
   fact,

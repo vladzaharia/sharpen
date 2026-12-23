@@ -6,7 +6,6 @@ import {
   RUNNING_LATE_GAME_DAY,
   TEST_DM_SENT,
 } from "../copy";
-import { four } from "../discord/views/private";
 import { runMutation } from "../core/ledger";
 import { gameRinkPath, rinkGuideFor } from "../core/rink-guides";
 import {
@@ -22,7 +21,7 @@ import {
 import { refused, says } from "../discord/refusals";
 import { calendarView } from "../discord/views/calendar";
 import { nextView } from "../discord/views/next";
-import { answerTo } from "../discord/views/private";
+import { answerTo, four } from "../discord/views/private";
 import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, textEmoji } from "../emojis";

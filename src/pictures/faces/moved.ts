@@ -18,7 +18,11 @@ import {
 import type { Announced } from "./announced";
 
 /** A name is not cut: it stands whole on the field, on two lines when it is long. */
-function named(u: ReturnType<typeof paint>, big: string, them: Announced["them"]) {
+function named(
+  u: ReturnType<typeof paint>,
+  big: string,
+  them: Announced["them"],
+) {
   const parts = writable(big).split(" ");
   const half = Math.ceil(parts.length / 2);
   const line = (text: string, y: number, high: number) =>

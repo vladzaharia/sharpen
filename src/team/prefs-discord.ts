@@ -4,7 +4,6 @@ import {
   SUB_REQUEST_WORDS,
   SUB_REQUESTS,
 } from "../copy";
-import { dayOf } from "../discord/views/what-changed";
 import { runMutation } from "../core/ledger";
 import { subWindows } from "../core/sub-window";
 import {
@@ -17,6 +16,7 @@ import {
   view,
 } from "../discord/parts";
 import { answerTo, idOf, subjectOf, under } from "../discord/views/private";
+import { dayOf } from "../discord/views/what-changed";
 import { escapeMarkdown } from "../discord-layout";
 import { privateReply } from "../discord-ui";
 import { positionEmoji } from "../emojis";

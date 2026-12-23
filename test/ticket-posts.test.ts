@@ -21,6 +21,7 @@ beforeAll(() => {
   restore = useTeamModule(teamModule);
 });
 afterAll(() => restore());
+
 import { PICTURE_FILE } from "../src/pictures/spec";
 import { redrawn } from "../src/team/ticket/answers";
 
@@ -456,9 +457,7 @@ it("a moved game says that it moved, to when and from when", async () => {
   await move(HOUR);
   expect(shown()).toContain("Moved to ");
   expect(shown()).toContain("Who was in is still in");
-  expect(shown()).toContain(
-    `Was:** ${dayClock(first, "America/Los_Angeles")}`,
-  );
+  expect(shown()).toContain(`Was:** ${dayClock(first, "America/Los_Angeles")}`);
   expect(shown()).not.toContain("In or out?");
 });
 
@@ -480,12 +479,12 @@ it("an answer does not keep a picture that says the old rink", () => {
     ...picture("Rink 4", `attachment://${PICTURE_FILE}`),
   } as never;
   const kept = "https://cdn.discordapp.com/ticket.png";
-  expect(
-    JSON.stringify(redrawn(next, picture("Rink 4", kept))),
-  ).toContain(kept);
-  expect(
-    JSON.stringify(redrawn(next, picture("Rink 2", kept))),
-  ).not.toContain(kept);
+  expect(JSON.stringify(redrawn(next, picture("Rink 4", kept)))).toContain(
+    kept,
+  );
+  expect(JSON.stringify(redrawn(next, picture("Rink 2", kept)))).not.toContain(
+    kept,
+  );
 });
 
 it("a full game that just moved still says every spot is taken", async () => {

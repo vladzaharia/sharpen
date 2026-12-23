@@ -190,8 +190,8 @@ export function profileMessage(
       : escapeMarkdown(name) || "My profile";
   const changeNext = Boolean(
     profile.preferred_hollow &&
-    profile.current_hollow &&
-    profile.preferred_hollow !== profile.current_hollow,
+      profile.current_hollow &&
+      profile.preferred_hollow !== profile.current_hollow,
   );
   const note = [
     card?.plays && fact("positions", "Plays", card.plays),
