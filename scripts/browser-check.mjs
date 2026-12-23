@@ -719,7 +719,10 @@ try {
 
     if (name === "phone")
       await page.setViewportSize({ width: 320, height: 568 });
-    const usage = page.getByRole("dialog", { name: "Record usage" });
+    // From 1100 px a task stands in the side pane, below that in a sheet.
+    const task = (title) =>
+      page.getByRole(wide ? "region" : "dialog", { name: title, exact: true });
+    const usage = task("Record usage");
     await page
       .getByRole("button", { name: "Record usage", exact: true })
       .click();
@@ -761,7 +764,7 @@ try {
         document.documentElement.style.fontSize = "200%";
       });
     }
-    const remaining = page.getByRole("dialog", { name: "Set remaining" });
+    const remaining = task("Set remaining");
     async function openAdjustment() {
       if (wide) {
         await stock
@@ -838,7 +841,7 @@ try {
       .getByRole("button", { name: "Hollows on offer" })
       .filter({ visible: true })
       .click();
-    const availability = page.getByRole("dialog", { name: "Hollows on offer" });
+    const availability = task("Hollows on offer");
     assert.equal(
       await availability.getByRole("button", { pressed: true }).count(),
       4,
