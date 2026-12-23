@@ -503,9 +503,7 @@
   "thread": {
     "accent": 7634829,
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "## Alerts moved"
-    ],
+    "lines": ["## Alerts moved"],
     "rows": [
       [
         {
@@ -555,10 +553,7 @@
   "started": {
     "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "## Winter 2026",
-      "{{e:league}} Season started"
-    ],
+    "lines": ["## Winter 2026", "{{e:league}} Season started"],
     "rows": [
       [
         {
@@ -571,10 +566,7 @@
   "testDm": {
     "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "## Test DM",
-      "DMs from your teams reach you here"
-    ],
+    "lines": ["## Test DM", "DMs from your teams reach you here"],
     "rows": [
       [
         {
@@ -593,9 +585,7 @@
   "sub": {
     "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "## Wing for Ice Owls, Thu 9:30 PM?"
-    ],
+    "lines": ["## Wing for Ice Owls, Thu 9:30 PM?"],
     "rows": [
       [
         {
@@ -616,9 +606,7 @@
   "goalie": {
     "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
-    "lines": [
-      "## Goalie for Ice Owls, Thu 9:30 PM?"
-    ],
+    "lines": ["## Goalie for Ice Owls, Thu 9:30 PM?"],
     "rows": [
       [
         {
@@ -900,10 +888,7 @@
   "phoneCleared": {
     "accent": 2662524,
     "sent": "Dec 17, 6:31 PM",
-    "lines": [
-      "## Number cleared",
-      "Nobody can add one for you."
-    ],
+    "lines": ["## Number cleared", "Nobody can add one for you."],
     "rows": [
       [
         {
