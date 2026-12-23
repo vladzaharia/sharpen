@@ -747,8 +747,9 @@ const warningOf = (core: Core, alert: { detail: string }) => {
           team_id: string;
           minimum: number | null;
           warning: string;
+          decided_by: string | null;
         }>(
-          "SELECT id, person_id, team_id, minimum, warning FROM discipline_events WHERE id = ?",
+          "SELECT id, person_id, team_id, minimum, warning, decided_by FROM discipline_events WHERE id = ?",
           id.slice(5),
         )
         .toArray()[0]
@@ -772,9 +773,16 @@ export const disciplineAlert: TeamHandler = (context) => {
   const now = Math.floor(Date.now() / 1000);
   const warning = warningOf(core, alert);
   seedRules(core.storage);
+  const closed = () =>
+    says(
+      warning?.decided_by && warning.decided_by !== seat.who.actorId
+        ? "beaten"
+        : "settled",
+      {},
+    );
   if (action === "add-susp" || action === "dismiss") {
     if (warning?.warning !== "open")
-      return privateReply(says("beaten", {}), refusalRows(context.dm));
+      return privateReply(closed(), refusalRows(context.dm));
     return action === "dismiss"
       ? modal(
           `tm:alert:${target.subject}:dismiss-submit`,
@@ -794,7 +802,7 @@ export const disciplineAlert: TeamHandler = (context) => {
         if (!MARKS.some(([value]) => value === reason))
           throw new InputError(`${CHOOSE_REASON}.`);
         if (warning?.warning !== "open")
-          return privateReply(says("beaten", {}), refusalRows(context.dm));
+          return privateReply(closed(), refusalRows(context.dm));
         decideWarning(
           core,
           { sql, who: seat.who, personId: seat.personId, now, zone },
@@ -805,7 +813,7 @@ export const disciplineAlert: TeamHandler = (context) => {
       }
       if (action === "add-susp-submit") {
         if (warning?.warning !== "open")
-          return privateReply(says("beaten", {}), refusalRows(context.dm));
+          return privateReply(closed(), refusalRows(context.dm));
         const open = modalValue(i, "length")?.values?.[0] === "open";
         decideWarning(
           core,

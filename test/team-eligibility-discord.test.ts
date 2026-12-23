@@ -512,7 +512,7 @@ describe("eligibility in Discord", () => {
       );
     const { id } = await raise();
     const kept = await send(click(`tm:alert:${alertRef(id)}:keep-mine`));
-    expect(text(kept)).toContain("Somebody was faster. Nothing was saved");
+    expect(text(kept)).toContain("That is already settled");
     expect(await open(), "after press").toEqual([]);
     await raise();
     expect(await open(), "after raise").toEqual([]);

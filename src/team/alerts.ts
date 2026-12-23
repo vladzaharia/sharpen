@@ -210,6 +210,11 @@ type AlertRow = {
 };
 
 const detailOf = (row: AlertRow) => JSON.parse(row.detail) as Detail;
+/** Whether a person other than this one ended the alert; a claim alone, or a cause that went away, is nobody. */
+export const endedByAnother = (alert: AlertRow, personId: string) =>
+  detailOf(alert).ended === "person" &&
+  !!alert.claimed_by &&
+  alert.claimed_by !== personId;
 const findAlert = (core: Core, id: string) =>
   core.storage.sql
     .exec<AlertRow>("SELECT * FROM ca_alerts WHERE id = ?", id)
@@ -2803,10 +2808,15 @@ export const alertSheet: TeamHandler = (context) => {
         seat.personId,
         now,
       );
-      if (alert.resolved_at === null)
+      if (alert.resolved_at === null) {
+        if (done) claimAlert(core, alert.id, seat.personId, now);
         resolveAlert(core, alert.id, now, undefined, "person");
+      }
       if (!done)
-        return privateReply(says("beaten", {}), refusalRows(context.dm));
+        return privateReply(
+          says(endedByAnother(alert, seat.personId) ? "beaten" : "settled", {}),
+          refusalRows(context.dm),
+        );
       return privateMessage(
         richMessage(
           done === "kept"
@@ -2956,7 +2966,10 @@ export function lateAction(
         : undefined;
     notice = `${textEmoji("lineup_published")} Lineup updated${told ? ` · ${told} ${told === 1 ? "player" : "players"} told` : ""}`;
   } else {
-    if (late.kind !== "late-in") throw new InputError(says("beaten", {}));
+    if (late.kind !== "late-in")
+      throw new InputError(
+        says(endedByAnother(alert, personId) ? "beaten" : "settled", {}),
+      );
     const keep = action === "keep-off";
     moveSlot(
       sql,
@@ -2984,8 +2997,13 @@ const startOf = (core: Core, gameId: string | null) =>
   `<t:${core.storage.sql.exec<{ starts_at: number }>("SELECT starts_at FROM games WHERE id = ?", gameId).one().starts_at}:t>`;
 
 /** A late change that is over: who put it away and when, where the alert says. */
-const dealtReply = (core: Core, alert: AlertRow, rows: MessageRows) => {
-  const by = alert.claimed_by
+const dealtReply = (
+  core: Core,
+  alert: AlertRow,
+  personId: string,
+  rows: MessageRows,
+) => {
+  const by = endedByAnother(alert, personId)
     ? core.storage.sql
         .exec<{ name: string }>(
           "SELECT name FROM people WHERE id = ?",
@@ -3000,7 +3018,7 @@ const dealtReply = (core: Core, alert: AlertRow, rows: MessageRows) => {
         { by, time: `<t:${alert.resolved_at}:t>` },
         { open: custom.custom_id as string },
       )
-    : privateReply(says("beaten", {}), rows);
+    : privateReply(says("settled", {}), rows);
 };
 
 /** The open alert a Game Day banner names, with the seat it is for. */
@@ -3052,7 +3070,12 @@ export const alertLate: TeamHandler = (context) => {
             manage,
           );
         if (outcome.kind === "dealt")
-          return dealtReply(core, findAlert(core, alert.id) ?? alert, manage);
+          return dealtReply(
+            core,
+            findAlert(core, alert.id) ?? alert,
+            seat.personId,
+            manage,
+          );
         if (outcome.kind === "missing")
           return privateReply("Alert not found", refusalRows(context.dm));
         if (outcome.kind === "stale")

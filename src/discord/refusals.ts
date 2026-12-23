@@ -116,6 +116,8 @@ export const REASONS = {
     say: () => "Somebody was faster. Nothing was saved",
     next: "back",
   },
+  /** Over, and not by another person: one's own earlier press, or the system. */
+  settled: { say: () => "That is already settled", next: "back" },
   // Changed meanwhile
   cancelled: {
     say: (f: { day: string }) =>

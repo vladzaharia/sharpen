@@ -7,7 +7,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { moduleWake } from "../src/core/delivery";
 import type { Core, Module, Post } from "../src/core/module";
 import { jerseyEmoji } from "../src/emojis";
-import { ALERT_POSTS, alertRef, detectAlerts } from "../src/team/alerts";
+import {
+  ALERT_POSTS,
+  alertRef,
+  claimAlert,
+  detectAlerts,
+} from "../src/team/alerts";
 import { autoPublish, autoPublishWakes } from "../src/team/auto-publish";
 import { answer, answerOf } from "../src/team/availability";
 import { cardMessage } from "../src/team/card";
@@ -1297,6 +1302,66 @@ describe("with the Game day API", () => {
         }),
       ),
     );
+  });
+
+  it("names who ended a late change only when another person did", async () => {
+    await seed(small);
+    const g = await game();
+    const ids = await players(g, ...tenth);
+    await open(g);
+    await publish(g);
+    await reply(g, ids[1] as string, "out");
+    await detect();
+    const [out] = await alerts();
+    const move = (await moveIdOf(out?.id as string)) as string;
+    await pressId(move, captain, "300000000000000020");
+    const [late] = await players(g, C);
+    await inServer((sql) =>
+      sql.exec("DELETE FROM availability WHERE person_id = ?", late),
+    );
+    await reply(g, late as string, "in");
+    await detect();
+    const id = (await alerts()).find((a) => a.kind === "late-in")?.id as string;
+    const press = async (press: string) =>
+      text(
+        await send(
+          click(`tm:alert:${alertRef(id)}:add-spare`, captain, { id: press }),
+        ),
+      );
+    // Somebody claimed it, and then the cause went away by itself.
+    await inServer((_, core) =>
+      claimAlert(core, id, ids[2] as string, nowSeconds()),
+    );
+    await reply(g, late as string, "out");
+    await detect();
+    const system = await press("300000000000000021");
+    expect(system).toContain("That is already settled");
+    expect(system).not.toContain("put this away");
+    // Another person ended it.
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE ca_alerts SET detail = json_set(detail, '$.ended', 'person') WHERE id = ?",
+        id,
+      ),
+    );
+    expect(await press("300000000000000022")).toContain("put this away");
+  });
+
+  it("does not tell a Captain that somebody was faster than their own press", async () => {
+    await seed(small);
+    const g = await game();
+    const ids = await players(g, ...tenth);
+    await open(g);
+    await publish(g);
+    await reply(g, ids[1] as string, "out");
+    await detect();
+    const [out] = await alerts();
+    const move = (await moveIdOf(out?.id as string)) as string;
+    await pressId(move, captain, "300000000000000030");
+    const again = text(await pressId(move, captain, "300000000000000031"));
+    expect(again).toContain("That is already settled");
+    expect(again).not.toContain("faster");
+    expect(again).not.toContain("put this away");
   });
 
   it("raises, publishes and fills nothing for a cancelled game, and the Game day API calls it closed", async () => {

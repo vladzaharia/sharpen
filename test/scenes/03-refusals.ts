@@ -75,6 +75,7 @@ const scenes: Scene[] = [
     ),
   ),
   scene("Two Captains, one request", refuse("beaten", {}, game)),
+  scene("Settled already", refuse("settled", {}, game)),
   scene(
     "More names than Discord takes",
     refuse(
