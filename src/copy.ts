@@ -1044,6 +1044,8 @@ export function subAudience(
     : `${audience} will see your availability if you share it.`;
 }
 export const subUntil = (time: string) => `Available until ${time}`;
+/** The same time in a row of the people who can be asked. */
+export const subFree = (time: string) => `Free until ${time}`;
 export const askAvailable = (count: number) =>
   `Ask ${counted(count, "available sub")}`;
 export const subAt = (positions: readonly string[]) =>
@@ -1363,8 +1365,12 @@ export const SUBS = "Subs";
 export const FIND_SUB = "Find sub";
 export const NO_SUBS = "No subs.";
 export const NO_SUB_GAME = "No games.";
-export const ASK_ALL = "Ask all";
-export const ASK_ORDER = "Ask in order";
+export const ASK_ALL = "All at once";
+export const ASK_ORDER = "In order";
+export const ASK_AGAIN = "Ask again";
+/** The second in line is asked before the first. */
+export const NEXT_FIRST = "Next first";
+export const SOMEONE_ELSE = "Someone else";
 export const ASK_START = "Start asking";
 export const ASK_STOP = "Stop asking";
 export const ASK_MODE_LABEL = "How to ask";
@@ -1462,7 +1468,14 @@ export const DUTY_OPEN = "Open";
 export const DUTY_SKIPPED = "Skipped";
 export const DUTY_UNSKIP = "Undo skip";
 export const DUTY_NOBODY = "Nobody";
-export const DUTY_TOLD = "They get a message on Discord.";
+/** Whoever is given a duty hears of it: "Rae gets a message on Discord". */
+export const dutyTold = (who: string) =>
+  `${who} ${who === "They" ? "get" : "gets"} a message on Discord`;
+export const DUTY_TOLD = `${dutyTold("They")}.`;
+/** "3 turns, last Nov 22". */
+export const dutyTurnsOf = (turns: number, last?: string | 0 | null) =>
+  `${turns ? counted(turns, "turn") : "No turns"}${last ? `, last ${last}` : ""}`;
+export const dutyFewest = (who: string) => `${who} has had the fewest turns`;
 export const DUTY_SAVING = "Saving…";
 export const DUTY_FAILED = "Couldn't save the duty";
 export const DUTY_NO_ONE_IN = "No one is in yet.";

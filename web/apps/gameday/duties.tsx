@@ -12,11 +12,13 @@ import {
   DUTY_OPEN,
   DUTY_SAVING,
   DUTY_SKIPPED,
-  DUTY_TOLD,
   DUTY_UNSKIP,
+  dutyTold,
+  dutyTurnsOf,
   gamesOf,
   NO_SHOWS,
 } from "../../../src/copy";
+import { monthDay } from "../../../src/core/game-clock";
 import type {
   duties as dutiesRead,
   playerReliability,
@@ -319,10 +321,11 @@ export function useGiving(
   return choose;
 }
 
-/** Who has it: everybody who is in, those with a duty of their own last. Pressing a name gives it to him. */
+/** Who has it: everybody who is in, whose turn it is first and those with a duty that night last. Pressing a name gives it to him. */
 export function GiveDuty({
   duty,
   day,
+  zone,
   all,
   people,
   choose,
@@ -330,25 +333,35 @@ export function GiveDuty({
 }: {
   duty: Shown;
   day?: string;
+  zone?: string;
   all: Duties;
   people: readonly Person[];
   choose: ReturnType<typeof useGiving>;
   onClose: () => void;
 }) {
   // As it was when the pane opened, so a late read never moves a row under a finger.
-  const [list] = useState(() =>
-    all.eligible
+  const [list] = useState(() => {
+    const turns = new Map(
+      all.read.data?.turns.map((one) => [one.personId, one]),
+    );
+    return all.eligible
       .map((seat) => ({
         ...seat,
+        turns: turns.get(seat.personId)?.turns ?? 0,
+        last: turns.get(seat.personId)?.last ?? null,
         other: all.duties?.find(
           (row) => row.duty !== duty.duty && row.holder === seat.personId,
         )?.duty,
       }))
       .sort(
         (a, b) =>
-          Number(!!a.other) - Number(!!b.other) || a.name.localeCompare(b.name),
-      ),
-  );
+          Number(!!a.other) - Number(!!b.other) ||
+          Number(b.personId === duty.next) - Number(a.personId === duty.next) ||
+          a.turns - b.turns ||
+          (a.last ?? 0) - (b.last ?? 0) ||
+          a.name.localeCompare(b.name),
+      );
+  });
   const [sending, setSending] = useState(false);
   const [refused, setRefused] = useState<{
     to: string | null;
@@ -413,9 +426,11 @@ export function GiveDuty({
     >
       {list.length ? (
         <>
-          <p className="gd-give__told">
-            <MessageSquare aria-hidden /> {DUTY_TOLD.replace(/\.$/, "")}
-          </p>
+          {list.every(({ told }) => told) && (
+            <p className="gd-give__told">
+              <MessageSquare aria-hidden /> {dutyTold("They")}
+            </p>
+          )}
           <ul className="gd-give">
             {list.map((seat) => {
               const person = people.find((one) => one.id === seat.personId);
@@ -427,7 +442,12 @@ export function GiveDuty({
                   size={38}
                 />,
                 seat.name,
-                seat.other && `Has ${dutyWord(seat.other)}`,
+                seat.other
+                  ? `Has ${dutyWord(seat.other)}`
+                  : dutyTurnsOf(
+                      seat.turns,
+                      seat.last && zone && monthDay(seat.last, zone),
+                    ),
               );
             })}
             {duty.holder &&

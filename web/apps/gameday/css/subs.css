@@ -1,13 +1,5 @@
 /* Asking for a sub: beside the page or as a page of its own. */
 @layer features {
-  /* The old frame around the sub list steps back. */
-  .old-page:has(> .gd-home > .rally-subs) {
-    gap: 0;
-    padding-block-start: 0;
-  }
-  .gd-home:has(> .rally-subs) {
-    display: contents;
-  }
   .gd-subs-held {
     display: flex;
     align-items: center;
@@ -39,6 +31,34 @@
   }
   .gd-ask [data-up] .list-row__name {
     font-weight: 800;
+  }
+  .gd-ask-list > h3 {
+    margin: 0;
+    padding-block-end: 4px;
+    border-block-end: 1px solid var(--line);
+    color: var(--muted);
+    font: 700 var(--t-small, var(--text-sm)) / 1.3 var(--body);
+  }
+  .gd-ask-fact {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  .gd-ask-two {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  /* Somebody to ask who stands on no list. */
+  .gd-pick {
+    display: grid;
+    gap: 12px;
+  }
+  .gd-pick > input {
+    inline-size: 100%;
+    min-block-size: 48px;
   }
   .gd-ask-foot {
     flex: 1 1 100%;

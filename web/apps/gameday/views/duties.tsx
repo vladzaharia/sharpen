@@ -1,6 +1,14 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { CalendarDays, MessageSquare, Plus, Undo2, Users } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import {
+  CalendarDays,
+  ListOrdered,
+  MessageSquare,
+  Plus,
+  Undo2,
+  Users,
+} from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   Action,
   Actions,
@@ -21,10 +29,13 @@ import {
   DUTY_OPEN,
   DUTY_SAVING,
   DUTY_SKIPPED,
-  DUTY_TOLD,
+  dutyFewest,
+  dutyTold,
 } from "../../../../src/copy";
+import { monthDay } from "../../../../src/core/game-clock";
 import { ApiError } from "../../../client";
 import { useSessionClock } from "../../../session-clock";
+import { useFrame } from "../../../shell/frame";
 import { Place } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
@@ -38,6 +49,7 @@ import { gameLine, TheirCrest, theirCrest } from "../day/parts";
 import {
   against,
   dayWord,
+  firstName,
   isPractice,
   lastName,
   markLetter,
@@ -60,7 +72,12 @@ import styles from "./duties.css?url";
 export const title = DUTIES_HEADING;
 
 type Match = DayGame | Home["upcoming"][number];
+type Season = NonNullable<ReturnType<typeof useDuties>["read"]["data"]>;
 const NOBODY: never[] = [];
+/** So many games that were played are shown at first. */
+const SHOWN = 4;
+const columnName = (duty: string) =>
+  duty === "scorekeeper" ? "Score" : dutyName(duty);
 const PLAIN = { sign: <></>, name: DUTIES_HEADING };
 
 /** The day as a button says it: "Tonight", "Wed 23". */
@@ -266,6 +283,7 @@ function Band({
 }) {
   const search = useSearch({ strict: false });
   const { all, people } = useGameDuties(guild, home, game);
+  const beside = useFrame().pane !== null;
   const [first, setFirst] = useState<string>();
   const [fresh, setFresh] = useState<string>();
   const choose = useGiving(all, (which, holder) =>
@@ -325,17 +343,26 @@ function Band({
     : open.length > 1
       ? [`${open.length} open`]
       : open[0]
-        ? [
-            `${open[0].duty === "scorekeeper" ? "Score" : dutyName(open[0].duty)} is`,
-            "open",
-          ]
+        ? [`${columnName(open[0].duty)} is`, "open"]
         : ["All set"];
   const chosen = may && duties.find((row) => row.duty === duty && row.mayEdit);
-  // Beside the page: who can have one, or the team while nobody has answered.
-  const side = none ? "Players" : "Who’s in";
-  const listed = none
-    ? people.map(({ id, name }) => ({ personId: id, name }))
-    : eligible;
+  const { turns = NOBODY, season = NOBODY } = read.data ?? {};
+  // Whose turn it is, as the server says; a duty just given may still be theirs until the next read.
+  const upId = next?.next ?? null;
+  const up =
+    upId && !duties.some((row) => row.holder === upId)
+      ? eligible.find((seat) => seat.personId === upId)
+      : undefined;
+  const had = (id: string) =>
+    turns.find(({ personId }) => personId === id)?.turns ?? 0;
+  const fewest =
+    !!up &&
+    eligible.every(
+      ({ personId }) =>
+        duties.some((row) => row.holder === personId) ||
+        had(personId) >= had(up.personId),
+    );
+  const team = <Turns turns={turns} people={people} />;
   const sent: typeof choose = async (row, to) => {
     const words = await choose(row, to);
     if (!words) setFresh(to ? row.duty : undefined);
@@ -347,43 +374,22 @@ function Band({
         paint={none || open.length ? "accent" : "snow"}
         opened={line}
         below={
-          games.length > 1 && (
-            <div className="rally-duties__below">
-              <Group name="Games">
-                <table className="rally-duties__table">
-                  <thead>
-                    <tr>
-                      <th scope="col">
-                        <span className="sr-only">Game</span>
-                      </th>
-                      {duties.map((row) => (
-                        <th scope="col" key={row.duty}>
-                          {row.duty === "scorekeeper"
-                            ? "Score"
-                            : dutyName(row.duty)}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {games.map((one) => (
-                      <GameRow
-                        key={one.id}
-                        home={home}
-                        guild={guild}
-                        game={one}
-                        now={now}
-                        on={one.id === game.id}
-                        columns={duties.map((row) => row.duty)}
-                        give={give}
-                        show={show}
-                      />
-                    ))}
-                  </tbody>
-                </table>
-              </Group>
-            </div>
-          )
+          <div className="rally-duties__below">
+            {(games.length > 1 || season.length > 0) && (
+              <SeasonTable
+                home={home}
+                guild={guild}
+                games={games}
+                season={season}
+                on={game.id}
+                now={now}
+                columns={duties.map((row) => row.duty)}
+                give={give}
+                show={show}
+              />
+            )}
+            {!beside && team}
+          </div>
         }
       >
         {first && (
@@ -401,8 +407,7 @@ function Band({
         </div>
         <div className="rally-duties__crates">
           {duties.map((row) => {
-            const name =
-              row.duty === "scorekeeper" ? "Score" : dutyName(row.duty);
+            const name = columnName(row.duty);
             const holder = row.holder ? nameOf(row.holder) : "";
             const person = people.find(({ id }) => id === row.holder);
             const says = row.pending
@@ -464,6 +469,19 @@ function Band({
             >
               <Users aria-hidden /> Who’s in, {day.replace(/^To/, "to")}
             </Link>
+          ) : may && next && up ? (
+            <Button
+              variant="primary"
+              size="big"
+              wide
+              disabled={waiting}
+              onClick={async () => {
+                const words = await sent(next, up.personId);
+                if (words) setFirst(words);
+              }}
+            >
+              {columnName(next.duty)} to {firstName(up.name)}
+            </Button>
           ) : may && next ? (
             <Button
               variant="primary"
@@ -481,62 +499,58 @@ function Band({
               </Button>
             )
           )}
-          {turn && (none || (may && next)) && (
+          {((turn && (none || (may && next))) || (may && up && !none)) && (
             <Actions>
-              <Action
-                sign={
-                  turn.tonight ? (
-                    <Undo2 aria-hidden />
-                  ) : (
-                    <CalendarDays aria-hidden />
-                  )
-                }
-                onClick={turn.go}
-              >
-                {turn.word}
-              </Action>
+              {may && next && up && !none && (
+                <Action
+                  sign={<Users aria-hidden />}
+                  aria-haspopup="dialog"
+                  onClick={() => give(game.id, next.duty)}
+                >
+                  Someone else
+                </Action>
+              )}
+              {turn && (
+                <Action
+                  sign={
+                    turn.tonight ? (
+                      <Undo2 aria-hidden />
+                    ) : (
+                      <CalendarDays aria-hidden />
+                    )
+                  }
+                  onClick={turn.go}
+                >
+                  {turn.word}
+                </Action>
+              )}
             </Actions>
           )}
         </Foot>
-        {may && next && !none && (
+        {may && up && !none && (fewest || up.told) && (
           <Facts
             items={[
-              { icon: MessageSquare, text: DUTY_TOLD.replace(/\.$/, "") },
+              ...(fewest
+                ? [{ icon: ListOrdered, text: dutyFewest(firstName(up.name)) }]
+                : []),
+              ...(up.told
+                ? [{ icon: MessageSquare, text: dutyTold(firstName(up.name)) }]
+                : []),
             ]}
           />
         )}
       </Page>
-      <Touches of={`duties ${game.id}`} title={side} paint="black">
-        <Group name={side} fact={`${listed.length}`}>
-          <RowList label={side} cells={{ lead: true, fact: true }}>
-            {listed.map((seat) => {
-              const person = people.find(({ id }) => id === seat.personId);
-              return (
-                <ListRow
-                  key={seat.personId}
-                  lead={
-                    <Plate
-                      number={person?.number}
-                      letter={markLetter(person?.mark)}
-                      size={38}
-                    />
-                  }
-                  name={seat.name}
-                  fact={duties
-                    .filter((row) => row.holder === seat.personId)
-                    .map((row) => dutyName(row.duty))
-                    .join(", ")}
-                />
-              );
-            })}
-          </RowList>
-        </Group>
-      </Touches>
+      {beside && (
+        <Touches of={`duties ${game.id}`} title="Turns" paint="black">
+          {team}
+        </Touches>
+      )}
       {chosen && (
         <GiveDuty
           key={chosen.duty}
           duty={chosen}
           day={day}
+          zone={zone}
           all={all}
           people={people}
           choose={sent}
@@ -544,6 +558,174 @@ function Band({
         />
       )}
     </>
+  );
+}
+
+/** How many duties each player had this season, fewest first. */
+function Turns({
+  turns,
+  people,
+}: {
+  turns: Season["turns"];
+  people: { id: string; mark?: "captain" | "alternate" | null }[];
+}) {
+  if (!turns.length) return null;
+  const most = Math.max(...turns.map((one) => one.turns));
+  return (
+    <Group name="Turns" fact="fewest first">
+      <RowList
+        label="Turns"
+        cells={{ lead: true, fact: true }}
+        className="rally-turns"
+      >
+        {[...turns]
+          .sort((a, b) => a.turns - b.turns || a.name.localeCompare(b.name))
+          .map((one) => (
+            <ListRow
+              key={one.personId}
+              lead={
+                <Plate
+                  number={one.number}
+                  letter={markLetter(
+                    people.find(({ id }) => id === one.personId)?.mark,
+                  )}
+                  size={38}
+                />
+              }
+              name={one.name}
+              fact={
+                <span className="rally-turns__count">
+                  <span aria-hidden>
+                    {Array.from({ length: most }, (_, at) => (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: identical marks
+                      <i key={at} data-on={at < one.turns || undefined} />
+                    ))}
+                  </span>
+                  <b>{one.turns}</b>
+                </span>
+              }
+            />
+          ))}
+      </RowList>
+    </Group>
+  );
+}
+
+/** Every game of the season by duty: the next ones first, then those that were played. */
+function SeasonTable({
+  home,
+  guild,
+  games,
+  season,
+  on,
+  now,
+  columns,
+  give,
+  show,
+}: {
+  home: Home;
+  guild: string;
+  games: Match[];
+  season: Season["season"];
+  on: string;
+  now: number;
+  columns: string[];
+  give: (game: string, duty: string) => void;
+  show: (game: string) => void;
+}) {
+  const search = useSearch({ strict: false });
+  const [every, setEvery] = useState(false);
+  const more = useRef<HTMLTableRowElement>(null);
+  const played = season.filter(
+    ({ id, startsAt }) => startsAt <= now && !games.some((g) => g.id === id),
+  );
+  const listed = every ? played : played.slice(0, SHOWN);
+  return (
+    <Group name="This season">
+      <table className="rally-duties__table">
+        <caption className="sr-only">Who had each duty</caption>
+        <thead>
+          <tr>
+            <th scope="col">Game</th>
+            {columns.map((duty) => (
+              <th scope="col" key={duty}>
+                {columnName(duty)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {[...games]
+            .sort((a, b) => b.startsAt - a.startsAt)
+            .map((one) => (
+              <GameRow
+                key={one.id}
+                home={home}
+                guild={guild}
+                game={one}
+                now={now}
+                on={one.id === on}
+                columns={columns}
+                give={give}
+                show={show}
+              />
+            ))}
+          {listed.map((one, at) => {
+            const day = monthDay(one.startsAt, home.timeZone);
+            return (
+              <tr
+                key={one.id}
+                ref={at === SHOWN ? more : undefined}
+                data-more={at >= SHOWN || undefined}
+              >
+                <th scope="row">
+                  <Link
+                    to="/apps/gameday/$gameId"
+                    params={{ gameId: one.id }}
+                    search={scopedSearch(search, guild, { team: home.team.id })}
+                  >
+                    {!isPractice(one) && (
+                      <Crest team={theirCrest(one)} size={28} decorative />
+                    )}
+                    <span>
+                      <b>{day}</b>
+                      <span className="sr-only"> {titleOf(one)}</span>
+                    </span>
+                  </Link>
+                </th>
+                {columns.map((duty) => {
+                  const had = one.held[duty];
+                  return (
+                    <td key={duty}>
+                      {had && (
+                        <span
+                          role="img"
+                          aria-label={`${day}, ${dutyName(duty)}, ${had.name}`}
+                        >
+                          <Plate number={had.number} size={34} />
+                        </span>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {!every && played.length > SHOWN && (
+        <Button
+          wide
+          className="rally-duties__all"
+          onClick={() => {
+            flushSync(() => setEvery(true));
+            more.current?.querySelector("a")?.focus();
+          }}
+        >
+          All {played.length + games.length} games
+        </Button>
+      )}
+    </Group>
   );
 }
 

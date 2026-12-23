@@ -1,6 +1,8 @@
 /* The sub list: who is asked first, one group for each position. */
 @layer screens {
   .rally-subs {
+    display: grid;
+    gap: 22px;
     min-inline-size: 0;
   }
   .rally-subs__pending {
@@ -24,15 +26,6 @@
   .rally-subs [data-dragging] .rally-subs__grip {
     cursor: grabbing;
   }
-  .rally-subs__foot {
-    margin-block-start: 24px;
-  }
-  /* The order can still be changed while somebody is added or looked at. */
-  @media (min-width: 68.75em) {
-    .rally-subs:is([data-wing="over"] *) {
-      padding-inline-end: calc(var(--wing) + var(--lean));
-    }
-  }
   .rally-subs__who {
     display: flex;
     align-items: center;
@@ -42,14 +35,6 @@
   .rally-subs__do {
     flex: 1;
     min-inline-size: 0;
-  }
-  .rally-subs__add {
-    display: grid;
-    gap: 12px;
-  }
-  .rally-subs__add > input {
-    inline-size: 100%;
-    min-block-size: 48px;
   }
   @media (prefers-reduced-motion: no-preference) {
     .rally-subs [data-moved] {

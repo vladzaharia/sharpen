@@ -1,7 +1,7 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
-import { findWho, NO_SUB_GAME } from "../../../../src/copy";
+import { findWho, NO_SUB_GAME, SOMEONE_ELSE } from "../../../../src/copy";
 import { subWindowOpen } from "../../../../src/core/sub-window";
 import { type ServerClock, serverNowMs } from "../../../session-clock";
 import { Task } from "../../../shell/side";
@@ -11,7 +11,8 @@ import { usePageChange } from "../../../use-page-search";
 import { scopedSearch } from "../../../workspace";
 import { readFailure, useGameRead } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
-import { ListFailure, ToHome } from "../home";
+import { ListFailure, ToHome, useToNext } from "../home";
+import { PickMate } from "../pick-mate";
 import { useRallyQueues } from "../queues";
 import {
   askWindow,
@@ -21,6 +22,8 @@ import {
 } from "../sub-parts";
 import {
   type AskLine,
+  type Candidate,
+  type Mate,
   type SubsRead,
   useSubGame,
   useSubsRead,
@@ -78,10 +81,17 @@ export function FindSubPanel({
     ask.kind === kind &&
     (kind === "goalie" || (ask.position ?? null) === position);
   const asks = read.data?.asks.filter(seat) ?? [];
-  const accepted = asks.findLast((ask) => ask.state === "filled");
+  const filledAsk = asks.findLast((ask) => ask.state === "filled");
   const live = asks.find((ask) => ask.state === "asking");
   const last = asks.at(-1);
-  const ended = !accepted && !live && last ? last : null;
+  /** Somebody is wanted though one said yes. */
+  const [another, setAnother] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [added, setAdded] = useState<Mate[]>([]);
+  const [ahead, setAhead] = useState<string>();
+  const accepted = live || another ? undefined : filledAsk;
+  const ended =
+    !accepted && !live && last && last.state !== "filled" ? last : null;
   // Once an ask shows, the double-tap guard has done its work.
   useEffect(() => {
     if (live || accepted) setBusy(false);
@@ -103,7 +113,28 @@ export function FindSubPanel({
         ? [{ ...who, position }]
         : [];
     }) ?? [];
-  const askable = pool.filter((who) => !who.off);
+  const taken = filledAsk?.acceptedBy?.personId;
+  const extra: Candidate[] = added.map((who) => ({
+    personId: who.personId,
+    name: who.name,
+    source: "server",
+    position: position ?? who.positions[0] ?? null,
+    clash: false,
+    off: false,
+  }));
+  const line = [
+    ...extra,
+    ...pool.filter(
+      (who) =>
+        !who.off &&
+        who.personId !== taken &&
+        !extra.some((one) => one.personId === who.personId),
+    ),
+  ];
+  const askable = [
+    ...line.filter((who) => who.personId === ahead),
+    ...line.filter((who) => who.personId !== ahead),
+  ];
   const available = askable.filter((who) =>
     subWindowOpen(who.availableUntil, startTime, now),
   );
@@ -183,7 +214,7 @@ export function FindSubPanel({
   const { step, until, stops, closed } = deadline;
   const numeral = numerals(read.data);
 
-  const start = (availableOnly = false) => {
+  const start = (availableOnly = false, ids?: string[]) => {
     if (busy || starting || closed || serverNowMs(sample) >= stops * 1000)
       return;
     setBusy(true);
@@ -195,9 +226,9 @@ export function FindSubPanel({
         ...(position ? { position } : {}),
         mode: availableOnly ? "all" : mode,
         ...(availableOnly ? { availableOnly: true } : {}),
-        personIds: (availableOnly ? available : askable).map(
-          (who) => who.personId,
-        ),
+        personIds:
+          ids ??
+          (availableOnly ? available : askable).map((who) => who.personId),
       })
       .then((ok) => {
         if (!ok) setBusy(false);
@@ -206,6 +237,17 @@ export function FindSubPanel({
   const stop = (ask: AskLine) =>
     void queue.run({ action: "ask-stop", askId: ask.askId });
 
+  /** Were asked and never answered. */
+  const silent =
+    ended?.askedPeople
+      .filter(({ state }) => state === "asked" || state === "no-reply")
+      .map(({ personId }) => personId) ?? [];
+  const others = read.data.addable.filter(
+    (who) =>
+      who.personId !== taken &&
+      !pool.some((one) => one.personId === who.personId) &&
+      !added.some((one) => one.personId === who.personId),
+  );
   const asking = closed ? null : live;
   const held = (
     <>
@@ -232,41 +274,71 @@ export function FindSubPanel({
       </Link>
     ));
   return (
-    <AskTask
-      title={findWho(kind, position)}
-      onClose={onClose}
-      kind={kind}
-      position={position}
-      zone={zone}
-      now={now}
-      step={step}
-      stops={stops}
-      until={until}
-      closed={closed}
-      mode={mode}
-      setMode={(to) =>
-        update({ order: to === "order" ? "list" : undefined }, true)
-      }
-      pool={pool}
-      available={available}
-      numeral={numeral}
-      asking={asking ?? null}
-      accepted={accepted}
-      ended={ended}
-      starting={starting}
-      stopping={stopping}
-      busy={busy}
-      tour={Boolean(canAsk)}
-      start={start}
-      stop={stop}
-      next={next}
-    >
-      {held}
-    </AskTask>
+    <>
+      <AskTask
+        title={findWho(kind, position)}
+        onClose={onClose}
+        kind={kind}
+        position={position}
+        zone={zone}
+        now={now}
+        step={step}
+        stops={stops}
+        until={until}
+        closed={closed}
+        mode={mode}
+        setMode={(to) =>
+          update({ order: to === "order" ? "list" : undefined }, true)
+        }
+        guild={guild}
+        team={team}
+        askable={askable}
+        off={pool.filter((who) => who.off)}
+        added={new Set(added.map((who) => who.personId))}
+        available={available}
+        numeral={numeral}
+        asking={asking ?? null}
+        accepted={accepted}
+        ended={ended}
+        starting={starting}
+        stopping={stopping}
+        busy={busy}
+        tour={Boolean(canAsk)}
+        start={start}
+        again={silent.length ? () => start(false, silent) : undefined}
+        swap={() => setAhead(askable[1]?.personId)}
+        someoneElse={
+          others.length || accepted
+            ? () => (accepted ? setAnother(true) : setPicking(true))
+            : undefined
+        }
+        stop={stop}
+        next={next}
+      >
+        {held}
+      </AskTask>
+      {picking && (
+        <Task
+          title={SOMEONE_ELSE}
+          paint="trouble"
+          onClose={() => setPicking(false)}
+        >
+          <PickMate
+            people={others}
+            label={SOMEONE_ELSE}
+            onPick={(who) => {
+              setAdded((was) => [who, ...was]);
+              setAhead(who.personId);
+              setPicking(false);
+            }}
+          />
+        </Task>
+      )}
+    </>
   );
 }
 
-/** The page for a seat that is not the goalie's: opened from an open skater seat in the lineup. */
+/** At its own address the task stands over Next. */
 export default function FindSub({ team, guild }: ViewProps) {
   const search = useSearch({ strict: false }) as {
     game?: string;
@@ -297,24 +369,31 @@ export default function FindSub({ team, guild }: ViewProps) {
       ? search.position
       : null;
   const read = outside ? detail : near.home;
+  const close = useToNext(team.id);
+  const alone = (children: ReactNode) => (
+    <Task title={findWho(kind, position)} paint="trouble" onClose={close}>
+      {children}
+    </Task>
+  );
   if (read.error || (!read.data && read.isPaused))
-    return (
+    return alone(
       <ListFailure
         error={read.error}
         online={online}
         retry={() => void read.refetch()}
-      />
+      />,
     );
-  if (!read.data) return <Pending />;
+  if (!read.data) return alone(<Pending />);
   if (!gameId || startsAt === undefined)
-    return (
+    return alone(
       <Empty action={<ToHome team={team.id} />}>
         {search.game ? "Game not found." : NO_SUB_GAME}
-      </Empty>
+      </Empty>,
     );
   return (
     <FindSubPanel
       key={gameId}
+      onClose={close}
       lineupEnabled={
         listed && "standing" in listed
           ? listed.standing.lineupEnabled

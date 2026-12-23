@@ -1,12 +1,18 @@
-import { Link, useSearch } from "@tanstack/react-router";
-import { useContext, useLayoutEffect } from "react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  type ComponentType,
+  Suspense,
+  useContext,
+  useLayoutEffect,
+} from "react";
 import { CA_ONLY } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { Crest, clubCrest } from "../../brand";
 import { ApiError } from "../../client";
 import { mayPass } from "../../refusals";
+import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
-import { Empty, Failure } from "../../ui";
+import { Empty, Failure, Pending } from "../../ui";
 import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { useTell } from "../frame";
@@ -21,7 +27,7 @@ import {
   OffGate,
 } from "./day/gate";
 import styles from "./day.css?url";
-import { useOnline } from "./gameday";
+import { useOnline, type ViewProps } from "./gameday";
 import { HomeGame } from "./home-game";
 import { RallyQueues } from "./queues";
 import { useTeam } from "./team";
@@ -40,6 +46,18 @@ export function ToHome({ team }: { team?: string }) {
       Back to Game day
     </Link>
   );
+}
+
+/** Closing what stands over Next leaves Next. */
+export function useToNext(team: string) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  return () =>
+    void navigate({
+      to: "/apps/gameday",
+      search: scopedSearch(search, guild, { team }),
+    });
 }
 
 /** Why Game Day will not open for this person, in one line. */
@@ -62,7 +80,12 @@ export function ListFailure({
 }
 
 /** Rally's first page: the game of today, else the next one, and the one thing to do now. */
-export function Home() {
+export function Home({
+  over,
+}: {
+  /** What stands over it, at an address of its own. */
+  over?: { title: string; View: ComponentType<ViewProps> };
+}) {
   const scope = useWorkspace();
   const { guild } = scope;
   const on = moduleOn(scope, "team");
@@ -87,6 +110,7 @@ export function Home() {
     team: team && { ...team, guildId: guild },
     teamLoading: list.isLoading,
   });
+  const toNext = useToNext(team?.id ?? "");
   const page = () => {
     if (!on) return <OffGate />;
     if (list.error || (!list.data && list.isPaused))
@@ -137,6 +161,22 @@ export function Home() {
             guild={guild}
             online={online}
           />
+        )}
+        {over && (
+          <Suspense
+            fallback={
+              <Task title={over.title} onClose={toNext}>
+                <Pending />
+              </Task>
+            }
+          >
+            <over.View
+              key={team.id}
+              team={team}
+              guild={guild}
+              today={list.data}
+            />
+          </Suspense>
         )}
       </RallyQueues>
     );
