@@ -60,32 +60,6 @@
     color: var(--muted);
     font-size: var(--text-sm);
   }
-  /* The countdown under a game hero: Home and the game page share it. */
-  .player-until {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    color: var(--silver);
-    font-size: var(--text-sm);
-  }
-  .player-until > svg {
-    flex: none;
-    inline-size: 1rem;
-    block-size: 1rem;
-  }
-  .player-clash {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .player-clash p {
-    margin: 0;
-    min-inline-size: 0;
-  }
   .player-duty-line {
     display: flex;
     align-items: center;
@@ -103,21 +77,14 @@
   .player-row__action > .button {
     min-inline-size: min(100%, 5rem);
   }
-  .player-row:has(.player-answer--open) .player-row__action,
-  .player-row:has(.player-row__buttons, .player-pair--compact)
-    .player-row__action {
+  .player-row:has(.player-row__buttons) .player-row__action {
     display: grid;
     grid-column: 1 / -1;
     justify-self: stretch;
     gap: var(--space-sm);
     margin-block-start: var(--space-sm);
   }
-  .player-row:has(
-      .player-answer--open,
-      .player-row__buttons,
-      .player-pair--compact
-    )
-    .player-row__body {
+  .player-row:has(.player-row__buttons) .player-row__body {
     grid-column: 2 / -1;
   }
   .player-teams {
@@ -179,9 +146,6 @@
     color: var(--ink);
     font-weight: var(--weight-strong);
   }
-  .player-was {
-    color: var(--dim);
-  }
   .player-pair,
   .player-actions,
   .player-row__buttons {
@@ -192,9 +156,6 @@
   }
   :is(.player-pair, .player-actions, .player-row__buttons) > .button {
     flex: 1 1 6rem;
-  }
-  .player-chip {
-    min-inline-size: min(100%, 5rem);
   }
   .player-answer {
     border: 0;
@@ -231,9 +192,6 @@
   .player-row__body > .player-answer {
     justify-self: stretch;
   }
-  .player-row__action:has(.player-answer--open) > .player-chip {
-    justify-self: end;
-  }
   .player-facts > .badge {
     margin-inline-start: 0.9rem;
   }
@@ -242,68 +200,6 @@
     position: absolute;
     inset-inline-start: 0.3rem;
     color: var(--dim);
-  }
-  .player-quiet {
-    display: grid;
-    gap: 1.25rem;
-    grid-template-columns: minmax(0, 1fr);
-    overflow-wrap: anywhere;
-  }
-  .player-quiet__head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space);
-    align-items: center;
-  }
-  .player-quiet__head .button {
-    padding-inline: var(--space-sm);
-  }
-  @container player (min-width: 42rem) {
-    .player-quiet__head {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-    .player-quiet__head .player-actions > .button {
-      flex-basis: auto;
-      padding-inline: 1.25rem;
-    }
-  }
-  .player-quiet__identity {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm) 0.875rem;
-  }
-  .player-quiet__identity > div {
-    flex: 1 1 min-content;
-    min-inline-size: 0;
-  }
-  /* Let the longest word move the name below the jersey before breaking it. */
-  .player-quiet__identity :is(h2, p) {
-    margin: 0;
-    overflow-wrap: break-word;
-  }
-  .player-quiet__identity h2 {
-    font-size: var(--text-xl);
-    line-height: var(--leading-tight);
-  }
-  .player-quiet__identity p {
-    color: var(--muted);
-    text-wrap: balance;
-  }
-  @container player (width < 21rem) {
-    .player-quiet__identity p > span {
-      display: block;
-    }
-  }
-  @container player (min-width: 21rem) {
-    .player-quiet__identity p > span + span::before {
-      content: "· ";
-    }
-  }
-  .player-quiet .profile-teams,
-  .player-quiet .profile-claims {
-    padding-block-start: 1rem;
-    border-block-start: 1px solid var(--line);
   }
   .player-empty > .empty {
     justify-content: space-between;
@@ -400,148 +296,6 @@
       forced-color-adjust: none;
       background: Highlight;
     }
-  }
-  /* Reply controls precede any new spot, waitlist or arrival details.
-     Only put Running late beside a known position when both fit. */
-  .player-place {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: clamp(8px, 1dvw, 14px);
-    row-gap: inherit;
-    min-inline-size: 0;
-    container: place / inline-size;
-  }
-  .player-place__person,
-  .player-place > .pgame-mine__bar {
-    grid-column: 1 / -1;
-  }
-  .player-place__person {
-    display: flex;
-    gap: clamp(8px, 1dvw, 14px);
-    align-items: center;
-    min-inline-size: 0;
-    min-block-size: var(--control-height);
-  }
-  .player-place__person > div {
-    display: grid;
-    gap: 3px;
-    min-inline-size: 0;
-  }
-  .player-place__person b {
-    font-size: calc(var(--text-lg) * 1.18);
-  }
-  .player-place__spot,
-  .player-place__person :where(span:not(.jersey-disc)) {
-    font-size: var(--text-sm);
-    color: var(--muted);
-  }
-  .player-place .line-diagram {
-    flex: none;
-    inline-size: clamp(2.75rem, 16cqi, 3.75rem);
-    color: var(--muted);
-  }
-  .player-late {
-    padding-inline: clamp(10px, 1.1dvw, 16px);
-  }
-  .player-place > .player-late {
-    grid-column: 2;
-  }
-  .player-place[data-assigned] > .player-place__person {
-    grid-column: 1;
-  }
-  .player-place[data-assigned] > .player-late {
-    grid-row: 1;
-  }
-  .player-place__spot:last-child {
-    grid-column: 1 / -1;
-  }
-  /* The longest arrival keeps the button and the player's position fixed. */
-  .player-late__label {
-    display: grid;
-    min-inline-size: 0;
-    align-items: center;
-  }
-  .player-late__label::after,
-  .player-late__label > span {
-    grid-area: 1 / 1;
-  }
-  .player-late__label::after {
-    content: attr(data-longest);
-    visibility: hidden;
-  }
-  .player-late[data-late] {
-    background: var(--tone-warning);
-    color: var(--warning);
-  }
-  @container place (max-width: 20rem) {
-    .player-late > svg {
-      display: none;
-    }
-  }
-  .player-ice,
-  .pgame-mine {
-    container: self / inline-size;
-  }
-  @container self (inline-size < 21rem) {
-    .player-place {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .player-place > .player-late,
-    .player-place[data-assigned] > .player-late {
-      grid-area: auto / 1;
-    }
-  }
-  .player-duties {
-    display: grid;
-    gap: 6px;
-    min-inline-size: 0;
-  }
-  .player-duties > header,
-  .pgame-duty {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .pgame-duty {
-    min-block-size: var(--control-height);
-    font-weight: var(--weight-strong);
-    padding-block: 6px;
-  }
-  .pgame-duty + .pgame-duty {
-    border-block-start: 1px solid var(--line);
-  }
-  .player-late__choices {
-    margin: 0;
-    padding: 0;
-    border: 0;
-    min-inline-size: 0;
-    display: grid;
-    grid-template-columns: repeat(
-        auto-fit,
-        minmax(min(100%, max(5.4rem, 29%)), 1fr)
-      );
-    gap: var(--space-sm);
-  }
-  .player-late__choices .button {
-    padding-inline: 4px;
-  }
-  .player-moved {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    flex-wrap: wrap;
-    color: var(--snow);
-    font-size: var(--text-sm);
-  }
-  .sport-note .player-moved {
-    justify-content: center;
-  }
-  .player-row.player-row--ask {
-    display: block;
-    padding-block: 18px;
   }
   .player-ask {
     display: grid;
@@ -678,5 +432,28 @@
     :is(.player-ask__game, .player-teams):hover b {
       text-decoration: underline;
     }
+  }
+  /* The days ahead of somebody without a team. */
+  .player-home__side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(18px, 2dvw, 28px);
+    align-content: start;
+  }
+  .player-stream-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .player-more-link.button {
+    color: var(--accent-ink);
+    padding-inline: 2px;
+    font-size: var(--text-sm);
+    gap: 6px;
+  }
+  .player-home__stream .player-row {
+    padding-inline: 0;
   }
 }

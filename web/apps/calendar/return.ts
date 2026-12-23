@@ -1,10 +1,14 @@
 import { useSearch } from "@tanstack/react-router";
 import {
+  createContext,
   type FocusEvent,
   type MouseEvent,
+  useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
 } from "react";
 import type { Search } from "../../router";
 import { focusAfterDialog } from "../../ui";
@@ -15,7 +19,6 @@ type Position = {
   top: number;
   row?: string;
   day?: boolean;
-  action?: boolean;
   venue?: boolean;
   related?: boolean;
 };
@@ -44,15 +47,33 @@ function previous(scope: string): Position | undefined {
   }
 }
 
+/** The plan that the reader left from, while the way back is still to be taken. */
+export function leftFrom() {
+  try {
+    const value = sessionStorage.getItem(storageKey);
+    return value ? (JSON.parse(value) as Position).row : fallback?.row;
+  } catch {
+    return fallback?.row;
+  }
+}
+
 function getRow(target: Element | null) {
-  return target?.closest<HTMLElement>("[data-calendar-key]")?.dataset
-    .calendarKey;
+  return target?.closest<HTMLElement>("[data-job]")?.dataset.job;
 }
 
 function findRow(calendar: HTMLElement, key?: string) {
-  return [
-    ...calendar.querySelectorAll<HTMLElement>("[data-calendar-key]"),
-  ].find((entry) => entry.dataset.calendarKey === key);
+  return [...calendar.querySelectorAll<HTMLElement>("[data-job]")].find(
+    (entry) => entry.dataset.job === key,
+  );
+}
+
+export const HoldReturn = createContext<(() => () => void) | null>(null);
+
+/** An open plan that still reads is shorter than the one the reader left. The
+ * way back waits for it, or the page ends before their place. */
+export function useHoldReturn(reading: boolean) {
+  const hold = useContext(HoldReturn);
+  useLayoutEffect(() => (reading ? hold?.() : undefined), [hold, reading]);
 }
 
 /** Save a scroll position and a stable key, never a selector or return URL.
@@ -66,12 +87,18 @@ export function useCalendarReturn(
   const root = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
   const focused = useRef<HTMLElement | null>(null);
+  const [holds, setHolds] = useState(0);
+  const hold = useCallback(() => {
+    setHolds((count) => count + 1);
+    return () => setHolds((count) => count - 1);
+  }, []);
   const sheet = useSearch({
     strict: false,
-    select: ({ iceTime, replyGame, preference }) => {
+    select: ({ iceTime, replyGame, replyEvent, preference }) => {
       if (preference === "ice") return;
       if (iceTime) return `ice-${iceTime}`;
       if (replyGame) return `game-${replyGame}`;
+      if (replyEvent) return `event-${replyEvent}`;
     },
   });
   const previousSheet = useRef(sheet);
@@ -94,7 +121,7 @@ export function useCalendarReturn(
         () =>
           (root.current &&
             findRow(root.current, closed)?.querySelector<HTMLElement>(
-              ".calendar-action button:enabled",
+              ".ui-strip__press",
             )) ??
           null,
       );
@@ -142,7 +169,6 @@ export function useCalendarReturn(
           scope,
           top: page.scrollTop,
           row: getRow(target),
-          action: !!target?.closest(".calendar-action"),
           venue: !!target?.closest(".rink-place-link"),
           related: !!target?.closest(".calendar-related"),
           day: target?.hasAttribute("data-day"),
@@ -153,6 +179,19 @@ export function useCalendarReturn(
   }, [scope]);
   useLayoutEffect(() => {
     if (restored.current || busy) return;
+    if (holds) {
+      // Whoever scrolls the page meanwhile has chosen their place.
+      const stay = () => {
+        restored.current = true;
+        remember();
+      };
+      const signs = ["wheel", "touchmove"] as const;
+      for (const sign of signs)
+        window.addEventListener(sign, stay, { once: true, passive: true });
+      return () => {
+        for (const sign of signs) window.removeEventListener(sign, stay);
+      };
+    }
     const position = previous(scope);
     if (!position) {
       restored.current = true;
@@ -163,12 +202,7 @@ export function useCalendarReturn(
       const page = scrollerOf(calendar);
       if (!page || !calendar) return;
       const row = findRow(calendar, position.row);
-      const action = row?.querySelector<HTMLElement>(
-        ".calendar-action button:enabled, .calendar-action a[href]",
-      );
-      const link = row?.querySelector<HTMLElement>(
-        ".calendar-link a[href], a[href], .calendar-link button",
-      );
+      const line = row?.querySelector<HTMLElement>(".ui-strip__press");
       const target =
         (position.related
           ? row?.querySelector<HTMLElement>(".calendar-related")
@@ -176,7 +210,7 @@ export function useCalendarReturn(
         (position.venue
           ? row?.querySelector<HTMLElement>(".rink-place-link")
           : null) ??
-        (position.action ? (action ?? link) : (link ?? action)) ??
+        line ??
         (position.row || position.day
           ? calendar.querySelector<HTMLElement>("[data-day][aria-pressed=true]")
           : null);
@@ -203,6 +237,9 @@ export function useCalendarReturn(
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [scope, busy]);
-  return { ref: root, onClickCapture: save, onFocusCapture: track };
+  }, [scope, busy, holds]);
+  return {
+    hold,
+    position: { ref: root, onClickCapture: save, onFocusCapture: track },
+  };
 }

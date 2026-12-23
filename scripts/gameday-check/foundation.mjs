@@ -15,12 +15,35 @@ export async function run(h, size) {
   const { open, shot, noOverflow, url, origin, guildId, game, now, logo } = h;
   const name = size[0];
 
-  // The steps track: the default follows the clock, only the active step is marked, keys move between steps.
-  for (const [label, startsAt, want, states] of [
-    ["soon", now + 38 * 60, "roll", ["done", "now", "next"]],
-    ["later", now + 3 * HOUR, "lineup", ["now", "next", "next"]],
-    ["over", now - 3 * HOUR, "after", ["done", "done", "now"]],
+  // The default follows the clock: the roll call and the wrap up are pages of their own.
+  const page = (t, step) =>
+    t.page.getByRole("region", {
+      name: step === "roll" ? "Roll call" : "Wrap up",
+      exact: true,
+    });
+  const arrived = async (t, step) => {
+    await page(t, step).waitFor();
+    assert.equal(new URL(t.page.url()).searchParams.get("tab"), step);
+  };
+  for (const [label, startsAt, want] of [
+    ["soon", now + 38 * 60, "roll"],
+    ["over", now - 3 * HOUR, "after"],
   ]) {
+    const t = await open(size, (s) => (s.games = [game("g1", { startsAt })]));
+    await t.page.goto(url("/g1"));
+    await arrived(t, want);
+    await noOverflow(t, `page ${label}`);
+    await shot(t, `game-${want}`);
+    await t.context.close();
+  }
+  // The lineup's steps track: only the active step is marked, keys move between steps.
+  {
+    const [label, startsAt, want, states] = [
+      "later",
+      now + 3 * HOUR,
+      "lineup",
+      ["now", "next", "next"],
+    ];
     const t = await open(size, (s) => (s.games = [game("g1", { startsAt })]));
     await t.page.goto(url("/g1"));
     const current = t.page.locator(
@@ -70,97 +93,71 @@ export async function run(h, size) {
       `${label}: only the current step has a centered, static rule under reduced motion`,
     );
     await noOverflow(t, `steps ${label}`);
-    if (label === "soon") {
-      await shot(t, "game-roll");
-      await t.page.locator('[data-step="lineup"]').click();
-      await t.page
-        .locator('[data-step="lineup"][aria-current="step"]')
-        .waitFor();
-      assert.match(t.page.url(), /tab=lineup/);
-      assert.equal(
-        await t.page.locator("#game-panel").getAttribute("aria-label"),
-        "Lineup",
-      );
-      await shot(t, "game-lineup");
-      await t.page.locator('[data-step="lineup"]').focus();
-      await t.page.keyboard.press("ArrowRight");
-      await t.page.locator('[data-step="roll"][aria-current="step"]').waitFor();
-      assert.equal(
-        await t.page.evaluate(() =>
-          document.activeElement?.getAttribute("data-step"),
-        ),
-        "roll",
-      );
-      await t.page.keyboard.press("End");
-      await t.page
-        .locator('[data-step="after"][aria-current="step"]')
-        .waitFor();
-      await shot(t, "game-after");
-      await t.page.keyboard.press("Home");
-      await t.page
-        .locator('[data-step="lineup"][aria-current="step"]')
-        .waitFor();
-      if (name === "phone") {
-        await t.page.setViewportSize({ width: 320, height: 568 });
-        await t.page.evaluate(() => {
-          document.documentElement.style.fontSize = "200%";
-        });
-        const times = await t.page
-          .locator(".gd-steps small")
-          .evaluateAll((notes) =>
-            notes.slice(1).map((note) => {
-              const start = note.textContent.search(/\d+:\d\d\s[AP]M/);
-              if (start < 0) return false;
-              const time = document.createRange();
-              time.selectNodeContents(note);
-              time.setStart(note.firstChild, start);
-              return time.getClientRects().length === 1;
-            }),
-          );
-        assert.deepEqual(times, [true, true], "Step times stay with AM or PM");
-        await noOverflow(t, "enlarged steps");
-        await t.page.locator('[data-step="lineup"]').press("ArrowDown");
-        await t.page
-          .locator('[data-step="roll"][aria-current="step"]:focus')
-          .waitFor();
-        await t.page.keyboard.press("ArrowUp");
-        await t.page
-          .locator('[data-step="lineup"][aria-current="step"]:focus')
-          .waitFor();
-      }
+    assert.match(t.page.url(), /tab=lineup/);
+    assert.equal(
+      await t.page.locator("#game-panel").getAttribute("aria-label"),
+      "Lineup",
+    );
+    await shot(t, "game-lineup");
+    if (name === "phone") {
+      await t.page.setViewportSize({ width: 320, height: 568 });
+      await t.page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+      });
+      const times = await t.page
+        .locator(".gd-steps small")
+        .evaluateAll((notes) =>
+          notes.slice(1).map((note) => {
+            const start = note.textContent.search(/\d+:\d\d\s[AP]M/);
+            if (start < 0) return false;
+            const time = document.createRange();
+            time.selectNodeContents(note);
+            time.setStart(note.firstChild, start);
+            return time.getClientRects().length === 1;
+          }),
+        );
+      assert.deepEqual(times, [true, true], "Step times stay with AM or PM");
+      await noOverflow(t, "enlarged steps");
+      await t.page.evaluate(() => {
+        document.documentElement.style.removeProperty("font-size");
+      });
+      await t.page.setViewportSize({ width: size[1], height: size[2] });
+    }
+    // The keys leave the lineup for the other two pages.
+    for (const [key, step] of [
+      ["ArrowRight", "roll"],
+      ["ArrowDown", "roll"],
+      ["End", "after"],
+    ]) {
+      await t.page.goto(`${url("/g1")}&tab=lineup`);
+      await t.page.locator('[data-step="lineup"]').press(key);
+      await arrived(t, step);
     }
     await t.context.close();
   }
 
-  // The dock: one line, a state each, and the dock never changes height between them.
+  // The roll call's state line: one at most, a state each, and the foot never changes size or place between them.
   const heights = {};
-  const measure = async (t, key) => {
-    await t.page
-      .locator(`.gd-dock-line[data-line="${key}"]`)
-      .waitFor({ timeout: 15_000 });
-    const dock = await t.page.locator(".app-dock").boundingBox();
-    const line = await t.page.locator(".gd-dock-line").boundingBox();
-    heights[key] = [
-      Math.round(dock.height),
-      Math.round(line.height),
-      Math.round(dock.y),
-    ];
-    assert.equal(
-      await t.page.locator(".gd-dock-line").count(),
-      1,
+  const measure = async (t, key, said) => {
+    await said.waitFor({ timeout: 15_000 });
+    const foot = await t.page.locator(".rally-roll__foot--marks").boundingBox();
+    const count = await t.page.locator(".rally-roll__count").boundingBox();
+    heights[key] = [foot.height, foot.y, count.y].map(Math.round);
+    assert.ok(
+      (await t.page.locator(".rally-roll__meanwhile").count()) <= 1,
       "one status line",
     );
     await shot(t, `dock-${key}`);
   };
-  const kim = (t) => t.page.getByRole("button", { name: "Kim Lee: " });
+  const line = (t, key) => t.page.locator(`.gd-dock-line[data-line="${key}"]`);
+  const kim = (t) => h.sweater(t, "Kim Lee");
   {
     const t = await open(size);
     await t.page.goto(url("/g1"));
     await kim(t).waitFor();
-    await measure(t, "quiet");
+    await measure(t, "quiet", kim(t));
     await kim(t).click();
-    await measure(t, "now");
-    await t.page.getByRole("button", { name: "Undo" }).waitFor();
+    await measure(t, "now", t.page.getByRole("button", { name: "Undo" }));
     await t.context.setOffline(true);
     await t.context.close();
   }
@@ -169,7 +166,7 @@ export async function run(h, size) {
     await t.page.goto(url("/g1"));
     await kim(t).waitFor();
     await t.context.setOffline(true);
-    await measure(t, "offline");
+    await measure(t, "offline", line(t, "offline"));
     await t.context.close();
   }
   {
@@ -178,7 +175,7 @@ export async function run(h, size) {
     });
     await t.page.goto(url("/g1"));
     await kim(t).click();
-    await measure(t, "saving");
+    await measure(t, "saving", t.page.getByText("1 to send"));
     await t.context.close();
   }
   {
@@ -191,24 +188,25 @@ export async function run(h, size) {
     });
     await t.page.goto(url("/g1"));
     await kim(t).click();
-    await measure(t, "held");
+    await measure(t, "held", line(t, "held"));
     await t.context.close();
   }
   {
     const t = await open(size, h.samMarkedKim);
     await t.page.goto(url("/g1"));
     await kim(t).click();
-    await measure(t, "conflict");
-    await t.page.locator(".gd-dock-line.conflict-line").waitFor();
+    await measure(t, "conflict", t.page.locator(".rally-roll__meanwhile"));
     await t.context.close();
   }
-  const [first, ...rest] = Object.entries(heights);
-  for (const [key, value] of rest)
-    assert.deepEqual(
-      value,
-      first[1],
-      `${name}: the dock keeps its size and place in ${key} as in ${first[0]}`,
-    );
+  // A status line is drawn in the flow above the count: the foot keeps its size, and moves down no
+  // further than the line moves the count. Without a line nothing moves.
+  const [height, y, counted] = heights.quiet;
+  for (const [key, value] of Object.entries(heights)) {
+    const said = `${name}: the foot in ${key} as in quiet`;
+    assert.equal(value[0], height, `${said}: size`);
+    const room = ["now", "saving"].includes(key) ? 0 : value[2] - counted;
+    assert.ok(value[1] >= y && value[1] - y <= room, `${said}: place`);
+  }
 
   // The states: a game that is gone and a view that is not there offer a direct path Home and one app switcher.
   for (const [path, text] of [
@@ -227,12 +225,12 @@ export async function run(h, size) {
       1,
     );
     await shot(t, path === "/nope" ? "missing-game" : "missing-page");
-    const home = t.page.getByRole("link", { name: "Back to Game day" });
+    const home = t.page.getByRole("link", { name: "Back to Next" });
     assert.equal(new URL(await home.getAttribute("href"), origin).href, url());
     await home.click();
     // Home immediately resolves the only team and replaces the server-only URL.
     await t.page.waitForURL(`${url()}&team=t1`);
-    await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
+    await t.page.getByRole("button", { name: "Roll call 0 of 6" }).waitFor();
     await t.context.close();
   }
 
@@ -251,7 +249,7 @@ export async function run(h, size) {
         : undefined,
     );
     await t.page.goto(url());
-    await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
+    await t.page.getByRole("button", { name: "Roll call 0 of 6" }).waitFor();
     const panel = await openAccount(t.page);
     assert.equal(
       await panel.getByRole("button", { name: /^Switch team/ }).count(),
@@ -268,7 +266,8 @@ export async function run(h, size) {
     assert.equal(await t.page.locator(".gd-chooser").count(), 0);
     if (name === "phone") {
       await checkRail(t.page, 4);
-      await t.page.getByRole("button", { name: "Add announcement" }).tap();
+      await t.page.getByRole("button", { name: "Details" }).tap();
+      await t.page.getByRole("button", { name: "Announce" }).tap();
       await checkKeyboardDraft(t.page);
     }
     await t.context.close();
@@ -316,14 +315,14 @@ export async function run(h, size) {
     );
     membership.resolve();
     await t.page.getByRole("banner").getByText("Blue Team").waitFor();
-    await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
+    await t.page.getByRole("button", { name: "Roll call 0 of 6" }).waitFor();
     assert.deepEqual(await account.boundingBox(), box);
     await noOverflow(t, "team switch");
     await shot(t, "team-blue");
     await pickTeam(t.page, /Red Team/, "Blue Team");
     await t.page.waitForURL(/team=t2/);
     assert.match(t.page.url(), /team=t2/);
-    await t.page.getByText("Hawks", { exact: true }).waitFor();
+    await t.page.getByText("vs Hawks").first().waitFor();
     await shot(t, "team-red");
     await t.page.goto(url());
     await openTeams(t.page, "Red Team");

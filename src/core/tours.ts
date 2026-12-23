@@ -63,7 +63,7 @@ export type TourStep = {
   search?: Readonly<Record<string, string>>;
   /** The `data-tour` value of the element the step points at. */
   anchor: string;
-  /** Used instead of `anchor` at phone widths, where the anchor is hidden (a sidebar link). */
+  /** Used where the anchor is hidden (a sidebar link), and first at phone widths. */
   narrowAnchor?: string;
   /** A responsive pane can switch between inline and dialog without changing the task. */
   within?: "dialog" | "pane";
@@ -215,7 +215,7 @@ export const TOURS: readonly TourDescriptor[] = [
       },
       {
         route: "/apps/gameday/$gameId",
-        anchor: "gd-result",
+        anchor: "gd-score-fields",
         kind: "point",
         ...TOUR_STEP_COPY.gamedayResult,
       },

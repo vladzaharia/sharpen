@@ -45,11 +45,10 @@ import {
 } from "../../ui";
 import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
-import { CalendarStyles } from "../calendar/styles";
 import { usePhone } from "../device/context";
+import { CREDITS_TAB, Credits, useCreditTeams } from "../hone/credits";
 import { HoneStyles } from "../hone/styles";
 import { useRulebookBack } from "../rulebook-link";
-import { After } from "./after";
 import { AnywayDialog, anywayOf } from "./anyway";
 import { calendarLink, rallySelection } from "./calendar-search";
 import { gameKey, readFailure, useGameRead, useToday } from "./data";
@@ -79,9 +78,10 @@ import {
 } from "./ops";
 import { RallyPage } from "./page";
 import { RallyQueues, useRallyQueues } from "./queues";
-import { RollCall } from "./roll-call";
+import { RollCall } from "./roll";
 import { defaultStep, type GameStep, isGameStep, useGameTime } from "./steps";
 import { useTeam } from "./team";
+import { WrapUp } from "./wrap-up";
 
 // Every stylesheet in css/ and the kit's own load with the app, as links: the page's policy allows no inline style.
 const sheets = Object.values(
@@ -175,7 +175,6 @@ export function GameDay() {
         <link key={href} rel="stylesheet" href={href} precedence="gameday" />
       ))}
       <HoneStyles open={view === "hone"} />
-      {view === "calendar" && <CalendarStyles />}
       {gameId ? (
         <GameScreen key={`${guild}:${gameId}`} id={gameId} />
       ) : view === "games" || view === "add-player" ? (
@@ -220,6 +219,17 @@ function TeamView({ view }: { view: string }) {
     retry: false,
   });
   const View = loaded.data?.default;
+  // The credits of the team stand on a page of their own, at an address of Settings.
+  const creditsOpen =
+    useCreditTeams(
+      { surface: "gameday", guild },
+      team &&
+        team.coaching !== false &&
+        view === "settings" &&
+        search.tab === CREDITS_TAB
+        ? [team]
+        : [],
+    ).length > 0;
   const frame = (
     children: ReactNode,
     title = loaded.data?.title ?? VIEW_NAMES[view] ?? "Page not found",
@@ -253,6 +263,7 @@ function TeamView({ view }: { view: string }) {
       team={team}
       themeTeamId={types && !types.includes("team") ? null : team?.id}
       teamLoading={list.isLoading || waiting}
+      className={calendar ? "rally-calendar" : undefined}
     >
       <div className="gd-home">{children}</div>
     </RallyPage>
@@ -283,6 +294,16 @@ function TeamView({ view }: { view: string }) {
       </Empty>,
     );
   if (!View || !today || !team) return frame(<Pending page />);
+  if (creditsOpen)
+    return (
+      <Credits
+        key={team.id}
+        surface="gameday"
+        guild={guild}
+        team={team.id}
+        teams={[team]}
+      />
+    );
   return frame(
     <RallyQueues
       guild={guild}
@@ -466,8 +487,9 @@ export function OpenGame({
   const heldHere = ops.some((op) => op.opId === offline.held);
   const send = useCallback(
     async (payload: Payload, options?: { settle?: boolean }) => {
+      let opId: string;
       try {
-        await submitOp(
+        opId = await submitOp(
           {
             queue,
             blocked: wiring.blocked,
@@ -485,9 +507,15 @@ export function OpenGame({
         );
       } catch (error) {
         toast_error((error as Error).message);
-        return;
+        return "unsaved";
       }
       warnVolatile(offline.store);
+      const end = await queue.outcome(opId);
+      if (!end) return "waits";
+      // A refusal or a newer change is told by the queue itself.
+      return "result" in end && !("conflict" in (end.result as object))
+        ? "saved"
+        : "unsaved";
     },
     [client, guild, offline.store, queue, settle, wiring.blocked],
   );
@@ -612,7 +640,7 @@ export function OpenGame({
         ? Lineup
         : step === "roll"
           ? RollCall
-          : After;
+          : WrapUp;
   return (
     <>
       {renderHome ? (

@@ -1,6 +1,7 @@
 // @ts-check
 import assert from "node:assert/strict";
 import { url } from "./gameday-harness.mjs";
+import { gameName } from "./hone-browser-fixture.mjs";
 import { mockDesk } from "./hone-desk-fixture.mjs";
 import { visitHone } from "./hone-menu.mjs";
 import { checkAutoplay, frame } from "./hone-replay-check.mjs";
@@ -134,8 +135,8 @@ export function checkTeaching(capture) {
     await page.getByRole("button", { name: "Watch play", exact: true }).click();
     await checkAutoplay(page, 10.2);
     await frame(page, "blue");
-    const clock = page.getByRole("slider", { name: "Game clock" });
-    assert.equal(await clock.inputValue(), "10.2");
+    const clock = page.getByRole("slider", { name: /^The whole game/ });
+    assert.equal(await clock.getAttribute("aria-valuenow"), "10.2");
     await page
       .getByRole("button", { name: "Practice from film", exact: true })
       .click();
@@ -344,11 +345,13 @@ export function checkLearning(capture) {
       );
     }
     await screen.getByRole("button", { name: /^Watch 0:14/ }).click();
-    await heading("Game replays");
+    await heading(gameName);
     await checkAutoplay(page, 10.2);
     await frame(page, "blue");
     assert.equal(
-      await page.getByRole("slider", { name: "Game clock" }).inputValue(),
+      await page
+        .getByRole("slider", { name: /^The whole game/ })
+        .getAttribute("aria-valuenow"),
       "10.2",
     );
     assert.ok(
@@ -360,10 +363,12 @@ export function checkLearning(capture) {
     await heading(focus);
     await screen.getByRole("heading", { name: "Pass", exact: true }).waitFor();
     await button("Back").click();
-    await heading("Game replays");
+    await heading(gameName);
     await frame(page, "green");
     assert.equal(
-      await page.getByRole("slider", { name: "Game clock" }).inputValue(),
+      await page
+        .getByRole("slider", { name: /^The whole game/ })
+        .getAttribute("aria-valuenow"),
       "15.4",
     );
     await button("Back").click();

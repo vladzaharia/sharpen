@@ -2067,8 +2067,23 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    // A duty nobody brings to one game.
+    name: "team-0070-duty-skip",
+    run(sql) {
+      if (
+        !sql
+          .exec<{ name: string }>("PRAGMA table_info(game_duties)")
+          .toArray()
+          .some((c) => c.name === "skipped")
+      )
+        sql.exec(
+          "ALTER TABLE game_duties ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0",
+        );
+    },
+  },
+  {
     // Every live ticket reads both by game after every answer.
-    name: "team-0070-ticket-indexes",
+    name: "team-0071-ticket-indexes",
     run(sql) {
       sql.exec(`
         CREATE INDEX IF NOT EXISTS game_changes_game ON game_changes (game_id, field);
@@ -2076,5 +2091,5 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
-  { name: "team-0071-time-away", run: timeAwaySchema },
+  { name: "team-0072-time-away", run: timeAwaySchema },
 ];

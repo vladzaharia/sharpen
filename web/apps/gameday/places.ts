@@ -10,9 +10,18 @@ export type RallySnapshot = {
   team?: string;
   /** False when the team has no training. */
   coaching: boolean;
-  /** The team's next game that takes a lineup, from the day's read. */
-  lineup?: { gameId: string; when: string };
-  counts?: { players: number; subs: number };
+  /** The team's next game, from the day's read. */
+  game?: {
+    id: string;
+    name: string;
+    when: string;
+    /** It has an opponent, so a crest. */
+    opponent: boolean;
+    lineup: boolean;
+    openGoal: boolean;
+    roll?: { here: number; total: number };
+  };
+  counts?: { players: number; subs: number; week: number };
   /** How many people this person blocked, once read. */
   blocked?: number;
   /** The search of the calendar, with its filters. */
@@ -37,6 +46,7 @@ export function rallyPlaces(
     to: string,
     words: string,
     fact?: string,
+    tone?: "bad",
   ) =>
     entries.push({
       id: `${group} ${name}`,
@@ -45,26 +55,50 @@ export function rallyPlaces(
       name,
       to,
       words,
-      ...(fact !== undefined && { fact: { text: fact } }),
+      ...(fact !== undefined && {
+        fact: { text: fact, ...(tone && { tone }) },
+      }),
     });
 
-  if (now.lineup)
+  const { game } = now;
+  if (game) {
+    const page = (tab: string) =>
+      link(`/apps/gameday/${encodeURIComponent(game.id)}`, { tab });
     add(
       "games",
-      "icon:rows-3",
-      "Lineup",
-      link(`/apps/gameday/${encodeURIComponent(now.lineup.gameId)}`, {
-        tab: "lineup",
-      }),
-      "lines positions replies",
-      now.lineup.when,
+      game.opponent ? `crest:${game.id}` : "icon:swords",
+      game.name,
+      page("game"),
+      "game rink time",
+      game.when,
     );
+    if (game.lineup)
+      add(
+        "games",
+        "icon:rows-3",
+        "Lineup",
+        page("lineup"),
+        "lines positions replies",
+        game.openGoal ? "Goal is open" : undefined,
+        "bad",
+      );
+    add(
+      "games",
+      "icon:clipboard-check",
+      "Roll call",
+      page("roll"),
+      "attendance here",
+      game.roll && `${game.roll.here} of ${game.roll.total}`,
+    );
+    add("games", "icon:trophy", "Wrap-up", page("after"), "score result");
+  }
   add(
     "games",
     "icon:calendar-days",
     "Calendar",
     link(view("calendar"), now.calendar),
     "schedule agenda games events",
+    now.counts?.week ? `${now.counts.week} this week` : undefined,
   );
   if (!now.team) return entries;
   add(
@@ -126,6 +160,13 @@ export function rallyPlaces(
         hone("goalies"),
         "goalie drills crease",
       );
+      add(
+        "training",
+        "icon:coins",
+        "Team credits",
+        link(view("settings"), { tab: "extra-usage" }),
+        "credits rates activity",
+      );
     }
   }
 
@@ -138,6 +179,13 @@ export function rallyPlaces(
   );
   return entries;
 }
+
+/** The team's game of `/api/gameday/today`. The server moves on when the wrap-up is done, never at
+ * puck drop, so no clock is asked here. */
+export const teamGame = <T extends { teamId: string }>(
+  games: T[] | undefined,
+  team: string | undefined,
+) => games?.find((game) => game.teamId === team);
 
 /**
  * The team that Rally's places, bar and links stand on, never a game's content. The page's own, else

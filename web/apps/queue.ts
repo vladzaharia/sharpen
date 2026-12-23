@@ -128,9 +128,11 @@ export function useOfflineQueue<R>(
       document.removeEventListener("visibilitychange", replay);
     };
   }, [queue]);
-  // Replays once the credentials and the person are known, and after every reload.
+  // Reads what waits, so it shows after a reload without a signal, and sends it
+  // once the credentials and the person are known.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `ready` turning true sends what was read.
   useEffect(() => {
-    if (ready) void queue.replay();
+    void queue.replay();
   }, [queue, ready]);
 
   return { ...state, ops, queue, store, name };

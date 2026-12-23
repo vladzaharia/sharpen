@@ -217,14 +217,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The shared runner assigns suites and Game Day and player shards to these groups.
+        # The shared runner assigns suites and Game Day, player and Hone shards to these groups.
         group:
           [
             profile,
             gameday-1,
             gameday-2,
             gameday-3,
-            hone,
+            hone-1,
+            hone-2,
             identity,
             guides,
             components,
@@ -246,6 +247,7 @@ jobs:
         with:
           playwright: "true"
           firefox: ${{ matrix.group == 'components' }}
+          webkit: ${{ matrix.group == 'hone-1' }}
       - run: node scripts/build-client.mjs
       - name: Browser checks against the local preview
         run: |

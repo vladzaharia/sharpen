@@ -153,6 +153,20 @@ export function TextArea({
       text.style.height = initial;
     };
   }, [node, grow]);
+  // A field resized under someone writing at its end keeps that line in view.
+  useLayoutEffect(() => {
+    const text = node.current;
+    if (!text) return;
+    const observer = new ResizeObserver(() => {
+      if (
+        document.activeElement === text &&
+        text.selectionStart === text.value.length
+      )
+        text.scrollTop = text.scrollHeight;
+    });
+    observer.observe(text);
+    return () => observer.disconnect();
+  }, [node]);
   useLayoutEffect(() => {
     if (node.current && grow) sizeTextarea(node.current);
   });

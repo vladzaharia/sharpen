@@ -50,13 +50,14 @@ export function canEnter(
   tour: TourDescriptor,
   page: Page,
   visible: ReadonlySet<string>,
+  lead?: TourPlan["lead"],
 ) {
   const step = tour.steps[0];
   return (
     !!step &&
     (matches(step, page)
       ? visible.has(step.anchor)
-      : !step.within && fixedPage(step.route))
+      : !step.within && (fixedPage(step.route) || !!lead))
   );
 }
 

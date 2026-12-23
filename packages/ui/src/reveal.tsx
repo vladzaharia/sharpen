@@ -224,9 +224,10 @@ function reveal(part: HTMLElement, open: boolean, before: Move | null) {
     }
   } else if (was) release(box);
   if (open)
-    // It opened below the edge: the page brings it, once nobody presses.
+    // It opened below the edge: the page brings it, unless somebody pressed
+    // again in the meantime.
     setTimeout(() => {
-      if (part.hidden || tap.down || !part.isConnected) return;
+      if (part.hidden || tap.down || tap.at > now || !part.isConnected) return;
       if (part.offsetHeight > scroller.clientHeight * 0.6) return;
       part.scrollIntoView({
         block: "nearest",

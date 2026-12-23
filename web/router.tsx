@@ -294,7 +294,7 @@ const playerRoute = <P extends (typeof playerPaths)[keyof typeof playerPaths]>(
 };
 const playerHome = playerRoute(
   playerPaths.home,
-  () => import("./apps/player/home"),
+  () => import("./apps/player/next"),
   "HomePage",
 );
 const playerSchedule = playerRoute(
@@ -319,7 +319,7 @@ const playerHone = playerRoute(
 );
 const playerSharpening = playerRoute(
   playerPaths.sharpening,
-  () => import("./apps/player/sharpening"),
+  () => import("./apps/player/skates"),
   "SharpeningPage",
 );
 const playerProfile = playerRoute(
@@ -419,7 +419,7 @@ router.subscribe("onBeforeLoad", ({ fromLocation, toLocation }) => {
 });
 
 router.subscribe("onBeforeRouteMount", ({ toLocation }) => {
-  followVolume(toLocation.pathname);
+  followVolume(toLocation.pathname + toLocation.searchStr);
 });
 if (!embedded && hostMode(location.hostname) === "single")
   router.subscribe("onResolved", ({ toLocation }) => {

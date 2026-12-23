@@ -249,7 +249,7 @@ function choose(page: Page, label: string, member = me, value?: string) {
 const drillMenus = (page: Page) =>
   page.items.filter((n) => n.custom_id?.includes("-drill:"));
 describe("Private training in Discord", () => {
-  it("keeps Extra Usage private to the player or the current coaching seat on every press", async () => {
+  it("keeps Credits private to the player or the current coaching seat on every press", async () => {
     await seed();
     await db((sql) => {
       sql.exec(
@@ -276,7 +276,7 @@ describe("Private training in Discord", () => {
         ).toBe("granted");
       }
     });
-    const playerButton = (await click(personal)).id("Extra usage");
+    const playerButton = (await click(personal)).id("Credits");
     const self = await click(playerButton, me, undefined, 0);
     expect(self.type).toBe(4);
     expect(self.text).toContain("My credits");
@@ -288,7 +288,7 @@ describe("Private training in Discord", () => {
     expect((await click(playerButton, peer)).text).toContain(
       "47 credits available",
     );
-    const teamButton = (await click(staff, captain)).id("Extra usage");
+    const teamButton = (await click(staff, captain)).id("Credits");
     const group = await click(teamButton, alternate);
     expect(group.text).toContain("Team credits");
     expect(group.text).toContain("325 credits available");

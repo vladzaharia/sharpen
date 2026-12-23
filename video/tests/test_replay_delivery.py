@@ -142,7 +142,7 @@ class ReplayDeliveryTests(Offline):
         self.assertEqual({p.name for p in root.iterdir()}, {"out"})
         self.assertEqual(
             {p.name for p in (root / "out").iterdir()},
-            {"replay", *(clip["id"] for clip in result["clips"])},
+            {"replay", "stills", *(clip["id"] for clip in result["clips"])},
         )
         folder = root / "out" / "replay"
         self.assertEqual(

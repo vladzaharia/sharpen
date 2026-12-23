@@ -1,9 +1,17 @@
 // @ts-check
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { openAccount } from "./account-controls.mjs";
+import { closeAccount, openAccount } from "./account-controls.mjs";
+import { assertTouchLink } from "./browser-media.mjs";
 import { origin } from "./gameday-harness.mjs";
-import { setGoalie, toSettings, visitHone } from "./hone-menu.mjs";
+import { openGoalie, setGoalie, visitHone } from "./hone-menu.mjs";
+import {
+  angleIs,
+  chooseAngle,
+  chooseSpeed,
+  near,
+  seconds,
+} from "./hone-replay-check.mjs";
 import { person, playerUrl } from "./player-checks/fixture.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
@@ -35,12 +43,11 @@ export function checkGoalie(capture) {
       await capture(t, "start-skater");
       const reads = traffic.reads;
       await setGoalie(page, true);
-      assert.equal(traffic.reads, reads, "Settings doesn't fetch film");
+      assert.equal(traffic.reads, reads, "Saving it doesn't fetch film");
       await capture(t, "goalie-setting");
       await page.reload();
-      await page
-        .getByRole("switch", { name: "Hone+ for Goalies", checked: true })
-        .waitFor();
+      assert.ok(await (await openGoalie(page)).isChecked());
+      await closeAccount(page);
       await visitHone(page, "Overview");
       await skill.filter({ hasText: "Finding center" }).waitFor();
       assert.equal(await add.count(), 0);
@@ -71,9 +78,10 @@ export function checkGoalie(capture) {
         0,
       );
       assert.equal(
-        await page.locator(".player-board__drill b").textContent(),
+        await page.locator(".stride-next__drill .sr-only").textContent(),
         title,
       );
+      await assertTouchLink(page.locator(".stride-next__drill"));
       assert.equal(await page.getByText("Latest scrimmage").count(), 0);
       await capture(t, "goalie-home");
       await visitHone(page, "Reviews");
@@ -104,10 +112,8 @@ export function checkGoalie(capture) {
       assert.equal(page.url(), here);
       await page.keyboard.press("Escape");
       await quick.waitFor({ state: "hidden" });
-      await toSettings(page);
-      await page
-        .getByRole("switch", { name: "Hone+ for Goalies", checked: true })
-        .waitFor();
+      assert.ok(await (await openGoalie(page)).isChecked());
+      await closeAccount(page);
       await visitHone(page, "Overview");
       await skill.filter({ hasText: choice }).waitFor();
       assert.deepEqual(
@@ -150,7 +156,9 @@ export function checkGoalie(capture) {
     await heading("Behind the net");
     await heading("What to watch for");
     assert.equal(await submit.isDisabled(), true);
-    await page.getByText("1 team credit per 5 min", { exact: true }).waitFor();
+    await page
+      .locator(".hone-cost-sheet__line", { hasText: /1 credit per 5 min/ })
+      .waitFor();
     const target = page.getByRole("combobox", { name: "Goalie", exact: true });
     if (staff) {
       await target.click();
@@ -187,7 +195,9 @@ export function checkGoalie(capture) {
     );
     await offset.fill("33.25");
     await page.getByRole("checkbox", { name: /Share/ }).check();
-    await page.getByText("1 team credit", { exact: true }).waitFor();
+    await page
+      .locator(".hone-cost-sheet__line", { hasText: /1 credit(?! per)/ })
+      .waitFor();
     assert.doesNotMatch(
       (await page.locator(".hone-video").textContent()) ?? "",
       /\$|personal credits|available credits/i,
@@ -218,15 +228,16 @@ export function checkGoalie(capture) {
     );
     assert.deepEqual(traffic.clips, []);
     await button("Watch 0:37").first().click();
-    const angle = page.getByRole("combobox", { name: "Camera angle" });
-    await angle.waitFor();
-    const movie = page.locator("video.rp-net");
+    const movie = page.getByLabel("Behind the net", { exact: true });
     await movie.waitFor();
-    assert.equal(await angle.inputValue(), "net");
+    await angleIs(page, "Goalie view");
+    await capture(t, `${id}-clip`);
+    // The clip's strip is its clock: a second a press, from its start at 33.25.
     const slider = page.getByRole("slider", { name: "Game clock" });
-    await slider.fill("35.25");
+    await slider.press("ArrowRight");
+    await slider.press("ArrowRight");
     await page.waitForFunction(() => {
-      const v = document.querySelector("video.rp-net");
+      const v = document.querySelector('video[aria-label="Behind the net"]');
       return (
         v instanceof HTMLVideoElement &&
         !v.seeking &&
@@ -234,38 +245,47 @@ export function checkGoalie(capture) {
         Math.abs(v.currentTime - 2) < 0.025
       );
     });
-    await angle.selectOption("both");
+    await chooseAngle(page, "Both angles");
     await capture(t, `${id}-angles`);
-    await angle.selectOption("rink");
+    await chooseAngle(page, "Pano");
     await movie.waitFor({ state: "detached" });
-    assert.equal(Number(await slider.inputValue()), 35.25);
-    await angle.selectOption("net");
+    near(await seconds(page), 35.25);
+    await chooseAngle(page, "Goalie view");
     await movie.waitFor();
     await page.waitForFunction(() => {
-      const v = document.querySelector("video.rp-net");
+      const v = document.querySelector('video[aria-label="Behind the net"]');
       return (
         v instanceof HTMLVideoElement &&
         !v.seeking &&
         Math.abs(v.currentTime - 2) < 0.025
       );
     });
-    assert.equal(Number(await slider.inputValue()), 35.25);
+    near(await seconds(page), 35.25);
     assert.deepEqual(traffic.clips, ["first", "first"]);
+    // The goalie view hides the rink film. A press on the clip still plays it.
+    await movie.click();
+    await page.waitForFunction(() => {
+      const v = document.querySelector('video[aria-label="Behind the net"]');
+      return v instanceof HTMLVideoElement && !v.paused && v.currentTime > 2.4;
+    });
+    await movie.click();
+    await button("Play the picture").waitFor();
     if (t.size[0] === "desktop") {
       /** @param {number=} at */
       const pausedFrame = (at) =>
         page.waitForFunction((expected) => {
-          const clock = document.querySelector(".rp-clock input");
-          const v = document.querySelector("video.rp-net");
+          const stamp = document.querySelector('[aria-label="Film"] p time');
+          const now = Number(stamp?.getAttribute("datetime")?.slice(2, -1));
+          const v = document.querySelector(
+            'video[aria-label="Behind the net"]',
+          );
           return (
-            clock instanceof HTMLInputElement &&
-            (expected === undefined ||
-              Math.abs(clock.valueAsNumber - expected) < 0.04) &&
+            (expected === undefined || Math.abs(now - expected) < 0.04) &&
             v instanceof HTMLVideoElement &&
             !v.hidden &&
             !v.seeking &&
             v.paused &&
-            Math.abs(v.currentTime + 33.25 - clock.valueAsNumber) < 0.04
+            Math.abs(v.currentTime + 33.25 - now) < 0.04
           );
         }, at);
       // The loaded goalie angle stays visible while the rink decoder seeks.
@@ -288,9 +308,9 @@ export function checkGoalie(capture) {
       await page.mouse.down();
       await page.mouse.move(box.x + box.width / 4, y, { steps: 4 });
       // Check the picture before release. In WebKit explicit pointer
-      // capture on the range can swallow every native input event.
-      const dragged = Number(await slider.inputValue());
-      assert.ok(dragged > 34 && dragged < 34.5);
+      // capture on the strip can swallow every native input event.
+      const dragged = await seconds(page);
+      assert.ok(dragged > 34 && dragged < 34.5, `${dragged}`);
       await pausedFrame(dragged);
       // A lost release leaves the clock stuck on the drag preview.
       await page.mouse.move(box.x + box.width / 4, box.y - 8);
@@ -300,19 +320,14 @@ export function checkGoalie(capture) {
       assert.equal(await watch.evaluate((stop) => stop()), false);
       await watch.dispose();
       assert.deepEqual(traffic.clips, ["first", "first"]);
-      const settings = button("Replay settings");
-      await settings.click();
-      await page
-        .getByRole("combobox", { name: "Playback speed" })
-        .selectOption("0.25");
-      await settings.click();
+      await chooseSpeed(page, "¼×");
       const playback = page.getByRole("group", {
         name: "Playback",
         exact: true,
       });
       await playback.getByRole("button", { name: "Play", exact: true }).click();
       await page.waitForFunction(() => {
-        const v = document.querySelector("video.rp-net");
+        const v = document.querySelector('video[aria-label="Behind the net"]');
         return (
           v instanceof HTMLVideoElement && !v.paused && v.playbackRate === 0.25
         );
@@ -322,11 +337,13 @@ export function checkGoalie(capture) {
         .click();
       await pausedFrame();
     }
-    await button("Watch in context").click();
-    await slider.fill("38");
+    await button("Watch in the game").click();
+    await button("Watch in the game").waitFor({ state: "detached" });
+    await button("Play the picture").focus();
+    await page.keyboard.press("l");
     await movie.waitFor({ state: "detached" });
-    assert.equal(await angle.inputValue(), "rink");
-    assert.equal(await page.locator(".rp-net-marks i").count(), 1);
+    await angleIs(page, /Auto|Pano/);
+    assert.equal(await page.locator(".hone-keys__tape-net").count(), 1);
     // A revoked private angle can never leave the previous frame in view.
     await page.route(
       "**/hone/clip?**",
@@ -334,11 +351,13 @@ export function checkGoalie(capture) {
         route.fulfill({ status: 404, json: { error: "Unavailable." } }),
       { times: 1 },
     );
-    await slider.fill("35.25");
+    await button("Play the picture").focus();
+    await page.keyboard.press("j");
     await page.getByText("Goalie clip unavailable", { exact: true }).waitFor();
     await movie.waitFor({ state: "detached" });
-    assert.equal(await angle.inputValue(), "rink");
-    assert.equal(Number(await slider.inputValue()), 35.25);
+    await angleIs(page, /Auto|Pano/);
+    const revoked = await seconds(page);
+    assert.ok(revoked >= 33.25 && revoked < 37, `${revoked}`);
     assert.deepEqual(t.errors, []);
   };
 }

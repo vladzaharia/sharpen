@@ -8,6 +8,7 @@ import { useId, useState, useSyncExternalStore } from "react";
 import {
   Button,
   ComponentProvider,
+  ConfirmDialog,
   Field,
   Group,
   Options,
@@ -82,6 +83,7 @@ function Note({ close }: { close: () => void }) {
   const [when, setWhen] = useState("time");
   // `?busy`: saving never ends.
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
   return (
     <Task
       title="Add note"
@@ -114,6 +116,16 @@ function Note({ close }: { close: () => void }) {
         <Field label="Note" hint="Kim and Nik see it">
           <textarea name="note" rows={3} placeholder="Bringing the good tape" />
         </Field>
+        <Button onClick={() => setAsking(true)}>Clear note</Button>
+        {asking && (
+          <ConfirmDialog
+            title="Clear note?"
+            confirm="Clear"
+            cancel="Keep note"
+            onClose={() => setAsking(false)}
+            onConfirm={() => setAsking(false)}
+          />
+        )}
         {["Rink", "Locker room", "Jersey", "Ride", "Snacks", "Pucks"].map(
           (name) => (
             <Field key={name} label={name}>

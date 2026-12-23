@@ -16,7 +16,7 @@ import {
 import { homeQuery, type Read } from "./api";
 import { strideNotices } from "./notices";
 import styles from "./notices.css?url";
-import { opponentTeam, ownTeam, playerSearch } from "./shared";
+import { clubSearch, opponentTeam, ownTeam } from "./shared";
 
 /** The announcements of the next game, for this reader. */
 function useReader(guild: string, read?: Read<PlayerHome>) {
@@ -83,7 +83,7 @@ export function StrideNotices({
                   className="button button--secondary"
                   to={playerPaths.game}
                   params={{ gameId: game.id }}
-                  search={playerSearch(guild)}
+                  search={clubSearch(guild)}
                   aria-label={note ? undefined : `Answer, ${text}`}
                   onClick={onClose}
                 >

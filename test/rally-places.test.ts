@@ -39,9 +39,37 @@ describe("Rally's places", () => {
     expect(fact()).toBeUndefined();
   });
 
+  it("ends Hone+ with the team's credits, and only there", () => {
+    const training = rallyPlaces(now, "plus").filter(
+      ({ group }) => group === "training",
+    );
+    expect(training.at(-1)).toMatchObject({ name: "Team credits" });
+    for (const entries of [
+      rallyPlaces(now, "basic"),
+      rallyPlaces({ ...now, coaching: false }, "plus"),
+    ])
+      expect(names(entries)).not.toContain("Team credits");
+  });
+
   it("puts the lineup in the bar, and the calendar without one", () => {
-    const lineup = { gameId: "g1", when: "Today" };
-    const bar = rallyBar("/", rallyPlaces({ ...now, lineup }, "basic"));
+    const game = {
+      id: "g1",
+      name: "Northshore",
+      when: "Tonight 9:30",
+      opponent: true,
+      lineup: true,
+      openGoal: true,
+      roll: { here: 6, total: 11 },
+    };
+    const entries = rallyPlaces({ ...now, game }, "basic");
+    expect(names(entries).slice(0, 5)).toEqual([
+      "Northshore",
+      "Lineup",
+      "Roll call",
+      "Wrap-up",
+      "Calendar",
+    ]);
+    const bar = rallyBar("/", entries);
     expect(bar.main?.name).toBe("Lineup");
     expect(bar.training?.name).toBe("Overview");
     expect(rallyBar("/", rallyPlaces(now, "basic")).main?.name).toBe(

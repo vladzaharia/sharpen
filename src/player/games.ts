@@ -639,17 +639,22 @@ function appFacts(
   });
   if (open.length) {
     const held = new Map<string, Set<string>>();
+    const skipped = new Map<string, Set<string>>();
     for (const r of sql
-      .exec<{ game_id: string; duty: string }>(
-        `SELECT game_id, duty FROM game_duties WHERE person_id IS NOT NULL AND game_id IN (${marks(open.map((g) => g.id))})`,
+      .exec<{ game_id: string; duty: string; skipped: number }>(
+        `SELECT game_id, duty, skipped FROM game_duties WHERE (person_id IS NOT NULL OR skipped = 1) AND game_id IN (${marks(open.map((g) => g.id))})`,
         ...open.map((g) => g.id),
       )
-      .toArray())
-      held.set(r.game_id, (held.get(r.game_id) ?? new Set()).add(r.duty));
+      .toArray()) {
+      const by = r.skipped ? skipped : held;
+      by.set(r.game_id, (by.get(r.game_id) ?? new Set()).add(r.duty));
+    }
     const on = new Map<string, Duty[]>();
     for (const r of open) {
       if (!on.has(r.team_id)) on.set(r.team_id, dutiesOn(sql, r.team_id));
-      const duties = on.get(r.team_id) as Duty[];
+      const duties = (on.get(r.team_id) as Duty[]).filter(
+        (d) => !skipped.get(r.id)?.has(d),
+      );
       if (duties.length)
         out.dutyCounts.set(r.id, {
           covered: duties.filter((d) => held.get(r.id)?.has(d)).length,
@@ -928,7 +933,9 @@ export function gamesView(
   const rows = gamesOf(
     ctx,
     { teams, includeSubAsks: true },
-    `games.status IN ('final','forfeit')${only}${season ? SEASON_OF : ""} ORDER BY games.starts_at DESC, games.id LIMIT ?`,
+    `(games.status IN ('final','forfeit')
+      OR (games.status IN ('postponed','cancelled') AND games.starts_at < ?))${only}${season ? SEASON_OF : ""} ORDER BY games.starts_at DESC, games.id LIMIT ?`,
+    ctx.now,
     ...args,
     ...(season ? [season] : []),
     LIMIT,
@@ -1024,6 +1031,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
           ),
           goals: summary?.goals ?? [],
           goalRows: summary?.goalRows ?? [],
+          against: summary?.against ?? [],
         }
       : null,
     lineup: published ? publishedLines(ctx, published) : null,

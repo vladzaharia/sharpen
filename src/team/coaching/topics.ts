@@ -95,6 +95,8 @@ export type ClipMarker = {
   angle: Angle;
   score: number;
   matched: boolean;
+  /** Places of this decision's own pictures. Absent means none. */
+  stills?: { at: number; before?: number; after?: number };
 };
 export type EvidenceGame = {
   print?: JerseyPrint;

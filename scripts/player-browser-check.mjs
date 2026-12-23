@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { PINNED_NOW } from "./player-checks/fixture.mjs";
+import { tally } from "./tally.mjs";
 
 // Every Player page check in scripts/player-checks, against the preview with the fixture-mocked API.
 // SHARPEN_PREVIEW_URL picks the preview; screenshots land in SHARPEN_SCREENSHOTS.
@@ -47,12 +48,15 @@ const browser = new Proxy(launched, {
     return typeof value === "function" ? value.bind(target) : value;
   },
 });
+const parts = tally();
 try {
   for (const name of names) {
     const check = (await import(new URL(name, folder).href)).default;
-    await check({ browser, origin, output });
-    console.log(`player ${name.replace(/\.mjs$/, "")}: ok`);
+    const said = `player ${name.replace(/\.mjs$/, "")}`;
+    if (await parts.run(said, () => check({ browser, origin, output })))
+      console.log(`${said}: ok`);
   }
 } finally {
   await launched.close();
 }
+parts.end();

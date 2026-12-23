@@ -203,9 +203,13 @@ export function TourProvider({
   const registry = demo
     ? [DEMO_TOUR]
     : TOURS.filter((t) => t.surface === surface);
+  // A running tour keeps the game it began with. A page behind a later step may name another, and a
+  // new read would take the tour off the page and start it over.
   const game =
     surface === "player"
-      ? (plans.strideAnswer?.game ?? running?.game)
+      ? running
+        ? running.game
+        : plans.strideAnswer?.game
       : undefined;
   const local = toursFor(registry, { modules: new Set(enabledModules), ranks })
     .filter((tour) => !tour.gameTeam || !!game)
@@ -266,7 +270,9 @@ export function TourProvider({
           (data.available.includes(t.id) && (!t.gameTeam || !!data.gameScope)),
       )
     : [];
-  const items = jobs.filter((tour) => canEnter(tour, location, visible));
+  const items = jobs.filter((tour) =>
+    canEnter(tour, location, visible, plans[tour.id]?.lead),
+  );
   const due =
     !chooser && !silent && !requested && !running && data && handled !== context
       ? offerFor(jobs, plans, registry, data.progress, location, visible)
@@ -349,8 +355,10 @@ export function TourProvider({
     const step = choice.tour.steps[choice.at];
     if (!step || !reach(step.route)) return false;
     if (!matches(step, location)) {
-      if (!fixedPage(step.route)) return false;
-      await open(step.route, step.search);
+      const lead = plans[choice.tour.id]?.lead;
+      if (fixedPage(step.route)) await open(step.route, step.search);
+      else if (lead) await open(lead.to, lead.search);
+      else return false;
     }
     return true;
   });

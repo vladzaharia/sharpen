@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { KEEP_OURS, PENALTY_CLASS_NAMES, USE_LEAGUE } from "../../../src/copy";
 import type { PenaltyLine } from "../../../src/team/penalty-view";
+import { Task } from "../../shell/side";
 import {
   Badge,
   Button,
@@ -8,7 +9,6 @@ import {
   Field,
   Form,
   SelectField,
-  Sheet,
 } from "../../ui";
 import type { ScreenProps } from "./frame";
 import type { Game, PenaltyPayload } from "./ops";
@@ -305,7 +305,7 @@ function AddPenalty({
     ),
   }));
   return (
-    <Sheet
+    <Task
       title="New penalty"
       onClose={onClose}
       footer={
@@ -384,7 +384,7 @@ function AddPenalty({
           />
         </Field>
       </Form>
-    </Sheet>
+    </Task>
   );
 }
 
@@ -399,7 +399,7 @@ function PickClass({
 }) {
   const [pick, setPick] = useState("");
   return (
-    <Sheet
+    <Task
       title="Class"
       onClose={onClose}
       footer={
@@ -429,6 +429,6 @@ function PickClass({
           </label>
         ))}
       </fieldset>
-    </Sheet>
+    </Task>
   );
 }

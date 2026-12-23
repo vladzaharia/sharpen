@@ -19,7 +19,9 @@ import {
 import {
   type ComponentProps,
   createContext,
+  lazy,
   type ReactElement,
+  Suspense,
   useContext,
   useMemo,
   useState,
@@ -40,12 +42,16 @@ import { useBlockedCount } from "../../shell/account/block";
 import { PlayerAccount } from "../../shell/account/stride";
 import { AppMark } from "../../shell/header";
 import { useTourPlan } from "../../tour/context";
+import { Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { installed } from "../device/bridge";
+import { usePhone } from "../device/phone-state";
 import { AppFrame, OldPage, PageTells, usePageFacts } from "../frame";
 import { HoneStyles } from "../hone/styles";
 import type { GameBack } from "../shell";
 import { playerPlan } from "./ahead";
+import { AnswersContext, useAnswers } from "./answers";
+import { HeldAnswers } from "./answers-held";
 import {
   homeQuery,
   meQuery,
@@ -54,12 +60,17 @@ import {
   savedHeaderQuery,
 } from "./api";
 import { headerOf } from "./header";
+import { strideJobs } from "./jobs";
+import { useJobsRead, useKept } from "./next/data";
 import { strideFacts } from "./notices";
 import { StrideNotices, useNoticeCount } from "./notices-sheet";
 import { crestsOf, gamesAhead, strideBar, stridePlaces } from "./places";
 import styles from "./player.css?url";
 import { usePreferredTeam } from "./preferred-team";
+import { figureOf, inGoal, lineOf } from "./season-log";
 import { opponentTeam, relativeDay } from "./shared";
+
+const TripPage = lazy(() => import("../device/trip"));
 
 // The header and the player’s spot belong to the same registration. A row
 // mounting after a failed read must not start that read again.
@@ -67,7 +78,10 @@ const PlayerIdentity = createContext<{
   data: Read<PlayerMe> | undefined;
   isLoading: boolean;
   preferredTeamId?: string;
-}>({ data: undefined, isLoading: false });
+  /** Why the person could not be read, and reading them again. */
+  failed?: Error;
+  retry(): void;
+}>({ data: undefined, isLoading: false, retry: () => undefined });
 export const usePlayerIdentity = () => useContext(PlayerIdentity);
 
 function registrationPlan(me?: PlayerMe) {
@@ -107,11 +121,8 @@ export function StrideFrame() {
   const { guild, server } = scope;
   const router = useRouter();
   const teamOn = moduleOn(scope, "team");
-  const { timeZone } =
-    useQuery({
-      ...profileQuery(guild),
-      enabled: false,
-    }).data ?? {};
+  const profile = useQuery({ ...profileQuery(guild), enabled: false }).data;
+  const timeZone = profile?.timeZone;
   useFill((get) =>
     playerPlan(
       guild,
@@ -129,6 +140,12 @@ export function StrideFrame() {
     teamOn && identity.isSuccess && identity.data.guildId === guild
       ? identity.data
       : undefined;
+  const answers = useAnswers(
+    guild,
+    profile?.profile.discord_id,
+    // The token of the person whose answers these are, from the same read.
+    profile?.csrf || undefined,
+  );
   // A later read that failed leaves the header and the account what they knew.
   const known =
     me ??
@@ -148,6 +165,9 @@ export function StrideFrame() {
     [known, teamOn, identity.error, saved.data],
   );
   const current = useSearch({ strict: false });
+  // The trip has a page of its own under the address that phones and tests know.
+  const phone = usePhone();
+  const onTrip = /^trips(\.|$)/.test(current.preference ?? "");
   const page = useRouterState({
     select: ({ matches }) =>
       matches.at(-1)?.fullPath.replace(/\/$/, "") as string | undefined,
@@ -219,6 +239,13 @@ export function StrideFrame() {
   const home = useQuery({ ...homeQuery(guild), enabled: false }).data;
   const read = teamOn && home?.guildId === guild ? home : undefined;
   const games = useMemo(() => gamesAhead(read), [read]);
+  // The slats of the bar: how many things wait. Film and drills are no duty.
+  const next = useJobsRead(read, answers.ops);
+  const [held] = useKept();
+  const jobs = useMemo(
+    () => (next.read ? strideJobs(next.read, held, next.now) : undefined),
+    [next.read, held, next.now],
+  );
   const plans = useMemo(() => read && strideFacts(read, read.now), [read]);
   const [noticesOpen, setNoticesOpen] = useState(false);
   const count = useNoticeCount(guild, read);
@@ -228,6 +255,9 @@ export function StrideFrame() {
   const sharpening = moduleOn(scope, "sharpening");
   const ice = moduleOn(scope, "stick-puck");
   const registered = !!header?.personId;
+  const line = me ? lineOf(me.stats) : null;
+  const figure = me && line && figureOf(line, inGoal(me.kind, line));
+  const season = figure ? `${figure.number} ${figure.of}` : undefined;
   const rostered = registered && header.teams.length > 0;
   const blocked = useBlockedCount(guild);
   const messages = registered && (!me || !!me.prefs);
@@ -243,6 +273,7 @@ export function StrideFrame() {
           sharpening,
           ice,
           number,
+          season,
           registered,
           rostered,
           messages,
@@ -263,6 +294,7 @@ export function StrideFrame() {
       sharpening,
       ice,
       number,
+      season,
       registered,
       rostered,
       messages,
@@ -282,14 +314,24 @@ export function StrideFrame() {
       data: me,
       isLoading: identity.isLoading,
       preferredTeamId: preferred?.id,
+      failed: teamOn ? (identity.error ?? undefined) : undefined,
+      retry: () => void identity.refetch(),
     }),
-    [me, identity.isLoading, preferred?.id],
+    [
+      me,
+      identity.isLoading,
+      preferred?.id,
+      teamOn,
+      identity.error,
+      identity.refetch,
+    ],
   );
   return (
     <AppFrame
       app="player"
       level={level}
       entries={entries}
+      jobs={jobs}
       bar={bar}
       teams={crests}
       viewer={{ name: header?.name, number }}
@@ -362,7 +404,16 @@ export function StrideFrame() {
       )}
       <PageTells value={tell}>
         <PlayerIdentity.Provider value={spot}>
-          <Outlet />
+          <AnswersContext.Provider value={answers}>
+            {onTrip && phone ? (
+              <Suspense fallback={<Pending page />}>
+                <TripPage phone={phone} />
+              </Suspense>
+            ) : (
+              <Outlet />
+            )}
+            <HeldAnswers held={answers.held} />
+          </AnswersContext.Provider>
         </PlayerIdentity.Provider>
       </PageTells>
     </AppFrame>

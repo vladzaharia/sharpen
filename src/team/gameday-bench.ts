@@ -12,7 +12,14 @@ import {
 } from "./announcements";
 import { type Answerer, answersOpen } from "./availability";
 import { contactLimits } from "./contact";
-import { type Duty, dutiesOn, gameDuties, setDuty } from "./duties";
+import {
+  type Duty,
+  dutiesOn,
+  gameDuties,
+  setDuty,
+  skipDuty,
+  skippedDuties,
+} from "./duties";
 import { eventsWithAnswers } from "./event-answers";
 import {
   addEvent,
@@ -187,15 +194,26 @@ export function duties(
   const { team } = open(sql, caller, input.team);
   const game = teamGame(sql, team, input.game);
   const mayEdit = answersOpen(game, now);
+  const held = new Map(
+    gameDuties(sql, game.id).map((row) => [row.duty, row.personId]),
+  );
+  const skipped = skippedDuties(sql, game.id);
   return {
     game: game.id,
-    duties: gameDuties(sql, game.id).map(({ duty, personId }) => ({
-      duty,
-      holder: personId ? { personId, name: nameOrEmpty(sql, personId) } : null,
-      /** The version a set must name as expectedVersion; null while the duty was never set. */
-      version: dutyVersion(sql, game.id, duty),
-      mayEdit,
-    })),
+    duties: dutiesOn(sql, team).map((duty) => {
+      const personId = held.get(duty);
+      return {
+        duty,
+        /** Nobody brings it this time. */
+        skipped: skipped.includes(duty),
+        holder: personId
+          ? { personId, name: nameOrEmpty(sql, personId) }
+          : null,
+        /** The version a set must name as expectedVersion; null while the duty was never set. */
+        version: dutyVersion(sql, game.id, duty),
+        mayEdit,
+      };
+    }),
     /** Who may be given a duty: players who are in and hold a seat. */
     eligible: [...seated(sql, game.id)].map((personId) => ({
       personId,
@@ -535,6 +553,8 @@ const BENCH_ACTIONS = [
   "move-down",
   "set-duty",
   "clear-duty",
+  "skip-duty",
+  "unskip-duty",
 ] as const;
 
 type Held = { version: number; set_by: string; set_at: number };
@@ -576,10 +596,11 @@ export function benchAction(
   const game = teamGame(sql, team, input.game);
   const who = whoOf(caller, team, access);
   const version = expected(input.expectedVersion);
-  if (action === "set-duty" || action === "clear-duty") {
+  const skip = action === "skip-duty" || action === "unskip-duty";
+  if (skip || action === "set-duty" || action === "clear-duty") {
     const duty = text(input.duty, "duty") as Duty;
     const holder =
-      action === "clear-duty" || input.personId === null
+      skip || action === "clear-duty" || input.personId === null
         ? null
         : text(input.personId, "personId");
     const before = sql
@@ -599,6 +620,7 @@ export function benchAction(
       holder:
         gameDuties(sql, game.id).find((d) => d.duty === duty)?.personId ?? null,
       version: dutyVersion(sql, game.id, duty),
+      skipped: skippedDuties(sql, game.id).includes(duty),
     });
     if (!dutiesOn(sql, team).includes(duty))
       throw bad("That duty is not on for this team.", "duty");
@@ -612,7 +634,8 @@ export function benchAction(
         revision: revisionOf(sql, game.id),
       };
     const was = view();
-    setDuty(sql, who, game.id, duty, holder, now);
+    if (skip) skipDuty(sql, who, game.id, duty, action === "skip-duty", now);
+    else setDuty(sql, who, game.id, duty, holder, now);
     const current = view();
     return {
       saved: true,

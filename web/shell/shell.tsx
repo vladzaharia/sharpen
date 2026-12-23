@@ -18,9 +18,14 @@ import { APP_NAMES, type AppId } from "../../src/core/app-names";
 import type { Entry } from "../../src/shell/directory";
 import type { Job } from "../../src/shell/jobs";
 import type { Level } from "../../src/shell/level";
-import { type Bar as Places, placeOf } from "../../src/shell/places";
+import {
+  address,
+  barPlace,
+  type Bar as Places,
+  placeOf,
+} from "../../src/shell/places";
 import { PageBacks, usePageBacks } from "./back";
-import { Bar, type BarPlace, Slats } from "./bar";
+import { Bar, Slats } from "./bar";
 import { Everything, placeAt, useEverything } from "./everything";
 import { FrameContext } from "./frame";
 import {
@@ -130,13 +135,12 @@ export function Shell({
     () => placeOf(pathname, entries, search),
     [pathname, entries, search],
   );
-  const at = placeInBar(pathname, bar, here);
+  const at = barPlace(pathname, search, bar, here);
+  const shows = (to: string) => address(pathname, search) === address(to);
   const isFront =
-    (at === "next" && front(pathname) === front(bar.next)) ||
-    (at === "main" && !!bar.main && front(pathname) === front(bar.main.to)) ||
-    (at === "training" &&
-      !!bar.training &&
-      front(pathname) === front(bar.training.to));
+    (at === "next" && shows(bar.next)) ||
+    (at === "main" && !!bar.main && shows(bar.main.to)) ||
+    (at === "training" && !!bar.training && shows(bar.training.to));
 
   const [seen, setSeen] = useRemembered("next.seen", NOBODY);
   const count = useMemo(() => tally(seen, jobs, Date.now()), [seen, jobs]);
@@ -370,18 +374,6 @@ export function Shell({
       </StageContext>
     </FrameContext>
   );
-}
-
-/** Which of the four holds this page. */
-function placeInBar(
-  pathname: string,
-  { next, main, training }: Places,
-  here: Entry | undefined,
-): BarPlace | undefined {
-  if (front(pathname) === front(next)) return "next";
-  // Some places are the main page in a mode, as all events are of the calendar.
-  if (main && here && front(here.to) === front(main.to)) return "main";
-  if (training && here?.group === "training") return "training";
 }
 
 const FIELDS =

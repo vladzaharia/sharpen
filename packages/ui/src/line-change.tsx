@@ -79,12 +79,16 @@ const ECHO_SPACE = 24;
  * Any other press counts at once. */
 export class Echo {
   private last = { x: 0, y: 0, at: Number.NEGATIVE_INFINITY };
+  private heard: Press | null = null;
   private until = Number.NEGATIVE_INFINITY;
   private focus: Element | null = null;
 
   /** For a press, before it does anything. True when it is only an echo. */
   hears(press: Press): boolean {
     const { detail, clientX: x, clientY: y, timeStamp: at, target } = press;
+    // React hands one press over once for each nested layer it stands in. The
+    // time does not tell: both presses of a double tap can carry the same one.
+    if (press === this.heard) return false;
     if (at < this.until) {
       // A key has no place. It presses again where the focus has moved.
       const again = detail
@@ -93,6 +97,7 @@ export class Echo {
       if (again) return true;
     }
     this.last = { x, y, at };
+    this.heard = press;
     return false;
   }
   /** Something has just left, and the focus may have moved. */

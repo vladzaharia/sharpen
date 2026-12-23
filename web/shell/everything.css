@@ -168,6 +168,12 @@
   .shell-everything[data-view="pane"] .shell-everything__fact {
     max-inline-size: min(7.5rem, 26vw);
   }
+  /* The next games, then the places that are always there. */
+  .shell-everything[data-view="pane"] li[data-game] + li:not([data-game]) {
+    margin-block-start: 7px;
+    padding-block-start: 7px;
+    border-block-start: 1px solid var(--rule);
+  }
   .shell-everything[data-view="pane"]
     .shell-everything__row[aria-current]
     .shell-everything__name {

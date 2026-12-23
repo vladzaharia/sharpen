@@ -427,6 +427,89 @@ describe("home: standing", () => {
   });
 });
 
+describe("home: facts for the page", () => {
+  it("reads letters, last games, nudge times, this week and open duties, for Captains only", async () => {
+    await seed();
+    vi.setSystemTime(at("2030-01-09T20:00:00Z") * 1000);
+    // Ten games with attendance, one without and one called off: the last eight that count are read.
+    const past: string[] = [];
+    for (let day = 10; day >= 1; day--)
+      past.push(
+        await game(at("2030-01-08T20:00:00Z") - day * 86400, "t1", {
+          roll_call_confirmed_at: 1,
+        }),
+      );
+    await game(at("2030-01-08T18:00:00Z"));
+    await game(at("2030-01-08T19:00:00Z"), "t1", { status: "cancelled" });
+    const next = await game(at("2030-01-10T18:00:00Z"));
+    await game(at("2030-01-13T18:00:00Z"));
+    await game(at("2030-01-15T18:00:00Z"));
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO attendance (game_id, person_id, status, source, recorded_by, recorded_at) VALUES (?, 'me', 'late', 'roll-call', 'cap', 1)",
+        past.at(-1),
+      );
+      sql.exec(
+        "INSERT INTO nudges (game_id, person_id, at, by) VALUES (?, 'me', 1000, 'cap')",
+        next,
+      );
+      sql.exec("INSERT INTO team_duty_own (team_id) VALUES ('t1')");
+      sql.exec(
+        "INSERT INTO team_duties (team_id, duty) VALUES ('t1', 'water'), ('t1', 'pucks')",
+      );
+      sql.exec(
+        "INSERT INTO game_duties (game_id, duty, person_id, set_by, set_at) VALUES (?, 'water', 'me', 'cap', 1)",
+        next,
+      );
+    });
+
+    const view = await home(captain);
+    // Monday the 7th to Sunday the 13th.
+    expect(view.weekGames).toBe(4);
+    expect(view.upcoming[0]?.standing).toMatchObject({
+      duties: 2,
+      openDuties: 1,
+    });
+    const read = await snapshot(captain, next);
+    expect(read.recentGames).toHaveLength(8);
+    expect(read.recentGames).toEqual(
+      [...read.recentGames].sort((a, b) => a - b),
+    );
+    const person = (id: string) => read.people.find((p) => p.id === id);
+    expect(person("me")).toMatchObject({
+      mark: null,
+      nudgedAt: 1000,
+      played: [false, false, false, false, false, false, false, true],
+    });
+    expect(person("cap")).toMatchObject({ mark: "captain", nudgedAt: null });
+    expect(person("alt")?.mark).toBe("alternate");
+
+    for (const read of [
+      await workshop().gamedayHome(player, "t1"),
+      await workshop().gamedayGame(player, next, null),
+    ]) {
+      expect(read).toMatchObject({ code: "not-captain" });
+      expect(JSON.stringify(read)).not.toMatch(/nudgedAt|recentGames/);
+    }
+  });
+});
+
+describe("home: record", () => {
+  it("counts the season's decided games, and is null before the first", async () => {
+    await seed();
+    vi.setSystemTime(at("2030-01-09T20:00:00Z") * 1000);
+    expect((await home(captain)).record).toBeNull();
+    let day = 1;
+    for (const result of ["W", "W", "L", "OTL", "T", null])
+      await game(at("2030-01-08T20:00:00Z") - day++ * 86400, "t1", { result });
+    await game(at("2030-01-01T18:00:00Z"), "t1", {
+      result: "W",
+      kind: "scrimmage",
+    });
+    expect((await home(captain)).record).toBe("2–2–1");
+  });
+});
+
 describe("Rally Calendar", () => {
   it("lists the whole selected range, never other teams, archived rows or private notes", async () => {
     await seed();

@@ -75,6 +75,7 @@ describe("springs", () => {
 describe("the volume of a page", () => {
   it("is loud for players, working at the bench and calm in the office", () => {
     expect(volumeOf("player", playerPaths.home)).toBe("loud");
+    expect(volumeOf("player", playerPaths.settings)).toBe("loud");
     expect(volumeOf("gameday", "/apps/gameday")).toBe("loud");
     expect(volumeOf("launcher", "/apps")).toBe("loud");
     expect(volumeOf("auth", "/signin")).toBe("loud");
@@ -82,8 +83,18 @@ describe("the volume of a page", () => {
     expect(volumeOf("dashboard", "/teams")).toBe("calm");
   });
 
+  it("is loud for the credits, which stand at an address of settings", () => {
+    for (const path of [playerPaths.settings, "/apps/gameday/team/settings"])
+      expect(volumeOf("player", `${path}?team=t1&tab=extra-usage`)).toBe(
+        "loud",
+      );
+    expect(
+      volumeOf("gameday", "/apps/gameday/team/settings?tab=extra-usage-old"),
+    ).toBe("calm");
+    expect(volumeOf("dashboard", "/settings?tab=extra-usage")).toBe("calm");
+  });
+
   it("is calm for setup, platform and settings in every app", () => {
-    expect(volumeOf("player", playerPaths.settings)).toBe("calm");
     for (const app of Object.keys(APP_NAMES) as AppId[])
       for (const path of ["/settings/hone", "/setup", "/platform/clubs"])
         expect(volumeOf(app, path)).toBe("calm");

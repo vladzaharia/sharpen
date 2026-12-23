@@ -1,0 +1,158 @@
+@layer screens {
+  .rally-wrap-up {
+    display: contents;
+  }
+  /* The scoreboard goes from edge to edge. */
+  .rally-wrap-up__score {
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+  }
+  /* Both halves are dark paint, and a lit digit is white on either. */
+  .rally-wrap-up__score .ui-score-entry__half {
+    color: var(--snow);
+  }
+  .rally-wrap-up__star {
+    position: relative;
+    flex: 1 1 auto;
+    display: grid;
+    align-content: start;
+    min-block-size: 82cqi;
+  }
+  .rally-wrap-up__sweater {
+    --sweater: 100%;
+    position: absolute;
+    inset: auto 0 6px auto;
+    inline-size: min(48cqi, 340px);
+    rotate: var(--cut);
+    transition:
+      translate var(--time-enter) var(--spring-settle),
+      opacity var(--time-fade) linear;
+  }
+  @starting-style {
+    .rally-wrap-up__sweater {
+      translate: 0 28px;
+      opacity: 0;
+    }
+  }
+  .rally-wrap-up__sweater[data-ghost] {
+    opacity: 0.4;
+  }
+  .rally-wrap-up__picks .ui-board__places {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .rally-wrap-up__picks .ui-board__tick {
+    display: none;
+  }
+  .rally-wrap-up__penalties > .rally-roll__foot {
+    margin-block-start: auto;
+  }
+  .rally-wrap-up__choose > .rally-roll__main + .rally-roll__main {
+    flex-grow: 2;
+  }
+  .rally-wrap-up__final {
+    position: relative;
+    flex: 1 1 auto;
+    display: grid;
+    align-content: start;
+    gap: 14px;
+  }
+  /* The night's end leaves room for the sweater and the way on. */
+  .rally-wrap-up__final .ui-score-entry {
+    --tall: 280px;
+  }
+  .rally-wrap-up__final .ui-score-entry__half {
+    --crest: min(20cqi, 132px);
+    --wide: min(23cqi, 150px);
+  }
+  .rally-wrap-up__facts > .ui-climb {
+    font-size: 1.875rem;
+    font-weight: 900;
+  }
+  .rally-wrap-up__facts > ul {
+    display: grid;
+    gap: 8px;
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+    font-weight: 650;
+  }
+  .rally-wrap-up__facts li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .rally-wrap-up__facts svg {
+    inline-size: 20px;
+    block-size: 20px;
+  }
+  .rally-wrap-up__final[data-star] .rally-wrap-up__facts {
+    padding-inline-end: 46cqi;
+  }
+  .rally-wrap-up__final > .rally-wrap-up__sweater {
+    z-index: 1;
+    inset-block: auto -6px;
+    inline-size: min(42cqi, 300px);
+  }
+  .rally-wrap-up__penalties {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  @media (min-width: 68.75em) {
+    .rally-wrap-up__score,
+    .rally-wrap-up__score .ui-score-entry {
+      --tall: clamp(320px, 100dvh - 490px, 560px);
+    }
+    .rally-wrap-up__final .rally-wrap-up__score,
+    .rally-wrap-up__final .ui-score-entry {
+      --tall: clamp(350px, 100dvh - 440px, 640px);
+    }
+    .rally-wrap-up__final .rally-wrap-up__score {
+      clip-path: polygon(
+        0 0,
+        100% 0,
+        calc(100% - var(--tall) * var(--tan)) 100%,
+        0 100%
+      );
+    }
+    .rally-wrap-up__facts > .ui-climb {
+      font-size: 2.5rem;
+    }
+    .rally-wrap-up__final:has(.ui-score-entry) {
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      gap: 12px 28px;
+    }
+    .rally-wrap-up__final[data-star] .rally-wrap-up__facts {
+      padding-inline-end: 0;
+    }
+    .rally-wrap-up__save {
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+    }
+    .rally-wrap-up__star {
+      min-block-size: 30cqi;
+    }
+    .rally-wrap-up__sweater {
+      inline-size: min(40cqi, 46dvh);
+    }
+    .rally-wrap-up__picks .ui-board__places {
+      grid-template-columns: repeat(auto-fit, minmax(56px, 1fr));
+    }
+    .rally-wrap-up__final .rally-wrap-up__score {
+      margin-inline-end: 0;
+    }
+    .rally-wrap-up__final:has(.ui-score-entry) > .rally-wrap-up__score {
+      grid-row: span 2;
+    }
+    .rally-wrap-up__final:has(.ui-score-entry) > .rally-wrap-up__sweater {
+      position: static;
+      inline-size: 80%;
+      justify-self: center;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rally-wrap-up__sweater {
+      transition: none;
+    }
+  }
+}

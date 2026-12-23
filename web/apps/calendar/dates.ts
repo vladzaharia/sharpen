@@ -77,6 +77,35 @@ function zoneName(date: Temporal.ZonedDateTime, generic: boolean) {
   );
 }
 
+/** "PT", "MT": the zone as a reader says it. */
+export const zoneShort = (seconds: number, timeZone: string) =>
+  zoneName(gameDateTime(seconds, timeZone), true);
+
+/** The zone of a time, only when the reader's own clock says another. */
+export function awayZone(
+  seconds: number,
+  timeZone: string,
+  reader = Temporal.Now.timeZoneId(),
+) {
+  const there = gameDateTime(seconds, timeZone);
+  return there.offsetNanoseconds ===
+    there.withTimeZone(reader).offsetNanoseconds
+    ? null
+    : zoneShort(seconds, timeZone);
+}
+
+/** "Until 8:30 PM PT", with the weekday when it ends on another day. */
+export function untilWords(startsAt: number, endsAt: number, timeZone: string) {
+  return `Until ${clockFrom(startsAt, endsAt, timeZone)} ${zoneShort(endsAt, timeZone)}`;
+}
+
+/** A time of a plan that starts at `startsAt`, with the weekday when it falls on another day. */
+export function clockFrom(startsAt: number, at: number, timeZone: string) {
+  const day = gameDateTime(at, timeZone).toPlainDate();
+  const same = day.equals(gameDateTime(startsAt, timeZone).toPlainDate());
+  return `${same ? "" : `${weekday(day)} `}${clock(at, timeZone)}`;
+}
+
 function rangeLabel(
   start: Temporal.ZonedDateTime,
   end: Temporal.ZonedDateTime | null,

@@ -4,10 +4,13 @@ import {
   closeAccount,
   openClubs,
 } from "../account-controls.mjs";
+import { days } from "../calendar-lines.mjs";
 
-/** The day board is interactive, with the same game, player and server as the focused views. */
+/** Home says who is here and leads to roll call; the board there and the lineup are interactive,
+ * with the same game, player and server. */
 export async function run(h, size) {
   const { open, url, lineupGame, guildId, origin, shot, noOverflow } = h;
+  const at = (tab) => `${url("/g1")}&tab=${tab}`;
   if (size[0] === "phone") {
     // On a short screen the two bars and a sticky count can cover an
     // entire jersey. Focus alone doesn't prove that its target is usable.
@@ -20,24 +23,20 @@ export async function run(h, size) {
     );
     try {
       const p = t.page;
-      await p.goto(url());
-      const board = p.locator(".gd-roll");
+      await p.goto(at("roll"));
+      const board = p.locator(".rally-roll__page");
       await board.getByText("0 of 6 here").waitFor();
       await p.evaluate(async () => {
         document.documentElement.style.fontSize = "200%";
         await document.fonts.ready;
       });
       const jersey = board.getByRole("button", {
-        name: /Sam Ortiz: not marked/,
+        name: "Sam, 7, not marked",
       });
-      const tab =
-        process.platform === "darwin" &&
-        h.browser.browserType().name() === "webkit"
-          ? "Alt+Tab"
-          : "Tab";
+      // The board is one stop for Tab; the arrows go from sweater to sweater.
       await board
-        .getByRole("button", { name: "More for Dana Cruz" })
-        .press(tab);
+        .getByRole("button", { name: "Dana, 1, not marked" })
+        .press("ArrowRight");
       assert.ok(
         await jersey.evaluate((node) => {
           const { left, top, width, height } = node.getBoundingClientRect();
@@ -61,7 +60,7 @@ export async function run(h, size) {
         return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
       });
       await p.touchscreen.tap(x, y);
-      await board.getByRole("button", { name: /Sam Ortiz: here/ }).waitFor();
+      await board.getByRole("button", { name: "Sam, 7, here" }).waitFor();
     } finally {
       await t.context.close();
     }
@@ -106,9 +105,19 @@ export async function run(h, size) {
       }),
     );
     await p.goto(url());
-    const board = p.locator(".gd-roll");
-    const tactics = p.getByRole("region", { name: "Lineup", exact: true });
-    await board.getByText("0 of 6 here").waitFor();
+    // Below the desktop what stands beside the page is behind "Details".
+    if (size[0] !== "desktop")
+      await p.getByRole("button", { name: "Details", exact: true }).click();
+    const rollRow = p
+      .getByRole("list", { name: "Pages of the game" })
+      .getByRole("listitem")
+      .filter({ hasText: "0 of 6 here" })
+      .getByRole("link");
+    await rollRow.waitFor();
+    if (size[0] !== "desktop") {
+      await p.keyboard.press("Escape");
+      await rollRow.waitFor({ state: "hidden" });
+    }
     await accountTrigger(p)
       .and(p.getByRole("button", { name: "My account, Kim Lee 19" }))
       .getByText("19", { exact: true })
@@ -132,59 +141,68 @@ export async function run(h, size) {
     await servers.waitFor({ state: "hidden" });
     await closeAccount(p);
 
-    const rollBounds = await board.boundingBox();
-    const rinkBounds = await tactics.boundingBox();
-    assert.ok(
-      await tactics.evaluate((rink) =>
-        Boolean(
-          rink.compareDocumentPosition(document.querySelector(".gd-roll")) &
-            Node.DOCUMENT_POSITION_FOLLOWING,
-        ),
-      ),
-      "Lineup leads Roll call in keyboard order",
-    );
-    if (rollBounds.y === rinkBounds.y) {
-      assert.ok(
-        rinkBounds.x < rollBounds.x,
-        "Lineup leads Roll call on wide screens",
-      );
-      const roster = await board.locator(".player-panel").boundingBox();
-      const rink = await tactics.locator(".tactical-rink").boundingBox();
-      assert.ok(Math.abs(roster.y - rink.y) < 1, "Roster and rink align");
-    } else {
-      assert.ok(
-        rinkBounds.y < rollBounds.y,
-        "Lineup precedes Roll call on small screens",
-      );
-    }
-
+    await p.goto(url());
+    if (size[0] !== "desktop")
+      await p.getByRole("button", { name: "Details", exact: true }).click();
+    await rollRow.click();
+    await p.waitForURL(/gameday\/g1\?.*tab=roll/);
+    const board = p.locator(".rally-roll__page");
+    await board.getByText("0 of 6 here").waitFor();
+    // Lines and pairs stand beside roll call, or behind "Details".
+    const openPane = async () => {
+      if (size[0] !== "desktop")
+        await p.getByRole("button", { name: "Details", exact: true }).click();
+    };
+    const closePane = async () => {
+      if (size[0] === "desktop") return;
+      await p.keyboard.press("Escape");
+      await p.getByRole("dialog", { name: "Players" }).waitFor({
+        state: "hidden",
+      });
+    };
+    await openPane();
+    const tactics = p
+      .getByRole("region", { name: "Lineup", exact: true })
+      .filter({ visible: true });
     // A line and a pair are actual slots, never inferred from preference.
-    assert.equal(await tactics.locator(".rink-slot").count(), 6);
+    const slots = tactics.getByRole("listitem");
+    await slots.first().waitFor();
+    assert.equal(await slots.count(), 6);
     await tactics
-      .getByRole("button", { name: /Right wing, Jo Park, .*Running late/ })
+      .getByRole("button", { name: /Right wing, Jo Park, .*late/i })
       .click();
     await p.getByRole("dialog", { name: "Jo Park" }).waitFor();
     await p.keyboard.press("Escape");
+    await p.getByRole("dialog", { name: "Jo Park" }).waitFor({
+      state: "hidden",
+    });
+    // A player's sheet takes the place of the pane it was opened from.
+    if (!(await tactics.count())) await openPane();
     await tactics.getByRole("button", { name: "Line 2" }).click();
-    assert.equal(await tactics.locator(".rink-slot").count(), 2);
     await tactics.getByRole("button", { name: /^Center, open/ }).waitFor();
+    assert.equal(await slots.getByRole("button").count(), 2);
     await tactics.getByRole("button", { name: /^Goalie, Dana Cruz/ }).waitFor();
     await tactics.getByRole("button", { name: "Line 1" }).click();
     assert.equal(t.writes.length, 0);
+    await closePane();
 
     // Jo called in late, but is here. The explicit action must not cycle to Late.
-    const mark = board.getByRole("button", { name: "Mark here for Jo Park" });
+    assert.ok(
+      await board.getByRole("radio", { name: "Here" }).isChecked(),
+      "a press marks here",
+    );
+    const mark = board.getByRole("button", { name: "Jo, 12, not marked" });
     await mark.focus();
     const send = t.answered((payload) => payload.action === "attendance-mark");
     await mark.press("Enter");
     await board.getByText("1 of 6 here").waitFor();
     assert.ok(
       await board
-        .getByRole("button", { name: /Jo Park: here/ })
+        .getByRole("button", { name: "Jo, 12, here" })
         .evaluate((el) => el === document.activeElement),
     );
     assert.equal((await send).status(), 200);
-    await board.getByRole("button", { name: "Undo" }).waitFor();
+    await p.getByRole("button", { name: "Undo" }).waitFor();
     assert.deepEqual(
       t.writes.map(({ action, status, personId, gameId }) => [
         action,
@@ -195,17 +213,25 @@ export async function run(h, size) {
       [["attendance-mark", "here", "p3", "g1"]],
     );
     await shot(t, "board-marked");
-    await board.getByRole("button", { name: "Expected" }).click();
-    assert.equal(await board.locator(".roll-row").count(), 5);
-    await board.getByRole("button", { name: "Here", exact: true }).click();
-    assert.equal(await board.locator(".roll-row").count(), 1);
-    await board.getByRole("button", { name: "All", exact: true }).click();
-    await board.getByRole("link", { name: "Open roll call" }).click();
-    await p.waitForURL(/gameday\/g1\?.*tab=roll/);
-    await p.locator(".gd-roll").getByText("1 of 6 here").waitFor();
-    await h.toPlace(p, "Next");
+    // The list of players stands beside the board, or behind "Details".
+    await openPane();
+    const rows = p
+      .getByRole("list", { name: "Players" })
+      .getByRole("listitem")
+      .filter({ visible: true });
+    const show = p.getByRole("group", { name: "Show" });
+    await show.getByRole("button", { name: /^Not marked/ }).click();
+    await rows.nth(4).waitFor();
+    assert.equal(await rows.count(), 5);
+    await show.getByRole("button", { name: /^Here \d/ }).click();
+    await rows.nth(1).waitFor({ state: "detached" });
+    assert.equal(await rows.count(), 1);
+    await show.getByRole("button", { name: /^All \d/ }).click();
+    await closePane();
     await h.toPlace(p, "Calendar");
-    await p.locator(".calendar-link").getByText("Wolves").waitFor();
+    await days(p)
+      .getByRole("heading", { level: 2, name: /Wolves/ })
+      .waitFor();
     assert.deepEqual(t.errors, []);
     await t.context.close();
   }
@@ -235,32 +261,29 @@ export async function run(h, size) {
     });
     const p = t.page;
     await p.goto(url());
-    await p.getByRole("heading", { name: "Remy accepted" }).waitFor();
-    assert.ok(
-      await p.locator(".gd-decision > .button").evaluate((button) => {
-        const row = button.parentElement;
-        return (
-          button.getBoundingClientRect().right <=
-          row.getBoundingClientRect().right -
-            parseFloat(getComputedStyle(row).paddingRight) +
-            1
-        );
-      }),
-      "The goalie action stays inside the decision row",
-    );
-    const goal = p.locator(".gd-lineup [data-place=G]");
-    await goal.getByRole("button", { name: /^Goalie, open/ }).waitFor();
-    await goal.getByRole("button").click();
-    const vacancy = p.getByRole("dialog", { name: "Goalie" });
-    await vacancy.getByRole("link", { name: /Find/ }).waitFor();
-    await p.keyboard.press("Escape");
-    await vacancy.waitFor({ state: "hidden" });
+    const place = p.getByRole("button", { name: "Place in goal, Remy" });
+    await place.waitFor();
+    await p.getByText("Remy is in").first().waitFor();
+    // The open net offers the search from the rink of the lineup page.
+    if (size[0] === "desktop") {
+      await p.goto(at("lineup"));
+      await p
+        .getByRole("region", { name: "On the ice" })
+        .filter({ visible: true })
+        .first()
+        .getByRole("button", { name: /^Goalie, open/ })
+        .click();
+      const vacancy = p.getByRole("dialog", { name: "Goalie" });
+      await vacancy.getByRole("link", { name: /Find/ }).waitFor();
+      await p.keyboard.press("Escape");
+      await vacancy.waitFor({ state: "hidden" });
+      await p.goto(url());
+    }
     assert.equal(t.writes.length, 0);
     const saved = t.answered((body) => body.action === "roster-move");
-    await p.getByRole("button", { name: "Place in goal, Remy" }).click();
+    await place.click();
     assert.equal((await saved).status(), 200);
-    await p.getByText(/Lineup update needed/).waitFor();
-    await goal.getByRole("button", { name: /^Goalie, Remy, 30/ }).waitFor();
+    await p.getByText("Goalie, lineup not updated").first().waitFor();
     await shot(t, "board-placed");
     assert.deepEqual(
       t.writes.map(({ action, from, to, expectedRevision }) => [
@@ -303,39 +326,36 @@ export async function run(h, size) {
     );
     try {
       const p = t.page;
-      await p.goto(url());
+      await p.goto(at("roll"));
       if (scenario === "offline-large")
         await p.evaluate(() => {
           document.documentElement.style.fontSize = "200%";
         });
-      const board = p.locator(".gd-roll");
-      const link = board.getByRole("link", { name: "Open roll call" });
+      const board = p.locator(".rally-roll__page");
       await board.getByText("0 of 6 here").waitFor();
       await p.evaluate(() => document.fonts.ready);
-      const header = board.locator(".gd-roll-head");
+      const header = p.locator(".rally-roll__count");
       const geometry = () =>
         header.evaluate((node) => {
           const rect = node.getBoundingClientRect();
-          const link = node.querySelector("a").getBoundingClientRect();
-          return [
-            rect.height,
-            link.x,
-            link.y - rect.y,
-            link.width,
-            link.height,
-          ];
+          const count = node.querySelector("*").getBoundingClientRect();
+          // Whole pixels: a line above moves the box by a fraction.
+          return [rect.height, count.x, count.y - rect.y].map(Math.round);
         });
       const before = await geometry();
-      assert.ok(before[3] >= 44 && before[4] >= 44);
       if (state === "offline") {
         await t.context.setOffline(true);
-        await header.getByText("Offline").waitFor();
+        await p.getByText("Offline").first().waitFor();
         assert.deepEqual(await geometry(), before);
         await header.getByText("0 of 6 here").waitFor();
       }
-      await board.getByRole("button", { name: "Mark here for Kim Lee" }).tap();
+      await board.getByRole("button", { name: "Kim, 19, not marked" }).tap();
       const line = state === "expired" ? "held" : state;
-      const status = header.locator(`[data-line=${line}]`);
+      // One mark somebody else got to first is answered on the line itself.
+      const status =
+        state === "conflict"
+          ? p.locator(".rally-roll__meanwhile").filter({ visible: true })
+          : p.locator(`.gd-dock-line[data-line=${line}]`);
       await status.waitFor();
       if (state === "offline")
         await status.getByText("Offline · 1 not saved").waitFor();
@@ -343,15 +363,14 @@ export async function run(h, size) {
         await status.getByRole("link", { name: "Sign in" }).waitFor();
       if (state === "held")
         await status.getByRole("button", { name: "Discard" }).waitFor();
-      if (state === "conflict")
-        await status.getByRole("button", { name: "Review" }).waitFor();
+      if (state === "conflict") {
+        await status.getByText(/^Sam: Kim is /).waitFor();
+        await status.getByRole("button", { name: /^Keep / }).waitFor();
+        await status.getByRole("button", { name: /^Use here$/ }).waitFor();
+      }
       assert.deepEqual(await geometry(), before, state);
       await header.getByText(/of 6 here/).waitFor();
       await shot(t, `board-${scenario}`);
-      await link.tap();
-      await p.waitForURL(/gameday\/g1\?.*tab=roll/);
-      await p.getByRole("heading", { name: "Attendance" }).waitFor();
-      await p.locator(`.gd-dock-line[data-line=${line}]`).waitFor();
       if (state === "offline") {
         assert.equal(t.writes.length, 0);
         const saved = t.answered(
