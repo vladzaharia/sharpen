@@ -92,7 +92,6 @@
     gap: 4px 16px;
     min-height: 44px;
   }
-  /* biome-ignore lint/style/noDescendingSpecificity: the two rules never match the same element */
   .office-platform .platform-facts > div + div {
     border-top: 1px solid var(--rule);
   }
@@ -241,6 +240,7 @@
     min-width: 0;
     border: 0;
   }
+  /* biome-ignore lint/style/noDescendingSpecificity: the two rules never match the same element */
   .office-platform .platform-facts--row > div {
     display: block;
     border: 0;
