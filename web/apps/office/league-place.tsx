@@ -67,6 +67,7 @@ export function LeaguePlace({
   offered = true,
   action,
   upload,
+  traced = false,
   children,
 }: {
   at: LeagueAt;
@@ -76,6 +77,8 @@ export function LeaguePlace({
   action?: ReactNode;
   /** The file goes in the menu, unless it is the page's own button. */
   upload?: Pick<Upload, "open">;
+  /** The page shows attempts as bars, so it says what they mean. */
+  traced?: boolean;
   children: ReactNode;
 }) {
   const { guild, administrator } = useWorkspace();
@@ -101,11 +104,11 @@ export function LeaguePlace({
       sign={PLACES[at].sign}
       fact={
         sources.length === 1 && (
-          <span className="office-sync__name">{sources[0]?.name}</span>
+          <span className="office-league__name">{sources[0]?.name}</span>
         )
       }
       action={
-        <div className="office-sync__do">
+        <div className="office-league__do">
           {action}
           {offered && (
             <Menu
@@ -142,9 +145,9 @@ export function LeaguePlace({
       wide
     >
       <Styles href={css} />
-      <div className="office-sync">
+      <div className="office-league">
         {offered && (
-          <div className="office-sync__places">
+          <div className="office-league__places">
             <Slab<LeagueAt>
               label="League"
               views
@@ -163,7 +166,7 @@ export function LeaguePlace({
                       label: (
                         <>
                           {word}{" "}
-                          <b className="office-sync__count">
+                          <b className="office-league__count">
                             {count.toLocaleString("en-US")}
                           </b>
                         </>
@@ -172,7 +175,7 @@ export function LeaguePlace({
                   : { value, label: word },
               )}
             />
-            {at === "teams" && <TraceKey />}
+            {traced && <TraceKey />}
           </div>
         )}
         {children}

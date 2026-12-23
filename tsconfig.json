@@ -19,6 +19,7 @@
   },
   "include": ["src", "test", "scripts", "*.ts", ".cloudflare/types/index.d.ts"],
   "exclude": [
+    "test/office-league-words.test.ts",
     "test/brand-kit.test.tsx",
     "test/controls.test.ts",
     "test/parts-controls.test.tsx",

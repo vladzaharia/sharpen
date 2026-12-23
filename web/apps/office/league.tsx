@@ -35,6 +35,7 @@ import {
 } from "./league-place";
 import { type LeagueRead, useLeagueSync } from "./league-sync";
 import { OldSeasons } from "./old-seasons";
+import { sourceParts } from "./sync-words";
 
 function LeaveLeague({ guild }: { guild: string }) {
   const navigate = useNavigate();
@@ -97,10 +98,18 @@ function League({ data }: { data: LeagueRead }) {
         ? "seasons"
         : "teams";
   const only = at === "teams" && !sync.able && upload.able;
+  const traced = Boolean(
+    useSyncHistory().data?.some(
+      (row) =>
+        row.attempts.length > 0 &&
+        data.teams.some((team) => team.id === sourceParts(row.id).team),
+    ),
+  );
   return (
     <LeaguePlace
       at={at}
       data={data}
+      traced={at === "teams" && traced}
       upload={upload.able && !only ? upload : undefined}
       action={
         only ? (
@@ -232,7 +241,7 @@ function Teams({
       )}
       {data.newSeason && (
         <Group name="New season">
-          <div className="office-sync__season">
+          <div className="office-league__season">
             <Trophy aria-hidden />
             <b>{data.newSeason.name}</b>
             <Link

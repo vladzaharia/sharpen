@@ -4,7 +4,7 @@ import {
   Ban,
   BookOpen,
   CalendarDays,
-  RotateCw,
+  RefreshCw,
   Trophy,
   Users,
 } from "lucide-react";
@@ -124,7 +124,7 @@ function History({ history }: { history: SyncSource[] }) {
           disabled={query.isFetching}
           onClick={() => void query.refetch()}
         >
-          <RotateCw aria-hidden />
+          <RefreshCw aria-hidden />
         </IconButton>
       }
     >
@@ -140,7 +140,7 @@ function History({ history }: { history: SyncSource[] }) {
               { value: "failed", label: "Failed" },
             ]}
           />
-          <TraceKey />
+          {rows.length > 0 && <TraceKey />}
         </div>
         {rows.length ? (
           <ul className="office-syncs__rows" aria-label="Sources">
@@ -155,11 +155,7 @@ function History({ history }: { history: SyncSource[] }) {
               );
               const again = status === "Failed" && crest && sync.canSync(crest);
               return (
-                <li
-                  key={id}
-                  data-chosen={id === chosen?.id || undefined}
-                  data-tone={state.tone}
-                >
+                <li key={id} data-chosen={id === chosen?.id || undefined}>
                   <span className="office-syncs__sign">
                     {crest ? (
                       <TeamMark team={crest} size={28} />

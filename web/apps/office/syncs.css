@@ -25,7 +25,7 @@
       display: grid;
       grid-template:
         "sign what trace at out do" auto
-        / 34px minmax(0, 1fr) minmax(0, 260px) 9.5rem 6rem 7rem;
+        / 34px minmax(0, 1fr) minmax(0, 260px) 9.5rem 8.5rem 7rem;
       align-items: center;
       gap: 4px 16px;
       min-block-size: 54px;
@@ -39,6 +39,9 @@
       &[data-chosen] {
         background: var(--raised);
         box-shadow: inset 3px 0 var(--accent);
+        & .office-syncs__do > button {
+          background: var(--ground);
+        }
       }
     }
   }
@@ -46,17 +49,17 @@
     grid-area: sign;
     display: grid;
     place-items: center;
-    color: var(--muted);
-    & > svg {
+    & > .lucide {
+      color: var(--muted);
       inline-size: 20px;
       block-size: 20px;
     }
   }
   .office-syncs__what {
     grid-area: what;
-    display: grid;
-    grid-template-columns: minmax(0, 19rem) minmax(0, 1fr);
-    gap: 0 16px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 10px;
     min-inline-size: 0;
     overflow-wrap: anywhere;
     & > button {
@@ -78,11 +81,19 @@
       color: var(--muted);
     }
     & > small {
-      grid-column: 1 / -1;
+      flex: 1 0 100%;
     }
   }
   .office-syncs__trace {
     grid-area: trace;
+    /* Every line ends now, however long it is. */
+    & .office-trace__line {
+      justify-content: flex-end;
+    }
+    & .office-trace__line > i {
+      flex: 0 0 calc((100% - 38px) / 20);
+      max-inline-size: none;
+    }
   }
   .office-syncs__at {
     grid-area: at;
@@ -92,6 +103,7 @@
   }
   .office-syncs__out {
     grid-area: out;
+    white-space: nowrap;
     color: var(--muted);
     & > b {
       font-weight: 650;
@@ -108,25 +120,31 @@
   }
   @container office-sync (inline-size <= 62em) {
     .office-syncs__rows > li {
-      grid-template-columns: 34px minmax(0, 1fr) minmax(0, 180px) 8.5rem 5.5rem 6.5rem;
+      grid-template-columns: 34px minmax(0, 1fr) minmax(0, 170px) 8rem 8rem 6.5rem;
       column-gap: 12px;
     }
     .office-syncs__what {
+      display: grid;
       grid-template-columns: minmax(0, 1fr);
+      justify-items: start;
     }
   }
   @container office-sync (inline-size <= 48em) {
     .office-syncs__rows > li {
       grid-template:
-        "sign what at out" auto
-        "sign trace trace do" auto
-        / 34px minmax(0, 1fr) auto auto;
+        "sign what trace at do" auto
+        "sign what trace out do" auto
+        / 34px minmax(0, 1fr) 140px 8.5rem auto;
+      row-gap: 0;
     }
-    .office-syncs__trace {
-      max-inline-size: 260px;
+    .office-syncs__do:empty {
+      display: none;
+    }
+    .office-syncs__out {
+      text-align: end;
     }
   }
-  @container office-sync (inline-size <= 40em) {
+  @container office-sync (inline-size <= 38em) {
     .office-syncs__line {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
@@ -137,21 +155,27 @@
     .office-syncs__rows > li {
       grid-template:
         "sign what at" auto
-        "sign trace out" auto
+        "sign what out" 1fr
+        "sign trace trace" auto
         "sign do do" auto
         / 34px minmax(0, 1fr) auto;
-      gap: 6px 10px;
+      gap: 0 12px;
       min-block-size: 64px;
       padding-block: 10px;
     }
-    .office-syncs__do {
-      justify-content: flex-start;
-      &:empty {
-        display: none;
-      }
-    }
+    .office-syncs__sign,
     .office-syncs__out {
-      text-align: end;
+      align-self: start;
+    }
+    .office-syncs__trace {
+      margin-block-start: 4px;
+    }
+    .office-syncs__do {
+      margin-block-start: 8px;
+    }
+    .office-syncs__at,
+    .office-syncs__out {
+      font-size: var(--t-small);
     }
   }
   @container office-sync (inline-size <= 17em) {

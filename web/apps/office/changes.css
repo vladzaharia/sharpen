@@ -12,19 +12,20 @@
     }
     & > ul > li {
       display: grid;
-      grid-template-columns: 40px 30px minmax(0, 1fr) auto;
+      grid-template-columns: 48px 30px minmax(0, 1fr) auto;
       align-items: center;
       gap: 8px 14px;
       min-block-size: 76px;
       padding-block: 10px;
       border-block-end: 1px solid var(--rule);
+      box-shadow: inset 3px 0 var(--warning);
       &[data-open] {
         background: var(--surface);
-        box-shadow: inset 3px 0 var(--accent);
       }
     }
     & time {
       display: grid;
+      padding-inline-start: 8px;
       justify-items: center;
       line-height: 1.05;
       & > b {
@@ -37,8 +38,21 @@
       }
     }
     & .office-pane__refusal {
+      display: flex;
       grid-column: 1 / -1;
+      gap: 12px;
+      align-items: center;
       margin: 0;
+      padding-inline-start: 12px;
+      & > svg {
+        flex: none;
+      }
+      & > span {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 12px;
+      }
     }
   }
   .office-changes__more {
@@ -87,25 +101,27 @@
     justify-content: flex-end;
     gap: 6px;
   }
-  @container office-sync (inline-size <= 40em) {
+  @container office-sync (inline-size <= 34em) {
     .office-changes__do {
       grid-column: 1 / -1;
-      & > button {
-        flex: 1 1 8rem;
-      }
     }
   }
   @media (pointer: coarse) {
     .office-changes__what > button {
-      min-block-size: 44px;
+      position: relative;
+      &::after {
+        content: "";
+        position: absolute;
+        inset: -11px 0;
+      }
     }
   }
-  .office-change {
+  .office-changes__pane {
     display: grid;
     gap: 18px;
     overflow-wrap: anywhere;
   }
-  .office-change__team {
+  .office-changes__team {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -122,20 +138,23 @@
       font-size: var(--t-small);
     }
   }
-  .office-change__two {
+  .office-changes__two {
     display: grid;
     gap: 10px;
     margin: 0;
     & > div {
-      display: grid;
-      grid-template-columns: 7rem minmax(0, 1fr);
+      display: flex;
+      flex-wrap: wrap;
       align-items: baseline;
-      gap: 12px;
+      gap: 2px 12px;
     }
     & dt {
+      flex: 0 0 7rem;
       color: var(--muted);
     }
     & dd {
+      flex: 1 1 auto;
+      min-inline-size: 0;
       margin: 0;
       font-family: var(--heading);
       font-size: 1.375rem;
@@ -145,11 +164,14 @@
     & s {
       color: var(--muted);
     }
-    & > div:last-child > dd:not(:has(s)) {
+    & > [data-league] > dd {
       color: var(--warning);
       font-size: 2.25rem;
       font-weight: 850;
       font-stretch: 76%;
     }
+  }
+  .office-changes__two[data-dates] > [data-league] > dd {
+    font-size: 1.375rem;
   }
 }

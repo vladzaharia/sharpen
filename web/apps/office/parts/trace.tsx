@@ -23,7 +23,7 @@ export function Trace({
     <>
       <Styles href={css} />
       <span
-        className="office-trace-line"
+        className="office-trace__line"
         data-big={big || undefined}
         data-running={running || undefined}
       >
@@ -45,7 +45,7 @@ export function TraceKey({ className = "" }: { className?: string }) {
   return (
     <>
       <Styles href={css} />
-      <ul className={`office-trace-key ${className}`} aria-label="Key">
+      <ul className={`office-trace__key ${className}`} aria-label="Key">
         <li>
           <i /> Updated
         </li>

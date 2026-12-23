@@ -117,7 +117,6 @@ export function ChangeList({ data }: { data: LeagueData }) {
   return (
     <>
       <Styles href={css} />
-      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: takes the focus when a row leaves */}
       <div className="office-changes" ref={list} tabIndex={-1}>
         <ul aria-label="Changes to decide">
           {data.held.map((row) => {
@@ -215,7 +214,7 @@ export function ChangeList({ data }: { data: LeagueData }) {
         <ConfirmDialog
           title={questions.asks.title}
           confirm={questions.apply}
-          cancel={questions.keep === "Keep" ? "Cancel" : "Back"}
+          cancel={questions.apply === "Cancel game" ? "Back" : "Cancel"}
           tone="danger"
           busy={write.isPending}
           disabled={locked(asked)}
@@ -263,7 +262,7 @@ function ChangePane({
   return (
     <OfficePane
       title={words.name}
-      fact={words.merge ? undefined : words.gameTime}
+      fact={words.merge || row.startsAt === null ? undefined : words.gameTime}
       onClose={onClose}
       busy={locked && !refusal}
       unsaved={false}
@@ -288,8 +287,8 @@ function ChangePane({
         </>
       }
     >
-      <div className="office-change">
-        <p className="office-change__team">
+      <div className="office-changes__pane">
+        <p className="office-changes__team">
           {team && <TeamMark team={team} size={36} />}
           <span>
             <b>{words.title}</b>
@@ -297,22 +296,22 @@ function ChangePane({
           </span>
         </p>
         {words.now && (
-          <dl className="office-change__two">
+          <dl className="office-changes__two">
             <div>
               <dt>Ours</dt>
               <dd>
                 <s>{words.was}</s>
               </dd>
             </div>
-            <div>
+            <div data-league="">
               <dt>{words.source}</dt>
               <dd>{words.now}</dd>
             </div>
           </dl>
         )}
         {words.merge && (
-          <dl className="office-change__two">
-            <div>
+          <dl className="office-changes__two" data-dates="">
+            <div data-league="">
               <dt>League</dt>
               <dd>{words.gameTime}</dd>
             </div>

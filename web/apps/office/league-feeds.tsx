@@ -74,29 +74,37 @@ export function FeedTable({
   )?.source;
   return (
     <>
-      <table className="office-feeds">
-        <thead>
-          <tr>
-            <th scope="col">Team</th>
+      {/* biome-ignore-start lint/a11y/noRedundantRoles: laid out as blocks on a phone, which drops the roles */}
+      <table className="office-league__feeds" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">
+              Team
+            </th>
             {feeds.map((feed) => (
-              <th key={feed.kind} scope="col" data-kind={feed.kind}>
+              <th
+                key={feed.kind}
+                scope="col"
+                role="columnheader"
+                data-kind={feed.kind}
+              >
                 {feed.word}
               </th>
             ))}
-            <td />
+            <td role="cell" />
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map(
             ({ team, cells, first, failed, running, summary, next }) => (
-              <tr key={team.id}>
-                <th scope="row">
-                  <span className="office-feeds__team">
+              <tr key={team.id} role="row">
+                <th scope="row" role="rowheader">
+                  <span className="office-league__feeds-team">
                     <TeamMark team={team} size={36} />
                     <span>
                       <button
                         type="button"
-                        className="office-feeds__open"
+                        className="office-league__feeds-open"
                         aria-haspopup="dialog"
                         onClick={() => setOpen({ team: team.id })}
                       >
@@ -104,12 +112,12 @@ export function FeedTable({
                       </button>
                       <b>{team.name}</b>
                       {summary && (
-                        <small className="office-feeds__summary">
+                        <small className="office-league__feeds-summary">
                           {summary}
                         </small>
                       )}
                       {first && (
-                        <small className="office-feeds__worst">
+                        <small className="office-league__feeds-worst">
                           {running ? (
                             "Checking"
                           ) : (
@@ -126,7 +134,17 @@ export function FeedTable({
                   </span>
                 </th>
                 {cells.map((cell) => (
-                  <td key={cell.kind} data-kind={cell.kind}>
+                  <td
+                    key={cell.kind}
+                    role="cell"
+                    data-kind={cell.kind}
+                    data-source={cell.source ? "" : undefined}
+                    data-chosen={
+                      cell.source && open?.source === cell.source.id
+                        ? ""
+                        : undefined
+                    }
+                  >
                     <Feed
                       name={`${team.name}, ${cell.word}`}
                       source={cell.source}
@@ -141,7 +159,7 @@ export function FeedTable({
                     />
                   </td>
                 ))}
-                <td className="office-feeds__do">
+                <td className="office-league__feeds-do" role="cell">
                   <span>{action(team, failed)}</span>
                 </td>
               </tr>
@@ -149,6 +167,7 @@ export function FeedTable({
           )}
         </tbody>
       </table>
+      {/* biome-ignore-end lint/a11y/noRedundantRoles: end of the table */}
       {chosen && source ? (
         <AttemptsPane
           key={source.id}
@@ -171,7 +190,7 @@ export function FeedTable({
             fact={chosen.team.season}
             onClose={() => setOpen(undefined)}
           >
-            <ul className="office-feeds__list">
+            <ul className="office-league__feeds-list">
               {chosen.cells.map((cell) => (
                 <li key={cell.kind}>
                   <b>{cell.word}</b>
@@ -234,7 +253,7 @@ function Feed({
 }) {
   const inside = (
     <>
-      <span className="office-feed__at">
+      <span className="office-league__feed-at">
         {state.word ? (
           <>
             <b data-tone={state.tone}>{state.word}</b>{" "}
@@ -247,18 +266,18 @@ function Feed({
         )}
       </span>
       {state.reason && (
-        <span className="office-feed__reason">{state.reason}</span>
+        <span className="office-league__feed-reason">{state.reason}</span>
       )}
       {source && !source.unavailable && (
         <Trace attempts={source.attempts} running={running} />
       )}
     </>
   );
-  if (!source) return <span className="office-feed">{inside}</span>;
+  if (!source) return <span className="office-league__feed">{inside}</span>;
   return (
     <button
       type="button"
-      className="office-feed"
+      className="office-league__feed"
       aria-haspopup="dialog"
       aria-current={chosen || undefined}
       onClick={() => open(source.id)}

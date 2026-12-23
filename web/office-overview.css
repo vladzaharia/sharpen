@@ -6,9 +6,6 @@
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
     align-items: start;
-    gap: clamp(20px, 2.2dvw, 28px);
-  }
-  .office-group {
     gap: var(--space-sm);
   }
   .office-group h2 {
