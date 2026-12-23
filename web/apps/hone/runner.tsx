@@ -401,6 +401,7 @@ function Live({
           >
             <Lesson pair={x.pair} />
             <DrillNotes i={i} x={x} />
+            {!last && <p>Next: {all[step + 1]?.x.title}</p>}
           </Sheet>
         )}
       </DrillJerseys.Provider>
