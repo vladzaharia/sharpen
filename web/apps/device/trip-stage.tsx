@@ -20,7 +20,7 @@ import { GameAnswer } from "../player/game-answer";
 import { Late } from "../player/late";
 import { kitOf, numberOf } from "../player/next/parts";
 import { dayWord, scoreOf, timeParts } from "../player/next/words";
-import { opponentTeam, ownTeam } from "../player/shared";
+import { opponentTeam, ownTeam, previousTime } from "../player/shared";
 import { feel } from "./feel";
 import { Road } from "./road";
 import { minuteAt, nightOf, timeAt } from "./road-map";
@@ -44,6 +44,7 @@ import {
   partsOf,
   roomOf,
   short,
+  spotWords,
   stopsOf,
   waiting,
   wordsOf,
@@ -142,6 +143,8 @@ export function TripStage(props: TripProps) {
       }
     : wordsOf(plan, part, now, isLive);
   const paints = usePaints(row);
+  const wrong =
+    !asks && spotWords(plan.confirmed, row ? previousTime(row, plan.zone) : "");
   const paint: Paint = asks
     ? paints.ask
     : row || part === "night" || part === "playing"
@@ -240,9 +243,7 @@ export function TripStage(props: TripProps) {
                   on={after && (() => look(after))}
                 />
                 {props.trouble}
-                {!plan.confirmed && !asks && (
-                  <Notice tone="warning">Your spot isn’t confirmed.</Notice>
-                )}
+                {wrong && <Notice tone="warning">{wrong}</Notice>}
                 <div className="device-trip__facts" key={`${part} facts`}>
                   <Facts
                     items={factsOf({ plan, part, row, hero, parking }).slice(

@@ -227,7 +227,7 @@ export async function run(h, size) {
       1,
     );
     await shot(t, path === "/nope" ? "missing-game" : "missing-page");
-    const home = t.page.getByRole("link", { name: "Back to Game day" });
+    const home = t.page.getByRole("link", { name: "Back to Next" });
     assert.equal(new URL(await home.getAttribute("href"), origin).href, url());
     await home.click();
     // Home immediately resolves the only team and replaces the server-only URL.

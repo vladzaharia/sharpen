@@ -6360,7 +6360,31 @@ try {
         `${device} Captain header has ${name}`,
       );
     await screenshot("captain-navigation");
-    // A dashboard address opens Game Day: the same game when it names one, else the home.
+    // A dashboard address opens Rally: the same game when it names one, else Next, with the
+    // team's next game and the way into its lineup.
+    const onNext = async () => {
+      const main = page.getByRole("main");
+      await main
+        .getByRole("heading", { name: "Next", level: 1, exact: true })
+        .waitFor();
+      await page
+        .getByRole("banner")
+        .getByText(captainTeam.name, { exact: true })
+        .waitFor();
+      const next = main.getByRole("region", { name: "Next", exact: true });
+      await next
+        .getByRole("heading", { name: /^vs Fog Hawks /, level: 2 })
+        .waitFor();
+      const lineup = new URL(
+        await next
+          .getByRole("link", { name: "Open lineup", exact: true })
+          .getAttribute("href"),
+        origin,
+      );
+      assert.equal(lineup.pathname, "/apps/gameday/g-next");
+      assert.equal(lineup.searchParams.get("team"), captainTeam.id);
+      assert.equal(lineup.searchParams.get("tab"), "lineup");
+    };
     for (const [path, landed] of [
       ["/games/g-next", "/apps/gameday/g-next"],
       ["/games/g-cancelled", "/apps/gameday"],
@@ -6374,17 +6398,15 @@ try {
         .catch(() => {
           throw new Error(`${device} ${path} opened ${page.url()}`);
         });
-      const destination =
-        path === "/games/g-next"
-          ? page.getByRole("heading", {
-              name: "Ice Owls vs Fog Hawks",
-              level: 2,
-              exact: true,
-            })
-          : page
-              .getByRole("main")
-              .getByRole("heading", { name: "Games", level: 2, exact: true });
-      await destination.waitFor();
+      if (path === "/games/g-next")
+        await page
+          .getByRole("heading", {
+            name: "Ice Owls vs Fog Hawks",
+            level: 2,
+            exact: true,
+          })
+          .waitFor();
+      else await onNext();
     }
     const officeGame = new URL(
       publicUrl(`/games/g-next?guild=${guildId}&part=lineup`, origin),
@@ -6401,10 +6423,7 @@ try {
       .getByRole("heading", { name: "Ice Owls vs Fog Hawks", level: 2 })
       .waitFor();
     await page.goBack();
-    await page
-      .getByRole("main")
-      .getByRole("heading", { name: "Games", level: 2, exact: true })
-      .waitFor();
+    await onNext();
     await screenshot("captain-gameday");
     captainOnly = false;
     // A manager with no Sharpener role keeps Games and Players.

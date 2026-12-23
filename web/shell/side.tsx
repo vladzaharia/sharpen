@@ -115,6 +115,10 @@ function holder() {
         }
         if (scroller) scroller.scrollTop = at;
         for (const [node, y] of nested) node.scrollTop = y;
+        // Someone writing at the end keeps that line, however short the new place.
+        if (field instanceof HTMLTextAreaElement)
+          if (range?.[1] === field.value.length)
+            field.scrollTop = field.scrollHeight;
         top = at;
       };
       restore();

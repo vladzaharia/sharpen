@@ -31,22 +31,6 @@ export const shortBy = (
   inWindow: boolean,
 ) => (minimum && inWindow && here < minimum ? minimum - here : 0);
 
-let short = 0;
-const listeners = new Set<() => void>();
-/** Roll call publishes the shortfall; the hero appends it to its countdown line, so nothing is added or moved. */
-export const publishShort = (value: number) => {
-  if (value === short) return;
-  short = value;
-  for (const listener of listeners) listener();
-};
-export const subscribeShort = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
-export const readShort = () => short;
-
 /** A press this soon after somebody else's change was aimed at what stood before it. */
 export const MOMENT_MS = 1200;
 

@@ -40,7 +40,7 @@ export async function run(h, size) {
       const footer = picker.getByRole("link", { name: "My apps" });
       await footer.focus();
       read.resolve();
-      await page.locator(".gd-steps").waitFor();
+      await page.getByRole("region", { name: "Roll call" }).first().waitFor();
       assert.ok(
         await footer.evaluate((node) => node === document.activeElement),
         "Opening the game reset the app picker",
@@ -79,7 +79,7 @@ export async function run(h, size) {
     await t.page.getByRole("link", { name: "Open roll call" }).click();
     await t.page.waitForURL(/\/apps\/gameday\/g1\?/);
     await t.page
-      .getByRole("heading", { name: "Blue Team vs Wolves" })
+      .getByRole("heading", { level: 2, name: /^vs Wolves .*Puck drop/ })
       .waitFor();
     assert.equal(await t.page.getByRole("heading", { level: 1 }).count(), 1);
     // The next lineup is a place of the bar itself: Next leads home.
@@ -148,7 +148,8 @@ export async function run(h, size) {
       (s) => (s.games = [game("g1", { status: "cancelled" })]),
     );
     await t.page.goto(url("/g1"));
-    await t.page.getByText("Cancelled.").waitFor();
+    await t.page.getByRole("region", { name: "Cancelled" }).first().waitFor();
+    await t.page.getByRole("button", { name: "Details" }).click();
     await t.page.getByRole("link", { name: "Change game" }).waitFor();
     await shot(t, "game-cancelled");
     await t.context.close();
