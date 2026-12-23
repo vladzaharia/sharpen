@@ -464,7 +464,12 @@ try {
       );
       await page.route(`${origin}/api/settings**`, async (route) => {
         if (route.request().method() !== "POST")
-          return route.fulfill({ json: read() });
+          // The office counts failed imports beside the page: a list of its own.
+          return route.fulfill({
+            json: new URL(route.request().url()).searchParams.has("sync")
+              ? []
+              : read(),
+          });
         const payload = route.request().postDataJSON();
         writes.push(payload);
         if (behaviour.revoke) {
@@ -1626,7 +1631,8 @@ try {
           CHANNELS[0].id,
         );
         await modal.getByLabel("Channel").selectOption(CHANNELS[2].id);
-        await modal.getByRole("button", { name: "Cancel" }).click();
+        await modal.getByRole("button", { name: "Close", exact: true }).click();
+        await modal.waitFor({ state: "hidden" });
         assert.equal(writes.length, 0);
         await posts.getByRole("button", { name: "Post service panel" }).click();
         assert.equal(
@@ -1867,21 +1873,28 @@ try {
     await scenario("routing", {}, async ({ page, open, shot, writes }) => {
       await open("");
       await page
-        .getByRole("main")
-        .getByRole("link", { name: "Channels", exact: true })
+        .locator("a.office-settings__row")
+        .filter({ has: page.getByText("Channels", { exact: true }) })
         .click();
       // The settings index also has Weekly posts. Wait until we have
       // entered Channels before checking its own links and active rail.
       await page.getByRole("heading", { name: "Channels", level: 1 }).waitFor();
-      assert.equal(await page.locator(".settings-rail [data-tour]").count(), 0);
+      // The places beside the page carry none of the page's tour stops.
+      assert.equal(
+        await page.locator('.shell-everything [data-tour^="office-"]').count(),
+        0,
+      );
       const weekly = page
         .getByRole("main")
-        .getByRole("link", { name: "Weekly posts", exact: true })
+        .locator("a")
+        .filter({ has: page.getByText("Weekly posts", { exact: true }) })
         .last();
       await weekly.waitFor();
       if (!compact)
         assert.equal(
-          await page.locator(".settings-rail [aria-current=page]").count(),
+          await page
+            .locator('.shell-everything a[aria-current="page"]:visible')
+            .count(),
           1,
         );
       await weekly.click();
