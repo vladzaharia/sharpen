@@ -568,6 +568,7 @@ const CALLS: Record<string, Owner> = {
     "detachEquipmentServer",
     "equipmentDescriptor",
     "sharpeningSessions",
+    "sharpeningCounts",
     "schedulingView",
     "eventRoster",
     "liveRoster",
