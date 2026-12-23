@@ -1,7 +1,8 @@
 import { counted, REVIEW_ROSTER_MATCH } from "../../copy";
 import { isReviewGuild } from "../../core/review-scope";
+import { refused } from "../../discord/refusals";
 import { escapeMarkdown } from "../../discord-layout";
-import { privateReply } from "../../discord-ui";
+import { privateMessage, privateReply } from "../../discord-ui";
 import { textEmoji } from "../../emojis";
 import { InputError } from "../../errors";
 import { isSnowflake, type MessageRows } from "../../protocol";
@@ -203,11 +204,8 @@ export function training(
   const action = target.action?.slice(6) ?? "";
   const ice = action === "ice" || action.startsWith("ice-");
   function refuse(title: string, rows: MessageRows) {
-    const reply = privateReply(title, rows);
     // Retire an expired confirmation or recording link in its private panel.
-    return ice && (i.message?.flags ?? 0) & 64
-      ? { type: 7, data: reply.data }
-      : reply;
+    return privateMessage(refused(title, rows), ice ? i : undefined);
   }
   if (
     !isSnowflake(guildId) ||

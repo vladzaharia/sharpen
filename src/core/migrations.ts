@@ -420,6 +420,22 @@ export const CORE_MIGRATIONS: Migration[] = [
       );
     },
   },
+  {
+    // How a queued message arrives (one queued before this goes out as it did), and the refused forms kept for their writers.
+    name: "core-0018-rings-and-held-forms",
+    run: (sql) => {
+      addColumns(sql, "notices", [
+        ["ring", "TEXT NOT NULL DEFAULT 'dm.night'"],
+        ["starts_at", "INTEGER"],
+      ]);
+      sql.exec(
+        `CREATE TABLE IF NOT EXISTS held_forms (
+          id TEXT PRIMARY KEY, user_id TEXT NOT NULL, form TEXT NOT NULL,
+          "values" TEXT NOT NULL, until INTEGER NOT NULL
+        )`,
+      );
+    },
+  },
 ];
 
 /**

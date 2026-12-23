@@ -249,6 +249,8 @@ function queue(
           ? nudgeNoticeId(game.id, game.starts_at, who.discordId)
           : gameDayNoticeId(game.id, game.starts_at, who.discordId),
       userId: who.discordId,
+      ring: kind === "nudge" ? "dm.toAnswer" : "dm.night",
+      startsAt: game.starts_at,
       module: "team",
       at: at * 1000,
       message:
@@ -406,38 +408,15 @@ export function gameDayDueAt(
 const HOLD = 4_102_444_800_000;
 
 /**
- * Sets the send time of the Moved, Cancelled, Moved up and duty DMs a change queued (design 8.4). Inside quiet
- * hours they wait for the end of them, unless the game starts before that: a change to a game
- * that begins before quiet hours end goes at once, or waiting would make it useless.
+ * Releases the Moved, Cancelled, Moved up and duty DMs a change queued (design 8.4). The ring table says
+ * which of them wait for quiet hours to end.
  */
 function releaseChanges(core: Core, now: number) {
-  const time = quietTimes(core);
-  const sql = core.storage.sql;
-  for (const { id } of sql
-    .exec<{ id: string }>(
-      "SELECT id FROM notices WHERE module = 'team' AND next_attempt = ?",
-      HOLD,
-    )
-    .toArray()) {
-    const match =
-      MOVED.exec(id) ??
-      CANCELLED.exec(id) ??
-      MOVED_UP.exec(id) ??
-      DUTY_ID.exec(id);
-    const game = match ? findGame(sql, match[1] ?? "") : undefined;
-    let at = now;
-    if (time && game) {
-      const quiet = quietAdjust(
-        now,
-        undefined,
-        time.timeZone,
-        time.team.quietStart,
-        time.team.quietEnd,
-      );
-      if (quiet < game.starts_at) at = quiet;
-    }
-    sql.exec("UPDATE notices SET next_attempt = ? WHERE id = ?", at * 1000, id);
-  }
+  core.storage.sql.exec(
+    "UPDATE notices SET next_attempt = ? WHERE module = 'team' AND next_attempt = ?",
+    now * 1000,
+    HOLD,
+  );
 }
 
 /** Queues the nudges and game-day DMs that are due. Safe to run again. Returns how many were queued. */
@@ -850,6 +829,8 @@ export function queueLineupChanged(
     enqueueNotice(core.storage, {
       id: lineupNoticeId(game.id, game.starts_at, who.discordId),
       userId: who.discordId,
+      ring: "dm.line",
+      startsAt: game.starts_at,
       module: "team",
       replace: true,
       at: at * 1000,
@@ -950,6 +931,8 @@ export function queueMoved(sql: Sql, gameId: string, reask: boolean): number {
       {
         id: movedNoticeId(game.id, game.starts_at, reask, who.discordId),
         userId: who.discordId,
+        ring: "dm.moved",
+        startsAt: game.starts_at,
         module: "team",
         at: HOLD,
         message: movedMessage(game, "", reask, undefined),
@@ -1059,6 +1042,8 @@ export function queueCancelled(sql: Sql, gameId: string): number {
       {
         id: cancelledNoticeId(game.id, game.revision, who.discordId),
         userId: who.discordId,
+        ring: "dm.cancelled",
+        startsAt: game.starts_at,
         module: "team",
         at: HOLD,
         message: cancelledMessage(game, ""),
@@ -1109,6 +1094,8 @@ export function queueAnsweredFor(
   enqueueNotice(core.storage, {
     id,
     userId: who.discordId,
+    ring: "dm.answeredFor",
+    startsAt: game.starts_at,
     module: "team",
     message: answeredForMessage(game, guildId, status, by),
     at: Date.now() + ANSWERED_DELAY_MS,
@@ -1204,6 +1191,8 @@ export function queueGameDayEdits(sql: Sql, gameId: string, onlyUser?: string) {
       {
         id: gameDayEditId(gameId, row.user_id),
         userId: row.user_id,
+        ring: "dm.night",
+        startsAt: null,
         module: "team",
         replace: true,
         at: Date.now() + EDIT_DEBOUNCE_MS,

@@ -413,6 +413,7 @@ export function arenaHash(week: ArenaWeek): string {
 }
 
 const arenaKind = (kind: SessionKind): PostKind => ({
+  ring: "ice.week",
   render(core: Core, post: Post): Message | null {
     const id = parseArenaPostId(post.id);
     const s = spSettings(core.storage.sql);

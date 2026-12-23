@@ -19,6 +19,8 @@ const broken = (what: string) => () => {
 };
 /** Every hook throws. A later package that adds a hook adds it here. */
 const brokenKind: PostKind = {
+  ring: broken("ring"),
+  startsAt: broken("startsAt"),
   render: broken("render"),
   phase: broken("phase"),
   edges: broken("edges"),

@@ -1,5 +1,13 @@
 import { runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { Core, Post } from "../src/core/module";
 import { ALERT_POSTS, detectAlerts } from "../src/team/alerts";
 import { answer } from "../src/team/availability";
@@ -19,6 +27,9 @@ import type { Workshop } from "../src/workshop";
 import { registerDivisionFake } from "./division-fake";
 import { channelId, guildId, interaction, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
+
+// By day: at night a message waits for the morning.
+beforeEach(() => vi.setSystemTime(new Date("2030-01-01T20:00:00Z")));
 
 // The owner's hardest rule: nobody receives a rating, level, band or tier, or the reason for a seat, and only a
 // Captain, an Alternate or a manager acting for the team is told the method's name. This file collects what each

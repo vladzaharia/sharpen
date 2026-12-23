@@ -232,7 +232,7 @@ describe("own phone on the Discord profile", () => {
     for (const action of ["ranks", "claim"]) {
       const reply = await press(mine, `tm:dm:${guildId}:-:${action}`);
       expect(reply).not.toContain("Number");
-      expect(reply).toContain("This button expired");
+      expect(reply).toContain("That button is out of date. Nothing was saved");
     }
   });
 

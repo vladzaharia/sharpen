@@ -42,6 +42,11 @@ let controlless = false;
 export function allowNoControl() {
   controlless = true;
 }
+/** Every new channel message that was given its ring, as JSON. */
+const rung = new Set<string>();
+const withoutFiles = (message: object) =>
+  JSON.stringify({ ...message, attachments: undefined });
+globalThis.__messageRung = (message) => rung.add(withoutFiles(message));
 /** Every distinct message of the running test; the reporter gathers them across the suite. */
 const collected = new Set<string>();
 const check = (message: unknown, allowDraft = false) => {
@@ -69,6 +74,7 @@ Response.prototype.json = async function <T>(this: Response): Promise<T> {
 beforeEach(async () => {
   broken.clear();
   collected.clear();
+  rung.clear();
   controlless = false;
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2030-01-01T12:00:00Z"));
@@ -84,7 +90,19 @@ beforeEach(async () => {
     .mockReset()
     .mockRejectedValue(new Error("Unexpected network request in test"));
   vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
-    for (const message of await discordRequestMessages(...args)) check(message);
+    const method = args[1]?.method ?? "GET";
+    for (const message of await discordRequestMessages(...args)) {
+      check(message);
+      const { flags = 0 } = message as { flags?: number };
+      if (method === "PATCH" && flags & 4096)
+        broken.add("an edit is marked silent");
+      if (
+        method === "POST" &&
+        /\/channels\/\d+\/messages$/.test(String(args[0])) &&
+        !rung.has(withoutFiles(message as object))
+      )
+        broken.add("a new message without a ring");
+    }
     return outbound(...args);
   });
   // A send no test expects fails, like an unexpected network request.
