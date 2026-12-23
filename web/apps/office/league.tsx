@@ -1,6 +1,6 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Ellipsis, Trophy } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import {
   Button,
   Empty,
@@ -20,6 +20,8 @@ import {
   LEAGUE_UPDATE_NOW,
   LINK_A_TEAM,
 } from "../../../src/copy";
+import { Styles } from "../../shell/styles";
+import { plural } from "../../team/format";
 import { InFlight } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { useSyncHistory } from "./attempts";
@@ -34,7 +36,9 @@ import {
   useUpload,
 } from "./league-place";
 import { type LeagueRead, useLeagueSync } from "./league-sync";
-import { OldSeasons } from "./old-seasons";
+import seasonCss from "./season.css?url";
+import { Lanes, seasonDates, useSeason } from "./season-lanes";
+import { SeasonList } from "./season-list";
 import { sourceParts } from "./sync-words";
 
 function LeaveLeague({ guild }: { guild: string }) {
@@ -140,7 +144,11 @@ function League({ data }: { data: LeagueRead }) {
       {at === "review" ? (
         <ChangeList data={data} />
       ) : at === "seasons" ? (
-        <OldSeasons key={String(administrator)} data={data} />
+        <SeasonList
+          key={String(administrator)}
+          data={data}
+          onAdd={upload.able ? () => upload.open("") : undefined}
+        />
       ) : (
         <Teams data={data} sync={sync} upload={upload} />
       )}
@@ -159,6 +167,9 @@ function Teams({
   upload: ReturnType<typeof useUpload>;
 }) {
   const { guild } = useWorkspace();
+  const next = data.seasons?.find(
+    (season) => season.key === data.newSeason?.key,
+  );
   const search = useSearch({ strict: false });
   const history = useSyncHistory();
   const action = (team: LeagueTeam, failed: boolean) => (
@@ -239,11 +250,23 @@ function Teams({
           {LEAGUE_NO_TEAM_LINKED(data.features.sources[0]?.name ?? "")}
         </Empty>
       )}
+      {data.seasons
+        ?.filter((season) => season.status === "running")
+        .map((season) => (
+          <Running key={season.key} season={season} />
+        ))}
       {data.newSeason && (
         <Group name="New season">
           <div className="office-league__season">
             <Trophy aria-hidden />
-            <b>{data.newSeason.name}</b>
+            <span>
+              <b>{data.newSeason.name}</b>
+              {next && (
+                <small>
+                  {seasonDates(next.first, next.last, data.timeZone)}
+                </small>
+              )}
+            </span>
             <Link
               className={buttonClass({})}
               to="/league/seasons/$seasonId"
@@ -258,5 +281,37 @@ function Teams({
         </Group>
       )}
     </>
+  );
+}
+
+/** A season being played: the line of its games for each team. */
+function Running({
+  season,
+}: {
+  season: NonNullable<LeagueRead["seasons"]>[number];
+}) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const data = useSeason(season.key, true).data;
+  if (!data) return null;
+  const games = data.schedule.reduce((sum, team) => sum + team.games, 0);
+  return (
+    <Group
+      name={season.name}
+      fact={games ? plural(games, "game") : undefined}
+      action={
+        <Link
+          className={buttonClass({})}
+          to="/league/seasons/$seasonId"
+          params={{ seasonId: season.id }}
+          search={scopedSearch(search, guild, { season: season.key })}
+        >
+          Open season
+        </Link>
+      }
+    >
+      <Styles href={seasonCss} />
+      <Lanes data={data} />
+    </Group>
   );
 }

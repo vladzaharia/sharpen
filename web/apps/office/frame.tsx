@@ -337,6 +337,7 @@ export function OfficeFrame({
             isCurrent("/dashboard", shownPath) ||
             shownPath === "/rules" ||
             shownPath === "/league" ||
+            shownPath.startsWith("/league/seasons/") ||
             shownPath === "/sync-history" ||
             shownPath === "/setup" ||
             shownPath === "/players" ||

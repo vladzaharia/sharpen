@@ -19,20 +19,12 @@ import { Sweater } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { jerseySettings } from "../../../src/core/jerseys";
-import {
-  ApiError,
-  appHref,
-  embedded,
-  get,
-  openOutside,
-  type Teams,
-} from "../../client";
+import { appHref, embedded, openOutside, type Teams } from "../../client";
 import { QueryContent, QueryFailure } from "../../dashboard";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { useOwnProfilePath } from "../../own-profile";
 import { Styles } from "../../shell/styles";
 import { DisciplinePanel, DisciplineSummary } from "../../team/discipline";
-import { UploadFile } from "../../team/league";
 import { describe } from "../../team/messages";
 import { channelName, roleGone, roleName } from "../../team-links";
 import { IconButton, toast, when } from "../../ui";
@@ -55,6 +47,7 @@ import { HonePlus, PlusMark, RankingSources } from "./team-film";
 import { TeamLineups } from "./team-lineups";
 import { TeamMembers } from "./team-members";
 import { linkOf, useTeams } from "./teams-data";
+import { UploadFile } from "./upload";
 
 /** One team, beside the list. */
 export function TeamPane({

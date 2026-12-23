@@ -2759,22 +2759,6 @@
   }
 }
 
-/* season playoffs (T49a) */
-@layer features {
-  .season-controls {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-sm);
-  }
-  @media (max-width: 600px) {
-    .season-controls {
-      inline-size: 100%;
-      justify-content: flex-start;
-    }
-  }
-}
-
 /* Front Office filters and row treatments. SharpenUI supplies the shared list layout. */
 @layer features {
   .filter-bar {
@@ -2865,28 +2849,6 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 0.1rem;
     padding-block: 0.5rem;
-  }
-}
-
-/* League and season */
-@layer features {
-  .league-desk {
-    container: league-desk / inline-size;
-  }
-  .league-columns {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-    gap: var(--space);
-  }
-  @container league-desk (width >= 56rem) {
-    .league-columns:has(> :nth-child(2)) {
-      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-      column-gap: clamp(var(--space), 3cqi, 42px);
-    }
-    .league-columns .panel-heading {
-      min-block-size: var(--control-height);
-    }
   }
 }
 

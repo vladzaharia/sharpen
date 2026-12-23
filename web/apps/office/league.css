@@ -61,9 +61,15 @@
       block-size: 22px;
       color: var(--muted);
     }
-    & > b {
+    & > span {
+      display: grid;
       flex: 1 1 8rem;
+      min-inline-size: 0;
       overflow-wrap: anywhere;
+    }
+    & small {
+      color: var(--muted);
+      font-size: var(--t-small);
     }
   }
 
