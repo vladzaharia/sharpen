@@ -261,3 +261,151 @@ export function checkSharing(capture) {
     assert.deepEqual(t.errors, []);
   };
 }
+
+/** The plan from nothing to a logged session with the keyboard alone, with motion reduced. */
+/** @param {(t: Harness, name: string) => Promise<void>} capture */
+export function checkKeyboard(capture) {
+  /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
+  return async function keyboard(t, traffic, { staff }) {
+    const { page } = t;
+    /** @param {string | RegExp} name */
+    const button = (name) => page.getByRole("button", { name, exact: true });
+    /** @param {string | RegExp} name */
+    const title = (name) =>
+      page.getByRole("heading", { name, level: 1 }).waitFor();
+    /** Tabs until `target` holds the focus, as a person would. */
+    const reach = async (
+      /** @type {import("playwright").Locator} */ target,
+    ) => {
+      await target.waitFor();
+      for (let presses = 0; presses < 120; presses++) {
+        if (await target.evaluate((el) => el === document.activeElement))
+          return;
+        await page.keyboard.press("Tab");
+      }
+      assert.fail(`Tab never reaches ${target}`);
+    };
+    const press = async (
+      /** @type {import("playwright").Locator} */ target,
+      key = "Enter",
+    ) => {
+      await reach(target);
+      await page.keyboard.press(key);
+    };
+    const plan = new URL(page.url());
+    plan.searchParams.set("section", "plan");
+    await page.goto(plan.href);
+    await title(/^No drills ?yet$/);
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("button")].some((b) =>
+        /^Build (a plan|session)$/.test(b.textContent ?? ""),
+      ),
+    );
+    if (await button("Build a plan").count())
+      await press(button("Build a plan"));
+    const minutes = page.getByRole("spinbutton", { name: "Minutes" });
+    await reach(minutes);
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("30");
+    // The arrows choose within the group.
+    const solo = page.getByRole("radio", { name: "Solo", exact: true });
+    const pair = page.getByRole("radio", { name: "Pair", exact: true });
+    const group = page.getByRole("radio", { checked: true }).first();
+    await reach(group);
+    for (let i = 0; i < 4 && !(await pair.isChecked()); i++)
+      await page.keyboard.press("ArrowRight");
+    assert.equal(await pair.isChecked(), true);
+    assert.equal(await solo.isChecked(), false);
+    const first = page.getByRole("combobox", { name: "Skater 1", exact: true });
+    await reach(first);
+    // Typing a name picks it without opening the list.
+    const name = await first.locator("option").nth(1).textContent();
+    await page.keyboard.type((name ?? "").slice(0, 3));
+    assert.notEqual(await first.inputValue(), "");
+    await press(button("Build session"));
+    await title(/^\d+ of ?30 min$/);
+
+    const drills = page
+      .getByRole("list", { name: "Session plan", exact: true })
+      .getByRole("button", { name: /, \d+ min$/ });
+    const names = () =>
+      drills.evaluateAll((all) =>
+        all.map((b) => b.getAttribute("aria-label")?.replace(/, \d+ min$/, "")),
+      );
+    const before = await names();
+    assert.ok(before.length > 1);
+    await press(button("Reorder"));
+    const order = page
+      .getByRole("dialog", { name: "Drill order", exact: true })
+      .or(page.getByRole("region", { name: "Drill order", exact: true }));
+    await press(order.getByRole("button", { name: /^Move .* up$/ }).last());
+    await press(order.getByRole("button", { name: "Apply order" }));
+    await order.waitFor({ state: "detached" });
+    const after = [...before];
+    after.splice(-2, 2, before.at(-1), before.at(-2));
+    // The list takes the new order when the save answers.
+    await page.waitForFunction(
+      (first) =>
+        document
+          .querySelector(
+            '[aria-label="Session plan"] li:nth-last-child(2) button',
+          )
+          ?.getAttribute("aria-label")
+          ?.startsWith(first ?? "-"),
+      after.at(-2),
+    );
+    assert.deepEqual(await names(), after);
+    await capture(t, `${staff ? "rally" : "stride"}-keyboard-plan`);
+
+    await press(button(staff ? "Run practice" : "Start session"));
+    await title(/^Drill 1 of/);
+    await press(button("Next"));
+    await title(/^Drill 2 of/);
+    assert.deepEqual(
+      await page.evaluate(() =>
+        document
+          .getAnimations()
+          .filter(
+            (a) =>
+              a.playState === "running" &&
+              Number(a.effect?.getComputedTiming().duration) > 100,
+          )
+          .map((a) => String(/** @type {any} */ (a).animationName ?? a.id)),
+      ),
+      [],
+      "Nothing runs on by itself with motion reduced",
+    );
+    await capture(t, `${staff ? "rally" : "stride"}-keyboard-running`);
+    await press(button(staff ? "End practice" : "End session"));
+    const asked = page.getByRole("dialog", {
+      name: staff ? "End practice?" : "End session?",
+    });
+    // The question opens on the answer that loses nothing, and Escape is that answer.
+    await asked.getByRole("button", { name: "Keep going" }).waitFor();
+    await page.waitForFunction(
+      () => document.activeElement?.textContent === "Keep going",
+    );
+    await page.keyboard.press("Escape");
+    await asked.waitFor({ state: "hidden" });
+    await press(button(staff ? "End practice" : "End session"));
+    await press(
+      asked.getByRole("button", {
+        name: staff ? "End practice" : "Log what you did",
+      }),
+    );
+    if (!staff) {
+      await press(button("Log"));
+      await page.getByText("1 session", { exact: true }).waitFor();
+      await page
+        .getByText("Staggered entry", { exact: true })
+        .first()
+        .waitFor();
+      await capture(t, "stride-keyboard-log");
+    } else await title(/^\d+ of ?30 min$/);
+    assert.deepEqual(
+      traffic.writes.map((w) => w.action === "practice" && w.change.op),
+      staff ? ["build", "edit"] : ["build", "edit", "complete"],
+    );
+    assert.deepEqual(t.errors, []);
+  };
+}

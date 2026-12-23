@@ -53,7 +53,11 @@ import {
 } from "./hone-replay-check.mjs";
 import { dates, gameId } from "./hone-replay-fixture.mjs";
 import { checkScouting } from "./hone-scout-check.mjs";
-import { checkSessions, checkSharing } from "./hone-session-check.mjs";
+import {
+  checkKeyboard,
+  checkSessions,
+  checkSharing,
+} from "./hone-session-check.mjs";
 import {
   checkAway,
   checkCoaching,
@@ -2604,6 +2608,8 @@ async function checkTraining() {
   await check(sizes[1], { staff: true, tier: "plus" }, checkSessions);
   await check(sizes[0], { tier: "plus" }, checkSharing(capture));
   await check(sizes[2], { staff: true }, checkSharing(capture));
+  await check(sizes[0], { tier: "plus" }, checkKeyboard(capture));
+  await check(sizes[0], { staff: true }, checkKeyboard(capture));
   for (const size of sizes)
     await check(
       size,
