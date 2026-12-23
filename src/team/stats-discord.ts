@@ -234,13 +234,22 @@ function seasonPicture(
         viewer,
       )
       .toArray()[0] ?? {};
+  // A goalie's marks are the goals against each night, never points; with no figure for them there are none.
+  const inGoal = games.filter((g) => g.goalie);
+  const marks =
+    inGoal.length * 2 <= games.length
+      ? games.map((g) => g.points)
+      : inGoal.some((g) => g.saves || g.goalsAgainst)
+        ? inGoal.map((g) => g.goalsAgainst)
+        : [];
   const data = {
     us,
     who: who?.name ?? "",
     number: number ?? "",
     kit: "dark" as const,
     ...figure,
-    games: games.map((g) => (g.goalie ? 0 : g.points)),
+    games: marks,
+    played: games.length,
     next: !!nextGame(sql, [team]),
     season: term,
   };

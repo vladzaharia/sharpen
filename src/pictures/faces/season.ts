@@ -25,8 +25,10 @@ export type Season = {
   big: string;
   /** "points", or "saved". */
   word: string;
-  /** One mark for each game played, oldest first: what he scored in it. */
+  /** One mark for each game, oldest first: a skater's points, a goalie's goals against. */
   games: number[];
+  /** Games played: the stub's count. */
+  played: number;
   /** Whether a game is coming. */
   next: boolean;
   season: string;
@@ -59,7 +61,7 @@ function marks(data: Season, ink: string) {
 /** His season: his sweater, the figure that counts, and a mark for every game. */
 export function season(data: Season, alt: string) {
   const u = paint(data.us);
-  const played = data.games.length;
+  const { played } = data;
   const drawn = ticket(
     field(u.field) +
       band(256, 326, u.deep) +
@@ -67,7 +69,7 @@ export function season(data: Season, alt: string) {
       fill(data.big, 280, 232, 176, 250, u.ink) +
       words(data.word, 280, 312, 42, 250, u.onDeep, { wide: 90 }) +
       named(data, 0, 26, 262) +
-      marks(data, u.deep),
+      (data.games.length ? marks(data, u.deep) : ""),
     stub(
       {
         day: played === 1 ? "Game" : "Games",
