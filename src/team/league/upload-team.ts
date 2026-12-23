@@ -204,6 +204,8 @@ function oneMovedPerPerson(core: Core, moved: Move[]) {
         gameId: move.id,
         startsAt: at,
         was: move.was,
+        // The id ends `moved:<start>:<r or s>:<person>`.
+        dated: notice.id.split(":").at(-2) === "r",
       };
       const seen = people.get(notice.user_id);
       if (seen) {

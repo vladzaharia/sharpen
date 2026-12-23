@@ -618,6 +618,8 @@ export type MovedMany = {
   startsAt: number;
   /** The start it had before. */
   was: number;
+  /** The game went to another date. */
+  dated: boolean;
 }[];
 
 /** The Moved DM is sent or given up: its list of games goes with it. */
@@ -629,7 +631,6 @@ function movedMany(
   core: Core,
   noticeId: string,
   discordId: string,
-  reask: boolean,
   nowMs: number,
   entries: MovedMany,
 ): "send" | "drop" {
@@ -648,7 +649,8 @@ function movedMany(
     )
       continue;
     const mine = answerOf(sql, game.id, who.personId);
-    if (reask ? mine && !mine.reconfirm : mine?.status === "out") continue;
+    if (entry.dated ? mine && !mine.reconfirm : mine?.status === "out")
+      continue;
     lines.push({ game, was: entry.was, to: entry.startsAt });
   }
   if (!guildId || !lines.length) {
@@ -681,14 +683,7 @@ function changeReady(
     ? core.storage.kv.get<MovedMany>(movedManyKey(noticeId))
     : undefined;
   if (moved && many)
-    return movedMany(
-      core,
-      noticeId,
-      moved[4] ?? "",
-      moved[3] === "r",
-      nowMs,
-      many,
-    );
+    return movedMany(core, noticeId, moved[4] ?? "", nowMs, many);
   const gameId = (moved ?? cancelled)?.[1] ?? "";
   const discordId = moved ? (moved[4] ?? "") : (cancelled?.[2] ?? "");
   const game = findGame(sql, gameId);
