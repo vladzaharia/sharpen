@@ -1,0 +1,503 @@
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { ChevronLeft } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  clearToasts,
+  DataTable,
+  Empty,
+  Field,
+  Form,
+  Pending,
+  SelectField,
+  Switch,
+  toast,
+} from "../../../../packages/ui/src";
+import {
+  type CreditGrant,
+  creditWords,
+  MAX_GRANT,
+} from "../../../../src/credits/catalog";
+import type { PlatformCredits } from "../../../../src/credits/report";
+import { appHref, get, post } from "../../../client";
+import {
+  CreditActivity,
+  CreditMonth,
+  nextCreditPage,
+} from "../../../credit-activity";
+import creditStyles from "../../../credits.css?url";
+import { PrivateRead } from "../../../platform-read";
+import { accessRefused } from "../../../query-client";
+import { Task } from "../../../shell/side";
+import { Styles } from "../../../shell/styles";
+import { Facts, Screen, useGo } from "./parts";
+
+type Read = PlatformCredits & { csrf: string };
+type Report = NonNullable<Read["report"]>;
+type Player = Report["players"][number];
+type Recipient = { teamId: string; name: string; userId: string | null };
+
+const money = (digits: number) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: digits,
+  });
+const rounded = money(2);
+const exact = money(6);
+const amount = (format: Intl.NumberFormat, micros: number) =>
+  format.format(micros / 1_000_000);
+const playerName = (player: Player) =>
+  player.number ? `${player.name} #${player.number}` : player.name;
+const endpoint = (guild: string) => `/api/platform/servers/${guild}/credits`;
+
+// Keep the confirmation and its original request id on a failed delivery.
+// Retrying a lost response can never grant the same credits twice.
+function Grant({
+  guild,
+  csrf,
+  recipient,
+  close,
+}: {
+  guild: string;
+  csrf: string;
+  recipient: Recipient;
+  close: () => void;
+}) {
+  const client = useQueryClient();
+  const [typed, setTyped] = useState("");
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const [request, confirm] = useState<CreditGrant>();
+  const sending = useRef(false);
+  const write = useMutation({
+    gcTime: 0,
+    mutationFn: (grant: CreditGrant) =>
+      post<{ status: "granted" | "duplicate" }>(
+        endpoint(guild),
+        "",
+        csrf,
+        grant,
+      ),
+    onSuccess: ({ status }, grant) => {
+      close();
+      toast(
+        status === "duplicate"
+          ? "Credits already granted."
+          : `Granted ${creditWords(grant.amount)} to ${recipient.name}.`,
+        "neutral",
+        `platform:${guild}`,
+      );
+      void client.invalidateQueries({
+        queryKey: ["platform", "server", guild, "credits"],
+      });
+      void client.invalidateQueries({ queryKey: ["platform", "audit"] });
+    },
+    onError: async (error) => {
+      if (accessRefused(error)) {
+        close();
+        await client.resetQueries({ queryKey: ["platform", "server", guild] });
+      }
+    },
+    onSettled: () => {
+      sending.current = false;
+    },
+  });
+  if (request)
+    return (
+      <ConfirmDialog
+        title={`Grant ${creditWords(request.amount)} to ${recipient.name}?`}
+        confirm="Grant credits"
+        cancel="Back"
+        busy={write.isPending}
+        error={write.error}
+        onClose={() => {
+          write.reset();
+          confirm(undefined);
+        }}
+        onConfirm={() => {
+          if (sending.current) return;
+          sending.current = true;
+          write.mutate(request);
+        }}
+      >
+        {recipient.userId && <p>Discord ID {recipient.userId}</p>}
+        {write.isPending && <Pending />}
+      </ConfirmDialog>
+    );
+  return (
+    <Task
+      title="Grant credits"
+      fact={recipient.name}
+      onClose={close}
+      footer={
+        <>
+          <Button onClick={close}>Cancel</Button>
+          <Button type="submit" form="platform-grant" variant="primary">
+            Review grant
+          </Button>
+        </>
+      }
+    >
+      <Form
+        id="platform-grant"
+        onSubmit={(event) => {
+          event.preventDefault();
+          confirm({
+            teamId: recipient.teamId,
+            userId: recipient.userId,
+            amount: Number(typed),
+            requestId,
+          });
+        }}
+      >
+        <Field label="Credits">
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={MAX_GRANT}
+            step={1}
+            required
+            value={typed}
+            onChange={(event) => {
+              setTyped(event.target.value);
+              setRequestId(crypto.randomUUID());
+            }}
+          />
+        </Field>
+      </Form>
+    </Task>
+  );
+}
+
+/** What the month cost, to the cent unless the exact amounts are asked for. */
+function Costs({
+  costs,
+  summary,
+  balance,
+}: Pick<Report, "costs" | "summary" | "balance">) {
+  const [precise, setPrecise] = useState(false);
+  const usd = (micros: number) => amount(precise ? exact : rounded, micros);
+  const rows: [string, string][] = [
+    [costs.priced ? "Total" : "Recorded total", usd(costs.total)],
+    ["OpenAI", usd(costs.openai)],
+  ];
+  if (costs.anthropic) rows.push(["Anthropic", usd(costs.anthropic)]);
+  if (costs.priced || costs.recording)
+    rows.push(["Recordings", usd(costs.recording)]);
+  if (costs.priced || costs.processing)
+    rows.push(["Processing", usd(costs.processing)]);
+  if (costs.priced || costs.attempts)
+    rows.push(["Attempts", usd(costs.attempts)]);
+  rows.push(["Upload estimate", usd(costs.staging)]);
+  if (costs.priced || costs.fixed) rows.push(["Fixed fees", usd(costs.fixed)]);
+  rows.push(["On hold", usd(costs.held)]);
+  if (balance.plan === "regular" && costs.analysisUnavailable)
+    rows.push(["Video analysis", "Unavailable"]);
+  return (
+    <>
+      <Facts
+        items={[
+          ["Used", creditWords(summary.used)],
+          ["Held", creditWords(summary.reserved)],
+          ["Granted", creditWords(summary.granted)],
+        ]}
+      />
+      <table className="platform-costs">
+        <caption>Costs in USD</caption>
+        <tbody>
+          {rows.map(([name, value]) => (
+            <tr key={name}>
+              <th scope="row">{name}</th>
+              <td>{value}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <Switch
+        label="Exact amounts"
+        checked={precise}
+        onCheckedChange={setPrecise}
+      />
+    </>
+  );
+}
+
+export function CreditsPage({ guild }: { guild: string }) {
+  const [team, setTeam] = useState<string>();
+  const [month, setMonth] = useState<string>();
+  const [recipient, select] = useState<Recipient>();
+  const scope = `platform:${guild}`;
+  const choose = (selection: Recipient) => {
+    clearToasts(scope);
+    select(selection);
+  };
+  const query = useInfiniteQuery({
+    queryKey: ["platform", "server", guild, "credits", team, month],
+    queryFn: ({ signal, pageParam }) =>
+      get<Read>(endpoint(guild), {
+        signal,
+        values: pageParam ?? { team, month },
+      }),
+    initialPageParam: undefined as ReturnType<typeof nextCreditPage>,
+    getNextPageParam: ({ report }) =>
+      report ? nextCreditPage(report.teamId, report) : undefined,
+    gcTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+  });
+  useEffect(() => {
+    if (query.isError) {
+      select(undefined);
+      clearToasts(scope);
+    }
+    return () => clearToasts(scope);
+  }, [scope, query.isError]);
+  const go = useGo();
+  // Only what was already read: the credits do not name their server.
+  const server = useQueryClient().getQueryData<{
+    server?: { name: string | null };
+  }>(["platform", "server", guild])?.server?.name;
+  const back = () => go(`/platform/servers/${guild}`);
+  const toServer = (
+    <a
+      className="button button--secondary"
+      href={appHref(`/platform/servers/${guild}`)}
+      onClick={(event) => {
+        event.preventDefault();
+        back();
+      }}
+    >
+      Back to the server
+    </a>
+  );
+  return (
+    <Screen
+      title="Credits"
+      fact={server ?? undefined}
+      action={
+        <Button variant="quiet" onClick={back}>
+          <ChevronLeft size={18} aria-hidden /> Back to the server
+        </Button>
+      }
+    >
+      <Styles href={creditStyles} />
+      <PrivateRead query={query}>
+        {({ pages }) => {
+          const first = pages[0];
+          const report = first?.report;
+          if (!first || !report)
+            return (
+              <Empty action={toServer}>
+                {server ? `${server} has no teams` : "No teams."}
+              </Empty>
+            );
+          const club = first.teams.find((t) => t.id === report.teamId);
+          if (!club)
+            return (
+              <Empty
+                action={
+                  <Button
+                    onClick={() => {
+                      setTeam(undefined);
+                      setMonth(undefined);
+                    }}
+                  >
+                    Other teams
+                  </Button>
+                }
+              >
+                This team is gone
+              </Empty>
+            );
+          const nameOf = (id: string | null) => {
+            if (!id) return club.name;
+            const player = report.players.find((p) => p.userId === id);
+            return player ? playerName(player) : id;
+          };
+          const { balance } = report;
+          const grant = (userId: string | null, name: string) =>
+            choose({ teamId: club.id, userId, name });
+          return (
+            <>
+              <div className="platform-bar">
+                <SelectField
+                  label="Team"
+                  hideLabel
+                  value={club.id}
+                  onValueChange={(value) => {
+                    setTeam(value);
+                    setMonth(undefined);
+                    select(undefined);
+                  }}
+                  options={first.teams.map((t) => ({
+                    value: t.id,
+                    label: t.archived ? `${t.name} · Archived` : t.name,
+                  }))}
+                />
+                {club.archived && <Badge>Archived</Badge>}
+              </div>
+              <div className="platform-split">
+                <div className="platform-column">
+                  <section
+                    className="platform-section platform-balance"
+                    aria-labelledby="team-credits"
+                  >
+                    <div className="platform-head">
+                      <h2 id="team-credits">Team credits</h2>
+                      {!club.archived && (
+                        <Button
+                          variant="primary"
+                          aria-haspopup="dialog"
+                          aria-label="Grant team credits"
+                          onClick={() => grant(null, club.name)}
+                        >
+                          Grant
+                        </Button>
+                      )}
+                    </div>
+                    <p className="platform-total">
+                      <strong>
+                        {balance.available.toLocaleString("en-US")}
+                      </strong>{" "}
+                      left
+                    </p>
+                    {balance.included > 0 && (
+                      <meter
+                        aria-label="Used this month"
+                        max={balance.included}
+                        value={balance.used}
+                      />
+                    )}
+                    <Facts
+                      row
+                      items={[
+                        ["This month", balance.included],
+                        ["Extra", balance.grantBalance],
+                        ["Held", balance.reserved],
+                        ["Used", balance.used],
+                      ]}
+                    />
+                  </section>
+                  {!!report.players.length && (
+                    <section
+                      className="platform-section"
+                      aria-labelledby="player-credits"
+                    >
+                      <h2 id="player-credits">Player credits</h2>
+                      <DataTable
+                        label="Player credits"
+                        size={10000}
+                        columns={[
+                          { key: "player", label: "Player" },
+                          { key: "left", label: "Left", num: true },
+                          { key: "extra", label: "Extra", num: true },
+                          {
+                            key: "held",
+                            label: "Held",
+                            num: true,
+                            extra: true,
+                          },
+                          {
+                            key: "used",
+                            label: "Used",
+                            num: true,
+                            extra: true,
+                          },
+                          { key: "grant", label: "" },
+                        ]}
+                        rows={report.players.map((player) => ({
+                          id: player.userId,
+                          cells: [
+                            playerName(player),
+                            player.balance.available,
+                            player.balance.grantBalance,
+                            player.balance.reserved,
+                            player.balance.used,
+                            club.archived ? (
+                              ""
+                            ) : (
+                              <Button
+                                key="grant"
+                                aria-label={`Grant credits to ${playerName(player)}`}
+                                aria-haspopup="dialog"
+                                onClick={() =>
+                                  grant(player.userId, playerName(player))
+                                }
+                              >
+                                Grant
+                              </Button>
+                            ),
+                          ],
+                        }))}
+                      />
+                    </section>
+                  )}
+                </div>
+                <div className="platform-column">
+                  <section className="platform-section" aria-labelledby="usage">
+                    <div className="platform-head">
+                      <h2 id="usage">Team and players</h2>
+                      <CreditMonth
+                        {...report}
+                        change={(value) => {
+                          setTeam(club.id);
+                          setMonth(value);
+                        }}
+                      />
+                    </div>
+                    <Costs {...report} />
+                  </section>
+                  <section
+                    className="platform-section"
+                    aria-labelledby="activity"
+                  >
+                    <h2 id="activity">Activity</h2>
+                    <CreditActivity
+                      entries={pages.flatMap(
+                        (page) => page.report?.entries ?? [],
+                      )}
+                      loading={query.isFetching}
+                      next={
+                        query.hasNextPage
+                          ? () => void query.fetchNextPage()
+                          : undefined
+                      }
+                      details={(entry) =>
+                        [
+                          nameOf(entry.userId),
+                          entry.operatorId && `By ${entry.operatorId}`,
+                          entry.cost !== null && amount(exact, entry.cost),
+                          entry.held !== null &&
+                            `${amount(exact, entry.held)} on hold`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")
+                      }
+                    />
+                  </section>
+                </div>
+              </div>
+              {recipient?.teamId === club.id && !club.archived && (
+                <Grant
+                  key={first.csrf}
+                  guild={guild}
+                  csrf={first.csrf}
+                  recipient={recipient}
+                  close={() => select(undefined)}
+                />
+              )}
+            </>
+          );
+        }}
+      </PrivateRead>
+    </Screen>
+  );
+}

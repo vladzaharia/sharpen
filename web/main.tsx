@@ -122,7 +122,7 @@ function followDynamicType() {
 const RinkPage = lazy(() => import("./rinks/public"));
 const rinkPage = /^\/rinks(?:\/|$)/.test(location.pathname);
 const PlatformApp = lazy(async () => ({
-  default: (await import("./platform")).PlatformApp,
+  default: (await import("./apps/office/platform/app")).PlatformApp,
 }));
 const platform =
   location.pathname === "/platform" ||

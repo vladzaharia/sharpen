@@ -1,26 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { InlineCode } from "../packages/ui/src";
-import type {
-  FilmApproval,
-  FilmReservation,
-  FilmResult,
-} from "../src/platform-film";
-import { DEFAULT_TIMEZONE } from "../src/zones";
-import { ApiError, get, post } from "./client";
-import { ListRow, RowList } from "./list";
-import { PrivateRead } from "./platform-read";
-import { accessRefused } from "./query-client";
 import {
   Button,
   Checkbox,
   ConfirmDialog,
   Empty,
-  Modal,
+  InlineCode,
+  ListRow,
   Pending,
+  RowList,
   toast,
-  when,
-} from "./ui";
+} from "../../../../packages/ui/src";
+import type {
+  FilmApproval,
+  FilmReservation,
+  FilmResult,
+} from "../../../../src/platform-film";
+import { DEFAULT_TIMEZONE } from "../../../../src/zones";
+import { ApiError, get, post } from "../../../client";
+import { PrivateRead } from "../../../platform-read";
+import { accessRefused } from "../../../query-client";
+import { Task } from "../../../shell/side";
+import { when } from "../../../ui";
 
 type Read = { csrf: string; reservations: FilmReservation[] };
 type Selection = { reservation: FilmReservation; csrf: string };
@@ -61,8 +62,8 @@ export function FilmReview({
       close();
       toast(
         status === "duplicate"
-          ? "Reservation already counted."
-          : "Reservation counted in full.",
+          ? "This one was already counted"
+          : "Counted in full",
         "neutral",
         scope,
       );
@@ -101,7 +102,7 @@ export function FilmReview({
     const { reservation } = selected;
     return (
       <ConfirmDialog
-        title="Count this reservation in full?"
+        title="Count this analysis in full?"
         confirm="Count in full"
         tone="danger"
         busy={write.isPending}
@@ -131,7 +132,7 @@ export function FilmReview({
     );
   }
   return (
-    <Modal title="Analysis review" onClose={close} busy={write.isPending}>
+    <Task title="Analysis review" onClose={close} busy={write.isPending}>
       <PrivateRead query={query}>
         {({ reservations, csrf }) =>
           reservations.length ? (
@@ -169,11 +170,11 @@ export function FilmReview({
                 </Button>
               }
             >
-              No reservations to review.
+              Nothing to review
             </Empty>
           )
         }
       </PrivateRead>
-    </Modal>
+    </Task>
   );
 }
