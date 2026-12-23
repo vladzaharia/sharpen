@@ -255,24 +255,47 @@ export function boardOf(play: Play, frame: Frame) {
     return at;
   }
 
-  /** On a stick the puck lies beside the sweater, never on its number. */
+  /** On a stick the puck lies beside the sweater, never on its number. Above
+   * it, it keeps clear of the collar: there it would look like a head. */
   function beside(spot: Point, men: Point[]): Point {
     let [px, py] = spot;
     for (const [i, role] of play.roles.entries()) {
       const man = men[i];
       if (!man) continue;
-      const far = size * (role.acts ? 0.76 : role.ours ? 0.62 : 0.54);
+      const side = size * (role.acts ? 0.76 : role.ours ? 0.62 : 0.54);
+      const clear = (up: number) => side * (1 + 0.6 * Math.min(0, up) ** 2);
       const d = Math.hypot(px - man[0], py - man[1]);
-      if (d >= far) continue;
-      const near = Math.min(1, d / (far * 0.5));
       const [ux, uy] =
         d > 0.5 ? [(px - man[0]) / d, (py - man[1]) / d] : [0, 1];
+      if (d >= clear(uy)) continue;
+      const near = Math.min(1, d / (side * 0.5));
       const [vx, vy] = [ux * near, uy * near + 1 - near];
       const long = Math.hypot(vx, vy) || 1;
+      const far = clear(vy / long);
       px = man[0] + (vx / long) * far;
       py = man[1] + (vy / long) * far;
     }
-    return place(onIce([(px - x) / feet, (py - y) / feet], ice, 0.5));
+    [px, py] = place(onIce([(px - x) / feet, (py - y) / feet], ice, 0.5));
+    // Under the boards there is no room above, so it goes past the shoulder.
+    for (const [i, role] of play.roles.entries()) {
+      const [mx, my] = men[i] ?? [0, 0];
+      const man = size * role.scale;
+      const up = (my - py) / man;
+      if (Math.abs(px - mx) < man * 0.42 && up > 0.3 && up < 0.72)
+        px = mx + man * (px < mx ? -0.42 : 0.42);
+    }
+    return [px, py];
+  }
+
+  /** Every sweater, in the order of the roles, and the puck. */
+  function at(time: number) {
+    const men = play.roles.map((role) => {
+      const way = play.way[role.id];
+      return place(way ? way(time) : [0, 0]);
+    });
+    apart(men);
+    const puck = play.way.p;
+    return { men, puck: puck && beside(place(puck(time)), men) };
   }
 
   return {
@@ -282,15 +305,12 @@ export function boardOf(play: Play, frame: Frame) {
     feet,
     ice,
     place,
-    /** Every sweater, in the order of the roles, and the puck. */
-    at(time: number) {
-      const men = play.roles.map((role) => {
-        const way = play.way[role.id];
-        return place(way ? way(time) : [0, 0]);
-      });
-      apart(men);
-      const puck = play.way.p;
-      return { men, puck: puck && beside(place(puck(time)), men) };
+    at,
+    /** The way of the puck as it is drawn, so its trail ends in it. */
+    trail(from: number, to: number): Point[] {
+      return Array.from({ length: 21 }, (_, i) => {
+        return at(from + ((to - from) * i) / 20).puck ?? [];
+      }).filter((spot): spot is Point => spot.length === 2);
     },
     /** The way of one role between two times. */
     run(id: string, from: number, to: number): Point[] {

@@ -119,11 +119,7 @@ function draw(root: HTMLElement, board: Board, time: number) {
         ? ""
         : "hidden";
   set("done", time > 1 ? lineOf(board.run(play.scene.focus, 0, time)) : "");
-  if (puck)
-    set(
-      "puck",
-      lineOf(board.run("p", Math.max(0, time - 24), Math.max(1, time))),
-    );
+  if (puck) set("puck", lineOf(board.trail(Math.max(0, time - 24), time)));
 }
 
 /** The drawn play. The paint of the block is the ice: no sheet and no frame. */
