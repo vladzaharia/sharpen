@@ -1248,6 +1248,15 @@ async function savedCopy(options) {
     await page.getByRole("group", { name: "In the bag" }).waitFor();
     await quiet("bag");
     await snap(t, "offline-bag");
+    // A game that was never read has its way on the trip's own page too.
+    await page.goto(`${url("/settings")}&preference=trips&trip=game-g2`);
+    await page.getByRole("region", { name: "Trip", exact: true }).waitFor();
+    await pane(page, () => button(page, "Arrive").click());
+    const unread = page
+      .getByRole("main")
+      .getByRole("link", { name: "Open game" });
+    await unread.waitFor();
+    assert.ok((await unread.getAttribute("href")).includes("/games/g2"));
     // The way to a game needs no read of it.
     await page.goto(`${url("/settings")}&preference=trips&trip=game-removed`);
     await page

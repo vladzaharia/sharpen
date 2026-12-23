@@ -84,6 +84,7 @@ export function Tools({
   now,
   isLive,
   row,
+  gameId,
   lines,
   ended,
   answerer,
@@ -95,6 +96,8 @@ export function Tools({
   now: number;
   isLive: boolean;
   row?: PlayerGameRow;
+  /** The game the trip goes to, known also before it is read. */
+  gameId?: string;
   lines: boolean;
   ended: boolean;
   answerer?: Answerer;
@@ -135,8 +138,8 @@ export function Tools({
     </Link>
   );
   const game = (words: string) =>
-    row ? (
-      <GameDetailsLink className={BIG} origin="schedule" gameId={row.id} guide>
+    gameId ? (
+      <GameDetailsLink className={BIG} origin="schedule" gameId={gameId} guide>
         {words}
       </GameDetailsLink>
     ) : null;

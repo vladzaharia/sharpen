@@ -87,7 +87,7 @@ export function TripStage(props: TripProps) {
   const navigate = useNavigate();
   const me = usePlayerIdentity().data;
   const { parking } = phone.settings.trip;
-  const { row, hero } = useTripGame(plan, agenda);
+  const { gameId, row, hero } = useTripGame(plan, agenda);
 
   const parts = useMemo(() => partsOf(plan), [plan]);
   const stops = useMemo(() => stopsOf(plan, parking), [plan, parking]);
@@ -192,6 +192,7 @@ export function TripStage(props: TripProps) {
         now={now}
         isLive={isLive}
         row={row}
+        gameId={gameId}
         lines={!!hero?.lineup}
         ended={!!score}
         answerer={answerer}
