@@ -53,7 +53,6 @@ export const rollLook = ({ game, roll }: RollJob, { home }: Day): Look => ({
   opened: gameLine(game, home),
 });
 
-/** Everybody as a number with his mark. A press opens the roll call at him. */
 /** The roll call's tour begins on its own page: from the day's page it is offered, and leads there. */
 export function useRollTour(props: ScreenProps) {
   const { game, time } = props;
@@ -75,6 +74,7 @@ export function useRollTour(props: ScreenProps) {
   );
 }
 
+/** Everybody as a number with his mark. A press opens the roll call at him. */
 export function RollBody({ job, turn }: { job: RollJob; turn: Turn }) {
   const { game, roll } = job;
   const { props, findGoalie } = useNight();

@@ -9,11 +9,11 @@
   .rally-roll__page {
     display: contents;
   }
-  /* What somebody else did meanwhile: black across the block, with its two answers. */
   /* A receipt is given its room: the bar at the end of the page stays clear of it. */
   .rally-roll.rally-day {
     padding-block-end: var(--toast, 0px);
   }
+  /* What somebody else did meanwhile: black across the block, with its two answers. */
   .rally-roll__meanwhile {
     display: flex;
     flex-wrap: wrap;
