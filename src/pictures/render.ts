@@ -6,6 +6,7 @@ import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import wasm from "@resvg/resvg-wasm/index_bg.wasm";
 import type { Club, Logo } from "./draw";
 import { announced } from "./faces/announced";
+import { pair, rack, swap } from "./faces/sharpening";
 import type { PictureClub, PictureSpec } from "./spec";
 
 export const PICTURE_WIDTH = 1020;
@@ -104,16 +105,25 @@ export async function drawPicture(
     const tones = await logoTones(image.href, image.w, image.h);
     if (tones.length) logos.set(hash, { ...image, tones });
   }
-  const { us, them, ...when } = spec.data;
-  const svg = announced(
-    {
-      ...when,
-      us: club(us, logos),
-      them: them && club(them, logos),
-    },
-    spec.alt,
-  );
-  return raster(svg, PICTURE_WIDTH, (image) => image.asPng());
+  return raster(face(spec, logos), PICTURE_WIDTH, (image) => image.asPng());
+}
+
+function face(spec: PictureSpec, logos: Map<string, Logo>) {
+  switch (spec.face) {
+    case "announced": {
+      const { us, them, ...when } = spec.data;
+      return announced(
+        { ...when, us: club(us, logos), them: them && club(them, logos) },
+        spec.alt,
+      );
+    }
+    case "rack":
+      return rack(spec.data, spec.alt);
+    case "pair":
+      return pair(spec.data, spec.alt);
+    case "swap":
+      return swap(spec.data, spec.alt);
+  }
 }
 
 /**
