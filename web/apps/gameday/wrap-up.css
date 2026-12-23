@@ -8,7 +8,7 @@
   }
   /* Both halves are dark paint in every look, and a lit digit is white on either. */
   .rally-wrap-up__score .ui-score-entry__half {
-    color: white;
+    color: var(--white);
   }
   .rally-wrap-up__star {
     position: relative;

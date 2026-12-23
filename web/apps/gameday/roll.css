@@ -132,11 +132,11 @@
     gap: 8px;
     margin-block-start: 14px;
   }
-  .rally-roll__foot:has(> .rally-wrap-up__choose) {
+  .rally-roll__foot--choose {
     background: var(--block);
   }
   .rally-roll__foot--marks,
-  .rally-roll__foot:has(> .rally-wrap-up__choose) {
+  .rally-roll__foot--choose {
     position: sticky;
     /* Above the phone's bar, which lies over the page. */
     inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px));
@@ -145,7 +145,7 @@
   }
   /* Details hangs below the buttons, so it may lie under the bar. */
   @media (max-width: 68.74em) {
-    .rally-roll__foot:has(> .rally-wrap-up__choose) {
+    .rally-roll__foot--choose {
       inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px) - 60px);
     }
   }

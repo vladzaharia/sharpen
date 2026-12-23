@@ -339,7 +339,7 @@ function MvpBody({
       ) : (
         <Climb as="p">Mark who played, then pick</Climb>
       )}
-      <div className="rally-roll__foot rally-roll__foot--beside">
+      <div className="rally-roll__foot rally-roll__foot--beside rally-roll__foot--choose">
         <div className="rally-roll__row rally-wrap-up__choose">
           <Button className="rally-roll__main" onClick={none}>
             No MVP
@@ -777,7 +777,7 @@ export function WrapUp(props: ScreenProps) {
           onAdd={setAdding}
         />
         <GameSuspensions guild={guild} game={game} />
-        <div className="rally-roll__foot rally-roll__foot--beside">
+        <div className="rally-roll__foot rally-roll__foot--beside rally-roll__foot--choose">
           <div className="rally-roll__row rally-wrap-up__choose">
             {canAddPenalty(game, ops) && (
               <Button

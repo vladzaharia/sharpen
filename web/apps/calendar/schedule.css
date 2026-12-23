@@ -1,18 +1,4 @@
 @layer screens {
-  /* Few days share the height of the screen. */
-  .rally-calendar.old-page--own:has(> .gd-home > .calendar-schedule) {
-    box-sizing: border-box;
-    grid-template-rows: minmax(0, 1fr);
-    min-block-size: calc(
-      var(--screen, 100dvh) -
-      var(--nav, 0px) -
-      var(--safe-bottom, 0px)
-    );
-  }
-  .gd-home:has(> .calendar-schedule) {
-    display: flex;
-    flex-direction: column;
-  }
   .calendar-schedule {
     position: relative;
     container-type: inline-size;
