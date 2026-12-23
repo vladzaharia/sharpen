@@ -164,10 +164,23 @@ export function placeName(app: Product, path: string): string {
   );
 }
 
+/** The sides of Home, which take a part of a wide page. The first frame leaves them their room, so
+ * that the banner does not become narrower once the scripts are in. */
+const HOME_SIDES = ["profile"];
+export function placeBeside(app: Product, path: string): boolean {
+  const side = new URLSearchParams(path.split("?", 2)[1]).get("side");
+  return app === "launcher" && !!side && HOME_SIDES.includes(side);
+}
+
 /** Writes the place into the frame of `index.html` where no server can: a saved page is the same
  * file for every address. */
-export const namedFrame = (html: string, name: string, step: number) =>
+export const namedFrame = (
+  html: string,
+  name: string,
+  step: number,
+  beside = false,
+) =>
   html.replace(
     /<span class="pending__name"[^>]*>[^<]*/,
-    `<span class="pending__name" data-run="${step}">${name}`,
+    `<span class="pending__name" data-run="${step}"${beside ? " data-beside" : ""}>${name}`,
   );

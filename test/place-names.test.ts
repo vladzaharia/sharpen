@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Product } from "../src/core/app-names";
-import { namedFrame, placeName } from "../src/shell/place-names";
+import { namedFrame, placeBeside, placeName } from "../src/shell/place-names";
 import { rallyPlaces } from "../web/apps/gameday/places";
+import { homeSides } from "../web/apps/home/sides";
 import { officePlaces } from "../web/apps/office/places";
 import { stridePlaces } from "../web/apps/player/places";
 import { grindPlaces } from "../web/apps/sharpening/places";
@@ -116,5 +117,23 @@ describe("the name of a page that is on its way", () => {
     expect(
       namedFrame('<span class="pending__name" data-run="4"></span>', "Next", 2),
     ).toBe('<span class="pending__name" data-run="2">Next</span>');
+    expect(
+      namedFrame(
+        '<span class="pending__name" data-run="4"></span>',
+        "My apps",
+        3,
+        true,
+      ),
+    ).toBe(
+      '<span class="pending__name" data-run="3" data-beside>My apps</span>',
+    );
+  });
+
+  it("knows from the address that a side of Home will stand beside", () => {
+    for (const side of Object.keys(homeSides))
+      expect(placeBeside("launcher", `/apps?guild=1&side=${side}`)).toBe(true);
+    expect(placeBeside("launcher", "/apps?guild=1")).toBe(false);
+    expect(placeBeside("launcher", "/apps?side=toString")).toBe(false);
+    expect(placeBeside("player", "/apps/player?side=profile")).toBe(false);
   });
 });

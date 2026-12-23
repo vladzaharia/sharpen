@@ -22,7 +22,7 @@ import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL } from "../src/copy";
 import { APP_NAMES, type AppId } from "../src/core/app-names";
 import { entryApp } from "../src/core/sweater";
 import { hostRole, internalPath } from "../src/hosts";
-import { placeName } from "../src/shell/place-names";
+import { placeBeside, placeName } from "../src/shell/place-names";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Hollow } from "./client";
 import { ProductIcon } from "./product-icon";
@@ -47,15 +47,16 @@ export function Brand({
 export function Pending({ page }: { page?: boolean }) {
   return page ? <UiPending page name={placeHere()} /> : <UiPending />;
 }
-function placeHere() {
+function here() {
   const url = new URL(location.href);
   const path = internalPath(url) + url.search;
   const role = hostRole(url.hostname);
-  return placeName(
-    entryApp(path) ?? (role === "auth" ? "auth" : "launcher"),
-    path,
-  );
+  const app = entryApp(path) ?? (role === "auth" ? "auth" : "launcher");
+  return [app, path] as const;
 }
+const placeHere = () => placeName(...here());
+/** Whether the address opens a side of Home beside the page. */
+export const sideHere = () => placeBeside(...here());
 
 /** A missing record cannot be recovered by retrying the same request. */
 export function Failure({
