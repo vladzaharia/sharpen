@@ -7,7 +7,7 @@ import { dayInWords } from "./next/words";
 import { ANSWER_WORDS, type useAnswerer } from "./shared";
 
 const VALUES = ["in", "maybe", "out"] as const;
-/** After a moved time the two that matter; Maybe stays, smaller, under them. */
+/** After a moved time the two that matter; Maybe stays under them, as wide as both. */
 const AGAIN = ["in", "out"] as const;
 const isAnswer = (value: string | null): value is AnswerStatus =>
   VALUES.some((one) => one === value);
@@ -88,7 +88,7 @@ export function GameAnswer({
       />
       {again && (
         <Button
-          variant="quiet"
+          wide
           disabled={busy === "maybe" || (pending && value === "maybe")}
           onClick={() => say("maybe")}
         >

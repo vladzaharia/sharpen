@@ -201,6 +201,7 @@ export default async function ({ browser, origin, output }) {
     }
 
   await iceUnderBar(browser, origin);
+  await movedMaybe(browser, origin);
   await answers(browser, origin);
   await lateReads(browser, origin);
   await heldAnswer(browser, origin);
@@ -420,6 +421,34 @@ async function iceUnderBar(browser, origin) {
     assert.ok(
       ice >= bell.y + bell.height,
       `the ice begins under the bar at ${width}: ${ice}`,
+    );
+    await context.close();
+  }
+}
+
+/** After a moved time Maybe is a button as wide as the two over it. */
+async function movedMaybe(browser, origin) {
+  const moved = states.find(([name]) => name === "moved")[1];
+  for (const width of [390, 820]) {
+    const { page, context, main } = await open(browser, origin, width, moved);
+    const maybe = main.getByRole("button", { name: "Maybe", exact: true });
+    await maybe.waitFor();
+    await settle(page);
+    const two = await main
+      .getByRole("group", { name: /^Your answer for/ })
+      .boundingBox();
+    const under = await maybe.boundingBox();
+    assert.ok(Math.abs(under.x - two.x) <= 1, `Maybe lines up at ${width}`);
+    assert.ok(
+      Math.abs(under.width - two.width) <= 1,
+      `Maybe is as wide at ${width}: ${under.width} and ${two.width}`,
+    );
+    assert.ok(under.height >= 44, `Maybe is a finger tall: ${under.height}`);
+    assert.ok(under.y >= two.y + two.height + 4, "Maybe stands apart");
+    assert.equal(
+      await maybe.evaluate((node) => getComputedStyle(node).borderTopStyle),
+      "solid",
+      "Maybe looks like a button",
     );
     await context.close();
   }
