@@ -831,6 +831,19 @@ export function benchAction(
   };
 }
 
+/** They said no to this game themselves: to a request, or by their own Out. */
+const saidNoThemselves = (sql: Sql, gameId: string, personId: string) =>
+  sql
+    .exec(
+      `SELECT 1 FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id
+       WHERE a.game_id = ?1 AND p.person_id = ?2 AND p.state = 'declined' AND p.answered_by IS NULL
+       UNION SELECT 1 FROM availability
+       WHERE game_id = ?1 AND person_id = ?2 AND status = 'out' AND set_by = ?2`,
+      gameId,
+      personId,
+    )
+    .toArray().length > 0;
+
 const SUB_ACTIONS = [
   "sub-list-save",
   "add",
@@ -923,6 +936,7 @@ export function subAction(
     if (!ask || ask.team_id !== team) throw notFound();
     const was = askStatus(sql, ask.game_id).find((a) => a.askId === askId);
     let answered = false;
+    let told = true;
     let reply: ReturnType<typeof replyAskFor>["state"] | undefined;
     if (action === "ask-stop") stopAsk(sql, who, askId, now);
     else {
@@ -932,6 +946,7 @@ export function subAction(
       const stood = askRoster(sql, askId).asked.find(
         (one) => one.personId === personId,
       )?.state;
+      const no = saidNoThemselves(sql, ask.game_id, personId);
       reply = replyAskFor(
         sql,
         who,
@@ -945,8 +960,8 @@ export function subAction(
         (one) => one.personId === personId,
       )?.state;
       answered = stood !== stands;
-      if (answered && stands === "yes")
-        queueAnsweredFor(
+      if (answered && stands === "yes") {
+        told = queueAnsweredFor(
           core,
           ask.game_id,
           personId,
@@ -962,14 +977,20 @@ export function subAction(
           },
           now,
         );
+        // Their own no is never replaced behind their back.
+        if (!told && no) throw bad(REQUEST_OUT_OF_DATE);
+      }
     }
     const current =
       askStatus(sql, ask.game_id).find((a) => a.askId === askId) ?? null;
     return {
       saved: true,
       changed: answered || was?.state !== current?.state,
-      // How the sub stands now: an answer that came first is kept.
-      current: reply && current ? { ...current, reply } : current,
+      // How the sub stands now: an answer that came first is kept. No message can reach some.
+      current:
+        reply && current
+          ? { ...current, reply, ...(!told && { told }) }
+          : current,
       revision: revisionOf(sql, ask.game_id),
     };
   }

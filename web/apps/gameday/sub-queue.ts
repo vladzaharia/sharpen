@@ -4,6 +4,7 @@ import {
   SUB_ASK_FAILED,
   SUB_LIST_FAILED,
   subChange,
+  subNotTold,
   subsNotSaved,
 } from "../../../src/copy";
 import { get } from "../../client";
@@ -173,6 +174,11 @@ export function useSubQueue(session: QueueSession) {
       },
       onResult: async (op, result) => {
         const owner = origin(op);
+        const { told, acceptedBy } = (result.current ?? {}) as Partial<
+          AskLine & { told: boolean }
+        >;
+        if (told === false && acceptedBy)
+          toast(subNotTold(acceptedBy.name), "neutral");
         const view = result.conflict?.current ?? (result.current as ListView);
         const known = client.getQueriesData<SubsRead>({
           queryKey: subsRoot(guild, owner),

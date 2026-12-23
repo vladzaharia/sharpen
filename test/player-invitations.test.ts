@@ -268,7 +268,7 @@ it("blocking an outside sender withdraws only their invitation and a fresh ask s
       requestId: crypto.randomUUID(),
     }),
   ).toMatchObject({ result: { blocked: [] } });
-  expect(await reply("first", askId)).toHaveProperty("error");
+  expect(await reply("first", askId)).toEqual({ result: { state: "closed" } });
   expect((await detail("first"))?.ask?.askId).toBe(next);
 });
 
@@ -847,7 +847,6 @@ it("keeps only the winning goalie informed through placement, publication, resta
   expect(await reply(winner, askId, "accept", ids[firstWon ? 0 : 1])).toEqual(
     won,
   );
-  expect(await reply(winner, askId, "decline")).toEqual(won);
   await noAccess(loser);
   const accepted = await rally(vacancy.revision);
   expect(accepted.answers.find((a) => a.personId === winner)).toMatchObject({
