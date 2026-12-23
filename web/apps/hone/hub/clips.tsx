@@ -8,7 +8,9 @@ import {
   Climb,
   Foot,
 } from "../../../../packages/ui/src";
+import { goalieCounters } from "../../../../src/team/coaching/reads";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
+import { topics } from "../../../../src/team/coaching/topics";
 import { plural } from "../../../team/format";
 import type { HubData } from "../data";
 import {
@@ -32,8 +34,9 @@ export type Clips = { game: ReplayListing; list: Moment[] };
 /** The latest game with plays that were looked at. */
 export function latestClips(data: HubData, staff: boolean): Clips | undefined {
   for (const game of data.replays ?? []) {
+    // A goalie is shown what a goalie answers, never a skater's play.
     const list = moments(data, game, staff).flatMap(({ moment }) =>
-      moment ? [moment] : [],
+      moment && (!moment.goalie || inNet(moment.key)) ? [moment] : [],
     );
     // A clip with something to do next time comes before one to repeat.
     const asks = (moment: Moment) => (answered(moment, moment.goalie) ? 0 : 1);
@@ -41,6 +44,9 @@ export function latestClips(data: HubData, staff: boolean): Clips | undefined {
       return { game, list: list.toSorted((a, b) => asks(a) - asks(b)) };
   }
 }
+
+const inNet = (key: Moment["key"]) =>
+  topics[key].kind === "goalie" || !!goalieCounters[key];
 
 export type Shown = { index: number; side: "film" | "do" };
 
@@ -60,7 +66,7 @@ export function clipsBlock(
   const moment = list[index];
   return {
     paint: plusPaint,
-    quiet: shown.side === "film" && !moment?.goalie,
+    quiet: shown.side === "film",
     shut: line,
     opened: line,
     children: moment && (

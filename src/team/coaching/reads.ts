@@ -329,7 +329,7 @@ export const goalieCounters: Partial<
     drill: 47,
     action:
       "Check the high attacker on a turnover. Set your depth before matching their speed.",
-    wrong: "Long pass coming",
+    wrong: "Wing takes off",
     right: "Get out early",
     steps: ["Start out front", "Back in together", "Set at crease"],
   },
