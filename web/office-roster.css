@@ -21,39 +21,6 @@
 }
 
 @layer features {
-  .link-options {
-    display: grid;
-    min-inline-size: 0;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .link-options .list-row {
-    border-inline-start: 2px solid transparent;
-  }
-  .link-options .list-row:has(:checked) {
-    background: var(--raised);
-    border-inline-start-color: var(--accent);
-  }
-  .link-options .list-row__name label {
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-  }
-  .link-options .list-row__name label::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-  }
-  .link-options .list-row:has(input:disabled) label {
-    cursor: not-allowed;
-  }
-  .role-dot {
-    inline-size: 0.7rem;
-    block-size: 0.7rem;
-    border-radius: 50%;
-    flex: none;
-    background: var(--line-strong);
-  }
   .logo-row {
     display: flex;
     flex-wrap: wrap;
@@ -114,13 +81,6 @@
   .roster-facts dd {
     font-weight: var(--weight-strong);
     margin: 0;
-  }
-  .link-options .list-row__badge {
-    pointer-events: none;
-  }
-  .link-options .empty {
-    gap: var(--space);
-    justify-content: start;
   }
 }
 

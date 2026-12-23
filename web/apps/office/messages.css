@@ -1,0 +1,76 @@
+@layer screens {
+  .office-messages {
+    display: grid;
+    gap: var(--space-4, 1rem);
+    min-width: 0;
+    max-width: 44rem;
+  }
+  .office-messages__panel {
+    min-width: 0;
+  }
+  .office-messages__panel > h2 {
+    margin: 0;
+    padding: 0 0 0.75rem;
+    font-size: 1rem;
+  }
+  .office-messages__row {
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--rule);
+    min-width: 0;
+  }
+  .office-messages__row fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .office-messages__note {
+    margin: 0.5rem 0 0;
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+  .office-messages__step {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .office-messages__step > div {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .office-messages__step output {
+    min-width: 2.5ch;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .office-messages__times {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .office-messages__times li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    padding: 0.5rem 0;
+    border-top: 1px solid var(--rule);
+  }
+  .office-messages__times li > span:first-child {
+    flex: 1 1 10rem;
+  }
+  .office-messages__reset {
+    justify-self: start;
+  }
+  .office-messages__refusal {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .office-messages__teams {
+    max-inline-size: 44rem;
+    margin-block-end: 1rem;
+  }
+}

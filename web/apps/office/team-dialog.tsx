@@ -3,12 +3,11 @@ import { TEAM_EDIT_REMOVED } from "../../../src/team-edit";
 import type { Teams } from "../../client";
 import {
   AcceptDialog,
-  ChannelDialog,
-  RolesDialog,
   type Suggestion,
   suggestionText,
 } from "../../team-links";
 import { Empty, Modal, toast } from "../../ui";
+import { TeamChannel, TeamRoles } from "./team-discord";
 import { TeamForm } from "./team-form";
 import { linkOf, type TeamDialogKind } from "./teams-data";
 
@@ -80,8 +79,8 @@ export function TeamDialog({
     onClose,
   };
   return dialog.kind === "roles" ? (
-    <RolesDialog {...props} />
+    <TeamRoles {...props} />
   ) : (
-    <ChannelDialog {...props} retry={retry} />
+    <TeamChannel {...props} retry={retry} />
   );
 }
