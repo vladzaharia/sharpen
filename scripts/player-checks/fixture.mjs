@@ -1310,6 +1310,7 @@ export async function mockPlayer(page, origin, initial = {}) {
           ...base,
           operator: false,
           settings: false,
+          player: state.player,
           enabledModules: state.enabledModules ?? [
             "team",
             "sharpening",

@@ -93,7 +93,8 @@ export default async function ({ browser, origin, output }) {
     });
     try {
       await fixtureMedia(page);
-      await mockPlayer(page, origin, {});
+      // They hold Stride, which `/profile` asks before it leads there.
+      await mockPlayer(page, origin, { player: true });
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       const reads = [];
@@ -158,16 +159,43 @@ export default async function ({ browser, origin, output }) {
         ["settings?tab=duties&", "settings/duties"],
         ["settings?tab=extra-usage&", "credits"],
         ["blocked?", "blocked"],
+        ["profile?view=profile&", "profile"],
+        ["/profile?", "profile"],
       ]) {
-        await page.goto(`${origin}/apps/player/${old}guild=${guildId}`);
-        await page.getByRole("button", { name: "Close" }).last().waitFor();
+        // A path of its own stands at the root of the host.
+        const at = old.startsWith("/") ? old : `/apps/player/${old}`;
+        await page.goto(playerUrl(origin, "/schedule"));
+        await page.locator("main h1, main h2").first().waitFor();
+        await page.goto(`${origin}${at}guild=${guildId}`);
+        await page
+          .getByRole("button", { name: "Close" })
+          .last()
+          .waitFor()
+          .catch(() => {
+            throw new Error(
+              `${width} ${old} opened nothing: ${page.url()} ${errors.join()}`,
+            );
+          });
         const now = await state(page);
         assert.deepEqual(
           [now.path, now.side],
           ["/apps/player", side],
           `${width} ${old}: ${JSON.stringify(now)}`,
         );
+        // The old entry is replaced: Back leaves in one step.
+        await page.goBack();
+        await page.waitForURL(/\/apps\/player\/schedule/, { timeout: 8000 });
       }
+      // The same path with nothing more is still My season.
+      await page.goto(playerUrl(origin, "/profile"));
+      await page.locator("main h1, main h2").first().waitFor();
+      await page.waitForLoadState("networkidle");
+      const season = await state(page);
+      assert.deepEqual(
+        [season.path, season.side],
+        ["/apps/player/profile", null],
+        `${width} My season: ${JSON.stringify(season)}`,
+      );
     } finally {
       await page.close();
     }

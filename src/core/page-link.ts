@@ -93,10 +93,9 @@ const isSide = (value: string) =>
  * use the full path. Installed web apps may also be on a legacy origin. */
 export function devicePage(here: URL) {
   const current = internalPath(here);
-  const path =
-    current === "/profile" && !here.searchParams.has("id")
-      ? playerPaths.profile
-      : current;
+  // The old address of one's own profile: it opens beside Stride's first page.
+  const own = current === "/profile" && !here.searchParams.has("id");
+  const path = own ? playerPaths.home : current;
   const app = sharingApp(path, here.search);
   if (!app) return;
   const staff = app === "dashboard" || app === "sharpening";
@@ -117,6 +116,7 @@ export function devicePage(here: URL) {
     if (query.has(key)) return;
     query.set(key, value);
   }
+  if (own) query.set("side", "profile");
   const next = query.size ? `${path}?${query}` : path;
   const href = new URL(publicUrl(next, here.origin), here.origin).href;
   return { app, next, href } as const;
