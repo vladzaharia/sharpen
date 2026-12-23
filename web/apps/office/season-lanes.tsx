@@ -67,7 +67,7 @@ const overlapping = (a: ListedGame, b: ListedGame) =>
 
 /** A month of the year as a number that counts on. */
 export function monthOf(seconds: number, timeZone: string) {
-  const at = gameDateTime(seconds, timeZone);
+  const at = gameDateTime(Math.floor(seconds), timeZone);
   return at.year * 12 + at.month - 1;
 }
 const monthStart = (month: number) =>
