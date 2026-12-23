@@ -11,6 +11,7 @@ import {
 import { groupFindings } from "../src/team/coaching/reads";
 import { replayLocation } from "../src/team/coaching/replays";
 import { matchupAdvisory, matchupSignals } from "../src/team/coaching/signals";
+import type { Still } from "../src/team/coaching/stills";
 import {
   type Finding,
   type Metric,
@@ -163,6 +164,36 @@ function deliver(
     now,
   );
 }
+
+it("keeps the pictures of a clip only when they fit it", () =>
+  run((sql) => {
+    const cut = (at: number, stills: Still[]) => ({
+      ...clip(at, [read("press2")]),
+      stills,
+    });
+    session(sql, "game", [
+      cut(5, [[5, "s", 0, 900]]),
+      // Before its start, larger than a small picture may be, and one over the other.
+      cut(50, [[1, "s", 0, 900]]),
+      cut(90, [[90, "s", 0, 900_000]]),
+      cut(130, [
+        [130, "s", 0, 900],
+        [130, "l", 10, 900],
+      ]),
+    ]);
+    expect(
+      sql
+        .exec<{ start: number; stills: string | null }>(
+          "SELECT start,stills FROM hone_clips WHERE job='game' ORDER BY start",
+        )
+        .toArray(),
+    ).toEqual([
+      { start: 5, stills: '[[5,"s",0,900]]' },
+      { start: 50, stills: null },
+      { start: 90, stills: null },
+      { start: 130, stills: null },
+    ]);
+  }));
 
 describe("group coaching across camera angles", () => {
   const timing = ["none", "before", "after"] as const;
