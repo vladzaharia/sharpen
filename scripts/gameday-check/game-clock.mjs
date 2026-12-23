@@ -53,7 +53,10 @@ export async function run(h, size) {
     await p.evaluate(() => document.fonts.ready);
     await find.focus();
     assert.equal(
-      await decision.getByText(/can play/i).filter({ visible: true }).count(),
+      await decision
+        .getByText(/can play/i)
+        .filter({ visible: true })
+        .count(),
       0,
     );
     const before = await positions();
@@ -120,7 +123,9 @@ export async function run(h, size) {
     );
     await t.advance(53 * minute * 1000);
     await read;
-    const roll = p.locator(".shell-next__jobs").getByRole("link", { name: "Roll call" });
+    const roll = p
+      .locator(".shell-next__jobs")
+      .getByRole("link", { name: "Roll call" });
     const find = p.getByRole("link", { name: "Find goalie" });
     await roll.waitFor();
     await find.waitFor();
@@ -186,7 +191,10 @@ export async function run(h, size) {
       .getByRole("button", { name: "Notices, 1 new" })
       .waitFor();
     if (narrow) await p.getByRole("button", { name: "Details" }).click();
-    await p.getByText(/15 minutes late/).first().waitFor();
+    await p
+      .getByText(/15 minutes late/)
+      .first()
+      .waitFor();
     await p
       .locator(".gd-decision")
       .getByRole("heading", { name: "Goalie out" })
@@ -243,9 +251,7 @@ export async function run(h, size) {
     assert.doesNotMatch(await sheet.textContent(), /20 minutes each/);
     await shot(t, "urgent-order");
     await p.getByRole("button", { name: "Start asking" }).click();
-    await sheet
-      .getByText(/^Asking Ann until/)
-      .waitFor();
+    await sheet.getByText(/^Asking Ann until/).waitFor();
     assert.equal(fake.state.posts.length, 1);
     const request = fake.state.posts[0];
     assert.deepEqual(
@@ -253,9 +259,7 @@ export async function run(h, size) {
       ["t1", "g1", "goalie", "order"],
     );
     await t.advance(8 * minute * 1000);
-    await sheet
-      .getByText("Too close to the game to ask.")
-      .waitFor();
+    await sheet.getByText("Too close to the game to ask.").waitFor();
     assert.ok(
       await p.getByRole("button", { name: "Start asking" }).isDisabled(),
     );
@@ -408,9 +412,7 @@ export async function run(h, size) {
     const sheet = p.getByRole(size[1] < 1100 ? "dialog" : "region", {
       name: "Find goalie",
     });
-    await sheet
-      .getByText("Asking everyone", { exact: true })
-      .waitFor();
+    await sheet.getByText("Asking everyone", { exact: true }).waitFor();
     const winner = fake.who("s1");
     const ask = fake.state.asks[0];
     ask.state = "filled";
@@ -439,9 +441,7 @@ export async function run(h, size) {
     t.server.revision++;
     await t.advance(11_000);
     await p.getByText("Accepted", { exact: true }).waitFor();
-    await sheet
-      .getByRole("link", { name: "Review lineup" })
-      .click();
+    await sheet.getByRole("link", { name: "Review lineup" }).click();
     const place = p.getByRole("button", { name: "Place Remy in goal" });
     await place.waitFor();
     const pane = async () => {

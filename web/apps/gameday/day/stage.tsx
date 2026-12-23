@@ -1,7 +1,7 @@
 import { lazy, type ReactElement, Suspense } from "react";
 import { Block, type BlockProps } from "../../../../packages/ui/src";
-import { Next } from "../../../shell/next";
 import { serverNowMs } from "../../../session-clock";
+import { Next } from "../../../shell/next";
 import { Pending } from "../../../ui";
 import type { RallyJob } from "../jobs";
 import { briefLook } from "./brief-look";
