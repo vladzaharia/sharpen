@@ -22,7 +22,7 @@ import { read, readPart } from "../../offline/read";
 import { clockForRead, type ServerClock } from "../../session-clock";
 import { useMutationPost } from "../../use-write";
 import { ANSWER_WAITS, AnswersContext, waits } from "./answers";
-import { keepGame, keepHeader, keepHome, keepSchedule } from "./keep";
+import { keepGame, keepHeader, keepHome, keepIce, keepSchedule } from "./keep";
 
 export type * from "../../../src/player/views";
 
@@ -139,8 +139,9 @@ export const iceQuery = (
   guild: string,
   { from, to }: { from: string; to: string },
 ) =>
-  queryOptions({
+  read({
     queryKey: [...root(guild), "ice", { from, to }],
+    keep: keepIce,
     staleTime: 0,
     queryFn: (query) =>
       get<Read<PlayerIce>>("/api/player/ice", {
