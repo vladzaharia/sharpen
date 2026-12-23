@@ -129,37 +129,40 @@ describe.skipIf(brokenMode)("the day's word", () => {
   });
 });
 
-describe.skipIf(brokenMode)("the buttons of a ticket with the lines out", () => {
-  const limited = (bench: Bench) =>
-    bench.inServer((_, sql) =>
-      sql.exec("UPDATE team_game_settings SET max_skaters = 3"),
-    );
+describe.skipIf(brokenMode)(
+  "the buttons of a ticket with the lines out",
+  () => {
+    const limited = (bench: Bench) =>
+      bench.inServer((_, sql) =>
+        sql.exec("UPDATE team_game_settings SET max_skaters = 3"),
+      );
 
-  it("take a player in while spots are open", async () => {
-    await stored(tonight, async (bench) => {
-      await limited(bench);
-      await bench.press("tm:game:northshore:out", "Rae");
-      await later(bench);
-      expect(second(bench)).toContain("2 spots open");
-      expect(second(bench)).toContain("tm:game:northshore:in");
-      expect(second(bench)).toContain("tm:game:northshore:late");
-    }).build();
-  });
-
-  it("offer no Running late before it is taken", async () => {
-    await stored(
-      club("2026-12-16T09:00", game({ at: "2026-12-17T12:00" }), lines),
-      async (bench) => {
-        await bench.alarm();
-        await posted(bench, "2026-12-16T18:10");
-        expect(second(bench)).toContain("tm:game:northshore:out");
-        expect(second(bench)).not.toContain("tm:game:northshore:late");
-        await posted(bench, "2026-12-17T10:05");
+    it("take a player in while spots are open", async () => {
+      await stored(tonight, async (bench) => {
+        await limited(bench);
+        await bench.press("tm:game:northshore:out", "Rae");
+        await later(bench);
+        expect(second(bench)).toContain("2 spots open");
+        expect(second(bench)).toContain("tm:game:northshore:in");
         expect(second(bench)).toContain("tm:game:northshore:late");
-      },
-    ).build();
-  });
-});
+      }).build();
+    });
+
+    it("offer no Running late before it is taken", async () => {
+      await stored(
+        club("2026-12-16T09:00", game({ at: "2026-12-17T12:00" }), lines),
+        async (bench) => {
+          await bench.alarm();
+          await posted(bench, "2026-12-16T18:10");
+          expect(second(bench)).toContain("tm:game:northshore:out");
+          expect(second(bench)).not.toContain("tm:game:northshore:late");
+          await posted(bench, "2026-12-17T10:05");
+          expect(second(bench)).toContain("tm:game:northshore:late");
+        },
+      ).build();
+    });
+  },
+);
 
 describe.skipIf(brokenMode)("I'm here", () => {
   const offered = async (bench: Bench, sql: string) => {
@@ -202,5 +205,24 @@ describe.skipIf(brokenMode)("I'm here", () => {
         );
       },
     ).build();
+  });
+});
+
+describe.skipIf(brokenMode)("More after puck drop", () => {
+  it("holds what can still be done", async () => {
+    await stored(tonight, async (bench) => {
+      const more = async (who: "Rae" | "Kim") => {
+        await bench.press("tm:game:northshore:more", who);
+        return JSON.stringify(bench.out.at(-1)?.message);
+      };
+      await bench.at("2026-12-17T21:35");
+      await bench.alarm();
+      const player = await more("Rae");
+      expect(player).not.toContain("not saved");
+      expect(player).toContain("tm:game:northshore:here");
+      expect(player).not.toContain("tm:game:northshore:in");
+      expect(player).not.toContain("tm:game:northshore:note");
+      expect(await more("Kim")).toContain("tm:game:northshore:manage");
+    }).build();
   });
 });

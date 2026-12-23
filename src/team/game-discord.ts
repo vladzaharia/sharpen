@@ -334,8 +334,15 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
   const held = dutiesOf(sql, game.id, seat.personId);
   const guildId = context.i.guild_id ?? guildOf(context);
   const rank = seat.who.rank(game.team_id);
+  // After the puck drop nothing about the answer or a duty is taken: whoever is at the rink can still say so.
+  const now = Date.now() / 1000;
+  const dropped = now >= game.starts_at;
+  const first =
+    dropped &&
+    now < game.ends_at &&
+    captainName(others(core, game, seat.personId));
   const own: MessageRows[number]["components"] = [
-    ...held.map((duty) =>
+    ...(dropped ? [] : held).map((duty) =>
       gameButton(
         game.id,
         `cant-do-it:${duty}.${dutyVersion(sql, game.id, duty)}`,
@@ -361,14 +368,23 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
     ...gameExtrasRows(core, game).flatMap((one) => one.components),
   ];
   // A ticket with no goalie has no In and Out of its own: whoever has not answered finds them here.
-  const rows: MessageRows = mine
-    ? []
-    : [
+  // In a row of its own: a row of four loses its emoji.
+  const rows: MessageRows = first
+    ? [
         row([
-          press("in", `tm:game:${game.id}:in`),
-          press("out", `tm:game:${game.id}:out`),
+          press("here", `tm:game:${game.id}:here`, {
+            label: `Tell ${first} I'm here`,
+          }),
         ]),
-      ];
+      ]
+    : mine || dropped
+      ? []
+      : [
+          row([
+            press("in", `tm:game:${game.id}:in`),
+            press("out", `tm:game:${game.id}:out`),
+          ]),
+        ];
   for (let at = 0; at < rest.length; at += 4)
     rows.push({ type: 1, components: rest.slice(at, at + 4) });
   return moreView(
@@ -395,15 +411,16 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
         : undefined,
       rows,
       next: "tm:me:-:next",
+      noted: !dropped,
     },
   );
 }
 
 function openMore(context: TeamContext) {
-  const checked = check(context, gameOf(context), Date.now() / 1000);
-  return "error" in checked
-    ? checked.error
-    : privateMessage(moreFor(context, checked.game, checked.seat));
+  const game = find(context.core.storage.sql, gameOf(context));
+  if (!game) return refuse(says("game_gone", {}));
+  const at = onTeam(context, game, Date.now() / 1000);
+  return at.error ?? privateMessage(moreFor(context, game, at.seat));
 }
 
 const knownKey = (gameId: string, personId: string) =>

@@ -131,6 +131,7 @@ export const moreView = (
     guide,
     rows = [],
     next,
+    noted = true,
   }: {
     line?: Line;
     duties?: readonly (readonly [EmojiName, string])[];
@@ -139,6 +140,8 @@ export const moreView = (
     /** What the drawing has no place for on More: they stand as its last rows. */
     rows?: MessageRows;
     next: string;
+    /** A note is an answer: after the puck drop none is taken. */
+    noted?: boolean;
   },
 ) => {
   const facts: (Fact | false)[] = [
@@ -160,13 +163,17 @@ export const moreView = (
   const note = press("note", `tm:game:${game.id}:note`, {
     label: mine?.note ? "Change your note" : "Add a note",
   });
+  const controls = [
+    ...(noted ? [note] : []),
+    ...(guide ? [press("guide", guide)] : []),
+  ];
   return view({
     body: [
       text(
         `### ${mine?.place ? `You are ${nth(mine.place)} on the waitlist` : mine ? SAID[mine.status] : "You have not answered"}: ${gameWords(game)}`,
       ),
       ...(words ? [text(words)] : []),
-      row(guide ? [note, press("guide", guide)] : [note]),
+      ...(controls.length ? [row(controls)] : []),
       ...rows,
     ],
     // Piece 5's row (Next, Calendar, Training, Everything) goes here.
