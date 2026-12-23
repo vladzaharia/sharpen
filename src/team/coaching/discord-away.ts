@@ -625,7 +625,7 @@ export function awayAction(c: Training, action: string) {
           `<t:${item.at}:f> · ${counted(setCount(plan), "set")}`,
           duration === undefined
             ? ""
-            : `${Math.floor(duration / 60)} min ${duration % 60}s`,
+            : counted(Math.max(1, Math.round(duration / 60)), "minute"),
           escapeText(plan.note ?? ""),
           ...plan.lines.map((line) => {
             const x = movementFor(line.id);
