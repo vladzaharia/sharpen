@@ -241,6 +241,7 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
   private said = createRef<HTMLParagraphElement>();
   private running: Motion[] = [];
   private echo = new Echo();
+  private unwatch?: () => void;
   private pressed: { job: string | null; at: number } | null = null;
   private release?: () => void;
 
@@ -263,6 +264,7 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
   }
 
   componentDidMount() {
+    this.unwatch = this.echo.watch(window);
     const root = this.root.current;
     if (!root) return;
     this.fit();
@@ -373,6 +375,7 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
 
   componentWillUnmount() {
     this.release?.();
+    this.unwatch?.();
     for (const motion of this.running) motion.stop();
   }
 

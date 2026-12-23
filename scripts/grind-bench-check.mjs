@@ -277,6 +277,19 @@ const checks = {
     await t.front.locator("s").waitFor({ timeout: 5000 });
     assert.equal(await t.passes(t.front).inputValue(), "10");
   },
+  // At the desk the review is beside the camera, so the presses in between
+  // never pass through the camera's own panel.
+  async "Code pressed as soon as a pair is saved opens at once"(t) {
+    await walkInBetween(t);
+    t.state.label = t.state.skaters[0].user_id;
+    await t.more("Scan");
+    await t.click("Code");
+    await t.enterCode();
+    await t.click("Sharpened", t.task("Sam Chen"));
+    await t.page.locator(".grind-scan__ran").waitFor();
+    await t.click("Code");
+    await t.task("Enter code").waitFor();
+  },
   async "a waiting Walk-in is next after a label"(t) {
     await walkInBetween(t);
     t.state.label = t.state.skaters[0].user_id;

@@ -82,6 +82,20 @@ export class Echo {
   private heard: Press | null = null;
   private until = Number.NEGATIVE_INFINITY;
   private focus: Element | null = null;
+  private seen: unknown = null;
+  private mine: unknown = null;
+
+  /** Listens for every press on the page. The one after a press that landed
+   * somewhere else is not the second of two. */
+  watch(page: EventTarget): () => void {
+    page.addEventListener("click", this.sees, true);
+    return () => page.removeEventListener("click", this.sees, true);
+  }
+  private sees = (press: unknown) => {
+    if (press === this.seen) return;
+    if (this.seen !== this.mine) this.until = Number.NEGATIVE_INFINITY;
+    this.seen = press;
+  };
 
   /** For a press, before it does anything. True when it is only an echo. */
   hears(press: Press): boolean {
@@ -89,6 +103,7 @@ export class Echo {
     // React hands one press over once for each nested layer it stands in. The
     // time does not tell: both presses of a double tap can carry the same one.
     if (press === this.heard) return false;
+    this.mine = press;
     if (at < this.until) {
       // A key has no place. It presses again where the focus has moved.
       const again = detail
@@ -140,6 +155,7 @@ export class LineChange extends Component<
   private said = createRef<HTMLParagraphElement>();
   private running: Motion[] = [];
   private echo = new Echo();
+  private unwatch?: () => void;
 
   static getDerivedStateFromProps(
     { id, children }: LineChangeProps,
@@ -192,7 +208,12 @@ export class LineChange extends Component<
     void Promise.all(this.running.map(({ finished }) => finished)).then(rest);
   }
 
+  componentDidMount() {
+    this.unwatch = this.echo.watch(window);
+  }
+
   componentWillUnmount() {
+    this.unwatch?.();
     for (const motion of this.running) motion.stop();
   }
 
