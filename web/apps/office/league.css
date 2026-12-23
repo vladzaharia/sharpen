@@ -327,6 +327,18 @@
       margin-inline-end: 112px;
     }
   }
+  /* The source's name gives way to the head: it stays beside the title on the
+     header's line and is cut where that line ends. */
+  .ui-band__fact:has(> .office-league__name) {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+  .office-league__name {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
   @media (max-width: 40em) {
     .office-league__name {
       display: none;
