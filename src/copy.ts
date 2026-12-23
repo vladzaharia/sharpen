@@ -1394,6 +1394,9 @@ export const SUB_ANSWER = {
 } as const;
 export const SUB_LIST_FAILED = "Couldn't save the sub list";
 export const SUB_ASK_FAILED = "Couldn't ask";
+/** A noted yes that no message can pass on. */
+export const subNotTold = (name: string) =>
+  `${name} is in, but couldn't be messaged. Tell them yourself`;
 const SUB_CHANGE_WORDS = {
   add: "add",
   remove: "remove",

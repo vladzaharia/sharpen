@@ -1827,6 +1827,63 @@ describe("the sub list and who was asked", () => {
       expect(await waiting()).toEqual([]);
     });
 
+    it("takes no yes over the sub's own no when they cannot be told", async () => {
+      allowNoControl();
+      const { g1 } = await seed();
+      await fill();
+      const round = async () => {
+        const start = saved(
+          await act(captain, {
+            action: "ask-start",
+            game: g1,
+            kind: "skater",
+            mode: "all",
+            personIds: ["s1"],
+          }),
+        ) as { current: { askId: string } };
+        return start.current.askId;
+      };
+      // Three yeses are told and each is answered with a no; a fourth message would be one too many for a day.
+      for (let i = 1; i <= 3; i++) {
+        vi.setSystemTime((NOW + i * 600) * 1000);
+        const id = await round();
+        saved(await say(captain, id));
+        expect(await waiting()).toHaveLength(1);
+        await inServer((sql) => {
+          sql.exec("DELETE FROM notices WHERE user_id = '100000000000000880'");
+          replyAsk(sql, id, "s1", "decline", NOW + i * 600 + 60, QUIET);
+        });
+        saved(await act(captain, { action: "ask-stop", askId: id }));
+      }
+      vi.setSystemTime((NOW + 2400) * 1000);
+      const id = await round();
+      const before = await rows(g1);
+      expect(await say(captain, id)).toMatchObject({
+        error: "This request is out of date.",
+      });
+      expect(await rows(g1)).toEqual(before);
+      expect(
+        (await read(captain, g1)).asks.find((one) => one.askId === id)?.state,
+      ).toBe("asking");
+    });
+
+    it("keeps a yes nobody can tell the sub about, and says so", async () => {
+      const { g1, id } = await ask();
+      await inServer((sql) =>
+        sql.exec(
+          "INSERT OR REPLACE INTO dm_channels (user_id, channel_id, checked_at, blocked_at) VALUES ('100000000000000880', 'dm', 1, 1)",
+        ),
+      );
+      expect(saved(await say(captain, id))).toMatchObject({
+        changed: true,
+        current: { reply: "subbing", told: false },
+      });
+      expect((await rows(g1)).answers).toMatchObject([{ status: "in" }]);
+      expect((await waiting()).filter((n) => /:answered:/.test(n.id))).toEqual(
+        [],
+      );
+    });
+
     it("tells the sub at night, before the request itself went out", async () => {
       allowNoControl();
       const { g1 } = await seed();
