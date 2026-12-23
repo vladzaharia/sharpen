@@ -233,9 +233,10 @@ function Inventory({ guild }: { guild: string }) {
     }),
   );
   const mine = own && searchedLabels(own, needle);
-  const counts = mine ? tally(mine) : whole && tally(whole);
+  // A player's list is their active labels only, so it has no statuses to count.
+  const counts = whole && tally(whole);
   const rows: LabelRow[] | undefined = mine
-    ? mine.filter((label) => !state || labelState(label) === state)
+    ? mine
     : reading
       ? undefined
       : whole && !state
@@ -445,27 +446,29 @@ function Inventory({ guild }: { guild: string }) {
               setNeedle(event.currentTarget.value);
             }}
           />
-          <Chips
-            single
-            label="Status"
-            value={[state ?? "all"]}
-            onChange={([value]) =>
-              filter({ state: value === "all" ? undefined : value })
-            }
-            options={(
-              [
-                ["all", "All"],
-                ["assigned", "Assigned"],
-                ["unassigned", "Unassigned"],
-                ["revoked", "Revoked"],
-              ] as const
-            ).map(([value, label]) => ({
-              value,
-              label: counts
-                ? `${label} ${value !== "all" ? counts[value] : counts.assigned + counts.unassigned + counts.revoked}`
-                : label,
-            }))}
-          />
+          {!player && (
+            <Chips
+              single
+              label="Status"
+              value={[state ?? "all"]}
+              onChange={([value]) =>
+                filter({ state: value === "all" ? undefined : value })
+              }
+              options={(
+                [
+                  ["all", "All"],
+                  ["assigned", "Assigned"],
+                  ["unassigned", "Unassigned"],
+                  ["revoked", "Revoked"],
+                ] as const
+              ).map(([value, label]) => ({
+                value,
+                label: counts
+                  ? `${label} ${value !== "all" ? counts[value] : counts.assigned + counts.unassigned + counts.revoked}`
+                  : label,
+              }))}
+            />
+          )}
           {batch && !player && (chosen || data.labels.length > 0) && (
             <Button
               className="grind-labels-page__print"
