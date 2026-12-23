@@ -363,7 +363,9 @@ export function Finish({
               return (
                 <li
                   key={key}
-                  data-state={done ? "done" : (item?.status ?? "todo")}
+                  data-state={
+                    done ? "done" : unfixed ? "todo" : (item?.status ?? "todo")
+                  }
                 >
                   <Sign aria-hidden size={20} />
                   {optional ? (
