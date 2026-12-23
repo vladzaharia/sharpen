@@ -1,0 +1,243 @@
+import { useState } from "react";
+import {
+  Button,
+  Form,
+  type Score,
+  ScoreEntry,
+  Segmented,
+  toast,
+} from "../../../packages/ui/src";
+import { RESULT_ENDED_IN, RESULT_SAVE, RESULT_SAVED } from "../../../src/copy";
+import { dayLabel } from "../../team/format";
+import {
+  AddGameForm,
+  EditGameForm,
+  type ScheduleError,
+} from "../../team/game-form";
+import { ENDED, resultProblem } from "../../team/result-form";
+import { useScheduleWrite } from "../../team/schedule";
+import { useWorkspace } from "../../workspace";
+import { sides } from "./game-face";
+import { crestOf, type GamesView, type OpenGame } from "./games-list";
+import { OfficePane } from "./parts/office-pane";
+
+export function AddGame({
+  data,
+  initialTeam,
+  onClose,
+}: {
+  data: GamesView;
+  initialTeam: string;
+  onClose: () => void;
+}) {
+  const { guild } = useWorkspace();
+  const write = useScheduleWrite(guild, data.csrf, "team-games");
+  return (
+    <OfficePane
+      title="Add game"
+      fact={data.teams.length === 1 ? data.teams[0]?.name : undefined}
+      busy={write.isPending}
+      onClose={onClose}
+      className="office-game office-games__form"
+      footer={
+        <Button
+          type="submit"
+          form="add-game"
+          variant="primary"
+          disabled={write.isPending}
+        >
+          Add game
+        </Button>
+      }
+    >
+      <AddGameForm
+        id="add-game"
+        teams={data.teams.map((item) => ({
+          id: item.id,
+          name: item.name,
+          color: item.label_color,
+          logo: crestOf(item, item.name).logoUrl,
+        }))}
+        chooseTeam={data.teams.length > 1}
+        initialTeam={initialTeam}
+        timeZone={data.timeZone}
+        error={write.error as ScheduleError}
+        pending={write.isPending}
+        onSubmit={(fields) =>
+          write.mutate(
+            { action: "game-add", ...fields },
+            {
+              onSuccess: () => {
+                toast("Game added.");
+                onClose();
+              },
+            },
+          )
+        }
+      />
+    </OfficePane>
+  );
+}
+
+export function EditGame({
+  data,
+  onClose,
+}: {
+  data: OpenGame;
+  onClose: () => void;
+}) {
+  const { guild } = useWorkspace();
+  const write = useScheduleWrite(guild, data.csrf, "team-game");
+  const practice = data.kind === "practice";
+  return (
+    <OfficePane
+      title={practice ? "Edit practice" : `Edit ${sides(data).them.name}`}
+      fact={dayLabel(data.starts_at, data.timeZone)}
+      busy={write.isPending}
+      onClose={onClose}
+      className="office-game office-games__form"
+      footer={
+        <Button
+          type="submit"
+          form="edit-game"
+          variant="primary"
+          disabled={write.isPending}
+        >
+          Save
+        </Button>
+      }
+    >
+      <EditGameForm
+        id="edit-game"
+        game={{
+          kind: data.kind,
+          source: data.source,
+          date: data.local_date,
+          time: data.local_time,
+          rink: data.rink,
+          lockerRoom: data.locker_room ?? "",
+          opponent: data.opponent,
+          opponentIsTeam: Boolean(data.opponent_team_id),
+          minutes: Math.round((data.ends_at - data.starts_at) / 60),
+          dressMinutes: data.dress_minutes ?? null,
+        }}
+        timeZone={data.timeZone}
+        error={write.error as ScheduleError}
+        pending={write.isPending}
+        onSubmit={(fields) => {
+          if (!fields) return onClose();
+          write.mutate(
+            { action: "game-edit", id: data.id, ...fields },
+            {
+              onSuccess: () => {
+                toast(practice ? "Practice saved." : "Game saved.");
+                onClose();
+              },
+            },
+          );
+        }}
+      />
+    </OfficePane>
+  );
+}
+
+const NO_PAINT = "#33465f";
+
+/** Only when this manager has a current result grant for the game. */
+export function ScorePane({
+  data,
+  onClose,
+}: {
+  data: OpenGame;
+  onClose: () => void;
+}) {
+  const { guild } = useWorkspace();
+  const write = useScheduleWrite(guild, data.csrf, "team-game");
+  const [saved] = useState<{ score: Score | null; ended: string }>(() => ({
+    score:
+      data.goals_for === null || data.goals_against === null
+        ? null
+        : { home: data.goals_for, away: data.goals_against },
+    ended: data.decided_in ?? "REG",
+  }));
+  const [score, setScore] = useState(saved.score);
+  const [ended, setEnded] = useState(saved.ended);
+  const [invalid, setInvalid] = useState<string>();
+  const change = () => {
+    setInvalid(undefined);
+    if (write.error) write.reset();
+  };
+  const { us, them } = sides(data);
+  const side = (team: typeof us | typeof them) => ({
+    ...team,
+    paint: { team: team.colour ?? NO_PAINT, second: "#ffffff" },
+  });
+  return (
+    <OfficePane
+      title={them.name}
+      fact={dayLabel(data.starts_at, data.timeZone)}
+      busy={write.isPending}
+      unsaved={score !== saved.score || ended !== saved.ended}
+      onClose={onClose}
+      className="office-game"
+      refusal={invalid ?? write.error?.message}
+      footer={
+        <Button
+          type="submit"
+          form="enter-result"
+          variant="primary"
+          disabled={write.isPending}
+        >
+          {RESULT_SAVE}
+        </Button>
+      }
+    >
+      <Form
+        id="enter-result"
+        aria-busy={write.isPending}
+        className="office-game__form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!score) return setInvalid("Add the score first.");
+          const next = {
+            goalsFor: String(score.home),
+            goalsAgainst: String(score.away),
+            decidedIn: ended,
+          };
+          const wrong = resultProblem(next);
+          if (wrong) return setInvalid(wrong.message);
+          write.mutate(
+            { action: "result-enter", id: data.id, ...next },
+            {
+              onSuccess: () => {
+                toast(RESULT_SAVED);
+                onClose();
+              },
+            },
+          );
+        }}
+      >
+        <ScoreEntry
+          home={side(us)}
+          away={side(them)}
+          value={score}
+          readOnly={write.isPending}
+          onChange={(next) => {
+            change();
+            setScore(next);
+          }}
+        />
+        <Segmented
+          label={RESULT_ENDED_IN}
+          value={ended}
+          disabled={write.isPending}
+          options={ENDED.map(([value, label]) => ({ value, label }))}
+          onValueChange={(next) => {
+            change();
+            setEnded(next);
+          }}
+        />
+      </Form>
+    </OfficePane>
+  );
+}

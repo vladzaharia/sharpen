@@ -335,6 +335,8 @@ export function OfficeFrame({
             isCurrent("/dashboard", shownPath) ||
             shownPath === "/rules" ||
             shownPath === "/players" ||
+            shownPath === "/games" ||
+            shownPath.startsWith("/games/") ||
             shownPath === "/profiles" ||
             shownPath === "/teams" ||
             shownPath.startsWith("/teams/") ||
@@ -394,9 +396,7 @@ function OfficePage({
 }) {
   const scope = useWorkspace();
   const wide =
-    listed &&
-    ((path.startsWith("/games/") && moduleOn(scope, "team")) ||
-      (path.startsWith("/events/") && moduleOn(scope, "sharpening")));
+    listed && path.startsWith("/events/") && moduleOn(scope, "sharpening");
   if (own) return children;
   return (
     <OldPage

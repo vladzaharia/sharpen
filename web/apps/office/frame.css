@@ -52,9 +52,7 @@
   }
   /* A button is a little wider than it states: let the group take what is left
      of the line, so that its last button stays on it. */
-  .office
-    :is(.ui-band__action, .game-toolbar)
-    > :is(.actions, .sport-session__actions) {
+  .office .ui-band__action > :is(.actions, .sport-session__actions) {
     flex: 1 0 auto;
     justify-content: flex-end;
   }

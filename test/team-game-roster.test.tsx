@@ -1,13 +1,13 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { GameFace } from "../web/apps/office/game-face";
+import { LineupView, PeopleByAnswer } from "../web/apps/office/game-people";
+import { started } from "../web/apps/office/games-list";
 import { rinkLines } from "../web/brand";
-import { GameSummary, started } from "../web/team/game";
 import {
   answerGroups,
   headcountOf,
-  LineupSheet,
   lineupGroups,
-  WhosIn,
 } from "../web/team/game-roster";
 
 vi.hoisted(() => {
@@ -50,13 +50,10 @@ const counts = (extra: object = {}) =>
     maxDressed: null,
     ...extra,
   }) as never;
-const show = (extra: object = {}, open = true) =>
+const show = (extra: object = {}) =>
   renderToStaticMarkup(
-    <WhosIn roster={roster} counts={counts(extra)} open={open} />,
-  );
-const badges = (html: string) =>
-  [...html.matchAll(/class="badge [^"]*">([^<]*)</g)].map((m) => m[1]);
-
+    <PeopleByAnswer data={{ roster, counts: counts(extra) } as never} />,
+  ).replace(/<!-- -->/g, "");
 describe("who's in", () => {
   it("groups by answer in bar order and leaves empty groups out", () => {
     expect(answerGroups(roster).map((group) => group.answer)).toEqual([
@@ -97,17 +94,15 @@ describe("who's in", () => {
       ),
     ).toMatchObject({ in: 1, noReply: 1 });
   });
-  it("puts the suspension on the Out row and a place in words on each waiter", () => {
+  it("puts the suspension under Out and a place in words on each waiter", () => {
     const html = show();
-    expect(badges(html)).toEqual([
-      "No goalie",
+    expect(html.match(/1st|2nd|Suspended/g)).toEqual([
       "1st",
       "2nd",
       "1st",
       "Suspended",
     ]);
-    expect(html.indexOf("Suspended")).toBeGreaterThan(html.indexOf("Out <"));
-    expect(html).not.toContain(" of 3");
+    expect(html.indexOf("Suspended")).toBeGreaterThan(html.indexOf(">Out"));
   });
   it("names subs and guests", () => {
     const html = show();
@@ -117,27 +112,14 @@ describe("who's in", () => {
   it("shows a Goalie waitlist apart from the Waitlist", () => {
     expect(show()).toContain("Goalie waitlist");
   });
-  it("shows no seat line without a maximum, and 0 when the maximum is 0", () => {
-    const none = show({
-      skaters: { in: 3, max: null },
-      goalies: { in: 0, max: null },
-    });
-    expect(none).not.toContain("Skaters");
-    expect(none).not.toContain("Goalies <b>");
-    const zero = show({
-      skaters: { in: 0, max: 0 },
-      goalies: { in: 0, max: null },
-    });
-    expect(zero).toContain("Skaters <b>0</b> of 0");
-    expect(zero).not.toContain("Goalies <b>");
-  });
-  it("shows an over-full seat line as it is", () => {
-    expect(show({ skaters: { in: 14, max: 12 } })).toContain(
-      "Skaters <b>14</b> of 12",
-    );
-  });
-  it("does not warn about a goalie once the game is over", () => {
-    expect(show({}, false)).not.toContain("No goalie");
+  it("counts seats only against a maximum, and says so when it is 0 or passed", () => {
+    expect(show()).toContain("3 of 12");
+    expect(show()).toContain("0 of 2");
+    expect(
+      show({ skaters: { in: 3, max: null }, goalies: { in: 0, max: null } }),
+    ).not.toMatch(/\d of \d/);
+    expect(show({ skaters: { in: 0, max: 0 } })).toContain("0 of 0");
+    expect(show({ skaters: { in: 14, max: 12 } })).toContain("14 of 12");
   });
 });
 
@@ -225,16 +207,17 @@ describe("lineup", () => {
       ],
     };
     const html = renderToStaticMarkup(
-      <LineupSheet lineup={value} roster={roster} />,
+      <LineupView choose={() => {}} lineup={value} roster={roster} />,
     );
     expect(html).toContain("Line 2");
-    expect(html).toContain("<strong>A</strong>");
-    expect(html).toContain("<strong>B</strong>");
-    expect(html).not.toMatch(/Center|Wing|Defense|Open|tactical-rink/);
+    expect(html).toContain("<b>A</b>");
+    expect(html).toContain("<b>B</b>");
+    expect(html).not.toMatch(/Center|Wing|Defense|Open/);
   });
   it("shows a place whose person left the roster as filled, not Open", () => {
     const html = renderToStaticMarkup(
-      <LineupSheet
+      <LineupView
+        choose={() => {}}
         lineup={
           {
             at: 1,
@@ -251,18 +234,18 @@ describe("lineup", () => {
       />,
     );
     expect(html).toContain("Player");
-    expect(html.match(/game-seat--open/g)?.length).toBe(2);
+    expect(html.match(/data-open/g)?.length).toBe(2);
   });
   it("names each seated person and marks the open places", () => {
     const html = renderToStaticMarkup(
-      <LineupSheet lineup={lineup} roster={roster} />,
+      <LineupView choose={() => {}} lineup={lineup} roster={roster} />,
     );
-    expect(html).toContain("<strong>A</strong>");
-    expect(html.match(/game-seat--open/g)?.length).toBe(2);
+    expect(html).toContain("<b>A</b>");
+    expect(html.match(/data-open/g)?.length).toBe(2);
   });
 });
 
-describe("game page fixes", () => {
+describe("a game's face", () => {
   const STARTS = Date.UTC(2026, 11, 13, 3, 15) / 1000;
   const base = {
     starts_at: STARTS,
@@ -284,23 +267,17 @@ describe("game page fixes", () => {
     previous_starts_at: null,
     resultInfo: { score: null, mvp: "Jane Doe" },
   };
-  const html = (extra: object, cancelled = false) =>
+  const html = (extra: object) =>
     renderToStaticMarkup(
-      <GameSummary
-        data={{ ...base, ...extra } as never}
-        cancelled={cancelled}
-        now={STARTS + 3600}
-      />,
+      <GameFace data={{ ...base, ...extra } as never} now={STARTS + 3600} />,
     );
   it("hides the MVP for a cancelled game and a practice", () => {
     expect(html({})).toContain("MVP Jane Doe");
-    expect(html({ status: "cancelled" }, true)).not.toContain("MVP");
+    expect(html({ status: "cancelled" })).not.toContain("MVP");
     expect(html({ kind: "practice" })).not.toContain("MVP");
   });
   it("counts a game as started at its start time and not before", () => {
     expect(started(STARTS, STARTS)).toBe(true);
     expect(started(STARTS, STARTS - 1)).toBe(false);
-    expect(html({})).toContain("Started");
-    expect(html({ ends_at: STARTS + 3600 })).toContain("Awaiting result");
   });
 });

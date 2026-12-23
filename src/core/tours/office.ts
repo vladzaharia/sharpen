@@ -23,8 +23,12 @@ export const OFFICE_PAGES = {
     "apps/office/team-members.tsx",
   ],
   "/teams/$teamId": ["apps/office/team.tsx", "apps/office/team-members.tsx"],
-  "/games": ["team/games.tsx"],
-  "/games/$gameId": ["team/game.tsx"],
+  "/games": [
+    "apps/office/games.tsx",
+    "apps/office/games-filters.tsx",
+    "apps/office/games-table.tsx",
+  ],
+  "/games/$gameId": ["apps/office/game-panel.tsx", "apps/office/game-face.tsx"],
   "/players": [
     "apps/office/players.tsx",
     "apps/office/player-filters.tsx",
