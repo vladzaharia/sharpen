@@ -10,7 +10,13 @@ const run = (act: (bench: Bench) => Promise<void>) =>
 const last = (bench: Bench) => JSON.stringify(bench.out.at(-1)?.message);
 
 /** The registration form as Discord would send it, with this number. */
-async function register(bench: Bench, number: string, team?: string) {
+async function register(
+  bench: Bench,
+  number: string,
+  team?: string,
+  then = "",
+  typed?: string,
+) {
   bench.out.push({
     id: "form",
     channel: CHANNELS["ice-owls"],
@@ -18,12 +24,13 @@ async function register(bench: Bench, number: string, team?: string) {
     time: 0,
     files: {},
     form: {
-      custom_id: "profile:register",
+      custom_id: `profile:register${then}`,
       title: "Profile",
       components: [
         ["name", "Bo"],
         ["number", number],
         ...(team ? [["team", team]] : []),
+        ...(typed ? [["team_override", typed]] : []),
       ].map(([custom_id = "", value = ""]) => ({
         type: 18,
         component:
@@ -60,6 +67,14 @@ describe("a jersey number chosen in Discord", () => {
       expect(await numberOf(b)).toBe("");
       expect(await pick(b, "1")).toContain("Number 1 is yours");
       expect(await numberOf(b)).toBe("1");
+    });
+  });
+
+  it("keeps the way back to a reservation when the number is taken", async () => {
+    await run(async (b) => {
+      const reply = await register(b, "9", undefined, ":reserve:late-ice");
+      expect(reply).toContain("profile:number:reserve:late-ice");
+      expect(await pick(b, "1")).toContain("sharpen:reserve:late-ice");
     });
   });
 });

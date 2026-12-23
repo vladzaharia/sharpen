@@ -6837,8 +6837,7 @@ export class Workshop extends DurableObject<Env> {
     const seen = prior();
     if (seen) return seen.in_place ? { type: 6 } : deferredPrivate;
     let member:
-      | (MemberStatus & { nick?: string | null; roles?: string[] })
-      | null;
+      (MemberStatus & { nick?: string | null; roles?: string[] }) | null;
     try {
       member = await discordRequest(
         "GET",
@@ -7317,7 +7316,7 @@ export class Workshop extends DurableObject<Env> {
       if (holder !== undefined)
         return this.respond(
           i,
-          this.takenNumber(i, actor, wanted, holder, kept),
+          this.takenNumber(i, actor, wanted, holder, kept, registration[1]),
         );
       const saved = this.profiles.read(actor.id);
       return this.respond(
@@ -7335,7 +7334,9 @@ export class Workshop extends DurableObject<Env> {
         ),
       );
     }
-    if (i.type === 3 && custom === "profile:number") {
+    const picked =
+      /^profile:number(?::(request|reserve:[a-zA-Z0-9-]{1,40}))?$/.exec(custom);
+    if (i.type === 3 && picked) {
       const { person, team_name } = this.profiles.read(actor.id);
       const wanted = i.data?.values?.[0] ?? "";
       const memberships = this.registrationTeams(actor);
@@ -7347,7 +7348,7 @@ export class Workshop extends DurableObject<Env> {
       if (holder !== undefined)
         return this.respond(
           i,
-          this.takenNumber(i, actor, wanted, holder, person.number),
+          this.takenNumber(i, actor, wanted, holder, person.number, picked[1]),
         );
       this.profiles.register(
         actor.id,
@@ -7360,7 +7361,7 @@ export class Workshop extends DurableObject<Env> {
         this.ownProfile(
           i,
           actor,
-          "",
+          picked[1] ?? "",
           this.savedNumber(memberships, wanted, saved, true),
         ),
       );
@@ -7447,9 +7448,7 @@ export class Workshop extends DurableObject<Env> {
         statistics(
           this.statistics(),
           (stats[1] === "member" ? "people" : stats[1]) as
-            | "overview"
-            | "hollows"
-            | "people",
+            "overview" | "hollows" | "people",
           stats[1] === "member" ? i.data?.values?.[0] : undefined,
         ),
         i,
@@ -7739,11 +7738,7 @@ export class Workshop extends DurableObject<Env> {
       const message = catalogueMessage(
         this.stock(),
         (catalogue?.[1] ?? "common") as
-          | "common"
-          | "radius"
-          | "fire"
-          | "radius-more"
-          | "radius-last",
+          "common" | "radius" | "fire" | "radius-more" | "radius-last",
         this.profiles.read(actor.id).current_hollow,
       );
       return privateMessage(message, i);
@@ -11670,6 +11665,7 @@ export class Workshop extends DurableObject<Env> {
     wanted: string,
     holder: string,
     kept: string,
+    continuation = "",
   ) {
     return takenNumberMessage(
       wanted,
@@ -11679,6 +11675,7 @@ export class Workshop extends DurableObject<Env> {
       freeNumbers(this.teammateNumbers(actor)),
       i.guild_id ?? "",
       !this.teamOff(),
+      continuation,
     );
   }
 

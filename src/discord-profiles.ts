@@ -189,8 +189,8 @@ export function profileMessage(
       : escapeMarkdown(name) || "My profile";
   const changeNext = Boolean(
     profile.preferred_hollow &&
-      profile.current_hollow &&
-      profile.preferred_hollow !== profile.current_hollow,
+    profile.current_hollow &&
+    profile.preferred_hollow !== profile.current_hollow,
   );
   const note = [
     card?.plays && fact("positions", "Plays", card.plays),
@@ -303,6 +303,7 @@ export function takenNumberMessage(
   free: readonly string[],
   guildId: string,
   team: boolean,
+  continuation = "",
 ): Message {
   return view({
     body: [
@@ -310,7 +311,7 @@ export function takenNumberMessage(
         `${textEmoji("denied")} **Number ${wanted} is ${holder ? `${escapeMarkdown(holder)}'s` : "taken"}${kept ? `. You still wear ${kept}` : ""}**`,
       ),
       pick(
-        "profile:number",
+        continuation ? `profile:number:${continuation}` : "profile:number",
         "Pick a free number",
         free.slice(0, 25).map((value) => ({ label: value, value })),
       ),
