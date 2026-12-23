@@ -90,6 +90,11 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   leave: false,
   stay: false,
   again: "sync",
+  keepit: false,
+  bench: false,
+  byoverview: false,
+  byhollow: false,
+  bymember: false,
 };
 const LOOK = { main: 1, plain: 2, yes: 3, danger: 4 } as const;
 /** What every button is called, and how it looks. A word stands here once. */
@@ -166,6 +171,24 @@ export const ACTIONS = {
   tel: ["Phone number", "plain"],
   leaguecard: ["League profile", "plain"],
   subs: ["Sub requests", "plain"],
+  pairdone: ["Done", "yes"],
+  ringon: ["Change the ring", "yes"],
+  skip: ["Skip", "plain"],
+  walkin: ["Add Walk-in", "plain"],
+  bench: ["Back to the list", "main"],
+  keepit: ["Keep it", "plain"],
+  callsession: ["Cancel session", "danger"],
+  rings: ["All rings", "plain"],
+  ring: ["View ring", "plain"],
+  log: ["Log sharpening", "main"],
+  replace: ["Replace ring", "plain"],
+  off: ["Take out of use", "plain"],
+  shopstats: ["Statistics", "plain"],
+  byoverview: ["Overview", "plain"],
+  byhollow: ["By hollow", "plain"],
+  bymember: ["By member", "plain"],
+  askdone: ["Done", "yes"],
+  askno: ["Dismiss", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 

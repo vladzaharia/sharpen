@@ -131,7 +131,13 @@ function Standing({
   past: boolean;
   now: number;
 }) {
-  if (session.cancelled) return <span data-tone="off">Cancelled</span>;
+  if (session.cancelled)
+    return (
+      <span data-tone="off">
+        Cancelled
+        {sharpened(session) > 0 && `, ${sharpened(session)} sharpened`}
+      </span>
+    );
   const post = pendingPost(session, now);
   if (post === "failed") return <span data-tone="bad">Post failed</span>;
   if (post === "retrying") return <span data-tone="warn">Retrying</span>;

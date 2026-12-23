@@ -37,17 +37,31 @@ export function bookedWork(
 }
 
 /**
- * Who is next: reservations in their order, then Walk-ins as they came; hollow changes of both after that.
+ * Who is next: reservations in their order, each Walk-in after the last pair on its hollow (at the end when
+ * there is none), and hollow changes of both after that.
  * Takes the reservations as the server keeps them, hollow changes by the time they were reserved.
  */
-export function waitingOrder<
-  R extends Pick<Reservation, "completed_at" | "hollow_change">,
-  W extends Pick<Reservation, "completed_at" | "hollow_change">,
->(reservations: R[], walkIns: W[]): (R | W)[] {
-  const waiting = [...reservations, ...walkIns].filter((r) => !r.completed_at);
+type Waiting = Pick<
+  Reservation,
+  "completed_at" | "hollow_change" | "hollow_id"
+>;
+export function waitingOrder<R extends Waiting, W extends Waiting>(
+  reservations: R[],
+  walkIns: W[],
+): (R | W)[] {
+  const open = <T extends Waiting>(pairs: T[]) =>
+    pairs.filter((r) => !r.completed_at);
+  const booked = open(reservations);
+  const walking = open(walkIns);
+  const same: (R | W)[] = booked.filter((r) => !r.hollow_change);
+  for (const walkIn of walking.filter((w) => !w.hollow_change)) {
+    const at = same.findLastIndex((r) => r.hollow_id === walkIn.hollow_id);
+    same.splice(at < 0 ? same.length : at + 1, 0, walkIn);
+  }
   return [
-    ...waiting.filter((r) => !r.hollow_change),
-    ...waiting.filter((r) => r.hollow_change),
+    ...same,
+    ...booked.filter((r) => r.hollow_change),
+    ...walking.filter((w) => w.hollow_change),
   ];
 }
 

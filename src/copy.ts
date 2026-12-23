@@ -488,12 +488,13 @@ export const REMINDER_LEVELS = [
   {
     value: "all",
     label: "Everything",
-    description: "Reminders, your night, lineup, subs, changes",
+    description:
+      "Reminders, your night, lineup, subs, changes, sharpening list",
   },
   {
     value: "gameday",
     label: "Your night",
-    description: "When to leave, lineup, subs, changes",
+    description: "When to leave, lineup, subs, changes, sharpening list",
   },
   {
     value: "essentials",

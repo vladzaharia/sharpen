@@ -10,7 +10,7 @@ import { clash } from "./faces/clash";
 import { moved } from "./faces/moved";
 import { filled, hole, room, started, time } from "./faces/night";
 import { season } from "./faces/season";
-import { pair, rack, swap } from "./faces/sharpening";
+import { pair, rack, ring, swap } from "./faces/sharpening";
 import { week } from "./faces/week";
 import { sweaterBack } from "./faces/sweater";
 import { yours } from "./faces/yours";
@@ -120,6 +120,8 @@ function drawn(spec: PictureSpec, logos: Map<string, Logo>): string {
       );
     case "season":
       return season({ ...spec.data, us: club(spec.data.us, logos) }, spec.alt);
+    case "ring":
+      return ring(spec.data, spec.alt);
   }
   const { us, them, ...when } = spec.data;
   const game = {

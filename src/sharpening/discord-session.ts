@@ -31,7 +31,7 @@ import {
   slotAt,
 } from "./words";
 
-const who = (r: Reservation) =>
+const who = (r: NonNullable<SessionConfig["had"]>[number]) =>
   r.player_name || r.user_name
     ? name(r.player_name || r.user_name || "")
     : `<@${r.user_id}>`;
@@ -116,20 +116,22 @@ export function renderSession(
     ) as unknown as Rows;
   };
 
-  if (lifecycle === "cancelled")
-    return post({
-      word: "Cancelled",
-      over: true,
-      say: `${capital(day)}'s sharpening is cancelled`,
-      note: bookings.length
-        ? `${list(bookings.map(who))} had ${bookings.length > 1 ? "slots" : "a slot"}`
-        : before,
-      buttons: [sessions],
-    });
   const done = bookings.filter(
     (r) => r.completed_at && r.outcome !== "not-sharpened",
   );
   const not = bookings.filter((r) => r.outcome === "not-sharpened");
+  if (lifecycle === "cancelled") {
+    const had = config.had ?? bookings;
+    return post({
+      word: "Cancelled",
+      over: true,
+      say: `${capital(day)}'s sharpening is cancelled${done.length ? `. ${pairs(done.length)} sharpened` : ""}`,
+      note: had.length
+        ? `${list(had.map(who))} had ${had.length > 1 ? "slots" : "a slot"}`
+        : before,
+      buttons: [sessions],
+    });
+  }
   // The night is over once its time is, or once every pair on the list is settled.
   if (
     lifecycle === "complete" ||

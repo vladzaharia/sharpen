@@ -51,6 +51,11 @@ export const REASONS = {
       `The game started at ${f.time}. Nothing was saved`,
     next: "back",
   },
+  // Not theirs to do
+  pair_refused: {
+    say: () => "Only sharpeners can confirm a pair. Nothing was saved",
+    next: "back",
+  },
   // Full
   session_full: {
     say: (f: { slots: number }) =>
@@ -115,6 +120,19 @@ export const REASONS = {
       `"${escapeMarkdown(cut(f.typed, 24))}" is not a ${f.kind}. Nothing was saved`,
     note: (f: { typed: string; kind: "day" | "time"; like: string }) =>
       `Write it like ${f.like}. The rest of the form is kept.`,
+    next: ["reopen"],
+  },
+  no_session: {
+    say: (f: {
+      date: string;
+      time: string;
+      what: string;
+      slots: string;
+      posted: string;
+    }) =>
+      `“${escapeMarkdown(cut(f.date, 12))}, ${escapeMarkdown(cut(f.time, 8))}” is not a date and time`,
+    note: (f: { what: string; slots: string; posted: string }) =>
+      `No session was made. You wrote ${escapeMarkdown(cut(f.what, 60))}, ${escapeMarkdown(cut(f.slots, 4))} slots, posted ${f.posted}`,
     next: ["reopen"],
   },
   skipped_hour: {
