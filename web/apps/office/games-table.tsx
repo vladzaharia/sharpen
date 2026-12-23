@@ -256,7 +256,7 @@ export function GamesTable({
                     <span key="goalie" className="office-games__seats">
                       {game.seats?.goalies.join(", ") ||
                         (game.seats && game.seats.skaters !== null ? (
-                          <b data-tone="danger">None</b>
+                          <b data-tone="danger">{NO_GOALIE}</b>
                         ) : null)}
                     </span>,
                   ]
