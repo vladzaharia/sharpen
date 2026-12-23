@@ -99,6 +99,11 @@ export function fromSettings({
       ? ["credits", team]
       : tab === "account"
         ? ["account"]
-        : ["settings", part, part === "duties" ? team : undefined];
+        : [
+            "settings",
+            // A named team is who the duties are for, so it travels with the first part.
+            part ?? (team ? "subs" : undefined),
+            !part || part === "duties" ? team : undefined,
+          ];
   return { ...search, side: side.filter(Boolean).join("/") };
 }
