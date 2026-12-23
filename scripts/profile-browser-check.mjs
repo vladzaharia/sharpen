@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 import { labelSize, labelSvg } from "../src/labels.ts";
 import { sessionStatus, workOpen } from "../src/session-state.ts";
-import { openAccount, showTeam } from "./account-controls.mjs";
+import { openAccount } from "./account-controls.mjs";
 import {
   assertAppHeader,
   assertLayerFits,

@@ -1,4 +1,5 @@
 import type { RuleView } from "../../../src/team/rules/store";
+import { onNewPerson } from "../../shell/memory";
 
 export type RuleWords = {
   title: string;
@@ -46,6 +47,7 @@ export function ruleFaults(words: RuleWords): Faults {
 /** What was typed and not saved, by version and rule. It outlives the pane and the page. */
 export type Kept = { words: RuleWords; version: number; mine?: RuleWords };
 export const kept = new Map<string, Kept>();
+onNewPerson(() => kept.clear());
 export const slotOf = (rule: Pick<RuleView, "rule_set_id" | "key">) =>
   `${rule.rule_set_id}:${rule.key}`;
 
