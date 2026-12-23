@@ -263,23 +263,24 @@ export const SLOT_COPY = {
     receives: "The weekly Drop in post",
   },
 } as const;
-/** Role slots: the label and what the role grants (settings design 3.2, second table). */
+/** Role slots: the label, what the role grants (settings design 3.2, second table)
+ * and what is lost without it. */
 export const ROLE_SLOT_COPY = {
   "core.administrators": {
     label: "Administrators",
-    grants: "Everything, including roles",
+    grants: "Everything, including roles", lost: "Nobody can manage roles",
   },
-  "core.managers": { label: "Managers", grants: "Settings and teams" },
-  "sharpening.sharpeners": { label: "Sharpeners", grants: "Run sessions" },
-  "sharpening.organizers": { label: "Organizers", grants: "Schedule sessions" },
-  "sharpening.reserve": { label: "Can reserve", grants: "Book a slot" },
-  "sharpening.priority": { label: "Priority", grants: "Book early" },
-  "team.captains": { label: "Captains", grants: "Captain on their teams" },
+  "core.managers": { label: "Managers", grants: "Settings and teams", lost: "Nobody but administrators can change settings" },
+  "sharpening.sharpeners": { label: "Sharpeners", grants: "Run sessions", lost: "Nobody can run sessions" },
+  "sharpening.organizers": { label: "Organizers", grants: "Schedule sessions", lost: "Nobody can schedule sessions" },
+  "sharpening.reserve": { label: "Can reserve", grants: "Book a slot", lost: "Nobody can book a slot" },
+  "sharpening.priority": { label: "Priority", grants: "Book early", lost: "Nobody can book early" },
+  "team.captains": { label: "Captains", grants: "Captain on their teams", lost: "Nobody is a Captain" },
   "team.alternates": {
     label: "Alternates",
-    grants: "Alternate on their teams",
+    grants: "Alternate on their teams", lost: "Nobody is an Alternate",
   },
-  "team.role": { label: "Team role", grants: "Team membership and card ping" },
+  "team.role": { label: "Team role", grants: "Team membership and card ping", lost: "Nobody gets team membership or card pings" },
 } as const;
 /** A slot's value that is not a channel id. */
 export const SLOT_CHANNEL_INVALID = "Choose a channel.";

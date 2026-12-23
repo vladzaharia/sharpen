@@ -96,17 +96,24 @@
       accent-color: var(--accent);
     }
   }
+  /* The name and what is lost without it, then the badge and the way to fix it. */
   .office-setup__faults li {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-content: center;
     align-items: center;
-    gap: var(--space);
+    column-gap: var(--space);
     min-height: 60px;
     padding-block: 8px;
-    strong {
-      flex: 1 1 12em;
-      min-width: 0;
+    > :not(span, a, button) {
+      grid-column: 1;
       overflow-wrap: anywhere;
+    }
+    > span {
+      grid-area: 1 / 2 / span 2;
+    }
+    > :is(a, button) {
+      grid-area: 1 / 3 / span 2;
     }
   }
   .office-setup__clash {
@@ -239,6 +246,10 @@
       text-decoration: none;
       font-weight: 600;
     }
+    /* The footer draws its own rule. */
+    a:last-child {
+      border-block-end: 0;
+    }
   }
   .office-setup__sheet {
     display: grid;
@@ -246,9 +257,11 @@
       grid-area: 1 / 1;
       place-self: center;
     }
-    svg {
+    /* The rink only: the crest at center keeps its own size. */
+    > .office-setup__rink {
       width: 100%;
       height: auto;
+      max-height: 40dvh;
       fill: none;
       stroke-width: 0.7;
     }
@@ -320,6 +333,10 @@
       &:disabled {
         cursor: default;
       }
+    }
+    /* The step a person stands on cannot be pressed, and is not faded for it. */
+    li[data-now] button:disabled {
+      opacity: 1;
     }
     b {
       font-family: var(--font-display);

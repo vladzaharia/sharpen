@@ -54,7 +54,7 @@ export function Wired() {
   if (!posted && !held) return null;
   return (
     <Beside
-      title={posted ? "Channels" : "Roles"}
+      title={posted ? "Where posts go" : "Roles"}
       body={
         <>
           {posted && list("Channels", channels, data.channels, Hash)}

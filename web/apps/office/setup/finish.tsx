@@ -92,7 +92,7 @@ export function findings(data: SetupData) {
         label: label + target,
         // A role that is not set is named with what nobody can do without it.
         missed: role
-          ? ROLE_SLOT_COPY[slot as keyof typeof ROLE_SLOT_COPY]?.grants
+          ? ROLE_SLOT_COPY[slot as keyof typeof ROLE_SLOT_COPY]?.lost
           : undefined,
         field,
         section: section.id,
@@ -277,12 +277,13 @@ export function Finish({
           return (
             <li key={key}>
               <strong>{label}</strong>
-              {missed && <small>Not working: {missed}</small>}
+              {missed && <small>{missed}</small>}
               <StatusBadge status={health as keyof typeof SLOT_BADGE}>
                 {SLOT_BADGE[health as keyof typeof SLOT_BADGE]}
               </StatusBadge>
               {stepFor(field) && !complete ? (
                 <Button
+                  variant="quiet"
                   aria-label={`${fix}: ${label}`}
                   disabled={running}
                   onClick={() => edit(field)}
