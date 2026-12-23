@@ -53,27 +53,11 @@
     border-radius: var(--radius-panel);
     padding-inline: var(--space);
   }
-  .settings-leagues .record-label > span {
-    color: var(--muted);
-  }
-  .settings-rinks .record-label {
-    flex-basis: 9rem;
-  }
   .settings-main > .record-list .record-label {
     flex-basis: 7rem;
   }
   .settings-main .record-label a {
     color: var(--ink);
-  }
-  .settings-rinks {
-    border-block-start: 1px solid var(--line);
-    padding-block-start: var(--space);
-  }
-  .settings-rinks .record:first-child {
-    padding-block-start: 0;
-  }
-  .settings-rinks .record + .record {
-    padding-inline-start: var(--space);
   }
   .settings-main .setting-list:has(> :only-child) .setting-value {
     border-radius: var(--radius-control);

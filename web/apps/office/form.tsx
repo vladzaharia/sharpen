@@ -46,6 +46,7 @@ export function SettingsForm({
   withPool,
   before,
   picture,
+  beside,
 }: {
   data: PageData;
   section: SectionDescriptor;
@@ -55,6 +56,8 @@ export function SettingsForm({
   before?: ReactNode;
   /** Drawn from what the form holds now. */
   picture?: (values: Record<string, unknown>) => ReactNode;
+  /** What stands with the form and follows what is typed in it. */
+  beside?: (drafted: (field: string) => unknown) => ReactNode;
 }) {
   const { guild } = useWorkspace();
   const visit = useLocation();
@@ -242,7 +245,17 @@ export function SettingsForm({
     window.addEventListener("keydown", save);
     return () => window.removeEventListener("keydown", save);
   }, [editable, formId]);
-  if (!rows.length) return <Lost diffs={lost} />;
+  const drawn = beside?.(
+    (field) => all.find((row) => row.field.id === field)?.props.draft,
+  );
+  const stands = drawn && <div className="office-form__beside">{drawn}</div>;
+  if (!rows.length)
+    return (
+      <>
+        <Lost diffs={lost} />
+        {stands}
+      </>
+    );
   const discard = () => {
     const undo = edits;
     const source = pool.changed ? pool.value : undefined;
@@ -359,6 +372,7 @@ export function SettingsForm({
           </div>
         )}
       </Form>
+      {stands}
       {(dirty || busy) && (
         <SaveBar
           diffs={diffs}

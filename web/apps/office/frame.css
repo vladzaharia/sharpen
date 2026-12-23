@@ -129,4 +129,13 @@
       padding-block-end: calc(var(--nav) + var(--safe-bottom));
     }
   }
+  /* A form with a second column takes the room, and gives it up while a task lies over it. */
+  @container shell-main (inline-size >= 66rem) {
+    .office-frame .ui-frame__page:has(.office-form__beside) {
+      max-inline-size: none;
+    }
+    .office-frame .shell-shell[data-wing="over"] .office-league__comes {
+      visibility: hidden;
+    }
+  }
 }

@@ -1,0 +1,31 @@
+/* Front Office: the roster drawn beside the team defaults. */
+@layer screens {
+  .office-team-defaults > h2 {
+    margin: 0 0 10px;
+    font-family: var(--heading);
+    font-size: 1.125rem;
+    font-weight: 800;
+    font-stretch: 88%;
+    line-height: 1.2;
+  }
+  .office-team-defaults__line > p {
+    margin: 0 0 6px;
+  }
+  .office-team-defaults__line + .office-team-defaults__line {
+    margin-block-start: 16px;
+  }
+  .office-team-defaults ol {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+    gap: 8px;
+    max-inline-size: 420px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .office-team-defaults li > * {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+  }
+}

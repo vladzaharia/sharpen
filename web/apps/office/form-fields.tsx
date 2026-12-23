@@ -7,6 +7,7 @@ import {
   Fieldset,
   NumberField,
   Options,
+  Segmented,
   SelectField,
   Switch,
   TextField,
@@ -252,16 +253,23 @@ function Control({
           onChange={(event) => onChange(event.currentTarget.value)}
         />
       );
-    case "choice":
-      return (
-        <Pick
-          props={props}
-          options={(field.choices ?? []).map((value) => ({
-            value,
-            label: CHOICES[field.id]?.[value] ?? value,
-          }))}
+    case "choice": {
+      const options = (field.choices ?? []).map((value) => ({
+        value,
+        label: CHOICES[field.id]?.[value] ?? value,
+      }));
+      // Three short levels stand side by side, each in view.
+      return field.id === "fetchScope" ? (
+        <Segmented
+          {...native}
+          value={text(draft)}
+          onValueChange={onChange}
+          options={options}
         />
+      ) : (
+        <Pick props={props} options={options} />
       );
+    }
     case "weekday":
       return (
         <Pick
