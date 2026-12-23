@@ -250,6 +250,27 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
     home.me?.kind === "goalie" ? hero?.counts?.goalies : hero?.counts?.skaters;
   const noGoalie = !!hero && !out && !isPractice(game) && openNet(hero);
   const full = !!seat?.max && seat.in >= seat.max && answer !== "in";
+  const duties = out
+    ? []
+    : row.duties.map((duty) => ({
+        sign: dutySign(duty),
+        text: dutyWords(duty),
+      }));
+  // Six facts fit. A duty always has its place; the count gives way first.
+  const shown = [
+    ...[
+      ...(goalie ? netFacts(job) : []),
+      ...placeFacts(job, {
+        arrive: out ? undefined : trip?.arrive,
+        jersey: !out,
+      }),
+      ...(out || goalie ? [] : spotFact(row)),
+    ].slice(0, 6 - duties.length),
+    ...duties,
+    ...(row.waitlist && seat?.max
+      ? [{ icon: Users, text: `${seat.in} of ${seat.max} in` }]
+      : whoFact(job, noGoalie)),
+  ].slice(0, 6);
   return (
     <>
       {noGoalie && <NoGoalie />}
@@ -267,25 +288,7 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
           mark={`sharpen:moved-up:${game.id}:${row.mine.movedUpAt}`}
         />
       )}
-      <Facts
-        items={paired([
-          ...(goalie ? netFacts(job) : []),
-          ...placeFacts(job, {
-            arrive: out ? undefined : trip?.arrive,
-            jersey: !out,
-          }),
-          ...(out || goalie ? [] : spotFact(row)),
-          ...(row.waitlist && seat?.max
-            ? [{ icon: Users, text: `${seat.in} of ${seat.max} in` }]
-            : whoFact(job, noGoalie)),
-          ...(out
-            ? []
-            : row.duties.map((duty) => ({
-                sign: dutySign(duty),
-                text: dutyWords(duty),
-              }))),
-        ]).slice(0, 6)}
-      />
+      <Facts items={paired(shown)} />
       {goalie && <MyCrease job={job} />}
       {row.waitlist && !out && <Gate game={game} place={row.waitlist.place} />}
       {panel === "late" ? (
