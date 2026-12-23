@@ -54,7 +54,7 @@ export function ReplyGroups({
         ({ name, guests }) =>
           guests.length > 0 && (
             <Group key={name} name={name} fact={guests.length}>
-              <ul className="rally-replies">
+              <ul className="rally-reply-tiles">
                 {guests.map((guest) => {
                   const player = known.get(guest.personId);
                   const tile = (
@@ -71,7 +71,7 @@ export function ReplyGroups({
                     <li key={guest.personId}>
                       {player ? (
                         <Link
-                          className="rally-replies__tile"
+                          className="rally-reply-tiles__tile"
                           to="/apps/gameday/team/$view"
                           params={{ view: "players" }}
                           search={{
@@ -82,7 +82,7 @@ export function ReplyGroups({
                           {tile}
                         </Link>
                       ) : (
-                        <span className="rally-replies__tile">{tile}</span>
+                        <span className="rally-reply-tiles__tile">{tile}</span>
                       )}
                     </li>
                   );

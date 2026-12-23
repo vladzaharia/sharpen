@@ -1,5 +1,5 @@
 @layer screens {
-  .rally-replies {
+  .rally-reply-tiles {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
     gap: 6px 4px;
@@ -7,7 +7,7 @@
     padding: 0;
     list-style: none;
   }
-  .rally-replies__tile {
+  .rally-reply-tiles__tile {
     display: grid;
     align-content: center;
     justify-items: center;
@@ -22,12 +22,12 @@
     text-decoration: none;
     overflow-wrap: anywhere;
   }
-  a.rally-replies__tile:focus-visible {
+  .rally-reply-tiles__tile:any-link:focus-visible {
     outline: 3px solid currentcolor;
     outline-offset: -3px;
   }
   @media (hover: hover) {
-    a.rally-replies__tile:hover {
+    .rally-reply-tiles__tile:any-link:hover {
       text-decoration: underline;
       text-underline-offset: 3px;
     }

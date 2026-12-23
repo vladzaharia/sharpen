@@ -86,6 +86,8 @@ const MARKS = [
   { value: "not-served", label: GAME_NOT_SERVED },
 ] as const;
 const snow = paintProps("snow");
+const isServed = (row: Suspension) => row.remaining === 0;
+
 /** What a suspended player asks about, by its place in any league's book. */
 const RULES = [
   { key: "major", topic: "suspensions", sign: <BookOpen aria-hidden /> },
@@ -287,8 +289,10 @@ export function Suspensions({ team, guild }: ViewProps) {
     });
   };
 
-  const boxed = open.filter(({ id }) => id !== freed?.row.id);
-  const seated = [...boxed];
+  const listed = open.filter(({ id }) => id !== freed?.row.id);
+  // A served suspension stays listed so its marks can be put right, after everyone who still sits out.
+  const boxed = listed.filter((row) => !isServed(row));
+  const seated = [...boxed, ...listed.filter(isServed)];
   if (freed) seated.splice(freed.at, 0, freed.row);
   const shown =
     seated.find(({ id }) => id === seat.value) ??
@@ -323,6 +327,7 @@ export function Suspensions({ team, guild }: ViewProps) {
   }
 
   const free = shown.id === freed?.row.id;
+  const plays = free || isServed(shown);
   const appeal = free ? null : appealLine(shown, today);
   const sending = waiting.appeals.has(shown.id);
   const mayAppeal = !free && shown.canAppeal && !shown.appealSentOn;
@@ -509,7 +514,9 @@ export function Suspensions({ team, guild }: ViewProps) {
             data-freed={row.id === freed?.row.id || undefined}
             aria-pressed={row.id === shown.id}
             aria-label={`${row.name}, ${
-              row.id === freed?.row.id ? "can play" : gamesLeft(row.remaining)
+              row.id === freed?.row.id || isServed(row)
+                ? "can play"
+                : gamesLeft(row.remaining)
             }`}
             style={{ "--i": at } as CSSProperties}
             onClick={() => {
@@ -557,11 +564,11 @@ export function Suspensions({ team, guild }: ViewProps) {
         >
           <Poster
             as="h2"
-            lines={[free ? `${name} can play` : `${name} sits out`]}
+            lines={[plays ? `${name} can play` : `${name} sits out`]}
             cap={0.14}
           />
           <p className="rally-suspensions__length">
-            <span>{free ? tally(shown) : gamesLeft(shown.remaining)}</span>
+            <span>{plays ? tally(shown) : gamesLeft(shown.remaining)}</span>
             {ticks(shown).length > 0 && (
               <span className="rally-suspensions__ticks" aria-hidden>
                 {ticks(shown).map((on, index) => (
