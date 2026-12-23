@@ -57,10 +57,11 @@ describe("a screen reader", () => {
   });
 });
 
+function Book() {
+  return <p>{use(StillsContext) ? "pictures" : "none"}</p>;
+}
+
 describe("still pictures", () => {
-  function Book() {
-    return <p>{use(StillsContext) ? "pictures" : "none"}</p>;
-  }
   const shows = (data: object) =>
     renderToStaticMarkup(
       <ReplayAccess guild="g" team="t" staff data={data as HoneData}>

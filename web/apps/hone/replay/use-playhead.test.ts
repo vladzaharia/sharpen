@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { usePlayhead } from "./use-playhead";
 import type { Desk } from "./use-desk";
+import { usePlayhead } from "./use-playhead";
 
 // No DOM here: the hook's effects run as it is called.
 vi.mock("react", async (original) => ({
