@@ -14,7 +14,10 @@ import { APP_PRELOAD } from "./registry";
 
 type Entry = AppList["apps"][number];
 type Grant = Entry["servers"][number];
-type Club = Pick<Grant, "guildId" | "name" | "icon" | "today" | "identity"> & {
+export type Club = Pick<
+  Grant,
+  "guildId" | "name" | "icon" | "today" | "identity"
+> & {
   rows: { app: Entry; server: Grant }[];
 };
 
@@ -137,7 +140,7 @@ export function ClubProfileLink({
   dismiss,
 }: {
   club: Club;
-  dismiss?: () => void;
+  dismiss: () => void;
 }) {
   const search = useSearch({ strict: false });
   const to = ownProfilePath(club.rows.some(({ app }) => app.id === "player"));
@@ -154,12 +157,12 @@ export function ClubProfileLink({
     <Link
       key={`${club.guildId}:${to}`}
       ref={keepFocus}
-      className={dismiss ? "choice-profile" : "launcher-profile"}
+      className="choice-profile"
       to={to}
       search={scopedSearch(search, club.guildId)}
-      replace={!!dismiss}
+      replace
       onClick={(event) => {
-        if (!dismiss || !plainClick(event)) return;
+        if (!plainClick(event)) return;
         if (event.currentTarget.href !== location.href)
           return replaceChooser(event);
         event.preventDefault();
@@ -172,33 +175,6 @@ export function ClubProfileLink({
   );
 }
 
-/** Keep a matchup and its date together when they fit, and the clock on one line. */
-function AppContext({ text }: { text: string }) {
-  if (!text) return null;
-  const time = /\b\d{1,2}:\d{2}\s+[ap]m$/i.exec(text);
-  const split = time ? text.lastIndexOf(" · ") : -1;
-  return (
-    <small>
-      {time ? (
-        <>
-          {split !== -1 && (
-            <span className="app-matchup">
-              {text.slice(0, split)}
-              <span> · </span>
-            </span>
-          )}
-          <span>
-            {text.slice(split === -1 ? 0 : split + 3, time.index)}
-            <span>{time[0]}</span>
-          </span>
-        </>
-      ) : (
-        text
-      )}
-    </small>
-  );
-}
-
 export function AppLinks({
   club,
   current,
@@ -208,30 +184,20 @@ export function AppLinks({
   club: Club;
   current?: AppId;
   tours?: ReactNode;
-  dismiss?: () => void;
+  dismiss: () => void;
 }) {
   const search = scopedSearch(useSearch({ strict: false }), club.guildId);
-  const player = club.rows.find(({ app }) => app.id === "player");
   return (
     <nav aria-label="Available apps">
       <ul className="app-list">
-        {club.rows.map(({ app, server }) => {
+        {club.rows.map(({ app }) => {
           const active = current === app.id;
           const preload = APP_PRELOAD[app.id];
-          const context = server.context;
-          // Two grants can describe the same game. Keep that fact once, beside Stride.
-          const team =
-            app.id === "gameday" && context === player?.server.context
-              ? (server.teams?.map(({ name }) => name).join(" · ") ?? "")
-              : undefined;
           const content = (
             <>
               <ProductIcon app={app.id} width={34} height={34} alt="" />
               <strong className="display">{APP_NAMES[app.id]}</strong>
               {active && <Check size={20} aria-hidden />}
-              {!dismiss && (
-                <AppContext text={team === context ? "" : (team ?? context)} />
-              )}
             </>
           );
           return (
@@ -239,7 +205,7 @@ export function AppLinks({
               key={`${club.guildId}:${app.id}`}
               className={active && tours ? "tour-app-row" : undefined}
             >
-              {active && dismiss ? (
+              {active ? (
                 <a
                   className="app-row"
                   href={location.href}
@@ -267,8 +233,8 @@ export function AppLinks({
                   className="app-row"
                   to={app.route}
                   search={search}
-                  replace={!!dismiss}
-                  onClick={dismiss ? replaceChooser : undefined}
+                  replace
+                  onClick={replaceChooser}
                   onPointerEnter={() => void preload?.()}
                   onFocus={() => void preload?.()}
                 >

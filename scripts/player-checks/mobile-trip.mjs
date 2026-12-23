@@ -11,7 +11,6 @@ import {
   installPhone,
   linkControls,
   phoneAgenda,
-  phoneFeatures,
   signInControls,
   userAgent,
   watchTripRendering,
@@ -27,6 +26,7 @@ import {
   playerUrl,
   RULES,
   schedulePayload,
+  setTextScale,
   sharpeningPayload,
   teams,
   zone,
@@ -167,9 +167,11 @@ async function openTrip(page) {
     await page.keyboard.press("Escape");
     await sheet(page).waitFor({ state: "detached" });
   }
-  if (!(await button(page, "Upcoming trips").count()))
-    await toPlace(page, "All settings");
-  await button(page, "Upcoming trips").click();
+  // The trip keeps its address under settings, which the iOS app opens.
+  const { origin } = new URL(page.url());
+  const trip = new URL(playerUrl(origin, "/settings"));
+  trip.searchParams.set("preference", "trips");
+  await page.goto(trip.href);
   await page.getByRole("region", { name: "Trip", exact: true }).waitFor();
 }
 
@@ -228,14 +230,6 @@ async function open({ browser, origin, output }, width, platform) {
   return { page, context, agenda, state, url, output, origin, errors };
 }
 
-async function openSetting(page, name) {
-  if (await sheet(page).count()) {
-    await page.keyboard.press("Escape");
-    await sheet(page).waitFor({ state: "detached" });
-  }
-  await button(page, name).click();
-  await page.getByRole("dialog", { name, exact: true }).waitFor();
-}
 const finder = (page) => page.locator(".calendar-find-ice");
 /** The roles the open skate offers: those that fit the way there and back. */
 const roles = (page) =>
@@ -260,7 +254,12 @@ async function openHours(page) {
 }
 /** Find ice for a trip that ends at midnight two days on. */
 async function findIce(page) {
-  await openFinder(page);
+  if (await sheet(page).count()) {
+    await page.keyboard.press("Escape");
+    await sheet(page).waitFor({ state: "detached" });
+  }
+  await toPlace(page, "Find ice");
+  await finder(page).waitFor();
   const hours = await openHours(page);
   await hours.getByLabel("Return another day").check();
   await hours.getByLabel("Return date").fill("2026-12-13");
@@ -321,17 +320,14 @@ async function trip(t, platform) {
   await snap(t, "phone");
   const { snapshot } = await command(page, "sync");
   assert.equal(snapshot.plans[0].leave, base.start - 60 * 60000);
-  // Settings explicitly requested each pin on Android. Opening a trip
-  // must not send any other actions until the player taps a control.
+  // Opening a trip sends no action until the player taps a control.
   assert.deepEqual(
     await page.evaluate(() =>
       window.phoneCalls
         .map(({ action }) => action)
         .filter((name) => name !== "sync"),
     ),
-    platform === "Android"
-      ? ["widget", "widgetSchedule", "widgetTraining", "widgetKit"]
-      : [],
+    [],
   );
   await withPhone(page, "Add to calendar");
   assert.equal((await command(page, "save")).plan, base.id);
@@ -476,6 +472,7 @@ async function trip(t, platform) {
   await task(page, "Drive time").getByText("5:53 PM").first().waitFor();
   await snap(t, "manual");
   await page.keyboard.press("Escape");
+  await button(page, "Discard").click();
   await task(page, "Drive time").waitFor({ state: "detached" });
   // Leaving without saving changes nothing, and another trip starts clean.
   await chooseTrip(page, /Purple Team practice/);
@@ -555,24 +552,25 @@ async function calendars(t) {
     window.conflictError = "failed";
   });
   await findIce(page);
-  await page.waitForTimeout(2000);
-  console.log("ONE", await finder(page).ariaSnapshot());
+  const failed = finder(page).getByText("Couldn’t check your calendars");
+  await failed.waitFor();
   await page.evaluate(() => {
     delete window.conflictError;
   });
-  await finder(page)
-    .getByRole("button", { name: "Try again" })
-    .or(finder(page).getByRole("link", { name: "Try again" }))
-    .first()
-    .click({ timeout: 3000 })
-    .catch(() => console.log("NO RETRY"));
-  await page.waitForTimeout(2000);
-  console.log(
-    "TWO",
-    await finder(page).ariaSnapshot(),
-    JSON.stringify(await command(page, "conflicts")),
-  );
-  process.exit(1);
+  await finder(page).getByRole("button", { name: "Try again" }).click();
+  await failed.waitFor({ state: "detached" });
+  await roles(page).first().waitFor();
+  const check = await command(page, "conflicts");
+  assert.equal(check.enabled, false);
+  const [skater, goalie] = check.ranges;
+  assert.notEqual(skater.id, goalie.id);
+  assert.equal(skater.start - goalie.start, 10 * 60000);
+  assert.equal(goalie.end - skater.end, 10 * 60000);
+  assert.deepEqual(Object.keys(goalie).sort(), ["end", "id", "start"]);
+  // The phone marks the goalie trip busy, so only the skater one is offered.
+  assert.deepEqual(await roles(page).allInnerTexts(), ["Skater"]);
+  await finder(page).getByText("Stick and Puck").first().waitFor();
+  await snap(t, "ice");
   await openTrip(page);
 }
 
@@ -611,10 +609,7 @@ async function recovery(t) {
   assert.ok(await toggle(page, label).isDisabled());
   await toPlace(page, "All settings");
   await findIce(page);
-  await button(sheet(page), "Check calendar and ice").click();
-  await sheet(page)
-    .getByText("Couldn’t check your calendars.", { exact: true })
-    .waitFor();
+  await finder(page).getByText("Couldn’t check your calendars").waitFor();
   await openTrip(page);
   await refresh(true);
   await snap(t, "alarms");
@@ -642,6 +637,7 @@ async function recovery(t) {
 
 async function tags(t) {
   const { page, origin } = t;
+  await openTrip(page);
   // Read the real QR pixels and intercept the write before the host clipboard.
   await page.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", {
@@ -652,7 +648,6 @@ async function tags(t) {
       },
     });
   });
-  await openTrip(page);
   await settingsPage(page);
   await page.getByRole("button", { name: "Bag and rink tags" }).click();
   const sheetHref = await task(page, "Bag and rink tags")
@@ -829,7 +824,20 @@ async function gameDay(t) {
   assert.equal(start.plan, base.id);
   assert.equal(start.enabled, true);
   await button(page, "Trip").click();
-  await page.getByRole("region", { name: "Trip", exact: true }).waitFor();
+  await page
+    .getByRole("region", { name: "Trip", exact: true })
+    .waitFor()
+    .catch(async (e) => {
+      console.log(
+        "PROBE",
+        page.url(),
+        await page.locator("body").ariaSnapshot(),
+      );
+      await page.screenshot({
+        path: "/private/tmp/claude-501/-Users-vlad-Repos-sharpen/d714e7e7-5c5e-4adf-a581-7c9974e8dba0/scratchpad/probe.png",
+      });
+      throw e;
+    });
   assert.equal(new URL(page.url()).searchParams.get("preference"), "trips");
   await time(page, "Head home", "");
   await button(page, "Stop following").click();
@@ -1104,9 +1112,69 @@ async function calendarSearch(options) {
   }
 }
 
-/** What the phone and the account offer, each in its view of the settings sheet. */
+/** What the phone offers beside my travel times: rink search, and widgets on Android. */
+async function onPhone(page, shot) {
+  await toggle(page, "Find rinks and rules in phone search").waitFor();
+  const row = button(page, "Widgets");
+  const apple = await page.evaluate(() =>
+    navigator.userAgent.includes(" iOS "),
+  );
+  if (apple) return assert.equal(await row.count(), 0);
+  await row.click();
+  const choices = [
+    ["Next game", "widget"],
+    ["Schedule", "widgetSchedule"],
+    ["Training", "widgetTraining"],
+    ["My kit", "widgetKit"],
+  ];
+  const calls = () =>
+    page.evaluate(() =>
+      window.phoneCalls
+        .map(({ action }) => action)
+        .filter((action) => action.startsWith("widget")),
+    );
+  const before = await calls();
+  for (const [label, action] of choices) {
+    await button(page, `Add ${label}`).click();
+    await page.waitForFunction(
+      (action) =>
+        window.phoneCalls.filter((c) => c.action.startsWith("widget")).at(-1)
+          ?.action === action,
+      action,
+    );
+  }
+  assert.deepEqual(await calls(), [
+    ...before,
+    ...choices.map(([, action]) => action),
+  ]);
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 680 });
+  await setTextScale(page, 200);
+  try {
+    for (const [label] of choices) {
+      const add = button(page, `Add ${label}`);
+      await add.scrollIntoViewIfNeeded();
+      assert.ok(
+        await add.evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          return box.left >= 0 && box.right <= innerWidth;
+        }),
+        `Add ${label} fits a narrow screen at double text size`,
+      );
+    }
+    await shot("widgets-large-text");
+  } finally {
+    await setTextScale(page, null);
+    await page.setViewportSize(size);
+  }
+  await page.goBack();
+  await button(page, "Add Next game").waitFor({ state: "detached" });
+}
+
+/** What the phone and the account offer. */
 async function playerControls(page, shot) {
-  await phoneFeatures(page, shot);
+  await onPhone(page, shot);
+  await toPlace(page, "All settings");
   const origin = new URL(page.url()).origin;
   const external = async (name, path) =>
     assert.equal(
@@ -1115,7 +1183,6 @@ async function playerControls(page, shot) {
         .evaluate((node) => node.href),
       new URL(publicUrl(path, origin), origin).href,
     );
-  await page.locator(".stride-settings__back").click();
   await external("Report", "/signin?report=abuse");
   await button(page, "Blocked people").waitFor();
   await page.getByRole("link", { name: "Sign-in and account" }).click();
@@ -1137,6 +1204,8 @@ export default async function run(options) {
       assert.equal(await button(t.page, "Phone").count(), 0);
       if (platform) await gameDay(t);
       await toPlace(t.page, "All settings");
+      // The browser reads no trips until a player opens them.
+      if (!platform) assert.equal(t.state.tripReads ?? 0, 0);
       await t.page.getByRole("link", { name: "Trips and alarms" }).click();
       await t.page.getByRole("form", { name: "Travel times" }).waitFor();
       await snap(t, platform ? "settings" : "web-settings");
@@ -1150,16 +1219,21 @@ export default async function run(options) {
       if (!platform) {
         assert.equal(await button(t.page, "Phone features").count(), 0);
         const trips = t.page.url();
-        await t.page.goto(`${trips.split("tab=trips")[0]}tab=account`);
+        // Trips stand over the calendar; the account is a view of settings.
+        const account = new URL(t.url("/settings"));
+        account.searchParams.set("tab", "account");
+        await t.page.goto(account.href);
         await button(t.page, "Add email").waitFor();
         await button(t.page, "Link Google").waitFor();
         await t.page.goto(trips);
-        await openSetting(t.page, "Travel times");
-        await button(sheet(t.page), "Save times").waitFor();
-        assert.equal(t.state.tripReads ?? 0, 0);
+        await button(
+          t.page.getByRole("form", { name: "Travel times" }),
+          "Save times",
+        ).waitFor();
+        const reads = t.state.tripReads;
         await openTrip(t.page);
         await time(t.page, "Leave", "6:15 PM");
-        assert.equal(t.state.tripReads, 1);
+        assert.equal(t.state.tripReads, reads + 1);
         await pane(t.page, async () =>
           assert.equal(await button(t.page, "Add to calendar").count(), 0),
         );
@@ -1187,11 +1261,7 @@ export default async function run(options) {
         await time(t.page, "Leave", "5:58 PM");
         await toPlace(t.page, "All settings");
         await findIce(t.page);
-        await button(sheet(t.page), "Check ice times").click();
-        await sheet(t.page)
-          .locator(".trip-fit strong")
-          .filter({ hasText: "Skater" })
-          .waitFor();
+        await roles(t.page).filter({ hasText: "Skater" }).first().waitFor();
         continue;
       }
       await trip(t, platform);

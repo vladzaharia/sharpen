@@ -883,16 +883,6 @@
   .theme-option > svg {
     color: var(--accent);
   }
-  .theme-actions {
-    display: flex;
-    gap: 12px;
-    margin-block-start: var(--space-sm);
-    flex-shrink: 0;
-  }
-  .theme-actions .button {
-    flex: 1 1 0;
-    padding-inline: 6px;
-  }
   @media (min-width: 44rem) and (height > 29rem) {
     .choice-dialog:has(.theme-form) {
       --left: calc(100dvw - var(--size) - var(--choice-gap));
@@ -1060,34 +1050,6 @@
   }
   .choice-utilities > a.native-update::before {
     content: none;
-  }
-  .people-blocks,
-  .people-blocks ul {
-    display: grid;
-    min-inline-size: 0;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .people-blocks {
-    gap: var(--space);
-  }
-  .people-blocks-pick,
-  .people-blocks-item {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
-    gap: var(--space-sm);
-    overflow-wrap: anywhere;
-  }
-  .people-blocks-item {
-    align-items: center;
-    padding-block: var(--space-xs);
-    border-block-start: 1px solid var(--line);
-  }
-  .people-blocks small {
-    display: block;
-    color: var(--muted);
   }
   .choice-utilities {
     border-block-start: 1px solid var(--line);
@@ -1459,8 +1421,7 @@
     min-block-size: var(--control-height);
     border-radius: var(--radius-control);
   }
-  .access-surface,
-  .launcher-screen {
+  .access-surface {
     --entry-display: clamp(2.4rem, 1.5rem + 3.2dvw, 3.75rem);
     min-block-size: 100dvh;
     display: grid;
@@ -1589,9 +1550,6 @@
       grid-row: 2;
       margin-inline-start: 0;
       min-block-size: max(var(--control-height), 2.4 * var(--text-sm));
-    }
-    .launcher-screen:has(.launcher-pending) .entry-server:empty {
-      display: block;
     }
   }
   .sweater-rack {
@@ -1831,50 +1789,6 @@
     font-weight: var(--weight-strong);
   }
   /* Home stands low in the frame of the pages outside an app. */
-  .shell-door .launcher-screen {
-    min-block-size: 0;
-  }
-  .launcher-screen {
-    --row-height: clamp(58px, 8.5dvh, 92px);
-    --mark-size: 34px;
-    --app-name: clamp(1.45rem, 1.16rem + 1.25dvw, 2rem);
-  }
-  .launcher-identity {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    place-content: center;
-    flex: 1;
-    gap: 10px;
-    padding: 10px var(--pad) 20px;
-    margin: 0;
-  }
-  .launcher-identity .sweater-rack {
-    padding-block: 0;
-  }
-  .launcher-identity figcaption,
-  .launcher-screen:has(.launcher-pending) .launcher-identity::after {
-    min-block-size: 1lh;
-    font-size: 1.0625rem;
-    font-weight: var(--weight-strong);
-    text-align: center;
-    text-wrap: balance;
-    overflow-wrap: anywhere;
-  }
-  .launcher-screen:has(.launcher-pending) .launcher-identity::after {
-    content: "";
-  }
-  .launcher-screen .entry-body {
-    margin-block-start: 0;
-    max-inline-size: 38rem;
-    padding-block: clamp(20px, 2.8dvh, 36px) 22px;
-  }
-  .launcher-pending {
-    /* Keep the heading and utilities in place as the four grants arrive. */
-    display: grid;
-    grid-template-rows: repeat(4, var(--row-height));
-    gap: 1px;
-    padding-block: 1px;
-  }
   .entry-body .app-list {
     border-block: 1px solid var(--rule);
   }
@@ -1975,26 +1889,6 @@
       padding-block: 12px;
     }
   }
-  @media (max-width: 44rem) and (max-height: 44rem) {
-    .launcher-screen {
-      --entry-display: 2rem;
-      --row-height: 52px;
-    }
-    .launcher-identity {
-      gap: 3px;
-      padding-block: 5px 9px;
-    }
-    .launcher-identity .sweater {
-      block-size: 22dvh;
-    }
-    .launcher-identity figcaption,
-    .launcher-screen:has(.launcher-pending) .launcher-identity::after {
-      font-size: var(--text-action);
-    }
-    .launcher-screen .entry-body {
-      padding-block: 14px 12px;
-    }
-  }
   @media (min-width: 34rem) and (height > 32rem) {
     .sweater {
       block-size: clamp(225px, 33dvh, 440px);
@@ -2002,13 +1896,9 @@
     .entry-body {
       padding-block: 32px;
     }
-    .launcher-identity .sweater {
-      block-size: clamp(138px, 28dvh, 350px);
-    }
   }
   @media (min-width: 56rem) and (height > 32rem) {
-    .access-surface,
-    .launcher-screen {
+    .access-surface {
       grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
       grid-template-rows: auto;
     }
@@ -2030,27 +1920,6 @@
     .entry-footer {
       max-inline-size: min(39dvw, 38rem);
     }
-    .launcher-screen {
-      --row-height: clamp(72px, 10.5dvh, 105px);
-      --mark-size: 38px;
-      --app-name: clamp(1.75rem, 1.44rem + 0.8dvw, 2.14rem);
-    }
-    .launcher-identity {
-      padding-block: 32px clamp(38px, 9dvh, 100px);
-      gap: 21px;
-    }
-    .launcher-identity figcaption,
-    .launcher-screen:has(.launcher-pending) .launcher-identity::after {
-      font-size: 1.25rem;
-    }
-    .launcher-identity .sweater {
-      inline-size: min(37dvw, 53.2dvh, 532px);
-      block-size: auto;
-    }
-    .launcher-screen .entry-body {
-      max-inline-size: min(40dvw, 36rem);
-      margin-block: auto;
-    }
     .app-row small,
     .entry-body > h1 > span {
       display: block;
@@ -2065,7 +1934,6 @@
   }
   /* A short landscape viewport puts the next action alongside the sweater. */
   @media (min-width: 34rem) and (max-height: 32rem) {
-    .launcher-screen,
     .access-surface {
       --pad: clamp(14px, 2.4dvw, 24px);
       --entry-display: 2.25rem;
@@ -2084,8 +1952,7 @@
       min-block-size: 0;
       grid-template-rows: minmax(0, 1fr);
     }
-    .wardrobe > .sweater-rack,
-    .launcher-identity {
+    .wardrobe > .sweater-rack {
       padding-block: 6px max(12px, env(safe-area-inset-bottom));
     }
     .wardrobe .sweater {
@@ -2097,22 +1964,7 @@
     .entry-body {
       padding-block: 6px;
     }
-    .launcher-screen {
-      --row-height: clamp(52px, 14dvh, 68px);
-      --app-name: 1.33rem;
-      --mark-size: 32px;
-    }
-    .launcher-screen .entry-body {
-      padding-block: 6px;
-    }
-    .launcher-identity {
-      min-block-size: 0;
-      grid-template-rows: minmax(0, var(--hanger-height)) auto;
-    }
     /* Home stands under a header and its heading: the shirt and the name fit in what is left. */
-    .launcher-screen .wardrobe {
-      block-size: calc(100dvh - 10rem);
-    }
     .entry-body > h1:has(> span) {
       font-size: 2.4rem;
     }
@@ -2214,109 +2066,6 @@
 }
 
 @layer layout {
-  .emoji-page .section-heading {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm) var(--space);
-  }
-  .policy,
-  .emoji-page {
-    max-width: 55rem;
-    margin: 0 auto;
-    padding: 1rem;
-  }
-  .policy :is(ul, pre, .table-scroll) {
-    margin-block: 0.7rem;
-  }
-  .policy ul {
-    padding-inline-start: 1.25rem;
-  }
-  .policy li + li {
-    margin-block-start: 0.35rem;
-  }
-  .policy code {
-    font:
-      var(--text-sm) ui-monospace,
-      monospace;
-    overflow-wrap: anywhere;
-  }
-  .policy pre {
-    padding: 0.75rem;
-    background: var(--raised);
-    border-radius: var(--radius-control);
-    overflow-x: auto;
-  }
-  .policy :is(h1, h2, p),
-  .emoji-page .section-heading {
-    margin-block: 0.7rem;
-  }
-  .emoji-filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.65rem;
-  }
-  .emoji-filters label {
-    display: grid;
-    gap: 0.35rem;
-    font-weight: var(--weight-strong);
-  }
-  .emoji-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.25rem), 1fr));
-    margin-block-start: calc(1.5 * var(--space));
-    padding: 0;
-    list-style: none;
-    gap: 1.4rem 1rem;
-  }
-  .emoji-card {
-    display: grid;
-    grid-template-rows: auto 1fr auto;
-    justify-items: center;
-    gap: var(--space-sm);
-    min-inline-size: 0;
-  }
-  .emoji-card img {
-    width: 56px;
-    height: 56px;
-    object-fit: contain;
-  }
-  .emoji-card code {
-    text-align: center;
-    overflow-wrap: anywhere;
-    font-size: var(--text-sm);
-  }
-  .emoji-actions {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-xs);
-  }
-  .emoji-actions .button {
-    min-block-size: max(44px, var(--control-height));
-    padding-inline: 0.65rem;
-  }
-  /* The emoji page's live region is the shared toast. */
-  #status {
-    position: fixed;
-    z-index: 60;
-    /* Top, so a receipt never covers a sheet's or dialog's actions. */
-    inset-block: max(0.5rem, env(safe-area-inset-top)) auto;
-    inset-inline: 0.5rem;
-    inline-size: min(calc(100% - 2rem), 24rem);
-    margin-inline: auto;
-    padding: 0.7rem 0.9rem;
-    background: var(--overlay);
-    border: 1px solid var(--line);
-    border-inline-start: 3px solid var(--accent);
-    border-radius: var(--radius-control);
-    box-shadow: var(--shadow-overlay);
-  }
-  #status:empty {
-    display: none;
-  }
 }
 @layer features {
   .utility-context .select-trigger {
@@ -2520,20 +2269,6 @@
       border: 1px solid var(--line);
       border-radius: var(--radius-panel);
     }
-  }
-
-  /* Emoji page */
-  #emoji-state {
-    margin-block: 0.7rem;
-  }
-  .emoji-filters {
-    align-items: end;
-  }
-  .emoji-filters label {
-    flex: 1 1 11rem;
-  }
-  #emoji-state:empty {
-    display: none;
   }
 }
 
@@ -2957,50 +2692,6 @@
     padding-inline: max(clamp(1rem, 4vw, 3rem), env(safe-area-inset-left))
       max(clamp(1rem, 4vw, 3rem), env(safe-area-inset-right));
   }
-  .support-page .app-header {
-    flex-wrap: wrap;
-    gap: var(--space-sm);
-  }
-  @container app-header (inline-size < 24rem) {
-    .support-page .site-lockup span {
-      display: none;
-    }
-    .support-page .button {
-      padding-inline: 10px;
-    }
-  }
-  .support-page :is(.policy, .emoji-page) {
-    padding-block: clamp(18px, 3dvw, 40px) var(--space);
-    padding-inline: max(var(--space), env(safe-area-inset-left))
-      max(var(--space), env(safe-area-inset-right));
-  }
-  .policy {
-    max-inline-size: 46rem;
-    line-height: 1.55;
-  }
-  .policy :is(p, li) a {
-    color: var(--accent-ink);
-  }
-  .policy :is(p, li) {
-    max-inline-size: 70ch;
-  }
-  .policy h2 {
-    margin-block-start: 1.75rem;
-    padding-block-start: var(--space);
-    border-block-start: 1px solid var(--line);
-  }
-  .policy > h1 + p:has(time) {
-    color: var(--muted);
-  }
-  @container table (max-width: 36rem) {
-    .policy td {
-      display: block;
-      text-align: start;
-    }
-    .policy td::before {
-      content: none;
-    }
-  }
   .site-top {
     background: var(--background);
     border-block-end: 1px solid var(--line);
@@ -3017,66 +2708,9 @@
     font-weight: 800;
     line-height: 1;
   }
-  .support-page .site-lockup {
-    margin-inline-end: auto;
-    min-inline-size: 44px;
-    font-size: var(--text-xl);
-  }
   .site-lockup > img {
     inline-size: 2rem;
     block-size: 2rem;
-  }
-  .site-foot nav a {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-block-size: var(--control-height);
-    min-inline-size: var(--control-height);
-    color: var(--muted);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    text-decoration: none;
-    border-radius: var(--radius-control);
-    overflow-wrap: anywhere;
-    text-align: start;
-  }
-  .policy :is(h1, h2, p, li) {
-    overflow-wrap: anywhere;
-  }
-  /* Sticky footer: the page is a column at least the viewport tall, and the footer takes the leftover room. */
-  body:has(> .site-foot) {
-    min-block-size: 100vh;
-    display: flex;
-    flex-direction: column;
-  }
-  @supports (min-block-size: 100dvh) {
-    body:has(> .site-foot) {
-      min-block-size: 100dvh;
-    }
-  }
-  body:has(> .site-foot) > main {
-    inline-size: 100%;
-    margin-block-end: 2rem;
-  }
-  .site-foot {
-    margin-block-start: auto;
-    padding-block: 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
-    border-block-start: 1px solid var(--line);
-  }
-  .site-foot .site-wrap {
-    flex-wrap: wrap;
-  }
-  .site-foot nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 1.25rem;
-  }
-  .site-foot nav a {
-    justify-content: flex-start;
-    font-weight: var(--weight-regular);
-  }
-  .site-foot nav a:hover {
-    color: var(--ink);
   }
 }
 
@@ -3414,69 +3048,17 @@
 }
 
 @layer features {
-  .choice-dialog:has(.theme-form) .choice-heading .ui-choices {
-    flex: 1;
-    min-inline-size: 0;
+  .icon-unlock {
+    display: block;
+    margin-inline: auto;
+    border-radius: 25px;
   }
-  .theme-form .icon-preview {
-    border-radius: 8px;
-    outline: 1px solid var(--line-strong);
-  }
-  /* The pack changes only App color and Sharpen. Let it borrow the bottom
-     of the list without moving either tab or the row under a finger. */
-  .choice-dialog:has([data-device-icons]) {
-    block-size: calc(40.5rem + 2 * var(--choice-gap));
-  }
-  .theme-choices {
-    display: contents;
-  }
-  [data-device-icons] .theme-options {
-    flex: 1;
-  }
-  .theme-form .icon-pack {
-    flex: none;
-    margin-block-start: var(--space-sm);
-  }
-  @media (height <= 18rem), (height <= 25rem) and (width <= 36rem) {
-    .theme-choices:has(.icon-pack) {
-      display: block;
-      min-block-size: 0;
-      overflow-y: auto;
-    }
-    .theme-choices:has(.icon-pack) .theme-options {
-      margin-inline: 0;
-      overflow: visible;
-    }
-  }
-  .icon-unlock.popover {
-    inline-size: min(19rem, calc(100dvw - 24px));
-    gap: var(--space);
-  }
-  .icon-unlock-title {
-    display: flex;
-    align-items: center;
-    gap: var(--space);
-    overflow-wrap: anywhere;
-  }
-  .icon-unlock-title img {
-    flex: none;
-    border-radius: 22%;
-  }
-  .icon-unlock .button {
-    flex: 1 1 auto;
-  }
-  .theme-form .ui-color-list + .ui-color-list {
-    margin-block-start: var(--space-sm);
-  }
-  .theme-form .ui-color-list legend,
   .theme-editions {
+    margin: var(--space-sm) 0 0;
     padding-inline: 4px;
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
     color: var(--muted);
-  }
-  .theme-editions {
-    margin: var(--space-sm) 0 0;
   }
   @media screen and (forced-colors: none) {
     :root[data-theme="pride"]

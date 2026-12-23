@@ -71,6 +71,8 @@ async function checkNoteLayout(page) {
   const compact = await layout();
   assert.ok(compact.field.top >= compact.select.bottom);
   await page.keyboard.press("Escape");
+  // The changed timing is asked about before it is dropped.
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
   await sheet.waitFor({ state: "hidden" });
   await page.setViewportSize(original);
 }
@@ -296,7 +298,7 @@ export default async function decisions({ browser, origin, output }) {
   const onScreen = async () =>
     Promise.all(
       (await answers.getByRole("button").all()).map(async (control) =>
-        Object.values(await control.boundingBox()).map(Math.round),
+        Object.values(await control.boundingBox()),
       ),
     );
   await choice("Out").scrollIntoViewIfNeeded();
@@ -306,7 +308,11 @@ export default async function decisions({ browser, origin, output }) {
   await page.getByText(/3rd on the skater waitlist/).waitFor();
   await button("Running late").waitFor();
   await settle(page);
-  assert.deepEqual(await onScreen(), held, "the answers stay under the finger");
+  // To the half pixel: rounding each box apart turns a sub-pixel settle into a move.
+  const moved = (await onScreen()).flatMap((box, i) =>
+    box.map((value, j) => Math.abs(value - held[i][j])),
+  );
+  assert.ok(Math.max(...moved) < 0.5, "the answers stay under the finger");
   await page.evaluate(() =>
     document.documentElement.style.removeProperty("font-size"),
   );

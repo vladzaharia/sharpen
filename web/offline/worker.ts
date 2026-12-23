@@ -32,7 +32,11 @@ type Fetching = Waiting & {
 };
 type Scope = {
   location: Location;
-  registration: { scope: string; installing?: unknown; waiting?: unknown };
+  registration: {
+    scope: string;
+    installing?: unknown;
+    waiting?: { postMessage(message: string): void } | null;
+  };
   clients: {
     claim(): Promise<void>;
     matchAll(options: { type: "window" }): Promise<unknown[]>;
@@ -60,6 +64,9 @@ const SHELL = shellOf(config.app);
 const SLOW_MS = 1500;
 /** How long one file may take after the install: a new version waits while this one still saves. */
 const FILE_MS = 20_000;
+/** How long the pages ask for nothing before a waiting version is told to go on. */
+const QUIET_MS = 1000;
+const INSTALL_AT_ONCE = 6;
 const ANY_VARIANT = { ignoreVary: true };
 
 const hex = (bytes: ArrayBuffer) =>
@@ -164,9 +171,16 @@ async function install() {
     throw new Error(worker.registration.scope);
   const cache = await caches.open(VERSION);
   // Every file that can be had is kept, so the next attempt goes on from there.
-  const failed = (
-    await Promise.allSettled(config.files.map((path) => save(cache, path)))
-  ).find((result) => result.status === "rejected");
+  // A few at a time: the page that is loading shares the line with this.
+  let failed: { reason: unknown } | undefined;
+  const waiting = [...config.files];
+  const take = async () => {
+    for (let path = waiting.shift(); path; path = waiting.shift())
+      await save(cache, path).catch((reason) => {
+        failed ??= { reason };
+      });
+  };
+  await Promise.all(Array.from({ length: INSTALL_AT_ONCE }, take));
   if (failed) throw failed.reason;
   await saveShell(cache);
   await worker.skipWaiting();
@@ -342,13 +356,33 @@ async function media() {
     await caches.delete(name);
 }
 
+/**
+ * The browser stops the old worker once a new version waits. A request that arrives while it stops
+ * starts it again, and Chrome 160 then forgets the new one until nothing was asked for 30 seconds,
+ * 5 minutes at most. So a worker started that late has the new one ask again. Chrome hears that only
+ * once, and a request could undo it the same way, so it is sent when the pages are quiet.
+ */
+const late = Boolean(worker.registration.waiting);
+let quiet: ReturnType<typeof setTimeout> | undefined;
+function handOver() {
+  if (!late) return;
+  clearTimeout(quiet);
+  quiet = setTimeout(
+    () => worker.registration.waiting?.postMessage("activate"),
+    QUIET_MS,
+  );
+}
+
 worker.addEventListener("install", (event) => event.waitUntil(install()));
 worker.addEventListener("activate", (event) => event.waitUntil(activate()));
 worker.addEventListener("message", (event) => {
+  // Not waited for: it settles only once this version is the active one.
+  if (event.data === "activate") void worker.skipWaiting().catch(() => {});
   if (event.data === "files") event.waitUntil(refill());
   if (event.data === "media") event.waitUntil(refill().then(media));
 });
 worker.addEventListener("fetch", (event) => {
+  handOver();
   const { request } = event;
   const decision = decide(
     {

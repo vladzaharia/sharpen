@@ -176,7 +176,7 @@ export async function run(h, size) {
     await t.page.goto(url());
     await t.page
       .getByRole("main")
-      .getByRole("heading", { name: "Games", exact: true })
+      .getByRole("heading", { name: "Games", exact: true, level: 2 })
       .waitFor();
     await noOverflow(t, "games");
     await shot(t, "home-games");

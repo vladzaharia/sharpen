@@ -6,9 +6,10 @@ import {
   useRouterState,
   useSearch,
 } from "@tanstack/react-router";
-import { ArrowLeft, Car, Coins, Flag, KeyRound } from "lucide-react";
+import { ArrowLeft, Ban, Car, Coins, Flag, KeyRound } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useCallback, useState } from "react";
 import { Failure, ListRow, RowList } from "../../../packages/ui/src";
+import { BLOCKED_PEOPLE } from "../../../src/copy";
 import { REPORT_ABUSE } from "../../../src/core/app-head";
 import { moduleOn } from "../../../src/core/module-registry";
 import { ApiError, appHref, embedded } from "../../client";
@@ -22,7 +23,6 @@ import { PlanPreferences } from "../device/app-preferences";
 import { usePhone } from "../device/context";
 import device from "../device/device.css?url";
 import { ExtraUsage } from "../extra-usage";
-import { BlockedPeopleRow } from "../people-blocks";
 import { AccountSettings } from "../shell";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { HomePage } from "./next";
@@ -31,7 +31,7 @@ import styles from "./settings.css?url";
 import { clubSearch } from "./shared";
 
 const MySignInMethods = lazy(() =>
-  import("../../my-sign-in").then((module) => ({
+  import("../home/sign-in").then((module) => ({
     default: module.MySignInMethods,
   })),
 );
@@ -75,7 +75,15 @@ function More({ me }: { me?: Read<PlayerMe> }) {
           open={to("extra-usage")}
         />
       )}
-      {me && <BlockedPeopleRow guild={guild} />}
+      {me && (
+        <ListRow
+          name={BLOCKED_PEOPLE}
+          lead={<Ban size={21} aria-hidden />}
+          open={
+            <Link to={playerPaths.blocked} search={clubSearch(guild, {})} />
+          }
+        />
+      )}
       <ListRow
         name="Report"
         lead={<Flag size={21} aria-hidden />}
@@ -167,7 +175,7 @@ export function SettingsPage() {
     body = (
       <div className="app-preferences">
         <link rel="stylesheet" href={device} precedence="trip" />
-        <AccountSettings />
+        <AccountSettings app="player" />
         {!embedded && (
           <Suspense fallback={<Pending />}>
             <MySignInMethods />

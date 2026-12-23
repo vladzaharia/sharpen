@@ -13,11 +13,11 @@ import {
   Poster,
   RowList,
 } from "../../../../packages/ui/src";
+import { BlockButton } from "../../../shell/account/block";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
-import { BlockButton } from "../../people-blocks";
 import { playerKey } from "../api";
 import { clock, dateShort, dayNumber, subSeat, weekday } from "../shared";
 import { SubAnswer } from "../sub-answer";

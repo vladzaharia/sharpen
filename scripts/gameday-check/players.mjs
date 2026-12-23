@@ -130,7 +130,7 @@ export async function run(h, size) {
   await sheet.getByRole("button", { name: "Share link" }).click();
   const copy = t.page.getByRole("dialog", { name: "Copy link" });
   assert.equal(await copy.getByLabel("Page link").inputValue(), detail.href);
-  await copy.getByRole("button", { name: "Close" }).click();
+  await copy.getByRole("button", { name: "Done" }).click();
   await copy.waitFor({ state: "detached" });
   await t.page.keyboard.press("Escape");
   await sheet.waitFor({ state: "detached" });

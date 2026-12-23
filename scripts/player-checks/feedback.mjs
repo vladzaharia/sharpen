@@ -48,10 +48,11 @@ export default async function feedback({ browser, origin }) {
         .getByRole("group", { name: `Your answer for ${title}` })
         .getByRole("button", { name: "Maybe", exact: true });
     };
-    // The saved answer closes the day, and its stripe says it.
+    // The saved answer stays in the open day.
     const answered = (title) =>
       page
-        .getByRole("button", { name: new RegExp(`^${title} Maybe`) })
+        .getByRole("group", { name: `Your answer for ${title}` })
+        .getByRole("button", { name: "Maybe", exact: true, pressed: true })
         .waitFor();
     await reject(await choose("Team dinner"));
     await (await choose("Skills night")).tap();
@@ -96,10 +97,15 @@ export default async function feedback({ browser, origin }) {
     await settled();
 
     await open("/sharpening");
-    const row = page.locator(".player-row", { hasText: "Blue Team vs Wolves" });
-    await button(row, "Reserve").tap();
-    const reserve = button(dialog, "Confirm reservation");
-    await reject(reserve);
+    await page.getByRole("button", { name: /^Reserve, .*Wolves/ }).tap();
+    const reserve = page.getByRole("button", { name: /^Reserve( \d.*)?$/ });
+    // A refused slot says so beside the choice, not in a toast.
+    state.refuse = "fail";
+    await reserve.tap();
+    await page
+      .getByRole("alert")
+      .filter({ hasText: "Couldn’t save that." })
+      .waitFor();
     await reserve.tap();
     await page
       .getByText(/^Reserved /)

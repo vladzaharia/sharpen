@@ -16,6 +16,7 @@ const out = new URL("../assets/emojis/", import.meta.url);
 
 const W = "#fff"; // body
 const G = "#169B88"; // accent (Clock)
+const LIME = "#c9fa3d"; // the mark's blade
 const N = "#0F161C"; // keyline and dark ink (Rafters)
 const A = "#f3b642"; // caution
 const P = "#ffcd8e"; // soft orange
@@ -667,11 +668,13 @@ for (const [key, [title, body]] of Object.entries(singles))
   add(`sharpen_${key}`, title, body);
 
 // ---------------------------------------------------------------------------------------------------------------
-// The app's own emoji: the final mark (four bars) on the set's grid.
-const MARK = [
-  "M3.897 0.103A0.351 0.351 0 0 1 4.145 0L14.649 0A0.351 0.351 0 0 1 15 0.351L15 2.649A0.351 0.351 0 0 1 14.649 3L1.847 3A0.351 0.351 0 0 1 1.599 2.401ZM0 4.351A0.351 0.351 0 0 1 0.351 4L3.855 4A0.351 0.351 0 0 1 4.103 4.103L6.401 6.401A0.351 0.351 0 0 1 6.153 7L0.351 7A0.351 0.351 0 0 1 0 6.649ZM15 10.649A0.351 0.351 0 0 1 14.649 11L11.145 11A0.351 0.351 0 0 1 10.897 10.897L8.599 8.599A0.351 0.351 0 0 1 8.847 8L14.649 8A0.351 0.351 0 0 1 15 8.351Z",
-  "M11.103 14.897A0.351 0.351 0 0 1 10.855 15L0.351 15A0.351 0.351 0 0 1 0 14.649L0 12.351A0.351 0.351 0 0 1 0.351 12L13.153 12A0.351 0.351 0 0 1 13.401 12.599Z",
-];
+// The app's own emoji: the apps' S and its lime blade on the set's grid.
+const slotCut = await fs.readFile(
+  new URL("../assets/interface/slot-cut.svg", import.meta.url),
+  "utf8",
+);
+const markPart = (id) =>
+  slotCut.match(new RegExp(`<path id="${id}"[^>]* d="([^"]+)"`))[1];
 // The Sharpening module: a blade edge with sparks flying off it.
 add(
   "sharpen_sharpening",
@@ -681,7 +684,7 @@ add(
 add(
   "sharpen",
   "Sharpen",
-  `<g transform="translate(5.5 5.5) scale(3.4)"><path d="${MARK[0]}" fill="${W}"/><path d="${MARK[1]}" fill="${G}"/></g>`,
+  `<g transform="translate(2.86 2.86) scale(3.643)"><path d="${markPart("body")}" fill="${W}"/><path d="${markPart("blade")}" fill="${LIME}"/></g>`,
 );
 
 // ---------------------------------------------------------------------------------------------------------------

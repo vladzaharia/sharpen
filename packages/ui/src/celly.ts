@@ -5,14 +5,7 @@ import { SLOPE } from "./tokens.js";
 /** The outcomes worth one: a win, the most valuable player, a goalie found, a
  * new best, the lineup out, a sub in, a target met, everyone here. */
 export type CellyKind =
-  | "win"
-  | "mvp"
-  | "goalie"
-  | "best"
-  | "lineup"
-  | "sub"
-  | "target"
-  | "here";
+  "win" | "mvp" | "goalie" | "best" | "lineup" | "sub" | "target" | "here";
 export type CellyOptions = { kind: CellyKind; colors?: string[] };
 
 type Look = {

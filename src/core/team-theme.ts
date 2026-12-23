@@ -103,6 +103,9 @@ export function teamTheme(
   const danger = text(light ? "#b12530" : "#ff9186");
   return {
     ...palette(primary),
+    // On a light page a line is darker than the club's color, a field is not.
+    // One that is nearly white or grey would be lost on the page.
+    "--field": light && winner.chroma > 0.25 ? vivid : primary,
     "--primary-edge": readable(primary, limit, ink, 3.1),
     "--accent": text(primary),
     "--selected": selected,
@@ -119,6 +122,7 @@ export function teamTheme(
     "--line-strong": readable(mix(surface, ink, 0.4), limit, ink, 3.1),
     "--ice-line": mix(surface, ink, 0.35),
     "--completed": text(light ? "#00734a" : "#76dfad"),
+    "--go": text(light ? "#007a2b" : "#3ddc52"),
     "--warning": text(light ? "#8c5200" : "#ffbd60"),
     "--danger": danger,
     "--danger-fill-hover": mix(danger, ink, 0.17),

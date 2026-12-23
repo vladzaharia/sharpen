@@ -23,8 +23,8 @@ import { Poster } from "../../../packages/ui/src/poster";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { ApiError } from "../../client";
 import { playerPaths } from "../../routes";
+import { BlockButton, Blocked, useBlocked } from "../../shell/account/block";
 import { Styles } from "../../shell/styles";
-import { BlockButton } from "../people-blocks";
 import { type PlayerProfile, personQuery, type Read } from "./api";
 import { usePlayerIdentity } from "./app";
 import { GameDetailsLink } from "./game-link";
@@ -143,7 +143,15 @@ function Ready({
       : "") || person.numeral;
   const together = person.nextTogether;
   const first = person.name.split(" ")[0];
-  const block = person.canMessage && clubs[0] && (
+  const blocked = useBlocked(
+    guild,
+    person.personId,
+    !person.canMessage && person.personId !== mine?.personId,
+  );
+  /* In place of the way to reach them, once they are blocked. */
+  const block = blocked ? (
+    <Blocked guild={guild} entry={blocked} />
+  ) : person.canMessage && clubs[0] ? (
     <div className="stride-person__block">
       <BlockButton
         guild={guild}
@@ -155,7 +163,7 @@ function Ready({
         }}
       />
     </div>
-  );
+  ) : null;
   const sweater = useRef<HTMLDivElement>(null);
   useArrival(sweater, person.personId);
   return (

@@ -1,0 +1,70 @@
+/* The picture of a pasted link, 1200 by 630. */
+body {
+  margin: 0;
+}
+.og {
+  position: relative;
+  container-type: inline-size;
+  width: 1200px;
+  height: 630px;
+  overflow: clip;
+  background: var(--accent);
+  color: #000;
+  --mark-cut: #000;
+}
+.og > b {
+  position: absolute;
+  left: 5cqi;
+  bottom: 5cqi;
+  font: 900 14.4cqi / 0.84 var(--heading);
+  font-stretch: 62%;
+  letter-spacing: -0.014em;
+  word-spacing: 0.055em;
+  transform: skewY(var(--cut));
+  transform-origin: 0 100%;
+}
+.og__logo {
+  position: absolute;
+  z-index: 2;
+  right: 4cqi;
+  bottom: 4cqi;
+  display: flex;
+  align-items: center;
+  gap: 1.4cqi;
+  font: 850 4.4cqi / 1 var(--heading);
+  font-stretch: 84%;
+}
+.og__logo .mark {
+  width: 5.6cqi;
+  height: 5.6cqi;
+}
+.og__rail {
+  position: absolute;
+  inset: 3cqi 4cqi auto;
+  display: flex;
+  justify-content: space-between;
+}
+.og__rail::before {
+  content: "";
+  position: absolute;
+  inset: -30cqi -10cqi auto;
+  height: 27.5cqi;
+  background: #000;
+  transform: skewY(var(--cut));
+}
+.og__rail s-sweater {
+  inline-size: 15.5cqi;
+  transform: translateY(calc((var(--k, 2) - 2) * -1.65cqi));
+}
+.og__rail s-sweater:nth-child(1) {
+  --k: 0;
+}
+.og__rail s-sweater:nth-child(2) {
+  --k: 1;
+}
+.og__rail s-sweater:nth-child(4) {
+  --k: 3;
+}
+.og__rail s-sweater:nth-child(5) {
+  --k: 4;
+}

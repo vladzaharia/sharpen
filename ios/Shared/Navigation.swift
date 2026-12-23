@@ -39,7 +39,7 @@ extension Product {
                 return !(parts.queryItems ?? []).contains { $0.name == "id" }
             }
             if [
-                calendar, root + "/games", root + "/rules",
+                calendar, root + "/games", root + "/rules", root + "/blocked",
                 root + "/sharpening", root + "/settings",
             ].contains(path) {
                 return true
@@ -50,7 +50,7 @@ extension Product {
         #else
             let prefix = root + "/team/"
             if path.hasPrefix(prefix) {
-                return ["calendar", "players", "subs", "rules", "settings", "add-player", "find-sub", "discipline"]
+                return ["calendar", "players", "subs", "rules", "blocked", "settings", "add-player", "find-sub", "discipline"]
                     .contains(String(path.dropFirst(prefix.count)))
             }
             if path.hasPrefix(root + "/") { return token(String(path.dropFirst(root.count + 1))) }

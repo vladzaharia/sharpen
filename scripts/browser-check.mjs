@@ -1335,7 +1335,7 @@ try {
       equipment.id,
     );
     await page.goto(`${origin}/emojis`, { waitUntil: "networkidle" });
-    await page.locator("#emoji-grid li").first().waitFor();
+    await page.locator("#emoji-grid li:not(.is-wait)").first().waitFor();
     assert.ok((await page.locator("#emoji-grid li").count()) >= 41);
     assert.equal(
       await page.evaluate(
@@ -1356,7 +1356,7 @@ try {
       .getByRole("combobox", { name: "Group", exact: true })
       .selectOption("hollows");
     assert.equal(await page.locator("#emoji-grid li").count(), 17);
-    await page.getByLabel("Search", { exact: true }).fill("hollow_1_2");
+    await page.getByLabel("Search emojis", { exact: true }).fill("hollow_1_2");
     assert.equal(await page.locator("#emoji-grid li").count(), 1);
     const downloadPromise = page.waitForEvent("download");
     await page
@@ -1380,11 +1380,11 @@ try {
     await refresh.click();
     const failure = page.getByRole("alert");
     await failure.waitFor();
-    await page.getByLabel("Search", { exact: true }).fill("hollow");
-    assert.equal(await failure.textContent(), "Unable to load emojis.");
+    await page.getByLabel("Search emojis", { exact: true }).fill("hollow");
+    assert.match(await failure.textContent(), /^Emojis did not load/);
     assert.equal(await page.locator("#emoji-grid li").count(), 0);
     await refresh.click();
-    await page.locator("#emoji-grid li").first().waitFor();
+    await page.locator("#emoji-grid li:not(.is-wait)").first().waitFor();
     assert.equal(await page.locator("#emoji-grid li").count(), 17);
     for (const policy of ["terms", "privacy"]) {
       await page.goto(`${origin}/${policy}`);
@@ -1438,7 +1438,8 @@ try {
           exact: true,
         })
         .waitFor();
-      const links = page.locator("main a");
+      // The closed theme picker keeps a Cancel link for readers without scripts.
+      const links = page.locator("main a").filter({ visible: true });
       assert.deepEqual(await links.allInnerTexts(), ["Continue with Discord"]);
       assert.equal(
         await links.nth(0).getAttribute("href"),
@@ -1470,7 +1471,7 @@ try {
     }
     assert.deepEqual(order, [
       "Skip to content",
-      "Sharpen Auth",
+      "Sharpen",
       "Theme",
       "Continue with Discord",
       "Email",
@@ -1480,8 +1481,13 @@ try {
       "Privacy",
       "support@sharpen.here",
     ]);
-    const surface = page.locator(".access-surface");
-    assert.equal(await surface.locator("header, main, footer").count(), 3);
+    const surface = page.locator(".auth");
+    assert.equal(
+      await surface
+        .locator(":scope > header, :scope > main, :scope > footer")
+        .count(),
+      3,
+    );
     assert.ok(
       await surface.evaluate(
         (el) => el.getBoundingClientRect().height <= innerHeight,
@@ -1510,6 +1516,7 @@ try {
       `/auth/discord?next=${encodeURIComponent(`/go?guild=${server}`)}`,
     );
     assert.equal(await page.locator("main img").count(), 0);
+    assert.equal(await page.locator(".entry-server").count(), 0);
     assert.ok(!requests.some((url) => url.includes("guild-icons")));
     assert.ok(
       await page.evaluate(
@@ -1527,7 +1534,13 @@ try {
       route.fulfill({ contentType: "text/html", body: account }),
     );
     await page.goto(`${origin}/signin`);
-    await page.getByRole("heading", { name: "Morgan Lee #00" }).waitFor();
+    // The name is on the sweater; the heading says it to a screen reader.
+    await page
+      .getByRole("heading", {
+        name: "Signed in as Morgan Lee, 00",
+        exact: true,
+      })
+      .waitFor();
     await page.getByRole("button", { name: "Sign out" }).waitFor();
     const apps = await page
       .getByRole("link", { name: "Open my apps" })

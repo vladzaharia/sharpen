@@ -4,12 +4,7 @@ import { dayWord, leftWords, timeParts } from "../player/next/words";
 const MINUTE = 60_000;
 /** The parts of a trip, in their order. */
 export type Part =
-  | "night"
-  | "drive"
-  | "arrive"
-  | "dressing"
-  | "playing"
-  | "home";
+  "night" | "drive" | "arrive" | "dressing" | "playing" | "home";
 export type Stop = {
   name: string;
   at: number;
