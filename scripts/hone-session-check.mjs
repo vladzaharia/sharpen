@@ -1,7 +1,7 @@
 // @ts-check
 
 import assert from "node:assert/strict";
-import { visitHone } from "./hone-menu.mjs";
+import { hubHeading, visitHone } from "./hone-menu.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
 /** @typedef {import("./hone-browser-fixture.mjs").Traffic} Traffic */
@@ -31,6 +31,8 @@ const goalie = /** @type {const} */ ({
 export async function checkSessions({ page }, traffic, { staff, tier }) {
   /** @param {string} name */
   const button = (name) => page.getByRole("button", { name, exact: true });
+  /** @param {string} name */
+  const radio = (name) => page.getByRole("radio", { name, exact: true });
   /** @param {string} name @param {number} [level] */
   const heading = (name, level = 1) =>
     page.getByRole("heading", { name, level, exact: true }).waitFor();
@@ -45,10 +47,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   assert.ok(hero);
   await button("Open drill").click();
   await heading(hero);
-  assert.equal(
-    await button(paired ? "Pair" : "Solo").getAttribute("aria-pressed"),
-    "true",
-  );
+  assert.equal(await radio(paired ? "Pair" : "Solo").isChecked(), true);
   await button("Back").click();
 
   if (tier === "plus")
@@ -109,7 +108,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   if (!staff)
     assert.equal(await button(filter).getAttribute("aria-pressed"), "true");
   await button("Back").click();
-  if (tier === "plus") await heading(staff ? "Team coaching" : "My coaching");
+  if (tier === "plus") await hubHeading(page, "Hone+");
   else await heading("Sessions", 2);
   assert.deepEqual(
     traffic.writes,

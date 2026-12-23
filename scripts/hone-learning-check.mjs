@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { url } from "./gameday-harness.mjs";
 import { gameName } from "./hone-browser-fixture.mjs";
 import { mockDesk } from "./hone-desk-fixture.mjs";
-import { visitHone } from "./hone-menu.mjs";
+import { hubHeading, visitHone } from "./hone-menu.mjs";
 import { checkAutoplay, frame } from "./hone-replay-check.mjs";
 import { dates, gameId, outlet } from "./hone-replay-fixture.mjs";
 
@@ -375,7 +375,7 @@ export function checkLearning(capture) {
     await heading(focus);
     await screen.getByRole("heading", { name: "Pass", exact: true }).waitFor();
     await button("Back").click();
-    await heading(staff ? "Team coaching" : "My coaching");
+    await hubHeading(page, "Hone+");
     if (staff) {
       const desk = await mockDesk(page, new URL(page.url()).origin);
       try {

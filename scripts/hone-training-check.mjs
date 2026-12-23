@@ -1,7 +1,13 @@
 // @ts-check
 
 import assert from "node:assert/strict";
-import { setGoalie, visitHone } from "./hone-menu.mjs";
+import {
+  drillRow,
+  openDoor,
+  hubHeading,
+  setGoalie,
+  visitHone,
+} from "./hone-menu.mjs";
 import { checkAutoplay, frame as replayFrame } from "./hone-replay-check.mjs";
 import { gameId } from "./hone-replay-fixture.mjs";
 
@@ -15,8 +21,12 @@ function controls({ page }) {
   /** @param {string} name */
   const button = (name) => page.getByRole("button", { name, exact: true });
   /** @param {string} name */
+  const radio = (name) => page.getByRole("radio", { name, exact: true });
+  /** @param {string} name */
   const heading = (name) =>
-    page.getByRole("heading", { name, exact: true }).waitFor();
+    name === "Hone+"
+      ? hubHeading(page, name)
+      : page.getByRole("heading", { name, exact: true }).waitFor();
   /** @param {string} name */
   const select = (name) => page.getByRole("combobox", { name, exact: true });
   /** @param {string} name */
@@ -29,7 +39,7 @@ function controls({ page }) {
     await select("Team or player").click();
     await page.getByRole("option", { name }).click();
   };
-  return { button, heading, select, back, audience };
+  return { button, radio, heading, select, back, audience };
 }
 
 /** @param {Shot} capture */
@@ -117,11 +127,20 @@ async function filters(t) {
     await button.click();
 }
 
-/** @param {Harness} t @param {string} step */
-async function landscape(t, step) {
+/** The demo and its steps: a lesson's board, or a drill page's rink and moments.
+ * @param {Harness} t @param {string} step */
+async function landscape(
+  t,
+  step,
+  [frame, demo, steps] = [
+    ".hone-board",
+    ".hone-board > svg",
+    ".hone-board .hone-tools",
+  ],
+) {
   if (t.size[0] !== "phone") return;
   const { page } = t;
-  const board = page.locator(".hone-board");
+  const board = page.locator(frame);
   try {
     for (const size of [
       { width: 568, height: 320 },
@@ -131,9 +150,13 @@ async function landscape(t, step) {
       await board.evaluate((node) =>
         node.scrollIntoView({ block: "center", behavior: "instant" }),
       );
-      await controls(t).button(step).click();
-      const chart = await board.locator(":scope > svg").boundingBox();
-      const tools = await board.locator(".hone-tools").boundingBox();
+      if (typeof step === "number") {
+        const moment = page.locator(steps).getByRole("button").nth(step);
+        await moment.click();
+        assert.equal(await moment.getAttribute("aria-current"), "step");
+      } else await controls(t).button(step).click();
+      const chart = await page.locator(demo).boundingBox();
+      const tools = await page.locator(steps).boundingBox();
       // What a person sees of the page: its main pane, less the header over its top and the
       // bar across its bottom. A wide phone has neither bar nor header in the way.
       const pane = await page.getByRole("main").boundingBox();
@@ -271,7 +294,7 @@ export function checkProgress(capture) {
     await game.click();
     await page.getByRole("option", { name: "Overall", exact: true }).click();
     await summary.waitFor();
-    await controls(t).back(staff ? "Team coaching" : "My coaching");
+    await controls(t).back("Hone+");
     assert.deepEqual(traffic.replays, []);
     assert.deepEqual(traffic.clips, []);
     assert.deepEqual(traffic.writes, []);
@@ -284,8 +307,8 @@ export function checkCoaching(capture) {
   /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
   return async function coaching(t, traffic, { staff }) {
     const { page } = t;
-    const { button, heading, back, select } = controls(t);
-    const home = staff ? "Team coaching" : "My coaching";
+    const { button, radio, heading, back, select } = controls(t);
+    const home = "Hone+";
     const id = staff ? "rally" : "stride";
     await visitHone(page, "Reviews");
     const title = staff ? "Player review" : "My review";
@@ -355,13 +378,10 @@ export function checkCoaching(capture) {
     await capture(t, `${id}-coaching`);
     await button("Open drill").click();
     await heading(staff ? "Low outlet" : "Staggered entry");
-    assert.equal(
-      await button(staff ? "Trio" : "Pair").getAttribute("aria-pressed"),
-      "true",
-    );
+    assert.equal(await radio(staff ? "Trio" : "Pair").isChecked(), true);
     await back("What to practice");
     await back(home);
-    await button("Reviewed clips").click();
+    await openDoor(page, "Reviewed clips");
     await heading("Reviewed clips");
     assert.equal(await button("Manage film").count(), staff ? 1 : 0);
     if (!staff) {
@@ -432,10 +452,10 @@ export function checkCoaching(capture) {
     await visitHone(page, staff ? "OnIce practice" : "OnIce Training");
     await heading(staff ? "OnIce practice" : "OnIce Training");
     await capture(t, `${id}-ice`);
-    await button("Skills").click();
+    await radio("Skills").click();
     await button("Entering the zone").click();
     await heading("Entering the zone");
-    await button("Staggered entry").click();
+    await drillRow(page, "Staggered entry").click();
     await heading("Staggered entry");
     await back("Entering the zone");
     await back(staff ? "OnIce practice" : "OnIce Training");
@@ -465,7 +485,7 @@ export function checkNet(capture) {
   /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
   return async function goaltending(t, traffic, { staff }) {
     const { page } = t;
-    const { button, heading, select, back } = controls(t);
+    const { button, radio, heading, select, back } = controls(t);
     const id = staff ? "rally" : "stride";
     if (!staff) await setGoalie(page, true);
     await visitHone(page, staff ? "Goalie practice" : "OnIce Training");
@@ -510,13 +530,21 @@ export function checkNet(capture) {
     await heading("Reset after the save");
     await button("Open drill").click();
     await heading("Reset after the save");
-    await page.getByText(/full goalie gear · Low shots/).waitFor();
+    await page.getByText(/full goalie gear$/).waitFor();
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: /^Low shots/ })
+      .waitFor();
     assert.equal(
       await page.locator('.hone-rink [data-jersey="focus"] text').textContent(),
       staff ? "G" : "19",
     );
     await capture(t, `${id}-save`);
-    await landscape(t, "Read");
+    await landscape(t, 1, [
+      ".hone-drill-page__beats",
+      ".hone-drill-page__rink",
+      ".hone-drill-page__beats",
+    ]);
     await back("What to practice");
     assert.equal(await select("Focus").inputValue(), "reset");
     await back("Goalie review");
@@ -527,21 +555,25 @@ export function checkNet(capture) {
     await select("Group").click();
     await page.getByRole("option", { name: "Trio", exact: true }).click();
     await heading("7 sessions");
-    await button("Drills").click();
+    await radio("Drills").click();
     await heading("36 drills");
     await button("Cover a slow feed").click();
     await heading("Cover a slow feed");
-    await page.getByText(/full goalie gear · Slow feeds/).waitFor();
+    await page.getByText(/full goalie gear$/).waitFor();
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: /^Slow feeds/ })
+      .waitFor();
     await back(staff ? "Goalie practice" : "Goalie training");
-    await button("Skills").click();
+    await radio("Skills").click();
     await heading("42 skills");
     await button("Post play").click();
     await heading("Post play");
     await back(staff ? "Goalie practice" : "Goalie training");
     await heading("42 skills");
-    if (staff) assert.equal(await button("Log").count(), 0);
-    else await button("Log").click();
-    await button("Sessions").click();
+    if (staff) assert.equal(await radio("Log").count(), 0);
+    else await radio("Log").click();
+    await radio("Sessions").click();
     if (staff) assert.equal(await button("TrainAway").count(), 0);
     else {
       await button("TrainAway").click();
@@ -549,15 +581,15 @@ export function checkNet(capture) {
       await heading("20 workouts");
       await back("Goalie training");
     }
-    await back(staff ? "Team coaching" : "My coaching");
+    await back("Hone+");
     if (!staff) await setGoalie(page, false);
     await visitHone(page, staff ? "OnIce practice" : "OnIce Training");
     await heading(staff ? "OnIce practice" : "OnIce Training");
-    await button("Skills").click();
+    await radio("Skills").click();
     await heading("40 skills");
     assert.equal(await button("Post play").count(), 0);
     assert.equal(await button("Goalie").count(), 0);
-    await button("Drills").click();
+    await radio("Drills").click();
     await heading("36 drills");
     assert.equal(await button("Cover a slow feed").count(), 0);
     assert.deepEqual(
@@ -579,9 +611,9 @@ export function checkAway(capture) {
   /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
   return async function away(t, traffic) {
     const { page } = t;
-    const { button, heading, back, select } = controls(t);
+    const { button, radio, heading, back, select } = controls(t);
     const name = "stride";
-    const home = "My coaching";
+    const home = "Hone+";
     const workouts = "TrainAway Training";
     if (t.size[0] === "phone") {
       await page.setViewportSize({ width: 320, height: 720 });
@@ -648,7 +680,7 @@ export function checkAway(capture) {
     await back("Workout guide");
     await back(workouts);
     assert.equal(traffic.writes.length, beforeGuide);
-    await button("Skills").click();
+    await radio("Skills").click();
     await heading("13 skills");
     await capture(t, `${name}-away-skills`);
     await button("Tracking").click();
@@ -660,7 +692,7 @@ export function checkAway(capture) {
     await heading("Bird dog");
     await back("Tracking");
     await back(workouts);
-    assert.equal(await button("Skills").getAttribute("aria-pressed"), "true");
+    assert.equal(await radio("Skills").isChecked(), true);
     await button("Exercises").click();
     await heading("84 exercises");
     await capture(t, `${name}-exercises`);

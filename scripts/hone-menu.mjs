@@ -62,3 +62,38 @@ export async function visitHone(page, destination) {
     await ((await everything.isVisible()) ? everything : training).click();
   await link.first().click();
 }
+
+/** The coaching home, by its spoken name: "Hone+", or "Training" without it.
+ * @param {import("playwright").Page} page @param {"Hone+" | "Training"} name */
+export async function hubHeading(page, name) {
+  await page
+    .locator(".hone-home")
+    .getByRole("heading", { name, level: 1, exact: true })
+    .waitFor();
+}
+
+/** From the home to a part of Hone, through the drill library: beside the home
+ * on a wide screen, behind Details on the others.
+ * @param {import("playwright").Page} page @param {string} name */
+export async function openDoor(page, name) {
+  const library = page.getByRole("button", {
+    name: "Drill library",
+    exact: true,
+  });
+  const details = page.getByRole("button", { name: "Details", exact: true });
+  await page.locator(".hone-home").waitFor();
+  await library.or(details).first().waitFor();
+  if (!(await library.isVisible())) await details.click();
+  await library.click();
+  await page
+    .getByRole("dialog", { name: "Drill library" })
+    .getByRole("button", { name, exact: true })
+    .click();
+}
+
+/** A drill's row in the library, by its title; the row's plan button is another.
+ * @param {import("playwright").Page} page @param {string} title */
+export const drillRow = (page, title) =>
+  page
+    .getByRole("list", { name: "Drills", exact: true })
+    .getByRole("button", { name: new RegExp(`^${title} (?!in my plan)`) });

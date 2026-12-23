@@ -1,5 +1,6 @@
 // @ts-check
 
+import { openDoor } from "./hone-menu.mjs";
 import assert from "node:assert/strict";
 import { keyOf } from "../src/team/coaching/report-key.ts";
 import topics from "../src/team/coaching/topics.json" with { type: "json" };
@@ -15,6 +16,8 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   /** @param {string | RegExp} name */
   const button = (name) => page.getByRole("button", { name, exact: true });
   /** @param {string} name */
+  const radio = (name) => page.getByRole("radio", { name, exact: true });
+  /** @param {string} name */
   const heading = (name) =>
     page.getByRole("heading", { name, exact: true }).waitFor();
   const game = page.getByRole("combobox", { name: "Game", exact: true });
@@ -23,7 +26,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   const watch = button("Watch 2:44 · Inside pressure · Ice Hogs");
   const deep = new URL(page.url());
 
-  await button("Scouting").click();
+  await openDoor(page, "Scouting");
   await button("Scouting report").click();
   await heading("Scouting report");
   await heading("How to counter");
@@ -88,7 +91,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   );
   await button(/^Post to angle/).click();
   await heading("Post to angle");
-  assert.equal(await button("Trio").getAttribute("aria-pressed"), "true");
+  assert.equal(await radio("Trio").isChecked(), true);
   await button("Back").click();
   await heading("Scouting report");
   assert.equal(await game.inputValue(), "scouting-game");
