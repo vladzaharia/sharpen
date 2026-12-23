@@ -115,6 +115,10 @@
   .office-jerseys fieldset {
     min-inline-size: 0;
   }
+  .office-jerseys fieldset label {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
   .office-jerseys .ui-sweater {
     display: block;
     inline-size: 72px;

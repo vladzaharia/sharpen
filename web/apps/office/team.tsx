@@ -3,12 +3,12 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowLeft,
   CalendarClock,
+  ExternalLink,
   Hash,
   History,
   Key,
   MessageSquare,
   Pencil,
-  Shield,
   ShieldAlert,
   Swords,
   Upload,
@@ -40,6 +40,7 @@ import { IconButton, toast, when } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import mark from "../hone/mark.css?url";
 import { OfficePane, PaneRows } from "./parts/office-pane";
 import css from "./team.css?url";
 import { type Act, gameTime, type TeamData, useNextGames } from "./team-data";
@@ -353,6 +354,14 @@ function Team({
             name="Discipline"
             onClick={() => go("discipline")}
           />
+          {messages && (
+            <Line
+              sign={<MessageSquare aria-hidden />}
+              name="Messages"
+              end={describe.open_days(messages.settings)}
+              onClick={() => go("messages")}
+            />
+          )}
           {team && (
             <Line
               sign={<Pencil aria-hidden />}
@@ -375,7 +384,7 @@ function Team({
             />
           )}
           <Line
-            sign={<Shield aria-hidden />}
+            sign={<ExternalLink aria-hidden />}
             name={`Open in ${APP_NAMES.gameday}`}
             render={(body) => {
               const href = appHref(`/apps/gameday?guild=${guild}&team=${id}`);
@@ -442,33 +451,25 @@ function Team({
             />
           </>
         )}
-        {messages && (
-          <>
-            <Line
-              sign={<MessageSquare aria-hidden />}
-              name="Messages"
-              onClick={() => go("messages")}
-            />
-            {[
-              ["Who’s in", describe.open_days(messages.settings)],
-              ["Game day", describe.gameday(messages.settings)],
-              ...(data.lineupEnabled === false
-                ? []
-                : [
-                    [
-                      "Lineup",
-                      describe.roster_publish_minutes(messages.settings),
-                    ],
-                  ]),
-            ].map(([label, value]) => (
-              <li key={label} className="office-team__fact">
-                <CalendarClock aria-hidden />
-                <span className="office-team__name">{label}</span>
-                <span className="office-team__end">{value}</span>
-              </li>
-            ))}
-          </>
-        )}
+        {messages &&
+          [
+            { name: "Who’s in", end: describe.open_days(messages.settings) },
+            { name: "Game day", end: describe.gameday(messages.settings) },
+            data.lineupEnabled !== false && {
+              name: "Lineup",
+              end: describe.roster_publish_minutes(messages.settings),
+            },
+          ].map(
+            (post) =>
+              post && (
+                <Line
+                  key={post.name}
+                  sign={<CalendarClock aria-hidden />}
+                  {...post}
+                  onClick={() => go("messages")}
+                />
+              ),
+          )}
       </ul>
     ),
     film: () => (
@@ -487,6 +488,7 @@ function Team({
   return (
     <OfficePane title={name} onClose={onClose} className="office-team">
       <Styles href={css} />
+      <link rel="stylesheet" href={mark} precedence="hone-mark" />
       <RosterStyles />
       {page ? (
         <section className="office-team__page">
@@ -497,7 +499,7 @@ function Team({
               onClick={() =>
                 page === "history" || page === "sources"
                   ? detail.close()
-                  : go(page === "messages" ? "discord" : undefined)
+                  : go(undefined)
               }
             >
               <ArrowLeft aria-hidden size={20} />

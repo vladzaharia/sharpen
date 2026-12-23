@@ -294,7 +294,7 @@ function Players({
   const canMatch = chosen.some((row) => row.suggestions.length > 0);
   const restoring = status === "ignored";
   const several = data.teams.length > 1;
-  const bare = team && !status && !text ? teams.get(team) : undefined;
+  const bare = team && !status && !text.trim() ? teams.get(team) : undefined;
   const clear = () => {
     change("");
     drop();
@@ -355,7 +355,7 @@ function Players({
       {filtering ? (
         <Pending />
       ) : shown.length === 0 ? (
-        text.trim() || team || status ? (
+        !bare && (text.trim() || team || status) ? (
           <Empty action={<Button onClick={clear}>Clear filters</Button>}>
             No matching players
           </Empty>

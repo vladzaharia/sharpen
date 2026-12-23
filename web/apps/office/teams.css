@@ -64,4 +64,16 @@
   .office-teams__act .button {
     white-space: nowrap;
   }
+  /* The next game is worth its place beside an open team. */
+  @container data-table (26rem <= inline-size <= 40rem) {
+    .office-teams__table[data-games]
+      .ui-data-table
+      tr
+      > .ui-data-table__extra:nth-child(3) {
+      display: table-cell;
+    }
+    .office-teams__table .office-teams__game small {
+      display: block;
+    }
+  }
 }

@@ -17,8 +17,12 @@ export const OFFICE_PAGES = {
     "settings/modules.tsx",
   ],
   "/settings/$section": ["settings/page.tsx", "settings/panel.tsx"],
-  "/teams": ["teams.tsx"],
-  "/teams/$teamId": ["team/team.tsx"],
+  "/teams": [
+    "apps/office/teams.tsx",
+    "apps/office/team-form.tsx",
+    "apps/office/team-members.tsx",
+  ],
+  "/teams/$teamId": ["apps/office/team.tsx", "apps/office/team-members.tsx"],
   "/games": ["team/games.tsx"],
   "/games/$gameId": ["team/game.tsx"],
   "/players": [

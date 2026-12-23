@@ -538,6 +538,8 @@ function TeamList({
       )}
       {data.teams.length > 0 && (
         <div
+          className="office-teams__table"
+          data-games={works || undefined}
           data-pane={pane || undefined}
           data-tour={unlinked[0] ? "office-membership" : "office-team-roles"}
         >

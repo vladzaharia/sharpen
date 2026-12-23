@@ -16,8 +16,7 @@
   .office-team__rows > li + li {
     border-block-start: 1px solid var(--rule);
   }
-  .office-team__rows > li > :is(a, button),
-  .office-team__fact {
+  .office-team__rows > li > :is(a, button) {
     display: flex;
     align-items: center;
     gap: 14px;
@@ -104,6 +103,7 @@
   }
   .office-team__plus {
     display: inline-flex;
+    color: var(--hone-accent);
   }
 
   .office-team__film {
