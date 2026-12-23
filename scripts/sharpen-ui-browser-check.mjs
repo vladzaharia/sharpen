@@ -317,8 +317,8 @@ async function checkHeaderClearance(page) {
 }
 
 async function checkGuideRails(page, scripts) {
-  // The directory has enough links for both rails to scroll. Firefox tabs
-  // to the scroll container itself, so its whole outline needs to fit.
+  // The directory has enough links for both rails to scroll. Firefox would tab to
+  // the scroll container itself and leave it half hidden, so it is no tab stop.
   await page.goto(guide.href);
   await checkLayout(page, scripts);
   for (const [width, height, scale] of [

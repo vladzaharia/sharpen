@@ -77,7 +77,7 @@ export function top({
 /** The sections of a long page, beside it or in a sheet. */
 export const contents = (toc) =>
   toc.length > 1
-    ? `<nav class="here" id="contents" aria-label="On this page"><a class="btn back" href="#main">Back to guide</a><div class="here__in"><h2>On this page</h2><ul class="toc">${toc.map(([id, title]) => `<li><a href="#${id}">${title}</a></li>`).join("")}</ul></div></nav>`
+    ? `<nav class="here" id="contents" tabindex="-1" aria-label="On this page"><a class="btn back" href="#main">Back to guide</a><div class="here__in"><h2>On this page</h2><ul class="toc">${toc.map(([id, title]) => `<li><a href="#${id}">${title}</a></li>`).join("")}</ul></div></nav>`
     : "";
 
 /** What a phone and a tablet keep under the thumb. Without scripts these are links. */
@@ -102,7 +102,7 @@ function rail(groups, here) {
         `<section${ROLES[key] ? ` data-app="${ROLES[key][0]}"` : ""} data-group="${esc(name)}"><h3>${ROLES[key] ? mark(ROLES[key][1]) : ""}${esc(name)}</h3>${list(pages, here)}</section>`,
     )
     .join("");
-  return `<nav class="rail38" id="drawer" aria-label="All guides"><a class="btn back" href="#main">Back to guide</a><div class="rail38__in">${search("found")}<div class="tree" data-guides>${tree}</div><ul class="hits" hidden></ul>${none}</div></nav>`;
+  return `<nav class="rail38" id="drawer" tabindex="-1" aria-label="All guides"><a class="btn back" href="#main">Back to guide</a><div class="rail38__in">${search("found")}<div class="tree" data-guides>${tree}</div><ul class="hits" hidden></ul>${none}</div></nav>`;
 }
 
 export function frame({ page, groups, names, toc, prev, next, hasShots }) {
