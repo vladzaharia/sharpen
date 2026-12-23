@@ -18,6 +18,7 @@ import { SKIP_GAMES } from "../../team/my-games";
 import { withOffer } from "../../team/offer-discord";
 import { answerWithOffer, type ShownOffer } from "../../team/offer-store";
 import { publishedSpot } from "../../team/roster";
+import { askSpots, atStake } from "../../team/game-discord";
 import { acceptedSpot } from "../../team/sub-seat";
 import { saveTimeAway, takeTimeAwayBack, tripsOf } from "../../team/time-away";
 import { DEFAULT_TIMEZONE } from "../../zones";
@@ -493,41 +494,39 @@ const saveAway: TeamHandler = (context) => {
   const mine = seat(context, 500);
   if (!mine) return answerTo(context, calendarView(context));
   const sql = context.core.storage.sql;
-  // A published spot is not given up by saving days: that night is asked about.
-  const held = mine.games.filter((game) => {
-    const on = local(game.starts_at, zone).toPlainDate();
-    return (
-      Temporal.PlainDate.compare(on, from) >= 0 &&
-      Temporal.PlainDate.compare(on, to) <= 0 &&
-      mine.answers.get(game.id)?.status === "in" &&
-      publishedSpot(sql, game.id, mine.personId)
+  return context.core.storage.transactionSync(() => {
+    // A spot is not given up by saving days: one question names those nights.
+    const held = mine.games.filter((game) => {
+      const on = local(game.starts_at, zone).toPlainDate();
+      return (
+        Temporal.PlainDate.compare(on, from) >= 0 &&
+        Temporal.PlainDate.compare(on, to) <= 0 &&
+        atStake(sql, game, mine.personId)
+      );
+    });
+    const { out, refused } = saveTimeAway(sql, mine.who, now, {
+      first: from,
+      last: to,
+      zone,
+      games: mine.games.filter((game) => !held.includes(game)),
+    });
+    const away = `Away ${span(from, to, today)}`;
+    const nights = `${away}. Out for ${out} ${out === 1 ? "night" : "nights"}`;
+    if (held.length)
+      return answerTo(
+        context,
+        askSpots(
+          context,
+          mine.personId,
+          held,
+          [out ? nights : away, refused].filter(Boolean).join("\n"),
+        ),
+      );
+    return answerTo(
+      context,
+      calendarView(context, refused ? `${away}. ${refused}` : nights),
     );
   });
-  const { out, refused } = saveTimeAway(sql, mine.who, now, {
-    first: from,
-    last: to,
-    zone,
-    games: mine.games.filter((game) => !held.includes(game)),
-  });
-  const away = `Away ${span(from, to, today)}`;
-  const asked =
-    held[0] &&
-    (askFirst(context, mine, held[0].id, "out") as
-      | { data: { components: object[] } }
-      | undefined);
-  if (asked) {
-    asked.data.components.unshift(text(away));
-    return asked;
-  }
-  return answerTo(
-    context,
-    calendarView(
-      context,
-      refused
-        ? `${away}. ${refused}`
-        : `${away}. Out for ${out} ${out === 1 ? "night" : "nights"}`,
-    ),
-  );
 };
 
 const cancelAway: TeamHandler = (context) => {

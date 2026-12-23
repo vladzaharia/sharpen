@@ -1082,13 +1082,36 @@ function submitSkip(context: TeamContext) {
       if (!seat) return refuse("Profile not found", refusalRows(context.dm));
       const now = nowSeconds();
       const selected = modalValue(i, "games")?.values ?? [];
-      let done: ReturnType<typeof skipGames>;
+      // A spot is not given up by a list: the others are marked, then one question asks.
+      const held = [...new Set(selected.map(String))].flatMap((id) => {
+        const game = find(core.storage.sql, id);
+        return game && atStake(core.storage.sql, game, seat.personId)
+          ? [game]
+          : [];
+      });
+      const free = selected.filter(
+        (id) => !held.some((game) => game.id === id),
+      );
+      let done: ReturnType<typeof skipGames> = { skipped: 0, message: "" };
       try {
-        done = skipGames(core.storage.sql, seat.who, now, selected);
+        if (free.length || !held.length)
+          done = skipGames(core.storage.sql, seat.who, now, free);
       } catch (error) {
         if (!(error instanceof InputError)) throw error;
         return refuse(error.message, refusalRows(context.dm));
       }
+      if (held.length)
+        return privateMessage(
+          askSpots(
+            context,
+            seat.personId,
+            held,
+            [done.skipped && `Out for ${done.skipped}`, done.message]
+              .filter(Boolean)
+              .join("\n"),
+          ),
+          i,
+        );
       if (!done.skipped)
         return refuse(
           done.message || "Choose the games to skip",

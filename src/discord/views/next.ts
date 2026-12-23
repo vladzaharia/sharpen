@@ -29,6 +29,8 @@ import { spotLine } from "../../team/dm-messages";
 import { gameDuties } from "../../team/duties";
 import {
   type AskedSpots,
+  askSpots,
+  atStake,
   DM_GAME_HANDLERS,
   dutyFact,
   GAME_HANDLERS,
@@ -648,7 +650,7 @@ const gameIn = (context: TeamContext) =>
 const respond = (context: TeamContext, shown: Shown = {}) =>
   answerTo(context, nextView(context, shown));
 
-/** Out or Maybe would give up a published spot: the game card's own question instead. */
+/** Out or Maybe would give up a spot, in the lines or ahead of a queue: the game card's own question instead. */
 export function askFirst(
   context: TeamContext,
   mine: Seat,
@@ -656,7 +658,10 @@ export function askFirst(
   status: Answer,
 ) {
   if (status === "in" || mine.answers.get(id)?.status !== "in") return;
-  if (!publishedSpot(context.core.storage.sql, id, mine.personId)) return;
+  const game = context.core.storage.sql
+    .exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, id)
+    .toArray()[0];
+  if (!game || !atStake(context.core.storage.sql, game, mine.personId)) return;
   const handler = context.dm ? DM_GAME_HANDLERS[status] : GAME_HANDLERS[status];
   return handler?.({
     ...context,
@@ -724,17 +729,29 @@ const allUndo: TeamHandler = (context) => {
     lastAll(context),
   );
   if (!mine || !last) return respond(context);
-  context.core.storage.kv.delete(lastAll(context));
-  const taken = takeBack(
-    context.core.storage.sql,
-    mine.personId,
-    last.ids,
-    last.at,
-    mine.now,
-  );
-  return respond(context, {
-    done: taken ? `Taken back for ${taken}` : undefined,
+  const done = context.core.storage.transactionSync(() => {
+    context.core.storage.kv.delete(lastAll(context));
+    // A spot that came with it since, in the lines or ahead of a queue, stays.
+    const kept = mine.games.filter(
+      (game) =>
+        last.ids.includes(game.id) &&
+        atStake(context.core.storage.sql, game, mine.personId),
+    );
+    const taken = takeBack(
+      context.core.storage.sql,
+      mine.personId,
+      last.ids.filter((id) => !kept.some((game) => game.id === id)),
+      last.at,
+      mine.now,
+    );
+    return [
+      taken && `Taken back for ${taken}`,
+      kept.length && `Still in for ${nightNames(kept)}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
   });
+  return respond(context, { done: done || undefined });
 };
 
 /** What the last question asked about, and which button of its own was pressed. */
@@ -800,21 +817,45 @@ const oneOf =
     if (at < 0) return respond(context);
     const game = open[at] as CardGame;
     const night = open.filter((other) => dateOf(other) === dateOf(game));
-    const { refused, offer } = save(
-      context,
-      mine,
-      night.map(
-        (one) => [one.id, one.id === game.id ? chosen : "out"] as const,
-      ),
-    );
-    return respond(context, {
-      done:
+    return context.core.storage.transactionSync(() => {
+      // In first: when it is refused, the other games stay as they are.
+      const first =
+        chosen === "in"
+          ? save(context, mine, [[game.id, chosen]])
+          : { refused: "", offer: null };
+      if (first.refused)
+        return respond(context, { done: first.refused, offer: first.offer });
+      const rest = night.filter((one) => chosen !== "in" || one.id !== game.id);
+      const held = rest.filter((one) =>
+        atStake(context.core.storage.sql, one, mine.personId),
+      );
+      const { refused, offer } = save(
+        context,
+        mine,
+        rest
+          .filter((one) => !held.includes(one))
+          .map((one) => [one.id, "out"] as const),
+      );
+      const done =
         refused ||
         (chosen === "in"
           ? `In on ${weekday(game)} ${clock(game)}`
-          : `Out on ${weekday(game)}`),
-      mark: refused ? undefined : MARK[chosen],
-      offer,
+          : `Out on ${weekday(game)}`);
+      if (held.length)
+        return answerTo(
+          context,
+          askSpots(
+            context,
+            mine.personId,
+            held,
+            chosen === "in" ? done : undefined,
+          ),
+        );
+      return respond(context, {
+        done,
+        mark: refused ? undefined : MARK[chosen],
+        offer: first.offer ?? offer,
+      });
     });
   };
 
@@ -866,20 +907,25 @@ const severalSubmit: TeamHandler = (context) => {
     return respond(context, {
       done: `${full(both)} is in both lists. Nothing was saved`,
     });
-  // A published spot is not given up by a list: the others are saved, then it is asked.
-  const held = no.filter(
-    (id) =>
-      mine.answers.get(id)?.status === "in" &&
-      publishedSpot(context.core.storage.sql, id, mine.personId),
-  );
-  const { saved, refused } = save(context, mine, [
-    ...yes.map((id) => [id, "in"] as const),
-    ...no.filter((id) => !held.includes(id)).map((id) => [id, "out"] as const),
-  ]);
-  const asked = held[0] && askFirst(context, mine, held[0], "out");
-  if (asked) return asked;
-  return respond(context, {
-    done: refused || (saved.length ? `Saved ${saved.length}` : undefined),
+  return context.core.storage.transactionSync(() => {
+    // A spot is not given up by a list: the others are saved, then one question asks.
+    const held = mine.games.filter(
+      (game) =>
+        no.includes(game.id) &&
+        atStake(context.core.storage.sql, game, mine.personId),
+    );
+    const { saved, refused } = save(context, mine, [
+      ...yes.map((id) => [id, "in"] as const),
+      ...no
+        .filter((id) => !held.some((game) => game.id === id))
+        .map((id) => [id, "out"] as const),
+    ]);
+    const done = [saved.length && `Saved ${saved.length}`, refused]
+      .filter(Boolean)
+      .join("\n");
+    if (held.length)
+      return answerTo(context, askSpots(context, mine.personId, held, done));
+    return respond(context, { done: done || undefined });
   });
 };
 

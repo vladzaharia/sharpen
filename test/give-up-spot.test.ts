@@ -1,4 +1,5 @@
 import { runInDurableObject } from "cloudflare:test";
+import { Temporal } from "@js-temporal/polyfill";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { teamModule } from "../src/team/module";
 import { guildId, interaction, userId, workshop } from "./helpers";
@@ -177,5 +178,97 @@ describe("the two games of a clash", () => {
     expect(reply).toContain("Give up your spot?");
     expect(reply).toContain("Out on ");
     expect(await answers()).toEqual({ g1: "out", g2: "in" });
+  });
+});
+
+const press = (action: string, subject = "-") =>
+  click(`tm:me:${subject}:${action}`);
+type Sent = NonNullable<NonNullable<Parameters<typeof interaction>[0]>["data"]>;
+const submit = (custom_id: string, components: Sent["components"]) =>
+  sent({ type: 5, message, data: { custom_id, components } });
+const date = (inDays: number) =>
+  Temporal.Now.plainDateISO("America/Los_Angeles")
+    .add({ days: inDays })
+    .toString();
+const away = () =>
+  submit("tm:me:-:away-days", [
+    { type: 18, component: { type: 4, custom_id: "from", value: date(0) } },
+    { type: 18, component: { type: 4, custom_id: "to", value: date(20) } },
+  ]);
+const list = (custom_id: string, field: string, values: string[]) =>
+  submit(custom_id, [
+    { type: 18, component: { type: 3, custom_id: field, values } },
+  ]);
+const waiter = (id: string) =>
+  inServer((sql) => {
+    sql.exec("INSERT INTO people (id, name) VALUES ('w', 'Waiter')");
+    sql.exec(
+      "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at, wait_seq) VALUES (?, 'w', 'in', 'card', 'w', 1, 1, 1)",
+      id,
+    );
+  });
+
+describe("several games at once", () => {
+  const published = async () => {
+    const ids = [await game(48), await game(96), await game(144)];
+    for (const id of ids.slice(0, 2)) {
+      await answer(id, "in");
+      await lineup(id);
+    }
+    return ids;
+  };
+
+  it("asks one question for time away that names every published night", async () => {
+    await published();
+    const reply = await away();
+    expect(reply).toContain("Give up your spot?");
+    expect(reply).toMatch(/You're in the lineup for .+ and /);
+    expect(reply).toContain("Out for 1 night");
+    expect(await answers()).toEqual({ g1: "in", g2: "in", g3: "out" });
+    await press("give-up", /tm:me:([^:"]+):give-up/.exec(reply)?.[1]);
+    expect(await answers()).toEqual({ g1: "out", g2: "out", g3: "out" });
+  });
+
+  it("asks one question for a list, and an older question's button does nothing", async () => {
+    await published();
+    const old = await list("tm:me:-:several-submit", "no", ["g1", "g2", "g3"]);
+    expect(old).toMatch(/You're in the lineup for .+ and /);
+    expect(old).toContain("Saved 1");
+    await list("tm:me:-:several-submit", "no", ["g1", "g2"]);
+    expect(await click(asked(old, "give-up"))).not.toContain("Out on ");
+    expect(await answers()).toEqual({ g1: "in", g2: "in", g3: "out" });
+  });
+
+  it("asks about the games of the direct-message skip list too", async () => {
+    await published();
+    const reply = await list("tm:me:-:away-submit", "games", ["g1", "g3"]);
+    expect(reply).toContain("Give up your spot?");
+    expect(await answers()).toEqual({ g1: "in", g2: "in", g3: "out" });
+  });
+
+  it("asks before Next or Calendar gives away a place others wait for", async () => {
+    const id = await game(48);
+    await answer(id, "in");
+    await waiter(id);
+    for (const gave of ["next-out", "night-out", "night-maybe"]) {
+      expect(await press(gave, id)).toContain("Give up your spot?");
+      expect((await answers())[id]).toBe("in");
+    }
+  });
+});
+
+describe("Undo of In for all", () => {
+  it("keeps a spot published in between, and says so", async () => {
+    await game(48);
+    await game(96);
+    await game(144);
+    const shown = /tm:me:([^:"]+):all-in/.exec(await press("next"))?.[1];
+    await press("all-in", shown);
+    await lineup("g2");
+    const first = await press("all-undo");
+    expect(first).toContain("Taken back for 2");
+    expect(first).toContain("Still in for ");
+    await press("all-undo");
+    expect(await answers()).toEqual({ g2: "in" });
   });
 });
