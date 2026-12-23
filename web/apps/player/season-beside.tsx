@@ -8,14 +8,9 @@ import {
   ListRow,
   RowList,
 } from "../../../packages/ui/src";
-import {
-  ASK_FOR_ACCESS,
-  POSITION_NAMES,
-  ROLE_REQUESTED,
-} from "../../../src/copy";
+import { ASK_FOR_ACCESS, ROLE_REQUESTED } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
-import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { clubCrest } from "../../brand";
 import { keptOf, type SeasonGame } from "../../parts/season/log";
 import { NextRow, positionWords } from "../../parts/season/person";
@@ -25,20 +20,11 @@ import { useWorkspace } from "../../workspace";
 import { MySignInMethods } from "../home/sign-in";
 import { HoneLink } from "../hone/entry";
 import { HoneMark } from "../hone/mark";
-import type { PlayerGameRow, PlayerMe, PlayerProfile, Read } from "./api";
+import type { PlayerMe, Read } from "./api";
 import { Claims } from "./claim";
-import { crestOf, Face } from "./next/parts";
 import { useNeedsSignal } from "./next/signal";
-import { dayWord, isPractice, opponentOf } from "./next/words";
 import { BestNight, hasPlus } from "./season-best";
-import {
-  ANSWER_WORDS,
-  clubSearch,
-  roleName,
-  useNow,
-  useProfileWrite,
-  WaitlistLine,
-} from "./shared";
+import { clubSearch, roleName, useProfileWrite } from "./shared";
 import { Suspended, type useSuspension } from "./suspension";
 import { profileTeams } from "./teams";
 

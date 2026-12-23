@@ -7,14 +7,7 @@ import { buttonClass } from "../../../packages/ui/src/buttons";
 import { Poster } from "../../../packages/ui/src/poster";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { ApiError } from "../../client";
-import {
-  Art,
-  Foot,
-  lineWords,
-  Scrub,
-  ScrubWaits,
-  Sums,
-} from "../../parts/season/card";
+import { Art, Foot, Scrub, ScrubWaits, Sums } from "../../parts/season/card";
 import { figureOf, inGoal, lastGamesOf, lineOf } from "../../parts/season/log";
 import { lookOf } from "../../parts/season/look";
 import {
