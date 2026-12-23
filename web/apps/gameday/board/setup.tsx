@@ -8,12 +8,13 @@ import {
   Users,
 } from "lucide-react";
 import { ListRow, RowList } from "../../../../packages/ui/src";
+import { sayBlocked } from "../../../../packages/ui/src/blocked";
 import { Slab } from "../../../../packages/ui/src/slab";
 import {
   findWho,
   LINEUP_METHOD_HELD_CLOSED,
   LINEUP_METHOD_HELD_SAVING,
-  LINEUP_METHOD_SWITCH_LABEL,
+  LINEUP_METHOD_LABEL,
   SUB_LIST,
 } from "../../../../src/copy";
 import { Task } from "../../../shell/side";
@@ -50,7 +51,7 @@ export function LineupSetup({
   const smart = enabled && game.honeEnabled !== false && method;
   const reason = !time.lineupOpen
     ? LINEUP_METHOD_HELD_CLOSED
-    : it.busy || it.held
+    : it.busy || it.held || method?.queued
       ? LINEUP_METHOD_HELD_SAVING
       : null;
   return (
@@ -73,11 +74,10 @@ export function LineupSetup({
         )}
         {smart && (
           <Slab
-            label={LINEUP_METHOD_SWITCH_LABEL}
+            label={LINEUP_METHOD_LABEL}
             options={METHODS}
             value={smart.method}
-            disabled={!!reason}
-            note={reason ?? undefined}
+            onBlocked={reason ? () => sayBlocked(reason) : undefined}
             onChange={(next) => void send(methodOp(game, next))}
           />
         )}
