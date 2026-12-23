@@ -1320,6 +1320,12 @@ export const step = (t, key) => t.page.locator(`[data-step="${key}"]`);
 export const row = (t, name) =>
   t.page.locator(".player-row-label", { hasText: name });
 
+/** A layer by its name: a sheet on a phone or tablet, a pane beside the page at desktop. */
+export const layer = (t, name) =>
+  t.page
+    .getByRole("dialog", { name, exact: true })
+    .or(t.page.getByRole("region", { name, exact: true }));
+
 /** Roll call's sweater: it marks. Named by first name, number and mark. */
 export const sweater = (t, name) =>
   t.page.getByRole("group", { name: "Roll call" }).getByRole("button", {

@@ -92,7 +92,7 @@ async function buttons(sheet) {
 
 /** Contact in the Players sheet and the in-game sheet, the number's own form, and Add player. */
 export async function run(h, size) {
-  const { open, shot, noOverflow, url, origin, lineupGame } = h;
+  const { open, shot, noOverflow, url, origin, lineupGame, layer } = h;
 
   // Three buttons and the dim line; the read happens only when the sheet opens.
   {
@@ -259,7 +259,7 @@ export async function run(h, size) {
     await (await h.openList(t))
       .getByRole("button", { name: /Alex Wu/ })
       .click();
-    const sheet = t.page.getByRole("dialog", { name: "Alex Wu" });
+    const sheet = layer(t, "Alex Wu");
     await sheet.getByText("@alex").waitFor();
     const found = await buttons(sheet);
     assert.equal(found.Discord.enabled, true);
@@ -302,7 +302,7 @@ export async function run(h, size) {
     });
     await t.page.goto(url("/team/players"));
     await t.page.getByRole("button", { name: "Add player" }).click();
-    const sheet = t.page.getByRole("dialog", { name: "Add player" });
+    const sheet = layer(t, "Add player");
     await sheet.waitFor();
     const form = new URL(t.page.url());
     assert.equal(form.searchParams.get("detail"), "add");
@@ -328,12 +328,12 @@ export async function run(h, size) {
     for (const label of ["Name", "Jersey number", "Phone"])
       await sheet.getByLabel(label).waitFor();
     for (const word of ["Skater", "Goalie", "Center", "Wing", "Defense"])
-      await sheet.getByRole("button", { name: word, exact: true }).waitFor();
+      await sheet.getByRole("radio", { name: word, exact: true }).waitFor();
     // A Skater needs a position before anything is sent.
     await sheet.getByRole("button", { name: "Add player" }).click();
     await sheet.getByText("Choose a position").waitFor();
     assert.equal(seen.writes.length, 0);
-    await sheet.getByRole("button", { name: "Wing", exact: true }).click();
+    await sheet.getByRole("radio", { name: "Wing", exact: true }).check();
     await sheet.getByRole("button", { name: "Add player" }).click();
     await sheet.getByText("Enter a name.").waitFor();
     await noOverflow(t, "add player");
@@ -347,15 +347,15 @@ export async function run(h, size) {
     await sheet.getByRole("button", { name: "Add player" }).click();
     await sheet.getByText("Enter a valid phone number.").waitFor();
     // Goalie: no position row.
-    await sheet.getByRole("button", { name: "Goalie", exact: true }).click();
+    await sheet.getByRole("radio", { name: "Goalie", exact: true }).check();
     assert.equal(
-      await sheet.getByRole("button", { name: "Wing", exact: true }).count(),
+      await sheet.getByRole("radio", { name: "Wing", exact: true }).count(),
       0,
     );
-    await sheet.getByRole("button", { name: "Skater", exact: true }).click();
+    await sheet.getByRole("radio", { name: "Skater", exact: true }).check();
     await sheet.getByLabel("Name").fill("Kim");
     await sheet.getByLabel("Phone").fill("(206) 555-0199");
-    await sheet.getByRole("button", { name: "Wing", exact: true }).click();
+    await sheet.getByRole("radio", { name: "Wing", exact: true }).check();
     await sheet.getByRole("button", { name: "Add player" }).click();
     await sheet.getByRole("button", { name: "Add anyway" }).waitFor();
     await shot(t, "add-player-anyway");
