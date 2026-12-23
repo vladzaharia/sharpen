@@ -164,6 +164,8 @@ export function TimedSkate({
       })
     ) {
       finished.current = true;
+      // The question, if it is open, stands until the drills are logged.
+      answer(true);
       logged();
     }
   }
@@ -258,10 +260,7 @@ export function TimedSkate({
                 <Button
                   disabled={busy}
                   variant="primary"
-                  onClick={() => {
-                    answer(true);
-                    void log(step);
-                  }}
+                  onClick={() => void log(step)}
                 >
                   Log completed drills
                 </Button>
