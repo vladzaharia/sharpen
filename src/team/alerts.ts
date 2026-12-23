@@ -2810,7 +2810,13 @@ export const alertSheet: TeamHandler = (context) => {
       );
       if (alert.resolved_at === null) {
         if (done) claimAlert(core, alert.id, seat.personId, now);
-        resolveAlert(core, alert.id, now, undefined, "person");
+        resolveAlert(
+          core,
+          alert.id,
+          now,
+          undefined,
+          done ? "person" : undefined,
+        );
       }
       if (!done)
         return privateReply(

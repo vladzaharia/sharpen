@@ -79,7 +79,8 @@ async function pressed(who: Actor, ids: string[], server = guildId) {
       if (
         !answer ||
         answer.startsWith("threw") ||
-        answer.includes(says("broke", {}))
+        answer.includes(says("broke", {})) ||
+        answer.includes(says("broke_after", {}))
       )
         broke.push(`${id}: ${answer?.slice(0, 200)}`);
       if (answer?.includes(says("outdated_button", {}))) outdated.push(id);
