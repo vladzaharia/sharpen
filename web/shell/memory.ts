@@ -33,6 +33,9 @@ export function onNewPerson(forget: () => void) {
   };
 }
 
+/** The server and person whose state this is. */
+export const rememberedFor = () => owner;
+
 /** State that is still there when the person comes back to a place: the open job, the week, a
  * filter. It lasts until the app is loaded again and is never written to the device. */
 export function useRemembered<Value>(

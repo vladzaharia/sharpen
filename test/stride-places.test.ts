@@ -57,8 +57,7 @@ describe("Stride's places", () => {
     const credits = stridePlaces(everybody, "plus").find(
       ({ name }) => name === "Credits",
     );
-    expect(credits?.to).toContain("tab=extra-usage");
-    expect(credits?.to).toContain("team=t1");
+    expect(credits?.to).toBe("?side=credits/t1");
     const basic = Object.fromEntries(groups("basic"));
     expect(basic.Training).not.toContain("Credits");
     expect(basic.Settings).toContain("Credits");
@@ -95,13 +94,11 @@ describe("Stride's places", () => {
     for (const level of ["plus", "basic", "off"] as const) {
       const entries = stridePlaces(everybody, level);
       expect(new Set(entries.map(({ id }) => id)).size).toBe(entries.length);
-      // My season is my profile: one page, listed under Games and under Team.
-      const own = entries.filter(({ name }) => name !== "My profile");
-      expect(own.length).toBe(entries.length - 1);
-      expect(new Set(own.map(({ to }) => to)).size).toBe(own.length);
+      expect(new Set(entries.map(({ to }) => to)).size).toBe(entries.length);
+      // My profile opens beside the page a person is on; My season is its own page.
       const at = (name: string) =>
         entries.find((entry) => entry.name === name)?.to;
-      expect(at("My profile")).toBe(at("My season"));
+      expect(at("My profile")).toBe("?side=profile");
     }
   });
 });

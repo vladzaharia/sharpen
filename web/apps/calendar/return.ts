@@ -16,6 +16,8 @@ import { scrollerOf, viewOf } from "../scroller";
 
 type Position = {
   scope: string;
+  /** The plan that stood open. */
+  sheet?: string;
   top: number;
   row?: string;
   day?: boolean;
@@ -36,14 +38,16 @@ function remember(position?: Position) {
   }
 }
 
-function previous(scope: string): Position | undefined {
+/** The place left in this list. A link to another plan does not take the reader back to it. */
+function previous(scope: string, sheet?: string): Position | undefined {
+  const same = (position?: Position) =>
+    position?.scope === scope && (!sheet || sheet === position.sheet);
   try {
     const value = sessionStorage.getItem(storageKey);
     const position = value ? JSON.parse(value) : fallback;
-    if (position?.scope === scope && Number.isFinite(position.top))
-      return position;
+    if (same(position) && Number.isFinite(position.top)) return position;
   } catch {
-    if (fallback?.scope === scope) return fallback;
+    if (same(fallback)) return fallback;
   }
 }
 
@@ -154,6 +158,7 @@ export function useCalendarReturn(
     if (row && page)
       remember({
         scope,
+        sheet,
         top: page.scrollTop,
         row,
         venue,
@@ -167,6 +172,7 @@ export function useCalendarReturn(
       if (page)
         remember({
           scope,
+          sheet,
           top: page.scrollTop,
           row: getRow(target),
           venue: !!target?.closest(".rink-place-link"),
@@ -176,7 +182,7 @@ export function useCalendarReturn(
     }
     window.addEventListener("pagehide", reload);
     return () => window.removeEventListener("pagehide", reload);
-  }, [scope]);
+  }, [scope, sheet]);
   useLayoutEffect(() => {
     if (restored.current || busy) return;
     if (holds) {
@@ -192,7 +198,7 @@ export function useCalendarReturn(
         for (const sign of signs) window.removeEventListener(sign, stay);
       };
     }
-    const position = previous(scope);
+    const position = previous(scope, sheet);
     if (!position) {
       restored.current = true;
       return;
@@ -219,14 +225,18 @@ export function useCalendarReturn(
       // A reader may already have tabbed to a control while another feed loaded.
       const active = document.activeElement;
       // The frame puts the focus on the heading of a page that arrives: nobody chose that.
+      // On what was pressed in the row that was left, it stays.
+      const pressed = !!active && active !== row && !!row?.contains(active);
       if (
         active !== document.body &&
         active !== page &&
         active !== target &&
-        !active?.matches("h1")
+        !active?.matches("h1") &&
+        !pressed
       )
         return;
       page.scrollTop = position.top;
+      if (pressed) return;
       target?.focus({ preventScroll: true });
       if (target) {
         const view = viewOf(page);
@@ -237,7 +247,7 @@ export function useCalendarReturn(
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [scope, busy, holds]);
+  }, [scope, sheet, busy, holds]);
   return {
     hold,
     position: { ref: root, onClickCapture: save, onFocusCapture: track },

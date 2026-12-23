@@ -82,6 +82,9 @@ function firstTarget(
 ): HTMLElement | true {
   const layer = body?.parentElement;
   if (!body || !layer) return true;
+  // Opened on a named part: focus goes there, so no field pulls the scroll back.
+  const landing = body.querySelector<HTMLElement>("[data-landing]");
+  if (landing) return landing;
   const heading = layer.querySelector<HTMLElement>(".layer-heading");
   const title =
     heading?.querySelector<HTMLElement>("h2:not(.sr-only), h3") ?? heading;
@@ -132,6 +135,8 @@ export type LayerProps = {
   title: string;
   children: ReactNode;
   onClose: () => void;
+  /** The address holds it, so Back needs no entry from it. */
+  addressed?: boolean;
   busy?: boolean;
   wide?: boolean;
   titleContent?: ReactNode;
@@ -378,6 +383,7 @@ function Panel({
   title,
   titleContent,
   children,
+  addressed,
   onClose,
   busy = false,
   wide,
@@ -408,7 +414,7 @@ function Panel({
     if (flushSync(() => latest.current.onClose()) === false) return false;
     return !popup.current || topLayer() === popup.current;
   });
-  useOpenLayer(true, close);
+  useOpenLayer(!addressed, close);
 
   const [attach] = useState(() => (node: HTMLDivElement | null) => {
     if (!node) return;

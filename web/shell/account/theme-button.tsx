@@ -1,6 +1,6 @@
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { Palette } from "lucide-react";
-import { useId, useRef } from "react";
+import { Suspense, useId, useRef } from "react";
 import { THEMES } from "../../../src/core/theme";
 import { ChoiceDialog } from "../../apps/choice-dialog";
 import type { ProductTheme } from "../../theme";
@@ -95,11 +95,15 @@ export function ThemeButton({
         )}
       </Button>
       {open && (
-        <ThemeDialog
-          theme={theme}
-          anchor={anchor}
-          onClose={() => router.history.back()}
-        />
+        // The picker waits for its themes' sheets here. A wait further up hides the
+        // dialog it was opened from, which then comes back on top of the picker.
+        <Suspense fallback={null}>
+          <ThemeDialog
+            theme={theme}
+            anchor={anchor}
+            onClose={() => router.history.back()}
+          />
+        </Suspense>
       )}
     </>
   );

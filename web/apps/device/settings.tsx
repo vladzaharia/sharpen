@@ -1,4 +1,3 @@
-import { useSearch } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useId, useLayoutEffect, useRef } from "react";
 import { driveKey, type Preferences } from "../../../src/mobile/planner";
@@ -12,7 +11,7 @@ import {
   type Sheet,
   toast,
 } from "../../ui";
-import { usePageDefaults, usePageDetail } from "../../use-page-search";
+import { usePageDefaults } from "../../use-page-search";
 import { PageSheet } from "../page-actions";
 import { failureText } from "./bridge";
 import type { Phone } from "./context";
@@ -22,6 +21,7 @@ import { Tags } from "./kit";
 import { menu, type PreferencePage, useCommand } from "./phone";
 import { PhoneOptions } from "./phone-options";
 import { canEstimate, firstTrip, savedDrive, upcoming } from "./plans";
+import { usePreference } from "./preference";
 import { Filters, TravelForm } from "./preferences";
 import { PlanPicker } from "./timeline";
 import { Trips } from "./trips";
@@ -40,8 +40,8 @@ export default function PhoneSettings({
   close: () => void;
 }) {
   const { snapshot, agenda, settings, status } = phone;
-  const { trip: selected = chosen } = useSearch({ strict: false });
-  const detail = usePageDetail("preference");
+  const detail = usePreference();
+  const { trip: selected = chosen } = detail;
   const subpage = detail.value?.split(".")[1];
   const page =
     (subpage === "times" && initial === "trips") ||
@@ -85,6 +85,7 @@ export default function PhoneSettings({
     : firstTrip(options);
   usePageDefaults({
     trip:
+      !detail.beside &&
       loaded &&
       !phone.failed &&
       (initial === "trips" || initial === "schedule" || initial === "drive")

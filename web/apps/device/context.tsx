@@ -47,6 +47,8 @@ type Viewer = {
   actor: string;
   native: boolean;
   onDemand: boolean;
+  /** Nothing here uses the phone's plan. */
+  off: boolean;
   children: ReactNode;
 };
 function read(key: string, app: DeviceApp) {
@@ -57,11 +59,19 @@ function read(key: string, app: DeviceApp) {
   }
 }
 
-function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
+function Schedule({
+  app,
+  guild,
+  actor,
+  native,
+  onDemand,
+  off,
+  children,
+}: Viewer) {
   // A browser can plan trips without granting phone access. Read the
   // personal schedule only when a trip tool is opened.
   const [requested, setRequested] = useState(false);
-  const enabled = !onDemand || requested;
+  const enabled = !off && (!onDemand || requested);
   const scope = useMemo(() => deviceScope(guild, actor), [guild, actor]);
   const key = preferenceKey(app, scope);
   const client = useQueryClient();
@@ -276,7 +286,9 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
       : undefined,
   };
   return (
-    <DeviceContext.Provider value={phone}>{children}</DeviceContext.Provider>
+    <DeviceContext.Provider value={off ? null : phone}>
+      {children}
+    </DeviceContext.Provider>
   );
 }
 
@@ -303,7 +315,8 @@ export function DeviceScope({
       void clearDevice();
     prior.current = current;
   }, [guild, actor, native, app]);
-  if (!app || (!native && !link && !preferences)) return <>{children}</>;
+  if (!app) return <>{children}</>;
+  // Always the same element, or the page and what stands beside it would be mounted anew.
   return (
     <Schedule
       key={`${actor}:${guild}:${app}`}
@@ -312,6 +325,7 @@ export function DeviceScope({
       actor={actor}
       native={native}
       onDemand={!native && !link}
+      off={!native && !link && !preferences}
     >
       {children}
     </Schedule>

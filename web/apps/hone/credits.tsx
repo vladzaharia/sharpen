@@ -235,6 +235,30 @@ export function useCreditTeams(
   });
 }
 
+/** Whether every balance has answered once, so that the ways to them are drawn with the rest.
+ * Without teams it is not known yet whose they are. */
+export function useCreditsKnown(
+  scope: Omit<Scope, "team">,
+  teams: CreditTeam[] | undefined,
+) {
+  const [known, setKnown] = useState(false);
+  const all = useBalances(scope, teams ?? []).every(
+    ({ statement, failed }, i) =>
+      nobody(scope.guild, teams?.[i]?.id ?? "") || !!statement || failed,
+  );
+  if (!known && teams && all) setKnown(true);
+  return known;
+}
+
+/** Whether there is anything of this team's to see: `undefined` until its balance has answered. */
+export function useCreditsShown(scope: Omit<Scope, "team">, team?: CreditTeam) {
+  const teams = team ? [team] : [];
+  const [balance] = useBalances(scope, teams);
+  const [open] = useCreditTeams(scope, teams);
+  if (team && nobody(scope.guild, team.id)) return false;
+  return open ? true : balance?.statement ? false : undefined;
+}
+
 const root = () => document.documentElement;
 const watchScheme = (change: () => void) => {
   const seen = new MutationObserver(change);
@@ -454,13 +478,14 @@ const LEFT = 0.09 * 0.5 + 0.5 * runOf("left") * 1.05;
 function Balance({
   paint,
   plus,
-  surface,
   team,
   balance,
+  named,
 }: {
+  /** What the band calls itself beside its mark. */
+  named: string;
   paint: Paint;
   plus: boolean;
-  surface: Surface;
   team: CreditTeam;
   balance: CreditStatement["balance"];
 }) {
@@ -487,13 +512,7 @@ function Balance({
           ) : (
             <Crest team={clubCrest(team)} size={32} decorative />
           )}
-          <b>
-            {plus
-              ? surface === "gameday"
-                ? "Team credits"
-                : "Credits"
-              : team.name}
-          </b>
+          <b>{named}</b>
           {plus && balance.included > 0 && (
             <em>Resets {resetDay(balance.month)}</em>
           )}
@@ -504,7 +523,7 @@ function Balance({
             {runsLow(tank) && (
               <span className="hone-credits__low" {...paintProps("black")}>
                 <TriangleAlert aria-hidden="true" />
-                Low
+                {tank.total > 0 ? "Low" : "Empty"}
               </span>
             )}
             <span className="sr-only"> </span>left
@@ -904,8 +923,14 @@ function Month({
 export function Credits({
   teams,
   select,
+  beside,
   ...scope
-}: Scope & { teams: CreditTeam[]; select?: (team: string) => void }) {
+}: Scope & {
+  teams: CreditTeam[];
+  select?: (team: string) => void;
+  /** In a side, under its title, rather than on a page of its own. */
+  beside?: boolean;
+}) {
   const team = teams.find(({ id }) => id === scope.team);
   const query = useStatement(scope);
   const { on } = useSignal();
@@ -934,7 +959,8 @@ export function Credits({
   useLayoutEffect(() => {
     if (!ready || shown.current === scope.team) return;
     shown.current = scope.team;
-    window.scrollTo({ top: 0, behavior: "instant" });
+    const scroller = beside ? wipe.current?.closest(".layer-body") : window;
+    scroller?.scrollTo({ top: 0, behavior: "instant" });
     if (still) return;
     wipe.current?.animate(
       [
@@ -949,7 +975,7 @@ export function Credits({
       ],
       { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)" },
     );
-  }, [ready, scope.team, still]);
+  }, [ready, scope.team, still, beside]);
 
   if (!team || nobody(scope.guild, scope.team)) return null;
   const costs = statement && {
@@ -958,21 +984,30 @@ export function Credits({
     team: team.name,
   };
   const now = statement ? monthName(statement.month, statement.month) : "";
-  return (
-    <Place
-      id="credits"
-      title={plus ? "Credits" : `Credits, ${team.name}`}
-      paint={paint}
-      bare
-    >
+  // A side has said "Credits" already: its band names the team.
+  const named =
+    !plus || beside
+      ? team.name
+      : scope.surface === "gameday"
+        ? "Team credits"
+        : "Credits";
+  const Costs = beside ? Sheet : Task;
+  const body = (
+    <>
       <Styles href={styles} />
-      <div className="hone-credits" data-kept={!plus || undefined}>
+      <div
+        className="hone-credits"
+        data-kept={!plus || undefined}
+        data-beside={beside || undefined}
+        // The side is quiet; what is left is not.
+        data-volume={beside ? "loud" : undefined}
+      >
         <div className="hone-credits__wipe" ref={wipe}>
           {statement ? (
             <Balance
               paint={paint}
               plus={plus}
-              surface={scope.surface}
+              named={named}
               team={team}
               balance={statement.balance}
             />
@@ -985,13 +1020,7 @@ export function Credits({
                       <HoneMark plus size={30} />
                     </span>
                   )}
-                  <b>
-                    {plus
-                      ? scope.surface === "gameday"
-                        ? "Team credits"
-                        : "Credits"
-                      : team.name}
-                  </b>
+                  <b>{named}</b>
                 </p>
                 {!query.isError && (
                   <div className="hone-credits__wait" aria-hidden="true">
@@ -1083,22 +1112,24 @@ export function Credits({
                   </ul>
                 )}
               </div>
-              <section className="hone-credits__pane" aria-label="History">
-                <Month scope={scope} statement={statement} heading="h2" />
-              </section>
+              {!beside && (
+                <section className="hone-credits__pane" aria-label="History">
+                  <Month scope={scope} statement={statement} heading="h2" />
+                </section>
+              )}
             </Fragment>
           )}
         </Page>
       </div>
       {prices.open && costs && (
-        <Task
+        <Costs
           title="All costs"
           paint="snow"
           className="hone-credits__layer"
           onClose={prices.close}
         >
           <Prices {...costs} />
-        </Task>
+        </Costs>
       )}
       {history.open && statement && (
         <Sheet
@@ -1110,6 +1141,17 @@ export function Credits({
           <Month scope={scope} statement={statement} heading="h3" />
         </Sheet>
       )}
+    </>
+  );
+  if (beside) return body;
+  return (
+    <Place
+      id="credits"
+      title={plus ? "Credits" : `Credits, ${team.name}`}
+      paint={paint}
+      bare
+    >
+      {body}
     </Place>
   );
 }

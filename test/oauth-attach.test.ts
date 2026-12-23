@@ -247,6 +247,7 @@ describe.each(["iOS", "Android"])("%s system browser", (platform) => {
       state: string,
       code_verifier: string,
       web = new Jar(),
+      to = next,
     ) {
       const result = new URL(locationOf(finish));
       expect(result.origin + result.pathname).toBe(`${host}/native/callback`);
@@ -282,7 +283,7 @@ describe.each(["iOS", "Android"])("%s system browser", (platform) => {
       expect(
         session &&
           (await handoffDestination(request, configured, session))?.next,
-      ).toBe(next);
+      ).toBe(to);
       expect((await exchange()).status).toBeGreaterThanOrEqual(400);
 
       return session;
@@ -370,6 +371,10 @@ describe.each(["iOS", "Android"])("%s system browser", (platform) => {
             state,
             code_verifier,
             web,
+            // Stride's account stands beside Next, and a finished link leads to it.
+            link && stride
+              ? "/apps/player?guild=100000000000000002&side=account"
+              : next,
           );
           expect(session?.accountId).toBe(accountId);
           if (link) {

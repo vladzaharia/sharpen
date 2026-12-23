@@ -165,6 +165,18 @@ export const speedNames = Object.entries(speeds).map(([value, label]) => ({
 }));
 speedNames.sort((a, b) => Number(a.value) - Number(b.value));
 
+/** Whether the film is scrolled away. A busy page tells several steps of a scroll at once: only
+ * the newest is where it stands. */
+export function filmAway(
+  steps: Pick<
+    IntersectionObserverEntry,
+    "isIntersecting" | "boundingClientRect"
+  >[],
+) {
+  const now = steps.at(-1);
+  return !!now && !now.isIntersecting && now.boundingClientRect.bottom < 80;
+}
+
 /** On a phone the film may be scrolled away. This holds on to it. */
 export function MiniBar({
   desk,
@@ -180,10 +192,7 @@ export function MiniBar({
   useEffect(() => {
     const film = under.current;
     if (!film) return;
-    const seen = new IntersectionObserver(([entry]) => {
-      if (entry)
-        set(!entry.isIntersecting && entry.boundingClientRect.bottom < 80);
-    });
+    const seen = new IntersectionObserver((steps) => set(filmAway(steps)));
     seen.observe(film);
     return () => seen.disconnect();
   }, [under]);

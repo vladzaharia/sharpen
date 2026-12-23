@@ -78,7 +78,7 @@ export default async function ({ browser, origin, output }) {
         await segments(page).waitFor();
         if (segment !== "Upcoming") await show(page, segment);
         await (name === "empty"
-          ? page.getByText("No games coming up.")
+          ? page.getByText("No games coming up")
           : segment === "Leaders"
             ? page.getByRole("table").first()
             : page.getByRole("list", {
@@ -125,7 +125,10 @@ export default async function ({ browser, origin, output }) {
         });
       }
       if (name === "empty") {
-        await page.getByRole("link", { name: "View calendar" }).click();
+        await page
+          .getByRole("main")
+          .getByRole("link", { name: "Calendar", exact: true })
+          .click();
         await page.waitForURL(playerUrl(origin, "/schedule"));
         await page.getByRole("heading", { name: "Calendar" }).waitFor();
       }
@@ -313,15 +316,13 @@ export default async function ({ browser, origin, output }) {
     .waitFor();
   assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {
     ...Object.fromEntries(new URL(teamList).searchParams),
-    origin: "games",
-    tab: "rink",
-    entry: "venue",
+    side: "rink/iceplex/2",
   });
   assert.equal(
     await page.getByRole("button", { name: /^(Share|Update) room$/ }).count(),
     0,
   );
-  await backTo(page, "Games").click();
+  await page.goBack();
   await page.waitForURL(teamList);
   await venue.and(page.locator(":focus")).waitFor();
   await page.unroute(ahead);

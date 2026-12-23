@@ -59,6 +59,7 @@
     "test/rally-unsent-changes.test.tsx",
     "test/offline-worker.test.ts",
     "test/shell-history.test.ts",
+    "test/shell-page-overlay.test.ts",
     "test/parts-places.test.tsx",
     "test/stride-rink-repairs.test.tsx",
     "test/shell-frame.test.tsx",

@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { MY_PROFILE } from "../../../src/copy";
 import { officeAccess } from "../../../src/core/office";
 import type { Server } from "../../client";
+import { ownProfileDoor } from "../../own-profile";
+import { playerPaths } from "../../routes";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { type TeamPicker, TeamStripes } from "./choices";
 import {
@@ -57,8 +59,7 @@ export function OfficeAccount({
             {profile && (
               <Link
                 className={door}
-                to={profile}
-                search={kept}
+                {...ownProfileDoor(profile === playerPaths.profile, kept)}
                 replace
                 preload={false}
               >

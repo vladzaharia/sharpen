@@ -109,7 +109,7 @@ function Picture({
   if (kind === "region")
     return (
       <img
-        className="rinks-plan__art"
+        className="rinks-plan__country"
         src={media("seattle.svg")}
         alt=""
         draggable={false}
@@ -325,6 +325,7 @@ function View({
               pin={pin}
               data-on={on(pin.id === scene.pick || pin.id === scene.lit)}
               data-near={on(pin.id === near)}
+              data-kind={pin.style}
               data-dim={on(only && !only.includes(pin.id))}
             />
           ))}
@@ -407,6 +408,7 @@ export function Plan({
   full = false,
   ref,
   onFull,
+  onLarge,
   onPick,
 }: {
   scene: Scene;
@@ -419,6 +421,8 @@ export function Plan({
   full?: boolean;
   ref?: Ref<PlanHandle>;
   onFull?: (full: boolean) => void;
+  /** Opens it as a place, where the plan is large. */
+  onLarge?: () => void;
   onPick: (id: string) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -426,7 +430,8 @@ export function Plan({
   const walk = useRef<Walk | null>(null);
   const left = useRef<Left | null>(null);
   const [layout, setLayout] = useState<keyof Layout<Drawing> | null>(null);
-  const [zoom, setZoom] = useState({ least: true, most: false });
+  const [zoom, setZoom] = useState({ least: true, close: false, most: false });
+  const [small, setSmall] = useState(false);
   const { drawing, kind, tall } = scene;
   const file = kind === "floor" ? drawing[layout ?? "wide"].image : undefined;
   const { shapes, failed, again } = useArt(layout ? file : undefined);
@@ -437,10 +442,15 @@ export function Plan({
     if (!eye) return;
     const next = {
       least: eye.fitted,
+      close: eye.scale >= eye.least * 1.6,
       most: eye.scale >= eye.most * 0.995,
     };
     setZoom((was) =>
-      was.least === next.least && was.most === next.most ? was : next,
+      was.least === next.least &&
+      was.close === next.close &&
+      was.most === next.most
+        ? was
+        : next,
     );
   }, []);
 
@@ -453,6 +463,9 @@ export function Plan({
       if (Math.abs(clientWidth - w) < 1 && Math.abs(clientHeight - h) < 1)
         return;
       [w, h] = [clientWidth, clientHeight];
+      setSmall(
+        clientWidth < 560 || window.closest(".rinks-guide--side") !== null,
+      );
       setLayout(choose(window, drawing, kind, tall));
       // Another layout is another picture, which stands as a whole by itself.
       camera.current?.resize();
@@ -497,6 +510,8 @@ export function Plan({
       className="rinks-plan"
       data-paint="black"
       data-kind={kind}
+      data-small={on(small)}
+      data-calm={on(small && kind === "floor" && !zoom.close && !only)}
       data-waiting={on(waiting)}
       data-torn={on(torn)}
       aria-busy={waiting && !torn}
@@ -517,6 +532,11 @@ export function Plan({
       {kind !== "region" && !torn && (
         // biome-ignore lint/a11y/useSemanticElements: a set of buttons, not a set of fields.
         <div className="rinks-plan__zoom" role="group" aria-label="Zoom">
+          {onLarge && (
+            <button type="button" aria-label="Open large" onClick={onLarge}>
+              <Maximize aria-hidden />
+            </button>
+          )}
           {onFull && (
             <button
               type="button"

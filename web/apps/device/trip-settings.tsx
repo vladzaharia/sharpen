@@ -284,7 +284,7 @@ export function TripSettings({
                   <Link
                     to={playerPaths.schedule}
                     search={(current) =>
-                      scopedSearch(current, scope.guild, { mode: "all" })
+                      scopedSearch(current, scope.guild, { preference: "ice" })
                     }
                   />
                 }
