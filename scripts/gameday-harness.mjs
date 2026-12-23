@@ -26,7 +26,9 @@ export const sizes = [
 /** Who is in without the goalie, who is the one in the net or Dana. */
 const skaterFacts = (item) => {
   const net =
-    item.roster?.slots?.find(({ slot }) => slot === "G1")?.personId ?? "p6";
+    item.roster?.slots?.find(({ slot }) => slot === "G1")?.personId ??
+    item.answers?.find(({ sub }) => sub?.kind === "goalie")?.personId ??
+    "p6";
   const came = item.answers?.filter(({ status }) => status === "in") ?? [];
   const skaters = came.filter(({ personId }) => personId !== net).length;
   return {
