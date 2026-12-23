@@ -666,8 +666,8 @@ describe("player flows in Discord", () => {
       action: "inventory",
       ids: [...INITIAL_HOLLOWS, "radius-3_8"],
     });
-    expect(text(await notices())).toContain("Open the server");
-    expect(text(await notices())).not.toContain("Reserve slot");
+    expect(text(await notices())).toContain("Other sessions");
+    expect(text(await notices())).not.toContain("Reserve a slot");
   });
 });
 

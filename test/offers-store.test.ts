@@ -38,6 +38,7 @@ import {
   offerWakes,
 } from "../src/team/offer-store";
 import {
+  channelId,
   action,
   admin,
   failure,
@@ -961,8 +962,18 @@ describe("offer messages", () => {
       },
     ],
   };
-  const member = () =>
-    outbound.mockImplementation(async () => Response.json({ roles: ["R1"] }));
+  /** What a direct message asks Discord: who the member is, and which channels they can see. */
+  const member = (sees = true) =>
+    outbound.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/roles"))
+        return Response.json([
+          { id: guildId, permissions: String(sees ? 1n << 10n : 0n) },
+        ]);
+      if (url.endsWith("/channels"))
+        return Response.json([{ id: channelId, permission_overwrites: [] }]);
+      return Response.json({ roles: ["R1"] });
+    });
   const dmOffer = async (s: Setup, player: string) => {
     await say(s, player, "in");
     await inside((storage) =>
@@ -1043,6 +1054,21 @@ describe("offer messages", () => {
       ),
     ).toEqual([]);
   });
+
+  it.each(["reserve", "reserve-submit"])(
+    "%s in a direct message books nothing for a member who cannot see the session's channel",
+    async (action) => {
+      const s = await setup();
+      const player = s.players[0] ?? "";
+      await dmOffer(s, player);
+      member(false);
+      const answer = await workshop().handleDm(
+        dmPress(s, player, action, 5, hollowSubmit),
+      );
+      expect(json(answer)).toContain("no longer available");
+      expect((await ledger()).reservations).toEqual([]);
+    },
+  );
 
   it("a duplicate reserve-submit reserves once and replays its answer", async () => {
     const s = await setup();

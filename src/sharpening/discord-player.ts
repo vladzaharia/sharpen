@@ -306,8 +306,7 @@ export function playerRoute(
   const action = match[1];
   if (!config || config.guildId !== i.guild_id)
     throw new InputError("This session is no longer available.");
-  if (config.channelId !== i.channel_id && !h.viewable?.has(config.channelId))
-    throw new InputError("This session is no longer available.");
+  inReach(h, i, config);
   if (i.type === 3 && action === "view") {
     const bookings = h.bookings(config.id);
     return show(
@@ -396,6 +395,11 @@ export function playerRoute(
   if (i.type === 3 && action === "cancel")
     return h.respond(i, cancel(h, config, actor.id));
   return undefined;
+}
+/** A session is read and booked only by a member who can see its channel, pressed there or in a direct message. */
+function inReach(h: PlayerHost, i: Interaction, config: SessionConfig): void {
+  if (config.channelId !== i.channel_id && !h.viewable?.has(config.channelId))
+    throw new InputError("This session is no longer available.");
 }
 const ownCard = (h: PlayerHost, config: SessionConfig, own: Reservation) => {
   const profile = h.profiles.read(own.user_id);
@@ -589,6 +593,7 @@ export function dmReserve(
       .toArray().length
   )
     return offerEnded(sql, sessionId, actor.id, true, guildId);
+  inReach(h, i, config);
   // Only a press on the offer message itself says where the offer is; a confirmation or Go Back is another message.
   const onOffer = hasOffer(i.message?.components ?? [], sessionId);
   if (onOffer && i.message?.id && i.channel_id)

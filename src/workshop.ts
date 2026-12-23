@@ -6866,7 +6866,10 @@ export class Workshop extends DurableObject<Env> {
         reopen(this.ctx.storage.sql, actor.id, form, Date.now()) ??
         reply(says("form_gone", {}))
       );
-    const viewable = String(interaction.data?.custom_id).endsWith(":sessions")
+    // What lists or books a session is checked against the channels this member can see.
+    const viewable = /:(sessions|slot|slot-submit|reserve|reserve-submit|reserve-confirm|revise-hollow)$/.test(
+      String(interaction.data?.custom_id),
+    )
       ? await this.visibleChannelsIn(guildId, actor)
       : undefined;
     let response: object;
