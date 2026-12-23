@@ -1,6 +1,7 @@
 /** What a row of the settings index says, worked out from what the settings read holds. */
 
-import { UNKNOWN_CHANNEL, UNKNOWN_ROLE } from "../../../src/copy";
+import { counted, UNKNOWN_CHANNEL, UNKNOWN_ROLE } from "../../../src/copy";
+import type { settingsFacts } from "../../../src/settings-facts";
 
 type Named = readonly { id: string; name: string }[];
 
@@ -26,4 +27,16 @@ export function channelNames(ids: readonly string[], channels: Named) {
     return name ? `#${name}` : UNKNOWN_CHANNEL;
   });
   return [...new Set(names)].join(", ") || NONE;
+}
+
+type Facts = ReturnType<typeof settingsFacts>;
+
+export function leagueWords({
+  off,
+  name,
+  linked,
+}: Omit<Facts["league"], "name"> & { name: string | null }) {
+  if (off) return "Updates are off";
+  const teams = linked || name ? counted(linked, "team") : "";
+  return [name, teams].filter(Boolean).join(", ") || NONE;
 }

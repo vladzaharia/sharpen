@@ -373,6 +373,7 @@ import {
   isOperator,
   type Settings,
 } from "./settings";
+import { settingsFacts } from "./settings-facts";
 import { sha256Hex } from "./sha256";
 import {
   drainEquipment,
@@ -10246,6 +10247,7 @@ export class Workshop extends DurableObject<Env> {
     );
     return {
       ...fields,
+      facts: settingsFacts(this.ctx.storage.sql, settings),
       equipment: {
         ...fields.equipment,
         connected: await this.equipmentServers(actor, guildId),

@@ -34,7 +34,7 @@ import {
   useModuleSwitch,
 } from "./module-switch";
 import { signOf } from "./places";
-import { channelNames, roleNames } from "./settings-facts";
+import { channelNames, leagueWords, roleNames } from "./settings-facts";
 
 export type Entry = NavItem & { section: SectionId };
 export type EntryGroup = { heading: string; entries: Entry[] };
@@ -81,6 +81,10 @@ export function settingsDetail(data: ManagerSettings) {
     if (section === "channels")
       return channelNames(set.channels, data.channels);
     if (section === "time") return zoneLabel(settings.timeZone);
+    if (section === "teams")
+      return part === "league" && data.facts
+        ? leagueWords(data.facts.league)
+        : undefined;
     if (section === "ice-times")
       return part === "posts" ? schedule : (area?.name ?? "Choose area");
     if (section !== "sharpening") return;
