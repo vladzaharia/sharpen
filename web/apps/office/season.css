@@ -575,3 +575,17 @@
     }
   }
 }
+
+@layer screens {
+  @media (pointer: coarse) {
+    .office-season__lane-team a {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: 44px;
+      margin-block: -11px;
+    }
+    .office-season__lanes button {
+      min-block-size: 44px;
+    }
+  }
+}

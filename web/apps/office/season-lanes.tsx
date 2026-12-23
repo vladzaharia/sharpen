@@ -298,7 +298,7 @@ export function Lanes({
                   </Button>
                 ) : held ? (
                   <small className="is-warn">{held} to decide</small>
-                ) : data.status === "running" && own ? (
+                ) : data.status === "running" && own && games.length > 0 ? (
                   <small>{left} left</small>
                 ) : null}
               </div>
