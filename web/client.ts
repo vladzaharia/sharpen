@@ -657,6 +657,8 @@ export function rememberServer(id: string) {
     localStorage.setItem("sharpen-server", id);
   } catch {}
   // The server reads this one to open the right server from /apps.
-  // biome-ignore lint/suspicious/noDocumentCookie: Safari lacks the Cookie Store API.
-  document.cookie = `sharpen_server=${id};${cookieDomain(location.hostname) ? ` Domain=${cookieDomain(location.hostname)};` : ""} Path=/; Max-Age=31536000; Secure; SameSite=Lax`;
+  try {
+    // biome-ignore lint/suspicious/noDocumentCookie: Safari lacks the Cookie Store API.
+    document.cookie = `sharpen_server=${id};${cookieDomain(location.hostname) ? ` Domain=${cookieDomain(location.hostname)};` : ""} Path=/; Max-Age=31536000; Secure; SameSite=Lax`;
+  } catch {}
 }

@@ -2,10 +2,12 @@ import { Dialog } from "@base-ui/react/dialog";
 import { CircleAlert, X } from "lucide-react";
 import {
   type ComponentProps,
+  createContext,
   type ReactNode,
   type RefObject,
   Suspense,
   type SyntheticEvent,
+  useContext,
   useLayoutEffect,
   useRef,
   useState,
@@ -365,14 +367,19 @@ function letGo(
 
 type Opener = ReturnType<typeof layerOpener>;
 
+/** Whether what a layer opens from stands already. For content that is drawn apart from the
+ * sheet it is shown in: a layer in it that came first would lie beneath that sheet. */
+export const LayerBase = createContext(true);
+
 /** What a layer still waits for, its styles above all, holds up that layer
  * alone. Without a boundary of its own the page and every layer under it would
  * go and come back. */
 function Layer(props: LayerProps & { kind: Kind }) {
   const [opener] = useState(layerOpener);
+  const based = useContext(LayerBase);
   return (
     <Suspense fallback={null}>
-      <Panel {...props} opener={opener} />
+      {based && <Panel {...props} opener={opener} />}
     </Suspense>
   );
 }

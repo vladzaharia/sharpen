@@ -33,7 +33,12 @@ import { type choices, setupCode } from "../training-choice";
 import { Heading } from "./clips";
 
 type Selection = ReturnType<typeof choices>;
-type Props = HomeProps & { selection: Selection; library(): void };
+type Props = HomeProps & {
+  selection: Selection;
+  library(): void;
+  /** The other drills stand in the pane beside this one. */
+  beside?: boolean;
+};
 export type Suggestion = { i: number; x: Activity };
 
 /** The drill in turn: "Not this" goes on to the next one. */
@@ -41,6 +46,40 @@ export const inTurn = ({ lead, more }: Selection, turn: number) => {
   const list = lead ? [lead, ...more] : [];
   return list[turn % (list.length || 1)];
 };
+
+/** The drills that are not the one in turn. */
+const othersOf = ({ lead, more }: Selection, i?: number) =>
+  [...(lead ? [lead] : []), ...more].filter((d) => d.i !== i);
+
+/** Three other drills: in a row under the one in turn, or down the pane. */
+export function MoreDrills({
+  selection,
+  turn,
+  go,
+  across = 3,
+}: Pick<Props, "selection" | "go"> & { turn: number; across?: number }) {
+  const others = othersOf(selection, inTurn(selection, turn)?.i);
+  if (!others.length) return null;
+  return (
+    <div className="hone-home__row hone-home__others">
+      <Heading>More drills</Heading>
+      <DrillRow
+        label="More drills"
+        across={across}
+        drills={others.slice(0, 3).map((d) => ({
+          id: String(d.i),
+          drill: d.x,
+          name: d.x.title,
+          note: `${d.x.minutes} min`,
+        }))}
+        onPick={(id) => {
+          const other = others.find((d) => String(d.i) === id);
+          if (other) go(other.i, setupCode(other.x));
+        }}
+      />
+    </div>
+  );
+}
 
 export const drillFact = (x: Activity) => `${x.minutes} min, ${x.players}`;
 
@@ -60,7 +99,9 @@ export function drillBlock(
     paint: "accent",
     shut: { ...line, fact: `${pick.x.minutes} min` },
     opened: line,
-    children: <Body key={pick.i} {...props} pick={pick} onTurn={onTurn} />,
+    children: (
+      <Body key={pick.i} {...props} pick={pick} turn={turn} onTurn={onTurn} />
+    ),
   };
 }
 
@@ -74,10 +115,12 @@ function Body({
   selection,
   library,
   examples,
+  beside,
   pick: { i, x },
+  turn,
   onTurn,
-}: Props & { pick: Suggestion; onTurn(): void }) {
-  const { coach, lead, more, paired } = selection;
+}: Props & { pick: Suggestion; turn: number; onTurn(): void }) {
+  const { coach, lead, paired } = selection;
   const { plan, favorites } = data.practice;
   const starts =
     plan && plan.drills.length > 0 && plan.drills[0] === i
@@ -89,7 +132,7 @@ function Body({
   const example = taught?.example;
   const study = taught?.study;
   const moment = study?.samples[0]?.jump;
-  const others = [...(lead ? [lead] : []), ...more].filter((d) => d.i !== i);
+  const others = othersOf(selection, i);
   return (
     <>
       {validScene(scene) ? (
@@ -140,25 +183,7 @@ function Body({
           )
         )}
       </div>
-      {others.length > 0 && (
-        <div className="hone-home__row">
-          <Heading>More drills</Heading>
-          <DrillRow
-            label="More drills"
-            across={3}
-            drills={others.slice(0, 3).map((d) => ({
-              id: String(d.i),
-              drill: d.x,
-              name: d.x.title,
-              note: `${d.x.minutes} min`,
-            }))}
-            onPick={(id) => {
-              const other = others.find((d) => String(d.i) === id);
-              if (other) go(other.i, setupCode(other.x));
-            }}
-          />
-        </div>
-      )}
+      {!beside && <MoreDrills selection={selection} turn={turn} go={go} />}
       <Foot>
         <Actions>
           <Action

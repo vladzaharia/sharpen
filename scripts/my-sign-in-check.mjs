@@ -206,6 +206,17 @@ export async function checkMySignIn(page, state, { surface, open }) {
       assert.equal(await notices.count(), 1, `${surface} ${width}: one notice`);
       const notice = notices.first();
       await notice.locator("bdi").waitFor();
+      // The dialog eases in, and until it stands every box in it is a little smaller.
+      await dialog.evaluate((node) =>
+        Promise.all(
+          node
+            .getAnimations({ subtree: true })
+            .filter(
+              ({ effect }) => effect?.getComputedTiming().endTime !== Infinity,
+            )
+            .map(({ finished }) => finished.catch(() => undefined)),
+        ),
+      );
       const found = await notice.evaluate((node) => {
         const style = getComputedStyle(node);
         const bdi = node.querySelector("bdi");

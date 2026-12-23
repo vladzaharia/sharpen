@@ -19,7 +19,7 @@ import { Action } from "../../packages/ui/src/actions-row";
 import { Button, IconButton } from "../../packages/ui/src/buttons";
 import { layerOpener } from "../../packages/ui/src/focus-guards";
 import { topLayer, watchLayers } from "../../packages/ui/src/layer-stack";
-import { ConfirmDialog, Sheet } from "../../packages/ui/src/layers";
+import { ConfirmDialog, LayerBase, Sheet } from "../../packages/ui/src/layers";
 import { type Paint, paintProps } from "../../packages/ui/src/paint";
 import { useFrame } from "./frame";
 import { useBackCloses, useLayer, useSideQuestion } from "./layers";
@@ -149,6 +149,13 @@ function holder() {
 function useMoving(wanted: Spot | null) {
   const [held] = useState(holder);
   const [placed, setPlaced] = useState(wanted);
+  const [arrived, setArrived] = useState(false);
+  const [stands, setStands] = useState(false);
+  // One step later: by then the sheet has shut out what lies under it, and a layer that
+  // comes now is not taken for a part of that.
+  useEffect(() => {
+    if (arrived) setStands(true);
+  }, [arrived]);
   const slots = useRef<Partial<Record<Spot, Element>>>({});
   const latest = useRef(wanted);
   latest.current = wanted;
@@ -158,6 +165,7 @@ function useMoving(wanted: Spot | null) {
       if (latest.current !== spot) return;
       held.take(node);
       setPlaced(spot);
+      setArrived(true);
     },
     [held],
   );
@@ -183,6 +191,8 @@ function useMoving(wanted: Spot | null) {
   return {
     held,
     placed,
+    /** It has stood in a pane or a sheet: a layer of its own may come over it. */
+    stands,
     pane,
     sheet,
     in: (spot: Spot) => wanted === spot || (wanted !== null && placed === spot),
@@ -582,7 +592,9 @@ function TaskFrame({
       <Styles href={side} />
       {/* A task inside a side's body keeps its own entry for Back. */}
       {createPortal(
-        <Addressed value={false}>{children}</Addressed>,
+        <LayerBase value={at.stands}>
+          <Addressed value={false}>{children}</Addressed>
+        </LayerBase>,
         at.held.own,
       )}
       {pane &&
