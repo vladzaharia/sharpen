@@ -127,6 +127,21 @@ export async function run(h, size) {
     await page(p).getByText("Meet at the east entrance").waitFor();
     for (const name of ["Lineup", "Roll call", "Wrap-up"])
       await page(p).getByRole("link", { name, exact: true }).waitFor();
+    // Squeezed to its narrowest, a way still keeps its word whole.
+    assert.equal(
+      await page(p)
+        .getByRole("link", { name: "Wrap-up", exact: true })
+        .evaluate((link) => {
+          link.style.cssText = "inline-size: 1px; flex: none";
+          const range = document.createRange();
+          range.selectNodeContents(link.querySelector("span"));
+          const tops = [...range.getClientRects()].map((r) => Math.round(r.top));
+          link.style.cssText = "";
+          return new Set(tops).size;
+        }),
+      1,
+      "Wrap-up is broken in two",
+    );
     assert.match(
       await page(p)
         .getByRole("link", { name: "Directions" })

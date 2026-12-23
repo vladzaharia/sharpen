@@ -35,6 +35,9 @@
   .ui-actions-row__item > span {
     min-inline-size: 36px;
   }
+  .ui-actions-row__item > span[data-whole] {
+    white-space: nowrap;
+  }
   .ui-actions-row__item > svg {
     inline-size: 22px;
     block-size: 22px;
