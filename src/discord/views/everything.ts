@@ -44,7 +44,12 @@ export function everythingView(context: TeamContext, views: Views) {
     .flatMap((used) => list.filter((one) => one.value === used))
     .slice(0, 2)
     .map((one) =>
-      press("open", idOf(context, one.value), { label: one.label }),
+      // "Sub requests" keeps its emoji; the others open a view and carry none.
+      press(
+        one.value === "sub-prefs" ? "subs" : "open",
+        idOf(context, one.value),
+        { label: one.label },
+      ),
     );
   return view({
     body: [
@@ -61,6 +66,14 @@ export const everythingHandlers = (
   views: Views,
 ): Partial<Record<string, TeamHandler>> => ({
   everything: (context) => answerTo(context, everythingView(context, views)),
+  // Back from one level down; its own action, so that it carries the arrow.
+  back: (context) => {
+    const to = context.i.data?.custom_id?.split(":")[context.dm ? 3 : 2];
+    const open = to === "calendar" ? views(context).calendar : undefined;
+    return open
+      ? open(context)
+      : answerTo(context, everythingView(context, views));
+  },
   "open-view": (context) => {
     const chosen = context.i.data?.values?.[0] ?? "";
     const listed = VIEWS.some((one) => one.value === chosen);

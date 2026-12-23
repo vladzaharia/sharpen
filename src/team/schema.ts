@@ -1,4 +1,3 @@
-import { timeAwaySchema } from "./time-away";
 import { Temporal } from "@js-temporal/polyfill";
 import type { Migration } from "../core/migrations";
 import { initCredits } from "../credits/ledger";
@@ -24,6 +23,7 @@ import {
   KHL_LEGACY_LEAGUE_REF,
 } from "./league/sources/khl/refs";
 import { checkValue, keysOf } from "./rules/values";
+import { timeAwaySchema } from "./time-away";
 
 /** Canonical JSON, so two writings of one value compare equal. */
 const canonical = (value: unknown): string =>

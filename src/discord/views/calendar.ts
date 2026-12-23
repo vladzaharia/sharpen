@@ -232,6 +232,15 @@ export function calendarView(context: TeamContext, done?: string) {
           : 2;
     groups[at]?.[1].push(game);
   }
+  const ranging = [
+    press("open", idOf(context, "several"), {
+      label: "Pick the games",
+      look: mine.games.some((game) => !mine.answers.has(game.id))
+        ? "main"
+        : "plain",
+    }),
+    press("open", idOf(context, "away"), { label: "Time away" }),
+  ] as const;
   return view({
     done,
     body: [
@@ -242,22 +251,14 @@ export function calendarView(context: TeamContext, done?: string) {
           text([`**${title}**`, ...dayLines(context, mine, inside)].join("\n")),
         ),
       nights(context, mine),
-      row([
-        press("open", idOf(context, "several"), {
-          label: "Pick the games",
-          look: mine.games.some((game) => !mine.answers.has(game.id))
-            ? "main"
-            : "plain",
-        }),
-        press("open", idOf(context, "away"), { label: "Time away" }),
-        ...(isAway(context.core.storage.sql, mine.personId, mine.now)
+      row(
+        isAway(context.core.storage.sql, mine.personId, mine.now)
           ? [
-              press("undo", idOf(context, "away-undo"), {
-                label: "Not away",
-              }),
+              ...ranging,
+              press("undo", idOf(context, "away-undo"), { label: "Not away" }),
             ]
-          : []),
-      ]),
+          : ranging,
+      ),
     ],
     ways,
   });

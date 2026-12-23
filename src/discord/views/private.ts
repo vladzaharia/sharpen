@@ -37,7 +37,7 @@ export const four = (context: TeamContext, on: Tab): Buttons =>
 /** The row of a view one level down. */
 export const under = (context: TeamContext, back: Tab): Buttons => {
   return [
-    press("back", idOf(context, back)),
+    press("back", idOf(context, "back", back)),
     press("next", idOf(context, "next")),
   ];
 };

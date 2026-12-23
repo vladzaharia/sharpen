@@ -68,7 +68,7 @@ const PROPER = new Set([
 /** Values a test supplies as data: names of people, teams, rinks and servers. */
 const DATA = [
   // A line or pair is named by its number.
-  /\b(?:Line|Pair) \d\b/g,
+  /\b(?:Line|Pair) \d\b(?! [A-Z])/g,
   // Training surface names use the spelling in TRAINING_TITLES.
   /\b(?:TrainAway|OnIce) Training\b/g,
   /#\d+/g,

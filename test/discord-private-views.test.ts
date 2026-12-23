@@ -2,7 +2,7 @@ import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { Temporal } from "@js-temporal/polyfill";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { readDay } from "../src/discord/views/calendar";
-import { linkAccount } from "../src/team/merge";
+import { DEFAULT_CHOICES, linkAccount } from "../src/team/merge";
 import { teamModule } from "../src/team/module";
 import { timeAwaySchema } from "../src/team/time-away";
 import { guildId, interaction, userId, workshop } from "./helpers";
@@ -248,6 +248,12 @@ describe("presses that race or come late", () => {
     expect(await press("next")).toContain("Started at");
     expect(await press("calendar")).toContain("Started");
   });
+
+  it("goes back from one level down", async () => {
+    await game(3);
+    expect(await press("back", "calendar")).toContain("Pick the games");
+    expect(await press("back", "everything")).toContain("Everything of yours");
+  });
 });
 
 describe("Everything's notes and What changed", () => {
@@ -468,7 +474,7 @@ describe("time away", () => {
     await away(date(0), date(10));
     await inServer((sql) => {
       sql.exec("INSERT INTO people (id, name) VALUES ('hand', 'Skater')");
-      linkAccount(sql, userId, "hand", {}, "test", nowSeconds());
+      linkAccount(sql, userId, "hand", DEFAULT_CHOICES, "test", nowSeconds());
     });
     await game(3);
     expect(
