@@ -1,8 +1,16 @@
 // @ts-check
 
-/** @param {import("playwright").Page | import("playwright").FrameLocator} page */
+/** In the header, and on My apps on the back of the sweater under it.
+ * @param {import("playwright").Page | import("playwright").FrameLocator} page */
 export const accountTrigger = (page) =>
-  page.locator("header").getByRole("button", { name: /^My account/ });
+  page.getByRole("button", { name: /^My account/ });
+
+/** A sheet on a phone, a card in the corner wider: a dialog at every width.
+ * @param {import("playwright").Page | import("playwright").FrameLocator} page */
+export const accountPanel = (page) => {
+  const name = { name: "My account", exact: true };
+  return page.getByRole("dialog", name);
+};
 
 /** The header's app switch: a button in the frame, a link in Front Office's header. An
  * installed app has a way home there instead.
@@ -26,37 +34,77 @@ export const backControl = (page) =>
 /** @param {import("playwright").Page | import("playwright").FrameLocator} page */
 export async function openAccount(page) {
   await accountTrigger(page).click();
-  const panel = page.getByRole("dialog", { name: "My account", exact: true });
+  const panel = accountPanel(page);
   await panel.waitFor();
   return panel;
 }
 
-/** @param {import("playwright").Page} page @param {string} [server] */
-export async function openServers(page, server) {
+/** @param {import("playwright").Page} page @param {string} [club] */
+export async function openClubs(page, club) {
   const panel = await openAccount(page);
   await panel
     .getByRole("button", {
-      name: server ? `Switch server, ${server}` : /^Switch server/,
-      exact: !!server,
+      name: club ? `Switch club, ${club}` : /^Switch club/,
+      exact: !!club,
     })
     .click();
-  const choices = page.getByRole("dialog", { name: "Switch server" });
+  const choices = panel.getByRole("region", { name: "Switch club" });
   await choices.waitFor();
   return choices;
 }
 
-/** @param {import("playwright").Page} page @param {string} [team] */
+/** Rally's teams stand on the card itself; elsewhere the team's patch opens them.
+ * @param {import("playwright").Page} page @param {string} [team] The one shown now. */
 export async function openTeams(page, team) {
   const panel = await openAccount(page);
-  await panel
-    .getByRole("button", {
-      name: team ? `Switch team, ${team}` : /^(Switch|Choose) team/i,
-      exact: !!team,
-    })
-    .click();
-  const choices = page.getByRole("dialog", { name: "Team", exact: true });
+  const patch = panel.getByRole("button", {
+    name: team ? `Switch team, ${team}` : /^(Switch|Choose) team/i,
+    exact: !!team,
+  });
+  const card = panel.getByRole("group", { name: "Team", exact: true });
+  await patch.or(card).first().waitFor();
+  if (await card.count()) {
+    if (team)
+      await card.getByRole("button", { name: team, pressed: true }).waitFor();
+    return card;
+  }
+  await patch.click();
+  const choices = panel.getByRole("region", { name: "Team", exact: true });
   await choices.waitFor();
   return choices;
+}
+
+/** One team of the open choice.
+ * @param {import("playwright").Page} page @param {string | RegExp} name */
+export const teamChoice = (page, name) =>
+  accountPanel(page)
+    .getByRole("group", { name: "Team", exact: true })
+    .getByRole("button", { name });
+
+/** Escape shuts the account; it stays open over a new team.
+ * @param {import("playwright").Page} page */
+export async function closeAccount(page) {
+  await page.keyboard.press("Escape");
+  await accountPanel(page).waitFor({ state: "hidden" });
+}
+
+/** @param {import("playwright").Page} page @param {string | RegExp} name @param {string} [from] */
+export async function pickTeam(page, name, from) {
+  const choices = await openTeams(page, from);
+  await teamChoice(page, name).click();
+  await choices.waitFor({ state: "hidden" });
+  // Where the address names the team, the whole account shuts with the choice.
+  if (await accountPanel(page).isVisible()) await closeAccount(page);
+}
+
+/** Front Office narrows the page it is on: its teams stand on the card itself.
+ * @param {import("playwright").Page} page @param {string} on @param {string} name */
+export async function showTeam(page, on, name) {
+  const panel = await openAccount(page);
+  const shown = panel.getByRole("region", { name: `Show on ${on}` });
+  // The office's menu shuts as the page takes the new team.
+  await shown.getByRole("button", { name }).click();
+  await panel.waitFor({ state: "hidden" });
 }
 
 /** A place of the app: in the side, or through Everything where only the bar stands.

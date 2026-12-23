@@ -30,6 +30,37 @@
       --tall: 78px;
     }
   }
+  /* A short phone: the open job gives way, so that what answers it stands above
+     the bar. Its headline is smaller, its distances tighter and its facts share
+     a line where they fit. The strips below may slide out of sight. */
+  @media (orientation: portrait) and (max-width: 47.99em) and (max-height: 43em) {
+    .shell-next__jobs .ui-poster {
+      --tall: 0.15;
+    }
+    .shell-next__jobs .ui-poster[data-lines="2"] {
+      --tall: 0.2;
+    }
+    .shell-next__jobs .ui-stack__body {
+      gap: 8px;
+    }
+    .shell-next__jobs .facts-row {
+      display: flex;
+      flex-wrap: wrap;
+      column-gap: 16px;
+    }
+    /* A block that opens under another keeps its sign and words clear of the
+       strip that lies over it. A long name takes fewer lines. */
+    .shell-next__jobs
+      .ui-stack__block[data-form="open"]:not([data-first])
+      .ui-strip {
+      --size: 1rem;
+    }
+    .shell-next__jobs
+      .ui-stack__block[data-form="open"]:not([data-first])
+      .ui-strip__line {
+      padding-block: 10px 4px;
+    }
+  }
   @media (min-width: 68.75em) {
     .shell-next {
       padding-block-start: calc(24px + 100cqi * var(--tan));

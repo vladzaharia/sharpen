@@ -1,16 +1,32 @@
 /* One linked sheet for the player routes, including lazy dialogs. */
 @layer tokens, base, components, layout, features, print;
-@import "../../brand/css/goal-timeline.css";
 @import "../../brand/css/game-figures.css";
-@import "../../brand/css/published-lineup.css";
 @import "../calendar/row.css";
 @import "../game-announcements.css";
 @import "../../rinks/report.css";
 @import "./css/shared.css";
+@import "./css/late.css";
+@import "./css/after.css";
+@import "./css/news.css";
 @import "./css/app.css";
-@import "./css/register.css";
-@import "./css/sharpening.css";
 @import "./css/profile.css";
-@import "./css/settings.css";
 @import "./css/games.css";
-@import "./css/game.css";
+@import "./css/game-note.css";
+
+@layer features {
+  .stride-held {
+    position: fixed;
+    z-index: 50;
+    inset: auto var(--pad-r)
+      var(
+        --app-nav-clearance,
+        calc(var(--nav, 0px) + env(safe-area-inset-bottom))
+      )
+      var(--pad);
+    max-inline-size: 30rem;
+    margin: 0 auto 8px;
+    padding: 8px 12px;
+    background: var(--steel);
+    border-radius: 8px;
+  }
+}

@@ -152,12 +152,10 @@ export function personView(
     lastGames: withScores(
       ctx,
       teams,
-      lastGames(
-        ctx.sql,
-        personId,
-        5,
-        teams.map((team) => team.id),
-      ),
+      // Five of each shared team, so that one team's games never push out another's.
+      teams
+        .flatMap((team) => lastGames(ctx.sql, personId, 5, [team.id]))
+        .sort((a, b) => b.startsAt - a.startsAt),
     ),
     nextTogether: game
       ? {

@@ -84,7 +84,7 @@ export function WaitlistPanel({
   online: boolean;
   frozen: boolean;
   ops: { payload: object }[];
-  send: (payload: WaitlistPayload) => Promise<void>;
+  send: (payload: WaitlistPayload) => Promise<unknown>;
 }) {
   const list = useWaitlist(game, online, true);
   const {

@@ -28,7 +28,7 @@ import { createPortal } from "react-dom";
 import { Plate, Poster } from "../../../../packages/ui/src";
 import { feel } from "../../../../packages/ui/src/feel";
 import { unseen, useMotion } from "../../../../packages/ui/src/motion";
-import { runOf } from "../../../../packages/ui/src/poster";
+import { runOf } from "../../../../packages/ui/src/poster-shape";
 import { Slab } from "../../../../packages/ui/src/slab";
 import type { Playhead } from "../film";
 import { FilmStyles } from "../film/styles";

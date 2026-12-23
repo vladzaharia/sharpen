@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import { APP_NAMES } from "../../src/core/app-names.ts";
 import { signedInPage } from "../../src/web-routes.ts";
+import { accountPanel } from "../account-controls.mjs";
 import { fixtureMedia } from "../browser-media.mjs";
 import { administrator } from "../staff-fixture.mjs";
 import {
@@ -160,7 +161,11 @@ export async function run(kinds) {
             body: await account.text(),
           });
         });
-        await page.getByRole("link", { name: "Account" }).click();
+        // On a phone My apps keeps the account under More.
+        await page.getByRole("button", { name: "More", exact: true }).click();
+        await page.getByRole("button", { name: /^My account/ }).click();
+        const own = accountPanel(page);
+        await own.getByRole("link", { name: "Account", exact: true }).click();
         await page.getByRole("button", { name: "Sign out" }).waitFor();
         await capture(page, "start-account-phone");
       }
@@ -431,7 +436,9 @@ export async function run(kinds) {
         selector: "dialog[aria-label='Theme picker']",
         pad: 0,
       });
-      await picker.getByRole("button", { name: "Cancel" }).click();
+      // A press is kept: undo it so the later shots wear the default.
+      await picker.getByRole("button", { name: "Undo" }).click();
+      await picker.getByRole("button", { name: "Close" }).click();
       await chooser.getByRole("button", { name: "Close" }).click();
       await chooser.waitFor({ state: "hidden" });
     }

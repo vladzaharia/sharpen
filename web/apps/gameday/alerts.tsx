@@ -84,7 +84,7 @@ export function useGameAlerts({
   time: { lineupOpen: boolean };
   online: boolean;
   ops: { payload: object }[];
-  send: (payload: Payload) => Promise<void>;
+  send: (payload: Payload) => Promise<unknown>;
   onStep: (step: GameStep) => void;
   step: GameStep;
 }) {
@@ -143,7 +143,10 @@ export function useGameAlerts({
                     ? (["apply", "keep"] as const).map((decision) => ({
                         label: decision === "apply" ? DISC_ADD : DISC_DISMISS,
                         disabled: pending,
-                        onClick: () => setAsk({ need, decision }),
+                        onClick: () => {
+                          setOpen(false);
+                          setAsk({ need, decision });
+                        },
                       }))
                     : []),
                   ...(need.go
@@ -199,10 +202,9 @@ export function useGameAlerts({
   );
   const form = ask && (
     <ReviewSheet
-      gameId={game.id}
+      game={game}
       need={ask.need}
       decision={ask.decision}
-      dates={game.reviewDates ?? []}
       onSend={(need, payload) => {
         needs.acted(need, receipt(need, payload, false));
         void send(payload);
@@ -260,10 +262,9 @@ export function NeedRows({
     ask && (
       <ReviewSheet
         key="review-sheet"
-        gameId={game.id}
+        game={game}
         need={ask.need}
         decision={ask.decision}
-        dates={game.reviewDates ?? []}
         onSend={answer}
         onClose={() => setAsk(null)}
       />
@@ -342,7 +343,7 @@ export function LineupAlert({
   game: Game;
   canAct: boolean;
   dealt: boolean;
-  send: (payload: Payload) => Promise<void>;
+  send: (payload: Payload) => Promise<unknown>;
   onStep: (step: GameStep) => void;
   onDismiss: () => void;
 }) {

@@ -25,7 +25,7 @@ import { canEstimate, firstTrip, upcoming } from "./plans";
 import { nextTime } from "./timeline";
 
 const MySignInMethods = lazy(() =>
-  import("../../my-sign-in").then((module) => ({
+  import("../home/sign-in").then((module) => ({
     default: module.MySignInMethods,
   })),
 );
@@ -44,7 +44,7 @@ export function AppPreferences(
         <PlanPreferences phone={phone} player={player} />
       )}
       {props.children}
-      <AccountSettings />
+      <AccountSettings app={props.app} />
       {!embedded && (
         <Suspense fallback={null}>
           <MySignInMethods />
@@ -54,7 +54,13 @@ export function AppPreferences(
   );
 }
 
-function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
+export function PlanPreferences({
+  phone,
+  player,
+}: {
+  phone: Phone;
+  player: boolean;
+}) {
   const detail = usePageDetail("preference", ["trip"]);
   const workspace = useWorkspace();
   const kit = player && moduleOn(workspace, "team");

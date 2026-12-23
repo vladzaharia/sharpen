@@ -1,5 +1,5 @@
 import { useSearch } from "@tanstack/react-router";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import type { RinkGuideId } from "../../src/core/rink-guides";
 import { usePageDetail } from "../use-page-search";
 import type { GuideSection } from "./navigation";
@@ -23,12 +23,10 @@ export function useRinkBrowser() {
   return { show, close: detail.close };
 }
 
-/** Mount this with the selected event. On reload the event may arrive after
- * the guide, when opening a new sheet would put it above the guide. Keep an
- * already open sheet mounted so Back retains its controls and focus. */
+/** A sheet that opens a guide, which shuts it: the guide is a page, and a sheet
+ * would cover it. Back brings the sheet again, so whoever mounts this holds what
+ * has to be as it was. */
 export function UnderRinkGuide({ children }: { children: ReactNode }) {
   const venue = useSearch({ strict: false, select: (search) => search.venue });
-  const [deferred, setDeferred] = useState(!!venue);
-  if (deferred && !venue) setDeferred(false);
-  return deferred ? null : children;
+  return venue ? null : children;
 }

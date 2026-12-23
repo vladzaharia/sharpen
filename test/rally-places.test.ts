@@ -18,6 +18,7 @@ describe("Rally's places", () => {
       "Rulebook",
       "Players",
       "Subs",
+      "Blocked people",
       "Overview",
       "Settings",
     ]);
@@ -28,11 +29,42 @@ describe("Rally's places", () => {
     ]);
   });
 
+  it("counts blocked people once there are any", () => {
+    const fact = (blocked?: number) =>
+      rallyPlaces({ ...now, blocked }, "basic").find(
+        ({ name }) => name === "Blocked people",
+      )?.fact;
+    expect(fact(2)).toEqual({ text: "2" });
+    expect(fact(0)).toBeUndefined();
+    expect(fact()).toBeUndefined();
+  });
+
   it("puts the lineup in the bar, and the calendar without one", () => {
-    const lineup = { gameId: "g1", when: "Today" };
-    const bar = rallyBar("/", rallyPlaces({ ...now, lineup }, "basic"));
-    expect(bar.main.name).toBe("Lineup");
+    const game = {
+      id: "g1",
+      name: "Northshore",
+      when: "Tonight 9:30",
+      opponent: true,
+      lineup: true,
+      openGoal: true,
+      roll: { here: 6, total: 11 },
+    };
+    const entries = rallyPlaces({ ...now, game }, "basic");
+    expect(names(entries).slice(0, 5)).toEqual([
+      "Northshore",
+      "Lineup",
+      "Roll call",
+      "Wrap-up",
+      "Calendar",
+    ]);
+    const bar = rallyBar("/", entries);
+    expect(bar.main?.name).toBe("Lineup");
     expect(bar.training?.name).toBe("Overview");
-    expect(rallyBar("/", rallyPlaces(now, "basic")).main.name).toBe("Calendar");
+    expect(rallyBar("/", rallyPlaces(now, "basic")).main?.name).toBe(
+      "Calendar",
+    );
+    // Until the day is read the room stays empty: Calendar would turn into
+    // Lineup under a thumb.
+    expect(rallyBar("/", rallyPlaces(now, "basic"), true).main).toBeUndefined();
   });
 });

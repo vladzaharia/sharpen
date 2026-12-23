@@ -5,6 +5,7 @@ import { moduleOn, modulesOf } from "../../core/module-registry";
 import { InputError } from "../../errors";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import { type GameRow, onChanged } from "../games";
+import { OPPONENT_MAX, RINK_MAX } from "../limits";
 import { type MovedMany, movedManyKey } from "../nudges";
 import {
   type CsvRow,
@@ -241,7 +242,11 @@ function uploadGames(
       other++;
       continue;
     }
-    const opponent = (side === "home" ? record.away : record.home).name.trim();
+    // As long as a form takes, whatever the file holds.
+    const opponent = (side === "home" ? record.away : record.home).name
+      .trim()
+      .slice(0, OPPONENT_MAX)
+      .trim();
     const startsAt = instantOf(zone, record.localDate, record.localTime);
     if (startsAt === null) {
       out.warnings.push(
@@ -258,7 +263,7 @@ function uploadGames(
       key: `${GAME_KEY}${record.localDate}T${record.localTime}:${normalizeName(opponent).replace(/ /g, "-")}`,
       kind: record.practice ? "practice" : "game",
       home: side === "home" ? 1 : 0,
-      rink: record.rink.trim(),
+      rink: record.rink.trim().slice(0, RINK_MAX).trim(),
     });
   }
   if (!rows.length) {

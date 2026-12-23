@@ -21,8 +21,11 @@ import {
   readPreferences,
 } from "../../../src/mobile/planner";
 import { ApiError, get, workspaceKey } from "../../client";
+import { read as serverRead } from "../../offline/read";
 import { accessRefused } from "../../query-client";
 import { mayPass } from "../../refusals";
+import { sharpeningQuery } from "../player/api";
+import { keepAgenda } from "../player/keep";
 import { skatePairs, subscribeSkates } from "../player/skate-log";
 import {
   availableInApp,
@@ -69,21 +72,28 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
     () => [...workspaceKey(guild), app, "device", scope],
     [guild, app, scope],
   );
+  // When the server last answered on this page. A plan from the phone's own copy leaves parts out.
+  const answered = useRef<number>(undefined);
   const query = useQuery({
-    queryKey,
+    ...serverRead({
+      // The captain's agenda names a roster; only the player's own stays.
+      keep: app === "player" ? keepAgenda : "never",
+      queryKey,
+      queryFn: async ({ signal }) => {
+        const data = await get<Agenda>(`/api/${app}/device`, { guild, signal });
+        if (data.scope !== scope || data.guild !== guild || data.app !== app)
+          throw new ApiError(
+            "Access changed.",
+            403,
+            undefined,
+            undefined,
+            "not-yours",
+          );
+        answered.current = data.at;
+        return data;
+      },
+    }),
     enabled,
-    queryFn: async ({ signal }) => {
-      const data = await get<Agenda>(`/api/${app}/device`, { guild, signal });
-      if (data.scope !== scope || data.guild !== guild || data.app !== app)
-        throw new ApiError(
-          "Access changed.",
-          403,
-          undefined,
-          undefined,
-          "not-yours",
-        );
-      return data;
-    },
     gcTime: 0,
     staleTime: 0,
     retry: false,
@@ -102,12 +112,24 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
     !denied && query.isFetchedAfterMount && query.data?.scope === scope
       ? query.data
       : undefined;
+  // The phone app holds the whole plan already and keeps it.
+  const copied = !!agenda && agenda.at !== answered.current;
   const [skates, setSkates] = useState<Snapshot["skates"]>();
+  // The phone counts from the shop's sharpenings, as My skates does.
+  const shop = useQuery({
+    ...sharpeningQuery(guild),
+    enabled: native && app === "player",
+  });
+  const cuts =
+    shop.data?.guildId === guild && shop.data.viewer?.discordId === actor
+      ? shop.data
+      : undefined;
+  const counted = !shop.isPending;
   useEffect(() => {
-    if (!native || app !== "player") return;
+    if (!native || app !== "player" || !counted) return;
     const read = () =>
       setSkates(
-        skatePairs(guild, actor)
+        skatePairs(guild, actor, cuts)
           .slice(0, 12)
           .map(({ dueKey, ...pair }) => ({
             ...pair,
@@ -116,14 +138,15 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
       );
     read();
     return subscribeSkates(read);
-  }, [native, app, guild, actor]);
+  }, [native, app, guild, actor, counted, cuts]);
   const snapshot = useMemo(
     () => agenda && { ...planned(agenda, settings), ...(skates && { skates }) },
     [agenda, settings, skates],
   );
   const sequence = useRef(0);
   useEffect(() => {
-    if (!native || !snapshot || query.isError || query.isPaused) return;
+    if (!native || !snapshot || copied || query.isError || query.isPaused)
+      return;
     // The watch can finish pairing or installing after the first snapshot.
     // A native event carries no data. Ask the same bridge for current features.
     function syncDevice() {
@@ -143,7 +166,7 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
       window.removeEventListener("sharpenwatchchange", syncDevice);
       sequence.current++;
     };
-  }, [native, snapshot, query.isError, query.isPaused]);
+  }, [native, snapshot, copied, query.isError, query.isPaused]);
   // The same mutation may invalidate several page reads. Refresh the agenda once,
   // after the write succeeds, even when the current page keeps its own cache.
   useEffect(() => {
@@ -236,9 +259,13 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
       !!snapshot &&
       native &&
       sync?.snapshot !== snapshot &&
+      !copied &&
       !query.isError &&
       !query.isPaused,
-    loading: !enabled || query.isLoading || (!!snapshot && native && !status),
+    loading:
+      !enabled ||
+      query.isLoading ||
+      (!!snapshot && native && !copied && !status),
     refreshing: query.isFetching,
     failed: query.isPaused || query.isError,
     unavailable: denied

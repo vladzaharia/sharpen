@@ -1,0 +1,79 @@
+@layer shell {
+  /* The finished sheet under the clean block, cut like it. */
+  .shell-floor {
+    position: relative;
+    flex: 1 1 200px;
+    min-block-size: 190px;
+    margin: 6px calc(var(--pad-r) * -1) -14px calc(var(--pad) * -1);
+    overflow: clip;
+    background: var(--dry);
+    clip-path: polygon(0 calc(100cqi * var(--tan)), 100% 0, 100% 100%, 0 100%);
+  }
+  .shell-floor > * {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .shell-floor > div {
+    background: var(--ice);
+  }
+  .shell-floor [data-line] {
+    stroke: var(--mark);
+    stroke-width: 3;
+  }
+  .shell-floor [data-line="blue"] {
+    stroke: var(--ice-line);
+    stroke-width: 9;
+  }
+  .shell-floor [data-dot] {
+    fill: var(--mark);
+  }
+  .shell-floor > [data-machine] {
+    inset: auto var(--pad-r) 12% auto;
+    inline-size: auto;
+    block-size: 50%;
+    max-block-size: 170px;
+  }
+  .shell-floor [data-part] {
+    fill: var(--fill, none);
+    stroke: var(--ink, none);
+    stroke-width: 3;
+  }
+  .shell-floor [data-part="dark"] {
+    --fill: var(--on-ice);
+  }
+  .shell-floor [data-part="blade"] {
+    --fill: var(--trim);
+  }
+  .shell-floor [data-part="body"] {
+    --fill: var(--cloth);
+  }
+  .shell-floor [data-part="snow"] {
+    --fill: var(--ice);
+  }
+  .shell-floor [data-part="dry"] {
+    --fill: var(--dry);
+  }
+  .shell-floor [data-part="wheel"] {
+    --ink: var(--ice);
+  }
+  .shell-floor [data-part="arms"] {
+    --ink: var(--success);
+    stroke-width: 8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .shell-floor [data-part="driver"] {
+    --fill: var(--success);
+  }
+  .shell-floor [data-part="skin"] {
+    --fill: var(--skin);
+  }
+  .shell-floor [data-part="band"] {
+    --ink: var(--mark);
+  }
+  .shell-floor [data-part="light"] {
+    --fill: var(--kick);
+  }
+}

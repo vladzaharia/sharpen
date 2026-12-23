@@ -209,7 +209,7 @@ export async function run(h, size) {
     const terms = p.getByRole("dialog", { name: "Accept the terms?" });
     await terms.waitFor();
     await shot(t, "film-sharing");
-    await button("Go back").click();
+    await button("Not now").click();
     await terms.waitFor({ state: "hidden" });
     assert.equal(await focus.inputValue(), "Call for the pass.");
   }

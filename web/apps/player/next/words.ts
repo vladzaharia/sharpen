@@ -1,5 +1,5 @@
 import type { Paint } from "../../../../packages/ui/src/paint";
-import { OPPONENT_FALLBACK } from "../../../../src/copy";
+import { NO_GOALIE, OPPONENT_FALLBACK } from "../../../../src/copy";
 import type { Hero, PlayerGameRow } from "../api";
 import {
   clock,
@@ -28,13 +28,15 @@ const hourOf = (seconds: number, zone: string) =>
     }).format(seconds * 1000),
   );
 
-/** "Tonight", "Today", "Tomorrow", else "Wed 23". */
+const NEAR = 6 * 86_400;
+/** "Tonight", "Today", "Tomorrow", "Sun" while only one can be meant, else "Wed 23". */
 export function dayWord(seconds: number, now: number, zone: string) {
   const day = relativeDay(seconds, now, zone);
   if (day === "Today")
     return hourOf(seconds, zone) >= EVENING ? "Tonight" : day;
-  return day === "Tomorrow"
-    ? day
+  if (day === "Tomorrow") return day;
+  return seconds > now && seconds - now < NEAR
+    ? weekday(seconds, zone)
     : `${weekday(seconds, zone)} ${dayNumber(seconds, zone)}`;
 }
 /** The day inside a sentence: "tonight", "Wednesday". */
@@ -61,12 +63,16 @@ export const isPractice = (game: PlayerGameRow) => game.kind === "practice";
 export const nameOf = (game: PlayerGameRow) =>
   isPractice(game) ? "Practice" : game.guest ? game.teamName : opponentOf(game);
 
-export function whoWords(counts: Hero["counts"]) {
+export function whoWords(counts: Hero["counts"], open = false) {
   if (!counts) return null;
   const { skaters, goalies } = counts;
   return [
     plural(skaters.in, "skater"),
-    goalies.in ? plural(goalies.in, "goalie") : null,
+    goalies.in
+      ? plural(goalies.in, "goalie")
+      : open
+        ? NO_GOALIE.toLowerCase()
+        : null,
   ]
     .filter(Boolean)
     .join(", ");
@@ -80,7 +86,7 @@ export const openNet = ({ counts, lineup }: Hero) =>
 export function finalWords(game: PlayerGameRow, now: number) {
   const { result, myLine, timeZone, startsAt } = game;
   if (isPractice(game))
-    return { lede: "Practice", lines: [dayWord(startsAt, now, timeZone)] };
+    return { lede: "Last practice", lines: [dayWord(startsAt, now, timeZone)] };
   const scored = result?.goalsFor != null && result.goalsAgainst != null;
   if (result?.forfeit) {
     const won = scored && Number(result.goalsFor) > Number(result.goalsAgainst);
@@ -91,7 +97,12 @@ export function finalWords(game: PlayerGameRow, now: number) {
       lines: ["Forfeit"],
     };
   }
-  if (!scored) return { lines: ["Final"], say: "No score reported" };
+  if (!scored)
+    return {
+      lede: weekdayLong(startsAt, timeZone),
+      lines: ["Final"],
+      say: "No score reported",
+    };
   const mine = game.guest ? null : myLineWords(myLine);
   return { lines: mine ? mine.split(", ") : ["Final"] };
 }

@@ -1,0 +1,20 @@
+/* The game's old page keeps its way back, over the plan. */
+@layer features {
+  .old-page.old-page--own:has(.rinks-guide) {
+    position: relative;
+    padding-block-start: 0;
+  }
+  .old-page.old-page--own:has(.rinks-guide) > .old-page__back {
+    position: absolute;
+    z-index: 5;
+    inset: calc(var(--head) + var(--safe-top)) auto auto 0;
+  }
+  [data-scheme="light"] .old-page--own:has(.rinks-guide) > .old-page__back {
+    background: var(--ground);
+  }
+  @media (min-width: 68.75em) {
+    .old-page.old-page--own:has(.rinks-guide) > .old-page__back {
+      inset-block-start: 4px;
+    }
+  }
+}

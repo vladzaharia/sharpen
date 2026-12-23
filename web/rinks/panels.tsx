@@ -1,0 +1,383 @@
+import { ArrowUpRight, Copy } from "lucide-react";
+import {
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+  useState,
+} from "react";
+import {
+  ActionLink,
+  Button,
+  CheckboxGroup,
+  Climb,
+  Group,
+  IconButton,
+  SearchField,
+  Segmented,
+} from "../../packages/ui/src";
+import type { RinkGuide, RinkGuideId } from "../../src/core/rink-guides";
+import { Task } from "../shell/side";
+import { PhotoCredit, Sources } from "./credits";
+import { atRink } from "./details";
+import { facilities } from "./details/facilities";
+import type { TravelMode } from "./details/guide";
+import { activities } from "./details/hockey";
+import { travel } from "./details/travel";
+import { copyAddress, Directions } from "./directions";
+import { media, type Survey } from "./maps/model";
+import { travelMode } from "./navigation";
+import { placeSign, RinkSign } from "./plan/signs";
+import { away, Facts, Links, Shelf, Way } from "./rows";
+import { found } from "./search";
+import { shelves } from "./shelf";
+import {
+  addressLines,
+  factSign,
+  hoursWord,
+  roomNumber,
+  tripSign,
+} from "./words";
+
+/** What opens over a guide. The rink itself stands beside the plan where there is room. */
+export type Panel =
+  | "rink"
+  | "find"
+  | "hours"
+  | "hockey"
+  | "directions"
+  | "details"
+  | "photo"
+  | "ice"
+  | "sources";
+
+/** Everything about the building. */
+export function RinkFacts({
+  guide,
+  survey,
+  arrival,
+  onPanel,
+  onArrive,
+  onScreens,
+  onAll,
+}: {
+  guide: RinkGuide;
+  survey: Survey;
+  arrival: boolean;
+  onPanel: (panel: Panel) => void;
+  onArrive: () => void;
+  onScreens: () => void;
+  onAll: () => void;
+}) {
+  const [street, town] = addressLines(guide);
+  return (
+    <div className="rinks-panels rinks-panels--rink">
+      <button
+        type="button"
+        className="rinks-panels__photo"
+        aria-label="Open the picture of the entrance"
+        onClick={() => onPanel("photo")}
+      >
+        <img src={media(survey.photo)} alt="" />
+      </button>
+      <div className="rinks-panels__name">
+        <Climb>{guide.name}</Climb>
+      </div>
+      <ul className="rinks-panels__rows">
+        <li className="rinks-panels__address">
+          <RinkSign name="pin" />
+          <span>
+            <b>{street}</b>
+            <small>{town}</small>
+          </span>
+          <IconButton label="Copy address" onClick={() => copyAddress(guide)}>
+            <Copy aria-hidden="true" />
+          </IconButton>
+        </li>
+        <Way
+          sign="screen"
+          name="Check-in"
+          fact={guide.checkIn}
+          onClick={onScreens}
+        />
+      </ul>
+      <div className="rinks-panels__ways">
+        <Button
+          variant={arrival ? "primary" : "secondary"}
+          aria-pressed={arrival}
+          onClick={onArrive}
+        >
+          <RinkSign name="car" />
+          Getting here
+        </Button>
+        <ActionLink variant="secondary" href={`tel:${guide.phone}`}>
+          <RinkSign name="phone" />
+          Call
+        </ActionLink>
+        <Button onClick={() => onPanel("hours")}>
+          <RinkSign name="hours" />
+          {hoursWord(guide.id)}
+        </Button>
+        <Button onClick={() => onPanel("hockey")}>
+          <RinkSign name="hockey" />
+          Hockey
+        </Button>
+      </div>
+      {shelves(guide.id, new Date()).map(({ name, rows }) => (
+        <Group key={name} name={name}>
+          <Shelf rows={rows} />
+        </Group>
+      ))}
+      <Group name="More">
+        <ul className="rinks-panels__rows">
+          <Way sign="map" name="All rinks" onClick={onAll} />
+          <Way sign="book" name="Sources" onClick={() => onPanel("sources")} />
+        </ul>
+      </Group>
+    </div>
+  );
+}
+
+/** What is in the bag, kept while the guide is open. */
+type Packed = Record<string, string[]>;
+
+function Hockey({
+  id,
+  selected,
+  select,
+  packed,
+  setPacked,
+}: {
+  id: RinkGuideId;
+  selected?: string;
+  select: (kind: string) => void;
+  packed: Packed;
+  setPacked: Dispatch<SetStateAction<Packed>>;
+}) {
+  const all = activities[id];
+  const play = all.find(({ kind }) => kind === selected) ?? all[0];
+  return (
+    <div className="rinks-panels">
+      {all.length > 1 && (
+        <Segmented
+          label="Activity"
+          hideLabel
+          value={play.kind}
+          onValueChange={select}
+          options={all.map(({ kind, title }) => ({
+            value: kind,
+            label: title,
+          }))}
+        />
+      )}
+      <Climb as="h3">{play.summary}</Climb>
+      <Facts items={play.details} />
+      <Group name="Bring">
+        <CheckboxGroup
+          className="rinks-panels__bag"
+          label="Bring"
+          hideLabel
+          value={packed[play.kind] ?? []}
+          onValueChange={(items) =>
+            setPacked((before) => ({ ...before, [play.kind]: items }))
+          }
+          options={play.bag.map((label) => ({ value: label, label }))}
+        />
+      </Group>
+      <Group name="At the rink">
+        <Facts items={atRink(id, play)} />
+      </Group>
+      <ActionLink
+        variant="primary"
+        size="big"
+        wide
+        href={play.action.href}
+        {...away(play.action.href)}
+      >
+        {play.action.label}
+        <ArrowUpRight aria-hidden="true" />
+      </ActionLink>
+    </div>
+  );
+}
+
+function Find({
+  guide,
+  survey,
+  onPick,
+}: {
+  guide: RinkGuide;
+  survey: Survey;
+  onPick: (id: string) => void;
+}) {
+  const [wanted, want] = useState("");
+  const { rooms, places, trips, lost, staff } = found(guide, survey, wanted);
+  const first = lost
+    ? staff
+    : (rooms[0]?.[0] ?? places[0]?.[0] ?? (trips[0] && `@${trips[0][0]}`));
+  return (
+    <form
+      className="rinks-panels"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (first) onPick(first);
+      }}
+    >
+      <SearchField
+        label="Find a place"
+        hideLabel
+        placeholder="Rink, locker room or service"
+        value={wanted}
+        onChange={(event) => want(event.target.value)}
+      />
+      {!wanted.trim() && <p className="rinks-panels__told">{survey.rooms}</p>}
+      {rooms.length > 0 && (
+        <section
+          className="rinks-panels__rooms"
+          data-few={rooms.length <= 12 || undefined}
+          aria-label="Locker rooms"
+        >
+          {rooms.map(([key, place]) => (
+            <button
+              type="button"
+              key={key}
+              aria-label={place.name}
+              onClick={() => onPick(key)}
+            >
+              {roomNumber(key)}
+            </button>
+          ))}
+        </section>
+      )}
+      {lost && (
+        <p className="rinks-panels__told">Confirm the door with rink staff.</p>
+      )}
+      {(places.length > 0 || trips.length > 0) && (
+        <div className="rinks-panels__signs">
+          {places.map(([key, place]) => (
+            <button type="button" key={key} onClick={() => onPick(key)}>
+              <RinkSign name={placeSign(key)} />
+              <span>
+                <b>{place.name}</b>
+                <small>{place.hint}</small>
+              </span>
+            </button>
+          ))}
+          {trips.map(([key, trip]) => (
+            <button type="button" key={key} onClick={() => onPick(`@${key}`)}>
+              <RinkSign name={tripSign(key, travelMode(key))} />
+              <span>
+                <b>{trip.name}</b>
+                <small>{trip.hint}</small>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      {!first && (
+        <div className="rinks-panels__none">
+          <p>No mapped location.</p>
+          <Button onClick={() => onPick(staff)}>Find staff</Button>
+        </div>
+      )}
+    </form>
+  );
+}
+
+const TITLES: Record<TravelMode, string> = {
+  drive: "Driving and parking",
+  transit: "Transit",
+  walk: "Walking",
+  bike: "Biking",
+};
+
+/** One panel at a time: beside the plan on a wide screen, a sheet on a phone. */
+export function Panels({
+  open,
+  guide,
+  survey,
+  mode,
+  topic,
+  onTopic,
+  onPick,
+  onClose,
+  children,
+}: {
+  open: Panel | undefined;
+  guide: RinkGuide;
+  survey: Survey;
+  mode: TravelMode;
+  topic?: string;
+  onTopic: (topic: string) => void;
+  onPick: (id: string) => void;
+  onClose: () => void;
+  /** The rink itself, where it has no place beside the plan. */
+  children: ReactNode;
+}) {
+  const { id } = guide;
+  const [packed, setPacked] = useState<Packed>({});
+  if (!open) return null;
+  const titles: Record<Panel, string> = {
+    rink: "The rink",
+    find: "Find a place",
+    hours: hoursWord(id),
+    hockey: "Hockey",
+    directions: "Directions",
+    details: TITLES[mode],
+    photo: "Entrance",
+    ice: "Rink 1",
+    sources: "Sources",
+  };
+  return (
+    <Task key={open} title={titles[open]} onClose={onClose}>
+      {open === "rink" && children}
+      {open === "find" && (
+        <Find guide={guide} survey={survey} onPick={onPick} />
+      )}
+      {open === "hours" && (
+        <div className="rinks-panels">
+          <Facts items={facilities[id].hours} />
+          <p className="rinks-panels__told">Pacific time, December 2026</p>
+        </div>
+      )}
+      {open === "hockey" && (
+        <Hockey
+          id={id}
+          selected={topic}
+          select={onTopic}
+          packed={packed}
+          setPacked={setPacked}
+        />
+      )}
+      {open === "directions" && <Directions guide={guide} mode={mode} />}
+      {open === "details" && (
+        <div className="rinks-panels">
+          <ul className="rinks-panels__rows">
+            {travel[id][mode].map(([title, text, ...links]) => (
+              <li key={title} className="rinks-panels__stop">
+                <RinkSign name={factSign(title)} />
+                <div>
+                  <b>{title}</b>
+                  <p>{text}</p>
+                  <Links items={links} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {(open === "photo" || open === "ice") && (
+        <figure className="rinks-panels__shot">
+          <img
+            src={media(open === "ice" ? "rink-1.webp" : survey.photo)}
+            alt={open === "ice" ? "Rink 1 seen from the bleachers" : survey.alt}
+          />
+          <figcaption>
+            {open === "ice" ? "Rink 1 · Starbucks" : survey.landmark}
+            {id === "iceplex" && <PhotoCredit index={open === "ice" ? 1 : 0} />}
+          </figcaption>
+        </figure>
+      )}
+      {open === "sources" && <Sources id={id} survey={survey} />}
+    </Task>
+  );
+}

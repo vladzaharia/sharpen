@@ -1,5 +1,6 @@
 import type { CrestTeam } from "../../../packages/ui/src";
 import {
+  BLOCKED_PEOPLE,
   MY_PROFILE,
   OPPONENT_FALLBACK,
   RULEBOOK,
@@ -19,6 +20,7 @@ type Sign =
   | `plate:${string}`
   | "glyph:goalie-mask"
   | `icon:${
+      | "ban"
       | "beer"
       | "bell"
       | "book-open"
@@ -38,6 +40,7 @@ type Sign =
       | "route"
       | "sliders-horizontal"
       | "swords"
+      | "trending-up"
       | "ticket"
       | "trophy"
       | "user-round"
@@ -54,7 +57,11 @@ export type StrideSnapshot = {
   /** Plays for a team, so has duties and credits. */
   rostered: boolean;
   messages: boolean;
+  /** How many people this person blocked, once read. */
+  blocked?: number;
   number?: string;
+  /** The figure of my season, where the frame has read one. */
+  season?: string;
   /** The team whose training opens. */
   trainingTeam?: string;
   games: PlayerGameRow[];
@@ -131,6 +138,14 @@ export function stridePlaces(
     const games = (segment?: string) => link(playerPaths.games, { segment });
     add(
       "games",
+      "icon:trending-up",
+      "My season",
+      link(playerPaths.profile),
+      "stats points card",
+      now.season,
+    );
+    add(
+      "games",
       "icon:swords",
       "All games",
       games(),
@@ -178,6 +193,15 @@ export function stridePlaces(
       "beer water pucks snacks laundry",
       now.facts?.duty,
     );
+  if (now.team)
+    add(
+      "team",
+      "icon:ban",
+      BLOCKED_PEOPLE,
+      link(playerPaths.blocked),
+      "report block unblock",
+      now.blocked ? String(now.blocked) : undefined,
+    );
 
   if (now.sharpening)
     add(
@@ -197,7 +221,7 @@ export function stridePlaces(
       "ice",
       "icon:compass",
       "Find ice",
-      link(playerPaths.schedule, { mode: "all" }),
+      link(playerPaths.schedule, { preference: "ice" }),
       "drop in stick and puck open public",
     );
   if (now.team || now.ice)
@@ -295,7 +319,7 @@ export function stridePlaces(
     "icon:key-round",
     "Account",
     settings("account"),
-    "sign out delete report blocked people block unblock",
+    "sign out delete",
   );
   return entries;
 }

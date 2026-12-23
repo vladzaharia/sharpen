@@ -27,6 +27,7 @@ const suites = [
   "docs-browser-check",
   "sharpen-ui-browser-check",
   "shell-history-check",
+  "layer-escape-check",
   "motion-parts-check",
   "offline-browser-check",
   "parts-shots --check",
@@ -38,7 +39,7 @@ const groups = {
   },
   "gameday-1": {
     suites: ["gameday-browser-check"],
-    gameDayShard: "1/2",
+    gameDayShard: "1/3",
   },
   hone: { suites: ["hone-browser-check"] },
   identity: {
@@ -51,7 +52,11 @@ const groups = {
   },
   "gameday-2": {
     suites: ["gameday-browser-check"],
-    gameDayShard: "2/2",
+    gameDayShard: "2/3",
+  },
+  "gameday-3": {
+    suites: ["gameday-browser-check"],
+    gameDayShard: "3/3",
   },
   "players-1": {
     suites: ["player-browser-check"],
@@ -73,6 +78,7 @@ const groups = {
     ],
   },
   parts: { suites: ["parts-shots --check"] },
+  settings: { suites: ["settings-browser-check"] },
   guides: {
     suites: [
       "docs-browser-check",
@@ -100,6 +106,7 @@ if (list) {
   console.log(JSON.stringify(plan));
 } else {
   const ci = process.env.GITHUB_ACTIONS === "true";
+  const red = [];
   for (const suite of plan.suites) {
     const env =
       suite === "gameday-browser-check" && plan.gameDayShard
@@ -121,6 +128,11 @@ if (list) {
     if (ci) console.log("::endgroup::");
     if (error) throw error;
     if (signal) console.error(`${suite} stopped with ${signal}`);
-    if (status !== 0) process.exit(status ?? 1);
+    // The next suite still runs, so that one run names every red one.
+    if (status !== 0) red.push(suite);
+  }
+  if (red.length) {
+    console.error(`Failed: ${red.join(", ")}`);
+    process.exit(1);
   }
 }

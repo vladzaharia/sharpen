@@ -14,6 +14,7 @@ import {
   type StrideJob,
   strideJobs,
   trainingTeam,
+  withHeld,
 } from "./jobs";
 
 const NOW = 1_000_000;
@@ -98,6 +99,15 @@ describe("what comes up in Next", () => {
     ["live", hero("started")],
     ["live", hero("day", { startsAt: NOW })],
     ["final", hero("final", { state: "final" })],
+    [
+      "final",
+      hero("started", {
+        kind: "practice",
+        state: "started",
+        startsAt: NOW - HOUR,
+        endsAt: NOW,
+      }),
+    ],
   ])("shows the moment %s under the same id", (kind, today) => {
     expect(
       strideJobs({ hero: today, stream: [], sharpening: [] }, {}, NOW),
@@ -172,6 +182,35 @@ describe("what comes up in Next", () => {
       }),
     ).toEqual(["game", "event"]);
   });
+
+  it("calls it a clash only when both games are answered In", () => {
+    const other = (id: string) => ({ id, name: id, startsAt: NOW, out: "" });
+    const answered = (status?: string) =>
+      (status ? { status, version: 1 } : null) as PlayerGameRow["mine"];
+    // The server names the other game while this one is not Out, if the other is In.
+    const read = (near: string | undefined, far = "in") => ({
+      hero: hero("day", { mine: answered(far) }),
+      stream: [
+        row(
+          near ? "game" : "unanswered",
+          game("near", {
+            startsAt: NOW + 4 * HOUR,
+            mine: answered(near),
+            clashWith: { ...other("tonight"), startsAt: NOW + 3 * HOUR },
+          }),
+        ),
+      ],
+    });
+    // B unanswered: its own question, and tonight keeps its place.
+    expect(kinds(read(undefined))).toEqual(["game", "game"]);
+    expect(
+      strideJobs({ ...read(undefined), sharpening: [] }, {}, NOW)[0],
+    ).toMatchObject({ id: "game-tonight", pinned: true });
+    expect(kinds(read("maybe"))).toEqual(["game"]);
+    // An Out that still waits for a signal shows on the row.
+    expect(kinds(read("out"))).toEqual(["game"]);
+    expect(kinds(read("in"))).toEqual(["clash", "game"]);
+  });
 });
 
 it("lists what is ahead and asks for nothing", () => {
@@ -201,11 +240,11 @@ describe("whose training closes the stack", () => {
   const here = (...ids: string[]) =>
     ids.map((id) => ({ id })) as unknown as PlayerHome["teams"];
   const all = here("a", "b", "c");
-  it("is the chosen team, else the one of the next game", () => {
+  it("is the chosen team, else the one of the next game, else the first", () => {
     expect(trainingTeam(me(), all, ["b", "a"])?.id).toBe("b");
     expect(trainingTeam(me(), all, [undefined, "a"])?.id).toBe("a");
     expect(trainingTeam(me(), here("a"), [undefined])?.id).toBe("a");
-    expect(trainingTeam(me(), all, [undefined])).toBeUndefined();
+    expect(trainingTeam(me(), all, [undefined])?.id).toBe("a");
   });
   it.each([
     ["not registered", me({ registered: false }), all],
@@ -216,4 +255,16 @@ describe("whose training closes the stack", () => {
   ])("reads nothing for somebody %s", (_, who, teams) => {
     expect(trainingTeam(who, teams, ["a"])).toBeUndefined();
   });
+});
+
+it("keeps an offer that ends while it stands open", () => {
+  const held = {
+    kind: "offer",
+    id: "offer-s",
+    place: "next",
+    rank: 0,
+    offer: { sessionId: "s", expiresAt: NOW },
+  } as never;
+  expect(kinds({}, withHeld({}, held, NOW - 1))).toEqual([]);
+  expect(kinds({}, withHeld({}, held, NOW))).toEqual(["offer"]);
 });

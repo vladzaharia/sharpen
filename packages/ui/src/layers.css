@@ -256,9 +256,29 @@
     background: transparent;
     color: var(--ink);
   }
-  .modal--confirm > .layer-footer > .button:last-child:where(:not(:disabled)) {
+  .modal--confirm
+    > .layer-footer
+    > .button:last-child:not(:only-child):where(:not(:disabled)) {
     background: var(--ink);
     color: var(--block);
+  }
+  .modal--confirm > .layer-body > .input {
+    background: var(--ink);
+    color: var(--block);
+  }
+  .modal--confirm > .layer-body > .notice--error {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 0;
+    margin-top: 12px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: color-mix(in srgb, var(--danger) 55%, var(--ink));
+  }
+  .modal--confirm > .layer-body > .notice--error > svg {
+    flex: none;
   }
   .modal--confirm > .layer-footer > .button:disabled {
     border-color: transparent;
@@ -305,6 +325,13 @@
   }
   [data-volume="calm"] .modal--confirm > .layer-heading {
     border: 0;
+  }
+  [data-volume="calm"] .modal--confirm > .layer-body > .input {
+    background: var(--steel);
+    color: var(--snow);
+  }
+  [data-volume="calm"] .modal--confirm > .layer-body > .notice--error {
+    color: var(--danger);
   }
   [data-volume="calm"] .modal--confirm > .layer-heading > h2 {
     font: 850 var(--t-title) / 1.1 var(--font-display);

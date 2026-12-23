@@ -30,6 +30,7 @@ import {
   networkOf,
   normalEmail,
   peekLink,
+  plainCode,
   takeCode,
   takeLink,
 } from "./email";
@@ -98,14 +99,21 @@ async function heldSession(request: Request, env: Env) {
   return { sheet, held: Boolean(!sheet && held) };
 }
 
-const backToSignIn = (url: URL) =>
-  new Response(null, {
+/** Back to sign-in, which sends a signed-in person on to `next` when there is one. Only a checked destination is carried. */
+const backToSignIn = (url: URL, next?: string | null) => {
+  const response = new Response(null, {
     status: 303,
     headers: {
-      Location: publicUrl("/signin", url.origin),
+      Location: publicUrl(
+        next ? `/signin?next=${encodeURIComponent(next)}` : "/signin",
+        url.origin,
+      ),
       "Cache-Control": "no-store",
     },
   });
+  // The next step may leave this host, which a posted form may not be redirected to.
+  return next ? leavesHost(response) : response;
+};
 
 /** The same ending for a code and a link: a new session, never one the browser held. */
 async function signedIn(
@@ -179,13 +187,21 @@ async function askStep(
   if (reviewDestination(next) && isDemoUsername(typed)) {
     const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
     if (!(await lookupAllowed(env, ip)))
-      return page(request, env, next, { kind: "email", error: "limited" });
+      return page(request, env, next, {
+        kind: "email",
+        error: "limited",
+        typed,
+      });
     if (await demoAddress(env, typed))
       return page(request, env, next, { kind: "password", address: typed });
   }
   const address = normalEmail(typed);
   if (!address)
-    return page(request, env, next, { kind: "email", error: "invalid" });
+    return page(request, env, next, {
+      kind: "email",
+      error: "invalid",
+      typed,
+    });
   const held = await loginSession(request, env, true);
   const sheet = await nativeInProgress(request, env, held);
   if (!sheet && url.searchParams.has("sheet")) return backToSignIn(url);
@@ -202,8 +218,18 @@ async function askStep(
     next,
     origin: url.origin,
   });
-  if ("limited" in asked)
-    return page(request, env, next, { kind: "email", error: "limited" });
+  if ("limited" in asked) {
+    // Asked again from the code page: the code already sent still works there.
+    const sent = params.get("request");
+    return page(
+      request,
+      env,
+      next,
+      sent && REQUEST_ID.test(sent)
+        ? { kind: "code", address, request: sent, error: "limited" }
+        : { kind: "email", error: "limited", typed },
+    );
+  }
   return page(
     request,
     env,
@@ -220,16 +246,22 @@ async function codeStep(
   next: string,
 ) {
   const id = params.get("request");
-  const code = params.get("code")?.trim() ?? "";
+  const code = plainCode(params.get("code") ?? "");
   const address = normalEmail(params.get("email"));
   if (!id || !REQUEST_ID.test(id) || !address)
     return new Response(null, { status: 400 });
   const { sheet, held } = await heldSession(request, env);
   const url = new URL(request.url);
   if (held || (!sheet && url.searchParams.has("sheet")))
-    return backToSignIn(url);
+    return backToSignIn(url, held ? next : null);
   const again = (error: "wrong") =>
-    page(request, env, next, { kind: "code", address, request: id, error });
+    page(request, env, next, {
+      kind: "code",
+      address,
+      request: id,
+      error,
+      ...(CODE.test(code) && { code }),
+    });
   if (!CODE.test(code)) return again("wrong");
   const taken = await takeCode(env, {
     id,
@@ -245,12 +277,20 @@ async function codeStep(
   if ("error" in taken)
     return taken.error === "wrong"
       ? again("wrong")
-      : page(request, env, next, { kind: "email", error: "expired" }, [
-          EMAIL_COOKIE_CLEAR,
-        ]);
+      : page(
+          request,
+          env,
+          next,
+          { kind: "email", error: "expired", typed: address },
+          [EMAIL_COOKIE_CLEAR],
+        );
   return (
     (await signedIn(request, env, taken.request, sheet)) ??
-    page(request, env, next, { kind: "email", error: "expired" })
+    page(request, env, next, {
+      kind: "email",
+      error: "expired",
+      typed: address,
+    })
   );
 }
 
@@ -271,7 +311,8 @@ export async function emailStep(
     if (!pending || pending.approved || pending.next !== next) return invalid();
   }
   if (step === "email")
-    return params.size === 3
+    // Send again on the code page also names the request it follows.
+    return params.size === (params.has("request") ? 4 : 3)
       ? askStep(request, env, ctx, params, next)
       : invalid();
   if (step === "code")
@@ -346,10 +387,17 @@ export async function emailLinkRoute(
   const token = params.get("token");
   if (params.size !== 1 || !token) return new Response(null, { status: 400 });
   const { sheet, held } = await heldSession(request, env);
-  if (held || sheet || url.searchParams.has("sheet")) return backToSignIn(url);
-  const expired = () => linkPage(request, { kind: "expired" });
   const asked = await peekLink(env, token);
   const browser = nonceOf(request);
+  if (held || sheet || url.searchParams.has("sheet"))
+    return backToSignIn(
+      url,
+      // The destination is followed only for the browser that asked for the link.
+      held && asked && (await fromBrowser(asked, browser))
+        ? checkedReturn(asked.next)
+        : null,
+    );
+  const expired = () => linkPage(request, { kind: "expired" });
   if (!asked || asked.native || asked.purpose !== "sign-in" || !browser)
     return expired();
   const taken = await takeLink(env, { token, bound: { browser } });

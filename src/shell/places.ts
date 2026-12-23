@@ -1,7 +1,8 @@
 import type { Entry } from "./directory";
 
-/** The four places under 768 px. Everything is always last. */
-export type Bar = { next: string; main: Entry; training?: Entry };
+/** The four places under 768 px. Everything is always last. Without `main` its room is kept: the
+ * read that decides it is still on its way, and no place may change under a thumb. */
+export type Bar = { next: string; main?: Entry; training?: Entry };
 
 const trimmed = (path: string) => path.replace(/\/+$/, "") || "/";
 
@@ -36,4 +37,24 @@ export function placeOf(
     if (!found || compare(rank, found.rank) > 0) found = { entry, rank };
   }
   return found?.entry;
+}
+
+/** A path with the tab it shows: two addresses are one place only when both agree. */
+export function address(url: string, search?: string): string {
+  const [path = "", query = ""] = url.split("#")[0]?.split("?") ?? [];
+  const tab = new URLSearchParams(search ?? query).get("tab");
+  return tab ? `${trimmed(path)}?tab=${tab}` : trimmed(path);
+}
+
+/** Which of the phone's places holds this page. */
+export function barPlace(
+  pathname: string,
+  search: string,
+  { next, main, training }: Bar,
+  here: Entry | undefined,
+): "next" | "main" | "training" | undefined {
+  if (address(pathname, search) === address(next)) return "next";
+  // Some places are the main page in a mode, as all events are of the calendar.
+  if (main && here && address(here.to) === address(main.to)) return "main";
+  if (training && here?.group === "training") return "training";
 }

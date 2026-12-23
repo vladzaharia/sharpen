@@ -1,7 +1,8 @@
-import type { ReactElement } from "react";
+import { type ReactElement, useEffect, useState } from "react";
 import { Block, type BlockProps } from "../../../../packages/ui/src";
 import { Next, type Turn } from "../../../shell/next";
-import type { StrideJob } from "../jobs";
+import { useGameTour } from "../game-tour";
+import type { OfferJob, StrideJob } from "../jobs";
 import { Clear } from "./clear";
 import { type JobOf, type Look, useHome } from "./context";
 import { useJobs } from "./data";
@@ -28,7 +29,8 @@ export type LastOf = {
 /** Every kind of job and the block that draws it. A kind without one does not compile. */
 export function StrideNext({ last }: { last?: LastOf }) {
   const home = useHome();
-  const jobs = useJobs(last?.job);
+  const [held, setHeld] = useState<OfferJob>();
+  const jobs = useJobs(last?.job, held);
   // The jobs lie on one another in this order, so each takes a paint that the one above has not.
   let above: Look["paint"] | undefined;
   const block = (
@@ -58,6 +60,12 @@ export function StrideNext({ last }: { last?: LastOf }) {
   return (
     <Next
       jobs={jobs}
+      beside={(job) => (
+        <>
+          <OpenTour job={job} />
+          <HoldOffer job={job} hold={setHeld} />
+        </>
+      )}
       rest={<Clear />}
       render={{
         game,
@@ -80,4 +88,47 @@ export function StrideNext({ last }: { last?: LastOf }) {
       }}
     />
   );
+}
+
+/** Holds the offer that stands open, until the person leaves it. */
+function HoldOffer({
+  job,
+  hold,
+}: {
+  job?: StrideJob;
+  hold: (next: (before?: OfferJob) => OfferJob | undefined) => void;
+}) {
+  useEffect(() => {
+    const open = job?.kind === "offer" && !job.ended ? job : undefined;
+    // The same offer read again is no change: a new one would draw the page without end.
+    hold((before) =>
+      before?.id === open?.id &&
+      before?.offer.expiresAt === open?.offer.expiresAt
+        ? before
+        : open,
+    );
+  }, [job, hold]);
+  return null;
+}
+
+/** The tour that answers a game is offered for the job that stands open, never for one that
+ * lies shut under it: its steps point into the open body. */
+function OpenTour({ job }: { job?: StrideJob }) {
+  const { me, now } = useHome();
+  const sub = job?.kind === "sub" && !job.ended ? job.ask : undefined;
+  const night =
+    job?.kind === "game" || job?.kind === "moved" || job?.kind === "waitlist"
+      ? job
+      : undefined;
+  useGameTour({
+    row: sub?.game ?? night?.game,
+    hero: night?.hero,
+    me,
+    now,
+    ask: sub,
+    roster: !!night?.hero,
+    late: night?.hero?.stage === "day",
+    home: true,
+  });
+  return null;
 }

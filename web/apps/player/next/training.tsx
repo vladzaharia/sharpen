@@ -1,5 +1,22 @@
-import { ClipboardList, Layers, Play, Route, Users } from "lucide-react";
-import { Actions, Facts, Foot, Poster } from "../../../../packages/ui/src";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  Bookmark,
+  ClipboardList,
+  Dumbbell,
+  Layers,
+  Play,
+  Route,
+  Users,
+} from "lucide-react";
+import { useRef } from "react";
+import {
+  Action,
+  Actions,
+  Facts,
+  Foot,
+  Poster,
+  toast,
+} from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { TRAINING_TITLES } from "../../../../src/copy";
 import { reviewHistory } from "../../../../src/team/coaching/review-summary";
@@ -8,13 +25,27 @@ import {
   scrimmageKey,
   sessionJersey,
 } from "../../../../src/team/coaching/scrimmage-types";
+import { post } from "../../../client";
 import type { Turn } from "../../../shell/next";
-import { type HubData, clock as length } from "../../hone/data";
+import { DetailsPlace } from "../../../shell/place";
+import { Touches } from "../../../shell/side";
+import { useWorkspace } from "../../../workspace";
+import { type HubData, honeQuery, clock as length } from "../../hone/data";
 import { HoneLink } from "../../hone/entry";
 import { HoneMark } from "../../hone/mark";
-import type { Look } from "./context";
+import { type Look, useHome } from "./context";
 import type { LeadDrill } from "./drill";
+import { ComingUp, LastGame } from "./night";
 import { ACTION, inAction, LaterAction } from "./parts";
+
+/** A workout left in the middle keeps its way back. */
+function ResumeWorkout({ team }: { team: string }) {
+  return (
+    <HoneLink className={ACTION} team={team} section="away" detail="active">
+      {inAction(<Dumbbell aria-hidden />, "Resume workout")}
+    </HoneLink>
+  );
+}
 
 /* With Hone+: the latest film. */
 
@@ -132,34 +163,123 @@ export function FilmBody({ film, turn }: { film: Film; turn: Turn }) {
               {inAction(<ClipboardList aria-hidden />, "My review")}
             </HoneLink>
           )}
+          {film.data.practice?.strength?.active && (
+            <ResumeWorkout team={film.data.team} />
+          )}
           <LaterAction {...turn} />
+          <DetailsPlace />
         </Actions>
       </Foot>
+      <Touches of="film" title="Last game" paint="snow">
+        <LastGame />
+      </Touches>
     </>
   );
 }
 
 /* Without: a drill to try. */
 
-export const drillLook = ({ x }: LeadDrill): Look => ({
+export const drillLook = ({ x, Picture }: LeadDrill): Look => ({
   paint: "snow",
   shut: {
     sign: <Route aria-hidden />,
     name: x.title,
+    art: (
+      <span className="stride-next__reel">
+        <Picture x={x} />
+        <b>{x.minutes} min</b>
+      </span>
+    ),
+  },
+  opened: {
+    sign: <Route aria-hidden />,
+    name: x.skill,
     fact: `${x.minutes} min`,
   },
 });
 
+/** The title on two lines that are about as long. */
+function inTwo(title: string) {
+  if (title.length < 12) return [title];
+  const words = title.split(" ");
+  const long = (at: number) =>
+    Math.max(
+      words.slice(0, at).join(" ").length,
+      words.slice(at).join(" ").length,
+    );
+  let at = 1;
+  for (let i = 2; i < words.length; i++) if (long(i) < long(at)) at = i;
+  return [words.slice(0, at), words.slice(at)]
+    .map((line) => line.join(" "))
+    .filter(Boolean);
+}
+
+/** Keeps the drill among the person's saved ones, or takes it out. */
+function SaveAction({
+  data,
+  drill,
+  hold,
+}: {
+  data: HubData;
+  drill: number;
+  /** The drill stays where it is while its own mark changes. */
+  hold(): void;
+}) {
+  const { guild } = useWorkspace();
+  const client = useQueryClient();
+  const sending = useRef(false);
+  const saved = !!data.practice?.favorites.includes(drill);
+  async function toggle() {
+    if (sending.current || !data.practice) return;
+    sending.current = true;
+    const { queryKey } = honeQuery(guild, data.team, false);
+    hold();
+    try {
+      await client.cancelQueries({ queryKey });
+      const next = await post<HubData>("/api/player/hone", guild, data.csrf, {
+        team: data.team,
+        action: "practice",
+        revision: data.practice.revision,
+        change: { op: "favorite", drill, save: !saved },
+        requestId: crypto.randomUUID(),
+      });
+      client.setQueryData(queryKey, next);
+    } catch (error) {
+      toast(
+        error instanceof Error ? error.message : "Couldn’t save changes.",
+        "error",
+      );
+      await client.refetchQueries({ queryKey });
+    } finally {
+      sending.current = false;
+    }
+  }
+  return (
+    <Action
+      sign={<Bookmark fill={saved ? "currentColor" : "none"} aria-hidden />}
+      aria-pressed={saved}
+      onClick={() => void toggle()}
+    >
+      {saved ? "Saved" : "Save"}
+    </Action>
+  );
+}
+
 export function DrillBody({
   drill,
   team,
+  data,
+  hold,
   turn,
 }: {
   drill: LeadDrill;
   team: string;
+  data: HubData;
+  hold(): void;
   turn: Turn;
 }) {
   const { i, x, detail, group, planned, Picture } = drill;
+  const { ahead } = useHome();
   return (
     <>
       <HoneLink
@@ -171,6 +291,7 @@ export function DrillBody({
         <span className="sr-only">{x.title}</span>
         <Picture x={x} />
       </HoneLink>
+      <Poster lines={inTwo(x.title)} cap={0.19} />
       <Facts items={[{ icon: Users, text: group }]} />
       <Foot className="stride-next__foot">
         <HoneLink
@@ -196,9 +317,16 @@ export function DrillBody({
               planned ? "My plan" : TRAINING_TITLES.onice,
             )}
           </HoneLink>
+          <SaveAction data={data} drill={i} hold={hold} />
+          {data.practice?.strength?.active && <ResumeWorkout team={team} />}
           <LaterAction {...turn} />
+          <DetailsPlace />
         </Actions>
       </Foot>
+      <Touches of="drill" title="Coming up" paint="snow">
+        <ComingUp rows={ahead} />
+        <LastGame />
+      </Touches>
     </>
   );
 }

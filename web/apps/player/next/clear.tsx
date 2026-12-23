@@ -12,15 +12,19 @@ import {
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { moduleOn } from "../../../../src/core/module-registry";
 import { playerPaths } from "../../../routes";
+import { Floor } from "../../../shell/floor";
 import { DetailsPlace } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
+import { Styles } from "../../../shell/styles";
 import { scopedSearch, useWorkspace } from "../../../workspace";
 import { calendarDay } from "../../calendar/dates";
-import { clock, dateShort, playerSearch } from "../shared";
+import { GoalNet, Stick } from "../../calendar/signs";
+import { TIMED } from "../rows";
+import { clock, clubSearch, dayNumber, weekday } from "../shared";
 import { useHome } from "./context";
-import { Floor } from "./floor";
+import iceNear from "./ice-near.css?url";
 import { ComingUp, LastGame } from "./night";
-import { ACTION, crestOf, inAction } from "./parts";
+import { ACTION, crestOf, inAction, RinkDoor } from "./parts";
 import { dayWord, nameOf } from "./words";
 
 export function FindIce({
@@ -49,9 +53,9 @@ export function FindIce({
 
 /** Nothing needs the person: what is ahead, and ice to fill the evening with. */
 export function Clear() {
-  const { ahead, now, data } = useHome();
+  const { ahead, now, data, me } = useHome();
   const { guild } = useWorkspace();
-  const search = playerSearch(guild);
+  const search = clubSearch(guild);
   return (
     <>
       <Facts
@@ -78,7 +82,7 @@ export function Clear() {
           <DetailsPlace />
         </Actions>
       </Foot>
-      <Floor />
+      <Floor colors={me?.teams[0]?.jerseyColors?.home} />
       <Touches of="clear" title="Coming up" paint="snow">
         <ComingUp rows={ahead} />
         <IceNear />
@@ -88,24 +92,33 @@ export function Clear() {
   );
 }
 
-function IceNear() {
+export function IceNear() {
   const { data, now } = useHome();
   const scope = useWorkspace();
   const open = data.availableIce?.filter(({ startsAt }) => startsAt > now);
   if (!moduleOn(scope, "stick-puck") || !open?.length) return null;
   return (
     <Group name="Ice near you">
-      <RowList label="Ice near you" cells={{ fact: true }}>
+      <Styles href={iceNear} />
+      <RowList label="Ice near you" cells={TIMED}>
         {open.map((one) => (
           <ListRow
             key={`${one.rinkId}-${one.rinkName}-${one.kind}-${one.startsAt}-${one.group}`}
+            lead={
+              <span className="stride-ice-near">
+                <span>
+                  {dayNumber(one.startsAt, data.timeZone)}
+                  <small>{weekday(one.startsAt, data.timeZone)}</small>
+                </span>
+                {one.kind === "drop-in" ? (
+                  <GoalNet size={28} />
+                ) : (
+                  <Stick size={28} />
+                )}
+              </span>
+            }
             name={one.kindName}
-            meta={[
-              dateShort(one.startsAt, data.timeZone),
-              one.rinkName,
-              one.surface,
-              one.group,
-            ]
+            meta={[one.rinkName, one.surface, one.group]
               .filter(Boolean)
               .join(", ")}
             fact={clock(one.startsAt, data.timeZone)}
@@ -126,6 +139,15 @@ function IceNear() {
           />
         ))}
       </RowList>
+      {/* The first session's rink: the product knows no distances here. */}
+      {open.slice(0, 1).map((one) => (
+        <RinkDoor
+          key={one.rinkId}
+          rink={one.rinkName}
+          surface={one.surface}
+          rinkId={one.rinkId}
+        />
+      ))}
     </Group>
   );
 }

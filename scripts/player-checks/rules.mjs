@@ -128,25 +128,6 @@ export default async function ({ browser, origin, output }) {
     if (width < 768) assert.equal(await current.count(), 0);
     else assert.match(await current.textContent(), /Rulebook/);
     await back("Back to Settings").waitFor();
-    await page.goto(playerUrl(origin, "/settings"), {
-      waitUntil: "domcontentloaded",
-    });
-    const settings = page
-      .getByRole("group", { name: "General" })
-      .getByRole("link", { name: "Rulebook" });
-    await settings.focus();
-    await settle(page);
-    await noOverflow(page, `rules in Settings ${width}`);
-    await page.screenshot({ path: `${output}/rules-settings-${width}.png` });
-    await settings.press("Enter");
-    await page.waitForURL(/\/apps\/player\/rules/);
-    await page.locator(".player-rule").first().waitFor();
-    await page.goBack();
-    await settings.waitFor();
-    assert.ok(
-      await settings.evaluate((link) => link === document.activeElement),
-    );
-
     // The return address stays in this visit, out of the shareable URL.
     await page.route(`${origin}/api/player/games/g1*`, (route) =>
       route.fulfill({
@@ -156,8 +137,10 @@ export default async function ({ browser, origin, output }) {
     await page.goto(
       `${playerUrl(origin, "/games/g1")}&origin=schedule&day=2026-12-12&teams=t1`,
     );
+    // The game page keeps its Rulebook way among its details.
+    await page.getByRole("button", { name: /^Details/ }).click();
     const shortcut = page
-      .locator(".pgame")
+      .getByRole("dialog", { name: "Details" })
       .getByRole("link", { name: "Rulebook" });
     await shortcut.focus();
     await settle(page);

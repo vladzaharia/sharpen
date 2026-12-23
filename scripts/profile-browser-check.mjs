@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 import { labelSize, labelSvg } from "../src/labels.ts";
 import { sessionStatus, workOpen } from "../src/session-state.ts";
-import { openAccount, openTeams } from "./account-controls.mjs";
+import { openAccount, showTeam } from "./account-controls.mjs";
 import {
   assertAppHeader,
   assertLayerFits,
@@ -2072,7 +2072,7 @@ try {
                 strong: false,
               },
             ],
-            reinstallUrl: `https://discord.com/oauth2/authorize?client_id=100000000000000001&scope=bot+applications.commands&permissions=2252143411088384&guild_id=${guildId}&disable_guild_select=true`,
+            reinstallUrl: `https://discord.com/oauth2/authorize?client_id=100000000000000001&scope=bot+applications.commands&permissions=2252143411186688&guild_id=${guildId}&disable_guild_select=true`,
             setup: teamsOn
               ? null
               : { captainRoleId: "100000000000000502", alternateRoleId: "" },
@@ -2368,9 +2368,7 @@ try {
           .waitFor();
         const controls = await openAccount(page);
         assert.equal(
-          await controls
-            .getByRole("button", { name: /^Switch server/ })
-            .count(),
+          await controls.getByRole("button", { name: /^Switch club/ }).count(),
           0,
         );
         await page.keyboard.press("Escape");
@@ -2763,7 +2761,7 @@ try {
         assert.equal(reinstall.searchParams.get("guild_id"), guildId);
         assert.equal(
           reinstall.searchParams.get("permissions"),
-          "2252143411088384",
+          "2252143411186688",
         );
         await screenshot("teams-no-thread");
         await teamRow(team.name)
@@ -3274,13 +3272,11 @@ try {
     await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
     const players = page.getByRole("list", { name: "Players" });
     await players.waitFor();
-    for (const [from, to, id] of [
-      ["All teams", "Blue Team", "blue"],
-      ["Blue Team", "All teams", null],
+    for (const [to, id] of [
+      ["Blue Team", "blue"],
+      ["All teams", null],
     ]) {
-      const picker = await openTeams(page, from);
-      await picker.getByRole("radio", { name: to }).click();
-      await picker.waitFor({ state: "hidden" });
+      await showTeam(page, "Players", to);
       assert.equal(new URL(page.url()).searchParams.get("team"), id);
       await players.waitFor();
     }
@@ -4770,6 +4766,8 @@ try {
     assert.equal(resulted.goalsFor, "2");
     assert.equal(resulted.goalsAgainst, "1");
     // The league's own result lists the MVP and the sheet's goals, with nothing to enter.
+    // Closing the dialog is a step back through history, which would cancel a goto begun before it lands.
+    await page.waitForFunction(() => !history.state?.layers);
     await page.goto(`${origin}/games/g-old?guild=${guildId}`);
     await page.getByText("MVP Jane Doe", { exact: true }).waitFor();
     await page.getByRole("heading", { name: "Goals", exact: true }).waitFor();
@@ -5213,6 +5211,7 @@ try {
       resetMessages.getByRole("button", { name: "Use defaults" }).click(),
     );
     assert.equal(usedDefaults.useDefaults, true);
+    await page.waitForFunction(() => !history.state?.layers);
     await page.goto(`${origin}/settings/offers?guild=${guildId}`);
     await page.getByRole("heading", { name: "Offers", exact: true }).waitFor();
     await screenshot("settings-offers");
@@ -6374,10 +6373,12 @@ try {
         path === "/games/g-next"
           ? page.getByRole("heading", {
               name: "Ice Owls vs Fog Hawks",
-              level: 1,
+              level: 2,
               exact: true,
             })
-          : page.getByRole("heading", { name: "Games", level: 2, exact: true });
+          : page
+              .getByRole("main")
+              .getByRole("heading", { name: "Games", level: 2, exact: true });
       await destination.waitFor();
     }
     const officeGame = new URL(
@@ -6392,10 +6393,11 @@ try {
         url.searchParams.get("tab") === "lineup",
     );
     await page
-      .getByRole("heading", { name: "Ice Owls vs Fog Hawks", level: 1 })
+      .getByRole("heading", { name: "Ice Owls vs Fog Hawks", level: 2 })
       .waitFor();
     await page.goBack();
     await page
+      .getByRole("main")
       .getByRole("heading", { name: "Games", level: 2, exact: true })
       .waitFor();
     await screenshot("captain-gameday");

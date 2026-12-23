@@ -335,6 +335,7 @@ export const NO_THREAD = "No thread";
 export const CANT_ADD = "Can't add";
 /** The last post in a Captains thread that moved. */
 export const CA_MOVED = "Alerts moved";
+export const BLOCKED_PEOPLE = "Blocked people";
 export const OPEN_THREAD = "Open thread";
 export const POSITION_NAMES = {
   C: "Center",
@@ -474,6 +475,7 @@ export const REMOVE_PLAYER_NOTE =
   "Their answers, lineup spots and duties in coming games and events go. Past games keep them.";
 export const CA_ONLY = "Captains and Alternates only";
 export const ANSWERS_CLOSED = "Answers closed";
+export const alreadyAsking = (name: string) => `${name} is already asking.`;
 
 /**
  * The Reminders levels (design 8.4): each says which notifications it sends, where the player chooses.
@@ -766,6 +768,8 @@ export const LEAGUE_RECEIVES = {
   synced: "Games, scores and players come from the league",
 } as const;
 
+/** A Discord role somebody asked for and nobody has given yet. */
+export const ROLE_REQUESTED = "Discord role requested";
 /** The profile destination, one spelling in the header, the menu and the page. */
 export const MY_PROFILE = "My profile";
 
@@ -1155,7 +1159,7 @@ export const PHONE_SAVED_BY = {
 } as const;
 export const PHONE_CHANGE_LABEL = "Change";
 /** League claims and access, as the Discord profile card and the Player app's Profile say them. */
-export const THATS_ME = "That's me";
+export const THATS_ME = "That’s me";
 export const NOT_ME = "Not me";
 export const ASK_FOR_ACCESS = "Request Discord role";
 export const ACCESS_ASKED = "Access asked";
@@ -1456,6 +1460,8 @@ export const dutyHeading = (count: number) =>
   count === 1 ? "Duty" : DUTIES_HEADING;
 export const DUTY_SET = "Set";
 export const DUTY_OPEN = "Open";
+export const DUTY_SKIPPED = "Skipped";
+export const DUTY_UNSKIP = "Undo skip";
 export const DUTY_NOBODY = "Nobody";
 export const DUTY_TOLD = "They get a message on Discord.";
 export const DUTY_SAVING = "Saving…";
@@ -1665,19 +1671,6 @@ export const SYNC_CHECKING = "Checking the league for changes";
 export const WATCH_HEADING = "Players to look out for";
 const count = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
-/** An opposing player's published line in words; a zero is left out ("3 assists in 9 games"). */
-export function watchLine(player: {
-  games: number;
-  goals: number;
-  assists: number;
-}) {
-  const parts = [
-    player.goals > 0 && count(player.goals, "goal", "goals"),
-    player.assists > 0 && count(player.assists, "assist", "assists"),
-  ].filter(Boolean);
-  return `${parts.length ? parts.join(", ") : "No points"} in ${count(player.games, "game", "games")}`;
-}
-
 export const CHOOSE_REASON = "Choose a reason";
 /** A source's value for a game's time, rink or locker room, held until a Captain, an Alternate or a manager answers. */
 const SCHEDULE_WHAT = {
@@ -1722,34 +1715,45 @@ export const signedOutEverywhere = (name: string) =>
 export const ACCOUNTS_HEADING = "Accounts";
 export const NO_MATCHING_ACCOUNTS = "No matching accounts.";
 
+/** The words of the emails. src/accounts/mail.ts puts them together. */
+export const MAIL_CODE_LABEL = "Your code is";
+export const mailCode = (code: string) => `${MAIL_CODE_LABEL} ${code}.`;
+export const MAIL_IGNORE = "If you didn’t ask, ignore this email.";
 export const MAIL_SIGN_IN_SUBJECT = "Sign in to Sharpen";
 export const MAIL_SIGN_IN_LINK = "Sign in";
-export const mailSignInText = (code: string, link: string) =>
-  `Your code is ${code}.\n\nOr sign in with this link:\n${link}\n\nThe code and link work once, for 10 minutes, where you asked for them.\n\nIf you didn’t ask, ignore this email.`;
+export const MAIL_SIGN_IN_LINK_BEFORE = "Or sign in with this link:";
+export const MAIL_SIGN_IN_EXPIRY =
+  "The code and link work once, for 10 minutes, where you asked for them.";
+export const mailAppSubject = (name: string) => `Your ${name} sign-in code`;
+export const mailAppHeading = (name: string) => `Sign in to ${name}`;
+export const mailAppExpiry = (name: string) =>
+  `Enter it in ${name} within 10 minutes. It works once.`;
+export const MAIL_APP_IGNORE =
+  "If you didn’t ask for a code, ignore this email.";
 export const MAIL_APP_SIGN_IN_HELP = "Sign-in help";
-export function mailAppSignIn(
-  app: "player" | "gameday" | null,
-  code: string,
-  link: string,
-) {
-  const name = app && APP_NAMES[app];
-  return {
-    subject: `Your ${name ?? "Sharpen"} sign-in code`,
-    text: `Your code is ${code}.\n\nEnter it in ${name ?? "the app"} within 10 minutes. It works once.\n\nIf you didn’t ask for a code, ignore this email.\n\n${MAIL_APP_SIGN_IN_HELP}\n${link}`,
-  };
-}
 export const MAIL_NOT_LINKED_SUBJECT = "This email isn’t on a Sharpen account";
-export const MAIL_APP_NOT_LINKED_TEXT =
-  "This email isn’t on a Sharpen account.\n\nTo add it, go back to the app and sign in with Discord. In Stride or Rally, open Settings. Under Sign-in methods, choose Add email and enter the new code there.\n\nIf you didn’t ask, ignore this email.";
+export const MAIL_NOT_LINKED_WHY =
+  "Someone asked to sign in to Sharpen with this email.";
 export const MAIL_ADD_LINK = "Add this email";
-export const mailNotLinkedText = (link: string) =>
-  `Someone asked to sign in to Sharpen with this email. It isn’t on a Sharpen account.\n\nTo add it to yours, open this link and sign in with Discord:\n${link}\n\nThe link works once, for 10 minutes, where you asked for it.\n\nIf you didn’t ask, ignore this email.`;
+export const MAIL_NOT_LINKED_LINK_BEFORE =
+  "To add it to your account, open this link and sign in with Discord:";
+export const MAIL_NOT_LINKED_EXPIRY =
+  "The link works once, for 10 minutes, where you asked for it.";
+export const MAIL_APP_NOT_LINKED_BEFORE = "To add it:";
+export const MAIL_APP_NOT_LINKED_STEPS = [
+  "Go back to the app and sign in with Discord.",
+  "Open My account, then Account.",
+  `Under ${SIGN_IN_METHODS_HEADING}, add this email.`,
+] as const;
 export const MAIL_ADD_SUBJECT = "Add this email to Sharpen";
-export const mailAddText = (code: string, link: string) =>
-  `Your code is ${code}.\n\nOr add it with this link:\n${link}\n\nThe code and link work once, for 10 minutes, while you’re signed in to Sharpen.\n\nIf you didn’t ask, ignore this email.`;
+export const MAIL_ADD_LINK_BEFORE = "Or add it with this link:";
+export const MAIL_ADD_EXPIRY =
+  "The code and link work once, for 10 minutes, while you’re signed in to Sharpen.";
 export const MAIL_REMOVED_SUBJECT = "Email removed from Sharpen";
-export const MAIL_REMOVED_TEXT =
-  "This email can no longer sign in to your Sharpen account.\n\nIf you didn’t remove it, sign in with Discord and check My profile.";
+export const MAIL_REMOVED_HEADING = "Email removed";
+export const MAIL_REMOVED_EFFECT =
+  "This email can no longer sign in to your Sharpen account.";
+export const MAIL_REMOVED_HELP = `If you didn’t remove it, sign in with Discord and check ${SIGN_IN_METHODS_HEADING} in your account.`;
 
 export const EMAIL_LABEL = "Email";
 export const CODE_LABEL = "Code";
@@ -1758,9 +1762,12 @@ export const CODE_SENT_BEFORE = "Check ";
 export const CODE_SENT_AFTER = " for a code.";
 export const codeSentTo = (address: string) =>
   `${CODE_SENT_BEFORE}${address}${CODE_SENT_AFTER}`;
+/** Before the address on the sign-in page itself. */
+export const CODE_SENT_TO = "Sent to";
 /** The word between the sign-in buttons and the email field. */
 export const SIGN_IN_OR = "or";
 export const USE_ANOTHER_EMAIL = "Use another email";
+export const USE_ANOTHER_WAY = "Use another way";
 export const PASSWORD_LABEL = "Password";
 export const PASSWORD_WRONG = "Incorrect email or password.";
 export const linkContinueTitle = (app: string) => `Sign in to ${app}`;
@@ -1769,9 +1776,9 @@ export const LINK_ELSEWHERE = "Enter the code where you asked";
 export const UNKNOWN_EMAIL_HEADING = "This email isn’t on a Sharpen account";
 export const LINK_WITH_DISCORD = "Link with Discord";
 export const linkEmailTitle = (address: string, name: string) =>
-  `Link ${address} to ${name}?`;
+  `Add ${address} to ${name}?`;
 export const providerNotLinked = (label: string) =>
-  `This ${label} account isn’t linked`;
+  `This ${label} account isn’t linked yet`;
 export const linkProviderTitle = (label: string, name: string) =>
   `Link ${label} to ${name}?`;
 export const PROVIDER_TAKEN = "This sign-in is on another account";
@@ -1781,11 +1788,13 @@ export const linkPhoneTitle = (label: string) => `Link ${label}?`;
 export const LINK_CANCEL = "Cancel";
 // Sign-in page, link pages and sign-in methods.
 export const EMAIL_INVALID = "Enter an email address.";
-export const CODE_WRONG = "That code didn’t work.";
+export const CODE_WRONG = "That code didn’t work. Check it.";
 export const CODE_EXPIRED = "That code has expired.";
 export const EMAIL_LIMITED = "Too many tries. Wait a few minutes.";
 export const LINK_EXPIRED = "This link has expired";
 export const SIGN_IN = "Sign in";
+export const SIGN_IN_AGAIN = "Sign in again";
+export const SIGN_IN_HERE = "Sign in here";
 export const CONTINUE = "Continue";
 export const EMAIL_TAKEN = "This email is on another account";
 export const EMAIL_ALREADY = "Your account already has an email";
@@ -1819,3 +1828,5 @@ export const removeProviderBody = (label: string) =>
 export const providerRemoved = (label: string) => `${label} removed.`;
 /** A channel chosen by someone who does not manage the server and cannot post there. */
 export const CHANNEL_MEMBER_REFUSED = "Choose a channel you can post in.";
+export const CLOSE = "Close";
+export const OPEN_WHERE_ASKED = "Open the link where you asked to sign in.";

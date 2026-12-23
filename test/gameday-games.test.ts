@@ -1175,6 +1175,59 @@ describe("Game Day game actions", () => {
       expect(result.current).toMatchObject({ queued: 1 });
     });
 
+    it("nudges one named player, once, and records when", async () => {
+      await seed();
+      await silent(2);
+      const g = await soon();
+      const before = await workshop().gamedayGame(skater, g, null);
+      const { revision } = before.game as { revision: number };
+      const body = { action: "game-nudge", gameId: g, personId: "s0" };
+      const opId = crypto.randomUUID();
+      const first = await saved(op(skater, body, opId));
+      expect(first).toMatchObject({ changed: true, current: { queued: 1 } });
+      expect(await saved(op(skater, body, opId))).toEqual(first);
+      expect(await saved(op(alt, body))).toMatchObject({ changed: false });
+      expect(await notices()).toHaveLength(1);
+      const after = await workshop().gamedayGame(skater, g, revision);
+      const { people } = after.game as {
+        people: { id: string; nudgedAt: number | null }[];
+      };
+      const nudged = Object.fromEntries(people.map((p) => [p.id, p.nudgedAt]));
+      expect(nudged.s0).toEqual(expect.any(Number));
+      expect(nudged.s1).toBeNull();
+    });
+
+    it("refuses a named player who answered, is not on the team or is the sender", async () => {
+      await seed();
+      await silent(1);
+      const g = await soon();
+      const [sender] = await inServer((sql) =>
+        sql
+          .exec<{ id: string }>(
+            "SELECT person_id AS id FROM profiles WHERE discord_id = ?",
+            skater.id,
+          )
+          .toArray(),
+      );
+      for (const [personId, error] of [
+        ["mem", "That player has already answered."],
+        ["nobody", "That player is not on this team."],
+        [7, "That player is not on this team."],
+        [sender?.id, "You cannot nudge yourself."],
+      ])
+        expect(
+          await refused(
+            op(skater, { action: "game-nudge", gameId: g, personId }),
+          ),
+        ).toMatchObject({ code: "bad-input", error });
+      expect(
+        await refused(
+          op(member, { action: "game-nudge", gameId: g, personId: "s0" }),
+        ),
+      ).toMatchObject({ code: "not-captain" });
+      expect(await notices()).toHaveLength(0);
+    });
+
     it("refuses a cancelled game and one that has started", async () => {
       await seed();
       await silent(1);

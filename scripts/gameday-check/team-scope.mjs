@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { backControl, openTeams } from "../account-controls.mjs";
+import { backControl, pickTeam } from "../account-controls.mjs";
+import { days } from "../calendar-lines.mjs";
 
 /** Shared links and team changes must never silently change the recipient of the next action. */
 export async function run(h, size) {
@@ -14,8 +15,7 @@ export async function run(h, size) {
   };
   const home = (team) => `${url()}&team=${team}`;
   const switchTo = async (page, name) => {
-    await openTeams(page);
-    await page.getByRole("radio", { name }).click();
+    await pickTeam(page, name);
   };
 
   {
@@ -62,7 +62,7 @@ export async function run(h, size) {
     });
     await page.goto(home("t2"));
     const red = page.getByRole("banner").getByText("Red Team");
-    await page.getByText("Hawks", { exact: true }).waitFor();
+    await page.getByText("vs Hawks").first().waitFor();
     await red.waitFor();
     assert.deepEqual(
       [...new Set(reads)],
@@ -78,28 +78,40 @@ export async function run(h, size) {
     await h.toPlace(page, /^Players/);
     await page.getByText("Red player").waitFor();
     assert.equal(await page.getByRole("link", { name: /^Back/ }).count(), 0);
-    await h.toPlace(page, "Next");
+    await h.toPlace(page, /^(\s*, \d+ left)?\s*Next(\s*, \d+ left)?\s*$/);
     await page.waitForURL(home("t2"));
-    await page.getByText("Hawks", { exact: true }).waitFor();
+    await page.getByText("vs Hawks").first().waitFor();
     await switchTo(page, "Blue Team");
-    await page.getByText("Wolves", { exact: true }).waitFor();
+    await page.getByText("vs Wolves").first().waitFor();
     await page.goto(url("/g2"));
-    await page.getByRole("heading", { name: "Red Team vs Hawks" }).waitFor();
-    await backControl(page).click();
+    // The bar names the team, the page names the other side.
+    await page.getByRole("heading", { name: /vs Hawks/ }).waitFor();
+    await page
+      .getByText("Red Team", { exact: true })
+      .filter({ visible: true })
+      .first()
+      .waitFor();
+    // Beside the standing menu there is no Back: its way home is "Next".
+    await (size[0] === "phone"
+      ? backControl(page)
+      : page
+          .getByRole("navigation", { name: "Places" })
+          .getByRole("link", { name: "Next", exact: true })
+    ).click();
     await page.waitForURL(home("t2"));
-    await page.getByText("Hawks", { exact: true }).waitFor();
+    await page.getByText("vs Hawks").first().waitFor();
     await page.reload();
-    await page.getByText("Hawks", { exact: true }).waitFor();
+    await page.getByText("vs Hawks").first().waitFor();
 
     // An explicit unavailable team is not permission to act on the remembered team.
     await page.unroute(`${origin}/api/gameday/today**`);
     server.teams = [teams[0]];
     reads.length = 0;
     await page.goto(home("missing"));
-    await page.getByText("Team not found.").waitFor();
+    await page.getByText("Not found").first().waitFor();
     assert.deepEqual(reads, []);
-    await page.getByRole("link", { name: "Back to Game day" }).click();
-    await page.getByText("Wolves", { exact: true }).waitFor();
+    await page.getByRole("link", { name: "My team" }).click();
+    await page.getByText("vs Wolves").first().waitFor();
     await t.context.close();
   }
 
@@ -128,7 +140,7 @@ export async function run(h, size) {
     await page.getByRole("button", { name: "Start asking" }).waitFor();
     await switchTo(page, "Red Team");
     await page.waitForURL(home("t2"));
-    await page.getByText("Hawks", { exact: true }).waitFor();
+    await page.getByText("vs Hawks").first().waitFor();
     assert.ok(seats.every(([team, id]) => team === "t1" && id === "g1"));
     await shot(t, "scope-find-switch");
 
@@ -151,11 +163,11 @@ export async function run(h, size) {
     });
     const { page, server } = t;
     await page.goto(url());
-    await page.getByText("No teams.").waitFor();
+    await page.getByText("No teams", { exact: true }).first().waitFor();
     await shot(t, "scope-empty");
     server.teams = teams;
     await page.getByRole("button", { name: "Try again" }).click();
-    await page.getByText("Wolves", { exact: true }).waitFor();
+    await page.getByText("vs Wolves").first().waitFor();
 
     let failure = "games";
     const fail = (route) =>
@@ -173,10 +185,14 @@ export async function run(h, size) {
     await shot(t, "scope-games-unavailable");
     failure = "";
     await failurePanel.getByRole("button", { name: "Try again" }).click();
-    await page.locator(".calendar-link").getByText("Wolves").waitFor();
+    await days(page)
+      .getByRole("heading", { level: 2, name: /Wolves/ })
+      .waitFor();
     failure = "events";
     await page.reload();
-    await page.locator(".calendar-link").getByText("Wolves").waitFor();
+    await days(page)
+      .getByRole("heading", { level: 2, name: /Wolves/ })
+      .waitFor();
     await failurePanel.getByText("Couldn’t load events.").waitFor();
     await noOverflow(t, "events unavailable");
     await shot(t, "scope-events-unavailable");
@@ -187,7 +203,7 @@ export async function run(h, size) {
     await page.getByRole("button", { name: "Add event" }).waitFor();
     await page.keyboard.press("Escape");
     assert.equal(await page.getByRole("link", { name: /^Back/ }).count(), 0);
-    await h.toPlace(page, "Next");
+    await h.toPlace(page, /^(\s*, \d+ left)?\s*Next(\s*, \d+ left)?\s*$/);
     await page.waitForURL(home("t1"));
     await t.context.close();
   }

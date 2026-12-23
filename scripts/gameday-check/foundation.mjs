@@ -3,6 +3,8 @@ import {
   accountTrigger,
   openAccount,
   openTeams,
+  pickTeam,
+  teamChoice,
 } from "../account-controls.mjs";
 import { checkKeyboardDraft, checkRail } from "../native-browser-check.mjs";
 
@@ -230,7 +232,7 @@ export async function run(h, size) {
     await home.click();
     // Home immediately resolves the only team and replaces the server-only URL.
     await t.page.waitForURL(`${url()}&team=t1`);
-    await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
+    await t.page.getByRole("button", { name: "Roll call 0 of 6" }).waitFor();
     await t.context.close();
   }
 
@@ -249,7 +251,7 @@ export async function run(h, size) {
         : undefined,
     );
     await t.page.goto(url());
-    await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
+    await t.page.getByRole("button", { name: "Roll call 0 of 6" }).waitFor();
     const panel = await openAccount(t.page);
     assert.equal(
       await panel.getByRole("button", { name: /^Switch team/ }).count(),
@@ -266,7 +268,8 @@ export async function run(h, size) {
     assert.equal(await t.page.locator(".gd-chooser").count(), 0);
     if (name === "phone") {
       await checkRail(t.page, 4);
-      await t.page.getByRole("button", { name: "Add announcement" }).tap();
+      await t.page.getByRole("button", { name: "Details" }).tap();
+      await t.page.getByRole("button", { name: "Announce" }).tap();
       await checkKeyboardDraft(t.page);
     }
     await t.context.close();
@@ -314,21 +317,20 @@ export async function run(h, size) {
     );
     membership.resolve();
     await t.page.getByRole("banner").getByText("Blue Team").waitFor();
-    await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
+    await t.page.getByRole("button", { name: "Roll call 0 of 6" }).waitFor();
     assert.deepEqual(await account.boundingBox(), box);
     await noOverflow(t, "team switch");
     await shot(t, "team-blue");
-    await openTeams(t.page, "Blue Team");
-    await t.page.getByRole("radio", { name: /Red Team/ }).click();
+    await pickTeam(t.page, /Red Team/, "Blue Team");
     await t.page.waitForURL(/team=t2/);
     assert.match(t.page.url(), /team=t2/);
-    await t.page.getByText("Hawks", { exact: true }).waitFor();
+    await t.page.getByText("vs Hawks").first().waitFor();
     await shot(t, "team-red");
     await t.page.goto(url());
     await openTeams(t.page, "Red Team");
     assert.equal(
-      await t.page.getByRole("radio", { name: /Red Team/ }).isChecked(),
-      true,
+      await teamChoice(t.page, /Red Team/).getAttribute("aria-pressed"),
+      "true",
       "the pick is remembered",
     );
     await t.context.close();

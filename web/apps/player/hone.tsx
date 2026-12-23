@@ -9,7 +9,7 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { Hone } from "../hone";
 import { meQuery } from "./api";
 import { PlayerPage } from "./app";
-import { preferredTeam } from "./quick-settings";
+import { preferredTeam } from "./preferred-team";
 
 export function HonePage() {
   const { guild } = useWorkspace();

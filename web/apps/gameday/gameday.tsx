@@ -17,6 +17,7 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
+import { Ban } from "lucide-react";
 import {
   type ComponentType,
   lazy,
@@ -28,9 +29,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { RULEBOOK, SUBS } from "../../../src/copy";
+import { BLOCKED_PEOPLE, RULEBOOK, SUBS } from "../../../src/copy";
 import { ApiError } from "../../client";
 import { serverNowMs } from "../../session-clock";
+import { useBlockedCount } from "../../shell/account/block";
 import { plural } from "../../team/format";
 import {
   Button,
@@ -43,11 +45,9 @@ import {
 } from "../../ui";
 import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
-import { CalendarStyles } from "../calendar/styles";
 import { usePhone } from "../device/context";
 import { HoneStyles } from "../hone/styles";
 import { useRulebookBack } from "../rulebook-link";
-import { After } from "./after";
 import { AnywayDialog, anywayOf } from "./anyway";
 import { calendarLink, rallySelection } from "./calendar-search";
 import { gameKey, readFailure, useGameRead, useToday } from "./data";
@@ -77,9 +77,10 @@ import {
 } from "./ops";
 import { RallyPage } from "./page";
 import { RallyQueues, useRallyQueues } from "./queues";
-import { RollCall } from "./roll-call";
+import { RollCall } from "./roll";
 import { defaultStep, type GameStep, isGameStep, useGameTime } from "./steps";
 import { useTeam } from "./team";
+import { WrapUp } from "./wrap-up";
 
 // Every stylesheet in css/ and the kit's own load with the app, as links: the page's policy allows no inline style.
 const sheets = Object.values(
@@ -96,6 +97,7 @@ const views = import.meta.glob<{
 
 /** A view's heading before its file is in, or when the file cannot be had. */
 const VIEW_NAMES: Record<string, string> = {
+  blocked: BLOCKED_PEOPLE,
   calendar: "Calendar",
   discipline: "Suspensions",
   "find-sub": "Find sub",
@@ -172,7 +174,6 @@ export function GameDay() {
         <link key={href} rel="stylesheet" href={href} precedence="gameday" />
       ))}
       <HoneStyles open={view === "hone"} />
-      {view === "calendar" && <CalendarStyles />}
       {gameId ? (
         <GameScreen key={`${guild}:${gameId}`} id={gameId} />
       ) : view === "games" || view === "add-player" ? (
@@ -203,6 +204,7 @@ function TeamView({ view }: { view: string }) {
   const { team, teams } = useTeam(today?.teams, guild, today?.timeZone);
   usePageDefaults({ guild, team: team?.id });
   const rulesBack = useRulebookBack(view === "rules" && !!team, team?.id);
+  const blocked = useBlockedCount(guild);
   const search = useSearch({ strict: false });
   const types = calendar ? rallySelection(search).types?.split(",") : undefined;
   const load = views[`./views/${view}.tsx`];
@@ -240,9 +242,16 @@ function TeamView({ view }: { view: string }) {
             }
           : rulesBack
       }
+      {...(view === "blocked" && {
+        sign: <Ban />,
+        paint: "steel" as const,
+        wide: true,
+        fact: blocked,
+      })}
       team={team}
       themeTeamId={types && !types.includes("team") ? null : team?.id}
       teamLoading={list.isLoading || waiting}
+      className={calendar ? "rally-calendar" : undefined}
     >
       <div className="gd-home">{children}</div>
     </RallyPage>
@@ -456,8 +465,9 @@ export function OpenGame({
   const heldHere = ops.some((op) => op.opId === offline.held);
   const send = useCallback(
     async (payload: Payload, options?: { settle?: boolean }) => {
+      let opId: string;
       try {
-        await submitOp(
+        opId = await submitOp(
           {
             queue,
             blocked: wiring.blocked,
@@ -475,9 +485,15 @@ export function OpenGame({
         );
       } catch (error) {
         toast_error((error as Error).message);
-        return;
+        return "unsaved";
       }
       warnVolatile(offline.store);
+      const end = await queue.outcome(opId);
+      if (!end) return "waits";
+      // A refusal or a newer change is told by the queue itself.
+      return "result" in end && !("conflict" in (end.result as object))
+        ? "saved"
+        : "unsaved";
     },
     [client, guild, offline.store, queue, settle, wiring.blocked],
   );
@@ -602,7 +618,7 @@ export function OpenGame({
         ? Lineup
         : step === "roll"
           ? RollCall
-          : After;
+          : WrapUp;
   return (
     <>
       {renderHome ? (

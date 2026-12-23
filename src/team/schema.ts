@@ -2065,4 +2065,19 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         );
     },
   },
+  {
+    // A duty nobody brings to one game.
+    name: "team-0070-duty-skip",
+    run(sql) {
+      if (
+        !sql
+          .exec<{ name: string }>("PRAGMA table_info(game_duties)")
+          .toArray()
+          .some((c) => c.name === "skipped")
+      )
+        sql.exec(
+          "ALTER TABLE game_duties ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0",
+        );
+    },
+  },
 ];

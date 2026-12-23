@@ -399,6 +399,22 @@ export function nextMark(status: Mark, runningLate = false): Mark {
 /** A cycled mark is sent once its row has stayed unchanged this long. */
 export const SETTLE_MS = 1200;
 
+/** Whether a mark made on this device is still the one that stands. */
+export const standsAsMade = (
+  made: { personId: string; status: Mark; deviceAt: number },
+  mark: Pick<RowState, "status" | "queued"> | undefined,
+  rows: Pick<AttendanceRow, "personId" | "byId" | "deviceAt">[],
+  viewerId: string,
+) =>
+  mark?.status === made.status &&
+  (mark.queued ||
+    rows.some(
+      (row) =>
+        row.personId === made.personId &&
+        row.byId === viewerId &&
+        row.deviceAt === made.deviceAt,
+    ));
+
 /** Which queued marks are still settling: stored on the device, not yet sent. */
 export function createSettle(now: () => number) {
   const until = new Map<string, number>();
@@ -491,7 +507,7 @@ export async function submitOp(
     else settle.release(merged.opId);
     if (await queue.update(merged)) {
       if (!settles) await queue.replay();
-      return;
+      return merged.opId;
     }
     // Another tab sent that operation first; this mark goes in as a new one.
     settle.release(merged.opId);
@@ -499,6 +515,7 @@ export async function submitOp(
   const opId = deps.newId();
   if (settles) settle.hold(opId);
   await queue.enqueue(deps.stamp(payload, queue.ops()), opId);
+  return opId;
 }
 
 /** Where a row's mark is: on the server, waiting, on the wire, held, or in conflict. */
@@ -1045,10 +1062,7 @@ export type RosterConflict = ConflictBase & {
 };
 /** A version conflict waiting for review; stored so it survives a reload. */
 export type Conflict =
-  | MarkConflict
-  | AnswerConflict
-  | MvpConflict
-  | RosterConflict;
+  MarkConflict | AnswerConflict | MvpConflict | RosterConflict;
 export const isMarkConflict = (conflict: Conflict): conflict is MarkConflict =>
   !conflict.kind || conflict.kind === "mark";
 

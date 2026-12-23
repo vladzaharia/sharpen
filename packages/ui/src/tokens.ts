@@ -127,6 +127,8 @@ export const colors = {
   muted: "#abb5bc",
   "line-strong": "#7c8a93",
   success: "#76dfad",
+  /** A pressed "In". More saturated than a completed state, to hold beside a paint. */
+  go: "#3ddc52",
   warning: "#ffbd60",
   danger: "#ff857b",
   "tone-success": "#173329",
@@ -136,6 +138,12 @@ export const colors = {
 export const scrim = "#000000b8";
 /** The red line on painted ice. It is neither a tone nor a team's color, so no theme reaches it. */
 export const iceRed = "#e2384a";
+/** The same on every ground: no theme reaches them. */
+export const fixed = {
+  black: "#000000",
+  white: "#ffffff",
+  tile: "#20272b",
+};
 export const fonts = {
   heading: "Archivo, system-ui, sans-serif",
   body: "Inter, system-ui, sans-serif",
@@ -147,13 +155,7 @@ export const shadows = {
 } as const;
 
 export type NamedPaint =
-  | "accent"
-  | "snow"
-  | "steel"
-  | "black"
-  | "trouble"
-  | "warning"
-  | "danger";
+  "accent" | "snow" | "steel" | "black" | "trouble" | "warning" | "danger";
 export const paints: Record<NamedPaint, { paint: string; ink: string }> = {
   accent: { paint: "#c9fa3d", ink: "#000000" },
   snow: { paint: colors.snow, ink: "#000000" },

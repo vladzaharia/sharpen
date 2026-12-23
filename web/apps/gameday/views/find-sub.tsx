@@ -1,6 +1,6 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { Send } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { buttonClass } from "../../../../packages/ui/src/buttons";
 import {
   ASK_ALL,
   ASK_ALL_GETS,
@@ -33,9 +33,10 @@ import {
 } from "../../../../src/copy";
 import { subWindowOpen } from "../../../../src/core/sub-window";
 import { type ServerClock, serverNowMs } from "../../../session-clock";
+import { Task } from "../../../shell/side";
 import { Segmented } from "../../../team/segmented";
 import { useTourPlan } from "../../../tour/context";
-import { Badge, Button, Empty, Failure, Pending, Sheet } from "../../../ui";
+import { Badge, Button, Empty, Failure, Pending } from "../../../ui";
 import { usePageChange } from "../../../use-page-search";
 import { scopedSearch } from "../../../workspace";
 import { readFailure, useGameRead } from "../data";
@@ -61,9 +62,10 @@ import {
   useSubsRead,
 } from "../sub-queue";
 
+import { type AskMode, AskTask } from "./ask-task";
+
 export const title = "Find sub";
 
-type Mode = "all" | "order";
 const SOURCES = [
   { source: "waitlist", name: SUB_WAITLIST },
   { source: "team", name: SUB_TEAM_LIST },
@@ -106,7 +108,7 @@ export function FindSubPanel({
   const online = useOnline();
   const read = useSubsRead(guild, team, gameId);
   const { subs: queue } = useRallyQueues();
-  const mode: Mode = scope.order === "list" ? "order" : "all";
+  const mode: AskMode = scope.order === "list" ? "order" : "all";
   const update = usePageChange();
   const [busy, setBusy] = useState(false);
   const { now, sample, startTime } = useAskClock(
@@ -205,14 +207,9 @@ export function FindSubPanel({
 
   const surface = (children: ReactNode, footer?: ReactNode) =>
     onClose ? (
-      <Sheet
-        title={findWho(kind, position)}
-        onClose={onClose}
-        footer={footer}
-        className="gd-find-sheet"
-      >
-        <div className="gd-find">{children}</div>
-      </Sheet>
+      <Task title={findWho(kind, position)} paint="trouble" onClose={onClose}>
+        {children}
+      </Task>
     ) : (
       <section className="player-panel gd-panel gd-find">
         <header className="gd-panel-head">
@@ -235,7 +232,7 @@ export function FindSubPanel({
 
   const zone = read.data.timeZone;
   const { step, until, stops, left, lastTurn, closed } = deadline;
-  const shownMode: Mode = live ? (live.current ? "order" : "all") : mode;
+  const shownMode: AskMode = live ? (live.current ? "order" : "all") : mode;
   const numeral = numerals(read.data);
 
   const start = (availableOnly = false) => {
@@ -262,6 +259,68 @@ export function FindSubPanel({
     void queue.run({ action: "ask-stop", askId: ask.askId });
 
   const asking = closed ? null : live;
+  const held = (
+    <>
+      {queue.legacy && <UnclaimedSubs />}
+      <HeldNotice
+        ops={mine}
+        held={queue.held}
+        discard={(ids) => void queue.queue.remove(ids).then(queue.refresh)}
+      />
+    </>
+  );
+  const next =
+    accepted?.acceptedBy &&
+    (placement ? (
+      placement(accepted.acceptedBy.personId)
+    ) : (
+      <Link
+        className={
+          onClose
+            ? buttonClass({ variant: "primary", size: "big", wide: true })
+            : "button button--primary"
+        }
+        to="/apps/gameday/$gameId"
+        params={{ gameId }}
+        search={scopedSearch(scope, guild, { team, tab: "lineup" })}
+      >
+        {lineupEnabled ? "Review lineup" : "Replies"}
+      </Link>
+    ));
+  if (onClose)
+    return (
+      <AskTask
+        title={findWho(kind, position)}
+        onClose={onClose}
+        kind={kind}
+        position={position}
+        zone={zone}
+        now={now}
+        step={step}
+        stops={stops}
+        until={until}
+        closed={closed}
+        mode={mode}
+        setMode={(to) =>
+          update({ order: to === "order" ? "list" : undefined }, true)
+        }
+        pool={pool}
+        available={available}
+        numeral={numeral}
+        asking={asking ?? null}
+        accepted={accepted}
+        ended={ended}
+        starting={starting}
+        stopping={stopping}
+        busy={busy}
+        tour={Boolean(canAsk)}
+        start={start}
+        stop={stop}
+        next={next}
+      >
+        {held}
+      </AskTask>
+    );
   return surface(
     <>
       {!accepted && !closed && (
@@ -351,27 +410,11 @@ export function FindSubPanel({
           );
         })
       )}
-      {queue.legacy && <UnclaimedSubs />}
-      <HeldNotice
-        ops={mine}
-        held={queue.held}
-        discard={(ids) => void queue.queue.remove(ids).then(queue.refresh)}
-      />
+      {held}
     </>,
-    accepted?.acceptedBy ? (
-      placement ? (
-        placement(accepted.acceptedBy.personId)
-      ) : (
-        <Link
-          className="button button--primary"
-          to="/apps/gameday/$gameId"
-          params={{ gameId }}
-          search={scopedSearch(scope, guild, { team, tab: "lineup" })}
-        >
-          {lineupEnabled ? "Review lineup" : "Replies"}
-        </Link>
-      )
-    ) : accepted ? undefined : asking ? (
+    accepted ? (
+      next
+    ) : asking ? (
       <>
         <span className="gd-ask-line">
           <strong>{askingNow(asking, stops, zone, now)}</strong>
@@ -393,7 +436,7 @@ export function FindSubPanel({
           disabled={closed || askable.length === 0 || busy || starting}
           onClick={() => start()}
         >
-          {ASK_START} {onClose && <Send size={18} aria-hidden />}
+          {ASK_START}
         </Button>
         {mode === "all" &&
           !closed &&

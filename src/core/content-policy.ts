@@ -13,11 +13,13 @@ export type PageHashes = {
   bundle?: string;
   /** The address of a style sheet that several pages share. */
   sheet?: string;
+  /** False where no element carries a style attribute. */
+  attributes?: boolean;
 };
 
 /** The policy of a page that admits its own inline code by hash. */
 export const hashedPolicy = (hashes: PageHashes, origin: string, extra = "") =>
-  `default-src 'self'; script-src ${hashes.script}${hashes.bundle ? ` ${hashes.bundle}` : ""} ${beaconScript}; style-src-elem ${hashes.style}${hashes.sheet ? ` ${new URL(hashes.sheet, origin).href}` : ""}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'${extra}`;
+  `default-src 'self'; script-src ${hashes.script}${hashes.bundle ? ` ${hashes.bundle}` : ""} ${beaconScript}; style-src-elem ${hashes.style}${hashes.sheet ? ` ${new URL(hashes.sheet, origin).href}` : ""}; style-src-attr ${hashes.attributes === false ? "'none'" : "'unsafe-inline'"}; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'${extra}`;
 
 /** The hash-only script policy would otherwise refuse the docs' offline worker. */
 export const DOCS_EXTRA = "; worker-src 'self'";

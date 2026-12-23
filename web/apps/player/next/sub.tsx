@@ -1,16 +1,10 @@
-import {
-  useIsMutating,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
-import { Check, Compass, Shield } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Check, Compass, Globe, Hourglass, Shield } from "lucide-react";
+import { useRef } from "react";
 import {
   Actions,
   Button,
-  Choice,
   Climb,
-  ConfirmDialog,
   Facts,
   Foot,
   outcome as finish,
@@ -18,40 +12,30 @@ import {
   ListRow,
   Poster,
   RowList,
-  toast,
 } from "../../../../packages/ui/src";
+import { BlockButton } from "../../../shell/account/block";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
-import { BlockButton } from "../../people-blocks";
-import { playerKey, useAct } from "../api";
-import type { Ending } from "../jobs";
-import {
-  clock,
-  dateShort,
-  dayKey,
-  subSeat,
-  weekday,
-  weekdayLong,
-} from "../shared";
+import { playerKey } from "../api";
+import { clock, dateShort, dayNumber, subSeat, weekday } from "../shared";
+import { SubAnswer } from "../sub-answer";
+import { useTripOf } from "../trip";
 import { FindIce } from "./clear";
 import { type Home, type JobOf, type Look, useHome } from "./context";
-import { TIMED } from "./night";
 import {
+  Away,
   crestOf,
   DirectionsAction,
+  Face,
   gameLine,
   LaterAction,
   placeFacts,
+  RinkDoor,
 } from "./parts";
-import { useNeedsSignal } from "./signal";
-import { dayInWords, dayWord, teamPaint, timeParts } from "./words";
-
-const ENDED: Partial<Record<Ending, [string, string]>> = {
-  taken: ["Spot", "taken"],
-  closed: ["Invite", "closed"],
-};
+import { hereTimes, SUB_ASKED, SUB_ENDED, subDeadline } from "./sub-words";
+import { dayWord, teamPaint, timeParts } from "./words";
 
 /** A guest is asked by the other team, so it is that team's block. */
 export function subLook({ ask, ended }: JobOf<"sub">, { now }: Home): Look {
@@ -65,12 +49,27 @@ export function subLook({ ask, ended }: JobOf<"sub">, { now }: Home): Look {
         ended === "taken"
           ? "Spot taken"
           : ended
-            ? "Invitation closed"
+            ? "Invite closed"
             : "Can you sub?",
       fact: `${dayWord(startsAt, now, zone)} ${timeParts(startsAt, zone).time}`,
     },
-    opened: gameLine(game),
+    opened: gameLine(
+      game,
+      <Face
+        at={startsAt}
+        zone={zone}
+        word={`${weekday(startsAt, zone)} ${dayNumber(startsAt, zone)}`}
+      />,
+    ),
   };
+}
+
+function awayTimes({ ask, ended }: JobOf<"sub">) {
+  const { startsAt, timeZone } = ask.game;
+  const times = hereTimes(ask, startsAt, timeZone, !!ended);
+  return [times.deadline, times.puck].flatMap((text) =>
+    text ? [{ icon: Globe, text }] : [],
+  );
 }
 
 export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
@@ -80,68 +79,31 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
   const { game } = ask;
   const zone = game.timeZone;
   const client = useQueryClient();
-  const act = useAct(guild);
-  const noSignal = useNeedsSignal("Your answer needs a signal");
-  const [sure, setSure] = useState(false);
+  const trip = useTripOf()(game);
   const poster = useRef<HTMLDivElement>(null);
-  const mutationKey = [...playerKey(guild), "sub-reply", ask.askId];
-  const busy = useIsMutating({ mutationKey }) > 0;
-  const passed = now >= ask.until;
-  useEffect(() => {
-    if (!passed || ended) return;
-    if (now >= ask.closesAt) keep(job.id, { ...job, ended: "closed" });
-    void client.invalidateQueries({ queryKey: playerKey(guild) });
-  }, [passed, ended, now, ask.closesAt, keep, job, client, guild]);
-
-  const reply = useMutation({
-    mutationKey,
-    retry: false,
-    mutationFn: async (said: "accept" | "decline") => {
-      const scope = JSON.stringify(["player", guild, "sub-reply", ask.askId]);
-      const answer = await act(
-        ask.askId,
-        "sub-reply",
-        { askId: ask.askId, reply: said },
-        scope,
-      );
-      if (!answer.ok) return toast(answer.message, "error", scope);
-      const { state } = answer.data;
-      const day = weekdayLong(game.startsAt, zone);
-      if (state === "taken" || state === "closed")
-        keep(job.id, { ...job, ended: state });
-      else {
-        if (state === "subbing" && poster.current)
-          await finish(poster.current, { kind: "sub" });
-        toast(
-          state === "subbing" ? `You're in for ${day}` : `${day} passed on`,
-          "success",
-          scope,
-        );
-      }
-      await client.invalidateQueries({ queryKey: playerKey(guild) });
-    },
-  });
-  const turnLeft = ask.until < ask.closesAt;
-  const until = `${
-    dayKey(ask.until, zone) === dayKey(now, zone)
-      ? ""
-      : `${weekday(ask.until, zone)} `
-  }${clock(ask.until, zone)}`;
-  const day = dayInWords(game.startsAt, now, zone);
+  const gone = ended === "taken" || ended === "closed" ? ended : null;
   return (
     <>
       <div ref={poster} data-tour="player-game-time">
         <Poster
           lede={
-            !ended && (
-              <span data-tour={turnLeft ? "player-turn" : "player-deadline"}>
-                {turnLeft ? "Your turn until" : "Answer by"} {until}
-              </span>
-            )
+            <>
+              <span>{game.teamName}</span>
+              {!ended && !ask.turnEnded && (
+                <small
+                  data-tour={
+                    ask.until < ask.closesAt ? "player-turn" : "player-deadline"
+                  }
+                >
+                  {subDeadline(ask, now, zone)}
+                </small>
+              )}
+            </>
           }
-          lines={(ended && ENDED[ended]) || ["Can you", "sub?"]}
+          lines={gone ? SUB_ENDED[gone] : SUB_ASKED}
         />
       </div>
+      {!ended && <Away game={game} />}
       {!ended && ask.turnEnded && (
         <Climb>Your turn ended. The spot is still open.</Climb>
       )}
@@ -150,6 +112,15 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
           items={[
             { icon: Shield, text: subSeat(ask) },
             ...placeFacts({ game }),
+            ...awayTimes(job),
+            ...(ask.turnEnded && !ended
+              ? [
+                  {
+                    icon: Hourglass,
+                    text: subDeadline(ask, now, zone),
+                  },
+                ]
+              : []),
           ]}
         />
       </div>
@@ -165,24 +136,15 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
             Got it
           </Button>
         ) : (
-          <div data-tour="player-invite">
-            <Choice
-              answer
-              label={`Your answer for ${day}`}
-              options={[
-                { value: "accept", label: "I'm in" },
-                { value: "decline", label: "Can't play" },
-              ]}
-              value={null}
-              pending={busy ? (reply.variables ?? null) : null}
-              blocked={noSignal}
-              onChange={(said) => {
-                if (busy || passed) return;
-                if (said === "decline") setSure(true);
-                else reply.mutate(said);
-              }}
-            />
-          </div>
+          <SubAnswer
+            ask={ask}
+            game={game}
+            now={now}
+            onEnd={(how) => keep(job.id, how && { ...job, ended: how })}
+            joined={() =>
+              poster.current && finish(poster.current, { kind: "sub" })
+            }
+          />
         )}
         <Actions>
           {ended ? (
@@ -192,24 +154,18 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
               <LaterAction {...turn} />
               <DirectionsAction rink={game.rink} />
               <DetailsPlace />
+              <BlockButton
+                more
+                guild={guild}
+                target={{ source: "ask", askId: ask.askId }}
+                onBlocked={() =>
+                  void client.invalidateQueries({ queryKey: playerKey(guild) })
+                }
+              />
             </>
           )}
         </Actions>
       </Foot>
-      {sure && (
-        <ConfirmDialog
-          title={`Can't play ${day}?`}
-          confirm="Can't play"
-          cancel="Back"
-          onClose={() => setSure(false)}
-          onConfirm={() => {
-            setSure(false);
-            reply.mutate("decline");
-          }}
-        >
-          <p>You can't take it back later.</p>
-        </ConfirmDialog>
-      )}
       {!ended && (
         <Touches
           of={job.id}
@@ -217,25 +173,17 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
           paint={teamPaint(game.teamColor)}
           fact={dateShort(game.startsAt, zone)}
         >
-          <Group name="Your spot">
-            <RowList label="Your spot" cells={TIMED}>
-              <ListRow
-                lead={<Shield aria-hidden />}
-                name={subSeat(ask)}
-                meta={game.place || undefined}
-                fact={clock(game.startsAt, zone)}
-              />
-            </RowList>
-          </Group>
-          <Group name="Sender">
-            <BlockButton
-              guild={guild}
-              target={{ source: "ask", askId: ask.askId }}
-              onBlocked={() =>
-                void client.invalidateQueries({ queryKey: playerKey(guild) })
-              }
-            />
-          </Group>
+          {game.rink && <RinkDoor rink={game.rink} />}
+          {/* The puck drop alone is on the poster already. */}
+          {trip && (
+            <Group name="Times">
+              <RowList label="Times" cells={{ fact: true }}>
+                <ListRow name="Leave" fact={clock(trip.leave, zone)} />
+                <ListRow name="Arrive" fact={clock(trip.arrive, zone)} />
+                <ListRow name="Puck drop" fact={clock(game.startsAt, zone)} />
+              </RowList>
+            </Group>
+          )}
         </Touches>
       )}
     </>

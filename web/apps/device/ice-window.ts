@@ -73,20 +73,6 @@ export function customPeriod(
   return { start, end };
 }
 
-/** The first edit is one club day. A return at tomorrow's midnight would
- * make a player who just types 5 PM and 9 PM search a 28-hour window. */
-export function defaultHours(from: number, to: number, zone: string): Interval {
-  const rounded = Math.ceil(from / minutes) * minutes;
-  const day = local(rounded, zone).toPlainDate();
-  const midnight = day.add({ days: 1 }).toZonedDateTime(zone).epochMilliseconds;
-  const start = rounded >= midnight - minutes ? midnight : rounded;
-  const next =
-    start === midnight
-      ? day.add({ days: 2 }).toZonedDateTime(zone).epochMilliseconds
-      : midnight;
-  return { start, end: Math.min(to, next - minutes) };
-}
-
 export function nextDate(day: string) {
   return Temporal.PlainDate.from(day).add({ days: 1 }).toString();
 }

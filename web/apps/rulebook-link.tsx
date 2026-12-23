@@ -52,7 +52,7 @@ export function RulebookLink({
   const current = useSearch({ strict: false });
   const { gameId } = useParams({ strict: false });
   const previous = gameDestination(current);
-  const origin = team
+  const origin: Search = team
     ? {
         ...(current.origin === "schedule" && {
           origin: "schedule",
@@ -65,6 +65,8 @@ export function RulebookLink({
         ...previous.search,
         person: previous.params?.personId,
       };
+  // The link stands among the game's Details, which the way back opens again.
+  if (!team && current.detail === "details") origin.detail = current.detail;
   const from = {
     guild,
     team,

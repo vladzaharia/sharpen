@@ -29,10 +29,10 @@ export async function run(h, size) {
   });
   try {
     const { page } = t;
-    const line = page.locator(".gd-result");
+    const wrap = page.locator(".rally-wrap-up");
     await page.goto(`${h.url("/g1")}&tab=after`);
-    await line.getByText("No result").waitFor();
-    const original = await line.elementHandle();
+    await wrap.getByRole("group", { name: /no score yet/ }).waitFor();
+    const original = await wrap.elementHandle();
     let status = 503;
     await page.route(`${h.origin}/api/profile?*`, (route) =>
       status === 200
@@ -42,13 +42,13 @@ export async function run(h, size) {
             json: { error: status === 403 ? "Access required." : "Offline." },
           }),
     );
-    async function foreground(expected) {
-      let count = 0;
+    // One answer: the phone's kept copy stands in for a failed read, and the ordinary
+    // query retry runs only when no copy has been written yet.
+    async function foreground() {
       const done = page.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/api/profile" &&
-          response.status() === status &&
-          ++count === expected,
+          response.status() === status,
       );
       await page.evaluate(() =>
         document.dispatchEvent(
@@ -58,14 +58,16 @@ export async function run(h, size) {
       await (await done).finished();
     }
 
-    await foreground(2); // The initial 503 and the ordinary query retry.
+    await foreground();
     await t.context.setOffline(true);
-    await line.getByRole("button", { name: "Enter result" }).click();
-    const sheet = page.getByRole("dialog", { name: "Enter result" });
-    await sheet.getByLabel("Blue Team").fill("1");
-    await sheet.getByLabel("Wolves").fill("0");
-    await sheet.getByRole("button", { name: "Save" }).click();
-    await line.getByText("Not saved").waitFor();
+    await wrap.getByRole("textbox", { name: "Blue Team, goals" }).fill("1");
+    await wrap.getByRole("textbox", { name: "Wolves, goals" }).fill("0");
+    await wrap.getByRole("button", { name: "Save score" }).click();
+    await page
+      .getByRole("dialog", { name: "Save 1–0?" })
+      .getByRole("button", { name: "Save score" })
+      .click();
+    await wrap.getByText(/1 not saved/).waitFor();
     assert.ok(await original.evaluate((node) => node.isConnected));
     assert.equal(t.writes.length, 0);
     await h.shot(t, "access-replay");
@@ -75,19 +77,19 @@ export async function run(h, size) {
     await t.context.setOffline(false);
     const response = await acknowledged;
     assert.equal((await response.json()).saved, true);
-    await line.getByText("1–0").waitFor();
-    await line.getByText("Not saved").waitFor({ state: "detached" });
+    await wrap.getByRole("button", { name: /Final score.*1–0/ }).waitFor();
+    await wrap.getByText(/not saved/).waitFor({ state: "detached" });
     assert.deepEqual(
       t.writes.map(({ action, gameId }) => [action, gameId]),
       [["result-enter", "g1"]],
     );
 
     status = 403;
-    await foreground(1);
+    await foreground();
     await page
       .getByRole("heading", { name: "Access required", exact: true })
       .waitFor();
-    assert.equal(await line.count(), 0);
+    assert.equal(await wrap.count(), 0);
     assert.deepEqual(t.errors, []);
   } finally {
     await t.context.close();

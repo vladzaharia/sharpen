@@ -1,4 +1,4 @@
-import { runOf } from "../../../../packages/ui/src/poster";
+import { runOf } from "../../../../packages/ui/src/poster-shape";
 
 /** Breaks words into so many lines that the longest is as short as can be. */
 export function balance(words: readonly string[], count: number): string[] {

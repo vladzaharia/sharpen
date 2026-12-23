@@ -7,6 +7,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import {
+  Ban,
   BookOpen,
   CalendarDays,
   Goal,
@@ -18,7 +19,9 @@ import {
 import {
   type ComponentProps,
   createContext,
+  lazy,
   type ReactElement,
+  Suspense,
   useContext,
   useMemo,
   useState,
@@ -35,15 +38,20 @@ import { accessRefused } from "../../query-client";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import { serverNowMs } from "../../server-clock";
+import { useBlockedCount } from "../../shell/account/block";
+import { PlayerAccount } from "../../shell/account/stride";
 import { AppMark } from "../../shell/header";
 import { useTourPlan } from "../../tour/context";
+import { Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { installed } from "../device/bridge";
+import { usePhone } from "../device/phone-state";
 import { AppFrame, OldPage, PageTells, usePageFacts } from "../frame";
 import { HoneStyles } from "../hone/styles";
 import type { GameBack } from "../shell";
 import { playerPlan } from "./ahead";
 import { AnswersContext, useAnswers } from "./answers";
+import { HeldAnswers } from "./answers-held";
 import {
   homeQuery,
   meQuery,
@@ -53,12 +61,16 @@ import {
 } from "./api";
 import { headerOf } from "./header";
 import { strideJobs } from "./jobs";
+import { useJobsRead, useKept } from "./next/data";
 import { strideFacts } from "./notices";
 import { StrideNotices, useNoticeCount } from "./notices-sheet";
 import { crestsOf, gamesAhead, strideBar, stridePlaces } from "./places";
 import styles from "./player.css?url";
-import { PlayerAccount, usePreferredTeam } from "./quick-settings";
+import { usePreferredTeam } from "./preferred-team";
+import { figureOf, inGoal, lineOf } from "./season-log";
 import { opponentTeam, relativeDay } from "./shared";
+
+const TripPage = lazy(() => import("../device/trip"));
 
 // The header and the player’s spot belong to the same registration. A row
 // mounting after a failed read must not start that read again.
@@ -66,7 +78,10 @@ const PlayerIdentity = createContext<{
   data: Read<PlayerMe> | undefined;
   isLoading: boolean;
   preferredTeamId?: string;
-}>({ data: undefined, isLoading: false });
+  /** Why the person could not be read, and reading them again. */
+  failed?: Error;
+  retry(): void;
+}>({ data: undefined, isLoading: false, retry: () => undefined });
 export const usePlayerIdentity = () => useContext(PlayerIdentity);
 
 function registrationPlan(me?: PlayerMe) {
@@ -128,19 +143,31 @@ export function StrideFrame() {
   const answers = useAnswers(
     guild,
     profile?.profile.discord_id,
-    me?.csrf || undefined,
+    // The token of the person whose answers these are, from the same read.
+    profile?.csrf || undefined,
   );
+  // A later read that failed leaves the header and the account what they knew.
+  const known =
+    me ??
+    (teamOn &&
+    identity.data?.guildId === guild &&
+    !accessRefused(identity.error)
+      ? identity.data
+      : undefined);
   const saved = useQuery({ ...savedHeaderQuery(guild), enabled: teamOn });
   const header = useMemo(
     () =>
-      me
-        ? headerOf(me)
+      known
+        ? headerOf(known)
         : teamOn && !accessRefused(identity.error)
           ? (saved.data ?? undefined)
           : undefined,
-    [me, teamOn, identity.error, saved.data],
+    [known, teamOn, identity.error, saved.data],
   );
   const current = useSearch({ strict: false });
+  // The trip has a page of its own under the address that phones and tests know.
+  const phone = usePhone();
+  const onTrip = /^trips(\.|$)/.test(current.preference ?? "");
   const page = useRouterState({
     select: ({ matches }) =>
       matches.at(-1)?.fullPath.replace(/\/$/, "") as string | undefined,
@@ -213,9 +240,11 @@ export function StrideFrame() {
   const read = teamOn && home?.guildId === guild ? home : undefined;
   const games = useMemo(() => gamesAhead(read), [read]);
   // The slats of the bar: how many things wait. Film and drills are no duty.
+  const next = useJobsRead(read, answers.ops);
+  const [held] = useKept();
   const jobs = useMemo(
-    () => (read ? strideJobs(read, {}, read.now) : undefined),
-    [read],
+    () => (next.read ? strideJobs(next.read, held, next.now) : undefined),
+    [next.read, held, next.now],
   );
   const plans = useMemo(() => read && strideFacts(read, read.now), [read]);
   const [noticesOpen, setNoticesOpen] = useState(false);
@@ -226,7 +255,11 @@ export function StrideFrame() {
   const sharpening = moduleOn(scope, "sharpening");
   const ice = moduleOn(scope, "stick-puck");
   const registered = !!header?.personId;
+  const line = me ? lineOf(me.stats) : null;
+  const figure = me && line && figureOf(line, inGoal(me.kind, line));
+  const season = figure ? `${figure.number} ${figure.of}` : undefined;
   const rostered = registered && header.teams.length > 0;
+  const blocked = useBlockedCount(guild);
   const messages = registered && (!me || !!me.prefs);
   const trainingTeam = training?.id;
   const entries = useMemo(
@@ -240,9 +273,11 @@ export function StrideFrame() {
           sharpening,
           ice,
           number,
+          season,
           registered,
           rostered,
           messages,
+          blocked,
           trainingTeam,
           team: teamOn,
           phone: installed("player"),
@@ -259,9 +294,11 @@ export function StrideFrame() {
       sharpening,
       ice,
       number,
+      season,
       registered,
       rostered,
       messages,
+      blocked,
       trainingTeam,
       teamOn,
       read?.now,
@@ -277,8 +314,17 @@ export function StrideFrame() {
       data: me,
       isLoading: identity.isLoading,
       preferredTeamId: preferred?.id,
+      failed: teamOn ? (identity.error ?? undefined) : undefined,
+      retry: () => void identity.refetch(),
     }),
-    [me, identity.isLoading, preferred?.id],
+    [
+      me,
+      identity.isLoading,
+      preferred?.id,
+      teamOn,
+      identity.error,
+      identity.refetch,
+    ],
   );
   return (
     <AppFrame
@@ -329,7 +375,7 @@ export function StrideFrame() {
       }
       account={
         <PlayerAccount
-          me={me}
+          me={known}
           header={header}
           number={number}
           current={honeTeam}
@@ -337,6 +383,13 @@ export function StrideFrame() {
           teamPicker={teamPicker}
           onHone={onHone}
           inGame={page === playerPaths.game}
+          registered={header ? registered : undefined}
+          sharpening={sharpening}
+          onRetry={
+            teamOn && identity.isError && !accessRefused(identity.error)
+              ? () => void identity.refetch()
+              : undefined
+          }
         />
       }
     >
@@ -352,7 +405,14 @@ export function StrideFrame() {
       <PageTells value={tell}>
         <PlayerIdentity.Provider value={spot}>
           <AnswersContext.Provider value={answers}>
-            <Outlet />
+            {onTrip && phone ? (
+              <Suspense fallback={<Pending page />}>
+                <TripPage phone={phone} />
+              </Suspense>
+            ) : (
+              <Outlet />
+            )}
+            <HeldAnswers held={answers.held} />
           </AnswersContext.Provider>
         </PlayerIdentity.Provider>
       </PageTells>
@@ -367,6 +427,7 @@ const SIGNS = {
   bag: <Package />,
   rink: <MapPin />,
   rules: <BookOpen />,
+  blocked: <Ban />,
   settings: <Settings />,
 } satisfies Record<string, ReactElement>;
 

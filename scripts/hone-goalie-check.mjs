@@ -1,9 +1,10 @@
 // @ts-check
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { openAccount } from "./account-controls.mjs";
+import { closeAccount, openAccount } from "./account-controls.mjs";
+import { assertTouchLink } from "./browser-media.mjs";
 import { origin } from "./gameday-harness.mjs";
-import { setGoalie, toSettings, visitHone } from "./hone-menu.mjs";
+import { openGoalie, setGoalie, toSettings, visitHone } from "./hone-menu.mjs";
 import {
   angleIs,
   chooseAngle,
@@ -42,12 +43,11 @@ export function checkGoalie(capture) {
       await capture(t, "start-skater");
       const reads = traffic.reads;
       await setGoalie(page, true);
-      assert.equal(traffic.reads, reads, "Settings doesn't fetch film");
+      assert.equal(traffic.reads, reads, "Saving it doesn't fetch film");
       await capture(t, "goalie-setting");
       await page.reload();
-      await page
-        .getByRole("switch", { name: "Hone+ for Goalies", checked: true })
-        .waitFor();
+      assert.ok(await (await openGoalie(page)).isChecked());
+      await closeAccount(page);
       await visitHone(page, "Overview");
       await skill.filter({ hasText: "Finding center" }).waitFor();
       assert.equal(await add.count(), 0);
@@ -77,7 +77,11 @@ export function checkGoalie(capture) {
         await page.getByRole("link", { name: "Goalie training" }).count(),
         0,
       );
-      await page.getByRole("link", { name: title }).waitFor();
+      assert.equal(
+        await page.locator(".stride-next__drill .sr-only").textContent(),
+        title,
+      );
+      await assertTouchLink(page.locator(".stride-next__drill"));
       assert.equal(await page.getByText("Latest scrimmage").count(), 0);
       await capture(t, "goalie-home");
       await visitHone(page, "Reviews");
@@ -103,15 +107,13 @@ export function checkGoalie(capture) {
       await capture(t, "goalie-account");
       await goalies.press("Space");
       await goalies
-        .and(page.locator('input:checked:not([aria-busy="true"])'))
+        .and(page.locator('[aria-checked="true"]:not([aria-busy="true"])'))
         .waitFor();
       assert.equal(page.url(), here);
       await page.keyboard.press("Escape");
       await quick.waitFor({ state: "hidden" });
-      await toSettings(page);
-      await page
-        .getByRole("switch", { name: "Hone+ for Goalies", checked: true })
-        .waitFor();
+      assert.ok(await (await openGoalie(page)).isChecked());
+      await closeAccount(page);
       await visitHone(page, "Overview");
       await skill.filter({ hasText: choice }).waitFor();
       assert.deepEqual(

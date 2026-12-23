@@ -2,8 +2,8 @@ import { AtSign, MessageSquare, Phone } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { PHONE, PHONE_WHO_THEIRS } from "../../../src/copy";
 import { ApiError, embedded, get, openOutside, post } from "../../client";
+import { BlockButton, Blocked, useBlocked } from "../../shell/account/block";
 import { Button, Form, TextField, toast } from "../../ui";
-import { BlockButton } from "../people-blocks";
 
 /**
  * How to reach a player, in a player sheet: Call, Text and Discord, then one dim line with the number and the @name.
@@ -25,11 +25,17 @@ export function shownPhone(phone: string) {
   return us ? `(${us[1]}) ${us[2]}-${us[3]}` : phone;
 }
 
-function useContact(guild: string, team: string, person: string) {
+export function useContact(guild: string, team: string, person: string) {
   const [contact, setContact] = useState<Contact | null>(null);
+  /** A read that failed says nothing about whether there is a number. */
+  const [failed, setFailed] = useState(false);
+  const [turn, setTurn] = useState(0);
+  const again = () => setTurn((n) => n + 1);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a turn asks again.
   useEffect(() => {
     const controller = new AbortController();
     setContact(null);
+    setFailed(false);
     get<Contact>("/api/gameday/bench/phone", {
       guild,
       values: { team, person },
@@ -37,11 +43,16 @@ function useContact(guild: string, team: string, person: string) {
     })
       .then((read) => setContact({ ...NONE, ...read }))
       .catch(() => {
-        if (!controller.signal.aborted) setContact(NONE);
+        if (controller.signal.aborted) return;
+        setFailed(true);
+        window.addEventListener("online", () => setTurn((n) => n + 1), {
+          once: true,
+          signal: controller.signal,
+        });
       });
     return () => controller.abort();
-  }, [guild, team, person]);
-  return [contact, setContact] as const;
+  }, [guild, team, person, turn]);
+  return { contact, setContact, failed, again };
 }
 
 function Action({
@@ -96,9 +107,18 @@ export function PhoneRow({
   team: string;
   personId: string;
 }) {
-  const [contact, setContact] = useContact(guild, team, personId);
+  const {
+    contact,
+    setContact,
+    again: readAgain,
+  } = useContact(guild, team, personId);
   const [editing, setEditing] = useState(false);
   const read = contact ?? NONE;
+  const blocked = useBlocked(
+    guild,
+    personId,
+    !!contact && !contact.phone && !contact.discordId,
+  );
   const line = [
     read.phone ? shownPhone(read.phone) : null,
     read.discordName ? `@${read.discordName}` : null,
@@ -109,6 +129,40 @@ export function PhoneRow({
     read.discordId && /^\d{17,20}$/.test(read.discordId)
       ? `https://discord.com/users/${read.discordId}`
       : null;
+  // The number is the team's to keep, whoever the reader has blocked.
+  const number = editing ? (
+    <EditPhone
+      guild={guild}
+      csrf={csrf}
+      team={team}
+      personId={personId}
+      current={read.phone}
+      onDone={(phone) => {
+        if (phone !== undefined) setContact({ ...read, phone });
+        setEditing(false);
+      }}
+    />
+  ) : (
+    <p className="gd-contact-line">
+      <span>{line}</span>
+      {contact && (
+        <Button
+          variant="quiet"
+          className="gd-contact-edit"
+          onClick={() => setEditing(true)}
+        >
+          {read.phone ? "Edit" : "Add number"}
+        </Button>
+      )}
+    </p>
+  );
+  if (blocked)
+    return (
+      <div className="gd-contact" data-ready="">
+        <Blocked guild={guild} entry={blocked} onUnblocked={readAgain} />
+        {number}
+      </div>
+    );
   return (
     <div className="gd-contact" data-ready={contact ? "" : undefined}>
       <div className="gd-contact-actions">
@@ -131,32 +185,7 @@ export function PhoneRow({
           }
         />
       </div>
-      {editing ? (
-        <EditPhone
-          guild={guild}
-          csrf={csrf}
-          team={team}
-          personId={personId}
-          current={read.phone}
-          onDone={(phone) => {
-            if (phone !== undefined) setContact({ ...read, phone });
-            setEditing(false);
-          }}
-        />
-      ) : (
-        <p className="gd-contact-line">
-          <span>{line}</span>
-          {contact && (
-            <Button
-              variant="quiet"
-              className="gd-contact-edit"
-              onClick={() => setEditing(true)}
-            >
-              {read.phone ? "Edit" : "Add number"}
-            </Button>
-          )}
-        </p>
-      )}
+      {number}
       {!editing && read.discordId && (
         <BlockButton
           guild={guild}
@@ -164,6 +193,7 @@ export function PhoneRow({
           name={read.discordName}
           target={{ source: "player", team, person: personId }}
           onBlocked={() => setContact(NONE)}
+          onUndone={readAgain}
         />
       )}
     </div>
@@ -192,6 +222,8 @@ function EditPhone({
   // One request id per form: a second tap after a lost answer replays rather than applies twice.
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   async function save() {
+    // Nothing typed where nothing shows: a number hidden from the reader stays.
+    if (current === null && !value.trim()) return onDone();
     setBusy(true);
     setError(null);
     try {

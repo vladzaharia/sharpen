@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { lazy } from "react";
 import { moduleOn } from "../../../src/core/module-registry";
 import { levelOf } from "../../../src/shell/level";
+import { useSignal } from "../../offline/signal";
 import { PLAYER_POLL_MS } from "../../poll";
 import { Next } from "../../shell/next";
 import { Styles } from "../../shell/styles";
@@ -9,14 +10,14 @@ import { Failure } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { homeQuery, type PlayerHome, type Read } from "./api";
 import { PlayerPage, usePlayerIdentity } from "./app";
-import { useGameTour } from "./game-tour";
 import { trainingTeam } from "./jobs";
+import { Join } from "./join";
 import { HomeProvider } from "./next/context";
-import { useHomeState } from "./next/data";
+import { useHomeState, useKept } from "./next/data";
+import { StrideNext } from "./next/stage";
 import styles from "./next.css?url";
-import { NextBasic } from "./next-basic";
-import { NextPlus } from "./next-plus";
-import { NoGames } from "./no-games";
+import { useDrillLast } from "./next-basic";
+import { useFilmLast } from "./next-plus";
 import { GameClock } from "./shared";
 
 /** The first page of Stride: what to do now, answered where it stands. */
@@ -55,44 +56,52 @@ const PersonalHome = lazy(async () => ({
 }));
 
 function Loaded({ data }: { data: Read<PlayerHome> }) {
-  const { data: me, preferredTeamId } = usePlayerIdentity();
+  const { data: me, preferredTeamId, failed, retry } = usePlayerIdentity();
+  // Without a signal the strip says so, and the page shows no failure.
+  const { on } = useSignal();
+  const unread = failed && on && (
+    <div className="stride-next__unread" data-head="ground">
+      <Failure error={failed} retry={retry} />
+    </div>
+  );
   const state = useHomeState(data, me);
+  const [kept] = useKept();
   const { hero, stream } = state.data;
-  const ask = stream.find((item) => item.kind === "ask");
-  const row = hero?.game ?? ask?.ask.game;
-  useGameTour({
-    row,
-    hero,
-    me,
-    now: state.now,
-    ask: hero ? undefined : ask?.ask,
-    roster: !!hero,
-    late: hero?.stage === "day",
-    home: true,
-  });
-  // Somebody the club does not know yet, or without a team, has something else to do first.
-  if (
-    !row &&
-    !stream.length &&
-    (me ? !me.registered || !me.teams.length : !data.teams.length)
-  )
-    return (
-      <PlayerPage title="Next" kind="bare" className="app-content">
-        <NoGames teams={data.teams} />
-      </PlayerPage>
-    );
+  const next = stream
+    .flatMap((item) => ("game" in item ? [item.game] : []))
+    .sort((a, b) => a.startsAt - b.startsAt);
   const team = trainingTeam(me, data.teams, [
     preferredTeamId,
     hero?.game.teamId,
+    ...next.map(({ teamId }) => teamId),
   ]);
   const goalie = me?.kind === "goalie";
+  const plus = !!(team && me?.personId && levelOf(team) === "plus");
+  // Read here, so that the page stays the one it is while the reads land.
+  const film = useFilmLast(
+    plus ? team?.id : undefined,
+    me?.personId ?? "",
+    goalie,
+  );
+  const drill = useDrillLast(team?.id, goalie, plus);
+  // Somebody the club does not know yet, or without a team, has something else to do first,
+  // once they have read how their last invitation ended.
+  if (
+    !hero &&
+    !stream.length &&
+    !Object.keys(kept).length &&
+    (me ? !me.registered || !me.teams.length : !data.teams.length)
+  )
+    return (
+      <HomeProvider value={state}>
+        {unread}
+        <Join teams={data.teams} />
+      </HomeProvider>
+    );
   return (
     <HomeProvider value={state}>
-      {team && me?.personId && levelOf(team) === "plus" ? (
-        <NextPlus team={team.id} person={me.personId} goalie={goalie} />
-      ) : (
-        <NextBasic team={team?.id} goalie={goalie} />
-      )}
+      {unread}
+      <StrideNext last={film ?? drill} />
     </HomeProvider>
   );
 }

@@ -3,14 +3,8 @@ import type { BlockProps } from "../../../../packages/ui/src";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import type { PlayerGameRow, PlayerHome, PlayerMe, Read } from "../api";
 import type { Ahead, OfferJob, StrideJob, SubJob } from "../jobs";
+import type { Trip } from "../trip";
 
-/** When to leave and be home, in epoch seconds. Only the phone app plans trips. */
-export type Trip = {
-  leave: number;
-  arrive: number;
-  dress?: number;
-  back?: number;
-};
 export type Home = {
   data: Read<PlayerHome>;
   me?: PlayerMe;
