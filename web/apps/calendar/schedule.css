@@ -435,10 +435,7 @@
       .ui-stack__block[data-line]
       .ui-strip[data-form="stripe"]
       .ui-strip__line:not(:has(.calendar-schedule__day-states)) {
-      grid-template: "sign name states when" auto / auto auto minmax(
-          0,
-          1fr
-        ) auto;
+      grid-template: "sign name states when" auto / auto auto minmax(0, 1fr) auto;
       align-items: center;
       gap: 0 10px;
     }
