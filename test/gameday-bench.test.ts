@@ -1989,6 +1989,8 @@ describe("the sub list and who was asked", () => {
     it("takes the sub's own no over a yes said for them, and asks the next", async () => {
       const { g1, id } = await ask();
       saved(await say(captain, id));
+      vi.setSystemTime(Date.now() + 60_000);
+      const later = Math.floor(Date.now() / 1000);
       expect(await own(id, "decline")).toBe("passed");
       const at = await rows(g1);
       expect(at.people).toEqual([
@@ -2006,6 +2008,11 @@ describe("the sub list and who was asked", () => {
         acceptedBy: null,
       });
       expect(stateOf(view, id)).toEqual({ s1: "no", s2: "asked" });
+      expect(view.asks[0]).toMatchObject({
+        askedPeople: expect.arrayContaining([
+          expect.objectContaining({ personId: "s1", state: "no", at: later }),
+        ]),
+      });
       // Said again, or said for them once more, nothing changes.
       expect(await own(id, "decline")).toBe("passed");
       saved(await say(captain, id));
