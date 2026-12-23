@@ -913,14 +913,23 @@ async function checkHomeSide(size, viewport) {
   await task.getByRole("heading", { name: "My profile" }).waitFor();
   await page.screenshot({ path: `${output}/home-side-no-team-${size}.png` });
 
-  // A player with no profile yet registers beside Home too.
+  // Who has not registered yet does so beside Home too, and a known number stands there already.
+  const known = wearing(first, "Ice Owls");
+  known.identity.unregistered = true;
   await mockPlayer(page, origin, {
-    apps: [player(server(first, "Ice Owls", ""))],
+    apps: [player(known)],
+    meFields: { registered: false },
   });
   await page.goto(home);
+  await playerName(page, "Kim", "19, to be confirmed").waitFor();
+  assert.equal(await profileLink(page).count(), 0);
   await page.getByRole("link", { name: "Register", exact: true }).click();
-  await name.waitFor();
+  const joining = sheet ? page.getByRole("dialog", { name: "Register" }) : task;
+  await joining.getByRole("textbox", { name: "Name", exact: true }).waitFor();
   assert.equal(side(), "profile");
+  await joining
+    .getByRole("heading", { name: "Register", exact: true })
+    .waitFor();
   await page.screenshot({ path: `${output}/home-side-register-${size}.png` });
 
   // With no server there is nothing to open, and the name is dropped.

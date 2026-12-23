@@ -92,7 +92,8 @@
   }
   .home-apps:has(.home-apps__me) .shell-door__head {
     padding-inline-end: calc(
-      max(8px, env(safe-area-inset-right)) + max(48px, 2.4rem)
+      max(8px, env(safe-area-inset-right)) +
+      max(48px, 2.4rem)
     );
   }
 
@@ -538,7 +539,9 @@
       --yoke-h: 170px;
 
       padding-block-start: calc(
-        var(--safe-top) + max(74px, 3.4rem) + var(--room)
+        var(--safe-top) +
+        max(74px, 3.4rem) +
+        var(--room)
       );
     }
     .home-apps__me {
@@ -668,14 +671,25 @@
       /* On a wide, low window it hangs lower, so that its lifted end stays clear of the header. */
       margin: max(
           60px,
-          2 * 100cqi * var(--tan) + 4 * var(--h) + 73px - max(100dvh, 620px)
+          2 *
+          100cqi *
+          var(--tan) +
+          4 *
+          var(--h) +
+          73px -
+          max(100dvh, 620px)
         )
         0 0;
     }
     /* Beside a pane the words end along its cut: --at is the stripe's middle, from the hem's. */
     .home-apps__in {
       --down: calc(
-        50dvh + 112px - 100cqi * var(--tan) + var(--at) * (4 * var(--h) + 15px)
+        50dvh +
+        112px -
+        100cqi *
+        var(--tan) +
+        var(--at) *
+        (4 * var(--h) + 15px)
       );
 
       padding-inline: 48.5% calc(28px + var(--bite, 0) * var(--down));
@@ -824,7 +838,9 @@
       --yoke-h: 134px;
 
       padding-block-start: calc(
-        var(--safe-top) + max(62px, 3rem) + var(--room)
+        var(--safe-top) +
+        max(62px, 3rem) +
+        var(--room)
       );
     }
     .home-apps[data-state="apps"] .home-apps__back {

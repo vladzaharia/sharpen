@@ -180,8 +180,7 @@ export function MyApps() {
   const choose = (id: string) =>
     leaving.current ? leaving.current(() => go(id)) : go(id);
   const client = useQueryClient();
-  const guest =
-    selected && !identity && homeProfile(selected.rows) === "register";
+  const guest = selected && homeProfile(selected) === "register";
   const handoff = useHandoff();
   const sharing = useSharePage();
   return (
@@ -410,9 +409,10 @@ function Page({
             <div className="home-apps__you">
               {state === "apps" && (
                 <Back
-                  key={`${club?.guildId}:${club?.identity?.number}`}
+                  key={`${club?.guildId}:${club?.identity?.number}:${club?.identity?.unregistered}`}
                   name={club?.identity?.name}
                   number={club?.identity?.number ?? undefined}
+                  loose={club?.identity?.unregistered}
                 />
               )}
             </div>

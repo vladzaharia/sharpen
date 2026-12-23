@@ -36,7 +36,7 @@ export function HomeAccount({
 }) {
   const guild = selected?.guildId ?? requested ?? "";
   const identity = selected?.identity;
-  const profile = selected && !identity && homeProfile(selected.rows);
+  const profile = selected && homeProfile(selected);
   return (
     <AccountCenter
       current={guild}
@@ -73,7 +73,7 @@ export function HomeAccount({
         />
       )}
       <Doors>
-        {(identity || profile === "profile") && (
+        {profile === "profile" && (
           <Link
             className={door}
             {...homeSide("profile", guild)}
