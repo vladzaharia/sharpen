@@ -160,7 +160,7 @@ export function Lanes({
                   item.name === lane.name && !item.under ? undefined : (
                     <>
                       {item.name !== lane.name &&
-                        `${lane.name}${item.under ? ", " : ""}`}
+                        `${lane.name}${item.under ? " · " : ""}`}
                       {item.under}
                     </>
                   )

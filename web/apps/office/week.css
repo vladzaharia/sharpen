@@ -136,7 +136,8 @@
       }
     }
     .office-week__lanes-axis {
-      padding-block: 6px 8px;
+      /* The room under the days is where the time now stands. */
+      padding-block: 6px 30px;
       color: var(--muted);
       font-size: var(--t-small, 0.8125rem);
     }
@@ -261,14 +262,14 @@
     .office-week__lanes-now::before {
       content: "";
       position: absolute;
-      inset-block: 34px 0;
+      inset-block: 50px 0;
       inset-inline-start: calc(100% * var(--through));
       inline-size: 2px;
       background: var(--accent);
     }
     .office-week__lanes-chip {
       position: absolute;
-      inset-block-start: 10px;
+      inset-block-start: 32px;
       inset-inline-start: calc(100% * var(--through));
       translate: -50% 0;
       padding: 1px 6px;
