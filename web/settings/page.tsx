@@ -333,7 +333,7 @@ function SectionContent({ data, active }: { data: PageData; active: Entry }) {
       {league && (
         <>
           <LeagueOffNotice />
-          <QueryContent query={sources}>
+          <QueryContent headed query={sources}>
             {(items) => (
               <LeagueSourceList
                 key={String(data.paused)}

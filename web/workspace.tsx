@@ -43,6 +43,7 @@ import {
 } from "./apps/access/stop";
 import { clearDevice } from "./apps/device/bridge";
 import { DeviceScope } from "./apps/device/context";
+import { HomePending } from "./apps/first-frame";
 import { OfficeFrame, OfficeRefused } from "./apps/office/frame";
 import { AppPending } from "./apps/shell";
 import { type ActiveRules, RuleHistory } from "./brand/motion";
@@ -734,11 +735,8 @@ export function WorkspacePending() {
   const { guild } = useWorkspace();
   const framed = useContext(FrameContext);
   const app = entryApp(pathname + searchStr);
-  return framed || !app || (guild && app === "dashboard") ? (
-    <Pending page />
-  ) : (
-    <AppPending app={app} />
-  );
+  if (framed || (guild && app === "dashboard")) return <Pending page />;
+  return app ? <AppPending app={app} /> : <HomePending />;
 }
 
 export function useActivityGuild() {

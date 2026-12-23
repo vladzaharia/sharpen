@@ -123,13 +123,13 @@ export function LeaguePage() {
     return (
       <>
         <PageHeading title="League" />
-        <Pending page />
+        <Pending />
       </>
     );
   return (
     <QueryContent query={overview}>
       {() => (
-        <QueryContent query={query}>
+        <QueryContent headed query={query}>
           {(data) =>
             data.guildId === guild ? (
               <League key={guild} data={data} />

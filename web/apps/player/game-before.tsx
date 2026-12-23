@@ -11,7 +11,6 @@ import {
   Failure,
   Foot,
   outcome as finish,
-  Pending,
   Plate,
   Poster,
   Stack,
@@ -22,6 +21,7 @@ import { rinkPositionName } from "../../brand/rink";
 import { playerPaths } from "../../routes";
 import { useStage, useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
+import { Pending } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { HoneMark } from "../hone/mark";

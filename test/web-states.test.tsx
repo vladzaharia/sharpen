@@ -202,7 +202,11 @@ describe("shared states", () => {
 
   it("Pending reserves room only when asked", () => {
     expect(renderToStaticMarkup(<Pending />)).not.toContain("pending--page");
-    expect(renderToStaticMarkup(<Pending page />)).toContain("pending--page");
+    vi.stubGlobal("location", new URL("http://localhost/apps/player"));
+    const page = renderToStaticMarkup(<Pending page />);
+    vi.unstubAllGlobals();
+    expect(page).toContain("pending--page");
+    expect(page).toContain("Loading Next");
   });
 
   it("Empty can name its content", () => {

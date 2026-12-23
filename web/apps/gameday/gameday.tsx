@@ -232,11 +232,13 @@ function TeamView({ view }: { view: string }) {
   const frame = (
     children: ReactNode,
     title = loaded.data?.title ?? VIEW_NAMES[view] ?? "",
+    waits = false,
   ) => (
     <RallyPage
       title={title}
-      // These screens have a heading of their own.
+      // These screens have a heading of their own, and so does a page that waits.
       kind={
+        waits ||
         !load ||
         calendar ||
         view === "hone" ||
@@ -246,12 +248,14 @@ function TeamView({ view }: { view: string }) {
           : "low"
       }
       back={
-        detail || (!team && !list.isLoading && !waiting)
+        !waits && (detail || (!team && !list.isLoading && !waiting))
           ? {
               to: "/apps/gameday",
               search: scopedSearch(search, guild, { team: team?.id }),
             }
-          : rulesBack
+          : waits
+            ? undefined
+            : rulesBack
       }
       {...(view === "blocked" && {
         sign: <Ban />,
@@ -294,7 +298,7 @@ function TeamView({ view }: { view: string }) {
     ) : (
       frame(<Empty action={<ToHome />}>No teams.</Empty>)
     );
-  if (!View || !today || !team) return frame(<Pending page />);
+  if (!View || !today || !team) return frame(<Pending page />, undefined, true);
   if (creditsOpen)
     return (
       <Credits
