@@ -450,7 +450,6 @@ export const appealDay = Temporal.PlainDate.from(
   appealDeadline,
 ).toZonedDateTime("America/Los_Angeles");
 export const disciplineFixture = {
-  dismissed: [],
   teamId: team.id,
   manager: true,
   csrf: "fixture-csrf",
