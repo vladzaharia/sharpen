@@ -10,6 +10,7 @@ import { tally } from "./tally.mjs";
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const first = Date.parse("2027-06-01T19:00:00Z");
 const middle = Date.parse("2027-06-15T19:00:00Z");
+const holidays = Date.parse("2027-12-22T19:00:00Z");
 
 // One browser at a time, Safari's engine first.
 let browser;
@@ -236,41 +237,55 @@ async function checks(name) {
     await context.close();
   });
 
-  await parts.run(`${name}: a press hurries a move out`, async () => {
-    const { context, page, errors } = await open(middle);
-    await sayIn(page);
-    const { rates } = await played(page);
-    assert.ok(
-      rates.every((rate) => rate === 4),
-      `${rates}`,
+  for (const [title, id, day] of [
+    ["Pride", "pride", middle],
+    ["Holidays", "holidays", holidays],
+  ]) {
+    await parts.run(
+      `${name} ${title}: a press hurries a move out`,
+      async () => {
+        const { context, page, errors } = await open(day);
+        await sayIn(page);
+        const { rates } = await played(page);
+        assert.ok(
+          rates.every((rate) => rate === 4),
+          `${rates}`,
+        );
+        assert.deepEqual(errors, []);
+        await context.close();
+      },
     );
-    assert.deepEqual(errors, []);
-    await context.close();
-  });
 
-  await parts.run(`${name}: a chosen theme answers once`, async () => {
-    const { context, page } = await open(middle, { told: true });
-    await choose(page, "Pride");
-    await played(page);
-    assert.equal((await dress(page)).worn, "pride");
-    await context.close();
-  });
-
-  await parts.run(`${name}: without motion it only poses`, async () => {
-    const settings = { reducedMotion: "reduce" };
-    const chosen = await open(middle, { ...settings, told: true });
-    await choose(chosen.page, "Pride");
-    const { states } = await played(chosen.page);
-    assert.ok(
-      states.every((state) => state === "paused"),
-      `${states}`,
+    await parts.run(
+      `${name} ${title}: a chosen theme answers once`,
+      async () => {
+        const { context, page } = await open(day, { told: true });
+        await choose(page, title);
+        await played(page);
+        assert.equal((await dress(page)).worn, id);
+        await context.close();
+      },
     );
-    await chosen.context.close();
-    const { context, page } = await open(middle, settings);
-    await sayIn(page);
-    assert.deepEqual(await page.evaluate(() => window.moved), []);
-    await context.close();
-  });
+
+    await parts.run(
+      `${name} ${title}: without motion it only poses`,
+      async () => {
+        const settings = { reducedMotion: "reduce" };
+        const chosen = await open(day, { ...settings, told: true });
+        await choose(chosen.page, title);
+        const { states } = await played(chosen.page);
+        assert.ok(
+          states.every((state) => state === "paused"),
+          `${states}`,
+        );
+        await chosen.context.close();
+        const { context, page } = await open(day, settings);
+        await sayIn(page);
+        assert.deepEqual(await page.evaluate(() => window.moved), []);
+        await context.close();
+      },
+    );
+  }
 }
 
 for (const [name, engine] of [

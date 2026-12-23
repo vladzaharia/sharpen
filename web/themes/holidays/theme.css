@@ -1,0 +1,124 @@
+/* Holidays. The house is knitted: one striped sleeve of an old hockey
+ * sweater beside the big word and one stitched band along the foot. Yarn: snow,
+ * pine, green, butter and one red, never more than a stitch wide. The sheet is
+ * in no layer, so it goes over the plain look. */
+[data-worn="holidays"] {
+  --y-snow: #f3f7f8;
+  --y-pine: #07463a;
+  --y-green: #17a673;
+  --y-butter: #ffe07a;
+  --y-red: #ef3e4f;
+  --th-field: var(--y-pine);
+  --th-ink: #f3f7f8;
+  --th-dim: #c4d9d3;
+  --th-off: #9dbcb4;
+  --th-line: #f3f7f8;
+  --th-rim: 6px;
+  --th-edge:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 13' shape-rendering='crispEdges'%3E%3Cpath fill='%23f3f7f8' d='M0 0h1v1h-1zM2 0h1v1h-1zM4 0h1v1h-1zM6 0h1v1h-1zM8 0h1v1h-1zM10 0h1v1h-1zM12 0h1v1h-1zM14 0h1v1h-1zM16 0h1v1h-1zM18 0h1v1h-1zM20 0h1v1h-1zM22 0h1v1h-1zM24 0h1v1h-1zM26 0h1v1h-1zM28 0h1v1h-1zM30 0h1v1h-1zM32 0h1v1h-1zM34 0h1v1h-1zM36 0h1v1h-1zM38 0h1v1h-1zM40 0h1v1h-1zM42 0h1v1h-1zM44 0h1v1h-1zM46 0h1v1h-1zM0 1h48v1h-48zM0 2h5v1h-5zM6 2h14v1h-14zM22 2h5v1h-5zM28 2h3v1h-3zM32 2h5v1h-5zM40 2h8v1h-8zM0 3h4v1h-4zM7 3h13v1h-13zM22 3h5v1h-5zM29 3h1v1h-1zM32 3h5v1h-5zM41 3h7v1h-7zM0 4h3v1h-3zM8 4h11v1h-11zM21 4h4v1h-4zM29 4h1v1h-1zM34 4h3v1h-3zM41 4h7v1h-7zM0 5h4v1h-4zM7 5h12v1h-12zM21 5h5v1h-5zM29 5h1v1h-1zM33 5h4v1h-4zM41 5h7v1h-7zM0 6h3v1h-3zM8 6h10v1h-10zM20 6h9v1h-9zM30 6h7v1h-7zM43 6h5v1h-5zM0 7h2v1h-2zM9 7h9v1h-9zM20 7h6v1h-6zM29 7h1v1h-1zM33 7h4v1h-4zM45 7h3v1h-3zM0 8h3v1h-3zM8 8h9v1h-9zM19 8h6v1h-6zM29 8h1v1h-1zM34 8h3v1h-3zM46 8h2v1h-2zM0 9h1v1h-1zM10 9h3v1h-3zM18 9h1v1h-1zM21 9h6v1h-6zM29 9h1v1h-1zM32 9h6v1h-6zM39 9h5v1h-5zM45 9h3v1h-3zM0 10h5v1h-5zM6 10h7v1h-7zM18 10h1v1h-1zM21 10h6v1h-6zM28 10h3v1h-3zM32 10h5v1h-5zM46 10h2v1h-2zM0 11h48v1h-48z'/%3E%3Cpath fill='%23ef3e4f' d='M19 9h2v1h-2zM19 10h2v1h-2zM0 12h2v1h-2zM4 12h2v1h-2zM8 12h2v1h-2zM12 12h2v1h-2zM16 12h2v1h-2zM20 12h2v1h-2zM24 12h2v1h-2zM28 12h2v1h-2zM32 12h2v1h-2zM36 12h2v1h-2zM40 12h2v1h-2zM44 12h2v1h-2z'/%3E%3Cpath fill='%2307463a' d='M20 2h2v1h-2zM27 2h1v1h-1zM31 2h1v1h-1zM20 3h2v1h-2zM27 3h2v1h-2zM30 3h2v1h-2zM19 4h2v1h-2zM25 4h4v1h-4zM30 4h4v1h-4zM19 5h2v1h-2zM26 5h3v1h-3zM30 5h3v1h-3zM18 6h2v1h-2zM29 6h1v1h-1zM18 7h2v1h-2zM26 7h3v1h-3zM30 7h3v1h-3zM17 8h2v1h-2zM25 8h4v1h-4zM30 8h4v1h-4zM13 9h5v1h-5zM27 9h2v1h-2zM30 9h2v1h-2zM38 9h1v1h-1zM44 9h1v1h-1zM5 10h1v1h-1zM13 10h5v1h-5zM27 10h1v1h-1zM31 10h1v1h-1zM37 10h9v1h-9z'/%3E%3Cpath fill='%2317a673' d='M5 2h1v1h-1zM37 2h3v1h-3zM4 3h3v1h-3zM37 3h4v1h-4zM3 4h5v1h-5zM37 4h4v1h-4zM4 5h3v1h-3zM37 5h4v1h-4zM3 6h5v1h-5zM37 6h6v1h-6zM2 7h7v1h-7zM37 7h8v1h-8zM3 8h5v1h-5zM37 8h9v1h-9zM1 9h9v1h-9zM2 12h2v1h-2zM6 12h2v1h-2zM10 12h2v1h-2zM14 12h2v1h-2zM18 12h2v1h-2zM22 12h2v1h-2zM26 12h2v1h-2zM30 12h2v1h-2zM34 12h2v1h-2zM38 12h2v1h-2zM42 12h2v1h-2zM46 12h2v1h-2z'/%3E%3C/svg%3E")
+    0 0 / auto 100% repeat-x;
+  --th-edge-h: 26px;
+  /* One yarn from the first letter to the last, and a rim of the ground round
+   * every letter. */
+  --y-word:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath fill='%23bdd6ce' d='M0 0h10v10H0z'/%3E%3Cpath fill='%23f3f7f8' d='M.4 0 4.8 3.4V10L.4 6.600zM9.600 0 5.2 3.4V10L9.600 6.600z'/%3E%3C/svg%3E")
+    0 0 / 0.0625em 0.0625em;
+  --th-poster: var(--y-word);
+  --th-letters: transparent;
+  --hd-rim: max(3px, 0.04em);
+  --th-poster-rim: drop-shadow(var(--hd-rim) 0 #07463a)
+    drop-shadow(calc(var(--hd-rim) * -1) 0 #07463a)
+    drop-shadow(0 var(--hd-rim) #07463a)
+    drop-shadow(0 calc(var(--hd-rim) * -1) #07463a);
+  --th-day: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Csvg viewBox='0 0 1 128' preserveAspectRatio='xMinYMid meet' overflow='visible'%3E%3Cg transform='translate(9 68) rotate(-5)'%3E%3Cdefs%3E%3Cpattern id='hd0s' width='8' height='8' patternUnits='userSpaceOnUse' patternTransform='matrix(0 1 1 0 30 0)'%3E%3Cpath fill='%23bdd6ce' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23f3f7f8' transform='scale(8)' d='M.04 0 .48 .34V1L.04 .66zM.96 0 .52 .34V1L.96 .66z'/%3E%3C/pattern%3E%3Cpattern id='hd0r' width='8' height='8' patternUnits='userSpaceOnUse' patternTransform='matrix(0 1 1 0 30 0)'%3E%3Cpath fill='%23b4243a' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23ef3e4f' transform='scale(8)' d='M.04 0 .48 .34V1L.04 .66zM.96 0 .52 .34V1L.96 .66z'/%3E%3C/pattern%3E%3Cpattern id='hd0g' width='8' height='8' patternUnits='userSpaceOnUse' patternTransform='matrix(0 1 1 0 30 0)'%3E%3Cpath fill='%230f8359' d='M0 0h8v8H0z'/%3E%3Cpath fill='%2317a673' transform='scale(8)' d='M.04 0 .48 .34V1L.04 .66zM.96 0 .52 .34V1L.96 .66z'/%3E%3C/pattern%3E%3C/defs%3E%3Cdefs%3E%3Cpattern id='hd1' width='9.23' height='14.88' patternUnits='userSpaceOnUse' patternTransform='translate(0 -37.2)'%3E%3Cpath fill='%230f8359' d='M0 0h9.23v14.88H0z'/%3E%3Cpath fill='%2317a673' d='M0 2.08H9.23V11.9H0z'/%3E%3Cpath fill='none' stroke='%230f8359' stroke-width='1.04' d='M0 2.08L5.08 6.99L0 11.9'/%3E%3C/pattern%3E%3C/defs%3E%3CclipPath id='hd2'%3E%3Cpath d='M30 -37.2C37.68 -37.2 37.68 -40 49.2 -40H1100V40H49.2C37.68 40 37.68 37.2 30 37.2z'/%3E%3C/clipPath%3E%3Cg clip-path='url(%23hd2)'%3E%3Cpath fill='url(%23hd0s)' d='M30 -41H46.3V41H30z'/%3E%3Cpath fill='url(%23hd0r)' d='M46 -41H54.3V41H46z'/%3E%3Cpath fill='url(%23hd0s)' d='M54 -41H70.3V41H54z'/%3E%3Cpath fill='url(%23hd0g)' d='M70 -41H110.3V41H70z'/%3E%3Cpath fill='url(%23hd0s)' d='M110 -41H126.3V41H110z'/%3E%3Cpath fill='url(%23hd0r)' d='M126 -41H134.3V41H126z'/%3E%3Cpath fill='url(%23hd0s)' d='M134 -41H150.3V41H134z'/%3E%3Cpath fill='url(%23hd0g)' d='M150 -41H190.3V41H150z'/%3E%3Cpath fill='url(%23hd0s)' d='M190 -41H206.3V41H190z'/%3E%3Cpath fill='url(%23hd0r)' d='M206 -41H214.3V41H206z'/%3E%3Cpath fill='url(%23hd0s)' d='M214 -41H230.3V41H214z'/%3E%3Cpath fill='url(%23hd0g)' d='M230 -41H270.3V41H230z'/%3E%3Cpath fill='url(%23hd0s)' d='M270 -41H286.3V41H270z'/%3E%3Cpath fill='url(%23hd0r)' d='M286 -41H294.3V41H286z'/%3E%3Cpath fill='url(%23hd0s)' d='M294 -41H310.3V41H294z'/%3E%3Cpath fill='url(%23hd0g)' d='M310 -41H350.3V41H310z'/%3E%3Cpath fill='url(%23hd0s)' d='M350 -41H366.3V41H350z'/%3E%3Cpath fill='url(%23hd0r)' d='M366 -41H374.3V41H366z'/%3E%3Cpath fill='url(%23hd0s)' d='M374 -41H390.3V41H374z'/%3E%3Cpath fill='url(%23hd0g)' d='M390 -41H430.3V41H390z'/%3E%3Cpath fill='url(%23hd0s)' d='M430 -41H446.3V41H430z'/%3E%3Cpath fill='url(%23hd0r)' d='M446 -41H454.3V41H446z'/%3E%3Cpath fill='url(%23hd0s)' d='M454 -41H470.3V41H454z'/%3E%3Cpath fill='url(%23hd0g)' d='M470 -41H510.3V41H470z'/%3E%3Cpath fill='url(%23hd0s)' d='M510 -41H526.3V41H510z'/%3E%3Cpath fill='url(%23hd0r)' d='M526 -41H534.3V41H526z'/%3E%3Cpath fill='url(%23hd0s)' d='M534 -41H550.3V41H534z'/%3E%3Cpath fill='url(%23hd0g)' d='M550 -41H590.3V41H550z'/%3E%3Cpath fill='url(%23hd0s)' d='M590 -41H606.3V41H590z'/%3E%3Cpath fill='url(%23hd0r)' d='M606 -41H614.3V41H606z'/%3E%3Cpath fill='url(%23hd0s)' d='M614 -41H630.3V41H614z'/%3E%3Cpath fill='url(%23hd0g)' d='M630 -41H670.3V41H630z'/%3E%3Cpath fill='url(%23hd0s)' d='M670 -41H686.3V41H670z'/%3E%3Cpath fill='url(%23hd0r)' d='M686 -41H694.3V41H686z'/%3E%3Cpath fill='url(%23hd0s)' d='M694 -41H710.3V41H694z'/%3E%3Cpath fill='url(%23hd0g)' d='M710 -41H750.3V41H710z'/%3E%3Cpath fill='%23bdd6ce' d='M30 -24.7L50.8 -24L30 -22.02zM30 -9.82L43.6 -8L30 -7.14zM30 5.06L50.8 8L30 7.74zM30 19.94L43.6 24L30 22.62z'/%3E%3C/g%3E%3Cpath fill='url(%23hd1)' d='M0 -37.2H30V37.2H0z'/%3E%3Cpath fill='%230f8359' d='M0 -37.2H3.6V37.2H0z'/%3E%3C/g%3E%3C/svg%3E%3C/svg%3E");
+  --th-empty: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 150' fill='none'%3E%3Cg transform='translate(14 14) rotate(-5.000644597558433 0 120)'%3E%3Cpath fill='none' stroke='%2317a673' stroke-width='3.5' d='M90 39C130 28 170 20 190 54S160 128 210 122S260 76 312 96'/%3E%3Cpath fill='url(%23hd3s)' d='M0 94h160v10H0z'/%3E%3Cpath fill='url(%23hd3r)' d='M0 84h160v10H0z'/%3E%3Cpath fill='url(%23hd3s)' d='M0 74h160v10H0z'/%3E%3Cpath fill='url(%23hd3g)' d='M0 64h160v10H0z'/%3E%3Cpath fill='url(%23hd3g)' d='M0 54h160v10H0z'/%3E%3Cpath fill='url(%23hd3s)' d='M0 44h160v10H0z'/%3E%3Cpath fill='url(%23hd3g)' d='M0 34h90v10H0z'/%3E%3Cpath fill='url(%23hd4)' d='M0 104h160v30H0z'/%3E%3C/g%3E%3Cdefs%3E%3Cpattern id='hd3s' width='10' height='10' patternUnits='userSpaceOnUse' patternTransform='translate(0 0)'%3E%3Cpath fill='%23bdd6ce' d='M0 0h10v10H0z'/%3E%3Cpath fill='%23f3f7f8' transform='scale(10)' d='M.04 0 .48 .34V1L.04 .66zM.96 0 .52 .34V1L.96 .66z'/%3E%3C/pattern%3E%3Cpattern id='hd3r' width='10' height='10' patternUnits='userSpaceOnUse' patternTransform='translate(0 0)'%3E%3Cpath fill='%23b4243a' d='M0 0h10v10H0z'/%3E%3Cpath fill='%23ef3e4f' transform='scale(10)' d='M.04 0 .48 .34V1L.04 .66zM.96 0 .52 .34V1L.96 .66z'/%3E%3C/pattern%3E%3Cpattern id='hd3g' width='10' height='10' patternUnits='userSpaceOnUse' patternTransform='translate(0 0)'%3E%3Cpath fill='%230f8359' d='M0 0h10v10H0z'/%3E%3Cpath fill='%2317a673' transform='scale(10)' d='M.04 0 .48 .34V1L.04 .66zM.96 0 .52 .34V1L.96 .66z'/%3E%3C/pattern%3E%3C/defs%3E%3Cdefs%3E%3Cpattern id='hd4' width='9.92' height='16' patternUnits='userSpaceOnUse' patternTransform='matrix(0 1 1 0 0 0)'%3E%3Cpath fill='%23e0bb50' d='M0 0h9.92v16H0z'/%3E%3Cpath fill='%23ffe07a' d='M0 2.24H9.92V12.8H0z'/%3E%3Cpath fill='none' stroke='%23e0bb50' stroke-width='1.12' d='M0 2.24L5.46 7.52L0 12.8'/%3E%3C/pattern%3E%3C/defs%3E%3C/svg%3E");
+  --th-empty-h: 150px;
+  --th-rail: repeating-linear-gradient(
+    90deg,
+    var(--y-green) 0 24px,
+    var(--y-snow) 0 30px,
+    var(--y-butter) 0 36px,
+    var(--y-snow) 0 42px
+  );
+  --th-rail-h: 3px;
+  --th-cloth: var(--y-pine);
+  --th-yoke: #052a23;
+  --th-pipe: var(--y-butter);
+  --th-rib: var(--y-green);
+  --th-num: var(--y-snow);
+  --th-num-rim: #052a23;
+  --th-cloth-ink: #f3f7f8;
+  --th-head-ink: #f3f7f8;
+  --th-plate-ink: #f3f7f8;
+}
+@media (width >= 768px) {
+  [data-worn="holidays"] {
+    --th-edge-h: 39px;
+  }
+}
+/* The bright field: butter wool, black words, the big word in pine. */
+[data-worn="holidays"][data-worn-scheme="light"] {
+  --th-field: var(--y-butter);
+  --th-ink: #000;
+  --th-dim: #2b2408;
+  --th-off: #5f5122;
+  --th-line: #000;
+  --th-rim: 4px;
+  --th-poster:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath fill='%230b4a3b' d='M0 0h10v10H0z'/%3E%3Cpath fill='%23052a23' d='M.4 0 4.8 3.4V10L.4 6.600zM9.600 0 5.2 3.4V10L9.600 6.600z'/%3E%3C/svg%3E")
+    0 0 / 0.0625em 0.0625em;
+  --th-poster-rim: drop-shadow(var(--hd-rim) 0 #ffe07a)
+    drop-shadow(calc(var(--hd-rim) * -1) 0 #ffe07a)
+    drop-shadow(0 var(--hd-rim) #ffe07a)
+    drop-shadow(0 calc(var(--hd-rim) * -1) #ffe07a);
+}
+/* The sweater on Auth is pine in both schemes, so its word is always snow. */
+[data-worn="holidays"] .auth-plane {
+  --th-poster: var(--y-word);
+  --th-poster-rim: none;
+}
+/* Room for the tails of g, j, p, q and y in the cut-out. */
+[data-worn="holidays"] :is(.ui-poster__line, .auth-big > span) {
+  padding-block-end: 0.2em;
+  margin-block-end: -0.2em;
+}
+
+/* A thread along each waiting strip. */
+[data-worn="holidays"] .ui-stack__block {
+  --yarn: var(--y-butter);
+  --th-tick: repeating-linear-gradient(90deg, var(--yarn) 0 12px, #000 0 16px);
+}
+[data-worn="holidays"] .ui-stack__block:nth-child(4n + 2) {
+  --yarn: var(--y-green);
+}
+[data-worn="holidays"] .ui-stack__block:nth-child(4n + 3) {
+  --yarn: var(--y-snow);
+}
+[data-worn="holidays"] .ui-stack__block:nth-child(4n) {
+  --th-tick: repeating-linear-gradient(
+    90deg,
+    var(--y-red) 0 12px,
+    #000 0 16px,
+    var(--y-snow) 0 28px,
+    #000 0 32px
+  );
+}
+
+/* A finished job is a stitch at Next. */
+[data-worn="holidays"] .shell-bar__slats > i {
+  inline-size: 9px;
+  transform: none;
+  clip-path: polygon(0 0, 50% 32%, 100% 0, 100% 68%, 50% 100%, 0 68%);
+}
+[data-worn="holidays"] .shell-bar__slats > i:nth-child(1) {
+  --th-slat: var(--y-butter);
+}
+[data-worn="holidays"] .shell-bar__slats > i:nth-child(2) {
+  --th-slat: var(--y-green);
+}
+[data-worn="holidays"] .shell-bar__slats > i:nth-child(3) {
+  --th-slat: var(--y-snow);
+}
+[data-worn="holidays"] .shell-bar__slats > i:nth-child(4) {
+  --th-slat: var(--y-red);
+}
