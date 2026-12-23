@@ -16,7 +16,7 @@ import {
 import type { GameAnnouncement } from "../../../src/team/announcements";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
-import { Button, ConfirmDialog, Field, Form, Notice, toast } from "../../ui";
+import { Button, ConfirmDialog, Form, Notice, TextArea, toast } from "../../ui";
 import { useTeamText } from "../team-text";
 import styles from "./announcement-form.css?url";
 import type { AnnouncementChange } from "./announcement-queue";
@@ -263,25 +263,22 @@ export function Composer({
             </Line>
           )
         )}
-        <Field
+        <TextArea
           label="Message"
           hint={`Visible to ${game.team?.name || "team"} members`}
           error={problem}
-        >
-          <textarea
-            name="text"
-            rows={4}
-            required
-            maxLength={ANNOUNCEMENT_MAX}
-            placeholder="Dark jerseys, Room 3"
-            value={text}
-            readOnly={busy || removed}
-            onChange={(event) => {
-              setText(event.currentTarget.value);
-              setProblem(null);
-            }}
-          />
-        </Field>
+          name="text"
+          rows={4}
+          required
+          maxLength={ANNOUNCEMENT_MAX}
+          placeholder="Dark jerseys, Room 3"
+          value={text}
+          readOnly={busy || removed}
+          onChange={(event) => {
+            setText(event.currentTarget.value);
+            setProblem(null);
+          }}
+        />
       </Form>
       {sharing.dialog}
     </Task>

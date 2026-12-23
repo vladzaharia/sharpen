@@ -60,9 +60,9 @@
   .rally-announcement-form__line[data-failed]:is(.shell-side--task *) {
     padding-inline-start: 10px;
   }
+  /* Two lines of the draft at any type size. */
   .rally-announcement-form__form textarea {
-    block-size: 96px;
-    min-block-size: 96px;
+    block-size: max(96px, 2lh + 24px);
     resize: none;
   }
   .rally-announcement-form__foot {
@@ -73,8 +73,9 @@
   .rally-announcement-form__foot > .button,
   .rally-announcement-form__told > .button {
     inline-size: 100%;
-    min-block-size: 56px;
-    font-size: var(--t-lead, 1.125rem);
+    /* Never taller than what a keyboard leaves. */
+    min-block-size: min(56px, var(--layer-height, 100dvh) - 12px);
+    font-size: min(var(--t-lead, 1.125rem), var(--layer-height, 100dvh) / 3);
     font-weight: 750;
   }
   .rally-announcement-form__line > .button:last-child {
