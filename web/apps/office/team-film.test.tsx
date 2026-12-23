@@ -1,9 +1,16 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { AdminState } from "../../src/team/coaching/service";
-import type { VideoJob, VideoUsage } from "../../src/team/coaching/video-api";
-import { checkedSettings, HoneSettings, rankingChoices } from "./hone";
-import { HoneUsage } from "./hone-usage";
+import type { AdminState } from "../../../src/team/coaching/service";
+import type {
+  VideoJob,
+  VideoUsage,
+} from "../../../src/team/coaching/video-api";
+import {
+  checkedSettings,
+  HonePlus,
+  HoneUsage,
+  rankingChoices,
+} from "./team-film";
 
 vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://office.example/teams/t"));
@@ -27,20 +34,19 @@ const renderUsage = (data?: VideoUsage, jobs?: VideoJob[]) =>
   );
 
 describe("Front Office team analysis", () => {
-  it("offers video usage only on teams with the feature enabled", () => {
-    const controls = (plus: boolean) =>
-      renderToStaticMarkup(
-        <HoneSettings
-          guild="g"
-          team="t"
-          plus={plus}
-          disabled={false}
-          detail={{ open: () => {}, close: () => {} }}
-        />,
-      );
-    expect(controls(false)).toContain("Ranking sources");
-    expect(controls(false)).not.toContain("Video usage");
-    expect(controls(true)).toContain("Video usage");
+  it("shows only the switch while Hone+ is off", () => {
+    const html = renderToStaticMarkup(
+      <HonePlus
+        guild="g"
+        team="t"
+        on={false}
+        busy={false}
+        blocked={false}
+        change={vi.fn()}
+      />,
+    );
+    expect(html).toContain("Hone+");
+    expect(html).not.toContain("Video usage");
   });
 
   it("uses only the current tier’s sources in both directions of a change", () => {
@@ -100,20 +106,20 @@ describe("Front Office team analysis", () => {
     const html = renderUsage(usage, []);
     expect(html).toContain("January 2030 · PT");
     expect(html).toContain("Uploads and LiveBarn");
-    expect(html).toContain("Video time</dt><dd>240 min used");
-    expect(html).toContain("Recording blocks</dt><dd>4 used");
-    expect(html).toContain("Recording time</dt><dd>120 min used");
-    expect(html).toContain("No analysis yet.");
+    expect(html).toContain("Video</dt><dd>240 min");
+    expect(html).toContain("Recording blocks</dt><dd>4<");
+    expect(html).toContain("Recording</dt><dd>120 min");
+    expect(html).toContain("No analysis yet");
     expect(html).not.toMatch(/left|allowance|quota/i);
     expect(html).not.toMatch(privateTerms);
   });
 
   it("keeps prior usage when analysis is off and hides stale sources", () => {
-    expect(renderUsage()).toContain("Monthly usage unavailable.");
+    expect(renderUsage()).toContain("Monthly usage unavailable");
     const html = renderUsage({ ...usage, enabled: false });
-    expect(html).toContain("Video analysis is off.");
-    expect(html).not.toMatch(/Video sources|Uploads|LiveBarn/);
-    expect(html).toContain("240 min used");
+    expect(html).toContain("Video analysis is off");
+    expect(html).not.toMatch(/Comes from|Uploads|LiveBarn/);
+    expect(html).toContain("240 min");
     expect(html).not.toMatch(privateTerms);
     const exhausted = renderUsage({
       ...usage,
@@ -121,9 +127,9 @@ describe("Front Office team analysis", () => {
       livebarn: false,
       remaining: { footageMinutes: 0, downloads: 0, downloadMinutes: 0 },
     });
-    expect(exhausted).toContain("No video sources available.");
-    expect(exhausted).toContain("4 used");
-    expect(exhausted).toContain("120 min used");
+    expect(exhausted).toContain("No video sources available");
+    expect(exhausted).toContain("blocks</dt><dd>4<");
+    expect(exhausted).toContain("120 min");
   });
 
   it("shows only levels, outcomes and Pacific timestamps for the eight newest requests", () => {
@@ -144,7 +150,7 @@ describe("Front Office team analysis", () => {
       }),
     );
     const html = renderUsage(usage, jobs);
-    expect(html.match(/role="listitem"/g)).toHaveLength(8);
+    expect(html.match(/<li>/g)).toHaveLength(8);
     expect(html).toContain("Basic scouting");
     expect(html).toMatch(/Tue Jan 1, 12:08\sAM PT/);
     expect(html).not.toMatch(/12:00\sAM PT/);

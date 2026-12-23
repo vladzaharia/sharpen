@@ -1,0 +1,87 @@
+import type { Team } from "../../../src/profiles";
+import { TEAM_EDIT_REMOVED } from "../../../src/team-edit";
+import type { Teams } from "../../client";
+import {
+  AcceptDialog,
+  ChannelDialog,
+  RolesDialog,
+  type Suggestion,
+  suggestionText,
+} from "../../team-links";
+import { Empty, Modal, toast } from "../../ui";
+import { TeamForm } from "./team-form";
+import { linkOf, type TeamDialogKind } from "./teams-data";
+
+export type Open = TeamDialogKind | { kind: "edit"; team?: Team };
+
+/** What stands over or beside the list: the form, or a choice of roles or a channel. */
+export function TeamDialog({
+  data,
+  dialog,
+  retry,
+  accepting = false,
+  acceptEach,
+  onClose,
+  onDeleted,
+}: {
+  data: Teams;
+  dialog: Open;
+  retry: () => void;
+  accepting?: boolean;
+  acceptEach?(
+    items: Suggestion[],
+    text: (item: Suggestion) => string,
+  ): Promise<void>;
+  onClose(): void;
+  onDeleted?(): void;
+}) {
+  if (dialog.kind === "edit")
+    return (
+      <TeamForm
+        team={dialog.team}
+        data={data}
+        onClose={onClose}
+        onSaved={(message, removed) => {
+          toast(message);
+          if (removed && onDeleted) onDeleted();
+          else onClose();
+        }}
+      />
+    );
+  if (dialog.kind === "accept")
+    return (
+      <AcceptDialog
+        data={data}
+        items={dialog.items}
+        individual={
+          dialog.team &&
+          acceptEach && {
+            name: dialog.team.name,
+            busy: accepting,
+            save: () =>
+              acceptEach(dialog.items, (item) => suggestionText(data, item)),
+          }
+        }
+        onClose={onClose}
+      />
+    );
+  const team = data.teams.find((item) => item.id === dialog.team.id);
+  if (!team)
+    return (
+      <Modal title="Team unavailable" onClose={onClose}>
+        <Empty>{TEAM_EDIT_REMOVED}</Empty>
+      </Modal>
+    );
+  const props = {
+    data,
+    team,
+    link: linkOf(data, team),
+    preselect: dialog.preselect,
+    onClose,
+  };
+  return dialog.kind === "roles" ? (
+    <RolesDialog {...props} />
+  ) : (
+    <ChannelDialog {...props} retry={retry} />
+  );
+}

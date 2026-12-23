@@ -21,7 +21,7 @@ import {
 } from "../../../packages/ui/src";
 import { counted, JOIN_RECORDS, PLAYER_ADD } from "../../../src/copy";
 import type { PlayerRow } from "../../../src/team/players";
-import { ApiError, get, workspaceKey } from "../../client";
+import { ApiError, workspaceKey } from "../../client";
 import { QueryFailure } from "../../dashboard";
 import { RosterStyles, useRosterDenial } from "../../office-roster";
 import { Place } from "../../shell/place";
@@ -58,6 +58,7 @@ import {
   statusWord,
   teamIds,
 } from "./players-list";
+import { playersQuery } from "./players-query";
 import { ReviewPane } from "./review";
 
 const COLUMNS = [
@@ -67,22 +68,6 @@ const COLUMNS = [
   { key: "plays", label: "Plays" },
   { key: "discord", label: "Discord" },
 ];
-
-const playersQuery = (guild: string, team: string, status: string) => ({
-  queryKey: [...workspaceKey(guild), "team-players", team, status],
-  queryFn: async ({ signal }: { signal: AbortSignal }) => {
-    const data = await get<PlayersView>("/api/team/players", {
-      guild,
-      signal,
-      values: { team, status },
-    });
-    if (data.guildId !== guild || !data.manager)
-      throw new ApiError("Players unavailable.", 403);
-    return data;
-  },
-  retry: (count: number, error: Error) =>
-    !(error instanceof ApiError && error.status < 500) && count < 2,
-});
 
 function Frame({
   fact,
@@ -309,6 +294,7 @@ function Players({
   const canMatch = chosen.some((row) => row.suggestions.length > 0);
   const restoring = status === "ignored";
   const several = data.teams.length > 1;
+  const bare = team && !status && !text ? teams.get(team) : undefined;
   const clear = () => {
     change("");
     drop();
@@ -376,7 +362,7 @@ function Players({
         ) : (
           <Empty
             action={
-              data.teams.length === 0 && (
+              data.teams.length === 0 ? (
                 <Link
                   className="button"
                   to="/teams"
@@ -384,10 +370,21 @@ function Players({
                 >
                   Teams
                 </Link>
+              ) : (
+                bare && (
+                  <Link
+                    className="button"
+                    to="/teams/$teamId"
+                    params={{ teamId: bare.id }}
+                    search={scopedSearch(route, guild)}
+                  >
+                    {`Open ${bare.name}`}
+                  </Link>
+                )
               )
             }
           >
-            No players
+            {bare ? `No players on ${bare.name}` : "No players"}
           </Empty>
         )
       ) : (
