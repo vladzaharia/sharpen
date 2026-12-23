@@ -16,6 +16,8 @@ import { scrollerOf, viewOf } from "../scroller";
 
 type Position = {
   scope: string;
+  /** The plan that stood open. */
+  sheet?: string;
   top: number;
   row?: string;
   day?: boolean;
@@ -36,14 +38,16 @@ function remember(position?: Position) {
   }
 }
 
-function previous(scope: string): Position | undefined {
+/** The place left in this list. A link to another plan does not take the reader back to it. */
+function previous(scope: string, sheet?: string): Position | undefined {
+  const same = (position?: Position) =>
+    position?.scope === scope && (!sheet || sheet === position.sheet);
   try {
     const value = sessionStorage.getItem(storageKey);
     const position = value ? JSON.parse(value) : fallback;
-    if (position?.scope === scope && Number.isFinite(position.top))
-      return position;
+    if (same(position) && Number.isFinite(position.top)) return position;
   } catch {
-    if (fallback?.scope === scope) return fallback;
+    if (same(fallback)) return fallback;
   }
 }
 
@@ -135,15 +139,7 @@ export function useCalendarReturn(
           ) ?? null,
       );
   });
-  // A place is left with what stood open there: a link to another one does not
-  // take the reader back to it.
-  const scope = JSON.stringify([
-    location.pathname,
-    guild,
-    teamId,
-    selection,
-    sheet,
-  ]);
+  const scope = JSON.stringify([location.pathname, guild, teamId, selection]);
   function save(event: MouseEvent) {
     if (
       event.button !== 0 ||
@@ -162,6 +158,7 @@ export function useCalendarReturn(
     if (row && page)
       remember({
         scope,
+        sheet,
         top: page.scrollTop,
         row,
         venue,
@@ -175,6 +172,7 @@ export function useCalendarReturn(
       if (page)
         remember({
           scope,
+          sheet,
           top: page.scrollTop,
           row: getRow(target),
           venue: !!target?.closest(".rink-place-link"),
@@ -184,7 +182,7 @@ export function useCalendarReturn(
     }
     window.addEventListener("pagehide", reload);
     return () => window.removeEventListener("pagehide", reload);
-  }, [scope]);
+  }, [scope, sheet]);
   useLayoutEffect(() => {
     if (restored.current || busy) return;
     if (holds) {
@@ -200,7 +198,7 @@ export function useCalendarReturn(
         for (const sign of signs) window.removeEventListener(sign, stay);
       };
     }
-    const position = previous(scope);
+    const position = previous(scope, sheet);
     if (!position) {
       restored.current = true;
       return;
@@ -249,7 +247,7 @@ export function useCalendarReturn(
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [scope, busy, holds]);
+  }, [scope, sheet, busy, holds]);
   return {
     hold,
     position: { ref: root, onClickCapture: save, onFocusCapture: track },

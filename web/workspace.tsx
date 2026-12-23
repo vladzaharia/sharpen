@@ -1133,7 +1133,6 @@ function WorkspaceScope() {
             link={
               search.kit === "bag" ||
               search.kit === "rink" ||
-              /^settings\/trips\/trips(\/|$)/.test(search.side ?? "") ||
               (pathname === playerPaths.schedule &&
                 (/^trips(\.|$)/.test(search.preference ?? "") ||
                   (moduleOn(scope, "stick-puck") &&
