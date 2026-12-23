@@ -130,6 +130,8 @@ export function ChoiceDialog({
         onClose();
       }}
       onKeyDown={(event) => {
+        // Escape closes this alone, not the sheet it was opened from.
+        if (event.key === "Escape") event.stopPropagation();
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
           return;
         const rows = Array.from(

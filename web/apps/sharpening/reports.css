@@ -1,0 +1,149 @@
+@layer screens {
+  .grind-reports__by {
+    display: grid;
+    gap: 8px;
+  }
+  .grind-reports__sum {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin: 22px 0 14px;
+    font: 800 var(--t-lead) / 1.2 var(--heading);
+    font-stretch: 82%;
+  }
+  .grind-reports__sum b {
+    font: 900 4.5rem / 0.8 var(--heading);
+    font-stretch: 64%;
+    letter-spacing: -0.02em;
+  }
+  .grind-reports__share {
+    display: flex;
+    gap: 4px;
+    margin: 0 0 22px;
+    padding: 0;
+    list-style: none;
+  }
+  .grind-reports__share > li {
+    flex: 1 1 0;
+    min-inline-size: 2.1rem;
+  }
+  .grind-reports__share i {
+    display: block;
+    block-size: 34px;
+    margin-block-end: 6px;
+    background: var(--rim);
+  }
+  .grind-reports__share i[data-fire] {
+    box-sizing: border-box;
+    border-block: 8px solid var(--rim);
+    background: var(--core);
+  }
+  .grind-reports__share b {
+    display: block;
+    font: 800 var(--t-body) / 1.2 var(--heading);
+    font-stretch: 84%;
+  }
+  .grind-reports__share small {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .grind-reports__table :is(thead, thead tr, thead th) {
+    background: none;
+  }
+  .grind-reports__table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font: 750 var(--t-body) / 1.2 var(--heading);
+    font-variant-numeric: tabular-nums;
+  }
+  .grind-reports__table :is(th, td) {
+    block-size: 56px;
+    padding: 0 0 0 10px;
+    border-block-start: 1px solid var(--line);
+    text-align: end;
+  }
+  .grind-reports__table thead th {
+    block-size: 34px;
+    border: 0;
+    color: var(--muted);
+    font: 600 var(--t-small) / 1.15 var(--heading);
+  }
+  .grind-reports__table tr > :first-child {
+    padding: 0;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  .grind-reports__table th :is(span, a) {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-block-size: 44px;
+    color: inherit;
+    font: 800 1.0625rem / 1.2 var(--heading);
+    font-stretch: 88%;
+    text-decoration: none;
+  }
+  .grind-reports__table th svg,
+  .grind-reports__table th img {
+    flex: none;
+    inline-size: 40px;
+    block-size: 40px;
+  }
+  .grind-reports__table [data-none] {
+    color: var(--muted);
+  }
+  .grind-reports__table td i,
+  .grind-reports__table td small {
+    display: none;
+  }
+  @media (hover: hover) {
+    .grind-reports__table a:hover {
+      text-decoration: underline;
+    }
+  }
+  @media (min-width: 768px) {
+    .grind-reports__by {
+      grid-template-columns: 300px;
+    }
+    .grind-reports__sum b {
+      font-size: 6rem;
+    }
+    .grind-reports__share i {
+      block-size: 46px;
+    }
+    .grind-reports__table td > span {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+    .grind-reports__table td small {
+      display: inline;
+      color: var(--muted);
+      font-size: var(--t-small);
+    }
+    .grind-reports__table :is(th, td small) {
+      white-space: nowrap;
+    }
+    .grind-reports__table td i {
+      display: block;
+      inline-size: clamp(48px, 8vw, 120px);
+      block-size: 10px;
+      margin-inline-end: 10px;
+      background: var(--raised);
+    }
+    .grind-reports__table td i::before {
+      display: block;
+      inline-size: calc(var(--part) * 100%);
+      block-size: 100%;
+      background: var(--snow);
+      content: "";
+    }
+  }
+  @media (min-width: 1100px) {
+    /* The header's corner stands over the end of the band. */
+    .grind-reports__export {
+      padding-inline-end: 120px;
+    }
+  }
+}

@@ -19,10 +19,13 @@ describe("promotion link choices", () => {
   it("uses permanent public guides without a lookup, beta or enrollment link", () => {
     const links = channels(null, "generic", "both");
     expect(links.player).toEqual([
-      { label: "Web guide", url: "https://docs.sharpen.here/player/app" },
+      { label: "Web guide", url: "https://guides.sharpen.here/player/app" },
     ]);
     expect(links.gameday).toEqual([
-      { label: "Web guide", url: "https://docs.sharpen.here/captain/game-day" },
+      {
+        label: "Web guide",
+        url: "https://guides.sharpen.here/captain/game-day",
+      },
     ]);
     expect(channels(data, "generic", "both")).toEqual(links);
     expect(artworkLinks("sharpen", links).map((l) => l.label)).toEqual([

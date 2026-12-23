@@ -20,6 +20,7 @@ import { publicUrl } from "../src/hosts";
 import worker from "../src/index";
 import { rinkPage } from "../src/rink-page";
 import { pageLook } from "../src/shell/look";
+import { themeLink } from "../src/shell/theme-sheet";
 import { SEATTLE } from "../src/stick-puck/packs";
 
 // A day with no holiday on: pages are asserted in the chosen theme.
@@ -169,34 +170,37 @@ async function visit(
   await waitOnExecutionContext(ctx);
   return { response, html, assets };
 }
+const rinks = "https://rinks.sharpen.here";
 describe("public rink pages", () => {
   it("provides all entrances without an account or JavaScript", async () => {
-    const { response, html } = await visit("/rinks/");
+    const { response, html } = await visit("/", "GET", rinks);
     expect(response.status).toBe(200);
     for (const guide of RINK_GUIDES) {
       expect(html).toContain(guide.name);
-      expect(html).toContain(origin + publicRinkPath(guide.id));
+      expect(html).toContain(`${rinks}/${guide.id}`);
     }
-    const head = await visit("/rinks/iceplex", "HEAD");
+    const head = await visit("/iceplex", "HEAD", rinks);
     expect(head.response.status).toBe(200);
     expect(head.html).toBe("");
   });
   it("sends only the clean shell to Assets and no game data or query parameters to link previews", async () => {
     const { response, html, assets } = await visit(
-      "/rinks/iceplex?guild=private-club&room=private-room&sheet=3",
+      "/iceplex?guild=private-club&room=private-room&sheet=3",
+      "GET",
+      rinks,
     );
-    expect(assets.map((r) => r.url)).toEqual([`${origin}/index.html`]);
+    expect(assets.map((r) => r.url)).toEqual([`${rinks}/index.html`]);
     expect(assets[0]?.headers.has("cookie")).toBe(false);
     expect(response.status).toBe(200);
     expect(html).toContain(
       "<title>Kraken Community Iceplex · Rink guide</title>",
     );
-    expect(html).toContain(`rel="canonical" href="${origin}/rinks/iceplex"`);
+    expect(html).toContain(`rel="canonical" href="${rinks}/iceplex"`);
     expect(html).toContain(rinkGuide("iceplex").address);
     expect(html).toContain(rinkGuide("iceplex").checkIn);
     expect(html).toContain(`tel:${rinkGuide("iceplex").phone}`);
     expect(html).toContain(
-      `property="og:image" content="${origin}/rink-cards/iceplex.jpg"`,
+      `property="og:image" content="${rinks}/rink-cards/iceplex.jpg"`,
     );
     expect(html).not.toMatch(/private-|[?&]sheet|Old/);
     expect(response.headers.get("Set-Cookie")).toBeNull();
@@ -206,12 +210,7 @@ describe("public rink pages", () => {
     ["no saved theme", "", "app"],
     ["an unknown theme", 'sharpen_theme="><script>', "app"],
   ] as const)("paints the page first for %s", async (_, cookie, theme) => {
-    const { response, html } = await visit(
-      "/rinks/iceplex",
-      "GET",
-      origin,
-      cookie,
-    );
+    const { response, html } = await visit("/iceplex", "GET", rinks, cookie);
     const { attributes, ground } = pageLook("launcher", "loud", theme, null);
     for (const [name, value] of Object.entries(attributes))
       expect(html).toContain(`${name}="${value}"`);
@@ -225,26 +224,57 @@ describe("public rink pages", () => {
     expect(html).toContain('property="og:site_name" content="Sharpen"');
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
   });
-  it("redirects a misplaced guide and rejects unknown or nested slugs", async () => {
-    const { response, assets } = await visit(
-      "/rinks/renton?sheet=2",
-      "GET",
-      "https://stride.sharpen.here",
+  it.each([
+    ["a chosen theme", "sharpen_theme=pride", "2027-04-15T20:00:00Z"],
+    ["the day's holiday", "", "2027-06-01T20:00:00Z"],
+  ])("wears %s on the rinks' host", async (_, cookie, now) => {
+    vi.setSystemTime(Date.parse(now));
+    for (const path of ["/", "/iceplex"]) {
+      const { html } = await visit(path, "GET", rinks, cookie);
+      expect(html, path).toContain(themeLink("pride"));
+    }
+  });
+  it("redirects the old and misplaced addresses, with the query", async () => {
+    for (const host of [origin, "https://stride.sharpen.here"]) {
+      const { response, assets } = await visit(
+        "/rinks/renton?sheet=2",
+        "GET",
+        host,
+      );
+      expect(response.status, host).toBe(301);
+      expect(response.headers.get("location")).toBe(`${rinks}/renton?sheet=2`);
+      expect(assets).toHaveLength(0);
+    }
+    const list = await visit("/rinks/");
+    expect(list.response.status).toBe(301);
+    expect(list.response.headers.get("location")).toBe(`${rinks}/`);
+    const prefixed = await visit("/rinks/everett?sheet=1", "GET", rinks);
+    expect(prefixed.response.headers.get("location")).toBe(
+      `${rinks}/everett?sheet=1`,
     );
-    expect(response.status).toBe(301);
-    expect(response.headers.get("location")).toBe(
-      `${origin}/rinks/renton?sheet=2`,
-    );
-    expect(assets).toHaveLength(0);
+  });
+  it("rejects unknown or nested slugs and dashboard paths", async () => {
     for (const path of [
-      "/rinks/unknown",
-      "/rinks/iceplex/private",
-      "/rinks/constructor",
+      "/unknown",
+      "/iceplex/private",
+      "/constructor",
+      "/dashboard",
     ]) {
-      const missing = await visit(path);
+      const missing = await visit(path, "GET", rinks);
       expect(missing.response.status, path).toBe(404);
       expect(missing.assets).toHaveLength(0);
     }
+  });
+  it("lists the pages for crawlers on their own host", async () => {
+    const sitemap = await visit("/sitemap.xml", "GET", rinks);
+    expect(sitemap.assets).toHaveLength(0);
+    expect(sitemap.response.headers.get("Content-Type")).toContain("xml");
+    expect(sitemap.html).toContain(`<loc>${rinks}/</loc>`);
+    for (const guide of RINK_GUIDES)
+      expect(sitemap.html).toContain(`<loc>${rinks}/${guide.id}</loc>`);
+    const robots = await visit("/robots.txt", "GET", rinks);
+    expect(robots.assets).toHaveLength(0);
+    expect(robots.html).toContain(`Sitemap: ${rinks}/sitemap.xml`);
   });
 });
 

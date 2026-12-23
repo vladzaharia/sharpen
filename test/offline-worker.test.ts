@@ -356,7 +356,7 @@ describe("a saved page", () => {
       "1",
       0,
       { app: "docs", mark: "<script", pages: { "/docs/player": hashes } },
-      "https://docs.sharpen.here",
+      "https://guides.sharpen.here",
     );
     const pages = await store.open("sharpen-offline:docs:pages");
     await pages.put("/player", planted());
@@ -365,10 +365,14 @@ describe("a saved page", () => {
     failing.add("/unknown");
     const page = await docs.get("/player", "navigate");
     expect(page?.headers.get("Content-Security-Policy")).toBe(
-      hashedPolicy(hashes, "https://docs.sharpen.here", "; worker-src 'self'"),
+      hashedPolicy(
+        hashes,
+        "https://guides.sharpen.here",
+        "; worker-src 'self'",
+      ),
     );
     expect(page?.headers.get("Content-Security-Policy")).toContain(
-      "style-src-elem 'sha256-b' https://docs.sharpen.here/assets/sharpen-ui-1.css;",
+      "style-src-elem 'sha256-b' https://guides.sharpen.here/assets/sharpen-ui-1.css;",
     );
     await expect(docs.get("/unknown", "navigate")).rejects.toThrow();
   });

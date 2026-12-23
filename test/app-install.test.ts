@@ -400,7 +400,7 @@ describe("host-rooted manifests", () => {
     },
   );
 
-  it.each(["sharpen.here", "go", "docs"])(
+  it.each(["sharpen.here", "go", "guides", "rinks"])(
     "%s has no host manifest",
     async (name) => {
       const host = name === "sharpen.here" ? name : `${name}.sharpen.here`;

@@ -1,0 +1,616 @@
+@layer screens {
+  .grind-labels-page {
+    display: contents;
+  }
+  .grind-labels-page .ui-band__action {
+    margin-inline-start: auto;
+  }
+  .grind-labels-page__stock {
+    container-type: inline-size;
+  }
+  .grind-labels-page__owner,
+  .grind-labels-page__who {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-inline-size: 0;
+  }
+  .grind-labels-page__owner {
+    min-block-size: 52px;
+  }
+  .grind-labels-page__owner > p {
+    flex: 1 1 8rem;
+    min-inline-size: 0;
+    margin: 0;
+  }
+  .grind-labels-page__owner :is(strong, span, code) {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+  .grind-labels-page__owner[data-asked] code {
+    font-size: 0.9375rem;
+  }
+  .grind-labels-page__stock > .grind-rings-page__ghosts {
+    margin-block-start: 32px;
+  }
+  .grind-labels-page__owner p > strong {
+    font: 700 var(--t-body) / 1.25 var(--body, inherit);
+  }
+  .grind-labels-page__owner p > :is(span, code) {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .grind-labels-page
+    :is(.grind-labels-page__owner, .grind-labels-page__who)
+    > i,
+  .grind-labels-page__owner > i,
+  .grind-labels-page__rows i {
+    flex: none;
+    inline-size: 40px;
+    block-size: 40px;
+    border-radius: 6px;
+  }
+  .grind-labels-page__who > i[data-open],
+  .grind-labels-page__owner > i,
+  .grind-labels-page__rows i {
+    box-shadow: inset 0 0 0 2px var(--steel);
+  }
+
+  /* One player's labels. */
+  .grind-labels-page__for {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 12px;
+    margin-block-end: 18px;
+  }
+  .grind-labels-page__for > :first-child {
+    flex: 1 1 12rem;
+  }
+  .grind-labels-page__for > div:last-child {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* Batches, each a small paper of its labels. */
+  .grind-labels-page__papers {
+    display: flex;
+    gap: 14px;
+    margin-inline: calc(var(--pad, 16px) * -1);
+    padding: 2px var(--pad, 16px) 18px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-padding-inline: var(--pad, 16px);
+  }
+  .grind-labels-page__papers > button:not([class]) {
+    display: grid;
+    flex: none;
+    align-content: end;
+    justify-items: start;
+    padding: 6px 0 0;
+    border: 0;
+    border-radius: 4px;
+    outline-offset: 4px;
+    background: none;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .grind-labels-page__papers b {
+    margin-block-start: 10px;
+    font: 850 var(--t-lead) / 1 var(--heading);
+    font-stretch: 82%;
+    white-space: nowrap;
+  }
+  .grind-labels-page__papers small {
+    margin-block-start: 4px;
+    color: var(--muted);
+    font: 600 var(--t-small) / 1.3 var(--body, inherit);
+    white-space: nowrap;
+  }
+  .grind-labels-page__papers > button[class] {
+    flex: none;
+    align-self: center;
+    margin-inline-start: 6px;
+  }
+  .grind-labels-page__paper {
+    display: inline-grid;
+    grid-template-columns: repeat(var(--cols), var(--cell, 13px));
+    justify-content: start;
+    align-content: start;
+    gap: 3px;
+    padding: 8px;
+    border-radius: 3px;
+    background: var(--paint);
+  }
+  .grind-labels-page__paper[data-many] {
+    --cell: 6px;
+  }
+  .grind-labels-page__paper > i {
+    aspect-ratio: 1;
+    border-radius: 2px;
+    background: var(--paint-off);
+  }
+  .grind-labels-page__paper[data-many] > i {
+    border-radius: 1px;
+  }
+  .grind-labels-page__paper > i[data-is="assigned"] {
+    background: var(--paint-ink);
+  }
+  .grind-labels-page__paper > i:is([data-is="unassigned"], [data-is="blank"]) {
+    background: none;
+    box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  }
+  .grind-labels-page__paper > i[data-is="revoked"] {
+    background: linear-gradient(
+      to top right,
+      transparent 44%,
+      var(--line-strong) 44% 56%,
+      transparent 56%
+    );
+  }
+  .grind-labels-page__papers
+    > button[aria-pressed="true"]
+    .grind-labels-page__paper {
+    box-shadow: 0 0 0 4px var(--accent);
+  }
+  .grind-labels-page__papers > button[aria-pressed="true"] b {
+    color: var(--accent-text, var(--accent));
+  }
+
+  .grind-labels-page__tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    margin-block-end: 8px;
+  }
+  .grind-labels-page__tools > :first-child {
+    flex: 1 1 100%;
+  }
+  .grind-labels-page__print {
+    order: 1;
+    flex: 1 0 100%;
+  }
+  .grind-labels-page__tools > .ui-chips {
+    order: 2;
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    margin-inline: calc(var(--pad, 16px) * -1);
+    padding-inline: var(--pad, 16px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .grind-labels-page__tools .ui-chips__chip {
+    flex: none;
+  }
+
+  .grind-labels-page__list td {
+    block-size: 63px;
+    padding-block: 6px;
+    font-size: 1.0625rem;
+  }
+  .grind-labels-page__list :is(th, td):first-child {
+    padding-inline-start: 0;
+  }
+  .grind-labels-page__list :is(th, td):last-child {
+    padding-inline-end: 0;
+    text-align: end;
+  }
+  .grind-labels-page__list td:last-child {
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .grind-labels-page__list tr {
+    position: relative;
+  }
+  .grind-labels-page__who a {
+    min-block-size: 0;
+    color: inherit;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .grind-labels-page__who a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .grind-labels-page__who small {
+    display: none;
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-weight: 600;
+  }
+  .grind-labels-page__who em {
+    display: inline-block;
+    margin-inline-start: 8px;
+    padding: 3px 6px;
+    border-radius: 4px;
+    background: var(--steel);
+    color: var(--frost);
+    font: 650 0.75rem / 1 var(--body, inherit);
+  }
+  .grind-labels-page__list code {
+    color: var(--frost);
+    font:
+      500 0.9375rem / 1.2 ui-monospace,
+      "SF Mono",
+      Menlo,
+      monospace;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .grind-labels-page__off {
+    color: var(--muted);
+    font-weight: 500;
+    cursor: default;
+  }
+  .grind-labels-page__off code {
+    color: var(--muted);
+    text-decoration: line-through;
+  }
+  .grind-labels-page__on {
+    background: var(--raised);
+    box-shadow: inset 4px 0 0 var(--accent);
+  }
+  .grind-labels-page__pager {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    margin-block-start: 16px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  /* The mat is as wide as the pane. Its wrapper is the measure: one inch is --in. */
+  .grind-labels-page__mat {
+    container-type: inline-size;
+  }
+  .grind-labels-page__mat > div {
+    --in: calc((100cqi + 2 * var(--layer-end)) / 4);
+    --run: calc((100cqi + var(--layer-start) + var(--layer-end)) * var(--tan));
+    position: relative;
+    block-size: calc(var(--run) + var(--in) * 2.06 + 18px);
+    /* Up to the slope of the head, in the sheet and in the pane. */
+    margin: calc(-15px - var(--run)) calc(var(--layer-end) * -1) 0
+      calc(var(--layer-start) * -1);
+    overflow: clip;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--run)), 0 100%);
+  }
+  .grind-labels-page__cloth,
+  .grind-labels-page__mat ol > svg {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: var(--layer-start);
+    inline-size: calc(var(--in) * 4);
+    block-size: auto;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .grind-labels-page__mat > div > img {
+    position: absolute;
+    inset-block-end: calc(
+      (var(--w) * var(--in) + var(--layer-start)) *
+      var(--tan) +
+      var(--in) *
+      0.24 +
+      12px
+    );
+    inset-inline-start: var(--layer-start);
+    inline-size: calc(var(--w) * var(--in));
+    max-inline-size: none;
+    block-size: calc(var(--h) * var(--in));
+  }
+  .grind-labels-page__mat ol {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    block-size: calc(var(--in) * 0.24);
+    margin: 0;
+    padding: 0 0 0 var(--layer-start);
+    list-style: none;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .grind-labels-page__mat li {
+    flex: none;
+    inline-size: var(--in);
+    padding: 7px 0 0 6px;
+    color: var(--paint-ink);
+    font: 650 0.75rem / 1 var(--body, inherit);
+  }
+  .grind-labels-page__mat > div[data-waiting] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+  }
+  .grind-labels-page__foot {
+    inline-size: 100%;
+  }
+  .grind-labels-page__mat .grind-rings-page__unread {
+    background: var(--ground);
+    margin-inline: 0;
+    padding-inline: var(--layer-start) var(--layer-end);
+    font-size: 0.9375rem;
+  }
+  .grind-labels-page__ghost {
+    justify-self: center;
+    inline-size: calc(var(--in) * 1.25);
+    block-size: calc(var(--in) * 1.25);
+    border-radius: 6px;
+    background: var(--paint-ink);
+    opacity: 0.12;
+  }
+  .grind-labels-page__code {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-block-size: 44px;
+    margin: -6px 0;
+  }
+  .grind-labels-page__code code {
+    font:
+      600 1.0625rem / 1.2 ui-monospace,
+      "SF Mono",
+      Menlo,
+      monospace;
+    letter-spacing: 0.01em;
+  }
+  .grind-labels-page__code button {
+    color: var(--muted);
+  }
+  .grind-labels-page__code > span {
+    margin-inline-start: auto;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .grind-labels-page__form {
+    display: grid;
+    gap: 18px;
+  }
+  .grind-labels-page__name > strong,
+  .grind-labels-page__design strong,
+  .grind-labels-page__print strong {
+    display: block;
+    margin-block-end: 8px;
+    font: 700 var(--t-body) / 1.2 var(--body, inherit);
+  }
+  .grind-labels-page__name > input {
+    inline-size: 100%;
+  }
+  .grind-labels-page__design,
+  .grind-labels-page__print {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: end;
+    gap: 18px 12px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .grind-labels-page__two {
+    grid-template-columns: minmax(max-content, 1.13fr) minmax(max-content, 1fr);
+  }
+  .grind-labels-page__two > button {
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+  /* Height and copies stand with the buttons, in reach on a short sheet. */
+  .grind-labels-page__print {
+    margin-block-end: 12px;
+  }
+  .grind-labels-page__design > :first-child {
+    grid-column: 1 / -1;
+  }
+  .grind-labels-page__print .grind-rings-page__count button {
+    inline-size: 44px;
+  }
+  .grind-labels-page__print .grind-rings-page__count input {
+    flex: 1;
+    inline-size: 0;
+    min-inline-size: 0;
+  }
+  .grind-labels-page__cost {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 12px;
+    font-weight: 600;
+  }
+  .grind-labels-page__cost > svg {
+    flex: none;
+    color: var(--error);
+  }
+
+  .grind-labels-page__rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .grind-labels-page__rows li + li {
+    border-block-start: 1px solid var(--rule);
+  }
+  .grind-labels-page__rows button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    inline-size: 100%;
+    min-block-size: 58px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .grind-labels-page__rows strong {
+    font-weight: 700;
+  }
+  .grind-labels-page__rows span:last-of-type {
+    margin-inline-start: auto;
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-weight: 600;
+  }
+  .grind-labels-page__left {
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .grind-labels-page__new {
+    display: grid;
+    gap: 14px;
+    container-type: inline-size;
+  }
+  .grind-labels-page__new > .grind-labels-page__paper {
+    outline: 1px solid var(--rule);
+    display: grid;
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  }
+  .grind-labels-page__line {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 12px;
+    margin: 0;
+    font-weight: 650;
+  }
+  .grind-labels-page__line[data-off] {
+    visibility: hidden;
+  }
+  .grind-labels-page__line > strong {
+    font-weight: 750;
+  }
+
+  /* A US Letter page to scale: 8.5 in across, a sticker of 1.25 in, 2 mm between two. */
+  .grind-labels-page__letters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    justify-items: center;
+    gap: 14px;
+    margin-block: 14px;
+  }
+  .grind-labels-page__letters > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 0.93cqi;
+    box-sizing: border-box;
+    inline-size: 100%;
+    max-inline-size: 340px;
+    aspect-ratio: 8.5 / 11;
+    padding: 4.7%;
+    border-radius: 3px;
+    /* The paper’s edge on the white pane of the light side. */
+    outline: 1px solid var(--rule);
+    background: var(--paint);
+  }
+  .grind-labels-page__letters img {
+    inline-size: 16.23%;
+    block-size: auto;
+    aspect-ratio: 1;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .grind-labels-page__paper {
+      transition: translate 160ms var(--ease, ease);
+    }
+    .grind-labels-page__mat > div > img {
+      animation: grind-label-laid 200ms var(--ease, ease);
+    }
+    .grind-labels-page__new i {
+      animation: grind-label-cell 160ms var(--ease, ease) backwards;
+      animation-delay: min(calc(var(--i) * 6ms), 160ms);
+    }
+    .grind-labels-page__paper[data-made] > i {
+      animation: grind-label-cell 180ms var(--ease, ease) backwards;
+      animation-delay: min(calc(var(--i) * 7ms), 420ms);
+    }
+    @media (hover: hover) {
+      .grind-labels-page__papers > button:hover .grind-labels-page__paper {
+        translate: 0 -3px;
+      }
+    }
+  }
+  @media (max-width: 767px) {
+    .grind-labels-page__list :is(th, td):is(:nth-child(2), :nth-child(4)) {
+      display: none;
+    }
+    .grind-labels-page__list :is(th, td):nth-child(3) {
+      padding-inline-end: 0;
+    }
+    .grind-labels-page__list code {
+      font-size: 0.8125rem;
+    }
+    .grind-labels-page__who small {
+      display: block;
+    }
+  }
+  @media (max-width: 374px) {
+    .grind-labels-page__list code {
+      font-size: 0.75rem;
+    }
+  }
+  @media (min-width: 768px) {
+    .grind-labels-page__stock .grind-rings-page__unread {
+      inline-size: fit-content;
+      gap: 12px;
+      margin-block: 26px 6px;
+    }
+    .grind-labels-page__paper:not([data-many]) {
+      --cell: 14px;
+    }
+    .grind-labels-page__list :is(th, td):first-child {
+      inline-size: 34%;
+    }
+    .grind-labels-page__print,
+    .grind-labels-page__tools > .ui-chips {
+      order: 0;
+      flex: none;
+      margin-inline: 0;
+    }
+    .grind-labels-page__tools > .ui-chips {
+      padding-inline: 0;
+    }
+    .grind-labels-page__list :is(th, td):first-child {
+      padding-inline-start: 12px;
+    }
+    .grind-labels-page__list :is(th, td):last-child {
+      padding-inline-end: 12px;
+    }
+    @container (max-width: 720px) {
+      .grind-labels-page__print {
+        margin-inline-start: auto;
+      }
+    }
+    .grind-labels-page__tools > :first-child {
+      flex: 1 1 14rem;
+    }
+    @container (max-width: 720px) {
+      .grind-labels-page__tools > :first-child {
+        flex-basis: 100%;
+      }
+    }
+    @container (max-width: 560px) {
+      .grind-labels-page__list :is(th, td):nth-child(4) {
+        display: none;
+      }
+    }
+  }
+}
+
+@keyframes grind-label-cell {
+  from {
+    scale: 0;
+  }
+}
+@keyframes grind-label-laid {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}

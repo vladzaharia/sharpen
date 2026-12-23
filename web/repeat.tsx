@@ -15,12 +15,10 @@ const units = {
 };
 export function RepeatFields({
   rule,
-  compact,
   onChange,
   date,
 }: {
   rule?: RepeatRule;
-  compact?: boolean;
   onChange: (rule: RepeatRule | undefined) => void;
   date: string;
 }) {
@@ -48,7 +46,7 @@ export function RepeatFields({
             );
           }}
         >
-          <option value="">{compact ? "Once" : "Does not repeat"}</option>
+          <option value="">Does not repeat</option>
           <option value="daily">Daily</option>
           <option value="weekly">Weekly</option>
           <option value="monthly">Monthly</option>

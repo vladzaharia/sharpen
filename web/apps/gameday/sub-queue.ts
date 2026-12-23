@@ -34,6 +34,7 @@ export type Candidate = {
   position: string | null;
   clash: boolean;
   off: boolean;
+  out?: true;
   name: string;
   availableUntil?: number;
   alsoAt?: string[];

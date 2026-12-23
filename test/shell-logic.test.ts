@@ -270,6 +270,18 @@ describe("the place of a page", () => {
     expect(placeOf(pathname, entries)?.id).toBe(id);
   });
 
+  it("keeps a place marked on the pages that stand under it", () => {
+    const entries = [
+      place("bench", { to: "/grind?guild=1" }),
+      place("sessions", {
+        to: "/grind/sessions?guild=1",
+        also: ["/grind/schedule"],
+      }),
+    ];
+    expect(placeOf("/grind/schedule", entries)?.id).toBe("sessions");
+    expect(placeOf("/grind/walk-in", entries)?.id).toBe("bench");
+  });
+
   it("knows which view of a page is shown", () => {
     const at = (to: string) => place(to, { to });
     const views = [
@@ -312,4 +324,10 @@ describe("the bar of a phone", () => {
       expect(at("/apps/gameday/g1", `?guild=1&tab=${tab}`)).toBeUndefined();
     },
   );
+  it("lights the main place while its work is open on the front page", () => {
+    const working = { ...bar, working: true };
+    expect(barPlace("/apps/gameday", "?guild=1", working, undefined)).toBe(
+      "main",
+    );
+  });
 });

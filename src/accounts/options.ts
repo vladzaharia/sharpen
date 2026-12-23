@@ -12,6 +12,7 @@ import {
   cookieDomain,
   HOST_ROLES,
   hostMode,
+  hostRole,
   originOf,
   productionOrigins,
 } from "../hosts";
@@ -77,7 +78,11 @@ export function accountOrigins(origin: string): string[] {
   return [
     ...HOST_ROLES.map((role) => originOf(origin, role)),
     ...(mode === "production" ? productionOrigins() : []),
-  ];
+  ].filter((each) => {
+    // The public guides and rink pages sign nobody in.
+    const role = hostRole(new URL(each).hostname);
+    return role !== "docs" && role !== "rinks";
+  });
 }
 
 type HookContext = GenericEndpointContext | null;

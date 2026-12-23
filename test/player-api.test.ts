@@ -31,9 +31,9 @@ import { localDate, mondayOf } from "../src/stick-puck/time";
 import { type Session, sessionKey } from "../src/stick-puck/types";
 import { type CardGame, GAME_SQL } from "../src/team/card";
 import { saveDutiesOn } from "../src/team/duties";
-import { confirmation } from "../src/team/game-discord";
 import { answerRowView } from "../src/team/gameday";
 import { teamModule } from "../src/team/module";
+import { clashWith } from "../src/team/my-games";
 import { setPhone } from "../src/team/phone";
 import { saveTeamKind } from "../src/team/positions";
 import { effectiveRank } from "../src/team/ranks";
@@ -1860,19 +1860,10 @@ describe("Player app fields", () => {
             "me",
             teamId,
           );
-        const text = JSON.stringify(
-          confirmation(
-            sql,
-            sql.exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, target).one(),
-            "me",
-            "in",
-            NOW,
-            rank,
-            false,
-            undefined,
-          ),
-        );
-        return [near, farther].find((id) => text.includes(`:${id}:out-other`));
+        const game = sql
+          .exec<CardGame>(`${GAME_SQL} WHERE games.id = ?`, target)
+          .one();
+        return clashWith(sql, "me", game, NOW, rank)?.id;
       });
       return { web, discord };
     };

@@ -68,7 +68,7 @@ const GROUP_NAMES = new Map(GROUPS);
 const UNLISTED = "plus";
 const UNLISTED_NAMES = new Map([[UNLISTED, "Hone+"]]);
 const PLUS_STYLE =
-  ".hplus{display:inline-flex;padding:10px 14px;background:#000;color:#12e8ca}.hplus svg{width:auto;height:28px;fill:currentColor}";
+  ".site{--accent:#12e8ca}.top38{position:relative}.hplus{position:absolute;top:7px;right:var(--side);padding:6px 16px;background:#000;color:var(--accent);clip-path:polygon(12% 0,100% 0,88% 100%,0 100%)}.hplus svg{display:block;width:auto;height:22px;fill:currentColor}@media (min-width:600px) and (max-width:1099px){.top38--page .big{padding-top:44px}}@media (min-width:1100px){.hplus{top:26px;padding:18px 40px}.hplus svg{height:clamp(44px,6vw,92px)}}";
 const FIELDS = ["title", "description", "group", "order"];
 /** The pages outside /docs that a guide may link to. */
 const SITE_ROUTES = new Set([
@@ -641,10 +641,9 @@ for (const page of pages) {
           prev: order[at - 1],
           next: at < 0 ? undefined : order[at + 1],
           hasShots: !dev && body.includes('class="zoom"'),
+          sign: hidden ? PLUS_MARK : "",
         })
-  ).replace("{{slot:body}}", () =>
-    dev ? "{{slot:body}}" : (hidden ? PLUS_MARK : "") + body,
-  );
+  ).replace("{{slot:body}}", () => (dev ? "{{slot:body}}" : body));
   // An example brings its own base rules; the frame around it keeps the site's.
   const look = homeStyles(shell, dev ? EXAMPLES : "");
   const whole = dev ? shell.replace("{{slot:body}}", () => body) : shell;

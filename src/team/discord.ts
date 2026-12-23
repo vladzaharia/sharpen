@@ -2,9 +2,19 @@ import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { TEAMS_OFF, TEAMS_UNAVAILABLE } from "../copy";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
+import { press, row, text, view } from "../discord/parts";
+import { refuse } from "../discord/refusals";
+import { CALENDAR_HANDLERS, calendarView } from "../discord/views/calendar";
+import {
+  everythingHandlers,
+  everythingView,
+} from "../discord/views/everything";
+import { NEXT_HANDLERS, nextView } from "../discord/views/next";
+import { answerTo, four, guildOf } from "../discord/views/private";
+import { CHANGE_HANDLERS } from "../discord/views/what-changed";
 import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
-import type { Interaction, MessageRows } from "../protocol";
+import type { Interaction, Message, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import { alertLate, alertManage, alertRetry, alertSheet } from "./alerts";
 import { APPEAL_HANDLERS } from "./appeal-discord";
@@ -43,6 +53,7 @@ import {
 } from "./game-discord";
 import { GAME_EXTRAS_HANDLERS } from "./game-extras-discord";
 import { alertSync } from "./league/discord";
+import { teamMembership } from "./league/matching";
 import { ANSWER_FOR, MANAGE_HANDLERS } from "./manage-discord";
 import { noThanks } from "./offer-discord";
 import { dmPhoneChange, dmPhoneClear, dmPhoneSubmit } from "./phone-discord";
@@ -72,6 +83,7 @@ import { teamRoom } from "./rink/room";
 import { privatePlaceLine } from "./rink/room-controls";
 import { ROOM_HANDLERS } from "./rink/room-discord";
 import {
+  rulebooks,
   rulesAutocomplete,
   rulesCommand,
   rulesComponent,
@@ -79,6 +91,7 @@ import {
 import { scheduleAlert } from "./schedule-alerts";
 import { filmHandler, leadersHandler, statsHandler } from "./stats-discord";
 import { DM_SUB_HANDLERS, SUB_HANDLERS } from "./subs-discord";
+import { people } from "./whos-in";
 
 export {
   parseTeamId,
@@ -141,28 +154,142 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
   },
   rules: rulesComponent,
   me: (context) => {
-    const { action = "", subject, arg } = context.target;
+    const { action = "", subject } = context.target;
     if (/^(train|group)(-|$)/.test(action)) {
       if (action !== "train") return training(context, subject);
-      const teams = memberTeams(context.core, context.actor);
-      const picked = subject === "-" ? context.i.data?.values?.[0] : subject;
-      const team = picked ? teams.find((t) => t.id === picked) : teams[0];
-      return training(
-        context,
-        team?.id ?? "-",
-        team ? teamPicker(teams, team, arg, "train") : [],
-      );
+      return openTraining(context);
     }
     const handler = ME_HANDLERS[action];
     if (!handler) throw unknownControl();
     return handler(context);
   },
 };
+function openTraining(context: TeamContext) {
+  const { subject, arg } = context.target;
+  const teams = memberTeams(context.core, context.actor);
+  const picked = subject === "-" ? context.i.data?.values?.[0] : subject;
+  const team = picked ? teams.find((t) => t.id === picked) : teams[0];
+  return training(
+    context,
+    team?.id ?? "-",
+    team ? teamPicker(teams, team, arg, "train") : [],
+  );
+}
+
+/** The teams this member captains or is an alternate of. */
+function written(core: Core, actor: Actor) {
+  const sql = core.storage.sql;
+  const personId = personOf(sql, actor.id);
+  if (!personId) return [];
+  const roles = rankRoles(core);
+  return memberTeams(core, actor).filter((team) => {
+    const rank = effectiveRank(sql, roles, personId, team.id, actor.roles);
+    return rank === "captain" || rank === "alternate";
+  });
+}
+
+/** Manage: the Captain's view of a team they write for. */
+const manage: TeamHandler = ({ core, i, actor, access }) => {
+  const reply = teamCommand(
+    core,
+    actor,
+    access.manager,
+    written(core, actor)[0]?.id,
+  );
+  return (i.message?.flags ?? 0) & 64 ? { type: 7, data: reply.data } : reply;
+};
+
+/** Who writes for the member's first team, by first name, for a refusal's line. */
+function writers(core: Core, actor: Actor) {
+  const sql = core.storage.sql;
+  const team = memberTeams(core, actor)[0];
+  const roles = rankRoles(core);
+  if (!team) return "a Captain or an Alternate";
+  // A rank given by hand counts even without a roster entry.
+  const candidates = new Set([
+    ...teamMembership(sql, team.id).map((member) => member.personId),
+    ...sql
+      .exec<{ person_id: string }>(
+        "SELECT person_id FROM team_rank_overrides WHERE team_id = ?",
+        team.id,
+      )
+      .toArray()
+      .map((given) => given.person_id),
+  ]);
+  const known = people(sql);
+  const names = [...candidates].flatMap((personId) => {
+    const rank = effectiveRank(sql, roles, personId, team.id);
+    const person = known.get(personId);
+    return person && (rank === "captain" || rank === "alternate")
+      ? [escapeMarkdown(person.name.split(" ")[0] ?? person.name)]
+      : [];
+  });
+  const who = names.join(" and ");
+  return names.length && names.length < 3 && who.length <= 25
+    ? who
+    : "a Captain or an Alternate";
+}
+
+/**
+ * The long-press entries. Discord lists them for everybody, so each answers a
+ * player with what they can do: a season, or who may answer for others.
+ */
+const HELD_ENTRIES: Partial<Record<string, TeamHandler>> = {
+  Stats: (context) => {
+    const subject = personOf(
+      context.core.storage.sql,
+      context.i.data?.target_id ?? "",
+    );
+    return statsHandler({
+      ...context,
+      target: { ...context.target, subject: subject ?? "unknown" },
+    });
+  },
+  "Ask to sub": forOthers,
+  "Answer for them": forOthers,
+  "Take as an answer": forOthers,
+};
+function forOthers(context: TeamContext) {
+  if (written(context.core, context.actor).length) return manage(context);
+  return privateMessage(
+    refuse(
+      "answer_others",
+      { who: writers(context.core, context.actor) },
+      { rows: [row([press("next", "tm:me:-:next")])] },
+    ),
+  );
+}
+
+const ownViews = (
+  context: TeamContext,
+): Partial<Record<string, TeamHandler>> => {
+  const rules: TeamHandler = (own) =>
+    answerTo(own, rulebooks(own.core, own.dm).open());
+  if (context.dm) return { ...DM_HANDLERS, rules };
+  return {
+    ...ME_HANDLERS,
+    rules,
+    profile: (own) => {
+      if (!own.core.profileCard) throw unknownControl();
+      return answerTo(own, own.core.profileCard());
+    },
+    ...(written(context.core, context.actor).length && { manage }),
+  };
+};
+/** The private place: the same handlers in a server and in a direct message. */
+const VIEW_HANDLERS: Partial<Record<string, TeamHandler>> = {
+  ...NEXT_HANDLERS,
+  "my-games": (context) => answerTo(context, nextView(context)),
+  ...CALENDAR_HANDLERS,
+  ...everythingHandlers(ownViews),
+  ...CHANGE_HANDLERS,
+};
 /** The member's own controls, `tm:me:<subject>:<action>`, by action. */
 export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...ME_GAME_HANDLERS,
   ...PREFS_HANDLERS,
   ...APPEAL_HANDLERS,
+  ...VIEW_HANDLERS,
   ranks: meRanks,
   reminders: dmReminders,
   "reminders-submit": dmRemindersSubmit,
@@ -184,6 +311,7 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...ROOM_HANDLERS,
   ...DM_SUB_HANDLERS,
   ...PREFS_HANDLERS,
+  ...VIEW_HANDLERS,
   "no-thanks": noThanks,
   "phone-clear": dmPhoneClear,
   "phone-change": dmPhoneChange,
@@ -199,6 +327,22 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   rules: dmRules,
   appeals: dmAppeals,
   "appeal-sent": dmAppealSent,
+  // Training is built on the server's own controls.
+  train: (context) =>
+    answerTo(
+      context,
+      view({
+        body: [
+          text("### Training opens in your team's server"),
+          row([
+            press("training", webUrl("/apps/player", guildOf(context)), {
+              label: "Open Stride",
+            }),
+          ]),
+        ],
+        ways: four(context, "next"),
+      }),
+    ),
 };
 
 type MemberTeam = {
@@ -283,7 +427,7 @@ function teamPicker(
   return rows;
 }
 
-/** `/team`: the next game of the member's team with its answer buttons; with several teams, a select picks which. */
+/** A team's next game with a Captain's controls (Everything, Manage). */
 function teamCommand(
   core: Core,
   actor: Actor,
@@ -365,6 +509,13 @@ function pickTeam({ core, i, actor, access, target }: TeamContext) {
   return (i.message?.flags ?? 0) & 64 ? { type: 7, data: reply.data } : reply;
 }
 
+const SLASH_VIEWS: Partial<Record<string, (context: TeamContext) => Message>> =
+  {
+    next: nextView,
+    calendar: calendarView,
+    everything: (context) => everythingView(context, ownViews),
+  };
+
 /** Every `tm:` interaction and `/team`, in a server or (with `dm`) in a direct message. */
 export function routeTeam(
   core: Core,
@@ -391,7 +542,20 @@ export function routeTeam(
     return rulesCommand(core, i);
   }
   if (!on) return refuseOff(TEAMS_OFF);
-  if (i.type === 2) return teamCommand(core, actor, access.manager);
+  if (i.type === 2) {
+    const context = {
+      core,
+      i,
+      actor,
+      access,
+      dm,
+      target: { scope: "me" as const, subject: "-" },
+    };
+    const entry = HELD_ENTRIES[i.data?.name ?? ""];
+    if (entry) return entry(context);
+    const shown = SLASH_VIEWS[i.data?.name ?? ""] ?? nextView;
+    return answerTo(context, shown(context));
+  }
   const target = parseTeamId(i.data?.custom_id ?? "");
   // A DM id clicked in a server, or a server id in a DM, is not a control here.
   // The phone controls also sit on the profile card the member opens in a server,

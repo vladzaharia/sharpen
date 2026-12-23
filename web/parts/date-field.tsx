@@ -27,7 +27,7 @@ function Both() {
       value={value}
       onValueChange={setValue}
       timeZone="America/Los_Angeles"
-      error="That time does not exist on this day."
+      error="Choose another time."
     />
   );
 }
