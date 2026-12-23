@@ -7,6 +7,13 @@
   motion();
   reduced.addEventListener("change", motion);
 
+  // A guide opened or left out of sight has its cut skipped. Nobody waits for that
+  // answer, and the browser would report it as a failure of the page.
+  for (const type of ["pageswap", "pagereveal"])
+    addEventListener(type, ({ viewTransition }) =>
+      viewTransition?.ready.catch(() => {}),
+    );
+
   const $ = (selector, within = document) => within.querySelector(selector);
   const $$ = (selector, within = document) => [
     ...within.querySelectorAll(selector),

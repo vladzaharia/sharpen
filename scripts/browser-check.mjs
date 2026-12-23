@@ -1380,8 +1380,8 @@ try {
     await refresh.click();
     const failure = page.getByRole("alert");
     await failure.waitFor();
-    await page.getByLabel("Search", { exact: true }).fill("hollow");
-    assert.equal(await failure.textContent(), "Unable to load emojis.");
+    await page.getByLabel("Search emojis", { exact: true }).fill("hollow");
+    assert.match(await failure.textContent(), /^Emojis did not load/);
     assert.equal(await page.locator("#emoji-grid li").count(), 0);
     await refresh.click();
     await page.locator("#emoji-grid li").first().waitFor();
