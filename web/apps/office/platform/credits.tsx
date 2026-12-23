@@ -488,7 +488,8 @@ export function CreditsPage({ guild }: { guild: string }) {
               </div>
               {recipient?.teamId === club.id && !club.archived && (
                 <Grant
-                  key={first.csrf}
+                  // What was typed, and its request id, belong to one recipient.
+                  key={`${first.csrf}/${recipient.teamId}/${recipient.userId}`}
                   guild={guild}
                   csrf={first.csrf}
                   recipient={recipient}

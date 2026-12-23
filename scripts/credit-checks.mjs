@@ -301,6 +301,16 @@ export async function checkGrants(page, origin, guild, path) {
     name: "Grant credits",
     exact: true,
   });
+  // Another person of the same team starts a grant of their own, beside the page.
+  if (page.viewportSize().width >= 1100) {
+    await button("Grant team credits").click();
+    await input.fill("7");
+    await button("Grant credits to Kim Lee #19").click();
+    await page.locator(".layer-heading").getByText("Kim Lee #19").waitFor();
+    assert.equal(await input.inputValue(), "");
+    await button("Cancel").click();
+    await input.waitFor({ state: "hidden" });
+  }
   await button("Grant team credits").click();
   await input.fill("1.5");
   await button("Review grant").click();
