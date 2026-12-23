@@ -21,6 +21,7 @@ import { useWorkspace } from "../../workspace";
 import { sides } from "./game-face";
 import { crestOf, type GamesView, type OpenGame } from "./games-list";
 import { OfficePane } from "./parts/office-pane";
+import { tellsLine } from "./told";
 
 export function AddGame({
   data,
@@ -104,6 +105,7 @@ export function EditGame({
   onClose: () => void;
 }) {
   const [stale, setStale] = useState(false);
+  const [moved, setMoved] = useState(false);
   const { guild } = useWorkspace();
   const write = useScheduleWrite(guild, data.csrf, "team-game");
   const practice = data.kind === "practice";
@@ -115,18 +117,24 @@ export function EditGame({
       onClose={onClose}
       className="office-game office-games__form"
       footer={
-        <Button
-          type="submit"
-          form="edit-game"
-          variant="primary"
-          disabled={write.isPending || stale}
-        >
-          Save
-        </Button>
+        <>
+          {data.told && (
+            <p className="office-tells">{tellsLine(data.told, moved)}</p>
+          )}
+          <Button
+            type="submit"
+            form="edit-game"
+            variant="primary"
+            disabled={write.isPending || stale}
+          >
+            Save
+          </Button>
+        </>
       }
     >
       <EditGameForm
         id="edit-game"
+        onMoved={setMoved}
         game={editable(data)}
         compare={{
           name: practice ? "Practice" : sides(data).them.name,

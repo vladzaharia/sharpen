@@ -15,6 +15,7 @@ import {
   readGame,
   restoreGame,
   retryGamePost,
+  toldBy,
   type Who,
 } from "../src/team/games";
 import { leagueDay } from "../src/team/league/feed";
@@ -1264,4 +1265,51 @@ describe("team-0020 final_at backfill", () => {
       );
     });
   });
+});
+
+describe("who a change tells", () => {
+  it("counts the players in or maybe and says whether the card is out, by the rule the change uses", () =>
+    inServer(({ sql, blue }) => {
+      const made = addGame(sql, manager, ZONE, NOW, { teamId: blue, ...game });
+      const read = () => toldBy(sql, made.id, NOW);
+      expect(read()).toEqual({ players: 0, channel: false });
+      sql.exec(
+        "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES (?, 'blue-role', 'test', 0)",
+        blue,
+      );
+      for (const [person, status] of [
+        ["one", "in"],
+        ["two", "maybe"],
+        ["three", "out"],
+      ]) {
+        sql.exec(
+          "INSERT INTO people (id, name) VALUES (?, ?)",
+          person,
+          person,
+        );
+        sql.exec(
+          "INSERT INTO profiles (discord_id, person_id, roles) VALUES (?, ?, ?)",
+          `d-${person}`,
+          person,
+          JSON.stringify(["blue-role"]),
+        );
+        sql.exec(
+          "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES (?, ?, ?, 'web', ?, 0, 0)",
+          made.id,
+          person,
+          status,
+          person,
+        );
+      }
+      sql.exec(
+        "INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, message_id) VALUES (?, 'game-card', 'c', 1, 1, 1, 'team', 'posted')",
+        `game:${made.id}:card`,
+      );
+      expect(read()).toEqual({ players: 2, channel: true });
+      const queued = () =>
+        sql.exec("SELECT id FROM notices").toArray().length;
+      const before = queued();
+      editGame(sql, manager, NOW + 5, made.id, { time: "21:00" });
+      expect(queued() - before).toBe(2);
+    }));
 });

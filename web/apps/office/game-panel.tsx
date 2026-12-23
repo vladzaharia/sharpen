@@ -44,6 +44,7 @@ import { GamePosts } from "./game-posts";
 import { GameLine } from "./game-row";
 import { noun, type OpenGame, opponentOf, started } from "./games-list";
 import { OfficePane } from "./parts/office-pane";
+import { tellsLine } from "./told";
 
 /** One game, beside the list it was opened from. */
 export function GamePanel({ id }: { id: string }) {
@@ -285,9 +286,6 @@ function Game({
   const scheduled = data.posts.filter(
     (post) => post.state === "planned" && post.key !== "result",
   ).length;
-  const cardPosted = data.posts.some(
-    (post) => post.key !== "result" && post.state === "posted",
-  );
   const facing = practice ? `${team} practice` : `${team} vs ${title}`;
   const start = stamp(data.starts_at, data.timeZone);
   const confirm = { busy: write.isPending, error: write.error };
@@ -506,11 +504,10 @@ function Game({
           }
         >
           <p>{start}</p>
-          {(cardPosted || scheduled > 0) && (
+          {data.told && <p>{tellsLine(data.told, true)}</p>}
+          {scheduled > 0 && (
             <p>
-              {cardPosted && "Who's in is marked Cancelled. "}
-              {scheduled > 0 &&
-                `${scheduled} scheduled ${scheduled === 1 ? "post stops" : "posts stop"}.`}
+              {`${scheduled} scheduled ${scheduled === 1 ? "post stops" : "posts stop"}.`}
             </p>
           )}
         </ConfirmDialog>

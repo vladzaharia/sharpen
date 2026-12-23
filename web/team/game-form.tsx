@@ -455,9 +455,12 @@ export function EditGameForm({
   error,
   pending,
   onSubmit,
+  onMoved,
   compare,
 }: {
   id: string;
+  /** Whether what is typed now moves the game. */
+  onMoved?: (moved: boolean) => void;
   game: EditableGame;
   timeZone: string;
   error: ScheduleError;
@@ -492,6 +495,8 @@ export function EditGameForm({
   const chosen = useRef(false);
   const checking = useRef(false);
   const tell = compare?.onStale;
+  const moved = mine.date !== game.date || mine.time !== game.time;
+  useEffect(() => onMoved?.(moved), [moved, onMoved]);
   useEffect(() => {
     tell?.(stale);
     if (stale || !chosen.current) return;

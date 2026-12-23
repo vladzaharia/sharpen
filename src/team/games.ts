@@ -19,6 +19,7 @@ import {
   queueCancelled,
   queueGameDayEdits,
   queueMoved,
+  toldPlayers,
 } from "./nudges";
 import { withdrawGameOffers } from "./offer-store";
 import { evaluatePeople, gamePeople } from "./penalties";
@@ -345,6 +346,27 @@ export function onChanged(
   }
   rerender(sql, gameId);
   queueGameDayEdits(sql, gameId);
+}
+
+/**
+ * Who hears of a change to this game, by the rule `onChanged` uses: a move or a
+ * cancellation messages `players`; every change re-renders a card already out.
+ */
+export function toldBy(sql: Sql, gameId: string, now: number) {
+  const game = one(sql, gameId);
+  return {
+    players:
+      game && game.starts_at > now && seasonStarted(sql, game)
+        ? toldPlayers(sql, gameId)
+        : 0,
+    channel:
+      sql
+        .exec(
+          "SELECT 1 FROM posts WHERE module = 'team' AND id = ? AND message_id IS NOT NULL",
+          `game:${gameId}:card`,
+        )
+        .toArray().length > 0,
+  };
 }
 
 /** Posts of the game re-render after every change. */
@@ -1115,6 +1137,8 @@ export function readGame(
     /** The team's players with their answers for this game. */
     roster: gameRoster(sql, roles, id, game.team_id),
     counts: gameCounts(sql, id, game.team_id),
+    /** Who a change made now would tell. */
+    told: toldBy(sql, id, now),
     /** The published lineup only; null while none is out. */
     lineup: publishedLineup(sql, id),
     /** Crest colours where the server stores them; the opponent's only when it is one of our teams. */

@@ -1,5 +1,6 @@
 import { LEAGUE_UNREADABLE } from "../../copy";
 import type { Core } from "../../core/module";
+import { CALLED_OFF, toldBy } from "../games";
 import { leagueSeasons, seasonName } from "../season";
 import { ACTIVE_FROM, activeWhere, teamZone } from "./active";
 import { providerHost } from "./alerts";
@@ -119,8 +120,9 @@ export function leagueView(
       starts_at: number | null;
       provider: string | null;
       player: string | null;
+      game_id: string | null;
     }>(
-      `SELECT r.id, r.kind, r.team_id, r.field, r.detail, r.created_at, g.opponent, g.starts_at, g.provider,
+      `SELECT r.id, r.kind, r.team_id, r.field, r.detail, r.created_at, g.id AS game_id, g.opponent, g.starts_at, g.provider,
          (SELECT name FROM league_players p WHERE r.player_ref IS NOT NULL AND p.player_ref = r.player_ref LIMIT 1) AS player
        FROM league_review r LEFT JOIN games g ON g.id = r.game_id
        WHERE ${heldWhere}
@@ -154,7 +156,17 @@ export function leagueView(
                 : [];
             })
           : [];
+      // Taking the league's side is a game change: the game's own rule says who hears.
+      const messages =
+        row.kind === "missing" ||
+        row.field === "time" ||
+        (row.field === "status" && CALLED_OFF.includes(String(detail.league)));
+      const by =
+        row.game_id && !["result", "adopt", "roster_removed"].includes(row.kind)
+          ? toldBy(sql, row.game_id, Math.floor(Date.now() / 1000))
+          : null;
       return {
+        tells: by && { ...by, players: messages ? by.players : 0 },
         id: row.id,
         kind: row.kind,
         candidates,
