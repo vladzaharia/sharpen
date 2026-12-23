@@ -473,6 +473,13 @@ async function route(
   }
   const hosted = hostRedirect(request, url);
   if (hosted) return hosted;
+  // The public guides and rinks have no session: nothing is written there, and no API answers.
+  if (
+    (role === "docs" || role === "rinks") &&
+    ((request.method !== "GET" && request.method !== "HEAD") ||
+      /^\/api(?:\/|$)/.test(url.pathname))
+  )
+    return new Response("Not found", { status: 404 });
   if (
     url.pathname === HANDOFF_PATH &&
     !url.search &&
