@@ -389,7 +389,7 @@
 .p-clips label[data-playing] video {
   visibility: visible;
 }
-.p-clips label:not(:has(:checked)) img {
+.p-clips label:not(:has(:checked)) :is(img, video) {
   filter: brightness(0.6);
 }
 .p-clips span {
@@ -424,10 +424,13 @@
   background: #7d8a91;
   transform: skewX(var(--slant));
 }
-.p-clips:has([data-shift="2"] :checked) [data-n="2"],
-.p-clips:has([data-shift="5"] :checked) [data-n="5"],
-.p-clips:has([data-shift="7"] :checked) [data-n="7"] {
-  background: var(--accent);
+/* The shift being watched fills as its play goes on. */
+.p-bar [data-watched] {
+  background: linear-gradient(
+    90deg,
+    var(--accent) var(--seen, 100%),
+    #7d8a91 0
+  );
 }
 
 /* Skate line */

@@ -243,7 +243,7 @@ describe("app grants", () => {
     },
   );
 
-  it("shows the registered name without a number when the player's current team numbers differ", async () => {
+  it("shows a team's number before the typed one, and the next game's where teams differ", async () => {
     await runInDurableObject(workshop(), (_, state) => {
       runMigrations(state.storage, TEAM_SCHEMA_MIGRATIONS, "team");
       const sql = state.storage.sql;
@@ -269,7 +269,24 @@ describe("app grants", () => {
         name: "Sam",
         number: "00",
       });
-      expect(identity()).toEqual({ name: "Sam", number: "" });
+      expect(identity()).toEqual({ name: "Sam", number: "7" });
+      const other = profiles.saveTeam({ name: "Wolves" });
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES (?, ?, 'admin', 1)",
+        other,
+        person,
+      );
+      // Two teams, two numbers: nothing is scheduled, then the second plays next.
+      expect(identity()).toEqual({ name: "Sam", number: "7" });
+      const soon = Math.floor(Date.now() / 1000) + 3600;
+      sql.exec(
+        `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, status, created_at, updated_at)
+         VALUES ('g', ?, ?, ?, 'America/Los_Angeles', '2030-03-17', '19:00', 'Owls', 'manual', 'scheduled', 0, 0)`,
+        other,
+        soon,
+        soon + 3600,
+      );
+      expect(identity()).toEqual({ name: "Sam", number: "00" });
       sql.exec("UPDATE league_roster SET removed_at=2 WHERE player_ref='p'");
       expect(identity()).toEqual({ name: "Sam", number: "00" });
     });
