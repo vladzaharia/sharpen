@@ -97,7 +97,7 @@ export function gameLook(job: GameJob, home: Home): Look {
       shut: {
         sign,
         name: `New time, ${answer === "in" ? STILL_IN.toLowerCase() : "in or out"}?`,
-        fact: `${day} ${timeParts(game.startsAt, game.timeZone).time}`,
+        fact: `${day} ${time}`,
       },
       opened: gameLine(game, day),
     };
@@ -107,7 +107,7 @@ export function gameLook(job: GameJob, home: Home): Look {
       shut: {
         sign,
         name: `Waitlist, ${ordinal(game.waitlist.place)}`,
-        fact: `${day} ${timeParts(game.startsAt, game.timeZone).time}`,
+        fact: `${day} ${time}`,
       },
       opened,
     };
@@ -137,7 +137,7 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
   const { game } = job;
   const { startsAt, timeZone } = game;
   const day = dayWord(startsAt, home.now, timeZone);
-  const { time, suffix } = timeParts(startsAt, timeZone);
+  const { time } = timeParts(startsAt, timeZone);
   if (row.mine?.status === "out") return { lede: day, lines: ["Out"] };
   if (job.kind === "waitlist" && game.waitlist)
     return {
@@ -148,10 +148,11 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
     return {
       lede: (
         <span className="stride-next__was">
-          <WasNow was={previousTime(game).replace(` ${suffix}`, "")} now="" />
+          <WasNow was={previousTime(game)} now="" />
         </span>
       ),
-      lines: [time],
+      // A moved time says which half of the day it is.
+      lines: [clock(startsAt, timeZone)],
     };
   if (!row.mine && !game.guest)
     return tonight(job)

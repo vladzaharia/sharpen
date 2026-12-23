@@ -75,6 +75,7 @@ import {
   timeParts,
 } from "./next/words";
 import {
+  clock,
   clubSearch,
   dutyWords,
   NoShowBadge,
@@ -319,7 +320,7 @@ function lead(row: PlayerGameRow, now: number) {
   if (row.reconfirm)
     return {
       lede: <WasNow was={previousTime(row)} now="" />,
-      lines: [timeParts(startsAt, timeZone).time],
+      lines: [clock(startsAt, timeZone)],
     };
   if (row.clash && row.clashWith && status !== "out")
     return {
