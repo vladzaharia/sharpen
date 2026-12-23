@@ -3162,7 +3162,10 @@ try {
         Date.now = () => advanced;
         document.dispatchEvent(new Event("visibilitychange"));
       });
-      await page.locator("button:enabled", { hasText: "Update now" }).nth(1).waitFor();
+      await page
+        .locator("button:enabled", { hasText: "Update now" })
+        .nth(1)
+        .waitFor();
       assert.equal(await updateNow("Ice Owls").isEnabled(), true);
       leagueState = leagueStates.paused;
       await page.goto(`${origin}/league?guild=${guildId}`);
@@ -3360,9 +3363,7 @@ try {
       await uploadDialog.getByRole("button", { name: "Upload" }).click();
       await uploadDialog.getByText("3 games in the file").waitFor();
       assert.equal(
-        await uploadDialog
-          .locator(".office-upload__rows li")
-          .count(),
+        await uploadDialog.locator(".office-upload__rows li").count(),
         3,
       );
       await uploadDialog
@@ -3456,9 +3457,7 @@ try {
         .getByRole("button", { name: "2 overlaps", exact: true })
         .waitFor();
       await screenshot("season-not-started");
-      await page
-        .getByRole("button", { name: "More", exact: true })
-        .click();
+      await page.getByRole("button", { name: "More", exact: true }).click();
       await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
       await task("Rename season").waitFor();
       await page.keyboard.press("Escape");
@@ -3523,13 +3522,13 @@ try {
         .locator(".toast")
         .first()
         .waitFor({ state: "hidden", timeout: 15000 });
-      await page
-        .getByRole("button", { name: "More", exact: true })
-        .click();
+      await page.getByRole("button", { name: "More", exact: true }).click();
       await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
       const rename = task("Rename season");
       await screenshot("season-rename");
-      await rename.getByLabel("Name for players and staff").fill("Spring league");
+      await rename
+        .getByLabel("Name for players and staff")
+        .fill("Spring league");
       const seasonRenamed = await written(() =>
         rename.getByRole("button", { name: "Save" }).click(),
       );
