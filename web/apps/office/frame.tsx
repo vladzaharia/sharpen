@@ -60,6 +60,7 @@ import {
 import { AppFrame, OldPage } from "../frame";
 import styles from "./frame.css?url";
 import { officeHere, officePlaces } from "./places";
+import { useSuspended } from "./suspended-data";
 
 const NO_CRESTS = new Map<string, never>();
 const beside = () => matchMedia(media.side);
@@ -203,7 +204,14 @@ export function OfficeFrame({
     managesTeams &&
       (seen || pathname.startsWith("/league") || teamScoped(pathname)),
   );
-  const facts = overview.isSuccess ? overview.data : undefined;
+  const suspended = useSuspended(
+    guild,
+    managesTeams && seen && moduleOn(scope, "team"),
+  ).data?.length;
+  const facts = useMemo(
+    () => (overview.isSuccess ? { ...overview.data, suspended } : undefined),
+    [overview.isSuccess, overview.data, suspended],
+  );
 
   // Discord's own parameters stay with every link inside its window.
   const kept = JSON.stringify(scopedSearch(search, guild));

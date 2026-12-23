@@ -189,7 +189,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       }
     }
     // The list of places asks for the teams; this check has none to name.
-    if (pathname === "/api/team/overview")
+    if (["/api/team/overview", "/api/team/suspensions"].includes(pathname))
       return route.fulfill({ status: 403, json: { error: "Denied." } });
     failures.push(`Unexpected ${req.method()} ${pathname}`);
     return route.fulfill({ status: 403, json: { error: "Denied." } });

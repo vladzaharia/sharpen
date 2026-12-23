@@ -30,6 +30,7 @@ const faces: Record<string, Face> = {
     sign: "icon:user-round",
     words: "members profiles",
   },
+  "/suspensions": { group: "team", sign: "icon:ban" },
   "/teams": { group: "team", sign: "icon:shield", name: "Teams" },
   "roles/": { group: "team", sign: "icon:key-round", words: "permissions" },
   "/sessions": {
@@ -83,6 +84,7 @@ export type OfficeFacts = {
   players: boolean;
   league: boolean;
   teams: AppTeam[];
+  suspended?: number;
 };
 
 /** Every place of the office that this person may open. */
@@ -108,6 +110,8 @@ export function officePlaces(
         ? link(`/settings/${item.section}`, { part: item.part })
         : link(item.to, { view: item.view }),
       words: face.words,
+      ...(key === "/suspensions" &&
+        !!facts?.suspended && { fact: { text: `${facts.suspended}` } }),
       ...(key === "/teams" &&
         facts?.teams.length && { fact: { text: `${facts.teams.length}` } }),
     });

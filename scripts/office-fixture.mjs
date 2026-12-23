@@ -538,6 +538,8 @@ export const disciplineFixture = {
       minimum: 1,
       openEnded: false,
       leagueDecides: false,
+      games: 1,
+      wouldMiss: ["g2"],
       penalties: [
         {
           period: "2",
@@ -551,6 +553,7 @@ export const disciplineFixture = {
       ],
     },
   ],
+  dismissed: [],
   games: {
     g1: {
       opponent: "Fog Hawks",
@@ -990,6 +993,18 @@ export async function officeReads(page) {
       ...times,
       league: { roster: true },
       matchReview: { matches: reviewMatches, revision: "r1" },
+    }),
+    "/api/team/suspensions": () => ({
+      suspended: [
+        {
+          personId: "pa",
+          name: "Jane Doe",
+          teamId: "red",
+          team: "Red",
+          openEnded: false,
+          remaining: 2,
+        },
+      ],
     }),
     "/api/team/discipline": () => ({
       ...disciplineFixture,

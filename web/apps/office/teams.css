@@ -74,6 +74,13 @@
       display: block;
     }
   }
+  /* On a phone the words fold, so that the row's button and menu stay in sight. */
+  @container data-table (inline-size < 30rem) {
+    .office-teams__table .office-teams__team .office-person__name > * {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
   /* Too many columns for a laptop: the roles leave first, then what the team's pane also says. */
   @container data-table (40rem < inline-size < 80rem) {
     .office-teams__table[data-games] tr > :nth-child(7) {

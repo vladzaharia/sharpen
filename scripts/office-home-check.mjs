@@ -113,7 +113,7 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
       }
     }
     // The list of places asks for the teams; this check has none to name.
-    if (pathname === "/api/team/overview")
+    if (["/api/team/overview", "/api/team/suspensions"].includes(pathname))
       return route.fulfill({ status: 403, json: { error: "Denied." } });
     failures.push(`Unexpected read or write ${pathname}`);
     return route.fulfill({ status: 403, json: { error: "Denied." } });

@@ -1,7 +1,14 @@
 import { CircleAlert } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useRef,
+} from "react";
 import { Plate } from "../../../../packages/ui/src";
-import { Task, type TaskProps } from "../../../shell/side";
+import { type Leaving, Task, type TaskProps } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
 import css from "./pane.css?url";
 
@@ -15,6 +22,23 @@ export function Refusal({ children }: { children: ReactNode }) {
   );
 }
 
+const PaneLeaving = createContext<RefObject<Leaving | null> | undefined>(
+  undefined,
+);
+
+/** For a list whose rows take each other's place beside it: `swap` asks about typed words
+ * before the next pane, whichever form stands in this one. */
+export function useSwap() {
+  const leaving = useRef<Leaving>(null);
+  return {
+    swap: (next: () => void) =>
+      leaving.current ? leaving.current(next) : next(),
+    Held: useRef(({ children }: { children: ReactNode }) => (
+      <PaneLeaving.Provider value={leaving}>{children}</PaneLeaving.Provider>
+    )).current,
+  };
+}
+
 /** The pane beside a list of the Front Office. One stands at a time. */
 export function OfficePane({
   refusal,
@@ -24,6 +48,7 @@ export function OfficePane({
 }: TaskProps & { refusal?: ReactNode }) {
   // A step that takes the pressed row away leaves the focus nowhere: its title takes it.
   const mark = useRef<HTMLSpanElement>(null);
+  const held = useContext(PaneLeaving);
   const shown = useRef(task.title);
   useEffect(() => {
     if (shown.current === task.title) return;
@@ -37,6 +62,7 @@ export function OfficePane({
   return (
     <Task
       {...task}
+      leaving={task.leaving ?? held}
       className={`office-pane ${className}`}
       footer={
         (refusal || footer) && (

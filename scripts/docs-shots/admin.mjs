@@ -196,7 +196,7 @@ const screens = [
     ready: (p) => button(p, "Add team").waitFor(),
     act: async (p, kind) => {
       if (kind === "phone") {
-        await button(p, "Review 2 for Barn Owls").click();
+        await button(p, "Review 2 links for Barn Owls").click();
         await dialog(p, "Link Barn Owls?").waitFor();
       }
     },
