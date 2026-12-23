@@ -119,7 +119,8 @@ export function dusk(hex: string, light = 0.28) {
     return `#${channels
       .map((v) => {
         const n = Math.min(Math.max(v, 0), 1);
-        const srgb = n <= 0.0031308 ? n * 12.92 : 1.055 * n ** (1 / 2.4) - 0.055;
+        const srgb =
+          n <= 0.0031308 ? n * 12.92 : 1.055 * n ** (1 / 2.4) - 0.055;
         return Math.round(srgb * 255)
           .toString(16)
           .padStart(2, "0");
