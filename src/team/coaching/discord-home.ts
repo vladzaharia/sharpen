@@ -21,6 +21,7 @@ import {
   previewDrill,
   ratingFor,
 } from "../../training/practice";
+import { DEFAULT_TIMEZONE } from "../../zones";
 import { cameraMenu } from "./discord-camera";
 import type { Training } from "./discord-controls";
 import { drawn, drillValue } from "./discord-library";
@@ -67,6 +68,17 @@ function suggested(c: Training, offset: number) {
   const day = Math.floor(c.actor.now / 86400);
   return all[(day + offset) % all.length];
 }
+
+/** "Sat 12:30 PM", in the club's time. */
+const iceTime = (at: number) =>
+  new Intl.DateTimeFormat("en-US", {
+    timeZone: DEFAULT_TIMEZONE,
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  })
+    .format(at * 1000)
+    .replace(",", "");
 
 export function home(c: Training, picker: object[]) {
   const offset = /^\d{1,4}$/.test(c.arg) ? Number(c.arg) : 0;
@@ -138,8 +150,7 @@ export function home(c: Training, picker: object[]) {
         ...(picker.length ? [text(`**${escapeMarkdown(c.data.name)}**`)] : []),
         text(
           one
-            ? `### ${escapeMarkdown(one.x.title)}\n${[
-                counted(one.x.minutes, "minute"),
+            ? `### ${next ? `${iceTime(next.startsAt)}: ` : ""}${escapeMarkdown(one.x.title)}, ${counted(one.x.minutes, "minute")}\n${[
                 one.x.players,
                 levels[ratingFor(one.x).difficulty]?.toLowerCase(),
               ].join(", ")}`
@@ -148,7 +159,7 @@ export function home(c: Training, picker: object[]) {
         ...(next
           ? [
               text(
-                `${textEmoji("game")} <t:${next.startsAt}:F>, ${escapeMarkdown(next.title)}`,
+                `${textEmoji("game")} ${escapeMarkdown(next.title)}`,
               ),
             ]
           : []),
