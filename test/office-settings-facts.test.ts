@@ -7,7 +7,9 @@ import { Profiles } from "../src/profiles";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import { settingsFacts } from "../src/settings-facts";
 import { saveDefault } from "../src/team/defaults";
+import { addGame, type Who } from "../src/team/games";
 import { LEAGUE_SOURCE_IDS } from "../src/team/league/sources";
+import { turnOnCounts } from "../src/team/posts";
 import { BOOK_IDS } from "../src/team/rules/books/books";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import {
@@ -223,5 +225,43 @@ describe("the offers", () => {
 
   it("is silent when the values are not given", () => {
     expect(offerWords({})).toBeUndefined();
+  });
+});
+
+describe("the posts that go out as Teams is switched on", () => {
+  // 4 AM in Los Angeles: inside the quiet hours.
+  const night = Date.UTC(2026, 11, 9, 12) / 1000;
+  const noon = night + 8 * 3600;
+  const manager: Who = {
+    access: { manager: true },
+    actorId: "m",
+    rank: () => null,
+  };
+
+  it("counts only what the planner would send at once", async () => {
+    await inServer((storage) => {
+      const sql = storage.sql;
+      storage.kv.put("settings", DEFAULT_SETTINGS);
+      storage.kv.put("slot-verified", ["9"]);
+      const team = new Profiles(sql).saveTeam({ name: "Blue Team" });
+      sql.exec("UPDATE teams SET channel_id = '9', channel_confirmed_at = 1");
+      addGame(sql, manager, "America/Los_Angeles", night, {
+        teamId: team,
+        date: "2026-12-12",
+        time: "20:30",
+        opponent: "Wolves",
+        rink: "R",
+      });
+      const core = { storage, env: {} } as Parameters<typeof turnOnCounts>[0];
+      expect(turnOnCounts(core, noon)).toMatchObject({ posts: 1, now: 1 });
+      expect(turnOnCounts(core, night)).toMatchObject({ posts: 1, now: 0 });
+      const game = sql.exec<{ id: string }>("SELECT id FROM games").one().id;
+      sql.exec(
+        "INSERT INTO posts (id, kind, channel_id, expires_at, publish_at, next_attempt, module, subject, message_id) VALUES (?, 'game-card', '9', 0, 0, 0, 'team', ?, 'sent')",
+        `game:${game}:card`,
+        game,
+      );
+      expect(turnOnCounts(core, noon)).toMatchObject({ now: 0 });
+    });
   });
 });
