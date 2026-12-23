@@ -7,10 +7,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { chromium } from "playwright";
 import { ink, source } from "./activity-reel/arena.mjs";
 import { checkVideo } from "./activity-reel/check-video.mjs";
 import { draw, fps, frames } from "./activity-reel/reel-src.js";
+import { chromium } from "./browsers.mjs";
 
 const {
   values: { review },

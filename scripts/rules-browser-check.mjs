@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { chromium } from "playwright";
 import { assertLayerFits } from "./browser-media.mjs";
+import { chromium } from "./browsers.mjs";
 import { assertTapTargets } from "./office-navigation.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
 

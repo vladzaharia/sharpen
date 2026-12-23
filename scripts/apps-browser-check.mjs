@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { chromium, webkit } from "playwright";
 import { cuts } from "../packages/ui/src/numerals.ts";
 import { iconColors, iconImage, interfaceMark } from "../src/core/app-icons.ts";
 import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
@@ -19,6 +18,7 @@ import {
 import { signedInPage } from "../src/web-routes.ts";
 import { accountPanel, appSwitch, closeAccount } from "./account-controls.mjs";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
+import { chromium, webkit } from "./browsers.mjs";
 import {
   assertPickerInsets,
   installPhone,

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 import { openAccount, openClubs } from "./account-controls.mjs";
+import { chromium } from "./browsers.mjs";
 import { checkGrindTools } from "./grind-tools-check.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 

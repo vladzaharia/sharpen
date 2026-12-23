@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { chromium } from "playwright";
 import {
   assertToastClear,
   fixtureMedia,
   serverIcon,
 } from "./browser-media.mjs";
+import { chromium } from "./browsers.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
 
 // Runs the internal demo tour from Hollows to Requests: a missing anchor, Back, a do step that

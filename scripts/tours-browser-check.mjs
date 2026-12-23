@@ -1,5 +1,5 @@
 import { mkdir, readdir } from "node:fs/promises";
-import { chromium, firefox, webkit } from "playwright";
+import { chromium, firefox, webkit } from "./browsers.mjs";
 
 const files = await readdir(new URL("./tours/", import.meta.url));
 const products = files

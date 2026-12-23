@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { chromium } from "playwright";
 import { openClubs } from "./account-controls.mjs";
+import { chromium } from "./browsers.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
 import {
   closeOfficeMenu,

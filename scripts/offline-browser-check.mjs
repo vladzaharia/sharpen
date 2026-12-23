@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { json } from "node:stream/consumers";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browsers.mjs";
 import { userAgent } from "./mobile-browser-fixture.mjs";
 import { bundleWorker } from "./offline-worker.mjs";
 import { guildId, mockPlayer } from "./player-checks/fixture.mjs";

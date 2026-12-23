@@ -3,8 +3,8 @@
 // (the default) or webkit. WebKit runs twice, the second time as an older Safari.
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { chromium, webkit } from "playwright";
 import { createServer } from "vite";
+import { chromium, webkit } from "./browsers.mjs";
 
 const root = fileURLToPath(new URL("../web/parts", import.meta.url));
 const server = await createServer({

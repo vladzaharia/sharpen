@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { chromium } from "playwright";
 import { APP_NAMES } from "../src/core/app-names.ts";
 import { cleanServerName } from "../src/server-name.ts";
 import { signedInPage, signInPage } from "../src/web-routes.ts";
@@ -13,6 +12,7 @@ import {
   headerTeam,
   serverIcon,
 } from "./browser-media.mjs";
+import { chromium } from "./browsers.mjs";
 import { checkActivity } from "./check-activity.mjs";
 import { applyLocal } from "./local-accounts.mjs";
 import { checkOfficeHome } from "./office-home-check.mjs";

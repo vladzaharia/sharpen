@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 import { renderIceScene } from "../web/site/ice/art.mjs";
 import { scenes } from "../web/site/scenes.mjs";
+import { chromium } from "./browsers.mjs";
 import { checkGoalieSave } from "./motion-browser-check.mjs";
 import { checkDownloads } from "./site-examples.mjs";
 

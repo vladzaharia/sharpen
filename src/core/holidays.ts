@@ -23,7 +23,7 @@ function nth(year: number, month: number, weekday: number, n: number) {
 }
 
 /** Every window that starts in one year. */
-function windows(year: number): Window[] {
+export function windows(year: number): Window[] {
   const span = (
     id: Edition,
     first: Temporal.PlainDate,
@@ -80,11 +80,11 @@ export function nextFirstDay(id: Edition, from: Temporal.PlainDate) {
 /* The cookie is `<id>.<first day as YYYYMMDD>.<seen or off>`, one for each
  * window that still runs, and nothing about who holds it. A window is named by
  * its first day because Thanksgiving comes twice a year. */
-const keyOf = ({ id, first }: Window) =>
+export const holidayKey = ({ id, first }: Window) =>
   `${id}.${first.toString().replaceAll("-", "")}`;
 type Said = "seen" | "off";
 function saidOf(window: Window, mark: string | null) {
-  const prefix = `${keyOf(window)}.`;
+  const prefix = `${holidayKey(window)}.`;
   const said = mark
     ?.split("~")
     .find((part) => part.startsWith(prefix))
@@ -102,7 +102,7 @@ export function marked(
   return running(date)
     .flatMap((window, index) => {
       const value = index ? saidOf(window, mark) : said;
-      return value ? [`${keyOf(window)}.${value}`] : [];
+      return value ? [`${holidayKey(window)}.${value}`] : [];
     })
     .join("~");
 }

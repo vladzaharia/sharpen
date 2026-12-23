@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { chromium } from "playwright";
 import { originOf } from "../src/hosts.ts";
+import { chromium } from "./browsers.mjs";
 import { identityPreview } from "./identity-preview.mjs";
 import { applyLocal, localSession } from "./local-accounts.mjs";
 

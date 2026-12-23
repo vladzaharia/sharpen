@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
-import { chromium } from "playwright";
 import { hashPassword } from "../src/accounts/password.ts";
 import { CODE_WRONG, PASSWORD_WRONG } from "../src/copy.ts";
 import { linkConfirmPage } from "../src/web-routes.ts";
+import { chromium } from "./browsers.mjs";
 import {
   insertUserStatement,
   setCredentialStatements,
