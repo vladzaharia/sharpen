@@ -179,7 +179,7 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
   // The Credits row stands among the others: all are drawn once its balances answered.
   const known = useCreditsKnown(
     { surface: "player", personId: me?.personId ?? undefined, guild },
-    me?.personId ? me.teams : [],
+    me && (me.personId ? me.teams : []),
   );
   useReturnFocus();
   const inner: Inner | undefined =
@@ -230,7 +230,7 @@ export function SettingsSide({ name, rest, onClose }: SideProps) {
   if (!body)
     body = !teamOn ? (
       <More />
-    ) : (read.isPending && !read.isPaused) || !known ? (
+    ) : (read.isPending && !read.isPaused) || (me && !known) ? (
       // Credits are tall: their sheet stands at full height before they arrive.
       <div
         className={inner === "credits" ? "stride-settings__hold" : undefined}
