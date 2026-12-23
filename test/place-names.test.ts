@@ -78,6 +78,20 @@ describe("the name of a page that is on its way", () => {
     expect(placeName("launcher", "/")).toBe("Sharpen");
   });
 
+  it.each(["constructor", "toString", "__proto__"])(
+    "is never what every object inherits: %s",
+    (word) => {
+      expect(placeName("player", `/apps/player/schedule?kit=${word}`)).toBe(
+        "Calendar",
+      );
+      expect(placeName("player", `/apps/player/games?segment=${word}`)).toBe(
+        "All games",
+      );
+      expect(placeName("gameday", `/apps/gameday/g1?tab=${word}`)).toBe("Game");
+      expect(placeName("sharpening", `/apps/sharpening${word}`)).toBe("Grind");
+    },
+  );
+
   it("goes into the saved frame", () => {
     expect(
       namedFrame('<span class="pending__name" data-run="4"></span>', "Next", 2),

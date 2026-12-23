@@ -94,6 +94,10 @@ const ONE: [RegExp, string][] = [
   [/^\/events\/./, "Session"],
 ];
 
+/** A table's own word: a key from the address may be the name of something every object inherits. */
+const at = (words: Record<string, string>, key: string) =>
+  Object.hasOwn(words, key) ? words[key] : undefined;
+
 function known(app: Product, path: string, search: URLSearchParams) {
   const of = (key: string) => search.get(key) ?? "";
   if (app === "player") {
@@ -102,31 +106,33 @@ function known(app: Product, path: string, search: URLSearchParams) {
     if (path.startsWith("/apps/player/players/")) return "Player";
     if (path === playerPaths.schedule)
       return (
-        KITS[of("kit")] ??
-        (of("preference") === "ice" ? "Find ice" : PLAYER[path])
+        at(KITS, of("kit")) ??
+        (of("preference") === "ice" ? "Find ice" : at(PLAYER, path))
       );
     if (path === playerPaths.games)
-      return SEGMENTS[of("segment")] ?? PLAYER[path];
-    return PLAYER[path];
+      return at(SEGMENTS, of("segment")) ?? at(PLAYER, path);
+    return at(PLAYER, path);
   }
   if (app === "gameday") {
     const page = path.replace(/^\/apps\/gameday/, "");
     if (/^\/rink-guides\//.test(page)) return "Rink guides";
     return (
-      RALLY[page] ??
-      (/^\/[^/]+$/.test(page) ? (TABS[of("tab")] ?? "Game") : undefined)
+      at(RALLY, page) ??
+      (/^\/[^/]+$/.test(page) ? (at(TABS, of("tab")) ?? "Game") : undefined)
     );
   }
   if (app === "sharpening") {
     const page = path.replace(/^\/apps\/sharpening/, "");
-    return page === "" && of("scan") === "find" ? "Find player" : GRIND[page];
+    return page === "" && of("scan") === "find"
+      ? "Find player"
+      : at(GRIND, page);
   }
   if (app === "dashboard") {
     if (path === "/profile") return of("id") ? "Profile" : "My profile";
     if (path === "/sessions" && of("view") === "reports") return "Reports";
     return (
-      OFFICE[`${path}/${of("part")}`] ??
-      OFFICE[path] ??
+      at(OFFICE, `${path}/${of("part")}`) ??
+      at(OFFICE, path) ??
       ONE.find(([pattern]) => pattern.test(path))?.[1]
     );
   }
