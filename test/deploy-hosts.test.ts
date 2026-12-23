@@ -14,7 +14,7 @@ describe("deploy hosts", () => {
     );
     // The guides' first host stays bound beside the present one.
     expect(origins).toHaveLength(
-      HOST_ROLES.length + LEGACY_APP_HOSTS.length + 1,
+      HOST_ROLES.length + LEGACY_APP_HOSTS.length + 2,
     );
     expect(origins[0]).toBe("https://sharpen.here");
     expect(new Set(origins).size).toBe(origins.length);

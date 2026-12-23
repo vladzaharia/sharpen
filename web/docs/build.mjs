@@ -67,8 +67,9 @@ const GROUP_NAMES = new Map(GROUPS);
 // The Hone+ guide is public and unlisted: it links only to itself, and no list names it.
 const UNLISTED = "plus";
 const UNLISTED_NAMES = new Map([[UNLISTED, "Hone+"]]);
+// On a wide window a title ends short of the sign, which is 131 by 80 with 40px of black at each side.
 const PLUS_STYLE =
-  ".site{--accent:#12e8ca}.top38{position:relative}.hplus{position:absolute;top:7px;right:var(--side);padding:6px 16px;background:#000;color:var(--accent);clip-path:polygon(12% 0,100% 0,88% 100%,0 100%)}.hplus svg{display:block;width:auto;height:22px;fill:currentColor}@media (min-width:600px) and (max-width:1099px){.top38--page .big{padding-top:44px}}@media (min-width:1100px){.hplus{top:26px;padding:18px 40px}.hplus svg{height:clamp(44px,6vw,92px)}}";
+  ".site{--accent:#12e8ca}.top38{position:relative}.hplus{position:absolute;top:7px;right:var(--side);padding:6px 16px;background:#000;color:var(--accent);clip-path:polygon(12% 0,100% 0,88% 100%,0 100%)}.hplus svg{display:block;width:auto;height:22px;fill:currentColor}@media (min-width:600px) and (max-width:1099px){.top38--page .big{padding-top:60px}}@media (min-width:1100px){.site{--mark:clamp(44px,6vw,92px)}.hplus{top:26px;padding:18px 40px}.hplus svg{height:var(--mark)}.top38 .big>span{font-size:min(var(--wide)*(97cqi - var(--mark)*1.64 - 80px)/100,var(--cap))}}}";
 const FIELDS = ["title", "description", "group", "order"];
 /** The pages outside /docs that a guide may link to. */
 const SITE_ROUTES = new Set([
