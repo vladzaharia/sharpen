@@ -181,12 +181,12 @@ const refuseGame = (title: string, gameId: string) =>
   ]);
 const update = (message: Message) => ({
   type: 7,
-  data: privateMessage(message).data,
+  data: { ...message, flags: (message.flags ?? 0) | 64 },
 });
 
 /** A press on a shared post opens a private reply. Only a private message is edited. */
 const show = ({ i }: TeamContext, message: Message) =>
-  (i.message?.flags ?? 0) & 64 ? update(message) : privateMessage(message);
+  privateMessage(message, i);
 
 /** A refused gate in words: each hard issue, and the rows with the button that passes it. */
 export function issuesPanel(
@@ -2459,7 +2459,7 @@ const addFromDraft = (
               ],
             },
           ]),
-        ).data,
+        ),
       );
     }
   });
@@ -2620,7 +2620,7 @@ const addPlayerFrom = (
               ],
             },
           ]),
-        ).data,
+        ),
       );
     }
   });
@@ -2704,7 +2704,7 @@ const confirmRemovePlayer: TeamHandler = (context) => {
       );
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
-      return update(refused(error.message, back).data);
+      return update(refused(error.message, back));
     }
   });
 };

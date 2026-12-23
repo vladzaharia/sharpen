@@ -4,14 +4,13 @@
  * address for each step it names. "back" is the way back to what the press was about, given as `rows`.
  */
 import { escapeMarkdown, messageRows } from "../discord-layout";
-import type { MessageRows } from "../protocol";
+import type { Message, MessageRows } from "../protocol";
 import {
   type Action,
   type Buttons,
   cut,
   name,
   only,
-  type Private,
   press,
   refusal,
   row,
@@ -228,7 +227,7 @@ export function refuse<R extends ReasonId>(
   reason: R,
   facts: FactsOf<R>,
   to: Ways<R>,
-): Private {
+): Message {
   const { say, note, next } = REASONS[reason] as Reason;
   if (next === "back")
     return refused(
@@ -253,7 +252,7 @@ export function refused(
   words: string,
   rows: MessageRows,
   note?: string,
-): Private {
+): Message {
   // "Nothing was saved" belongs to the sentence before it, so only words too long for one line are parted.
   let [, lead = words, rest] =
     [...words].length > 60 ? (/^(.+?[.?!]) (.+)$/s.exec(words) ?? []) : [];

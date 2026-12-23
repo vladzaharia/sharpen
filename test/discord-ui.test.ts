@@ -2,6 +2,7 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { commands } from "../src/commands";
 import { SCHEDULE_REFUSED } from "../src/copy";
+import { refuse } from "../src/discord/refusals";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import {
   catalogueMessage,
@@ -22,6 +23,7 @@ import {
   reservationCard,
   type SessionConfig,
 } from "../src/model";
+import type { Interaction, Message } from "../src/protocol";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import {
   action,
@@ -139,6 +141,27 @@ describe("rich Discord interactions", () => {
     }
     expect(titles.sort()).toEqual(HOLLOW_CATALOG.map((h) => h.label).sort());
   });
+
+  it("puts a private answer where the press was", () => {
+    const shown = refuse(
+      "form",
+      { why: "Pick a day" },
+      { reopen: "tm:v:-:form" },
+    );
+    const press = (flags: number, type: 3 | 5 = 3) =>
+      ({ type, message: { flags } }) as Interaction;
+    expect(shown.flags).toBe(COMPONENTS_V2 | 64);
+    expect(privateMessage(shown)).toEqual({ type: 4, data: shown });
+    expect(privateMessage(shown, press(0)).type).toBe(4);
+    expect(privateMessage(shown, press(64)).type).toBe(7);
+    expect(privateMessage(shown, press(64, 5)).type).toBe(7);
+    // The answer cannot carry a file, so a message with a picture follows it.
+    const queue = (message: Message) => ({ type: 5, queued: message });
+    expect(privateMessage(shown, press(64), queue)).toMatchObject({ type: 7 });
+    const drawn = { ...shown, pictures: [{}] } as Message;
+    expect(privateMessage(drawn, press(64), queue)).toEqual(queue(drawn));
+    expect(privateMessage(drawn).data).not.toHaveProperty("pictures");
+  });
   it("opens browsing privately from public posts and pages within the private reply", async () => {
     const button = interaction({
       type: 3,
@@ -153,7 +176,7 @@ describe("rich Discord interactions", () => {
     button.message = { id: nextId(), flags: COMPONENTS_V2 | 64 };
     expect(await registeredHandle(button)).toMatchObject({
       type: 7,
-      data: { flags: COMPONENTS_V2 },
+      data: { flags: COMPONENTS_V2 | 64 },
     });
   });
   it("rechecks organizer permission when a previously opened form is submitted", async () => {
@@ -485,9 +508,9 @@ describe("player flows in Discord", () => {
     expect(await workshop().handle(withdraw)).toMatchObject({ type: 5 });
     expect(await workshop().handle(withdraw)).toMatchObject({ type: 5 });
     const id = await reserved();
-    const view = card(`sharpen:view:${id}`);
-    expect(await workshop().handle(view)).toMatchObject({ type: 6 });
-    expect(await workshop().handle(view)).toMatchObject({ type: 6 });
+    const cancel = card(`sharpen:cancel:${id}`);
+    expect(await workshop().handle(cancel)).toMatchObject({ type: 6 });
+    expect(await workshop().handle(cancel)).toMatchObject({ type: 6 });
   });
   it("shows Manage session only in the session's own channel", async () => {
     const id = await reserved();
@@ -527,8 +550,9 @@ describe("player flows in Discord", () => {
     expect(text(profile)).toContain("sharpen:upcoming");
     const open = card("profile:reservation");
     open.data = { ...open.data, values: [id] };
-    expect(await workshop().handle(open)).toMatchObject({ type: 6 });
-    expect(text(await queued())).toContain("Change hollow");
+    const opened = await workshop().handle(open);
+    expect(opened).toMatchObject({ type: 7 });
+    expect(text(opened)).toContain("Change hollow");
     outbound.mockImplementation(async () => Response.json({ id: nextId() }));
     await due();
     await runDurableObjectAlarm(workshop());

@@ -75,7 +75,7 @@ const seatWord = (kind: string, position: string | null) =>
 const refuse = (title: string) => privateReply(title, refusalRows(false));
 const update = (message: Message) => ({
   type: 7,
-  data: privateMessage(message).data,
+  data: { ...message, flags: (message.flags ?? 0) | 64 },
 });
 /** A control pressed in a private message edits it in place; anywhere else it opens a private one. */
 const show = (context: TeamContext, message: Message) =>

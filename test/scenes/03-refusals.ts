@@ -5,7 +5,7 @@ import type { Scene } from "./scene";
 const scene = (title: string, answer: ReturnType<typeof refuse>): Scene => ({
   page: "06",
   title,
-  message: answer.data,
+  message: answer,
 });
 const game: { rows: MessageRows } = {
   rows: [

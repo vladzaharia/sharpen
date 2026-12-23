@@ -584,7 +584,7 @@ describe("the private Going message", () => {
 
       const inPicker = await handled(press(id, MAYA, [], nextId(), "private"));
       expect(inPicker.type).toBe(7);
-      expect((inPicker.data.flags as number) & 64).toBe(0);
+      expect((inPicker.data.flags as number) & 64).toBe(64);
       expect(words(inPicker)).toContain("This has expired");
       expectRich(inPicker.data as never);
     }

@@ -102,7 +102,7 @@ import { creditRoute } from "./credits/routes";
 import { verifyDiscordRequest } from "./discord";
 import { outsideServer, refuse, says } from "./discord/refusals";
 import { webUrl, withWebOrigin } from "./discord-layout";
-import { privateReply } from "./discord-ui";
+import { privateMessage, privateReply } from "./discord-ui";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
 import { gamedayBenchRoute } from "./gameday-bench-routes";
@@ -1259,7 +1259,9 @@ async function route(
     } catch {
       console.error(JSON.stringify({ event: "interaction_failed" }));
       return Response.json(
-        refuse("broke_after", {}, { rows: openSharpen(url.origin) }),
+        privateMessage(
+          refuse("broke_after", {}, { rows: openSharpen(url.origin) }),
+        ),
       );
     }
   if (
@@ -1287,10 +1289,12 @@ async function route(
       );
     console.error(JSON.stringify({ event: "interaction_failed" }));
     return Response.json(
-      refuse(
-        "broke_after",
-        {},
-        { rows: errorControls(interaction.data?.custom_id) },
+      privateMessage(
+        refuse(
+          "broke_after",
+          {},
+          { rows: errorControls(interaction.data?.custom_id) },
+        ),
       ),
     );
   }

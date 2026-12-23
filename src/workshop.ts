@@ -255,6 +255,7 @@ import {
   hollowModal,
   managementMessage,
   modalValue,
+  onPrivate,
   privateMessage,
   privateReply,
   remainingModal,
@@ -838,7 +839,7 @@ const movedToDashboard = (
             },
           ],
     },
-  ]).data;
+  ]);
 /** The private answer to an old settings or module control on a posted message. */
 const settingsOnDashboard = (admin: boolean) =>
   movedToDashboard(says("settings", {}), admin, OPEN_SETTINGS, "/settings");
@@ -5390,7 +5391,7 @@ export class Workshop extends DurableObject<Env> {
     if (!off) return undefined;
     if (i.type === 4) return { type: 8, data: { choices: [] } };
     const admin = canSwitchModules(computeAccess(actor, this.settings()));
-    const reply = privateReply(says("module_off", { what: MODULE_OFF[off] }), [
+    const reply = refused(says("module_off", { what: MODULE_OFF[off] }), [
       {
         type: 1,
         components: [
@@ -5405,12 +5406,7 @@ export class Workshop extends DurableObject<Env> {
       },
     ]);
     // A select inside a private picker turns that picker into the refusal, not a second private message.
-    return i.type === 3 && i.data?.values && (i.message?.flags ?? 0) & 64
-      ? {
-          type: 7,
-          data: { ...reply.data, flags: (reply.data.flags ?? 0) & ~64 },
-        }
-      : reply;
+    return privateMessage(reply, i.data?.values ? i : undefined);
   }
   /** Refuses a Sharpening read while the module is off. */
   private sharpeningRefusal() {
@@ -5601,7 +5597,7 @@ export class Workshop extends DurableObject<Env> {
         if (error && replyId) {
           this.ctx.storage.sql.exec(
             "UPDATE replies SET response=? WHERE id=?",
-            JSON.stringify(privateReply(error, errorControls("hollows:")).data),
+            JSON.stringify(refused(error, errorControls("hollows:"))),
             replyId,
           );
           this.ctx.storage.sql.exec(
@@ -6427,10 +6423,8 @@ export class Workshop extends DurableObject<Env> {
     if (this.suspended()) return this.pausedReply(interaction, origin);
     const member = interaction.member;
     if (!member || !interaction.guild_id || !interaction.channel_id)
-      return refuse(
-        outsideServer(interaction.data),
-        {},
-        { rows: errorControls() },
+      return privateMessage(
+        refuse(outsideServer(interaction.data), {}, { rows: errorControls() }),
       );
     if (!canInteract(member))
       return interaction.type === 4
@@ -6451,7 +6445,7 @@ export class Workshop extends DurableObject<Env> {
     if (form)
       return (
         reopen(this.ctx.storage.sql, actor.id, form, Date.now()) ??
-        refuse("form_gone", {}, { rows: errorControls() })
+        privateMessage(refuse("form_gone", {}, { rows: errorControls() }))
       );
     const off = this.moduleRefusal(interaction, actor);
     // Typing in an option: answered at once from stored state, with no pool sync, ledger or profile write.
@@ -6524,7 +6518,7 @@ export class Workshop extends DurableObject<Env> {
         Date.now(),
       );
       await this.schedule();
-      return this.inPlace(interaction) ? { type: 6 } : deferredPrivate;
+      return onPrivate(interaction) ? { type: 6 } : deferredPrivate;
     }
     // The channel Discord delivered this interaction from is in this server.
     if (destination === interaction.channel_id)
@@ -6565,12 +6559,13 @@ export class Workshop extends DurableObject<Env> {
         return answer;
       });
     } catch (error) {
-      response =
+      response = privateMessage(
         error instanceof InputError
           ? this.refusedPress(interaction, actor, error)
           : this.rolledBack(
               this.errorControlsFor(interaction.data?.custom_id, actor),
-            );
+            ),
+      );
     }
     await this.schedule();
     return response;
@@ -6661,7 +6656,9 @@ export class Workshop extends DurableObject<Env> {
       response =
         error instanceof InputError
           ? reply(error.discord ?? error.message)
-          : withWebOrigin(origin, "", () => this.rolledBack(dmRows()));
+          : withWebOrigin(origin, "", () =>
+              privateMessage(this.rolledBack(dmRows())),
+            );
     }
     await this.schedule();
     return response;
@@ -6756,14 +6753,14 @@ export class Workshop extends DurableObject<Env> {
                     actor,
                   ),
                 },
-              ).data;
+              );
         this.keepForm(interaction, actor, result);
         this.queue(interaction, answer);
         return answer;
       });
     } catch (error) {
       if (!(error instanceof InputError)) throw error;
-      message = this.refusedPress(interaction, actor, error).data as Message;
+      message = this.refusedPress(interaction, actor, error);
     }
     // The interaction token keeps its original lifetime.
     this.ctx.storage.sql.exec(
@@ -7070,7 +7067,7 @@ export class Workshop extends DurableObject<Env> {
           "No reservation for this session",
         );
       const card = reservationCard(config, own, this.postUrl(config));
-      return this.inPlace(i) ? this.respond(i, card) : privateMessage(card);
+      return privateMessage(card, i);
     }
     const history = /^profile:history:(\d{1,3})$/.exec(custom);
     if (i.type === 3 && history) {
@@ -7078,9 +7075,7 @@ export class Workshop extends DurableObject<Env> {
         this.profiles.read(actor.id),
         Number(history[1]),
       );
-      return (i.message?.flags ?? 0) & 64
-        ? { type: 7, data: message }
-        : privateMessage(message);
+      return privateMessage(message, i);
     }
     // Old team controls on posted profile cards: teams are on the dashboard.
     if (
@@ -7146,9 +7141,7 @@ export class Workshop extends DurableObject<Env> {
         review,
         i.data?.values?.[0],
       );
-      return (i.message?.flags ?? 0) & 64
-        ? { type: 7, data: message }
-        : privateMessage(message);
+      return privateMessage(message, i);
     }
     const requestPage = /^hollows:review-page:([a-z0-9_-]+):(\d{1,3})$/.exec(
       custom,
@@ -7161,9 +7154,7 @@ export class Workshop extends DurableObject<Env> {
         requestPage[1],
         Number(requestPage[2]),
       );
-      return (i.message?.flags ?? 0) & 64
-        ? { type: 7, data: message }
-        : privateMessage(message);
+      return privateMessage(message, i);
     }
     const withdraw = /^hollows:withdraw:([a-z0-9_-]+)$/.exec(custom);
     if (i.type === 3 && withdraw) {
@@ -7183,9 +7174,7 @@ export class Workshop extends DurableObject<Env> {
           | "people",
         stats?.[1] === "member" ? i.data?.values?.[0] : undefined,
       );
-      return (i.message?.flags ?? 0) & 64
-        ? { type: 7, data: message }
-        : privateMessage(message);
+      return privateMessage(message, i);
     }
     if (i.type === 3 && custom === "sharpen:upcoming") {
       const sessions = this.ctx.storage.sql
@@ -7357,9 +7346,7 @@ export class Workshop extends DurableObject<Env> {
       if (!ring) throw new InputError("Choose a valid ring.");
       if (i.type === 3 && action === "ring") {
         const message = this.ringDetails(stock, ring);
-        return (i.message?.flags ?? 0) & 64
-          ? { type: 7, data: message }
-          : privateMessage(message);
+        return privateMessage(message, i);
       }
       if (
         [
@@ -7581,9 +7568,7 @@ export class Workshop extends DurableObject<Env> {
           | "radius-more"
           | "radius-last",
       );
-      return (i.message?.flags ?? 0) & 64
-        ? { type: 7, data: message }
-        : privateMessage(message);
+      return privateMessage(message, i);
     }
     if (i.type === 3 && custom === "hollows:list")
       return privateMessage(renderPanel(this.stock()));
@@ -7639,7 +7624,7 @@ export class Workshop extends DurableObject<Env> {
           (actor.id === config.creatorId ||
             isOperator(actor, this.settings(), this.sharpeningOn())),
       );
-      return this.inPlace(i) ? this.respond(i, view) : privateMessage(view);
+      return privateMessage(view, i);
     }
     const own = this.bookings(config.id).find((r) => r.user_id === actor.id);
     if (i.type === 3 && action === "reserve" && own)
@@ -9001,15 +8986,10 @@ export class Workshop extends DurableObject<Env> {
     );
     this.dirtyPanels();
   }
-  private inPlace(i: Interaction): boolean {
-    return (
-      (i.type === 3 || i.type === 5) && ((i.message?.flags ?? 0) & 64) !== 0
-    );
-  }
   // Private cards update where they stand; anything else opens a new private message.
   private respond(i: Interaction, response: Message): object {
     this.queue(i, response);
-    if (!this.inPlace(i)) return deferredPrivate;
+    if (!onPrivate(i)) return deferredPrivate;
     this.ctx.storage.sql.exec(
       "UPDATE replies SET in_place = 1 WHERE id = ?",
       i.id,
@@ -11348,7 +11328,7 @@ export class Workshop extends DurableObject<Env> {
         const deferred = message.equipmentControl as Interaction | undefined;
         // A press stored before equipment sharing moved to the dashboard.
         if (deferred) {
-          message = this.equipmentOnDashboard(deferred.member).data;
+          message = this.equipmentOnDashboard(deferred.member);
           this.ctx.storage.sql.exec(
             "UPDATE replies SET response=? WHERE id=?",
             JSON.stringify(message),
@@ -11379,7 +11359,7 @@ export class Workshop extends DurableObject<Env> {
             await discordRequest(
               "PATCH",
               `/webhooks/${reply.application_id}/${reply.token}/messages/@original`,
-              refuse("broke_after", {}, { rows: errorControls() }).data,
+              refuse("broke_after", {}, { rows: errorControls() }),
             ).catch(() => {});
         } else
           this.ctx.storage.sql.exec(
@@ -11497,14 +11477,14 @@ export class Workshop extends DurableObject<Env> {
     interaction: Interaction,
     actor: Actor,
     error: InputError,
-  ) {
+  ): Message {
     const wrong = modalValue(interaction, error.field ?? "");
     const reopen =
       interaction.type === 5 && wrong
         ? hold(this.ctx.storage.sql, actor.id, interaction, Date.now())
         : undefined;
     if (!reopen)
-      return privateReply(
+      return refused(
         error.discord ?? error.message,
         this.errorControlsFor(interaction.data?.custom_id, actor),
       );
@@ -12371,7 +12351,7 @@ export class Workshop extends DurableObject<Env> {
               {
                 channel: `https://discord.com/channels/${this.ctx.storage.kv.get<string>("guild-id")}/${post.channel_id}`,
               },
-            ).data,
+            ),
           ).catch(() => {});
         }
       } else {

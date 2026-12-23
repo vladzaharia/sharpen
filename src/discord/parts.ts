@@ -229,10 +229,9 @@ function message(parts: readonly Maybe<Part>[], face?: Face): Message {
   });
 }
 /** The answer to a press that only the person who pressed sees. */
-export type Private = { type: 4; data: Message };
-export const only = (shown: Message): Private => ({
-  type: 4,
-  data: { ...shown, flags: V2 | PRIVATE },
+export const only = (shown: Message): Message => ({
+  ...shown,
+  flags: V2 | PRIVATE,
 });
 
 /* ==== the kinds ==== */
@@ -364,7 +363,7 @@ export const tabs = (
 /** Nothing was saved. `say`: what did not happen and the fact behind it; `note`: what now. Use `refuse`. */
 export const refusal = (
   given: Words & { select?: Row; buttons: Rows },
-): Private => only(sentence({ ...given, mark: "denied" }));
+): Message => only(sentence({ ...given, mark: "denied" }));
 
 /** To the Captain: a question, with the answer as the first button. */
 export const alert = (

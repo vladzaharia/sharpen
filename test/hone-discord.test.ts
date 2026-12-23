@@ -1512,7 +1512,7 @@ describe("Review and game prep", () => {
     expect(review.type).toBe(4);
     expect(await workshop().handle(press(training))).toMatchObject({
       type: 7,
-      data: { flags: 32768 },
+      data: { flags: 32768 | 64 },
     });
     for (const page of [
       await click(training, peer, undefined, 0),
