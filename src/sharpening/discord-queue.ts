@@ -1,4 +1,5 @@
 /** The sharpener's messages: who is next, the ring before the pair, the forms and what each press says. */
+
 import { clock } from "../core/game-clock";
 import {
   cut,
@@ -14,12 +15,13 @@ import {
   text,
   ticket,
 } from "../discord/parts";
+import { webUrl } from "../discord-layout";
 import { hollowSize, textEmoji } from "../emojis";
 import { HOLLOW_CATALOG, type HollowStock } from "../hollows";
 import type { Reservation, SessionConfig, WalkIn } from "../model";
 import type { Message } from "../protocol";
 import { ringStatus } from "../ring-status";
-import { hollowFact, sessionDay, slotAt } from "./words";
+import { hollowFact, hollowMark, sessionDay, slotAt } from "./words";
 import { bookingOutcome, waitingOrder } from "./work";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -34,6 +36,8 @@ export type Queue = {
   passes: number;
   /** The hollow of the ring on the machine. */
   machine: string;
+  /** The hollow on the skates of each pair that changes it. */
+  from: Readonly<Record<string, string | null | undefined>>;
   /** The pair a sharpener asked for first. */
   first?: string;
   skipped: readonly string[];
@@ -65,6 +69,14 @@ const when = (queue: Queue, pair: Pair) =>
     : "slot" in pair
       ? clock(slotAt(queue.config, pair.slot), queue.zone)
       : "Walk-in";
+
+function listed(queue: Queue, pair: Pair) {
+  const to = pair.hollow_id ?? "";
+  const from = pair.hollow_change ? queue.from[pair.user_id] : undefined;
+  const mark =
+    from && from !== to ? textEmoji("hollow_change") : hollowMark(to);
+  return `${mark} **${when(queue, pair)}** ${said(pair)}, ${from && from !== to ? `${hollowSize(from)} to ` : ""}${size(pair)}`;
+}
 
 /** One press marks the next pair done; a ring change is said, and pressed, before the pair that needs it. */
 export function bench(
@@ -133,10 +145,7 @@ export function bench(
               text(
                 rest
                   .slice(0, 20)
-                  .map(
-                    (pair) =>
-                      `${hollowFact(pair.hollow_id ?? "")} **${when(queue, pair)}** ${said(pair)}`,
-                  )
+                  .map((pair) => listed(queue, pair))
                   .join("\n"),
               ),
               pick(
@@ -145,7 +154,7 @@ export function bench(
                 rest.map(choice),
               ),
             ]
-          : [line]),
+          : []),
         pick(`sharpen:bench-more:${id}`, "Something else", [
           {
             label: "Not sharpened",
@@ -187,7 +196,7 @@ function ended({ config, bookings, walkIns }: Queue, undo?: string): Message {
     );
   const ways = [
     press("rings", "hollows:rings:all"),
-    press("dashboard", "sharpen:activity"),
+    press("dashboard", webUrl("/dashboard")),
   ] as const;
   return only(
     sentence({
@@ -205,7 +214,9 @@ export function confirmForm(
   note = pair.confirmation_note ?? "",
 ) {
   const booked = pair.hollow_id ?? "";
-  const before = pair.last_note ? `\nLast time: ${name(pair.last_note)}` : "";
+  const before = pair.last_note
+    ? `\n${textEmoji("note")} Last time: ${name(pair.last_note)}`
+    : "";
   return form(id, "Confirm sharpening", [
     F.say(`**${said(pair)}, ${hollowSize(booked)}**${before}`),
     F.choose("pairs", "Result", [
@@ -218,7 +229,7 @@ export function confirmForm(
       [...HOLLOW_CATALOG]
         .sort((a, b) => Number(b.id === booked) - Number(a.id === booked))
         .map((h) => ({
-          label: h.label,
+          label: hollowSize(h.id),
           value: h.id,
           ...(h.id === booked && { note: "As booked", on: true }),
         })),
@@ -232,7 +243,7 @@ export function confirmForm(
       long: true,
       max: 200,
       value: note,
-      hint: "Only sharpeners see it",
+      about: "Only sharpeners see it",
     }),
   ]);
 }
@@ -243,9 +254,9 @@ export const walkInForm = (sessionId: string) =>
     F.select(
       "hollow",
       "Hollow",
-      HOLLOW_CATALOG.map((h) => ({ label: h.label, value: h.id })),
+      HOLLOW_CATALOG.map((h) => ({ label: hollowSize(h.id), value: h.id })),
     ),
-    F.write("note", "Note", { max: 200, hint: "Only sharpeners see it" }),
+    F.write("note", "Note", { max: 200, about: "Only sharpeners see it" }),
   ]);
 
 export const changedHollow = (
@@ -407,7 +418,7 @@ export function allRings(
             note: ring.enabled ? `${ring.cycles} cycles left` : "Out of use",
           })),
         ),
-        row([press("dashboard", "sharpen:activity")]),
+        row([press("dashboard", webUrl("/dashboard"))]),
       ],
     }),
   );

@@ -373,6 +373,7 @@ const LINK_DESTINATION: [RegExp, EmojiName][] = [
   [/^\/apps\/gameday/, "game_day"],
   [/^\/apps\/player/, "sharpen"],
   [/^\/rules/, "rules"],
+  [/^\/dashboard/, "dashboard"],
   [/^\/(?:go)?$/, "sharpen"],
 ];
 export const linkEmoji = (url: string): EmojiName => {
@@ -442,8 +443,12 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "sharpen:confirm-hollow": "reserved",
   "sharpen:revise-hollow": "back",
   "sharpen:change": "hollow_change",
-  "sharpen:finish-confirm": "complete",
-  "sharpen:undo": () => undefined,
+  "sharpen:finish-confirm": () => undefined,
+  "sharpen:finish-back": "back",
+  "sharpen:undo": "undo",
+  "sharpen:unskip": "undo",
+  "sharpen:unadd": "undo",
+  "sharpen:unring": "undo",
   "sharpen:walkin": () => undefined,
   "sharpen:confirm-drop": "cancel",
   "hollows:usage": "blade",

@@ -181,9 +181,29 @@ export class Bench {
         ];
       },
     );
+    // A person picked in a form arrives with the member Discord knows.
+    const picked = Object.entries(PEOPLE).filter(([, one]) =>
+      Object.values(fields).includes(one.id),
+    );
     return this.handle(who, open.channel, {
       type: 5,
-      data: { custom_id: open.form.custom_id, components },
+      data: {
+        custom_id: open.form.custom_id,
+        components,
+        ...(picked.length && {
+          resolved: {
+            users: Object.fromEntries(
+              picked.map(([name, { id }]) => [id, { id, username: name }]),
+            ),
+            members: Object.fromEntries(
+              picked.map(([, { id, roles }]) => [
+                id,
+                { roles, permissions: "0" },
+              ]),
+            ),
+          },
+        }),
+      },
     });
   }
 

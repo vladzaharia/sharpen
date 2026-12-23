@@ -232,7 +232,13 @@ import {
   reopen,
 } from "./discord/held";
 import { todaysInteraction } from "./discord/old-ids";
-import { type Buttons, name, press, row } from "./discord/parts";
+import {
+  type Buttons,
+  name,
+  press,
+  row,
+  name as shownName,
+} from "./discord/parts";
 import { outsideServer, refuse, refused, says } from "./discord/refusals";
 import { type Clock, type NoticeRing, rung, waitsUntil } from "./discord/rings";
 import {
@@ -786,7 +792,7 @@ export function errorControls(
     custom_id,
   });
   const session =
-    /^sharpen:(?:view|reserve|change|book|cancel|manage|close|confirm-close|complete|finish|walkin|drop|confirm-drop|undo|done|ringon|skip|bench-pair|bench-more):([a-zA-Z0-9-]{1,40})/.exec(
+    /^sharpen:(?:view|reserve|change|book|cancel|manage|close|confirm-close|complete|finish|walkin|drop|confirm-drop|undo|done|ringon|skip|unskip|unadd|unring|bench-pair|bench-more):([a-zA-Z0-9-]{1,40})/.exec(
       customId,
     )?.[1];
   // A refusal from Manage Game's own controls leads back to Manage Game.
@@ -7597,7 +7603,7 @@ export class Workshop extends DurableObject<Env> {
       return privateMessage(message, i);
     }
     const turn =
-      /^sharpen:(done|ringon|skip|bench-pair|bench-more):([a-zA-Z0-9-]{1,40})(?::([a-z0-9_-]{1,40}))?$/.exec(
+      /^sharpen:(done|ringon|skip|unskip|unadd|unring|bench-pair|bench-more):([a-zA-Z0-9-]{1,40})(?::([a-z0-9_-]{1,40}))?$/.exec(
         custom,
       );
     if (i.type === 3 && turn) {
@@ -7660,7 +7666,20 @@ export class Workshop extends DurableObject<Env> {
         modalValue(i, "hollow")?.values?.[0],
         modalValue(i, "note")?.value,
       );
-      return this.respond(i, this.sharpenerList(config));
+      const queue = this.turnOf(config);
+      const order = inTurn(queue);
+      const at = order.findIndex((pair) => pair.user_id === chosen);
+      const added = order[at] as WalkIn;
+      const before = order[at - 1];
+      const called = (pair: Reservation | WalkIn) =>
+        shownName(pair.player_name || pair.user_name || "Player");
+      return this.respond(
+        i,
+        this.sharpenerList(config, {
+          done: `${called(added)}, ${hollowSize(added.hollow_id)}, is added${before ? ` after ${called(before)}` : ""}`,
+          undo: `sharpen:unadd:${config.id}:${chosen}`,
+        }),
+      );
     }
     if (i.type === 3 && (action === "drop" || action === "confirm-drop")) {
       this.operator(actor);
@@ -7906,9 +7925,18 @@ export class Workshop extends DurableObject<Env> {
   /** What the sharpener's list of a session is drawn from. */
   private turnOf(config: SessionConfig): Queue {
     const kv = this.ctx.storage.kv;
+    const pairs = this.pairs(config.id);
     return {
       config,
-      ...this.pairs(config.id),
+      ...pairs,
+      from: Object.fromEntries(
+        [...pairs.bookings, ...pairs.walkIns]
+          .filter((pair) => pair.hollow_change)
+          .map((pair) => [
+            pair.user_id,
+            this.profiles.read(pair.user_id).current_hollow,
+          ]),
+      ),
       zone: this.settings().timeZone,
       passes: this.settings().cyclesPerBlade,
       machine: kv.get<string>(`machine:${config.id}`) ?? "radius-1_2",
@@ -7950,10 +7978,12 @@ export class Workshop extends DurableObject<Env> {
       this.respond(i, message);
     if (act === "ringon") {
       if (!HOLLOW_CATALOG.some((h) => h.id === target)) return show();
+      const before = this.turnOf(config).machine;
       kv.put(`machine:${id}`, target);
       return show(
         this.sharpenerList(config, {
           done: `${hollowSize(target)} is on the machine`,
+          undo: `sharpen:unring:${id}:${before}`,
         }),
       );
     }
@@ -7979,8 +8009,24 @@ export class Workshop extends DurableObject<Env> {
       return show(
         this.sharpenerList(config, {
           done: `${name(player.player_name || player.user_name || "Player")} comes again at the end`,
+          undo: `sharpen:unskip:${id}:${target}`,
         }),
       );
+    }
+    if (act === "unskip") {
+      kv.put(
+        `skipped:${id}`,
+        this.turnOf(config).skipped.filter((p) => p !== target),
+      );
+      return show();
+    }
+    if (act === "unring") {
+      kv.put(`machine:${id}`, target);
+      return show();
+    }
+    if (act === "unadd") {
+      this.removeWalkIn(config, target);
+      return show();
     }
     if (act === "bench-pair") {
       kv.put(`first:${id}`, this.pair(id, chosen).user_id);
