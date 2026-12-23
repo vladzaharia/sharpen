@@ -153,6 +153,7 @@ export function Leaders({
         <div className="stride-leaders__top" {...paintProps("snow")}>
           <Slab
             className="stride-leaders__by"
+            views
             label="Leaders by"
             options={STATS.map(({ value, label }) => ({ value, label }))}
             value={by}

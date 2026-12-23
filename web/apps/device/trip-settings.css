@@ -58,6 +58,7 @@
     z-index: 2;
     inset-block-start: 0;
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     gap: 8px;
     margin: 0;
@@ -87,6 +88,15 @@
     padding: 8px 0;
     border: 0;
     border-block-end: 1px solid var(--rule);
+  }
+  /* Enlarged text: the name takes its own line, the stepper the next. */
+  @container shell-main (width < 18rem) {
+    .device-trip-settings__minutes {
+      grid-template-columns: 44px minmax(0, 1fr) 44px;
+    }
+    .device-trip-settings__minutes > span {
+      grid-column: 1 / -1;
+    }
   }
   .device-trip-settings__minutes > span {
     font: 700 var(--t-body, 1rem) / 1.25 var(--body);

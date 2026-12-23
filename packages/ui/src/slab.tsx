@@ -35,11 +35,15 @@ export function nextIndex(key: string, index: number, count: number) {
 }
 
 /** Choices whose words do not fit side by side stand on one another. */
-function useRoom(root: RefObject<HTMLElement | null>, key: string) {
+function useRoom(
+  root: RefObject<HTMLElement | null>,
+  key: string,
+  views: boolean,
+) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: other words need another look.
   useLayoutEffect(() => {
     const element = root.current;
-    if (!element) return;
+    if (!element || views) return;
     const words = [...element.querySelectorAll<HTMLElement>(".ui-slab__words")];
     const measure = () => {
       element.removeAttribute("data-tall");
@@ -66,7 +70,44 @@ function useRoom(root: RefObject<HTMLElement | null>, key: string) {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [root, key]);
+  }, [root, key, views]);
+}
+
+/** Views stand in one row whatever the room. The thumb takes the size of the
+ * chosen one, and the row is turned until that one is in sight. */
+function usePlace(
+  root: RefObject<HTMLElement | null>,
+  key: string,
+  shown: number,
+  views: boolean,
+) {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: other words need another look.
+  useLayoutEffect(() => {
+    const element = root.current;
+    if (!element || !views) return;
+    const items = [
+      ...element.querySelectorAll<HTMLElement>(".ui-slab__option"),
+    ];
+    const place = () => {
+      const item = items[shown];
+      if (!item) return;
+      element.style.setProperty("--at", `${item.offsetLeft}px`);
+      element.style.setProperty("--wide", `${item.offsetWidth}px`);
+      element.scrollLeft =
+        item.offsetLeft - (element.clientWidth - item.offsetWidth) / 2;
+    };
+    place();
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(place);
+    });
+    for (const one of [element, ...items]) observer.observe(one);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [root, key, shown, views]);
 }
 
 /** One row of choices. Its thumb has the cut, so the slanted seam between two
@@ -79,6 +120,7 @@ export function Slab<V extends string>({
   onChange,
   onBlocked,
   buttons,
+  views = false,
   answer,
   big = answer,
   lead,
@@ -102,6 +144,8 @@ export function Slab<V extends string>({
   /** Buttons rather than radios. An arrow key only moves the focus, as it does
    * between the radios of an `answer`. */
   buttons?: boolean;
+  /** It switches what the page shows: one row, scrolled sideways. */
+  views?: boolean;
   answer?: boolean;
   big?: boolean;
   /** The first option is wider. */
@@ -121,12 +165,11 @@ export function Slab<V extends string>({
   const shown = options.findIndex((item) => item.value === (pending ?? value));
   const none = shown < 0;
   const before = useRef({ none, value });
-  useRoom(
-    root,
-    options
-      .map((item) => (typeof item.label === "string" ? item.label : item.value))
-      .join("\n"),
-  );
+  const worded = options
+    .map((item) => (typeof item.label === "string" ? item.label : item.value))
+    .join("\n");
+  useRoom(root, worded, views);
+  usePlace(root, worded, shown, views);
   useLayoutEffect(() => {
     const was = before.current;
     before.current = { none, value };
@@ -198,6 +241,7 @@ export function Slab<V extends string>({
         answer ? (none ? "" : answerTone(shown, options.length)) : undefined
       }
       data-big={big || undefined}
+      data-views={views || undefined}
       data-lead={lead || undefined}
       data-none={none || undefined}
       data-off={disabled || onBlocked ? "" : undefined}
