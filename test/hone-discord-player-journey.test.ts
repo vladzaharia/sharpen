@@ -612,7 +612,7 @@ describe("Player training from scrimmage reports in Discord", () => {
     const ordinary = await training();
     expect(ordinary.has("Coaching")).toBe(false);
     expect(ordinary.has("Scrimmages")).toBe(false);
-    expect(ordinary.has("OnIce")).toBe(true);
+    expect(ordinary.has("More training")).toBe(true);
     expect(
       await db((sql) => sql.exec("SELECT * FROM hone_focus").toArray()),
     ).toEqual([]);

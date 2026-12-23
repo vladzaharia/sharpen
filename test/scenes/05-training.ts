@@ -15,7 +15,7 @@ type Bench = Parameters<Parameters<typeof stored>[1]>[0];
 const library = async (bench: Bench) => {
   await bench.command("next", [], "Bo");
   await bench.press("tm:me:-:train", "Bo");
-  return bench.press(id("library"), "Bo");
+  return bench.press(id("more"), "Bo", ["library"]);
 };
 const opened = async (bench: Bench) => {
   await library(bench);
@@ -27,7 +27,19 @@ const searched = async (bench: Bench, query: string) => {
   return bench.submit({ query }, "Bo");
 };
 
+const home = async (bench: Bench) => {
+  await bench.command("next", [], "Bo");
+  return bench.press("tm:me:-:train", "Bo");
+};
+const more = async (bench: Bench, what: string) => {
+  await home(bench);
+  return bench.press(id("more"), "Bo", [what]);
+};
+
 const scenes: Scene[] = [
+  scene("Training home", home),
+  scene("My plan, nothing yet", (bench) => more(bench, "plan")),
+  scene("Training log", (bench) => more(bench, "log")),
   scene("A drill", opened),
   scene("Another part of it", async (bench) => {
     await opened(bench);

@@ -1,0 +1,158 @@
+// Training's first screen for a player: one drill to work on, and everything
+// else behind "More training".
+import { counted } from "../../copy";
+import {
+  type Button,
+  type Buttons,
+  pick,
+  press,
+  row,
+  tabs,
+  text,
+  view,
+} from "../../discord/parts";
+import { answerTo, idOf, local } from "../../discord/views/private";
+import { escapeMarkdown } from "../../discord-layout";
+import { textEmoji } from "../../emojis";
+import {
+  byBasics,
+  drills,
+  levels,
+  previewDrill,
+  ratingFor,
+} from "../../training/practice";
+import { cameraMenu } from "./discord-camera";
+import type { Training } from "./discord-controls";
+import { drawn, drillValue } from "./discord-library";
+import { reviewButton } from "./discord-review";
+
+/** What "More training" may open, by the action that answers it. */
+export const MORE = [
+  "plan",
+  "library",
+  "saved",
+  "log",
+  "shared",
+  "skills",
+  "goalies",
+  "prep",
+  "net-games",
+  "usage",
+];
+
+/** The plan's first drill; without a plan, a new one each day, and each time another is asked for. */
+function suggested(c: Training, offset: number) {
+  const plan = c.practice.plan;
+  const position = c.data.practice.position;
+  const planned = plan?.drills[0];
+  if (planned !== undefined && !offset && plan) {
+    const x = previewDrill(planned, { count: plan.people, net: plan.goalie });
+    if (x) return { i: planned, x };
+  }
+  const all = drills
+    .map((_, i) => i)
+    .sort(byBasics)
+    .flatMap((i) => {
+      const x = previewDrill(i, { net: position === "goalie" });
+      return x && x.selectedGoalie === (position === "goalie")
+        ? [{ i, x }]
+        : [];
+    });
+  const day = Math.floor(c.actor.now / 86400);
+  return all[(day + offset) % all.length];
+}
+
+export function home(c: Training, picker: object[]) {
+  const offset = /^\d{1,4}$/.test(c.arg) ? Number(c.arg) : 0;
+  const one = suggested(c, offset);
+  const { next, practice } = c.data;
+  const plan = practice.plan;
+  const goalie = practice.position === "goalie";
+  const more = [
+    {
+      label: "My plan",
+      value: "plan",
+      note: plan?.drills.length
+        ? `${counted(plan.minutes, "minute")}, ${counted(plan.drills.length, "drill")}`
+        : undefined,
+    },
+    { label: "Drill library", value: "library" },
+    {
+      label: "Saved drills",
+      value: "saved",
+      note: c.practice.favorites.length
+        ? `${c.practice.favorites.length} kept`
+        : undefined,
+    },
+    { label: "Training log", value: "log" },
+    { label: "Shared plans", value: "shared" },
+    ...(goalie ? [] : [{ label: "Skills", value: "skills" }]),
+    { label: goalie ? "Goalie skills" : "Goalies", value: "goalies" },
+    ...(next ? [{ label: "Game prep", value: "prep" }] : []),
+    ...(cameraMenu(c).length
+      ? [{ label: "Net camera", value: "net-games" }]
+      : []),
+    ...(c.actor.review ? [] : [{ label: "Credits", value: "usage" }]),
+  ];
+  const extra: Button[] = [
+    ...(c.captain
+      ? [press("groupplan", c.id("", "", true), { label: "Group ice" })]
+      : []),
+    ...([reviewButton(c), ...c.switchReviews()].filter(Boolean) as Button[]),
+  ];
+  const buttons: Button[] = [];
+  if (one) {
+    const value = drillValue(one.i, one.x);
+    // Offered only where the drill goes into the plan as it stands.
+    if (!plan?.drills.length)
+      buttons.push(
+        press("addplan", c.id("add", c.stamp(value)), {
+          label: next
+            ? `Set for ${local(next.startsAt).toLocaleString("en-US", { weekday: "long" })}`
+            : undefined,
+          look: "main",
+        }),
+      );
+    const { url } = c.open("Open it", {
+      drill: one.i,
+      group: value.split(".")[1] ?? "",
+    }) as { url: string };
+    buttons.push(
+      press("howto", url),
+      press("anotherdrill", c.id("another", offset + 1)),
+    );
+  }
+  return answerTo(
+    c.context,
+    view({
+      ...(one && { picture: drawn(c, one.x) }),
+      body: [
+        ...(picker as never[]),
+        // With several teams, say whose drill this is.
+        ...(picker.length ? [text(`**${escapeMarkdown(c.data.name)}**`)] : []),
+        text(
+          one
+            ? `### ${escapeMarkdown(one.x.title)}\n${[
+                counted(one.x.minutes, "minute"),
+                one.x.players,
+                levels[ratingFor(one.x).difficulty]?.toLowerCase(),
+              ].join(", ")}`
+            : "### No drill yet",
+        ),
+        ...(next
+          ? [
+              text(
+                `${textEmoji("game")} <t:${next.startsAt}:F>, ${escapeMarkdown(next.title)}`,
+              ),
+            ]
+          : []),
+        ...(buttons.length ? [row(buttons as unknown as Buttons)] : []),
+        pick(c.id("more"), "More training", more),
+        ...(extra.length ? [row(extra.slice(0, 4) as unknown as Buttons)] : []),
+      ],
+      ways: tabs("training", (to) =>
+        to === "training" ? c.id() : idOf(c.context, to),
+      ),
+    }),
+  );
+}

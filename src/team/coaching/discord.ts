@@ -24,6 +24,7 @@ import {
 } from "./discord-controls";
 import { usagePage } from "./discord-credits";
 import { focusAction, focusButton, focusOptions } from "./discord-focus";
+import { home, MORE } from "./discord-home";
 import { iceAction } from "./discord-ice";
 import { learnAction } from "./discord-learn";
 import { libraryAction } from "./discord-library";
@@ -275,7 +276,21 @@ export function training(
       c.change({ op: "position", position: c.value }, c.stamp());
       return hub(c, picker);
     }
-    if (!action) return hub(c, picker);
+    if (action === "more") {
+      const chosen = c.value ?? "";
+      check(MORE.includes(chosen));
+      return training(
+        {
+          ...context,
+          i: { ...i, data: { ...i.data, values: undefined } },
+          target: { ...target, action: `train-${chosen}` },
+        } as TeamContext,
+        teamId,
+        picker,
+      );
+    }
+    if (!action || action === "another")
+      return c.data.plus || c.staff ? hub(c, picker) : home(c, picker);
     if (ice) return iceAction(c, action);
     if (action === "net-games" || action === "net-game")
       return cameraPage(c, action);

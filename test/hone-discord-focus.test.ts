@@ -1080,7 +1080,7 @@ describe("Focus authorization and changes", () => {
       });
       const basic = await click(personal);
       expect(basic.has("My focus")).toBe(false);
-      expect(basic.has("Drill library")).toBe(true);
+      expect(basic.has("More training")).toBe(true);
       expect((await click(group, captain)).has("Game focus")).toBe(false);
       const refused = await click(before.id("Set my focus"));
       expect(refused.text).toContain("Focus unavailable");

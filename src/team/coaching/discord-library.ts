@@ -368,7 +368,7 @@ function partWords(i: number, x: Activity, part: Chosen) {
 }
 
 /** The part of the ice the drill is skated on, drawn from its own tracks. */
-const drawn = (c: Training, x: Activity): PictureSpec => {
+export const drawn = (c: Training, x: Activity): PictureSpec => {
   const { view: at, tracks, focus, cones } = x.pair.show;
   const { personId } = c.actor;
   const me = personId

@@ -115,6 +115,7 @@ export const ACTIONS = {
   hone: ["Hone+", "plain"],
   all: ["Everything", "plain"],
   back: ["Back", "plain"],
+  anotherdrill: ["Another", "plain"],
   again: ["Try again", "main"],
   undo: ["Undo", "plain"],
   leave: ["Drop out", "danger"],
