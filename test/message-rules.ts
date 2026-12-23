@@ -74,6 +74,8 @@ const PROPER = new Set([
 const DATA = [
   // A line or pair is named by its number.
   /\b(?:Line|Pair) \d\b(?! [A-Z])/g,
+  // A drill's name starts its own sentence after its place in the plan.
+  /(?<=\bDrill \d+ of \d+: )\p{Lu}/gu,
   // Training surface names use the spelling in TRAINING_TITLES.
   /\b(?:TrainAway|OnIce) Training\b/g,
   /#\d+/g,

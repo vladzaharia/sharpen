@@ -644,8 +644,8 @@ describe("Practice sessions in Discord", () => {
     let run = await click(saved.id("Start"));
     expect(run.text).toContain("In net");
     for (let n = 1; n < (quickSessions[9]?.drills.length ?? 0); n++)
-      run = await click(run.id("Complete drill"));
-    const finish = press(run.id("Complete session"));
+      run = await click(run.id("Done, next drill"));
+    const finish = press(run.id("Log it"));
     await Promise.all([handle(finish), handle(finish)]);
     expect((await state()).log).toMatchObject([
       { drills: quickSessions[9]?.drills, minutes: quickSessions[9]?.work },
@@ -693,9 +693,9 @@ describe("Practice sessions in Discord", () => {
     expect(groupPlan.has("Training log")).toBe(false);
     let step = await click(groupPlan.id("Start"), captain);
     for (let n = 1; n < (quickSessions[11]?.drills.length ?? 0); n++)
-      step = await click(step.id("Next drill"), captain);
-    expect(step.has("Complete session")).toBe(false);
-    expect(step.has("Group plan")).toBe(true);
+      step = await click(step.id("Done, next drill"), captain);
+    expect(step.has("Log it")).toBe(false);
+    expect(step.has("End it")).toBe(true);
     expect((await state(me, true)).plan?.drills).toEqual(
       quickSessions[11]?.drills,
     );
@@ -797,21 +797,22 @@ describe("Ice plans from Discord", () => {
       }
     const plan = await click(`${personal}-plan`);
     let now = await click(plan.id("Start"));
-    expect(now.text).toContain("In net");
-    expect(now.url("Animated lesson").searchParams.get("detail")).toBe("3g");
+    expect(now.text).toContain("Now:");
+    const watch = await choose(now, "More on this drill", me, "watch");
+    expect(watch.text).toMatch(/\[Animated lesson\]\(https:[^)]*detail=3g/);
     expect(now.text).toContain("Drill 1 of");
     expect((await state()).log).toEqual([]);
     const session = await state();
     for (let i = 1; i < (session.plan?.drills.length ?? 0); i++)
-      now = await click(now.id("Complete drill"));
-    const result = await click(now.id("Complete session"));
+      now = await click(now.id("Done, next drill"));
+    const result = await click(now.id("Log it"));
     expect(result.text).toContain("Logged");
     expect((await state()).log[0]).toMatchObject({
       people: 3,
       goalie: true,
       drills: session.plan?.drills,
     });
-    expect((await click(now.id("Complete session"))).text).toContain(
+    expect((await click(now.id("Log it"))).text).toContain(
       "plan changed",
     );
     expect((await state()).log).toHaveLength(1);

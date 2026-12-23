@@ -346,33 +346,22 @@ const brief = (x: Activity) =>
     levels[ratingFor(x).difficulty]?.toLowerCase(),
   ].join(", ");
 
-export function lessonLines(i: number, x: Activity) {
-  const rating = ratingFor(x);
-  return [
-    `${x.minutes} min · ${x.players} · ${levels[rating.difficulty]} · ${effortLabels[rating.intensity]} intensity`,
-    x.selectedGoalie ? (goaliePace(i) ?? "") : "",
-    `**Gear** ${x.gear}`,
-    `**Setup** ${x.setup}`,
-    x.space[1],
-    ...x.steps.map((step, i) => `${i + 1}. ${step}`),
-    x.rotation ?? "",
-    `**Target** ${x.target}`,
-    `**Technique** ${x.fix}`,
-    x.progression ? `**Progression** ${x.progression}` : "",
-  ];
-}
-
-const PARTS = {
+export const PARTS = {
   how: "How it goes",
   need: "What you need",
   watch: "What to watch for",
   harder: "Make it harder",
 } as const;
 type Chosen = keyof typeof PARTS;
-const isPart = (value: string | undefined): value is Chosen =>
+export const isPart = (value: string | undefined): value is Chosen =>
   !!value && Object.hasOwn(PARTS, value);
 
-function partWords(i: number, x: Activity, part: Chosen) {
+export function partWords(
+  i: number,
+  x: Activity,
+  part: Chosen,
+  lesson?: string,
+) {
   const rating = ratingFor(x);
   const { video, guide } = technique(i, x.idKey);
   const lines = {
@@ -391,7 +380,12 @@ function partWords(i: number, x: Activity, part: Chosen) {
       `**How tired:** ${effortLabels[rating.intensity]}`,
       x.selectedGoalie ? (goaliePace(i) ?? "") : "",
     ],
-    watch: [x.fix, `[Technique video](${video}) | [Guide](${guide})`],
+    watch: [
+      x.fix,
+      [lesson, `[Technique video](${video})`, `[Guide](${guide})`]
+        .filter(Boolean)
+        .join(" | "),
+    ],
     harder: [x.progression ?? ""],
   }[part];
   return `**${PARTS[part]}**\n${lines.filter(Boolean).join("\n")}`;

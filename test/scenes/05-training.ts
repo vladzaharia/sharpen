@@ -19,7 +19,7 @@ const library = async (bench: Bench) => {
 };
 const opened = async (bench: Bench) => {
   await library(bench);
-  return bench.press(id("drill"), "Bo", ["0.1s"]);
+  return bench.press(id("drill"), "Bo", ["2.2s"]);
 };
 const searched = async (bench: Bench, query: string) => {
   await library(bench);
@@ -109,7 +109,33 @@ const routine = async (bench: Bench) => {
   return bench.press(id("away-routine"), "Bo", [first(bench)]);
 };
 
+/** Bo's plan with Rae: two drills, skated from the first. */
+const running = async (bench: Bench) => {
+  for (const drill of ["2.2s", "1.2s"]) {
+    await library(bench);
+    await bench.press(id("drill"), "Bo", [drill]);
+    await bench.press(id("add"), "Bo");
+  }
+  await more(bench, "plan");
+  await bench.press(id("more"), "Bo", ["players"]);
+  await bench.press(id("picked"), "Bo", ["Bo"]);
+  await bench.press(id("picked"), "Bo", ["Rae"]);
+  return bench.press("Start", "Bo");
+};
+
 const scenes: Scene[] = [
+  scene("The running drill", async (bench) => {
+    await running(bench);
+    return bench.press(id("runpart"), "Bo", ["how"]);
+  }),
+  scene("The last drill", async (bench) => {
+    await running(bench);
+    return bench.press("Done, next drill", "Bo");
+  }),
+  scene("Roles swapped", async (bench) => {
+    await running(bench);
+    return bench.press("Swap roles", "Bo");
+  }),
   scene("Changing an exercise", editing),
   scene("More on this exercise", async (bench) => {
     await editing(bench);

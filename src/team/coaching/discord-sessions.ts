@@ -9,18 +9,16 @@ import {
   practiceGroupLabel,
   turnList,
 } from "../../training/practice";
-import {
-  goalieSessionPace,
-  technique,
-  validSetup,
-} from "../../training/summary";
+import { goalieSessionPace, validSetup } from "../../training/summary";
 import { elapsedSeconds } from "../../training/timing";
 import { check, keyOf, type Training } from "./discord-controls";
 import {
   drawn,
   groups,
-  lessonLines,
+  isPart,
+  PARTS,
   panel,
+  partWords,
   plannedOption,
   some,
 } from "./discord-library";
@@ -30,6 +28,8 @@ import type {
   PracticePerson,
   SharedSkate,
 } from "./practice-api";
+
+const RUN_PARTS = ["how", "need", "watch"] as const;
 
 export function label(p: PracticePerson) {
   const name = p.name.trim() || "Player";
@@ -271,7 +271,26 @@ function entry(c: Training, action: string) {
   });
 }
 
-function runDrill(c: Training) {
+/** "Rae passes": the drill's role, told about one person. */
+function does(who: string, role: string) {
+  const you = who === "you";
+  if (role.endsWith(" option"))
+    return `${who} ${you ? "are" : "is"} the ${role.toLowerCase()}`;
+  const said = role.toLowerCase();
+  return `${who} ${
+    you
+      ? said
+      : said.replace(/^\w+|(?<= and )\w+/g, (verb) =>
+          /(s|ch|sh)$/.test(verb)
+            ? `${verb}es`
+            : /[^aeiou]y$/.test(verb)
+              ? `${verb.slice(0, -1)}ies`
+              : `${verb}s`,
+        )
+  }`;
+}
+
+function runDrill(c: Training, swapped: boolean) {
   const plan = c.practice.plan;
   const [, at, offset, until] = c.arg.split(".");
   const index = Number(at),
@@ -286,44 +305,59 @@ function runDrill(c: Training) {
   const i = plan.drills[index];
   check(i !== undefined);
   const x = activity(i, plan.people, plan.goalie);
+  const self = c.staff ? undefined : c.practice.self?.id;
   const names = Array.from({ length: plan.people }, (_, n) => {
     const p = plan.participants[n];
-    return p
-      ? escapeMarkdown(label(p))
-      : plan.goalie && n === 0
-        ? "Goalie"
-        : `Skater ${n + 1 - Number(plan.goalie)}`;
+    if (p ? p.id === self : !c.staff && plan.people === 1) return "you";
+    if (p) return escapeMarkdown(p.name.trim() || label(p));
+    // The drill's own letters stand for whoever has no name.
+    return plan.goalie && n === 0 ? "the goalie" : "";
   });
   const goalie = plan.goalie ? names.shift() : undefined;
-  const rotation = turnList(x, names, turn);
+  // The reader is told last: "Rae passes, you skate".
+  const now = turnList(x, names, turn)
+    .sort((a, b) => Number(a.name === "you") - Number(b.name === "you"))
+    .map((t, n) => does(t.name || String.fromCharCode(65 + n), t.role))
+    .join(", ");
   const end = until ? Number.parseInt(until, 36) : c.data.now + x.minutes * 60;
   check(Number.isSafeInteger(end) && end > 0);
   const last = index + 1 === plan.drills.length;
   const following = plan.drills[index + 1];
-  const { video, guide } = technique(i, x.idKey);
+  const state = c.stamp(`${index}.${turn}.${end.toString(36)}`);
+  const part = c.value && isPart(c.value) ? c.value : undefined;
+  const lesson = () =>
+    (
+      c.open("Animated lesson", {
+        drill: i,
+        group: `${x.selectedCount}${x.selectedGoalie ? "g" : "s"}`,
+      }) as { url: string }
+    ).url;
   return panel(c, {
-    title: `Drill ${index + 1} of ${plan.drills.length}`,
+    title: `Drill ${index + 1} of ${plan.drills.length}: ${x.title}`,
+    done: swapped ? "Swapped" : undefined,
     picture: drawn(c, x),
     lines: [
-      `**${escapeMarkdown(x.title)}**`,
       fact("clock", "Until", `<t:${end}:t>, <t:${end}:R>`),
-      goalie ? `In net: ${goalie}` : "",
-      ...rotation.map(
-        (t) => `${t.letter ? `${t.letter}: ` : ""}${t.name}, ${t.role}`,
-      ),
+      goalie && goalie !== "the goalie" ? `**In net:** ${goalie}` : "",
+      now ? fact("people", "Now", now) : "",
       following === undefined
         ? ""
         : `**Then:** ${activity(following, plan.people, plan.goalie).title}`,
     ],
     body: [
-      text(lessonLines(i, x).filter(Boolean).join("\n")),
+      part &&
+        text(
+          partWords(
+            i,
+            x,
+            part,
+            part === "watch" ? `[Animated lesson](${lesson()})` : undefined,
+          ),
+        ),
       some(
         last
-          ? !c.staff && press("complete", c.id("complete", c.stamp()))
-          : press(
-              c.staff ? "nextdrill" : "completedrill",
-              c.id("run", c.stamp(index + 1)),
-            ),
+          ? !c.staff && press("logit", c.id("complete", c.stamp()))
+          : press("nextdrill", c.id("run", c.stamp(index + 1))),
         names.length > 1 &&
           !x.parallel &&
           x.roles.length > 0 &&
@@ -336,24 +370,15 @@ function runDrill(c: Training) {
               ),
             ),
           ),
+        press("endit", c.id("plan"), { label: "End it" }),
       ),
-      some(
-        press(
-          "openplan",
-          (
-            c.open("Animated lesson", {
-              drill: i,
-              group: `${x.selectedCount}${x.selectedGoalie ? "g" : "s"}`,
-            }) as { url: string }
-          ).url,
-          { label: "Animated lesson" },
-        ),
-        press("openplan", video, { label: "Technique video" }),
-        press("guide", guide),
+      pick(
+        c.id("runpart", state),
+        "More on this drill",
+        RUN_PARTS.map((key) => ({ label: PARTS[key], value: key })),
+        part,
       ),
     ],
-    back: c.id("plan"),
-    planned: true,
   });
 }
 
@@ -407,7 +432,8 @@ export function sessionAction(c: Training, action: string) {
     case "complete":
       return finish(c, action);
     case "run":
-      return runDrill(c);
+    case "runpart":
+      return runDrill(c, action === "run" && c.arg.split(".").length > 2);
     default:
       return undefined;
   }
