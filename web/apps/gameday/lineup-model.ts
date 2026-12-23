@@ -172,6 +172,10 @@ export const bannerAlerts = (game: Game) =>
     (BANNER_KINDS as readonly string[]).includes(alert.kind),
   );
 
+/** An open goal already says a goalie is out. One who dropped out can still stand in net: then this is the only way to it. */
+export const stripAlerts = (alerts: GameAlert[], goalOpen: boolean) =>
+  alerts.filter(({ kind }) => kind !== "goalie-out" || !goalOpen);
+
 /** What someone else did, and what this device tried, for one conflict as the review shows it. */
 export function conflictWords(conflict: Conflict, game: Game) {
   const name = (id: string | null | undefined) =>
