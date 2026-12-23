@@ -49,7 +49,7 @@ export function LineupSetup({
   const scope = useSearch({ strict: false });
   const page = useSharePage();
   const smart = enabled && game.honeEnabled !== false && method;
-  const reason = !time.lineupOpen
+  const reason = !time.beforeStart
     ? LINEUP_METHOD_HELD_CLOSED
     : it.busy || it.held || method?.queued
       ? LINEUP_METHOD_HELD_SAVING
