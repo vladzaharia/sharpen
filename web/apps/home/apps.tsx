@@ -51,7 +51,7 @@ import { needsSignal } from "../../shell/account/phone";
 import { ThemeButton } from "../../shell/account/theme-button";
 import { homeProfile } from "../../shell/account/words";
 import { ServerChoice } from "../../shell/apps";
-import { SideArea } from "../../shell/area";
+import { SideArea, useSide } from "../../shell/area";
 import { Door } from "../../shell/door";
 import door from "../../shell/door.css?url";
 import { leave } from "../../shell/history";
@@ -163,6 +163,7 @@ export function MyApps() {
     }
   }, [signal.on, failed, refresh]);
 
+  const beside = Object.hasOwn(homeSides, useSide().name);
   const leaving = useRef<Leaving>(null);
   const go = (id: string) => {
     rememberServer(id);
@@ -186,6 +187,10 @@ export function MyApps() {
       className="home-apps"
       data-look={kit.look}
       data-state={state}
+      // The pane's room is held while the list loads, so nothing moves when the side arrives.
+      data-pane-held={
+        beside && (state === "loading" || state === "apps") ? "" : undefined
+      }
       style={kit.style}
     >
       <Styles href={signalStyle} />

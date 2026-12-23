@@ -245,7 +245,7 @@
   }
   /* What is open stands beside header, page and footer, which keep to their column. */
   @media (min-width: 68.75em) {
-    .shell-door:has(> .shell-door__side > *) {
+    .shell-door:is(:has(> .shell-door__side > *), [data-pane-held] *) {
       --wing: clamp(400px, 31vw, 560px);
 
       grid-template-columns: minmax(0, 1fr) var(--wing);
