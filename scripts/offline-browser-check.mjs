@@ -613,6 +613,18 @@ async function people(browser) {
       net.api = usual;
       await paused.getByRole("button", { name: "Try again" }).click();
       await shown(paused, "Ice Hogs").waitFor();
+      // The list of servers is saved a moment after the game is drawn.
+      const until = Date.now() + 30_000;
+      while (
+        !(await kept(paused)).answers.some(
+          ({ key, kept: list }) =>
+            key === '["servers",true]' &&
+            list.servers.some(({ id }) => id === guildId),
+        )
+      ) {
+        assert.ok(Date.now() < until, "the servers are saved again");
+        await paused.waitForTimeout(100);
+      }
     }
     await paused.close();
   }
