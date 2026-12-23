@@ -88,6 +88,14 @@ function blocked() {
     }
     return false;
   };
+  // A field cut on the slant takes the corner of its line away: what lies above shows there and is
+  // meant to be pressed. A control that is only covered is still listed among what is at the point.
+  const cutAway = (el, x, y) => {
+    if (document.elementsFromPoint(x, y).includes(el)) return false;
+    for (let node = el.parentElement; node; node = node.parentElement)
+      if (getComputedStyle(node).clipPath.startsWith("polygon")) return true;
+    return false;
+  };
   for (const el of controls) {
     if (el.closest("[inert]") || (front && !front.contains(el))) continue;
     if (
@@ -149,6 +157,7 @@ function blocked() {
           [...(el.labels ?? [])].some((label) => label.contains(hit)));
       if (own) continue;
       if (at !== "centre" && hit?.contains(el) && shaped(el, hit)) continue;
+      if (at !== "centre" && cutAway(el, x, y)) continue;
       found.push(`${name(el)}: ${at} is ${name(hit)}`);
       break;
     }
