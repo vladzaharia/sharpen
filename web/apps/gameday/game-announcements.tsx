@@ -121,7 +121,7 @@ export function RallyAnnouncements({
         now={now}
         timeZone={game.timeZone}
       />
-      <div className="rally-told">
+      <div className="rally-announcement-form__told">
         {notes.length + pending.length > 0 ? (
           <RowList label="Announcements" cells={CELLS}>
             {notes.map((note) => (

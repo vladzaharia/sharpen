@@ -37,7 +37,7 @@ function Line({
 }) {
   return (
     <div
-      className="rally-note__line"
+      className="rally-announcement-form__line"
       role={failed ? "alert" : "status"}
       data-failed={failed ? "" : undefined}
       {...paintProps("black")}
@@ -180,7 +180,7 @@ export function Composer({
       busy={busy}
       onClose={onClose}
       footer={
-        <div className="rally-note__foot">
+        <div className="rally-announcement-form__foot">
           <Button
             ref={post}
             type="submit"
@@ -206,7 +206,7 @@ export function Composer({
       <Form
         id={id}
         method="post"
-        className="rally-note__form"
+        className="rally-announcement-form__form"
         onSubmit={(event) => {
           event.preventDefault();
           void submit();

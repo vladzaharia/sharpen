@@ -63,20 +63,20 @@ export function AlertRow({
   return (
     <div
       ref={root}
-      className="rally-alert"
+      className="rally-alerts-sheet__row"
       data-dealt={dealt ? "" : undefined}
       style={{ minBlockSize: held }}
     >
       <Styles href={styles} />
-      <span className="rally-alert__sign">
+      <span className="rally-alerts-sheet__sign">
         {number ? <Plate number={number} /> : <Sign aria-hidden />}
       </span>
-      <div className="rally-alert__words">
+      <div className="rally-alerts-sheet__words">
         <b dir="auto">{title}</b>
         {note && <small>{note}</small>}
       </div>
       {!dealt && Children.toArray(children).length > 0 && (
-        <span className="rally-alert__answers">{children}</span>
+        <span className="rally-alerts-sheet__answers">{children}</span>
       )}
       {onDismiss && (
         <IconButton
@@ -84,7 +84,7 @@ export function AlertRow({
           label={`Put away, ${title}`}
           onClick={() => {
             root.current
-              ?.closest<HTMLElement>(".rally-alerts")
+              ?.closest<HTMLElement>(".rally-alerts-sheet")
               ?.focus({ preventScroll: true });
             onDismiss();
           }}
@@ -108,7 +108,7 @@ export function AlertsSheet({
   return (
     <Task title="Notices" paint="snow" onClose={onClose}>
       <Styles href={styles} />
-      <div className="rally-alerts" tabIndex={-1}>
+      <div className="rally-alerts-sheet" tabIndex={-1}>
         {Children.toArray(children).length > 0 ? (
           <ul>{children}</ul>
         ) : (
