@@ -4,6 +4,7 @@ import {
   closeAccount,
   openClubs,
 } from "../account-controls.mjs";
+import { days } from "../calendar-lines.mjs";
 
 /** The day board is interactive, with the same game, player and server as the focused views. */
 export async function run(h, size) {
@@ -205,7 +206,9 @@ export async function run(h, size) {
     await p.locator(".gd-roll").getByText("1 of 6 here").waitFor();
     await h.toPlace(p, "Next");
     await h.toPlace(p, "Calendar");
-    await p.locator(".calendar-link").getByText("Wolves").waitFor();
+    await days(p)
+      .getByRole("heading", { level: 2, name: /Wolves/ })
+      .waitFor();
     assert.deepEqual(t.errors, []);
     await t.context.close();
   }
