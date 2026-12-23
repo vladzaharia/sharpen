@@ -136,6 +136,18 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       }
       if (pathname === "/api/apps") return json({ apps: [] });
       if (pathname === "/api/setup") return json({ offered: false });
+      // What This week reads before the walk leaves it.
+      if (pathname === "/api/team/overview-games")
+        return json({ teams: [], games: [] });
+      if (pathname === "/api/team/league")
+        return json({ csrf: "", teams: [], held: [], features: {} });
+      if (pathname === "/api/dashboard") return json(fixture);
+      if (
+        pathname === "/api/settings" &&
+        !params.has("home") &&
+        !params.has("sync")
+      )
+        return json({ scope: "manager", paused: false });
       if (pathname === "/api/tours")
         return json({ available: [], progress: {} });
       if (pathname === "/api/settings") {

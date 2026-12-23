@@ -6353,8 +6353,12 @@ try {
       `/s/${labels[0].code}`,
     ]) {
       await page.goto(origin + entry);
-      await page
-        .getByRole("region", { name: "My profile", exact: true })
+      // The Front Office's own address refuses in place; every other page of it leads home.
+      const refused = entry === "/dashboard";
+      await (refused
+        ? page.getByText("Staff access required", { exact: true })
+        : page.getByRole("region", { name: "My profile", exact: true })
+      )
         .waitFor()
         .catch(async (error) => {
           throw new Error(
@@ -6362,6 +6366,19 @@ try {
             { cause: error },
           );
         });
+      if (refused) {
+        assert.equal(new URL(page.url()).pathname, "/dashboard");
+        await page
+          .getByRole("main")
+          .getByRole("link", { name: "My apps", exact: true })
+          .waitFor();
+        assert.equal(
+          await page
+            .getByRole("region", { name: "My profile", exact: true })
+            .count(),
+          0,
+        );
+      }
       assert.equal(
         await page.getByRole("button", { name: "Menu", exact: true }).count(),
         0,
