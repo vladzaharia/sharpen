@@ -1122,9 +1122,7 @@ async function gated(t, traffic, { staff, tier }) {
     const reads = traffic.reads;
     entry.searchParams.set("team", "outside");
     await page.goto(entry.href);
-    await page
-      .getByRole("heading", { name: /^No team ?selected$/ })
-      .waitFor();
+    await page.getByRole("heading", { name: /^No team ?selected$/ }).waitFor();
     await page.getByRole("link", { name: "Blue Team", exact: true }).waitFor();
     assert.equal(
       traffic.reads,
@@ -1918,7 +1916,10 @@ async function skatingReview(t, traffic) {
   const scrimmages = page.locator('.hone-home [data-job="scrimmages"]');
   await scrimmages.locator("button.ui-strip__press").click();
   // Total ice, the shifts and their length.
-  await scrimmages.getByText(/^\d+:\d\d on ice *$/).first().waitFor();
+  await scrimmages
+    .getByText(/^\d+:\d\d on ice *$/)
+    .first()
+    .waitFor();
   await scrimmages.getByText(/^\d+ shifts?$/).waitFor();
   await scrimmages.getByText(/^\d+:\d\d a shift$/).waitFor();
   assert.equal(await page.locator(".hone-skate-film").count(), 0);
