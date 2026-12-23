@@ -960,7 +960,7 @@ try {
       await (await officeLink(page, "Settings")).click();
       await page.waitForURL((url) => url.pathname === "/settings");
       await page
-        .getByRole("switch", { name: "Sharpening", checked: true })
+        .locator('.office-settings__group[data-module="sharpening"] h2')
         .waitFor();
       assert.deepEqual(
         await page
@@ -968,12 +968,13 @@ try {
           .allTextContents(),
         ["Teams", "Sharpening", "Ice times"],
       );
-      for (const button of await page.getByRole("switch").all())
-        assert.equal(
-          await button.isDisabled(),
-          true,
-          `${size}: manager can switch`,
-        );
+      // Only an administrator switches a module; a manager reads its state.
+      assert.equal(await page.getByRole("switch").count(), 0);
+      assert.deepEqual(
+        await page.locator(".office-settings__locked").allTextContents(),
+        ["On", "On", "On"],
+        `${size}: manager reads each module's state`,
+      );
       await shot("settings");
     });
 
