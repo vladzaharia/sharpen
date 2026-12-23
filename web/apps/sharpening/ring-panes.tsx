@@ -209,7 +209,11 @@ function Save({
   const said = stale ?? error?.message;
   const off = !stale && (busy || disabled);
   return (
-    <div className="grind-rings-page__save">
+    // The tour points at the foot: the button is off until something changes.
+    <div
+      className="grind-rings-page__save"
+      data-tour={tour ? "availability-save" : undefined}
+    >
       {said && <Refusal>{said}</Refusal>}
       <Button
         variant="primary"
@@ -219,7 +223,6 @@ function Save({
         onClick={() => {
           if (!off) (stale ? refresh : onSave)();
         }}
-        data-tour={tour ? "availability-save" : undefined}
       >
         {stale ? "Refresh" : error ? "Try again" : label}
       </Button>

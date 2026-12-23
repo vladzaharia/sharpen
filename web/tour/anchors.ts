@@ -33,8 +33,11 @@ export const shown = (step: TourStep) =>
   (step.narrowAnchor && target(step.narrowAnchor)) ??
   null;
 
+/** A dialog, or the task a desktop stands in the side pane in its place. */
+const LAYER = `${DIALOG}, .shell-side--task`;
+
 export const over = (anchor: Element | null) => {
-  const top = [...document.querySelectorAll(DIALOG)].at(-1);
+  const top = [...document.querySelectorAll(LAYER)].at(-1);
   return !!top && !(anchor && top.contains(anchor));
 };
 
@@ -45,7 +48,7 @@ export const loading = () => !!document.querySelector(LOADING);
 export const interrupted = () =>
   Boolean(
     document.querySelector(
-      `${DIALOG}, ${POPUP}, [data-tour-silent], video[autoplay], .gd-roll, ${LOADING}`,
+      `${LAYER}, ${POPUP}, [data-tour-silent], video[autoplay], .gd-roll, ${LOADING}`,
     ) ||
       document.activeElement?.matches(
         "input, textarea, select, [contenteditable=true]",

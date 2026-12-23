@@ -423,7 +423,7 @@ try {
       "Schedule a session",
       "Session slots",
       "Ring life",
-      "Manage availability",
+      "Hollows on offer",
       "Record usage",
       "Requests",
       "Sharpening settings",

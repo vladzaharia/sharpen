@@ -61,9 +61,8 @@ const anchorOf = (tour: TourDescriptor | null, index: number) => {
   const node =
     target(stepAnchor(step, narrow)) ?? target(stepAnchor(step, !narrow));
   if (!node || !step.within || node.closest(DIALOG)) return node ?? null;
-  return step.within === "pane" && node.closest("[data-tour-pane]")
-    ? node
-    : null;
+  // A desktop stands in the side pane what a narrower page puts in a dialog.
+  return node.closest("[data-tour-pane]") ? node : null;
 };
 
 function scrollParent(anchor: HTMLElement) {
@@ -429,6 +428,8 @@ export default function TourEngine({
         !event.shiftKey &&
         event.target instanceof Element &&
         !event.target.closest(".coach") &&
+        // A press on a control that is off does nothing, so the step stays.
+        !event.target.closest(":disabled, [aria-disabled=true]") &&
         // A way through to the anchor, such as the button of its sheet, is not its use.
         event.target.closest(selector)?.matches(":not([data-tour-through])")
       )
