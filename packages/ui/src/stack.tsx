@@ -14,6 +14,7 @@ import {
 } from "react";
 import { onResize } from "./climb.js";
 import { feel } from "./feel.js";
+import { intoView, scrollOn } from "./in-view.js";
 import {
   climbOf,
   comeBack,
@@ -169,6 +170,11 @@ export type StackProps = {
   shuts?: boolean;
   /** How the open job leaves when it is no longer among the children. */
   leaving?: Leaving;
+  /** For a list in a fixed order: the open one is brought into view, and a
+   * pressed line stays under the finger. `ready` is false while rows are still
+   * coming. `left` is the one a reader comes back to, who is put where they
+   * were. */
+  inView?: { ready: boolean; left?: string };
   /** In rank. */
   children: ReactNode;
 };
@@ -243,6 +249,11 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
   private echo = new Echo();
   private pressed: { job: string | null; at: number } | null = null;
   private release?: () => void;
+  /** The job that a press asked for, the one that was last brought into view,
+   * and the frame that waits to do it. */
+  private asked: string | null = null;
+  private sighted: string | null = null;
+  private frame = 0;
 
   static getDerivedStateFromProps(
     { children, open, leaving }: StackProps,
@@ -275,6 +286,8 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
       seen = now;
     });
     void document.fonts?.ready.then(() => this.root.current && this.fit());
+    this.sighted = this.props.inView?.left ?? null;
+    this.sight();
   }
 
   getSnapshotBeforeUpdate(_: StackProps, before: Scene<Job>) {
@@ -332,8 +345,8 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
 
   componentDidUpdate(_: StackProps, was: Scene<Job>, before: Before | null) {
     const root = this.root.current;
-    if (!before || !root) return;
     const { jobs, open, gone, turn } = this.state;
+    if (!before || !root) return this.sight();
     for (const motion of this.running) motion.stop();
     this.running = [];
     for (const old of root.querySelectorAll(":scope > [data-floor]"))
@@ -350,12 +363,15 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     this.fit();
     // The top of what has opened is where the eye goes. News about what is
     // already open leaves the reader where they are.
-    if (
+    if (this.props.inView) {
+      if (open !== was.open) this.hold(root, before);
+    } else if (
       open !== null &&
       open !== was.open &&
       root.getBoundingClientRect().top < 0
     )
       root.scrollIntoView({ block: "start", behavior: "instant" });
+    this.sight();
     const moved = this.keepFocus(root, before);
     if (gone.length) this.echo.changed(performance.now(), moved);
 
@@ -373,7 +389,59 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
 
   componentWillUnmount() {
     this.release?.();
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
     for (const motion of this.running) motion.stop();
+  }
+
+  /** A pressed line stays under the finger while the open one above it folds. */
+  private hold(root: HTMLElement, { blocks }: Before) {
+    const { open } = this.state;
+    const mine = open !== null && this.asked === open;
+    this.asked = null;
+    const item = mine && block(root, open);
+    const was = mine && blocks.get(open);
+    if (!item || !was) return;
+    const inside = insideOf(item);
+    const line =
+      inside.getBoundingClientRect().top +
+      Number.parseFloat(getComputedStyle(inside).paddingTop);
+    scrollOn(root, line - was.line);
+    this.sighted = open;
+  }
+
+  /** The open one comes into view once it is drawn and nothing moves any more. */
+  private sight() {
+    const { open } = this.state;
+    if (open === null) this.sighted = null;
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    if (!this.props.inView?.ready || open === null || open === this.sighted)
+      return;
+    const frame = requestAnimationFrame(async () => {
+      const root = this.root.current;
+      if (!root) return;
+      // Its own moves and those of the list around it. One that follows the
+      // scroll never ends.
+      await Promise.allSettled(
+        root
+          .getAnimations({ subtree: true })
+          .filter(
+            (one) =>
+              one.timeline === document.timeline &&
+              one.effect?.getComputedTiming().iterations !== Infinity,
+          )
+          .map((one) => one.finished),
+      );
+      // Something newer waits by now.
+      if (this.frame !== frame || this.state.open !== open) return;
+      const item = block(root, open);
+      const head = item?.querySelector<HTMLElement>(".ui-strip");
+      if (!item || !head) return;
+      this.sighted = open;
+      intoView(head, item);
+    });
+    this.frame = frame;
   }
 
   /** Everything stands. What has left goes, now that nothing moves. */
@@ -585,8 +653,11 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     ];
   }
 
-  private press = (id: string) =>
-    this.props.onOpen(id === this.state.open ? null : id);
+  private press = (id: string) => {
+    const next = id === this.state.open ? null : id;
+    this.asked = next;
+    this.props.onOpen(next);
+  };
 
   private hears = (event: MouseEvent<HTMLElement>) => {
     if (this.echo.hears(event.nativeEvent)) {
