@@ -139,13 +139,17 @@ async function gate(page) {
   };
 }
 
-/** Lets the page do all it can with what it has, then says what it shows. */
-async function settle(page, reads) {
+/**
+ * Lets the page do all it can with what it has, then says what it shows. `ready` names the thing that
+ * must be there first: a script still compiling on a busy machine looks like rest.
+ */
+async function settle(page, reads, ready = () => true) {
   let last;
   let same = 0;
-  for (let turn = 0; turn < 60; turn++) {
+  for (let turn = 0; ; turn++) {
     await reads.idle();
-    await page.clock.runFor(100);
+    // The page's time stops running on once it has had enough to do anything it was going to.
+    if (turn < 60) await page.clock.runFor(100);
     await page.evaluate(async () => {
       await document.fonts.ready;
       for (let hop = 0; hop < 12; hop++)
@@ -164,7 +168,8 @@ async function settle(page, reads) {
     same = now === last ? same + 1 : 0;
     last = now;
     // React holds a fallback back for 300 ms of the page's time, so quiet is longer than that.
-    if (same >= 4 && !reads.busy()) break;
+    const rested = (same >= 4 && !reads.busy()) || turn >= 59;
+    if (rested && ready(JSON.parse(now)[0])) break;
   }
   const [items, address] = JSON.parse(last);
   return {
@@ -184,6 +189,7 @@ function sent(from, to) {
   );
 }
 
+const drawn = ({ kind }) => kind !== "header";
 const name = ({ kind, text }) => `${kind} "${text.slice(0, 60)}"`;
 const apart = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
 
@@ -237,8 +243,13 @@ async function one(entry, order) {
   try {
     await page.emulateMedia({ reducedMotion: "reduce" });
     reads = await gate(page);
-    await page.goto(entry.url, { waitUntil: "domcontentloaded" });
-    let now = await settle(page, reads);
+    await page.goto(entry.url);
+    // The first draw has asked for something or shown something.
+    let now = await settle(
+      page,
+      reads,
+      (items) => reads.held.length > 0 || items.some(drawn),
+    );
     /** Everything drawn so far, where it was first drawn. */
     let seen = now.items;
     let address = seen.length ? now.address : undefined;
@@ -271,7 +282,7 @@ async function one(entry, order) {
     }
     await picture();
     // A page that never drew anything would pass for the wrong reason.
-    if (!seen.some(({ kind }) => kind !== "header"))
+    if (!seen.some(drawn))
       return { faults: ["nothing was ever drawn"], decided, refused, errors };
     return { faults: [], refused, errors, reads: released.length, seen };
   } catch (error) {
