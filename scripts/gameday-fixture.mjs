@@ -47,6 +47,17 @@ export function game(id, overrides = {}) {
     date: "2026-12-09",
     time: "18:30",
     minutes: 75,
+    // As the server sends it: it follows the start unless a scenario sets its own.
+    get endsAt() {
+      return this.startsAt + this.minutes * 60;
+    },
+    set endsAt(at) {
+      Object.defineProperty(this, "endsAt", {
+        value: at,
+        writable: true,
+        enumerable: true,
+      });
+    },
     source: "manual",
     restorable: true,
     // The people a nudge reaches, the viewer not among them.
