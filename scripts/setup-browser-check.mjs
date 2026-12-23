@@ -218,6 +218,9 @@ try {
         json: { manager: true, players: true, games: true, teams: [] },
       }),
     );
+    await page.route(`${origin}/api/team/overview-games**`, (r) =>
+      r.fulfill({ json: { teams: [], games: [], today: "2030-01-01" } }),
+    );
     await page.route(`${origin}/api/settings**`, (r) =>
       r.fulfill({
         json: officeRead(
@@ -755,14 +758,25 @@ try {
       assert.equal(await finish.evaluate((link) => link.href), dashboard);
       await finish.click();
       await page.waitForURL(dashboard);
-      await heading("Server overview");
-      await page.getByText("Server settings", { exact: true }).waitFor();
+      // This week is the first page: its title says what waits, and the
+      // server's settings stand under the week.
+      const week = async () => {
+        await heading("To fix");
+        const settings = page.getByRole("list", {
+          name: "Settings",
+          exact: true,
+        });
+        for (const name of ["Modules", "Roles", "Channels", "Time zone"])
+          await settings.getByRole("link", { name, exact: true }).waitFor();
+        await page.getByText("No games this week", { exact: true }).waitFor();
+        assert.equal(await page.getByRole("alert").count(), 0);
+      };
+      await week();
       const front = await officeLink(page, "Home");
       assert.equal(await front.evaluate((link) => link.href), dashboard);
       await page.goto(`${origin}/setup?guild=${guild}`);
       await page.waitForURL(dashboard);
-      await heading("Server overview");
-      await page.getByText("Server settings", { exact: true }).waitFor();
+      await week();
       if (!lone && (size === "narrow" || size === "phone"))
         await setupRecovery({
           page,

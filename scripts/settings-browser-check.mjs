@@ -78,6 +78,11 @@ const put = (target, path, value) => {
 };
 const same = (a, b) => JSON.stringify(a ?? "") === JSON.stringify(b ?? "");
 
+/** A task is a sheet, and from 1100 px the pane beside the page. */
+const task = (page, name) =>
+  page
+    .getByRole("dialog", { name, exact: true })
+    .or(page.getByRole("region", { name, exact: true }));
 const failures = [];
 const browser = await (process.env.SHARPEN_BROWSER === "webkit"
   ? webkit
@@ -686,37 +691,32 @@ try {
       async ({ page, open, pick, shot, layout }) => {
         await open("/teams?part=rulebooks");
         const change = page.getByRole("button", {
-          name: "Change rulebook for Blue Liners",
+          name: "Change the books of Blue Liners",
         });
+        const book = (name) => page.getByRole("switch", { name, exact: true });
         await change.waitFor();
         assert.ok(await change.isDisabled());
-        await page
-          .getByRole("button", { name: "Enable Kraken Hockey League" })
-          .click();
+        await book("Kraken Hockey League").click();
         await change.click();
-        const dialog = page.getByRole("dialog", { name: "Blue Liners" });
+        const dialog = task(page, "Blue Liners");
         await dialog
           .getByRole("checkbox", { name: "Kraken Hockey League" })
           .check();
         await shot("choice");
         await dialog.getByRole("button", { name: "Save" }).click();
-        const teamLink = page.getByRole("link", {
-          name: "Blue Liners",
-          exact: true,
-        });
-        await teamLink.waitFor();
-        await assertTapTargets(teamLink);
-        assert.ok(
-          await page
-            .getByRole("button", { name: "Disable Kraken Hockey League" })
-            .isDisabled(),
-        );
+        const kraken = page
+          .getByRole("row")
+          .filter({ has: book("Kraken Hockey League") });
+        await kraken.getByText("Used by Blue Liners").waitFor();
+        await assertTapTargets(change);
+        assert.ok(await book("Kraken Hockey League").isChecked());
+        assert.ok(await book("Kraken Hockey League").isDisabled());
         await change.scrollIntoViewIfNeeded();
         await shot("selected");
         await layout("selected");
-        await page.getByRole("button", { name: "Enable USA Hockey" }).click();
+        await book("USA Hockey").click();
         await page
-          .getByRole("button", { name: "Disable USA Hockey" })
+          .getByRole("switch", { name: "USA Hockey", checked: true })
           .waitFor();
         for (const [type, field, option] of [
           ["league", "League", "Kraken Hockey League"],
@@ -726,22 +726,34 @@ try {
             `/teams?part=${type === "rulebook" ? "rulebooks" : "league"}`,
           );
           await page
-            .getByRole("button", { name: `Change default ${type}` })
+            .getByRole("button", {
+              name:
+                type === "rulebook"
+                  ? "Change the books of the club"
+                  : "Change default league",
+            })
             .click();
-          const modal = page.getByRole("dialog");
+          const modal =
+            type === "rulebook"
+              ? task(page, "Club default")
+              : page.getByRole("dialog");
           if (type === "rulebook") {
             await modal.getByRole("checkbox", { name: option }).check();
             await modal
               .getByRole("checkbox", { name: "Kraken Hockey League" })
               .check();
-            await modal.getByText("Governing").waitFor();
+            await modal.getByText("Governs").waitFor();
             await shot("combined");
           } else await pick(modal, field, option);
           await modal.getByRole("button", { name: "Save" }).click();
           await modal.waitFor({ state: "hidden" });
         }
         await page
-          .getByRole("button", { name: "Disable USA Hockey", disabled: true })
+          .getByRole("switch", {
+            name: "USA Hockey",
+            checked: true,
+            disabled: true,
+          })
           .waitFor();
         await shot("defaults");
         await layout("defaults");
@@ -1798,7 +1810,7 @@ try {
         await open("/teams?part=rulebooks");
         assert.equal(
           await page
-            .getByRole("button", { name: "Enable USA Hockey" })
+            .getByRole("switch", { name: "USA Hockey", exact: true })
             .isDisabled(),
           true,
         );
@@ -1859,16 +1871,13 @@ try {
         league.rulebooks.teams[1].suspensions = 1;
         await open("/teams?part=rulebooks");
         await page
-          .getByRole("button", { name: "Change rulebook for Blue Liners" })
+          .getByRole("button", { name: "Change the books of Blue Liners" })
           .click();
-        const edit = page.getByRole("dialog", {
-          name: "Blue Liners",
-          exact: true,
-        });
+        const edit = task(page, "Blue Liners");
         await edit.getByRole("checkbox", { name: "USA Hockey" }).check();
         await edit.getByRole("button", { name: "Save" }).click();
         const confirm = page.getByRole("dialog", {
-          name: "Change rulebook for Blue Liners?",
+          name: "Change the books of Blue Liners?",
         });
         await confirm.waitFor();
         await shot("suspensions");

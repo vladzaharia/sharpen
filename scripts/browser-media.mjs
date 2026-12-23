@@ -103,10 +103,18 @@ export async function assertLayerFits(dialog, label) {
     const bounds = layer.getBoundingClientRect();
     const rect = node.getBoundingClientRect();
     const styles = getComputedStyle(layer);
+    // From 48em to 68.75em a sheet leaves the directory in sight, and stands in what is left.
+    const aisle =
+      node.matches(".shell-side--sheet") &&
+      matchMedia("(min-width: 48em) and (max-width: 68.74em)").matches
+        ? (document
+            .querySelector(".shell-shell__places")
+            ?.getBoundingClientRect().right ?? 0)
+        : 0;
     const available = {
       top: bounds.top + Number.parseFloat(styles.paddingTop),
       bottom: bounds.bottom - Number.parseFloat(styles.paddingBottom),
-      left: bounds.left + Number.parseFloat(styles.paddingLeft),
+      left: bounds.left + Number.parseFloat(styles.paddingLeft) + aisle,
       right: bounds.right - Number.parseFloat(styles.paddingRight),
     };
     // On the lower edge, a pane on the right, or in the middle.
