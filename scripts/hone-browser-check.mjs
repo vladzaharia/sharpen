@@ -719,20 +719,36 @@ async function clips(t, traffic) {
   assert.equal(await video.count(), 0);
 }
 
+/** The home is a stack: a job that is not open shows its name alone.
+ * @param {Page} page @param {"prep" | "scrimmages"} job */
+async function openJob(page, job) {
+  const press = page.locator(`.hone-home [data-job="${job}"] .ui-strip__press`);
+  await press.waitFor();
+  if ((await press.getAttribute("aria-expanded")) !== "true")
+    await press.click();
+}
+
 /** @param {Harness} t @param {Traffic} traffic */
 async function player(t, traffic) {
   const { page } = t;
   await capture(t, "stride");
   await checkGameReplay(t, traffic, {}, capture);
+  // The findings and their examples stand on the game's preparation.
+  await openJob(page, "prep");
+  await button(page, "Game prep").click();
+  await heading(page, "Game prep");
   await page
-    .getByRole("button", { name: /^History and examples · On-time entries/ })
+    .getByRole("button", { name: "History and examples" })
+    .first()
     .click();
   await heading(page, "Film room");
   await heading(page, "Teaching example");
   await heading(page, "Recent games");
   assert.deepEqual(traffic.clips, []);
   await button(page, "Back").click();
-  await heading(page, "Hone+");
+  await heading(page, "Game prep");
+  await button(page, "Back").click();
+  await hubHeading(page, "Hone+");
   await gameOnNext(t);
   const prep = page.getByRole("link", { name: /Game prep/ });
   await prep.waitFor();
@@ -749,7 +765,8 @@ async function player(t, traffic) {
   await heading(page, "Staggered entry");
   await button(page, "Add to plan").waitFor();
   if (t.size[0] === "tablet") await capture(t, "drill");
-  await checkStepPaint(page);
+  // The drill page writes its steps out; no track stands over them.
+  await heading(page, "Steps");
 }
 
 /** The range can cover part of Setup even when hit testing and the boxes
@@ -771,10 +788,12 @@ async function checkStepPaint(page) {
 /** @param {Harness} t @param {Traffic} traffic */
 async function staffReview(t, traffic) {
   const { page } = t;
-  await button(page, "Manage film").waitFor();
+  await hubHeading(page, "Hone+");
   await capture(t, "rally");
+  const home = page.url();
   await checkGameReplay(t, traffic, { staff: true }, capture);
-  await checkDesk({ page, origin, output });
+  await page.goto(home);
+  await openJob(page, "prep");
   await button(page, "Opponent brief").click();
   await button(page, "Bench").click();
   await page
@@ -800,6 +819,9 @@ async function staffReview(t, traffic) {
   await button(page, "Catch in stride").click();
   await heading(page, "Catch in stride");
   assert.deepEqual(traffic.clips, []);
+  await page.goto(home);
+  await hubHeading(page, "Hone+");
+  await checkDesk({ page, origin, output });
 }
 
 /** @param {Harness} t @param {Traffic} traffic */
@@ -936,12 +958,10 @@ async function scrimmages(t, traffic, { staff }) {
   const { page } = t;
   const screen = staff ? "rally" : "stride";
   await capture(t, `${screen}-archive-home`);
-  const archive = button(
-    page,
-    staff ? "Scrimmages" : `View all ${dates.length}`,
-  );
+  const archive = button(page, `View all ${dates.length}`);
+  await openJob(page, "scrimmages");
   if (!staff) {
-    await page.getByRole("button", { name: /Jan 5 · vs Visitors/ }).click();
+    await page.getByRole("button", { name: /Jan 5, Visitors/ }).click();
     await heading(page, "Scrimmages");
     assert.equal(
       await page.getByRole("combobox", { name: "Scrimmage date" }).inputValue(),
@@ -949,6 +969,7 @@ async function scrimmages(t, traffic, { staff }) {
     );
     await button(page, "Back").click();
   }
+  await openJob(page, "scrimmages");
   await archive.click();
   await heading(page, "Scrimmages");
   const date = page.getByRole("combobox", { name: "Scrimmage date" });
