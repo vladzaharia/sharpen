@@ -392,7 +392,8 @@ describe("discipline through the routes", () => {
     expect(first.status).toBe(200);
   });
 
-  it("lets only a manager dismiss a likely suspension, once, across a restart, on every list", async () => {
+  /** A likely suspension, the lists it stands on, and what dismisses it. */
+  async function likely() {
     await server();
     const target = await personOf(player);
     await runInDurableObject(workshop(), (_, state) => {
@@ -432,14 +433,21 @@ describe("discipline through the routes", () => {
       };
     };
     const before = await read();
-    expect(before.counts).toEqual([1, 1]);
     const [warning] = before.warnings;
     if (!warning) throw new Error("No warning");
-    const dismiss = {
-      action: "warning-dismiss",
-      id: warning.id,
-      expectedVersion: warning.version,
+    return {
+      read,
+      before,
+      dismiss: {
+        action: "warning-dismiss",
+        id: warning.id,
+        expectedVersion: warning.version,
+      },
     };
+  }
+
+  it("lets only a manager dismiss a likely suspension, once, across a restart", async () => {
+    const { dismiss } = await likely();
     expectLogs("request_failed:input");
     for (const who of [captain, alternate, player, outsider])
       expect([who.name, await post(who, dismiss)]).toEqual([
@@ -455,13 +463,19 @@ describe("discipline through the routes", () => {
       status: 400,
       body: { error: "Already dismissed" },
     });
+  });
+
+  it("takes a dismissed suspension off every list and brings it back", async () => {
+    const { before, read, dismiss } = await likely();
+    expect(before.counts).toEqual([1, 1]);
+    expect((await post(boss, dismiss)).status).toBe(200);
     const after = await read();
     expect(after.counts).toEqual([0, 0]);
     expect(after.warnings).toEqual([]);
-    expect(after.dismissed).toMatchObject([{ id: warning.id, by: boss.name }]);
+    expect(after.dismissed).toMatchObject([{ id: dismiss.id, by: boss.name }]);
     const restored = await post(boss, {
       action: "warning-restore",
-      id: warning.id,
+      id: dismiss.id,
       expectedVersion: after.dismissed[0]?.version,
     });
     expect(restored.status).toBe(200);
