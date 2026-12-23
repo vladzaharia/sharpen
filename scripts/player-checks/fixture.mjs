@@ -1780,7 +1780,9 @@ export const settle = (page) =>
       document
         .getAnimations()
         .filter(
+          // One that follows the scroll has no end to wait for.
           (animation) =>
+            animation.timeline instanceof DocumentTimeline &&
             animation.effect?.getComputedTiming().iterations !== Infinity,
         )
         .map((animation) => animation.finished.catch(() => undefined)),
