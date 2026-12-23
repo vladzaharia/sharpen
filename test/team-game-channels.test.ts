@@ -9,7 +9,7 @@ import { teamModule } from "../src/team/module";
 import { cardPostId, followChannels, planGamePosts } from "../src/team/posts";
 import { planResultPosts, resultPostId } from "../src/team/result";
 import { teamLinks } from "../src/team-links";
-import { admin, channelId, workshop } from "./helpers";
+import { admin, channelId, sentJson, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -390,7 +390,7 @@ describe("a post in flight when its channel changes", () => {
         )
           return read();
         if (init?.method === "POST") {
-          bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+          bodies.push(sentJson(init.body));
           return Response.json({
             id: "20000000000000100",
             channel_id: path.split("/")[2],
@@ -519,13 +519,13 @@ describe("a post in flight when its channel changes", () => {
     });
 
     it("a post whose send failed outright, then moved, is not looked for", async () => {
-      expectLogs("post_unavailable");
+      expectLogs("picture_refused", "post_unavailable");
       await seed({ games: gamesSlot });
       await plan();
       const { calls } = discord([]);
-      outbound.mockImplementationOnce(
-        async () => new Response("{}", { status: 400 }),
-      );
+      // The card with its picture, and then the words alone.
+      const refused = async () => new Response("{}", { status: 400 });
+      outbound.mockImplementationOnce(refused).mockImplementationOnce(refused);
       await inServer((_, sql) =>
         sql.exec("UPDATE posts SET publish_at = 0, next_attempt = 0"),
       );
