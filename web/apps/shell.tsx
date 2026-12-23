@@ -6,6 +6,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import {
+  Ban,
   ChevronDown,
   ChevronLeft,
   Compass,
@@ -33,7 +34,7 @@ import {
   Portal,
   RowList,
 } from "../../packages/ui/src";
-import { TOUR_COPY } from "../../src/copy";
+import { BLOCKED_PEOPLE, TOUR_COPY } from "../../src/copy";
 import { APP_NAMES, type AppId } from "../../src/core/app-names";
 import { nativeUpdateHref } from "../../src/core/native-client";
 import { activeTeam, type TeamColor } from "../../src/core/theme";
@@ -43,8 +44,9 @@ import { appsQuery, embedded, type Server } from "../client";
 import { appWindow } from "../hosts";
 import { ProductIcon } from "../product-icon";
 import { accessRefused } from "../query-client";
-import type { playerPaths } from "../routes";
+import { playerPaths } from "../routes";
 import { AccountTheme } from "../shell/account/context";
+import { ThemeButton } from "../shell/account/theme-button";
 import { ServerChoice, ServerLabel } from "../shell/apps";
 import { type ProductTheme, useProductTheme } from "../theme";
 import { useTours } from "../tour/context";
@@ -68,8 +70,6 @@ import {
 import { FirstFrame, inShell } from "./first-frame";
 import { IconUnlock } from "./icon-unlock";
 import { OpenInApp, SharePage } from "./page-actions";
-import { BlockedPeopleRow } from "./people-blocks";
-import { ThemeButton } from "./theme-picker";
 
 const TourPicker = lazy(() => import("../tour/picker"));
 
@@ -553,8 +553,10 @@ export function SettingsTools({ children }: { children?: ReactNode }) {
   );
 }
 
-export function AccountSettings() {
+export function AccountSettings({ app }: { app: "player" | "gameday" }) {
   const { guild, enabledModules } = useWorkspace();
+  const current = useSearch({ strict: false });
+  const search = scopedSearch(current, guild);
   if (embedded && !enabledModules.includes("team")) return null;
   return (
     <section className="trip-stack account-settings">
@@ -565,7 +567,21 @@ export function AccountSettings() {
         cells={{ lead: true, last: true }}
       >
         {enabledModules.includes("team") && (
-          <BlockedPeopleRow key={guild} guild={guild} />
+          <ListRow
+            name={BLOCKED_PEOPLE}
+            lead={<Ban size={21} aria-hidden />}
+            open={
+              app === "gameday" ? (
+                <Link
+                  to="/apps/gameday/team/$view"
+                  params={{ view: "blocked" }}
+                  search={{ ...search, team: current.team }}
+                />
+              ) : (
+                <Link to={playerPaths.blocked} search={search} />
+              )
+            }
+          />
         )}
         {!embedded && (
           <AccountActions rows>

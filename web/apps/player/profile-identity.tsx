@@ -5,9 +5,9 @@ import { MY_PROFILE, POSITION_NAMES } from "../../../src/copy";
 import { Crest, clubCrest, LineDiagram } from "../../brand";
 import { HockeySweater } from "../../entry-sweater";
 import { playerPaths } from "../../routes";
+import { BlockButton, Blocked, useBlocked } from "../../shell/account/block";
 import { Button, Modal, Sheet } from "../../ui";
 import { useWorkspace } from "../../workspace";
-import { BlockButton } from "../people-blocks";
 import type { MyTeam, PlayerMe, PlayerProfile, PlayerTeam, Read } from "./api";
 import { compact, Stats, statsFor } from "./season";
 import { playerSearch, plural, roleName, useTabletUp } from "./shared";
@@ -149,6 +149,11 @@ export function ProfileIdentity({
   const [teamId, setTeamId] = useState<string>();
   const [picking, setPicking] = useState(false);
   const self = mine ? person : null;
+  const blocked = useBlocked(
+    guild,
+    person.personId ?? "",
+    !mine && !!person.personId && !person.canMessage,
+  );
   const multiple = clubs.length > 1;
   const chosen = multiple
     ? clubs.find((team) => team.id === teamId)
@@ -255,6 +260,7 @@ export function ProfileIdentity({
                 )}
               </div>
             )}
+            {blocked && <Blocked guild={guild} entry={blocked} />}
             {!mine && person.canMessage && clubs[0] && (
               <div className="profile-actions">
                 <BlockButton

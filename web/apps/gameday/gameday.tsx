@@ -17,6 +17,7 @@ import {
   useParams,
   useSearch,
 } from "@tanstack/react-router";
+import { Ban } from "lucide-react";
 import {
   type ComponentType,
   lazy,
@@ -28,9 +29,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { RULEBOOK, SUBS } from "../../../src/copy";
+import { BLOCKED_PEOPLE, RULEBOOK, SUBS } from "../../../src/copy";
 import { ApiError } from "../../client";
 import { serverNowMs } from "../../session-clock";
+import { useBlockedCount } from "../../shell/account/block";
 import { plural } from "../../team/format";
 import {
   Button,
@@ -96,6 +98,7 @@ const views = import.meta.glob<{
 
 /** A view's heading before its file is in, or when the file cannot be had. */
 const VIEW_NAMES: Record<string, string> = {
+  blocked: BLOCKED_PEOPLE,
   calendar: "Calendar",
   discipline: "Suspensions",
   "find-sub": "Find sub",
@@ -203,6 +206,7 @@ function TeamView({ view }: { view: string }) {
   const { team, teams } = useTeam(today?.teams, guild, today?.timeZone);
   usePageDefaults({ guild, team: team?.id });
   const rulesBack = useRulebookBack(view === "rules" && !!team, team?.id);
+  const blocked = useBlockedCount(guild);
   const search = useSearch({ strict: false });
   const types = calendar ? rallySelection(search).types?.split(",") : undefined;
   const load = views[`./views/${view}.tsx`];
@@ -240,6 +244,12 @@ function TeamView({ view }: { view: string }) {
             }
           : rulesBack
       }
+      {...(view === "blocked" && {
+        sign: <Ban />,
+        paint: "steel" as const,
+        wide: true,
+        fact: blocked,
+      })}
       team={team}
       themeTeamId={types && !types.includes("team") ? null : team?.id}
       teamLoading={list.isLoading || waiting}

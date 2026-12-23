@@ -128,12 +128,15 @@ export function Tray({
   title,
   from,
   onBack,
+  action,
   children,
 }: {
   title: string;
   /** Where the arrow leads. */
   from: string;
   onBack: () => void;
+  /** Stands at the end of the title. */
+  action?: ReactNode;
   children: ReactNode;
 }) {
   const tray = useRef<HTMLElement>(null);
@@ -185,6 +188,7 @@ export function Tray({
         <h2 ref={heading} tabIndex={-1}>
           {title}
         </h2>
+        {action}
       </header>
       {children}
     </section>

@@ -1065,7 +1065,7 @@ async function checkLargeText(page, selector, name) {
       [
         root,
         ...root.querySelectorAll(
-          "a,.app-row strong,.server-switch,.theme-trigger,.theme-form label,.theme-actions button,.app-row small > span > span:not(.app-matchup > span)",
+          "a,.app-row strong,.server-switch,.theme-trigger,.shell-theme__look b,.shell-theme__undo,.choice-heading h1,.app-row small > span > span:not(.app-matchup > span)",
         ),
       ]
         .filter((node) => node.scrollWidth > node.clientWidth + 1)
@@ -1263,14 +1263,25 @@ async function checkThemePicker(page, trigger, resumed, size) {
   const dialog = themeDialog(page);
   const choice = (name) => dialog.getByRole("radio", { name });
   const focus = (node) => node.and(page.locator(":focus")).waitFor();
-  const done = dialog.getByRole("button", { name: "Done" });
+  const undo = dialog.getByRole("button", { name: "Undo" });
+  const close = dialog.getByRole("button", { name: "Close" });
+  const cookie = async () =>
+    (await page.context().cookies()).find((c) => c.name === "sharpen_theme")
+      ?.value;
+  // Closing the picker returns to the chooser; closing that resumes the task.
+  const leave = async () => {
+    await dialog.waitFor({ state: "detached" });
+    await focus(button);
+    await page.keyboard.press("Escape");
+    await resumed();
+  };
   await trigger.click();
   await button.focus();
   await page.keyboard.press("Enter");
   await focus(choice("App color"));
   await assertPickerInsets(dialog);
   assert.deepEqual(
-    await dialog.locator(".theme-form label").allTextContents(),
+    await dialog.locator(".shell-theme__look b").allTextContents(),
     [
       "App color",
       "Sharpen",
@@ -1289,45 +1300,32 @@ async function checkThemePicker(page, trigger, resumed, size) {
   await focus(choice("Team color"));
   // No single team is selected on this multi-team page.
   await themeFill(page, "#14d6ff");
+  await undo.click();
+  await focus(dialog.getByRole("heading", { name: "Theme" }));
+  assert.ok(await choice("App color").isChecked());
   await page.keyboard.press("Escape");
-  await focus(button);
+  await leave();
   await themeFill(page, "#14d6ff");
+  await trigger.click();
   await button.click();
   await focus(choice("App color"));
-  await choice("Pride").check();
+  await choice("Pride").locator("..").click();
   await themeFill(page, "#ff87ad");
-  assert.equal(
-    await done.evaluate((el) => getComputedStyle(el).backgroundColor),
-    "rgb(255, 135, 173)",
-  );
   await page.screenshot({ path: `${output}/theme-${size}.png` });
   if (size === "compact")
     await checkLargeText(page, ".choice-dialog:has(.theme-form)", "theme");
   await page.goBack();
-  await focus(button);
-  await themeFill(page, "#14d6ff");
-  await button.click();
-  await choice("Sharpen").check();
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await focus(button);
-  await themeFill(page, "#14d6ff");
-  await button.click();
-  await choice("Pride").check();
-  await done.click();
-  await resumed();
+  await leave();
+  // A press is kept, on this device and after leaving.
   await themeFill(page, "#ff87ad");
-  assert.equal(
-    (await page.context().cookies()).find((c) => c.name === "sharpen_theme")
-      ?.value,
-    "pride",
-  );
+  assert.equal(await cookie(), "pride");
   await trigger.click();
   await button.click();
   await focus(choice("Pride"));
-  await choice("App color").check();
-  await done.click();
-  await resumed();
+  await choice("App color").locator("..").click();
   await themeFill(page, "#14d6ff");
+  await close.click();
+  await leave();
 }
 
 // A reload that never reaches "load" says what it was waiting for, including
@@ -1388,7 +1386,31 @@ async function checkThemeAccess() {
   const chooser = page.getByRole("dialog", { name: "Switch apps" });
   const dialog = themeDialog(page);
   const button = pickerTrigger(page);
-  const done = dialog.getByRole("button", { name: "Done" });
+  const close = dialog.getByRole("button", { name: "Close" });
+  const shut = async () => {
+    await close.click();
+    await dialog.waitFor({ state: "detached" });
+    // Opened over the app chooser, the chooser stays until it is closed too.
+    if (await chooser.count()) {
+      await page.keyboard.press("Escape");
+      await chooser.waitFor({ state: "detached" });
+    }
+  };
+  // A main button takes the theme's own fill; there is none in the picker.
+  const mainButton = () =>
+    page.evaluate(() => {
+      const probe = document.createElement("button");
+      probe.className = "button button--primary";
+      document.querySelector("dialog[open]").append(probe);
+      const style = getComputedStyle(probe);
+      const result = [
+        style.backgroundColor,
+        style.color,
+        style.borderColor !== style.backgroundColor,
+      ];
+      probe.remove();
+      return result;
+    });
   const choice = (name) => dialog.getByRole("radio", { name });
   await page
     .context()
@@ -1414,60 +1436,48 @@ async function checkThemeAccess() {
   await trigger.click();
   await button.click();
   assert.equal(await choice("App icon").count(), 0);
-  await choice("Team dark").check();
+  await choice("Team dark").locator("..").click();
   assert.equal(await mark(), interfaceMark("player", "team-dark", team));
   assert.equal(await tab(), originalTab);
-  await choice("Team light").check();
+  await choice("Team light").locator("..").click();
   await themeFill(page, light["--primary"]);
   assert.equal(await page.locator("html").getAttribute("data-scheme"), "light");
   assert.equal(await mark(), lightMark);
   assert.equal(await tab(), originalTab);
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await button.and(page.locator(":focus")).waitFor();
+  await dialog.getByRole("button", { name: "Undo" }).click();
+  await dialog.locator(".shell-theme__undo").waitFor({ state: "hidden" });
   assert.equal(await mark(), original);
   assert.equal(await tab(), originalTab);
   assert.equal(await page.locator("html").getAttribute("data-scheme"), null);
-  await button.click();
   for (const value of editionNames) {
-    await choice(EDITIONS[value].label).check();
+    await choice(EDITIONS[value].label).locator("..").click();
     assert.equal(await mark(), interfaceMark("player", value, team));
     assert.equal(await tab(), originalTab);
     await trigger.locator("img").evaluate((img) => img.decode());
     await themeFill(page, productPalette("player", value, team)["--primary"]);
   }
-  await choice("Team light").check();
-  await done.click();
-  await chooser.waitFor({ state: "detached" });
+  await choice("Team light").locator("..").click();
+  await shut();
   await reload();
   await themeFill(page, light["--primary"]);
   assert.equal(await mark(), lightMark);
   assert.equal(await tab(), originalTab);
   await trigger.click();
   await button.click();
-  await choice("Team color").check();
+  await choice("Team color").locator("..").click();
   assert.equal(await mark(), teamMark);
   assert.equal(await tab(), originalTab);
   await themeFill(page, "#123664");
   // A main button takes the team's readable accent, not the raw paint.
   const accent = themeVariables("player", "team", team)["--theme-accent"];
-  assert.deepEqual(
-    await done.evaluate((el) => {
-      const style = getComputedStyle(el);
-      return [
-        style.backgroundColor,
-        style.color,
-        style.borderColor !== style.backgroundColor,
-      ];
-    }),
-    [
-      `rgb(${accent.match(/[0-9a-f]{2}/gi).map((part) => Number.parseInt(part, 16))})`.replaceAll(
-        ",",
-        ", ",
-      ),
-      "rgb(0, 0, 0)",
-      true,
-    ],
-  );
+  assert.deepEqual(await mainButton(), [
+    `rgb(${accent.match(/[0-9a-f]{2}/gi).map((part) => Number.parseInt(part, 16))})`.replaceAll(
+      ",",
+      ", ",
+    ),
+    "rgb(0, 0, 0)",
+    true,
+  ]);
   await page.screenshot({ path: `${output}/theme-team.png` });
   if (engine === chromium) {
     for (const colorScheme of ["light", "dark"]) {
@@ -1496,8 +1506,7 @@ async function checkThemeAccess() {
     await page.emulateMedia({ forcedColors: "none", colorScheme: "light" });
     await themeFill(page, "#123664");
   }
-  await done.click();
-  await chooser.waitFor({ state: "detached" });
+  await shut();
   await reload();
   await themeFill(page, "#123664");
   await trigger.click();
@@ -1555,9 +1564,8 @@ async function checkThemeAccess() {
   const more = page.getByRole("banner").getByRole("button", { name: "More" });
   await more.click();
   await button.click();
-  await choice("Pride").check();
-  await done.click();
-  await dialog.waitFor({ state: "hidden" });
+  await choice("Pride").locator("..").click();
+  await shut();
   await more.or(button).and(page.locator(":focus")).waitFor();
   await reload();
   await themeFill(page, "#ff87ad");
@@ -1572,9 +1580,8 @@ async function checkThemeAccess() {
   });
   await trigger.click();
   await button.click();
-  await choice("Sharpen").check();
-  await done.click();
-  await chooser.waitFor({ state: "detached" });
+  await choice("Sharpen").locator("..").click();
+  await shut();
   await resume(page);
   await themeFill(page, "#c9fa3d");
   await trigger.click();
@@ -1606,7 +1613,7 @@ async function checkUnlock() {
   const mark = page.getByRole("banner").locator(".shell-header__mark img");
   const unlock = (id) =>
     page.getByRole("dialog", {
-      name: `${EDITIONS[id].label} icon`,
+      name: `${EDITIONS[id].label} icon unlocked`,
       exact: true,
     });
   const released = (id) =>

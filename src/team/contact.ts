@@ -28,20 +28,30 @@ export function contactLimits(sql: Sql, actorId?: string) {
   };
 }
 
-/** Called again immediately before a personal delivery. */
-export function cannotContact(sql: Sql, fromPerson: string, toPerson: string) {
-  if (fromPerson === toPerson) return false;
+export function hasBlocked(
+  sql: Sql,
+  ownerPerson: string,
+  targetPerson: string,
+) {
+  if (ownerPerson === targetPerson) return false;
   return (
     sql
       .exec(
         `
-    SELECT 1 FROM profiles f, profiles t, person_blocks b
-    WHERE f.person_id=? AND t.person_id=? AND
-      ((b.owner=f.discord_id AND b.target=t.discord_id) OR
-       (b.owner=t.discord_id AND b.target=f.discord_id)) LIMIT 1`,
-        fromPerson,
-        toPerson,
+    SELECT 1 FROM profiles o, profiles t, person_blocks b
+    WHERE o.person_id=? AND t.person_id=? AND
+      b.owner=o.discord_id AND b.target=t.discord_id LIMIT 1`,
+        ownerPerson,
+        targetPerson,
       )
       .toArray().length > 0
+  );
+}
+
+/** Called again immediately before a personal delivery. */
+export function cannotContact(sql: Sql, fromPerson: string, toPerson: string) {
+  return (
+    hasBlocked(sql, fromPerson, toPerson) ||
+    hasBlocked(sql, toPerson, fromPerson)
   );
 }
