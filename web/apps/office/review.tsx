@@ -72,8 +72,8 @@ export function ReviewPane({
   const ignore = batch.kind === "player-ignore";
   const verb = ignore
     ? restoring
-      ? "Unignore"
-      : "Ignore"
+      ? "Unhide"
+      : "Hide"
     : batch.kind === "player-dismiss"
       ? "Dismiss"
       : matchVerb(

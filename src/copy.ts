@@ -268,19 +268,49 @@ export const SLOT_COPY = {
 export const ROLE_SLOT_COPY = {
   "core.administrators": {
     label: "Administrators",
-    grants: "Everything, including roles", lost: "Nobody can manage roles",
+    grants: "Everything, including roles",
+    lost: "Nobody can manage roles",
   },
-  "core.managers": { label: "Managers", grants: "Settings and teams", lost: "Nobody but administrators can change settings" },
-  "sharpening.sharpeners": { label: "Sharpeners", grants: "Run sessions", lost: "Nobody can run sessions" },
-  "sharpening.organizers": { label: "Organizers", grants: "Schedule sessions", lost: "Nobody can schedule sessions" },
-  "sharpening.reserve": { label: "Can reserve", grants: "Book a slot", lost: "Nobody can book a slot" },
-  "sharpening.priority": { label: "Priority", grants: "Book early", lost: "Nobody can book early" },
-  "team.captains": { label: "Captains", grants: "Captain on their teams", lost: "Nobody is a Captain" },
+  "core.managers": {
+    label: "Managers",
+    grants: "Settings and teams",
+    lost: "Nobody but administrators can change settings",
+  },
+  "sharpening.sharpeners": {
+    label: "Sharpeners",
+    grants: "Run sessions",
+    lost: "Nobody can run sessions",
+  },
+  "sharpening.organizers": {
+    label: "Organizers",
+    grants: "Schedule sessions",
+    lost: "Nobody can schedule sessions",
+  },
+  "sharpening.reserve": {
+    label: "Can reserve",
+    grants: "Book a slot",
+    lost: "Nobody can book a slot",
+  },
+  "sharpening.priority": {
+    label: "Priority",
+    grants: "Book early",
+    lost: "Nobody can book early",
+  },
+  "team.captains": {
+    label: "Captains",
+    grants: "Captain on their teams",
+    lost: "Nobody is a Captain",
+  },
   "team.alternates": {
     label: "Alternates",
-    grants: "Alternate on their teams", lost: "Nobody is an Alternate",
+    grants: "Alternate on their teams",
+    lost: "Nobody is an Alternate",
   },
-  "team.role": { label: "Team role", grants: "Team membership and card ping", lost: "Nobody gets team membership or card pings" },
+  "team.role": {
+    label: "Team role",
+    grants: "Team membership and card ping",
+    lost: "Nobody gets team membership or card pings",
+  },
 } as const;
 /** A slot's value that is not a channel id. */
 export const SLOT_CHANNEL_INVALID = "Choose a channel.";

@@ -1187,7 +1187,7 @@ try {
           await page.getByRole("list", { name: "Totals" }).waitFor();
           const totals = await names("Totals");
           assert.ok(totals.includes("Teams"), `${size} ${role}: ${totals}`);
-          for (const name of ["Sharpenings", "People served"])
+          for (const name of ["Sharpenings", "Players sharpened for"])
             assert.ok(!totals.includes(name), `${size} ${role}: ${totals}`);
           const settings = await names("Settings");
           assert.ok(!settings.includes("Booking"), `${size} ${role}`);
@@ -1239,12 +1239,12 @@ try {
           .getByRole("list", { name: "Settings" })
           .getByRole("listitem")
           .filter({
-            has: page.getByRole("link", { name: "Modules", exact: true }),
+            has: page.getByRole("link", { name: "What’s on", exact: true }),
           })
           .getByText("0 on", { exact: true })
           .waitFor();
         assert.equal(
-          await page.getByRole("link", { name: "Choose modules" }).count(),
+          await page.getByRole("link", { name: "Choose what’s on" }).count(),
           0,
         );
         if (size === "phone") {

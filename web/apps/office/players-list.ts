@@ -25,7 +25,7 @@ export const STATUSES = [
   { value: "not-on-league", label: "Not on league" },
   { value: "suspended", label: "Suspended" },
   { value: "likely", label: "Likely suspension" },
-  { value: "ignored", label: "Ignored" },
+  { value: "ignored", label: "Hidden" },
 ];
 
 /** League-only keys can contain a name, so an address carries a digest of them. */
@@ -118,7 +118,7 @@ export function statusWord(
     };
   if (row.status === "not-on-league") return { word: "Not on league" };
   if (row.status === "league-only") return { word: "League only", quiet: true };
-  if (row.status === "ignored") return { word: "Ignored", quiet: true };
+  if (row.status === "ignored") return { word: "Hidden", quiet: true };
   return null;
 }
 

@@ -93,7 +93,7 @@ export function Quiet({
         name="Totals"
         rows={[
           registered != null && {
-            name: "Registered profiles",
+            name: "Players registered",
             value: registered,
             open: <Link to="/profiles" search={{ ...link, registered: "1" }} />,
           },
@@ -108,7 +108,7 @@ export function Quiet({
             open: reports("hollow"),
           },
           work && {
-            name: "People served",
+            name: "Players sharpened for",
             value: work.served,
             open: reports("people"),
           },
@@ -126,7 +126,7 @@ export function Quiet({
           name="Settings"
           rows={[
             {
-              name: "Modules",
+              name: "What’s on",
               value: counted(server.modulesOn, "on", "on"),
               open: <Link to="/settings" search={link} />,
             },

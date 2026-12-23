@@ -237,8 +237,8 @@ export async function checkPlayerDecisions({
     assert.equal(dismissed.action, "player-dismiss");
     assert.deepEqual(dismissed.items, accepted.items);
     await selected("Jane Doe").check();
-    await button(page, "Ignore").click();
-    const ignore = dialog("Ignore 1 player?");
+    await button(page, "Hide").click();
+    const ignore = dialog("Hide 1 player?");
     await ignore.waitFor();
     await page.keyboard.press("Escape");
     await closed(ignore);
@@ -406,7 +406,7 @@ export async function checkPlayerDecisions({
     await page.goto(path);
     const denied = await open("Player 2");
     deny = true;
-    await button(denied, "Ignore").click();
+    await button(denied, "Hide").click();
     await closed(denied);
     await page
       .getByText("Players unavailable.", { exact: true })

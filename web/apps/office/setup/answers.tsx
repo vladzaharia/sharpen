@@ -15,7 +15,7 @@ export type Ask = {
   tells?: string;
   draft: unknown;
   /** Why this answer cannot be taken, so a sheet holds it. */
-  problem?: (draft: unknown) => string | null;
+  problem?: (draft: unknown) => string | null | undefined;
   commit: (draft: unknown) => void;
   body: (draft: unknown, change: (draft: unknown) => void) => ReactNode;
 };

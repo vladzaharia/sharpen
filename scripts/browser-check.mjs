@@ -383,13 +383,13 @@ try {
         );
     const served = fixture.people.filter((person) => person.completed > 0);
     assert.deepEqual(await facts(totals), [
-      ["Registered profiles", "9"],
+      ["Players registered", "9"],
       ["Teams", "3"],
       ["Sharpenings", String(fixture.stats.completed)],
-      ["People served", String(served.length)],
+      ["Players sharpened for", String(served.length)],
       ["Failed syncs", "1"],
     ]);
-    assert.deepEqual((await facts(settings))[0], ["Modules", "3 on"]);
+    assert.deepEqual((await facts(settings))[0], ["What’s on", "3 on"]);
     await assertTapTargets(totals.getByRole("link"));
     assert.equal(
       await page
@@ -399,9 +399,9 @@ try {
     );
     assert.equal(await page.getByRole("link", { name: /Scan/ }).count(), 0);
     for (const [name, section, param, value] of [
-      [/Registered profiles/, "/profiles", "registered", "1"],
+      [/Players registered/, "/profiles", "registered", "1"],
       [/Sharpenings/, "/sessions", "by", "hollow"],
-      [/People served/, "/sessions", "by", "people"],
+      [/Players sharpened for/, "/sessions", "by", "people"],
       [/^Review$/, "/league", "part", "review"],
       [/^Open posts$/, "/settings/sharpening", "part", "posts"],
       [/^Choose rinks$/, "/settings/ice-times", "part", "rinks"],

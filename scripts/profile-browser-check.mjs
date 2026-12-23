@@ -2444,7 +2444,7 @@ try {
     });
     await selectPlayers.focus();
     await page.keyboard.press("Space");
-    for (const action of ["Confirm", "Dismiss", "Ignore"])
+    for (const action of ["Confirm", "Dismiss", "Hide"])
       await page.getByRole("button", { name: action, exact: true }).waitFor();
     await page.getByRole("button", { name: "Clear selection" }).click();
     const playerSearch = page.getByRole("searchbox", {

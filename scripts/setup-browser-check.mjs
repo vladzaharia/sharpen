@@ -789,7 +789,10 @@ async function press(box, on) {
   const element = await box.elementHandle();
   await box
     .page()
-    .waitForFunction(([node, wanted]) => node.checked === wanted, [element, on]);
+    .waitForFunction(
+      ([node, wanted]) => node.checked === wanted,
+      [element, on],
+    );
 }
 
 async function setupRecovery({

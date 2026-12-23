@@ -129,7 +129,7 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
   const registered = (count) =>
     totals
       .getByRole("listitem")
-      .filter({ hasText: "Registered profiles" })
+      .filter({ hasText: "Players registered" })
       .getByText(count, { exact: true });
   const sources = main.getByRole("list", { name: "Sources" });
   const result = main.getByRole("link", { name: /North Shore · Results/ });

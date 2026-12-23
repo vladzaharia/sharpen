@@ -457,7 +457,7 @@ function Players({
                   disabled={write.isPending}
                   onClick={() => batch("player-ignore")}
                 >
-                  {restoring ? "Unignore" : "Ignore"}
+                  {restoring ? "Unhide" : "Hide"}
                 </Button>
                 {canMatch && (
                   <>

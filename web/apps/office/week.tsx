@@ -236,7 +236,7 @@ export function OfficeWeek() {
   );
   if (server?.modulesOn === 0)
     return (
-      <Frame title="Modules">
+      <Frame title="What’s on">
         {strip}
         {scope.administrator && manager ? (
           <ModulesSection data={manager} />
@@ -248,11 +248,11 @@ export function OfficeWeek() {
                 to="/settings"
                 search={link}
               >
-                {scope.administrator ? "Choose modules" : "Settings"}
+                {scope.administrator ? "Choose what’s on" : "Settings"}
               </Link>
             }
           >
-            No modules
+            Nothing is on
           </Empty>
         )}
         {quiet}

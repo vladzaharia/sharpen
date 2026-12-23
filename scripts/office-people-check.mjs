@@ -225,14 +225,14 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
   try {
     await page.goto(`${origin}/dashboard?guild=${guildId}`);
     const registered = main.getByRole("link", {
-      name: "Registered profiles",
+      name: "Players registered",
       exact: true,
     });
     await main
       .getByRole("listitem")
       .filter({
         has: page.getByRole("link", {
-          name: "Registered profiles",
+          name: "Players registered",
           exact: true,
         }),
       })

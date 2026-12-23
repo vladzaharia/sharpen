@@ -4,7 +4,11 @@ import type { ReactNode } from "react";
 export function Sheet({ children }: { children: ReactNode }) {
   return (
     <div className="office-setup__sheet">
-      <svg className="office-setup__rink" viewBox="-1 -1 202 87" aria-hidden="true">
+      <svg
+        className="office-setup__rink"
+        viewBox="-1 -1 202 87"
+        aria-hidden="true"
+      >
         <rect className="ice" width="200" height="85" rx="28" />
         <path className="goal" d="M11 3.5V81.5M189 3.5V81.5" />
         <path className="blue" d="M75 0V85M125 0V85" />

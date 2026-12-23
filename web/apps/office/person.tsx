@@ -587,7 +587,7 @@ export function PersonPane({
               ) : (
                 <EyeOff aria-hidden size={18} />
               ),
-            name: row.status === "ignored" ? "Unignore" : "Ignore",
+            name: row.status === "ignored" ? "Unhide" : "Hide",
             onPress: busy ? undefined : () => flag(false),
           },
         ]

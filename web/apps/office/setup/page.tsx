@@ -794,7 +794,7 @@ function poolName(pool: Pool) {
 /** What a finished zone says in a word or two. */
 function zoneFact(key: PageKey, steps: StepView[], count: number) {
   if (key === "finish") return undefined;
-  if (key === "switches") return count === 1 ? "1 module" : `${count} modules`;
+  if (key === "switches") return `${count} on`;
   if (steps.every((step) => step.status === "skipped")) return "Skipped";
   const value = (id: string) =>
     steps.find((step) => id in step.values)?.values[id];
