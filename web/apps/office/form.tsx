@@ -31,9 +31,11 @@ import {
 } from "./settings-sections/equipment";
 
 /** What a tour points at within a group, besides the group itself. */
+// A short list of answers stands side by side, a long one in a select.
+const AREA = '[role="combobox"], .ui-slab';
 const TOUR_CONTROL = {
-  area: '[role="combobox"]',
-  rinks: ".office-form__checks",
+  area: AREA,
+  rinks: ".office-extra__rinks",
   schedule: '[role="combobox"]',
   destinations: ".office-form__choose",
   restricted: undefined,

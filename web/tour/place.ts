@@ -104,7 +104,8 @@ export function placeCard(
       });
   };
   const before = (around: Box) => {
-    const top = around.top - GAP - height;
+    // A target scrolled below the room would otherwise take the card with it.
+    const top = Math.min(around.top - GAP - height, lowest);
     if (top >= area.top + MARGIN)
       candidates.push({ left, top, width, side: "above", arrow });
   };

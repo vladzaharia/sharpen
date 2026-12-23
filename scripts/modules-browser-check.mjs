@@ -1092,10 +1092,39 @@ try {
       "manager-home-teams-off",
       "manager",
       ["sharpening"],
-      async ({ page, openHome }) => {
+      async ({ page, openHome, shot }) => {
         await page.goto(`${origin}/profile?guild=${guild}`);
         await openHome("/dashboard");
         await openHome("/settings");
+        // A manager may not switch a module: the page says who may.
+        // The Teams page's own read answers with Teams off too.
+        await page.route(`${origin}/api/teams?*`, (route) =>
+          route.fulfill({
+            json: {
+              manager: true,
+              csrf: "csrf",
+              guildId: guild,
+              teamModule: false,
+              teams: [],
+              links: [],
+              roles: [],
+              channels: [],
+              emojis: [],
+              logos: {},
+              leagueLogos: {},
+              suggestions: [],
+              setup: {},
+            },
+          }),
+        );
+        await page.goto(`${origin}/teams?guild=${guild}`);
+        await page
+          .getByRole("switch", { name: "Teams", exact: true, disabled: true })
+          .waitFor();
+        await page
+          .getByText("Only an administrator can change this", { exact: true })
+          .waitFor();
+        await shot("teams-off-manager");
       },
     );
 
