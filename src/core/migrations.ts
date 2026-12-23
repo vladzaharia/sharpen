@@ -407,6 +407,19 @@ export const CORE_MIGRATIONS: Migration[] = [
     run: (sql) =>
       addColumns(sql, "reservations", [["first_completed_at", "INTEGER"]]),
   },
+  {
+    // The drawing that goes with a post's message, and the drawings kept.
+    name: "core-0017-post-pictures",
+    run: (sql) => {
+      addColumns(sql, "posts", [
+        ["picture_key", "TEXT"],
+        ["attachment_id", "TEXT"],
+      ]);
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS pictures (key TEXT PRIMARY KEY, bytes BLOB NOT NULL, used_at INTEGER NOT NULL)",
+      );
+    },
+  },
 ];
 
 /**

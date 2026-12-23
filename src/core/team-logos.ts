@@ -1,6 +1,7 @@
 import { hex } from "../bytes";
 import { LOGO_EMOJI_REFUSAL } from "../copy";
 import { DiscordError, discordRequest } from "../discord";
+import registered from "../discord-emoji-ids.json" with { type: "json" };
 import type { Env } from "../env";
 import { InputError } from "../model";
 import { isSnowflake } from "../protocol";
@@ -9,10 +10,12 @@ import { imageProblem } from "../team/league/util";
 // Application emojis are shared by every server, so team logos carry a server
 // tag that scopes listing and the per-server cap.
 export const TEAM_LOGOS_PER_SERVER = 25;
-// The application holds 2000 emojis: 261 built in, up to 1689 team logos, and 50 spare.
-export const TEAM_LOGO_BUDGET = 2000 - 261 - 50;
-// Whatever the application holds, logos never take the last 50 places.
+// The application holds 2000 emojis. Whatever it holds, logos never take the last 50 places; that total also
+// counts earlier artwork of the set for as long as it stays beside the new.
 export const EMOJI_PLACES = 2000 - 50;
+// The set keeps its places even before all of it is uploaded.
+export const TEAM_LOGO_BUDGET =
+  EMOJI_PLACES - Object.keys(registered.emojis).length;
 // A full set of logos and some second tries; one server cannot keep churning the shared application.
 export const LOGO_UPLOADS_PER_DAY = 40;
 // A place held by a request that never finished is given back after this long.

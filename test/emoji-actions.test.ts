@@ -5,10 +5,10 @@ import { EMOJI_MEANING } from "../src/emojis";
 const player = {
   "ask-all": "roster_sub",
   "ask-order": "roster_sub",
-  "stop-asking": "cancel",
   "move-in": "answer_in",
   "to-waitlist": "waitlist",
   "game-stats": "stats",
+  film: "film",
   "sub-list": "roster_sub",
   "cant-do-it": "answer_out",
 } as const;

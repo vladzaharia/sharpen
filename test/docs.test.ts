@@ -218,6 +218,8 @@ describe("the guides under /docs", () => {
       "View Channels",
       "Send Messages",
       "Embed Links",
+      "Attach Files",
+      "Read Message History",
       "Pin Messages",
       "Create Private Threads",
       "Send Messages in Threads",

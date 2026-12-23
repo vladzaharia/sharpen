@@ -225,7 +225,12 @@ import type { CreditGrant } from "./credits/catalog";
 import { checkGrant, type GrantResult, giveCredits } from "./credits/grants";
 import { type CreditPage, creditStatement } from "./credits/ledger";
 import { platformCredits, type ReportPage } from "./credits/report";
-import { DiscordError, discordRequest, type RateInfo } from "./discord";
+import {
+  DiscordError,
+  discordRequest,
+  discordUpload,
+  type RateInfo,
+} from "./discord";
 import {
   COMPONENTS_V2,
   escapeMarkdown,
@@ -303,6 +308,9 @@ import {
   type WalkIn,
 } from "./model";
 import { officeCounts, officeSummary } from "./office-home";
+import { type Drawn, postPicture, refusesFile } from "./pictures/post";
+import { outgoing } from "./pictures/spec";
+import type { Painter } from "./pictures/store";
 import type { FilmConfirmation, FilmResult } from "./platform-film";
 import {
   type PlayerEnv,
@@ -731,6 +739,8 @@ const STRAY_ATTEMPTS = 20;
 const POST_ATTEMPTS = 20;
 /** Posts sent or edited in one alarm pass; a bigger burst spreads over the next passes. */
 const POSTS_PER_PASS = 30;
+/** Drawing takes CPU time: posts that need more wait for the next pass. */
+const DRAWINGS_PER_PASS = 8;
 /** Key prefix of a channel hold: Discord said its bucket is empty. A 429 is kept under CHANNEL_REFUSAL. */
 const CHANNEL_HOLD = "channelHold:";
 const CHANNEL_REFUSAL = "channelRefusal:";
@@ -11322,6 +11332,7 @@ export class Workshop extends DurableObject<Env> {
     const waiting = heldChannels(this.ctx.storage);
     this.dropExpiredChannelHolds();
     let sends = 0;
+    const drawings = { left: DRAWINGS_PER_PASS };
     for (const post of this.ctx.storage.sql
       .exec<Post>(
         `SELECT * FROM posts WHERE active = 1 AND publish_at <= ? AND next_attempt <= ? AND ${LIVE_POSTS} ORDER BY module = 'sharpening' DESC, publish_at, rowid`,
@@ -11378,7 +11389,7 @@ export class Workshop extends DurableObject<Env> {
           continue;
         }
       }
-      await this.publish(post);
+      await this.publish(post, drawings);
     }
     // Again after the pool sync and the posts, so a hollow that just opened links to a session posted in this pass.
     if (enabled.has("sharpening"))
@@ -11848,7 +11859,10 @@ export class Workshop extends DurableObject<Env> {
       );
     }
   }
-  private async publish(queued: Post): Promise<void> {
+  private async publish(
+    queued: Post,
+    drawings: { left: number },
+  ): Promise<void> {
     let post = queued;
     const current = this.postPhase(post);
     if (!current.ok) {
@@ -11882,6 +11896,35 @@ export class Workshop extends DurableObject<Env> {
         post.id,
       );
       return;
+    }
+    // The picture is made before anything is written or deleted.
+    const core: Core = { storage: this.ctx.storage, env: this.env };
+    let drawn: Drawn | null = null;
+    if (
+      message.pictures &&
+      (post.repost === 1 ||
+        post.revision !== post.published_revision ||
+        post.published_phase !== currentPhase)
+    ) {
+      const made = await postPicture(
+        core,
+        post.channel_id,
+        message.pictures[0],
+        drawings,
+        this.ctx.exports.Pictures as unknown as Painter,
+      );
+      if (made === "later") return;
+      drawn = made;
+      // Making it may have let other work in: a post that moved or closed waits for the next pass.
+      const now = this.ctx.storage.sql
+        .exec<Post>("SELECT * FROM posts WHERE id = ?", post.id)
+        .toArray()[0];
+      if (
+        !now?.active ||
+        now.channel_id !== post.channel_id ||
+        now.message_id !== post.message_id
+      )
+        return;
     }
     // A repost is recorded before the DELETE, so a restart in between finds it and finishes.
     let reposting = post.repost === 1;
@@ -11974,30 +12017,57 @@ export class Workshop extends DurableObject<Env> {
             ? `/webhooks/${original.applicationId}/${original.token}/messages/@original`
             : `/channels/${post.channel_id}/messages`;
         writing = !original;
-        const result = await discordRequest<{
-          id: string;
-          channel_id?: string;
-        }>(
-          post.message_id || original ? "PATCH" : "POST",
-          path,
-          {
-            ...message,
+        const nonce =
+          !post.message_id && !original
+            ? await this.postNonceFor(post, post.channel_id)
+            : undefined;
+        const send = (file: Drawn["file"] | undefined) => {
+          const method = post.message_id || original ? "PATCH" : "POST";
+          const payload = {
+            ...outgoing(message, !!file),
+            // An edit in words drops the file the message had.
+            ...(!file &&
+            post.message_id &&
+            (post.picture_key || post.attachment_id)
+              ? { attachments: [] }
+              : {}),
             allowed_mentions: mentions
               ? { ...mentions, parse: [] }
               : noMentions,
-            ...(!post.message_id && !original
-              ? {
-                  nonce: await this.postNonceFor(post, post.channel_id),
-                  enforce_nonce: true,
-                }
-              : {}),
-          },
-          original && !post.message_id ? undefined : this.env.DISCORD_BOT_TOKEN,
-          undefined,
-          original
+            ...(nonce ? { nonce, enforce_nonce: true } : {}),
+          };
+          const token =
+            original && !post.message_id
+              ? undefined
+              : this.env.DISCORD_BOT_TOKEN;
+          const onRate = original
             ? undefined
-            : (rate) => this.noteChannelRate(post.channel_id, rate),
-        );
+            : (rate: RateInfo) => this.noteChannelRate(post.channel_id, rate);
+          type Sent = {
+            id: string;
+            channel_id?: string;
+            attachments?: { id: string }[];
+          };
+          return file
+            ? discordUpload<Sent>(method, path, payload, [file], token, onRate)
+            : discordRequest<Sent>(
+                method,
+                path,
+                payload,
+                token,
+                undefined,
+                onRate,
+              );
+        };
+        let result: Awaited<ReturnType<typeof send>>;
+        try {
+          result = await send(drawn?.file);
+        } catch (error) {
+          // The words alone go once, and their answer is the card's.
+          if (!drawn || !refusesFile(core, post.channel_id, error)) throw error;
+          drawn = null;
+          result = await send(undefined);
+        }
         writing = false;
         messageId = result?.id ?? null;
         if (!messageId) throw new Error("Missing Discord message ID");
@@ -12023,10 +12093,12 @@ export class Workshop extends DurableObject<Env> {
           return;
         }
         const wrote = this.ctx.storage.sql.exec(
-          "UPDATE posts SET message_id = ?, original = NULL, published_revision = ?, published_phase = ?, attempts = 0, next_attempt = 0, last_error = NULL, send_channel = NULL WHERE id = ? AND channel_id = ?",
+          "UPDATE posts SET message_id = ?, original = NULL, published_revision = ?, published_phase = ?, picture_key = ?, attachment_id = ?, attempts = 0, next_attempt = 0, last_error = NULL, send_channel = NULL WHERE id = ? AND channel_id = ?",
           messageId,
           post.revision,
           currentPhase,
+          drawn?.key ?? null,
+          result?.attachments?.[0]?.id ?? null,
           post.id,
           post.channel_id,
         ).rowsWritten;

@@ -1,11 +1,16 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { Core } from "../src/core/module";
+import type { Core, Post } from "../src/core/module";
 import { recordVerified } from "../src/core/slots";
 import { type GameRow, gamePosts, onChanged } from "../src/team/games";
 import { teamModule } from "../src/team/module";
 import { savePositions } from "../src/team/positions";
-import { cardPostId, nextPlanning, planGamePosts } from "../src/team/posts";
+import {
+  cardPostId,
+  gameCard,
+  nextPlanning,
+  planGamePosts,
+} from "../src/team/posts";
 import { gameSettings } from "../src/team/settings";
 import { admin, channelId, interaction, userId, workshop } from "./helpers";
 import { useTeamModule } from "./team-stub";
@@ -659,5 +664,50 @@ describe("Turn on counts", () => {
       channels: 1,
       now: 1,
     });
+  });
+});
+
+describe("a card's picture", () => {
+  const rendered = () =>
+    inServer((core, sql) =>
+      gameCard.render(
+        core,
+        sql.exec<Post>("SELECT * FROM posts WHERE module = 'team'").one(),
+      ),
+    );
+
+  it("stands above the card, names the game in the game's own zone and replaces the small logo", async () => {
+    await seed();
+    // 9:30 PM on Thursday in Los Angeles is already Friday in UTC.
+    const id = await game(utc("2030-01-04T05:30:00Z"));
+    await inServer((_, sql) => {
+      sql.exec("UPDATE games SET rink = 'Rink 2' WHERE id = ?", id);
+    });
+    await plan(utc("2030-01-03T20:00:00Z"));
+    const card = await rendered();
+    const alt = "Thu, Jan 3, 9:30 PM, Blue Team vs Wolves, Rink 2";
+    expect(card?.pictures).toMatchObject([{ face: "announced", alt }]);
+    const parts = card?.components ?? [];
+    const at = parts.findIndex((part) => part.type === 12);
+    expect(parts[at]).toMatchObject({
+      items: [{ media: { url: "attachment://ticket.png" }, description: alt }],
+    });
+    expect(parts[at + 1]?.type).toBe(17);
+    expect(text(card)).not.toContain('"accessory":{"type":11');
+  });
+
+  it("is not on a cancelled game's card", async () => {
+    await seed();
+    const id = await game(nowSeconds() + DAY);
+    await plan();
+    await inServer((_, sql) => {
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = ?", id);
+    });
+    const card = await rendered();
+    expect(text(card)).toContain("Cancelled");
+    expect(card?.pictures).toBeUndefined();
+    expect((card?.components ?? []).some((part) => part.type === 12)).toBe(
+      false,
+    );
   });
 });

@@ -11,6 +11,7 @@
       "!web/site/page.html",
       "!web/site/home/page.html",
       "!web/docs/**/*.html",
+      "!src/pictures/glyphs.json",
       "!assets/activity/*.svg"
     ]
   },

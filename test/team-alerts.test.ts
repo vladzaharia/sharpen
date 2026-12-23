@@ -35,7 +35,7 @@ import {
 } from "../src/team/alerts";
 import type { TeamContext } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
-import { guildId, interaction, nextId, workshop } from "./helpers";
+import { guildId, interaction, nextId, sentJson, workshop } from "./helpers";
 import { chooseBook } from "./helpers/team-rulebook";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -202,7 +202,7 @@ const discord = (next: Behaviour = {}) => {
     calls.push({
       method,
       path: target,
-      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      body: init?.body ? sentJson(init.body) : undefined,
     });
     if (method === "GET" && /^\/guilds\/\d+\/members\//.test(target))
       return Response.json({ roles: [] });
