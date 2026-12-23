@@ -37,7 +37,8 @@ vi.mock("../device/context", async (original) => ({
   ...(await original<typeof import("../device/context")>()),
   usePhone: () => undefined,
 }));
-vi.mock("../../shell/area", () => ({
+vi.mock("../../shell/area", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../shell/area")>()),
   useSide: () => ({ replace: () => undefined }),
   SideLink: ({ side, children }: { side: string; children: string }) => (
     <a href="/" data-side={side}>
