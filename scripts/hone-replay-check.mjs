@@ -692,6 +692,7 @@ async function keepsPlace(page) {
   await readAgain();
   assert.equal(await room.getAttribute("data-full"), "true");
   await page.keyboard.press("Escape");
+  await readAgain.done();
   await way(page, "Film");
 }
 
@@ -722,6 +723,9 @@ async function rereads(page) {
   await page.evaluate(() => {
     const real = window.fetch;
     let reads = 0;
+    window.addEventListener("rereads-over", () => (window.fetch = real), {
+      once: true,
+    });
     window.fetch = async (input, init) => {
       const answer = await real(input, init);
       const at = input instanceof Request ? input.url : String(input);
@@ -731,7 +735,7 @@ async function rereads(page) {
     // iPhone has no element full screen: the page fills the window itself.
     Element.prototype.requestFullscreen = undefined;
   });
-  return async () => {
+  const readAgain = async () => {
     const answered = page.waitForResponse((r) => /\/hone\?/.test(r.url()));
     await page.evaluate(() =>
       window.dispatchEvent(new Event("visibilitychange")),
@@ -739,6 +743,12 @@ async function rereads(page) {
     await answered;
     await page.waitForTimeout(500);
   };
+  // The made-up times would outlive this check, and film is ordered by them.
+  readAgain.done = async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event("rereads-over")));
+    await readAgain();
+  };
+  return readAgain;
 }
 
 /** A coaching question left open stays where it was left when the window is
@@ -754,6 +764,7 @@ async function staysAway(page) {
     await page.locator(".hone-events__list").isVisible(),
     "Coming back opened the question again",
   );
+  await readAgain.done();
 }
 
 /** @param {Page} page @param {"The moment"|"Freeze frames"} group @param {string} name @param {number} at @param {"green"|"blue"} color */
@@ -1118,6 +1129,8 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   }
   await steps(t.page);
   await staysAway(t.page);
+  // Scrolled past the film, its small bar stands where the header is.
+  await t.page.evaluate(() => scrollTo(0, 0));
   await button(t.page, "Back").click();
   await button(t.page, "Game replays").waitFor();
   if (!staff && t.size[0] === "desktop") {
