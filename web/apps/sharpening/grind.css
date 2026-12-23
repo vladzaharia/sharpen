@@ -6,19 +6,6 @@
     align-items: center;
     gap: var(--space-sm);
   }
-  .grind-tools {
-    display: grid;
-    align-content: start;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 18px;
-  }
-  .grind-tools > .page-heading h1 {
-    flex-basis: auto;
-    text-wrap: balance;
-  }
-  .grind-tools > .page-heading .actions:empty {
-    display: none;
-  }
 }
 
 @layer features {

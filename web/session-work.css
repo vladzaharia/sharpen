@@ -286,18 +286,6 @@
     background: var(--well);
     color: var(--ink);
   }
-  .grind-start {
-    max-inline-size: 43rem;
-    width: 100%;
-    margin-inline: auto;
-    padding-inline: max(var(--pad), env(safe-area-inset-left))
-      max(var(--pad), env(safe-area-inset-right));
-  }
-  .grind-start .list-rows {
-    border-radius: var(--radius-panel);
-    padding-inline: var(--space-sm);
-    background: var(--surface);
-  }
 }
 @layer features {
   .work-pane {
@@ -982,8 +970,7 @@
 }
 
 @layer features {
-  .office > .app-content:has(> .session-directory),
-  .grind-tools:has(.session-directory) {
+  .office > .app-content:has(> .session-directory) {
     container: session-directory / inline-size;
   }
   .session-directory,

@@ -1,9 +1,6 @@
 @layer tokens, base, components, layout, features, print;
 
 @layer features {
-  .grind-tools:has(.grind-plan) {
-    container: grind-plan / inline-size;
-  }
   .grind-plan,
   .grind-plan__draft,
   .grind-plan__posting,
@@ -104,58 +101,5 @@
   }
   .old-page:has(.grind-plan) {
     padding-block-end: 0;
-  }
-  @container grind-plan (width < 52rem) {
-    .grind-plan__review {
-      display: contents;
-    }
-    .grind-plan__review > .wide {
-      padding-block: 12px;
-    }
-  }
-  @container grind-plan (21rem <= width < 52rem) {
-    @media (height >= 40rem) {
-      .grind-plan:not(:has(.notice--error, [aria-invalid="true"]))
-        .grind-plan__submit {
-        position: sticky;
-        inset-block-end: 0;
-        z-index: 1;
-        padding: 12px var(--gutter);
-        margin-inline: calc(-1 * var(--gutter));
-      }
-      .grind-plan :is(input, textarea, select, summary) {
-        scroll-margin-block-end: calc(var(--control-height) + 24px);
-      }
-    }
-  }
-  @container grind-plan (width >= 52rem) {
-    .grind-plan {
-      grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
-      column-gap: clamp(28px, 3.6cqi, 48px);
-    }
-    .grind-plan__draft {
-      gap: 24px;
-    }
-    .grind-plan .sched-grid {
-      gap: 16px;
-    }
-    .grind-plan__blank {
-      display: grid;
-    }
-    .grind-preview {
-      border-block-start: none;
-    }
-    .grind-preview > summary {
-      padding-block-start: 0;
-    }
-    .grind-preview > summary > strong {
-      font-size: 1.65rem;
-    }
-    .grind-preview > h2 {
-      margin-block-start: 0;
-    }
-    .grind-plan__submit {
-      padding-block: 4px;
-    }
   }
 }
