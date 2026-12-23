@@ -249,11 +249,11 @@ export async function run(h, size) {
     g.startsAt = now + 38 * 60;
     t.server.revision++;
     await t.advance(11_000);
-    await shut(/^Cancelled$/);
+    await shut(/^Cancelled\s*$/);
     await allClosed(p);
     assert.equal(await p.getByText(/^In \d+ min$/).count(), 0);
     await turn("after");
-    await shut(/^Cancelled$/);
+    await shut(/^Cancelled\s*$/);
     await allClosed(p);
     assert.equal(t.writes.length, 0);
     await t.context.close();
