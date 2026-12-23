@@ -37,8 +37,14 @@ import { publicUrl } from "../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../src/origin.ts";
 import { downloadLinks, platformMark } from "../download-links.ts";
 import { emojiDefs } from "../site/emoji.mjs";
+import { icon as lineIcon } from "../site/home/parts.mjs";
 import { icePlayback, renderIceScene, sceneStyles } from "../site/ice/art.mjs";
 import { buildDevelopment } from "./development/build.mjs";
+import { frame, marks, plain, start } from "./frame.mjs";
+import { homeStyles, prune } from "./look.mjs";
+
+/** The live examples and the layers they open, which bring their own styles. */
+const EXAMPLES = "article *, :where([data-base-ui-portal] *)";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(DIR, "../..");
@@ -48,12 +54,12 @@ const EMOJI = join(ROOT, "assets/emojis");
 
 /** The guides, in sidebar order. A page's `group` names one of these, or `home` or `none`. */
 const GROUPS = [
+  ["player", "Players"],
+  ["captain", "Captains and Alternates"],
+  ["sharpeners", "Sharpeners"],
+  ["admin", "Managers"],
   ["start", "Getting started"],
   ["personal", "Account and phone"],
-  ["admin", "Administration"],
-  ["captain", "Captains and Alternates"],
-  ["player", "Players"],
-  ["sharpeners", "Sharpeners"],
   ["discord", "Discord messages"],
   ["development", "Development"],
 ];
@@ -68,6 +74,7 @@ const SITE_ROUTES = new Set([
   "/signin",
   DELETE_ACCOUNT,
   "/bot",
+  "/emojis",
   "/icon.svg",
 ]);
 const fail = (file, message) => {
@@ -129,7 +136,6 @@ function readPage(file) {
     description: meta.description,
     group: meta.group,
     order,
-    scene: meta.scene ?? "",
     body: text.slice(head[0].length).trim(),
   };
 }
@@ -163,7 +169,7 @@ async function renderer() {
     rmSync(stage, { recursive: true, force: true });
   }
 }
-const { directory, frame, replay, symbols, messageExamples } = await renderer();
+const { replay, symbols, messageExamples } = await renderer();
 const {
   pages: examples,
   files,
@@ -190,7 +196,6 @@ const pages = [
     ...page,
     file: join(DIR, "development/build.mjs"),
     group: "development",
-    scene: "",
   })),
 ];
 const byPath = new Map();
@@ -225,6 +230,8 @@ const navigation = groups.map((group) =>
           ...group.pages,
           { path: uiResources.instructions, title: "AGENTS.md" },
           { path: uiResources.index, title: "llms.txt" },
+          { path: "/emojis", title: "Emoji gallery" },
+          { path: "/bot", title: "SharpenBot" },
         ],
       },
 );
@@ -245,20 +252,7 @@ const esc = (s) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 const icon = (name, cls = "ic") =>
-  `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#i-${name}"/></svg>`;
-
-function pager(page) {
-  const at = sequence.indexOf(page);
-  if (at < 0) return "";
-  const prev = sequence[at - 1];
-  const next = sequence[at + 1];
-  if (!prev && !next) return "";
-  const side = (p, kind) =>
-    p
-      ? `<a class="${kind}" href="${p.path}"><span class="pl">${kind === "prev" ? "Previous" : "Next"}</span><span class="pt">${kind === "prev" ? icon("left") : ""}${esc(p.title)}${kind === "next" ? icon("right") : ""}</span></a>`
-      : "<span></span>";
-  return `<nav class="pager" aria-label="Previous and next">${side(prev, "prev")}${side(next, "next")}</nav>`;
-}
+  `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#i-${name}"/></svg>`;
 
 /* ---------- Custom emoji (as web/site/build.mjs draws them) ---------- */
 
@@ -380,7 +374,7 @@ function blocks(page, html) {
     let n = 0;
     const lis = items.replace(/<li>([\s\S]*?)<\/li>/g, (__, inner) => {
       n += 1;
-      return `<li><span class="num" aria-hidden="true">${n}</span><div class="sc">${inner.trim()}</div></li>`;
+      return `<li><div class="sc">${inner.trim()}</div></li>`;
     });
     if (!n) fail(file, "a steps list has no <li> items");
     return `<ol class="steps" role="list">${lis}</ol>`;
@@ -390,10 +384,15 @@ function blocks(page, html) {
   html = html.replace(
     /<div class="(note|warn)">([\s\S]*?)<\/div>/g,
     (_, kind, inner) =>
-      `<div class="${kind}" role="note">${icon(kind === "note" ? "info" : "alert")}<div><span class="sr">${kind === "note" ? "Note" : "Warning"}: </span>${inner.trim()}</div></div>`,
+      `<div class="${kind}" role="note">${lineIcon(kind === "note" ? "info" : "triangle-alert")}<div><span class="sr">${kind === "note" ? "Note" : "Warning"}: </span>${inner.trim()}</div></div>`,
   );
 
-  // Copyable values: monospace only here, always with its copy button.
+  // A line of its own to copy, then a value within a sentence. Monospace only here.
+  html = html.replace(
+    /<p><code>([^<]+)<\/code><\/p>/g,
+    (_, value) =>
+      `<div class="code38"><pre tabindex="0"><code data-value>${value}</code></pre><button type="button" class="btn code38__copy">Copy</button></div>`,
+  );
   html = html.replace(
     /<code>([^<]+)<\/code>/g,
     (_, value) =>
@@ -492,19 +491,9 @@ const clockFaces = postcss
   .parse(readFileSync(join(DIR, "../../packages/ui/src/segment.css"), "utf8"))
   .nodes.filter((node) => node.type === "atrule" && node.name === "font-face")
   .join("\n");
-// Static articles use the package's tokens, base rules, header and controls.
-// Drop unattached rules for overlays, selections, toasts and other live controls.
+// A drawn scene and the download buttons still use the package's tokens and buttons.
 const articleStyles = postcss.parse(
-  guideStyles(
-    ui.stylesFor([
-      "tokens-old",
-      "tokens",
-      "base",
-      "buttons",
-      "frame",
-      "layout",
-    ]),
-  ),
+  guideStyles(ui.stylesFor(["tokens-old", "tokens", "buttons"])),
 );
 // An article is one loud page without a painted field.
 articleStyles.walkRules((rule) => {
@@ -514,8 +503,7 @@ articleStyles.walkRules((rule) => {
 articleStyles.walkAtRules("layer", (layer) => {
   if (!["components", "features"].includes(layer.params)) return;
   layer.walkRules((rule) => {
-    if (!/\.(button|icon-button|panel|app-header)\b/.test(rule.selector))
-      rule.remove();
+    if (!/\.(button|icon-button)\b/.test(rule.selector)) rule.remove();
   });
 });
 const hash = (body) =>
@@ -545,6 +533,22 @@ function exampleStyles(page, { src, integrity }) {
   )
     fail(page.file, "invalid example styles or integrity hash");
   return `<link rel="stylesheet" href="${src}" integrity="${integrity}">\n`;
+}
+
+/** A page's policy admits its inline code by hash, so each block is that text. */
+function oneBlockEach(file, html, fill, bundles) {
+  for (const tag of ["script", "style"]) {
+    const bodies = [
+      ...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g")),
+    ];
+    const count = (html.match(new RegExp(`<${tag}[\\s>]`, "g")) ?? []).length;
+    if (
+      bodies.length !== 1 ||
+      count !== (tag === "script" ? 1 + bundles : 1) ||
+      bodies[0][1] !== fill[tag]
+    )
+      fail(file, `unexpected ${tag} block`);
+  }
 }
 
 // A regular article and an interactive example have the same size limit.
@@ -577,7 +581,7 @@ for (const page of pages) {
       ...body.matchAll(/<h2\b[^>]*\sid="([^"]+)"[^>]*>([\s\S]*?)<\/h2>/g),
     ].map(([, id, text]) => [id, text.replace(/<[^>]+>/g, "").trim()]);
   } else if (home) {
-    body = page.body.replace("{{directory}}", () => directory(homeNavigation));
+    body = page.body;
     toc = [];
   } else {
     const block = blocks(page, withEmoji);
@@ -588,17 +592,27 @@ for (const page of pages) {
         (_, t) => `>${t.replace(/(\d:\d\d) (AM|PM)\b/g, "$1\u00a0$2")}<`,
       )
       .replace(/\{\{scene:([a-z-]+)\}\}/g, (_, name) => draw(name));
-    body = `${page.scene ? draw(page.scene) : ""}<div class="prose">${text}</div>`;
+    body = text;
   }
-  const pagerHtml = home ? "" : pager(page);
-  const shell = frame({
-    page,
-    groups: navigation,
-    toc,
-    hasShots: !dev && body.includes('class="zoom"'),
-  })
-    .replace("{{slot:body}}", () => body)
-    .replace("{{slot:pager}}", () => pagerHtml);
+  const at = sequence.indexOf(page);
+  const shell = (
+    home
+      ? start({ page, groups: homeNavigation, every: navigation })
+      : frame({
+          page,
+          groups: navigation,
+          names: GROUP_NAMES,
+          toc,
+          prev: sequence[at - 1],
+          next: at < 0 ? undefined : sequence[at + 1],
+          hasShots: !dev && body.includes('class="zoom"'),
+        })
+  ).replace("{{slot:body}}", () => (dev ? "{{slot:body}}" : body));
+  // An example brings its own base rules; the frame around it keeps the site's.
+  const look = homeStyles(shell, dev ? EXAMPLES : "");
+  const whole = dev ? shell.replace("{{slot:body}}", () => body) : shell;
+  const packaged =
+    !dev && (shown.size > 0 || body.includes('class="download-links"'));
   const fill = {
     title: home ? "Sharpen guides" : `${esc(page.title)} | Sharpen guides`,
     description: esc(page.description),
@@ -612,9 +626,11 @@ for (const page of pages) {
       page.group === "none" ? '<meta name="robots" content="noindex">\n' : "",
     style: compact(
       [
-        !dev && articleStyles.toString(),
-        css,
-        body.includes('class="dc') && discord,
+        packaged && articleStyles.toString(),
+        look,
+        prune(css, whole, { script, apart: dev ? EXAMPLES : "" }),
+        body.includes('class="dc') &&
+          prune(discord, whole, { script, within: ".dc" }),
         body.includes('class="download-links"') && downloads,
         body.includes("ice-digits") && clockFaces,
         shown.size && sceneStyles(shown),
@@ -633,8 +649,8 @@ for (const page of pages) {
       "js",
     ),
     sheet: page.sheet ? exampleStyles(page, page.sheet) : "",
-    symbols: symbols(shell),
-    frame: shell,
+    symbols: symbols(whole) + marks(whole),
+    frame: whole,
     examples: scripts.map((script) => exampleScript(page, script)).join(""),
     emoji: emojiDefs(used, emojiSource),
   };
@@ -643,6 +659,12 @@ for (const page of pages) {
       throw new Error(`layout.html: unknown slot ${key}`);
     return fill[key];
   });
+  // A script finds its parts by id, so a heading must not take one of theirs.
+  const ids = [...html.matchAll(/<[a-z][^<>]*?\sid="([^"]+)"/g)].map(
+    (m) => m[1],
+  );
+  const twice = ids.filter((id, at) => ids.indexOf(id) !== at);
+  if (twice.length) fail(page.file, `two elements with id ${twice.join(", ")}`);
   // The Worker fills these two public links per request.
   for (const [, before, token, after] of html.matchAll(
     /(.{0,7})(\{\{(?:install|signin)\}\})(.?)/g,
@@ -660,19 +682,7 @@ for (const page of pages) {
       page.file,
       `the built page is ${Buffer.byteLength(html)} bytes; the limit is ${limit}`,
     );
-  // An interactive page admits only its verified runtime and article by hash.
-  for (const tag of ["script", "style"]) {
-    const bodies = [
-      ...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g")),
-    ];
-    const count = (html.match(new RegExp(`<${tag}[\\s>]`, "g")) ?? []).length;
-    if (
-      bodies.length !== 1 ||
-      count !== (tag === "script" ? 1 + scripts.length : 1) ||
-      bodies[0][1] !== fill[tag]
-    )
-      fail(page.file, `unexpected ${tag} block`);
-  }
+  oneBlockEach(page.file, html, fill, scripts.length);
   csp[page.path] = {
     style: hash(fill.style),
     script: hash(fill.script),
@@ -714,19 +724,108 @@ for (const page of pages) {
   }
 }
 
+/* ---------- The pages beside the guides ---------- */
+
+const gallery = readFileSync(join(DIR, "../emojis.html"), "utf8").replace(
+  /\{\{icon:([a-z-]+)\}\}/g,
+  (_, name) => lineIcon(name),
+);
+const beside = [
+  { name: "terms", title: "Terms of use" },
+  { name: "privacy", title: "Privacy policy" },
+  { name: "bot", title: "SharpenBot" },
+  { name: "emojis", title: "Emojis" },
+  { name: "missing", title: "No such guide" },
+];
+const besideScript = readFileSync(join(DIR, "../emojis.js"), "utf8");
+const besideHashes = {};
+for (const { name, title } of beside) {
+  const file = join(DIR, "..", `${name}.html`);
+  const page = { path: `/${name}`, title, group: "development", file };
+  const development = [
+    { title: "Guides", path: "/docs" },
+    { title: "Development" },
+  ];
+  let whole;
+  if (name === "emojis")
+    whole = plain({
+      title,
+      account: {
+        // The page also opens inside Discord, on one host. The Worker fills in the app's own.
+        href: "/dashboard",
+        label: APP_NAMES.dashboard,
+      },
+      crumb: development,
+      look: ' data-paint="accent"',
+      kind: "top38--page",
+      cap: 15,
+      body: gallery,
+    });
+  else if (name === "missing")
+    whole = plain({
+      title: "No such|guide",
+      kind: "",
+      cap: 15,
+      body: '<div class="hits38 lost38"><p>It moved, or the link is old.</p><div class="btns"><a class="btn btn--main" href="/docs">All guides</a></div></div>',
+    });
+  else {
+    const { html, toc } = blocks(page, readFileSync(file, "utf8"));
+    whole = plain({ title, body: html, toc, groups: navigation });
+  }
+  // A style attribute would loosen the policy: the title's own sizes go in the sheet.
+  let sizes = "";
+  whole = whole.replace(/ style="(--p:[^"]*)"/, (_, values) => {
+    sizes = `.top38 .big{${values}}`;
+    return "";
+  });
+  if (/<[^>]*\sstyle=/.test(whole)) fail(file, "a style attribute");
+  const style = compact(
+    `${homeStyles(whole)}\n${prune(css, whole, { script: `${script}${besideScript}` })}\n${sizes}`,
+    "css",
+  );
+  // Only the guides' own host has the offline worker.
+  const code = compact(script.replace(/navigator\.serviceWorker.*/, ""), "js");
+  const fill = {
+    title: `${title} · Sharpen`,
+    canonical: publicUrl(page.path, CANONICAL_ORIGIN),
+    theme: appGround("launcher"),
+    shareImage: publicUrl("/brand/sharpen-og.png", CANONICAL_ORIGIN),
+    robots:
+      name === "missing" ? '<meta name="robots" content="noindex">\n' : "",
+    style,
+    script: code,
+    symbols: symbols(whole) + marks(whole),
+    frame: whole,
+  };
+  const html = template
+    .replace(/<meta [^>]*\{\{slot:description\}\}[^>]*>\n/g, "")
+    .replace(/\{\{slot:(\w+)\}\}/g, (_, key) => fill[key] ?? "")
+    .replace(
+      "</head>",
+      name === "emojis"
+        ? '<script type="module" src="/emojis.js"></script>\n</head>'
+        : "</head>",
+    );
+  oneBlockEach(file, html, fill, name === "emojis" ? 1 : 0);
+  besideHashes[name] = {
+    attributes: false,
+    style: hash(style),
+    script: hash(code),
+    ...(name === "emojis" ? { bundle: "'self'" } : {}),
+  };
+  save(`${name}.html`, html);
+}
+save("beside-csp.json", JSON.stringify(besideHashes));
+
 // Readers of the generated file never see a partial build.
-const output = join(generated, "docs.json");
-const manifest = JSON.stringify({
-  pages: built,
-  index,
-  csp,
-  files,
-  archive,
-  starter,
-  tags,
-});
-if (!existsSync(output) || readFileSync(output, "utf8") !== manifest) {
+function save(name, contents) {
+  const output = join(generated, name);
+  if (existsSync(output) && readFileSync(output, "utf8") === contents) return;
   const temporary = `${output}.${process.pid}.tmp`;
-  writeFileSync(temporary, manifest);
+  writeFileSync(temporary, contents);
   renameSync(temporary, output);
 }
+save(
+  "docs.json",
+  JSON.stringify({ pages: built, index, csp, files, archive, starter, tags }),
+);

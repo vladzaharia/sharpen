@@ -61,7 +61,7 @@ export async function checkDisabledAction(page, name, key, hasResult) {
         requestAnimationFrame(() => requestAnimationFrame(resolve)),
       );
       const { top, bottom } = el.getBoundingClientRect();
-      const bar = document.querySelector("header.top").getBoundingClientRect();
+      const bar = document.querySelector(".h-bar").getBoundingClientRect();
       return (
         el.matches(":focus-visible") &&
         getComputedStyle(el).outlineStyle !== "none" &&

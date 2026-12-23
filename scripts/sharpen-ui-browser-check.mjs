@@ -297,22 +297,18 @@ async function checkStarterJobs(archive) {
 }
 
 async function checkHeaderClearance(page) {
-  const { height, padding } = await page
-    .locator("header.top")
-    .evaluate((bar) => {
-      const root = document.documentElement;
-      const previous = root.style.fontSize;
-      root.style.fontSize = "200%";
-      const height =
-        getComputedStyle(bar).position === "sticky"
-          ? bar.getBoundingClientRect().height
-          : 0;
-      const padding = Number.parseFloat(
-        getComputedStyle(root).scrollPaddingTop,
-      );
-      root.style.fontSize = previous;
-      return { height, padding };
-    });
+  const { height, padding } = await page.locator(".h-bar").evaluate((bar) => {
+    const root = document.documentElement;
+    const previous = root.style.fontSize;
+    root.style.fontSize = "200%";
+    const height =
+      getComputedStyle(bar).position === "sticky"
+        ? bar.getBoundingClientRect().height
+        : 0;
+    const padding = Number.parseFloat(getComputedStyle(root).scrollPaddingTop);
+    root.style.fontSize = previous;
+    return { height, padding };
+  });
   // Leave room for the 2px focus ring and its 2px offset.
   assert(
     !height || padding >= height + 4,
@@ -321,8 +317,8 @@ async function checkHeaderClearance(page) {
 }
 
 async function checkGuideRails(page, scripts) {
-  // The directory has enough links for both rails to scroll. Firefox tabs
-  // to the scroll container itself, so its whole outline needs to fit.
+  // The directory has enough links for both rails to scroll. Firefox would tab to
+  // the scroll container itself and leave it half hidden, so it is no tab stop.
   await page.goto(guide.href);
   await checkLayout(page, scripts);
   for (const [width, height, scale] of [
@@ -335,20 +331,29 @@ async function checkGuideRails(page, scripts) {
       document.documentElement.style.fontSize = `${scale}%`;
       scrollTo({ top: 0, behavior: "instant" });
     }, scale);
-    await page.locator(".top .add").press(tab);
-    await page.locator(".side:focus-within").waitFor();
-    for (const top of [0, 500]) {
+    await page.locator(".top38 a").last().press(tab);
+    await page.locator(".rail38:focus-within").waitFor();
+    // The page's title stands above both rails, so measure from where they
+    // begin to stick.
+    const start = await page.evaluate(
+      () =>
+        scrollY + document.querySelector(".rail38").getBoundingClientRect().top,
+    );
+    for (const top of [start, start + 500]) {
       const rails = await page.evaluate((top) => {
         scrollTo({ top, behavior: "instant" });
-        const header = document.querySelector(".top").getBoundingClientRect();
-        return Array.from(document.querySelectorAll(".side, .toc"), (nav) => {
-          const box = nav.getBoundingClientRect();
-          return {
-            name: nav.getAttribute("aria-label"),
-            above: box.top - Math.max(0, header.bottom),
-            below: innerHeight - box.bottom,
-          };
-        });
+        const header = document.querySelector(".h-bar").getBoundingClientRect();
+        return Array.from(
+          document.querySelectorAll(".rail38, .here"),
+          (nav) => {
+            const box = nav.getBoundingClientRect();
+            return {
+              name: nav.getAttribute("aria-label"),
+              above: box.top - Math.max(0, header.bottom),
+              below: innerHeight - box.bottom,
+            };
+          },
+        );
       }, top);
       assert.equal(rails.length, 2);
       for (const { name, above, below } of rails)
@@ -357,15 +362,15 @@ async function checkGuideRails(page, scripts) {
           `${width}×${height} at ${scale}%, scroll ${top}: ${name} has ${above}px above and ${below}px below`,
         );
     }
-    await page.locator(".top .add").focus();
+    await page.locator(".top38 a").last().focus();
     await page.evaluate(() =>
       scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
     );
     await page.keyboard.press(tab);
-    await page.locator(".side:focus-within").waitFor();
+    await page.locator(".rail38:focus-within").waitFor();
     if (scripts) await page.evaluate(() => new Promise(requestAnimationFrame));
     const room = await page.evaluate(() => {
-      const header = document.querySelector(".top").getBoundingClientRect();
+      const header = document.querySelector(".h-bar").getBoundingClientRect();
       return (
         document.activeElement.getBoundingClientRect().top -
         Math.max(0, header.bottom)
@@ -442,12 +447,13 @@ async function checkMissingScripts(page) {
       assert(loaded.ok(), available);
       assert.equal(await enabled.count(), 0);
       assert(await reply.isDisabled());
-      await example.locator("summary").press("Enter");
+      await example.locator("summary").first().press("Enter");
       const source = example.locator("#code-game-reply");
       assert(await source.isVisible());
       assert.match(await source.textContent(), /<Choice/);
       await example.locator('.kit-names a[href="#Choice"]').click();
       await example.locator("h2#Choice:target").waitFor();
+      await example.locator("summary").last().press("Enter");
       await example
         .getByText("Choice", { exact: true })
         .and(example.locator("dt"))
@@ -472,7 +478,7 @@ async function checkSource(page) {
   await first.locator("summary").press("Enter");
   const copy = button(page, "Copy GameReply.tsx");
   await copy.press("Enter");
-  await page.getByText("Copied.", { exact: true }).waitFor();
+  await page.getByText("Copied", { exact: true }).waitFor();
   const text = await first.locator("code").textContent();
   assert.equal(await page.evaluate(() => window.lastCopy), text);
   await focused(page, copy);
@@ -480,7 +486,7 @@ async function checkSource(page) {
     window.denyCopy = true;
   });
   await copy.press("Enter");
-  const refused = page.getByText("Code selected. Copy it manually.", {
+  const refused = page.getByText("Code selected. Copy it yourself.", {
     exact: true,
   });
   await refused.waitFor();
@@ -521,18 +527,19 @@ async function checkInstall(page, scripts) {
   const copy = button(page, "Copy package.json");
   await copy.press("Enter");
   await copy.press("Enter");
-  await page.getByText("Copied.", { exact: true }).waitFor();
+  await page.getByText("Copied", { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => window.lastCopy), entry);
   await page.evaluate(() => {
     window.refuseCopy();
   });
   assert.equal(await page.evaluate(() => getSelection().toString()), "");
-  assert(await page.getByText("Copied.", { exact: true }).isVisible());
+  assert(await page.getByText("Copied", { exact: true }).isVisible());
 }
 
 async function checkDirectory(page) {
   const directory = page.getByRole("navigation", { name: "Components" });
-  const input = directory.getByRole("searchbox", { name: "Find a component" });
+  const search = page.locator(".kit-find");
+  const input = search.getByRole("searchbox", { name: "Search components" });
   const links = directory.locator("li a:visible");
   const expectedComponents = articles.flatMap(({ examples }) =>
     examples.flatMap(({ api }) => Object.keys(api).filter(listed)),
@@ -561,19 +568,19 @@ async function checkDirectory(page) {
   await focused(page, input);
   await input.fill("jeRsey  disc");
   assert.deepEqual(await links.allTextContents(), ["JerseyDisc"]);
-  assert.equal(await directory.locator("output").textContent(), "1 component");
+  assert.equal(await search.locator("output").textContent(), "1 component");
   await input.press("Escape");
   await focused(page, input);
   assert.equal(await links.count(), total);
   await input.fill("no such component");
   assert.equal(await links.count(), 0);
-  await button(directory, "Clear").click();
+  await button(search, "Clear search").click();
   await focused(page, input);
   await input.fill("hockey");
   assert((await links.allTextContents()).includes("AnswerControl"));
-  const jump = page.locator(".guide-heading .jump:visible");
+  const jump = page.locator(".foot-bar button:last-child:visible");
   if (await jump.count()) await jump.click();
-  await page.locator('.toc a[href="#inputs"]').click();
+  await page.locator('.toc a[href="#inputs"]:visible').click();
   await page.locator("#inputs:target").waitFor();
   assert.equal(await input.inputValue(), "");
   assert.equal(await links.count(), total);
@@ -694,9 +701,10 @@ try {
           await page.locator(".kit-names h2 a").allTextContents(),
           names,
         );
+        // A page with one component has no contents list.
         assert.deepEqual(
           await page.locator(".toc li a").allTextContents(),
-          names,
+          names.length > 1 ? names : [],
         );
       }
       if (width === 1440) await checkHeaderClearance(page);

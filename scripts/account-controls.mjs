@@ -1,8 +1,9 @@
 // @ts-check
 
-/** @param {import("playwright").Page | import("playwright").FrameLocator} page */
+/** In the header, and on My apps on the back of the sweater under it.
+ * @param {import("playwright").Page | import("playwright").FrameLocator} page */
 export const accountTrigger = (page) =>
-  page.locator("header").getByRole("button", { name: /^My account/ });
+  page.getByRole("button", { name: /^My account/ });
 
 /** A sheet on a phone, a card in the corner wider: a dialog at every width.
  * @param {import("playwright").Page | import("playwright").FrameLocator} page */
