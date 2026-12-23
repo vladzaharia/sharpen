@@ -87,12 +87,11 @@ const groups = {
       "apps-browser-check",
       "shell-history-check",
       "motion-parts-check",
-      "holiday-browser-check",
     ],
   },
   parts: { suites: ["parts-shots --check"] },
   settings: { suites: ["settings-browser-check"] },
-  reach: { suites: ["reach-check", "no-flash-check"] },
+  reach: { suites: ["reach-check", "no-flash-check", "holiday-browser-check"] },
   guides: {
     suites: [
       "docs-browser-check",
