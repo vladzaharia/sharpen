@@ -13,23 +13,63 @@ function scrollerOf(element: Element) {
 export const scrollOn = (element: Element, top: number) =>
   (scrollerOf(element) ?? window).scrollBy({ top, behavior: "instant" });
 
-/** The one rule of "in view": the head stands under what lies over the page, and
- * as much of the rest as fits is seen. All of it in view, nothing moves. The
- * head's `scroll-margin` says how much lies over the page. */
+const KEYS = new Set([
+  " ",
+  "ArrowDown",
+  "ArrowUp",
+  "End",
+  "Home",
+  "PageDown",
+  "PageUp",
+]);
+/** The reader has moved the page by hand since they last asked for something.
+ * Heard from the start: they may do so while rows are still on their way. */
+export let byHand = false;
+if (typeof window !== "undefined") {
+  const heard = { capture: true, passive: true };
+  const moved = () => {
+    byHand = true;
+  };
+  addEventListener("wheel", moved, heard);
+  addEventListener("touchmove", moved, heard);
+  addEventListener(
+    "keydown",
+    (event) => {
+      if (KEYS.has(event.key)) moved();
+    },
+    heard,
+  );
+  for (const type of ["click", "popstate"])
+    addEventListener(
+      type,
+      () => {
+        byHand = false;
+      },
+      heard,
+    );
+}
+
+/** The one rule of "in view": all of it is seen when it fits between what lies
+ * over the page, and else its head first. All of it in view, nothing moves. The
+ * head's `scroll-margin` says what lies under it and what room it asks for
+ * above, which gives way when the end would be cut. */
 export function intoView(head: HTMLElement, whole: Element = head) {
-  const box = scrollerOf(head)?.getBoundingClientRect();
+  const scroller = scrollerOf(head);
+  const box = scroller?.getBoundingClientRect();
   const style = getComputedStyle(head);
-  const top = (box?.top ?? 0) + (Number.parseFloat(style.scrollMarginTop) || 0);
+  const edge =
+    (box?.top ?? 0) +
+    (Number.parseFloat(style.getPropertyValue("--safe-top")) || 0);
+  const lead =
+    (box?.top ?? 0) + (Number.parseFloat(style.scrollMarginTop) || 0);
   const bottom =
     (box?.bottom ?? innerHeight) -
     (Number.parseFloat(style.scrollMarginBottom) || 0);
-  if (
-    head.getBoundingClientRect().top >= top - 1 &&
-    whole.getBoundingClientRect().bottom <= bottom + 1
-  )
-    return;
-  head.scrollIntoView({
-    block: "start",
+  const at = head.getBoundingClientRect().top;
+  const end = whole.getBoundingClientRect().bottom;
+  if (at >= edge - 1 && end <= bottom + 1) return;
+  (scroller ?? window).scrollBy({
+    top: Math.max(at - lead, Math.min(end - bottom, at - edge)),
     behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
       ? "instant"
       : "smooth",

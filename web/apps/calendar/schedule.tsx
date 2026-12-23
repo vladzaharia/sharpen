@@ -227,7 +227,7 @@ export function Calendar({
     asked?.startsWith("ice-") &&
     !pending &&
     !incomplete &&
-    !visible.some(({ item }) => item.key === asked);
+    !ice.items.some(({ key }) => key === asked);
 
   return (
     <FindsIce value={findsIce}>

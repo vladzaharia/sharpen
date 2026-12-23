@@ -135,7 +135,15 @@ export function useCalendarReturn(
           ) ?? null,
       );
   });
-  const scope = JSON.stringify([location.pathname, guild, teamId, selection]);
+  // A place is left with what stood open there: a link to another one does not
+  // take the reader back to it.
+  const scope = JSON.stringify([
+    location.pathname,
+    guild,
+    teamId,
+    selection,
+    sheet,
+  ]);
   function save(event: MouseEvent) {
     if (
       event.button !== 0 ||

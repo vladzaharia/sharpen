@@ -41,11 +41,12 @@ const stands = (page) =>
     return box.top >= 0 && box.bottom <= innerHeight && open.contains(over);
   });
 
-/** Nothing moves any more: no animation runs and the page stands still. */
+/** Nothing moves any more: no animation runs and neither the page nor the open
+ * line changes its place, whatever scrolls it. */
 const still = (page) =>
   page.evaluate(async () => {
     const frame = () => new Promise(requestAnimationFrame);
-    for (let same = 0, at = -1; same < 10; ) {
+    for (let same = 0, at = ""; same < 20; ) {
       await frame();
       const moving = document
         .getAnimations()
@@ -54,11 +55,90 @@ const still = (page) =>
             one.playState === "running" &&
             one.effect?.getComputedTiming().iterations !== Infinity,
         );
-      const now = scrollY;
+      const open = document.querySelector(
+        '.ui-stack button[aria-expanded="true"]',
+      );
+      const now = `${scrollY} ${document.querySelector(".shell-shell__main")?.scrollTop} ${open?.getBoundingClientRect().top}`;
       same = !moving && now === at ? same + 1 : 0;
       at = now;
     }
   });
+
+/** How far down the reader is: from 1100 px the main area scrolls, not the
+ * window. */
+const place = (page) =>
+  page.evaluate(
+    () => scrollY + document.querySelector(".shell-shell__main").scrollTop,
+  );
+
+/** A card that fits between what lies over the page is seen whole, with all its
+ * buttons. A taller one shows its head first. */
+const whole = async (page, where) => {
+  // The list may move only once its last feed is in: look again until it has.
+  for (let look = 1; ; look++) {
+    await still(page);
+    const seen = await measure(page);
+    const all = seen.fits
+      ? seen.head > -2 && seen.under < 2 && !seen.hidden.length
+      : Math.abs(seen.head) < 2;
+    if (all) return;
+    assert(look < 30, `${where}: ${JSON.stringify(seen)}`);
+  }
+};
+
+const measure = (page) =>
+  page.evaluate(() => {
+    const card = document
+      .querySelector('.ui-stack button[aria-expanded="true"]')
+      .closest(".ui-stack__block");
+    const head = card.querySelector(".ui-strip");
+    let up = card.parentElement;
+    while (
+      up !== document.body &&
+      !/auto|scroll/.test(getComputedStyle(up).overflowY)
+    )
+      up = up.parentElement;
+    const box =
+      up === document.body
+        ? { top: 0, bottom: innerHeight }
+        : up.getBoundingClientRect();
+    // Over the page: nothing at the top, the bar of places at the foot.
+    const bottom =
+      box.bottom - Number.parseFloat(getComputedStyle(head).scrollMarginBottom);
+    const rect = card.getBoundingClientRect();
+    return {
+      fits: rect.height <= bottom - box.top + 1,
+      head: head.getBoundingClientRect().top - box.top,
+      under: rect.bottom - bottom,
+      // By the middle of each: the edges of the cards are cut at a slant.
+      hidden: [...card.querySelectorAll("a[href], button")]
+        .filter((one) => {
+          const { left, top, width, height } = one.getBoundingClientRect();
+          return (
+            width &&
+            !one.contains(
+              document.elementFromPoint(left + width / 2, top + height / 2),
+            )
+          );
+        })
+        .map((one) => one.textContent.trim()),
+    };
+  });
+
+async function mock(page, origin, over) {
+  await mockPlayer(page, origin, {
+    empty: true,
+    today: "2026-12-10",
+    scheduleNow: true,
+    iceSessions: sessions,
+    availableIce: [last],
+    sharpening: sharpeningPayload(PINNED_NOW),
+    ...over,
+  });
+  await page.route(`${origin}/api/player/device**`, (route) =>
+    route.fulfill({ json: sample(PINNED_NOW) }),
+  );
+}
 
 const top = (locator) =>
   locator.evaluate((one) => one.getBoundingClientRect().top);
@@ -74,17 +154,7 @@ export default async function inView({ browser, origin, output }) {
       reducedMotion,
     });
     const page = await context.newPage();
-    await mockPlayer(page, origin, {
-      empty: true,
-      today: "2026-12-10",
-      scheduleNow: true,
-      iceSessions: sessions,
-      availableIce: [last],
-      sharpening: sharpeningPayload(PINNED_NOW),
-    });
-    await page.route(`${origin}/api/player/device**`, (route) =>
-      route.fulfill({ json: sample(PINNED_NOW) }),
-    );
+    await mock(page, origin);
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
 
@@ -99,6 +169,7 @@ export default async function inView({ browser, origin, output }) {
     await still(page);
     await stands(page);
     assert.match(page.url(), /iceTime=late-12/);
+    await whole(page, `from Next at ${width}x${height}`);
     if (reducedMotion !== "reduce")
       await page.screenshot({ path: `${output}/in-view-next-${width}.png` });
 
@@ -114,14 +185,14 @@ export default async function inView({ browser, origin, output }) {
     await under.evaluate((one) => one.scrollIntoView({ block: "center" }));
     await still(page);
     const before = await top(under);
-    const scrolled = await page.evaluate(() => scrollY);
+    const scrolled = await place(page);
     const id = await under.getAttribute("id");
     await under.click();
     const pressed = page.locator(`[id="${id}"][aria-expanded="true"]`);
     await pressed.waitFor();
     await still(page);
     const after = await top(pressed);
-    const room = await page.evaluate(() => scrollY);
+    const room = await place(page);
     // As far as the page reaches: it cannot scroll above its head.
     assert(
       Math.abs(after - before) < 2 || room === 0,
@@ -145,6 +216,10 @@ export default async function inView({ browser, origin, output }) {
       .or(page.getByRole("region", { name: "Ice by day" }))
       .getByRole("button", { name: /Stick and Puck.*11:45/ });
     await late.first().waitFor();
+    // Nobody has chosen: the heading and the board stay where they are.
+    await page.waitForLoadState("networkidle");
+    await still(page);
+    assert.equal(await place(page), 0, `arrived at ${width}`);
     await late.first().click();
     await stands(page);
     await still(page);
@@ -153,6 +228,111 @@ export default async function inView({ browser, origin, output }) {
       await page.screenshot({ path: `${output}/in-view-board-${width}.png` });
 
     assert.deepEqual(errors, []);
+    await context.close();
+  }
+
+  // A reader who moves while the rows load stays there, and an animation that
+  // is paused does not hold the list up.
+  for (const [width, height] of [
+    [390, 844],
+    [1440, 900],
+  ]) {
+    const context = await browser.newContext({ viewport: { width, height } });
+    const link = `${playerUrl(origin, "/schedule")}${address}&iceTime=late-12`;
+
+    const moved = await context.newPage();
+    await mock(moved, origin);
+    const asked = Promise.withResolvers();
+    const answer = Promise.withResolvers();
+    await moved.route(`${origin}/api/player/ice**`, async (route) => {
+      asked.resolve();
+      await answer.promise;
+      await route.fallback();
+    });
+    await moved.goto(link, { waitUntil: "domcontentloaded" });
+    await asked.promise;
+    await moved.mouse.move(width / 2, height / 2);
+    await moved.mouse.wheel(0, 120);
+    await still(moved);
+    const stood = await place(moved);
+    answer.resolve();
+    await moved
+      .locator('.ui-stack button[aria-expanded="true"]')
+      .waitFor({ state: "attached" });
+    await moved.waitForLoadState("networkidle");
+    await still(moved);
+    assert.equal(await place(moved), stood, `pulled back at ${width}`);
+
+    const held = await context.newPage();
+    await mock(held, origin);
+    await held.addInitScript(() => {
+      new MutationObserver((_, seen) => {
+        const stack = document.querySelector(".ui-stack");
+        if (!stack) return;
+        seen.disconnect();
+        stack.animate({ opacity: [1, 0.99] }, 1000).pause();
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await held.goto(link, { waitUntil: "domcontentloaded" });
+    await stands(held);
+    await whole(held, `behind a paused one at ${width}`);
+    await context.close();
+  }
+
+  // A link without a mode shows its session among one's own plans, and a
+  // session that a filter leaves out is still listed.
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+  });
+  const page = await context.newPage();
+  await mock(page, origin, {
+    iceSessions: [
+      { ...sessions[0], mine: true },
+      ...sessions.slice(1),
+      iceSession(PINNED_NOW, {
+        key: "other",
+        title: "Drop-in · Iceplex",
+        startsAt: last.startsAt,
+        endsAt: last.endsAt,
+      }),
+    ],
+  });
+  const plans = `${playerUrl(origin, "/schedule")}&day=2026-12-11&view=agenda&rinks=r1`;
+  const gone = page.getByText("That session is no longer listed");
+  await page.goto(`${plans}&types=stick-puck&iceTime=late-3`, {
+    waitUntil: "domcontentloaded",
+  });
+  await stands(page);
+  await still(page);
+  assert.equal(await gone.count(), 0);
+  await page.goto(`${plans}&mode=all&types=drop-in&iceTime=late-3`, {
+    waitUntil: "domcontentloaded",
+  });
+  await page.locator(".ui-stack button[aria-expanded]").first().waitFor();
+  await still(page);
+  assert.equal(await gone.count(), 0);
+  await context.close();
+  // The first, a middle and the last of the list, on every size of screen.
+  for (const [width, height] of [
+    [1440, 900],
+    [1280, 720],
+    [820, 1180],
+    [390, 844],
+    [390, 667],
+  ]) {
+    const context = await browser.newContext({ viewport: { width, height } });
+    const page = await context.newPage();
+    await mock(page, origin);
+    // One tab after another: the place left at one session is not the next one's.
+    for (const at of [1, 6, LAST]) {
+      await page.goto(
+        `${playerUrl(origin, "/schedule")}${address}&iceTime=late-${at}`,
+        { waitUntil: "domcontentloaded" },
+      );
+      await stands(page);
+      await still(page);
+      await whole(page, `session ${at} at ${width}x${height}`);
+    }
     await context.close();
   }
 }
