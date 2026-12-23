@@ -587,6 +587,7 @@ function TeamList({
           className="office-teams__table"
           data-games={works || undefined}
           data-pane={pane || undefined}
+          data-plus={plus || undefined}
           data-tour={unlinked[0] ? "office-membership" : "office-team-roles"}
         >
           <DataTable
@@ -602,11 +603,11 @@ function TeamList({
                     { key: "record", label: "Record", extra: true },
                   ]
                 : []),
+              { key: "roles", label: "Roles", extra: true },
+              { key: "channel", label: "Channel", extra: true },
               ...(league?.length
                 ? [{ key: "league", label: "League", extra: true }]
                 : []),
-              { key: "roles", label: "Roles", extra: true },
-              { key: "channel", label: "Channel", extra: true },
               ...(plus ? [{ key: "plus", label: "Hone+", extra: true }] : []),
               { key: "act", label: "" },
             ]}

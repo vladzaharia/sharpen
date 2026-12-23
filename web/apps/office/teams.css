@@ -42,6 +42,10 @@
     gap: 10px;
     min-inline-size: 0;
   }
+  /* The name always wins: columns leave before it folds. */
+  .office-teams__team .office-person__name > * {
+    white-space: nowrap;
+  }
   .office-teams__team > :first-child {
     flex: none;
   }
@@ -68,6 +72,27 @@
   @container data-table (inline-size < 40rem) {
     .office-teams__table:not([data-games]) .office-person__name > small {
       display: block;
+    }
+  }
+  /* Too many columns for a laptop: the roles leave first, then what the team's pane also says. */
+  @container data-table (40rem < inline-size < 80rem) {
+    .office-teams__table[data-games] tr > :nth-child(7) {
+      display: none;
+    }
+  }
+  @container data-table (40rem < inline-size < 62rem) {
+    /* Alternate, Record and Hone+. */
+    .office-teams__table[data-games] tr > :nth-child(4),
+    .office-teams__table[data-games] tr > :nth-child(6),
+    .office-teams__table[data-games][data-plus] tr > :nth-last-child(2) {
+      display: none;
+    }
+  }
+  @container data-table (40rem < inline-size < 50rem) {
+    /* Captain and Next game. */
+    .office-teams__table[data-games] tr > :nth-child(3),
+    .office-teams__table[data-games] tr > :nth-child(5) {
+      display: none;
     }
   }
   /* The next game is worth its place beside an open team. */
