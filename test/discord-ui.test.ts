@@ -334,6 +334,30 @@ describe("player flows in Discord", () => {
       throw new Error("Unexpected network request in test");
     });
   });
+  it("links to the sessions channel when /sharpen runs elsewhere", async () => {
+    const elsewhere = "100000000000000999";
+    const sent: string[] = [];
+    outbound.mockImplementation(async (input, init) => {
+      const request = new Request(input as RequestInfo, init);
+      const path = new URL(request.url).pathname;
+      if (path.endsWith("/roles"))
+        return Response.json([{ id: guildId, permissions: "1024" }]);
+      if (request.method === "GET" && path.endsWith(`/channels/${elsewhere}`))
+        return Response.json({ id: elsewhere, guild_id: guildId, type: 0 });
+      if (request.method !== "GET") sent.push(await request.text());
+      return Response.json({ id: "100000000000000050" });
+    });
+    await registeredHandle(
+      creation(3, [{ name: "channel", type: 7, value: elsewhere }]),
+    );
+    await runDurableObjectAlarm(workshop());
+    const answer = sent.find((one) => one.includes("Sharpening is set"));
+    expect(answer).toContain(
+      `https://discord.com/channels/${guildId}/${elsewhere}`,
+    );
+    expect(answer).not.toContain("sharpen:manage");
+    expect(answer).not.toContain("sharpen:close");
+  });
   it("escapes link and heading syntax and shows Manage session only to those who can use it", () => {
     const stockAll = stock;
     const post = text(

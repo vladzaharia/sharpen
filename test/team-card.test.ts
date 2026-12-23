@@ -13,7 +13,15 @@ import {
   planGamePosts,
 } from "../src/team/posts";
 import { gameSettings } from "../src/team/settings";
-import { admin, channelId, interaction, userId, workshop } from "./helpers";
+import {
+  admin,
+  channelId,
+  guildId,
+  interaction,
+  userId,
+  workshop,
+} from "./helpers";
+import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
 // The real team module in both modes; broken mode's stub steps aside for this file.
@@ -507,6 +515,63 @@ describe("answers", () => {
       text(await workshop().handle(click(`tm:game:${open}:in`))),
     ).toContain("You are not on the Blue Team yet");
     expect(await answers()).toEqual([]);
+  });
+
+  it("answers the here button of a late player in a direct message", async () => {
+    await seed();
+    await inServer((_, sql) => {
+      sql.exec("INSERT INTO people (id, name) VALUES ('cap', 'Kim Cap')");
+      sql.exec(
+        "INSERT INTO profiles (discord_id, person_id, roles) VALUES ('100000000000000061', 'cap', ?)",
+        JSON.stringify([role, "100000000000000062"]),
+      );
+    });
+    await runInDurableObject(workshop(), (_, state) => {
+      const stored = state.storage.kv.get<object>("settings");
+      state.storage.kv.put("settings", {
+        ...stored,
+        captainRoleId: "100000000000000062",
+      });
+      state.storage.kv.put("guild-id", guildId);
+    });
+    // A direct message asks Discord for the member, and nothing else leaves.
+    outbound.mockImplementation(async () =>
+      Response.json({ user: { id: userId }, roles: [role] }),
+    );
+    const id = await game(nowSeconds() + DAY);
+    const next = await game(nowSeconds() + 2 * DAY);
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE games SET starts_at = ?, ends_at = ? WHERE id = ?",
+        nowSeconds() - 60,
+        nowSeconds() + 3600,
+        id,
+      ),
+    );
+    const dm = (custom_id: string) =>
+      interaction({
+        type: 3,
+        guild_id: undefined,
+        member: undefined,
+        user: { id: userId, username: "Skater" },
+        data: { custom_id },
+      });
+    const late = text(
+      await workshop().handleDm(dm(`tm:dm:${guildId}:${id}:late`)),
+    );
+    const here = `tm:dm:${guildId}:${id}:here`;
+    expect(late).toContain(here);
+    const told = text(await workshop().handleDm(dm(here)));
+    expect(told).toContain("Kim is told");
+    expect(told).not.toContain(`tm:game:${id}`);
+    await inServer((_, sql) =>
+      sql.exec("UPDATE games SET status = 'final' WHERE id = ?", id),
+    );
+    const played = text(
+      await workshop().handleDm(dm(`tm:dm:${guildId}:${id}:in`)),
+    );
+    expect(played).toContain(`tm:dm:${guildId}:${next}:in`);
+    expect(played).not.toContain("tm:game:");
   });
 
   it("warns about a clash and answers Out for the other game", async () => {

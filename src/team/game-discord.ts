@@ -596,6 +596,12 @@ export function captainSeat(context: TeamContext, teamId: string) {
 
 type Checked =
   { game: CardGame; seat: Standing } | { error: ReturnType<typeof refuse> };
+/** A direct message reaches its server only through an id that names it. */
+const gameAction = (context: TeamContext, gameId: string, action: string) =>
+  context.dm
+    ? `tm:dm:${guildOf(context)}:${gameId}:${action}`
+    : `tm:game:${gameId}:${action}`;
+
 /** A press on a game that is played offers the answers to the next one, where there is one. */
 function played(context: TeamContext, game: CardGame, now: number) {
   const next = context.core.storage.sql
@@ -609,7 +615,7 @@ function played(context: TeamContext, game: CardGame, now: number) {
   // A row of four loses its emoji, and these three are drawn with none.
   const plain = row(
     answers(
-      (answer) => `tm:game:${next.id}:${answer}`,
+      (answer) => gameAction(context, next.id, answer),
       weekday(next.starts_at, next.time_zone),
     ),
   ).components.slice(0, 3);
@@ -633,7 +639,7 @@ function started(context: TeamContext, game: CardGame, personId: string) {
       first
         ? [
             row([
-              press("here", `tm:game:${game.id}:here`, {
+              press("here", gameAction(context, game.id, "here"), {
                 label: `Tell ${first} I'm here`,
               }),
             ]),
@@ -672,7 +678,15 @@ const tellHere: TeamHandler = (context) =>
         only(
           sentence({
             say: `${captainNames(cas)} ${cas.length === 1 ? "is" : "are"} told`,
-            buttons: [press("more", `tm:game:${game.id}:more`)],
+            // A direct message has no More view, so it leads to the games.
+            buttons: context.dm
+              ? [
+                  press(
+                    "next",
+                    myGamesId({ dm: true, guildId: guildOf(context) }),
+                  ),
+                ]
+              : [press("more", `tm:game:${game.id}:more`)],
           }),
         ),
         context.i,

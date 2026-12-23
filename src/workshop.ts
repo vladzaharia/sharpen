@@ -7687,12 +7687,21 @@ export class Workshop extends DurableObject<Env> {
           sentence({
             say: `Sharpening is set for ${shown(config.startsAt, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).replace(/ at /, ", ")}`,
             note: `${counted(config.capacity, "slot")}. Posted ${where}${config.publishAt > Date.now() / 1000 ? ` on ${shown(config.publishAt, { month: "short", day: "numeric" })}` : ""}`,
-            buttons: [
-              press("slots", `sharpen:manage:${config.id}`, {
-                label: "Open the list",
-              }),
-              press("callsession", `sharpen:close:${config.id}`),
-            ],
+            // The list and Cancel answer only where the session is posted.
+            buttons:
+              config.channelId === i.channel_id
+                ? [
+                    press("slots", `sharpen:manage:${config.id}`, {
+                      label: "Open the list",
+                    }),
+                    press("callsession", `sharpen:close:${config.id}`),
+                  ]
+                : [
+                    press(
+                      "channel",
+                      `https://discord.com/channels/${config.guildId}/${config.channelId}`,
+                    ),
+                  ],
           }),
         ),
       );
