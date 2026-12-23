@@ -183,8 +183,7 @@
   [data-worn="pride"] .home-apps[data-look="edition"] .home-apps__number {
     fill: url("#th-six");
   }
-  [data-worn="pride"] .cloth-collar .rib,
-  [data-worn="pride"] .home-apps[data-look="edition"] .home-apps__rib {
+  [data-worn="pride"] .cloth-collar .rib {
     fill: url("#th-across");
   }
 }

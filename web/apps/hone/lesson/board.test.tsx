@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { motion, variants } from "../../../../src/training/motion";
-import { at, layout, trace } from "./geometry";
+import { at, layout, sizeOf, trace } from "./geometry";
 import { DrillJerseys, markerNumber } from "./jersey";
 import { Lesson } from "./lesson";
 
@@ -51,7 +51,7 @@ it("uses the viewer's jersey including zero, with a letter on unassigned sweater
     expect(html).toContain(`>${self}</text>`);
     expect(html).toContain(">B</text>");
     expect(html).toContain(">C</text>");
-    expect(html).toContain(">Blue line</text>");
+    expect(html).toContain("data-rink-lines");
   }
   expect(view("unknown")).toContain(">A</text>");
   const html = renderToStaticMarkup(
@@ -92,12 +92,13 @@ it("keeps every number on the rink and clear of the puck during a full play", ()
           const [dx, dy] = places.get(id) ?? [0, 0];
           const x = (a - box.x) / box.unit + dx * scale,
             y = (b - box.y) / box.unit + dy * scale;
+          const size = scale * sizeOf(scene, id);
           margin = Math.min(
             margin,
-            x - 26 * scale,
-            500 - x - 26 * scale,
-            y - 20 * scale,
-            300 - y - (id === "G" ? 25 : 20) * scale,
+            x - 26 * size,
+            500 - x - 26 * size,
+            y - 20 * size,
+            300 - y - (id === "G" ? 25 : 20) * size,
           );
           const gap = (u: number, v: number) =>
             Math.hypot(

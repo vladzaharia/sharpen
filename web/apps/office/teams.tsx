@@ -530,7 +530,9 @@ function TeamList({
     <Frame
       fact={data.teams.length}
       action={
-        data.manager && (
+        // Teams off refuses a new team, so only its switch stands.
+        data.manager &&
+        moduleOn(scope, "team") && (
           <Button
             variant={pane ? "secondary" : "primary"}
             data-tour="teams-add"

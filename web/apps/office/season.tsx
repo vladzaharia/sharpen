@@ -86,7 +86,7 @@ export function SeasonPage() {
   );
   if (!allowed)
     return state(<Empty action={back}>That season isn't here</Empty>);
-  if (query.isPending) return state(<Pending page />);
+  if (query.isPending) return state(<Pending />);
   // A failed reread keeps the page already read; a refusal does not.
   const refused =
     query.error instanceof ApiError &&

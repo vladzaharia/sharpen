@@ -71,22 +71,6 @@ export function Cloth() {
             vectorEffect="non-scaling-stroke"
           />
         </svg>
-        <svg
-          className="home-apps__collar"
-          viewBox="0 0 150 46"
-          aria-hidden="true"
-        >
-          <path fill="#000" d="M10 0H140L130 21Q75 32 20 21Z" />
-          <path className="home-apps__tag" d="M63 6H87V22H63Z" />
-          <path
-            className="home-apps__rib"
-            d="M0 0H13L24 17Q75 28 126 17L137 0H150L136 31Q75 46 14 31Z"
-          />
-          <path
-            className="home-apps__ribs"
-            d="M9 14 24 9M17 27 29 16M31 33 38 21M47 36 51 23M65 39 66 25M85 39 84 25M103 36 99 23M119 33 112 21M133 27 121 16M141 14 126 9"
-          />
-        </svg>
       </div>
     </div>
   );
@@ -154,7 +138,8 @@ function sew(svg: SVGSVGElement) {
   });
 }
 
-/** Name and number in twill. Without a number its two places are cut out and wait. */
+/** Name and number in twill. A guest finds two places cut out, which wait for a number; a name
+ * without a number stands alone. */
 export function Back({ name, number }: { name?: string; number?: string }) {
   const svg = useRef<SVGSVGElement>(null);
   const plate = name?.toUpperCase();
@@ -173,6 +158,7 @@ export function Back({ name, number }: { name?: string; number?: string }) {
     if (svg.current) sew(svg.current);
   }, []);
   const digits = number ? [...number].map(Number) : [];
+  const alone = !!plate && !number;
   const widths = number
     ? digits.map((digit) => (digit === 1 ? 80 : 90))
     : [90, 90];
@@ -180,6 +166,7 @@ export function Back({ name, number }: { name?: string; number?: string }) {
     widths.reduce((sum, width) => sum + width, 0) + (widths.length - 1) * GAP;
   const width = Math.max(wide, 128) + 20;
   const top = plate ? 0 : 42;
+  const bottom = alone ? 46 : 208;
   const at = widths.map(
     (_, index) =>
       (width - wide) / 2 +
@@ -191,7 +178,7 @@ export function Back({ name, number }: { name?: string; number?: string }) {
     <svg
       ref={svg}
       className="home-apps__back"
-      viewBox={`0 ${top} ${width} ${208 - top}`}
+      viewBox={`0 ${top} ${width} ${bottom - top}`}
       {...(label
         ? { role: "img", "aria-label": label }
         : { "aria-hidden": true })}
@@ -224,7 +211,8 @@ export function Back({ name, number }: { name?: string; number?: string }) {
               </g>
             </g>
           ))
-        : at.map((x) => (
+        : !alone &&
+          at.map((x) => (
             <path
               key={x}
               className="home-apps__place"

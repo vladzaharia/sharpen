@@ -1,0 +1,1293 @@
+@layer features {
+  /* The page draws its own field up to the top of the screen, and its own way back. */
+  .old-page:has(.hone-workouts) > .old-page__back {
+    display: none;
+  }
+  .old-page.old-page--own:has(.hone-workouts) {
+    padding-block: 0 24px;
+  }
+}
+@layer screens {
+  .hone-workouts {
+    position: relative;
+    min-inline-size: 0;
+    overflow-x: clip;
+    --sweater: var(--film-ink);
+    --stage-night: var(--film-ice);
+  }
+  .hone-workouts__beside,
+  .hone-workouts__page {
+    --sweater: var(--film-ink);
+  }
+  .hone-workouts__tabs {
+    position: relative;
+    /* Under the header, so its Back stays in reach. */
+    z-index: 4;
+    padding: calc(var(--head, 56px) + var(--safe-top, 0px)) var(--pad-r) 0
+      var(--pad);
+    background: var(--hone);
+  }
+  .hone-workouts[data-tabs] > .hone-workouts__place > .ui-band__field {
+    padding-block-start: 10px;
+  }
+  .hone-workouts__place > .ui-band__field {
+    padding-block-start: calc(var(--head, 56px) + var(--safe-top, 0px) + 8px);
+    padding-block-end: calc(var(--rise) + 16px);
+  }
+  .hone-workouts__tabs .ui-slab,
+  .hone-workouts,
+  .hone-workouts__beside {
+    --accent: var(--hone);
+    --on-accent: var(--hone-ink);
+  }
+  .hone-workouts .ui-slab,
+  .hone-workouts__beside .ui-slab {
+    --thumb-fill: var(--hone);
+    --thumb-ink: var(--hone-ink);
+  }
+  .hone-workouts__place .hone-workouts__budget .ui-slab {
+    --slab: var(--film);
+    --slab-ink: var(--film-ink);
+    --thumb-fill: var(--film-ink);
+    --thumb-ink: var(--film);
+  }
+  .hone-workouts__tabs .ui-slab {
+    --slab: var(--film);
+    --slab-ink: var(--film-ink);
+    --thumb-fill: var(--hone);
+    --thumb-ink: var(--hone-ink);
+    border: 4px solid var(--film);
+  }
+  .hone-workouts__place .ui-band__sign {
+    display: grid;
+    place-items: center;
+    align-self: end;
+    inline-size: calc(var(--pad) + 46px);
+    block-size: 38px;
+    margin-inline-start: calc(var(--pad) * -1);
+    padding-inline-start: calc(var(--pad) - 8px);
+    background: var(--film);
+    color: var(--paint-edge);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+    transform: skewY(var(--slope));
+  }
+  .hone-workouts__place .ui-band__line {
+    flex-wrap: nowrap;
+    min-block-size: 44px;
+  }
+  .hone-workouts__place .ui-band__line > .ui-climb {
+    flex: 1;
+    inline-size: auto;
+    min-inline-size: 0;
+  }
+  .hone-workouts__place .ui-climb__words {
+    justify-content: space-between;
+    gap: 4px 14px;
+  }
+  .hone-workouts__place .ui-band__name {
+    font-size: var(--t-lead);
+    font-stretch: 82%;
+    text-wrap: balance;
+  }
+  .hone-workouts__place .ui-band__fact {
+    flex: none;
+    white-space: nowrap;
+  }
+  /* The actions stand on one row beside Start, or under it as a whole. */
+  @media (min-width: 68.75em) {
+    .hone-workouts__place .ui-foot:has(> .ui-actions-row:not(:only-child)) {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .hone-workouts__place .ui-foot > .hone-workouts__start {
+      flex: 1.2 1 19rem;
+    }
+    .hone-workouts__place .ui-foot > .ui-actions-row {
+      flex: 1 1 26rem;
+    }
+  }
+  .hone-workouts__place .ui-foot {
+    margin-block-start: 14px;
+  }
+  /* Large text takes two rows rather than four crowded columns. */
+  .hone-workouts__place .ui-actions-row {
+    container-type: inline-size;
+  }
+  @container (max-width: 14rem) {
+    .hone-workouts__place .ui-actions-row__item {
+      flex-basis: 40%;
+    }
+  }
+  .hone-workouts__start svg {
+    fill: currentColor;
+  }
+  /* The field under it is slanted up into the space above. */
+  .hone-workouts__running {
+    margin-block-end: var(--rise);
+  }
+  .hone-workouts__said {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin: 9px 0 0;
+    font: 750 var(--t-lead) / 1.05 var(--font-display);
+    font-stretch: 82%;
+    transform: skewY(var(--slope));
+    transform-origin: 0 0;
+  }
+  .hone-workouts__said b {
+    font-weight: 900;
+  }
+  .hone-workouts__said svg {
+    inline-size: 20px;
+    margin-inline-end: 8px;
+    vertical-align: -5px;
+  }
+
+  /* Bodies */
+  .hone-workouts__line,
+  .hone-workouts__stage,
+  .hone-workouts__twin,
+  .hone-workouts__map {
+    position: relative;
+    margin: calc(var(--rise) * -0.72) calc(var(--pad-r) * -1) 0
+      calc(var(--pad) * -1);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+    background: var(--film-ice);
+    color: var(--film-ink);
+    --focus: var(--film-ink);
+  }
+  .hone-workouts__line {
+    --stage: clamp(212px, 100dvh - 580px, 310px);
+    --more: 118px;
+    --room-left: 14;
+    --room-right: 14;
+    --room-top: 14;
+    --room-foot: 66;
+    min-block-size: 180px;
+  }
+  .hone-workouts__line > svg,
+  .hone-workouts__line > canvas {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .hone-workouts__line-most {
+    position: absolute;
+    visibility: hidden;
+    inline-size: 0;
+    block-size: var(--stage);
+  }
+  .hone-workouts__line--bare {
+    --room-foot: 24;
+  }
+  .hone-workouts__line--nobody {
+    --stage: 230px;
+  }
+  .hone-workouts__line--nobody > svg {
+    opacity: 0.24;
+    filter: grayscale(1);
+  }
+  .hone-workouts__figure {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .hone-workouts__names {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    transform: skewY(var(--slope));
+    transform-origin: 0 100%;
+  }
+  .hone-workouts__names > li {
+    position: absolute;
+  }
+  .hone-workouts__names button {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    outline-offset: -6px;
+  }
+  .hone-workouts__names button > span {
+    opacity: 0.8;
+    transition: opacity 160ms;
+    position: absolute;
+    left: var(--x, 0);
+    top: var(--y, 0);
+    inline-size: var(--w, 100%);
+    display: grid;
+    gap: 3px;
+    text-align: center;
+  }
+  .hone-workouts__names b,
+  .hone-workouts__names-probe {
+    font: 780 1rem / 1 var(--font-display);
+    font-stretch: 76%;
+    letter-spacing: -0.01em;
+  }
+  .hone-workouts__names b {
+    text-wrap: balance;
+  }
+  .hone-workouts__names small,
+  .hone-workouts__names-probe--sets {
+    font: 650 0.875rem / 1 var(--font-body);
+    font-stretch: 100%;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+  .hone-workouts__names-probe {
+    position: absolute;
+    visibility: hidden;
+    white-space: nowrap;
+  }
+  .hone-workouts__names--tight button > span {
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .hone-workouts__names > li::after {
+    content: "";
+    position: absolute;
+    left: var(--x, 0);
+    inline-size: var(--w, 100%);
+    bottom: 0;
+    block-size: 5px;
+    background: var(--paint-edge);
+    scale: 0 1;
+    transform-origin: 0 50%;
+    transition: scale 260ms var(--ease);
+  }
+  .hone-workouts__names > li[data-on]::after {
+    scale: 1 1;
+  }
+  .hone-workouts__names > li[data-on] button > span {
+    opacity: 1;
+  }
+  @media (hover: hover) {
+    .hone-workouts__names button:hover > span {
+      opacity: 1;
+    }
+    .hone-workouts__names button:hover b {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+
+  /* One movement: the stage, its poses and its controls */
+  .hone-workouts__stage {
+    block-size: var(--stage);
+    --stage: clamp(224px, 100dvh - 600px, 350px);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+  }
+  .hone-workouts__player {
+    display: contents;
+  }
+  .hone-workouts__turntable {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: grab;
+    touch-action: pan-y;
+    outline-offset: -10px;
+    --room-top: 30;
+    --room-foot: 26;
+  }
+  .hone-workouts__turntable:active {
+    cursor: grabbing;
+  }
+  .hone-workouts__deck {
+    display: flow-root;
+    position: relative;
+    margin: -1px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
+    background: var(--film-empty);
+    color: var(--film-ink);
+    --focus: var(--film-ink);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+  }
+  .hone-workouts__strip {
+    position: relative;
+    block-size: 62px;
+    margin-block-start: var(--rise);
+    background: var(--film);
+    transform: skewY(var(--slope));
+    transform-origin: 0 0;
+  }
+  .hone-workouts__strip-frames {
+    display: flex;
+    block-size: 100%;
+    gap: 3px;
+  }
+  .hone-workouts__strip-frames > span {
+    flex: 1;
+    min-inline-size: 0;
+    padding: 6px 2px 5px;
+    background: var(--film-empty);
+    opacity: 0.58;
+    transition: opacity 120ms;
+  }
+  .hone-workouts__strip-frames > span[data-on] {
+    opacity: 1;
+    background: var(--film-key);
+  }
+  .hone-workouts__strip-flag {
+    position: absolute;
+    z-index: 1;
+    inset-block: -4px;
+    left: clamp(0px, var(--at, 0%), calc(100% - 5px));
+    inline-size: 5px;
+    margin-inline-start: -2px;
+    background: var(--paint-edge);
+    outline: 2px solid var(--film);
+    pointer-events: none;
+  }
+  .hone-workouts__strip input {
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: ew-resize;
+    touch-action: pan-y;
+  }
+  .hone-workouts__strip input:focus-visible ~ .hone-workouts__strip-frames {
+    outline: 3px solid var(--focus);
+    outline-offset: -4px;
+  }
+  .hone-workouts__deck-row {
+    display: flex;
+    align-items: stretch;
+    min-block-size: 52px;
+    padding: 0 var(--pad-r) 0 var(--pad);
+    background: var(--film);
+    transform: skewY(var(--slope));
+    transform-origin: 0 0;
+    font: 800 1.125rem / 1 var(--font-display);
+    font-stretch: 80%;
+  }
+  .hone-workouts__deck-row > b {
+    flex: 1 0 auto;
+    align-self: center;
+    padding-inline-start: 14px;
+    font: inherit;
+  }
+  .hone-workouts__deck-row button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-inline-size: 46px;
+    min-block-size: 52px;
+    padding: 0 9px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+    outline-offset: -5px;
+    transition: color 120ms;
+  }
+  .hone-workouts__deck-row button svg {
+    inline-size: 20px;
+    stroke-width: 2.5;
+  }
+  .hone-workouts__deck-row button:last-child {
+    margin-inline-end: -9px;
+  }
+  .hone-workouts__deck-row .hone-workouts__deck-play {
+    inline-size: 64px;
+    background: var(--hone);
+    color: var(--hone-ink);
+    --focus: var(--hone-ink);
+    clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+  }
+  .hone-workouts__deck-play svg {
+    inline-size: 24px;
+    fill: currentColor;
+  }
+  .hone-workouts__deck-row button[aria-pressed="true"] {
+    color: var(--paint-edge);
+  }
+
+  /* To scale */
+  .hone-workouts__toscale {
+    margin-block-start: 14px;
+  }
+  .hone-workouts__toscale > p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 14px;
+    margin: 8px 0 0;
+    font-weight: 650;
+  }
+  .hone-workouts__toscale > p b {
+    font: 850 var(--t-lead) / 1.2 var(--font-display);
+    font-stretch: 78%;
+  }
+  .hone-workouts__scale {
+    display: flex;
+    gap: 7px;
+    block-size: 26px;
+    margin-inline: 3px;
+    transform: skewX(var(--slant));
+  }
+  .hone-workouts__scale > span {
+    flex: var(--v) 1 0;
+    display: flex;
+    min-inline-size: 0;
+  }
+  .hone-workouts__scale i {
+    flex: var(--v) 0 0;
+    min-inline-size: 4px;
+    background: var(--ink);
+  }
+  .hone-workouts__scale u {
+    flex: var(--v) 0 0;
+    min-inline-size: 2px;
+    background: var(--ink);
+    opacity: 0.22;
+  }
+
+  /* The gym and the ice */
+  .hone-workouts__twin {
+    --stage: clamp(212px, 100dvh - 590px, 320px);
+    block-size: var(--stage);
+    background: var(--block);
+    --mid: 46%;
+    --shear: 24px;
+  }
+  .hone-workouts__twin > * {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+    outline-offset: -10px;
+  }
+  .hone-workouts__twin-gym {
+    right: calc(100% - var(--mid) - var(--shear));
+    background: var(--film-ice);
+    clip-path: polygon(0 0, 100% 0, calc(100% - var(--shear) * 2) 100%, 0 100%);
+  }
+  .hone-workouts__twin-gym .hone-workouts__turntable {
+    --room-top: 34;
+    --room-foot: 44;
+    --room-right: 24;
+  }
+  .hone-workouts__twin-ice {
+    left: calc(var(--mid) - var(--shear) + 5px);
+    overflow: clip;
+    background: var(--film-ink);
+    clip-path: polygon(calc(var(--shear) * 2) 0, 100% 0, 100% 100%, 0 100%);
+    --focus: var(--film);
+  }
+  .hone-workouts__twin-ice > .hone-drills__still {
+    position: absolute;
+    inset: 0;
+    inline-size: auto;
+    block-size: auto;
+  }
+  .hone-workouts__twin-ice > .hone-drills__still > svg {
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    transform: scale(1.7);
+  }
+  .hone-workouts__cue {
+    margin: 12px 0 0;
+    max-inline-size: 58ch;
+    font-weight: 650;
+    text-wrap: pretty;
+  }
+  .hone-workouts__two {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    inline-size: 100%;
+    text-align: start;
+  }
+  .hone-workouts__two > span {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-inline-size: 0;
+  }
+  .hone-workouts__two > b {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  /* The body */
+  .hone-workouts__map {
+    --stage: clamp(262px, 100dvh - 500px, 380px);
+    block-size: var(--stage);
+  }
+  .hone-workouts__map > svg {
+    position: absolute;
+    inset: 34px 0 40px;
+    inline-size: 100%;
+    block-size: calc(100% - 74px);
+  }
+  .hone-workouts__map path {
+    pointer-events: none;
+  }
+  .hone-workouts__map [data-part] {
+    pointer-events: auto;
+    cursor: pointer;
+    color: var(--line-strong);
+    fill: currentColor;
+    transition: color 140ms;
+  }
+  .hone-workouts__map [data-part][data-on] {
+    color: var(--paint-edge);
+  }
+  @media (hover: hover) {
+    .hone-workouts__map [data-part]:not([data-on]):hover {
+      color: var(--film-ink);
+    }
+  }
+  .hone-workouts__map > span {
+    position: absolute;
+    bottom: 0;
+    left: var(--pad);
+    padding-block-end: 10px;
+    font: 750 1rem / 1 var(--font-display);
+    font-stretch: 82%;
+    transform: skewY(var(--slope));
+    transform-origin: 0 100%;
+  }
+  .hone-workouts__map > span + span {
+    left: auto;
+    right: var(--pad-r);
+    bottom: var(--rise);
+    transform-origin: 100% 100%;
+  }
+  .hone-workouts__place .ui-chips {
+    flex-wrap: nowrap;
+    margin: 12px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
+    padding: 0 var(--pad-r) 0 var(--pad);
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .hone-workouts__place .ui-chips__chip {
+    --chip: var(--film);
+    --chip-ink: var(--film-ink);
+    --chip-on: var(--film-ink);
+    --chip-on-ink: var(--film);
+    flex: none;
+    white-space: nowrap;
+  }
+
+  /* Lists */
+  .hone-workouts__beside {
+    display: grid;
+    gap: 30px;
+    min-inline-size: 0;
+  }
+  .hone-workouts__seek {
+    display: flex;
+    gap: 8px;
+    margin: 10px 0 6px;
+  }
+  .hone-workouts__seek > :first-child {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .hone-workouts__seek b {
+    font-weight: 850;
+  }
+  .hone-workouts__long {
+    position: relative;
+  }
+  .hone-workouts__long > b {
+    font: 750 1rem / 1 var(--font-display);
+    font-stretch: 82%;
+    color: var(--muted);
+  }
+  .hone-workouts__only {
+    margin: 6px 0 8px;
+  }
+  .hone-workouts__pic {
+    position: relative;
+    display: block;
+    flex: none;
+    inline-size: 76px;
+    block-size: 60px;
+    padding: 9px 6px 8px;
+    background: var(--film-ice);
+    clip-path: polygon(0 6.6px, 100% 0, 100% calc(100% - 6.6px), 0 100%);
+  }
+  .hone-workouts__pic--line {
+    inline-size: 128px;
+    block-size: 64px;
+    padding: 6px 6px 8px;
+    clip-path: polygon(0 11.2px, 100% 0, 100% calc(100% - 11.2px), 0 100%);
+  }
+  .hone-workouts__row {
+    min-block-size: 76px;
+  }
+  .hone-workouts__row .ui-row__lead,
+  .hone-workouts__row [class*="lead"] {
+    inline-size: auto;
+    block-size: auto;
+    background: none;
+    clip-path: none;
+  }
+  .hone-workouts__item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .hone-workouts__item > button:first-child {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .hone-workouts__item span > :is(b, small) {
+    display: block;
+  }
+  .hone-workouts__item small {
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-weight: 600;
+  }
+  .hone-workouts__news .list-row__fact {
+    color: var(--success);
+  }
+  .hone-workouts__dose {
+    display: grid;
+    justify-items: end;
+    gap: 3px;
+    white-space: nowrap;
+  }
+  .hone-workouts__dose small {
+    font: 600 var(--t-small) / 1 var(--font-body);
+    font-stretch: 100%;
+    color: var(--muted);
+  }
+  .hone-workouts__day {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    min-inline-size: 40px;
+    font: 900 1.5rem / 0.9 var(--font-display);
+    font-stretch: 72%;
+  }
+  .hone-workouts__day small {
+    font: 650 var(--t-small) / 1 var(--font-body);
+    font-stretch: 100%;
+    color: var(--muted);
+  }
+  .hone-workouts__none {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-block: 12px;
+  }
+  .hone-workouts__none p {
+    margin: 0;
+    font-weight: 650;
+  }
+  .hone-workouts__tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 18px 12px;
+    margin: 8px 0 16px;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-workouts__tiles > li {
+    position: relative;
+    content-visibility: auto;
+    contain-intrinsic-size: 160px 176px;
+  }
+  .hone-workouts__tile {
+    display: block;
+    inline-size: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+    outline-offset: 3px;
+  }
+  .hone-workouts__tile .hone-workouts__pic {
+    inline-size: 100%;
+    block-size: 118px;
+    padding: 14px 8px;
+    clip-path: polygon(0 15px, 100% 0, 100% calc(100% - 15px), 0 100%);
+  }
+  .hone-workouts__tile b {
+    display: block;
+    margin-block-start: 7px;
+    font: 780 1.0625rem / 1.1 var(--font-display);
+    font-stretch: 82%;
+    text-wrap: balance;
+  }
+  .hone-workouts__tile small {
+    display: block;
+    margin-block-start: 2px;
+    color: var(--muted);
+    font-weight: 600;
+    font-size: var(--t-small);
+  }
+  .hone-workouts__tile-add {
+    position: absolute;
+    isolation: isolate;
+    right: 0;
+    top: 0;
+    display: grid;
+    place-items: center;
+    inline-size: 46px;
+    block-size: 46px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--film-ink);
+    cursor: pointer;
+  }
+  .hone-workouts__tile-add svg {
+    inline-size: 20px;
+    stroke-width: 3;
+  }
+  .hone-workouts__tile-add::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 6px 6px;
+    background: var(--film);
+    clip-path: polygon(7px 3px, 100% 0, 100% 100%, 0 100%);
+  }
+  .hone-workouts__tile-add[aria-pressed="true"] {
+    color: var(--hone-ink);
+  }
+  .hone-workouts__tile-add[aria-pressed="true"]::before {
+    background: var(--hone);
+  }
+  .hone-workouts__tile-add:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .hone-workouts__safe {
+    margin: 0;
+    max-inline-size: 62ch;
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-weight: 600;
+  }
+  .hone-workouts__form {
+    display: grid;
+    gap: 16px;
+  }
+  .hone-workouts__field {
+    display: grid;
+    gap: 6px;
+    min-inline-size: 0;
+  }
+  .hone-workouts__field > b {
+    font-weight: 700;
+  }
+
+  /* How to */
+  .hone-workouts__lead {
+    margin: 0;
+    max-inline-size: 60ch;
+    font-weight: 600;
+    text-wrap: pretty;
+  }
+  .hone-workouts__lead + .hone-workouts__lead {
+    margin-block-start: 8px;
+  }
+  .hone-workouts__lead--soft {
+    color: var(--muted);
+  }
+  .hone-workouts .ui-group > .ui-slab,
+  .hone-workouts__beside .ui-group > .ui-slab {
+    margin-block: 14px;
+  }
+  .hone-workouts__steps {
+    display: grid;
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: step;
+  }
+  .hone-workouts__steps > li {
+    counter-increment: step;
+    display: flex;
+    gap: 12px;
+    border-block-start: 1px solid var(--rule);
+  }
+  .hone-workouts__place .hone-workouts__steps {
+    margin-block-start: 16px;
+    font-weight: 500;
+  }
+  .hone-workouts__steps b {
+    font-weight: 850;
+  }
+  .hone-workouts__place .hone-workouts__steps > li {
+    border-color: var(--paint-off);
+  }
+  .hone-workouts__place .hone-workouts__steps > li:first-child {
+    border: 0;
+  }
+  .hone-workouts__steps > li::before {
+    content: counter(step);
+    padding-block-start: 11px;
+    font: 900 1.5rem / 1 var(--font-display);
+    font-stretch: 70%;
+    color: var(--muted);
+  }
+  .hone-workouts__steps button,
+  .hone-workouts__steps p {
+    flex: 1;
+    min-block-size: 52px;
+    margin: 0;
+    padding: 11px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+  }
+  .hone-workouts__steps button {
+    cursor: pointer;
+  }
+  .hone-workouts__steps > li[data-on] {
+    color: var(--accent);
+  }
+  .hone-workouts__place .hone-workouts__steps > li::before,
+  .hone-workouts__steps > li[data-on]::before {
+    color: inherit;
+  }
+  .hone-workouts__facts {
+    display: grid;
+    gap: 8px;
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+    font-weight: 600;
+  }
+  .hone-workouts__facts li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .hone-workouts__facts svg {
+    flex: none;
+    inline-size: 20px;
+    color: var(--muted);
+  }
+  .hone-workouts__bars {
+    display: grid;
+    grid-template-columns: repeat(var(--n), minmax(0, 88px));
+    gap: 6px;
+    block-size: 190px;
+    margin: 18px 0 14px;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-workouts__bars button {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 6px;
+    inline-size: 100%;
+    block-size: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .hone-workouts__bars em {
+    align-self: end;
+    font: 850 var(--t-lead) / 1 var(--font-display);
+    font-stretch: 74%;
+  }
+  .hone-workouts__bars i {
+    align-self: end;
+    block-size: calc(100% * var(--v));
+    margin-inline-end: 6px;
+    background: var(--line-strong);
+    transform: skewX(var(--slant));
+    transform-origin: 0 100%;
+  }
+  .hone-workouts__bars [data-top] i {
+    background: var(--accent);
+  }
+  .hone-workouts__bars [data-top] em {
+    color: var(--accent);
+  }
+  .hone-workouts__bars small {
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-weight: 600;
+  }
+
+  /* Build one */
+  .hone-workouts__budget {
+    margin-block-start: 12px;
+    --slab-h: 52px;
+  }
+  .hone-workouts__budget button {
+    padding-inline: 0;
+    font: 850 1.25rem / 1 var(--font-display);
+    font-stretch: 78%;
+  }
+  .hone-workouts__duo {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .hone-workouts__duo > * {
+    flex: 1 0 auto;
+    inline-size: auto;
+    padding-inline: 14px;
+    white-space: nowrap;
+  }
+  .hone-workouts__duo > :first-child {
+    flex-grow: 2.4;
+  }
+
+  /* The log: a column a workout, a slat a set */
+  .hone-workouts__runs {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+    gap: 0 8px;
+    margin: calc(var(--rise) + 26px) calc(var(--pad-r) * -1) 0
+      calc(var(--pad) * -1);
+    padding: 0 var(--pad-r) 0 var(--pad);
+    list-style: none;
+    transform: skewY(var(--slope));
+    transform-origin: 0 100%;
+  }
+  .hone-workouts__runs::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 2.8rem;
+    block-size: 5px;
+    background: var(--ink);
+  }
+  .hone-workouts__runs > li {
+    container-type: inline-size;
+  }
+  .hone-workouts__runs button {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    inline-size: 100%;
+    block-size: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+    outline-offset: 4px;
+  }
+  .hone-workouts__runs button > span {
+    display: grid;
+    gap: 7px;
+    margin-block-end: 9px;
+  }
+  .hone-workouts__runs button > span > span {
+    display: grid;
+    gap: 3px;
+  }
+  .hone-workouts__runs i {
+    display: block;
+    block-size: 9px;
+    background: var(--ink);
+    transform: skewX(var(--slant));
+    transform-origin: 0 50%;
+  }
+  .hone-workouts__runs em {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    margin-block-end: 7px;
+    font: 900 1.75rem / 0.8 var(--font-display);
+    font-stretch: 70%;
+  }
+  .hone-workouts__runs em small {
+    font: 700 0.875rem / 1 var(--font-body);
+    font-stretch: 100%;
+  }
+  @container (max-width: 3.3rem) {
+    .hone-workouts__runs em small {
+      display: none;
+    }
+  }
+  .hone-workouts__runs b {
+    padding-block-start: 5px;
+    font: 850 var(--t-lead) / 1 var(--font-display);
+    font-stretch: 76%;
+  }
+  .hone-workouts__runs button > small {
+    font: 650 0.875rem / 1.1 var(--font-body);
+  }
+  .hone-workouts__sums {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px clamp(16px, 6.4cqi, 40px);
+    margin-block-start: 14px;
+    font-weight: 650;
+  }
+  .hone-workouts__sums > span {
+    display: grid;
+    gap: 4px;
+  }
+  .hone-workouts__sums b {
+    font: 850 var(--t-title) / 1 var(--font-display);
+    font-stretch: 72%;
+  }
+
+  /* The guide */
+  .hone-workouts__chapter {
+    scroll-margin-block-start: 90px;
+    outline: none;
+  }
+  .hone-workouts__chapters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .hone-workouts__guide .ui-group > p {
+    max-inline-size: 62ch;
+    margin: 0 0 10px;
+    line-height: 1.5;
+  }
+  .hone-workouts__guide-do {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-block-start: 14px;
+  }
+  .hone-workouts__demo {
+    position: relative;
+    container-type: inline-size;
+    margin-block-end: 16px;
+  }
+  .hone-workouts__demo > div {
+    --rise: calc(100cqi * var(--tan));
+    --pad: 14px;
+    --pad-r: 14px;
+  }
+  .hone-workouts__demo .hone-workouts__stage {
+    --stage: 250px;
+    margin: 0;
+  }
+  .hone-workouts__demo .hone-workouts__deck {
+    margin: 0;
+  }
+  .hone-workouts__back {
+    position: absolute;
+    z-index: 6;
+  }
+
+  @media (max-width: 767px) {
+    .hone-workouts__build .hone-workouts__line {
+      --stage: 270px;
+      --room-foot: 46;
+    }
+    .hone-workouts__build .hone-workouts__names[data-rows] small {
+      display: none;
+    }
+  }
+  @media (max-width: 767px) and (max-height: 780px) {
+    .hone-workouts__line {
+      --stage: 224px;
+      --more: 96px;
+    }
+    .hone-workouts__build .hone-workouts__line {
+      --stage: 186px;
+    }
+    .hone-workouts__line--nobody {
+      --stage: 196px;
+    }
+    .hone-workouts__stage {
+      --stage: 168px;
+    }
+    .hone-workouts__strip {
+      block-size: 52px;
+    }
+    .hone-workouts__twin {
+      --stage: 200px;
+    }
+    .hone-workouts__map {
+      --stage: 250px;
+    }
+  }
+  @media (max-width: 380px) {
+    .hone-workouts__deck-row button {
+      padding-inline: 6px;
+    }
+    .hone-workouts__tiles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 768px) {
+    .hone-workouts__line,
+    .hone-workouts__stage,
+    .hone-workouts__twin {
+      --stage: 420px;
+    }
+    .hone-workouts__line {
+      --more: 170px;
+      --room-left: 34;
+      --room-right: 34;
+      --room-top: 26;
+      --room-foot: 78;
+    }
+    .hone-workouts__line--bare {
+      --room-foot: 30;
+    }
+    .hone-workouts__line--nobody {
+      --stage: 380px;
+    }
+    .hone-workouts__names b,
+    .hone-workouts__names-probe {
+      font-size: 1.25rem;
+    }
+    .hone-workouts__names small,
+    .hone-workouts__names-probe--sets {
+      font-size: 1rem;
+    }
+    .hone-workouts__strip {
+      block-size: 92px;
+    }
+    .hone-workouts__deck-row {
+      block-size: 58px;
+    }
+    .hone-workouts__deck-row button {
+      padding-inline: 14px;
+    }
+    .hone-workouts__page > .ui-group .hone-workouts__pic--line {
+      inline-size: 220px;
+      block-size: 76px;
+      clip-path: polygon(0 19.25px, 100% 0, 100% calc(100% - 19.25px), 0 100%);
+    }
+    .hone-workouts__map {
+      --stage: 440px;
+    }
+    .hone-workouts__twin {
+      --shear: 34px;
+    }
+    .hone-workouts__runs i {
+      block-size: 12px;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .hone-workouts__tabs {
+      padding-block-start: 20px;
+    }
+    .hone-workouts__line,
+    .hone-workouts__twin {
+      --stage: clamp(340px, 100dvh - 470px, 520px);
+      --room-right: 64;
+    }
+    .hone-workouts__stage {
+      --stage: clamp(270px, 100dvh - 600px, 520px);
+    }
+    .hone-workouts__stage .hone-workouts__turntable {
+      --room-right: 60;
+    }
+    .hone-workouts__strip {
+      block-size: 76px;
+    }
+    .hone-workouts__line--nobody {
+      --stage: clamp(320px, 100dvh - 520px, 480px);
+    }
+    .hone-workouts__build .hone-workouts__line {
+      --stage: clamp(260px, 100dvh - 620px, 420px);
+    }
+    .hone-workouts__guide .hone-workouts__place .hone-workouts__line {
+      --stage: clamp(240px, 100dvh - 610px, 480px);
+    }
+    .hone-workouts__build .ui-foot {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hone-workouts__build .hone-workouts__duo {
+      flex-wrap: nowrap;
+    }
+    .hone-workouts__skill .hone-workouts__place .ui-foot {
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    }
+    .hone-workouts__skill .hone-workouts__place .ui-foot > .hp-wrist {
+      grid-column: 1 / -1;
+    }
+    .hone-workouts__map {
+      --stage: clamp(360px, 100dvh - 400px, 560px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hone-workouts__names > li::after,
+    .hone-workouts__names button > span,
+    .hone-workouts__strip-frames > span {
+      transition: none;
+    }
+  }
+  .hone-workouts__tabs[inert] .ui-slab {
+    opacity: 0.62;
+  }
+  /* On the teal the line is a piece of the night, with its own words. */
+  .hone-workouts__place .failure__line {
+    background: var(--film);
+    color: var(--film-ink);
+  }
+
+  /* A phone on its side: the figure stays beside what moves it. */
+  @media screen and (orientation: landscape) and (max-height: 30rem) {
+    .hone-workouts__player {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: center;
+      gap: 12px;
+    }
+    .hone-workouts .hone-workouts__player > .hone-workouts__stage {
+      --stage: min(100dvh - 160px, 260px);
+      margin: 0;
+      clip-path: none;
+    }
+    .hone-workouts__player > .hone-workouts__deck {
+      margin: 0;
+    }
+  }
+}

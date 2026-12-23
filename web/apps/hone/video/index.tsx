@@ -6,6 +6,7 @@ import type { KitChange } from "../../../../src/team/coaching/learning-types";
 import { PageBack } from "../../../shell/back";
 import { Failure, Pending } from "../../../ui";
 import type { HubData } from "../data";
+import { Allowances } from "./allowances";
 import { failure, readOptions, videoKey } from "./api";
 import { Fixtures } from "./fixtures";
 import { History, inProgress } from "./history";
@@ -101,32 +102,35 @@ function Workspace({
       openReport,
     };
     return (
-      <div className="hv-grid">
-        <div className="hv-fixtures hv-stack">
-          <Fixtures
-            scouting={scouting}
-            key={JSON.stringify([
-              options.month,
-              options.enabled,
-              options.livebarn,
-              options.upload,
-            ])}
-            desk={desk}
-            gameId={gameId}
-            select={select}
-            camera={camera}
-          />
+      <>
+        <Allowances usage={options} />
+        <div className="hv-grid">
+          <div className="hv-fixtures hv-stack">
+            <Fixtures
+              scouting={scouting}
+              key={JSON.stringify([
+                options.month,
+                options.enabled,
+                options.livebarn,
+                options.upload,
+              ])}
+              desk={desk}
+              gameId={gameId}
+              select={select}
+              camera={camera}
+            />
+          </div>
+          <div className="hv-stack hv-history">
+            <ReplayColors
+              data={data}
+              save={save}
+              busy={busy}
+              fallback={heading}
+            />
+            <History desk={desk} />
+          </div>
         </div>
-        <div className="hv-stack hv-history">
-          <ReplayColors
-            data={data}
-            save={save}
-            busy={busy}
-            fallback={heading}
-          />
-          <History desk={desk} />
-        </div>
-      </div>
+      </>
     );
   }
   return (

@@ -81,6 +81,7 @@ try {
     ) {
       const server = { id: guild, name };
       let who = roles[role];
+      let changing = false;
       const context = await browser.newContext({
         viewport: { width, height },
         reducedMotion: "reduce",
@@ -115,6 +116,10 @@ try {
             : [];
       if (label.endsWith("-schedule")) listing.push({ ...second, ...staff });
       const actor = { id: "100000000000000010", name: "Vlad" };
+      page.on("response", (response) => {
+        if (new URL(response.url()).pathname === "/api/profile")
+          changing = false;
+      });
       page.on("request", (request) => {
         const { pathname } = new URL(request.url());
         if (!pathname.startsWith("/api/")) return;
@@ -123,6 +128,7 @@ try {
         if (
           (pathname === "/api/setup" && !manager) ||
           (pathname.startsWith("/api/team/") &&
+            !changing &&
             (!manager || !enabledModules.includes("team"))) ||
           (pathname === "/api/settings" && !manager && !operator) ||
           (pathname === "/api/tours" &&
@@ -335,9 +341,29 @@ try {
                 json: { error: "Teams are off." },
               }),
       );
+      // The menu counts who is sitting out.
+      await page.route(`${origin}/api/team/suspensions**`, (r) =>
+        r.fulfill(
+          who.manager && enabledModules.includes("team")
+            ? { json: { suspended: [] } }
+            : { status: 403, json: { error: "Manager access required." } },
+        ),
+      );
       // The week's games and held changes. Registered later, so they win over the glob above.
       await page.route(`${origin}/api/team/overview-games**`, (r) =>
         r.fulfill({ json: { teams: [], games: [], last: [] } }),
+      );
+      // The menu counts the players who wait for a look.
+      await page.route(`${origin}/api/team/players**`, (r) =>
+        r.fulfill({
+          json: {
+            guildId: guild,
+            manager: true,
+            csrf: fixture.csrf,
+            players: [],
+            total: 0,
+          },
+        }),
       );
       await page.route(`${origin}/api/team/league**`, (r) =>
         r.fulfill({
@@ -386,6 +412,8 @@ try {
         reads,
         changeRole: (next) => {
           who = roles[next];
+          // What is read again with the profile is asked before the answer can say the role changed.
+          changing = true;
         },
       });
       assert.deepEqual(failures, [], `${size} ${label}: page errors`);
@@ -531,7 +559,12 @@ try {
               ".shell-bar__place, a.shell-everything__row",
             );
             await tabs.first().waitFor({ state: "attached" });
-            const before = await tabs.allTextContents();
+            // A tab's count arrives with the totals; its name and place do not change.
+            const names = async () =>
+              (await tabs.allTextContents()).map((text) =>
+                text.replace(/\s*\d+ to fix$/, ""),
+              );
+            const before = await names();
             held.resolve();
             await page
               .getByRole("heading", { name: "To fix", exact: true })
@@ -544,7 +577,12 @@ try {
             assert.deepEqual(
               [...new Set(reads)]
                 .filter((path) => path.startsWith("/api/team/"))
-                .filter((path) => path !== "/api/team/overview")
+                // The menu reads its counts when it is on the screen, so it depends on the width.
+                .filter(
+                  (path) =>
+                    path !== "/api/team/overview" &&
+                    path !== "/api/team/suspensions",
+                )
                 .sort(),
               [
                 "/api/team/league",
@@ -552,7 +590,7 @@ try {
                 "/api/team/players",
               ],
             );
-            assert.deepEqual(await tabs.allTextContents(), before);
+            assert.deepEqual(await names(), before);
             assert.equal(reads.includes("/api/dashboard"), false);
             const links = await menuLinks();
             for (const name of [
@@ -712,7 +750,21 @@ try {
         }
         await page.goBack();
         await page.waitForURL(address);
-        assert.ok(!reads.includes("/api/team/overview-games"));
+        // An open menu counts what waits; Sharpening pages read nothing else of the teams.
+        assert.deepEqual(
+          reads.filter(
+            (path) =>
+              path.startsWith("/api/team/") &&
+              ![
+                "/api/team/overview",
+                "/api/team/overview-games",
+                "/api/team/suspensions",
+                "/api/team/players",
+                "/api/team/league",
+              ].includes(path),
+          ),
+          [],
+        );
 
         if (!compact) {
           // The app switcher opens over the page; This week replaces it.
@@ -851,7 +903,12 @@ try {
           assert.deepEqual(
             [...new Set(reads)]
               .filter((path) => path.startsWith("/api/team/"))
-              .filter((path) => path !== "/api/team/overview")
+              // The menu reads its counts when it is on the screen, so it depends on the width.
+              .filter(
+                (path) =>
+                  path !== "/api/team/overview" &&
+                  path !== "/api/team/suspensions",
+              )
               .sort(),
             [
               "/api/team/league",
@@ -916,6 +973,8 @@ try {
           assert.deepEqual(await menuLinks(), [
             "This week",
             "Sync history",
+            // Teams keeps its place while it is off.
+            "Teams",
             "Roles",
             "Channels",
             "Settings",
@@ -1053,7 +1112,22 @@ try {
         "manager",
         ALL,
         async ({ page, shot }) => {
-          await page.route(`${origin}/api/team/game**`, (r) =>
+          // The list stands beside the game on a wide screen and reads for itself.
+          await page.route(`${origin}/api/team/games**`, (r) =>
+            r.fulfill({
+              json: {
+                manager: true,
+                now: nowSeconds,
+                timeZone: "America/Los_Angeles",
+                guildId: guild,
+                csrf: fixture.csrf,
+                teams: [{ id: "t1", name: "Ice Owls" }],
+                games: [],
+                seasons: [],
+              },
+            }),
+          );
+          await page.route(`${origin}/api/team/game?*`, (r) =>
             r.fulfill({
               json: {
                 id: "g1",
@@ -1105,45 +1179,45 @@ try {
             }),
           );
           await page.goto(`${origin}/games/g1?guild=${guild}`);
-          await page.locator(".game-hero").waitFor();
+          // The game stands beside the list on a wide screen and over it otherwise.
+          const pane = page
+            .getByRole("region", { name: "Northshore", exact: true })
+            .or(page.getByRole("dialog", { name: "Northshore", exact: true }));
+          await pane.waitFor();
+          for (const side of ["Ice Owls", "Northshore"])
+            assert.equal(
+              await pane.getByRole("img", { name: side, exact: true }).count(),
+              1,
+              `${size} ${state}: ${side} crest`,
+            );
           assert.equal(
-            await page.locator(".game-hero .crest").count(),
-            2,
-            `${size} ${state}: crests`,
-          );
-          assert.equal(
-            await page
-              .locator(score ? '.game-hero [aria-label="5 to 3"]' : ".nr-seg")
-              .count(),
+            await (score
+              ? pane.getByText("Ice Owls 5, Northshore 3", { exact: true })
+              : pane.getByRole("img", { name: /^\d{1,2}:\d\d [AP]M$/ })
+            ).count(),
             1,
             `${size} ${state}: time or score`,
           );
-          await page.getByText("Locker room 3").waitFor();
-          await page.getByText("Dark jersey").waitFor();
-          const hero = page.locator(".game-hero");
-          await hero.getByText("Home ·", { exact: true }).waitFor();
-          const guide = hero.getByRole("link", {
-            name: "Rink guide, Sno-King Kirkland",
-          });
+          await pane.getByText("Locker room 3").waitFor();
+          await pane.getByText("Dark jersey").waitFor();
+          await pane.getByText("Home", { exact: true }).waitFor();
+          assert.equal(await pane.getByText(/\b(Home|Away)\b/).count(), 1);
+          const guide = pane.getByRole("link", { name: "Sno-King Kirkland" });
           await guide.waitFor();
           const href = new URL(await guide.getAttribute("href"), origin);
           assert.equal(href.pathname, "/rinks/kirkland");
           assert.equal(href.search, "");
           assert.equal(href.hash, "");
-          assert.doesNotMatch(
-            await page.locator(".game-toolbar").textContent(),
-            /\b(Home|Away)\b/,
-          );
           await shot("page");
           if (enter) {
             // The shared result form: both score fields, how it ended, Save in the footer, nothing wider than the screen.
             await page.getByRole("button", { name: "Enter result" }).click();
-            const dialog = page.getByRole("dialog", { name: "Enter result" });
-            await dialog.waitFor();
-            assert.equal(await dialog.locator("input[type=number]").count(), 2);
-            await dialog.getByRole("button", { name: "Save" }).waitFor();
-            await dialog.getByRole("button", { name: "Save" }).click();
-            await dialog.getByText("Required.").first().waitFor();
+            // The form stands where the game stood.
+            const form = pane.getByRole("group", { name: /no score yet$/ });
+            await form.waitFor();
+            assert.equal(await pane.getByRole("textbox").count(), 2);
+            await pane.getByRole("button", { name: "Save" }).click();
+            await pane.getByText("Add the score first.").waitFor();
             await shot("result-form");
           }
         },
@@ -1296,6 +1370,7 @@ try {
         assert.deepEqual(await menuLinks(), [
           "This week",
           "Sync history",
+          "Teams",
           "Roles",
           "Channels",
           "Settings",
@@ -1346,12 +1421,14 @@ try {
           .getByRole("heading", { name: "To fix", exact: true })
           .waitFor();
         const links = await menuLinks();
-        for (const name of ["Games", "Players", "Teams", "League sync"])
+        for (const name of ["Games", "Players", "League sync"])
           assert.equal(
             links.includes(name),
             false,
             `${size}: ${name} shown with Teams off`,
           );
+        // Teams keeps its place: its page turns the module on.
+        assert.ok(links.includes("Teams"), `${size}: no way back to Teams`);
         await shot("menu");
       },
     );

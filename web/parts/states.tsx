@@ -36,7 +36,7 @@ export const states: States = {
     </>
   ),
   Loading: () => <Pending />,
-  "Loading a page": () => <Pending page />,
+  "Loading a page": () => <Pending page name="Calendar" />,
   "In flight": () => <InFlight>Saving</InFlight>,
   Notices: () => (
     <>

@@ -930,6 +930,8 @@ export function removeTeamGames(sql: Sql, teamId: string) {
         sql.exec(`DELETE FROM ${table} WHERE game_id = ?`, id);
     sql.exec("DELETE FROM game_changes WHERE game_id = ?", id);
   }
+  if (tableExists(sql, "hone_film_sides"))
+    sql.exec("DELETE FROM hone_film_sides WHERE team_id = ?", teamId);
   sql.exec(
     "UPDATE games SET opponent_team_id = NULL WHERE opponent_team_id = ?",
     teamId,

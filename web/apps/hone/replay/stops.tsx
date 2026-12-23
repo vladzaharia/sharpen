@@ -10,7 +10,7 @@ import { usePlayhead } from "./use-playhead";
 export const questions: Record<Metric, readonly [string, string, string]> = {
   onTime: [
     "Which teammate is trying to stay onside?",
-    "As the puck clears the line, is a supporting skate touching the line or neutral ice?",
+    "Did your teammate keep a skate back until the puck crossed?",
     "Where can that skater take a pass?",
   ],
   touch: [
@@ -85,7 +85,7 @@ export const questions: Record<Metric, readonly [string, string, string]> = {
   ],
   offside: [
     "Which teammate is ahead of the puck?",
-    "As the whole puck enters, is a supporting skate touching the line or neutral ice?",
+    "Did your teammate keep a skate back until the whole puck was in?",
     "Do all our attackers clear the zone together?",
   ],
   retrieval: [
@@ -180,7 +180,7 @@ export const questions: Record<Metric, readonly [string, string, string]> = {
   ],
   scout15: [
     "Does their puck carrier slow near our blue line?",
-    "Is either of their wing’s skates touching the line or neutral ice as the puck enters?",
+    "Did their wing keep a skate back until the puck crossed?",
     "Where is their wing once the whole puck is in?",
   ],
 };

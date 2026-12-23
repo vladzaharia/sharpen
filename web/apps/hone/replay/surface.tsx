@@ -59,7 +59,7 @@ import {
 } from "./lens";
 import { measuredPuck, paintPuck, puckDots } from "./puck-layer";
 import { type OpeningPath, routeTarget } from "./route-open";
-import { paintShirts } from "./shirts";
+import { onlyPrint, paintShirts } from "./shirts";
 import styles from "./surface.css?url";
 import { extendTrail, paintTrail, type SkateTrail } from "./trail";
 
@@ -104,6 +104,8 @@ type Settings = {
   showPuck?: boolean;
   puckFocus?: number;
   focus?: ReplayFocus;
+  /** The print of the player the stop on screen is about. */
+  cited?: number;
   onManualChange?: (manual: boolean) => void;
   onFollowChange?: (following: boolean) => void;
   onSearching?: (key: number | null | undefined) => void;
@@ -286,6 +288,7 @@ function observations(
   following?: ReplaySpot,
   trail?: SkateTrail,
   puck?: Point[],
+  cited?: ReplaySpot,
 ) {
   const unit = Math.max(1, Math.min(1.6 * density, ctx.canvas.width / 720));
   const left = (ctx.canvas.width - width) / 2,
@@ -303,23 +306,26 @@ function observations(
   const feet: Point[] = [];
   const rx = unit * (view ? 9 : 6),
     ry = rx * 0.44;
+  // Once one player is in question, picked or cited by the stop, only that
+  // one is ringed. Until then every ring is somewhere to press.
+  const ringed = following ?? cited;
   for (const spot of spots) {
-    if (spot === following) continue;
     const p = contact(spot, view);
     if (!p) continue;
     const x = p[0] * width,
       y = p[1] * height;
     if (marks.length) feet.push([x, y]);
+    if (ringed) continue;
     ctx.moveTo(x + rx, y);
     ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
   }
   ctx.strokeStyle = "black";
   ctx.lineWidth = unit * 3.5;
   ctx.stroke();
-  ctx.strokeStyle = following ? "white" : accent;
+  ctx.strokeStyle = accent;
   ctx.lineWidth = unit * 1.8;
   ctx.stroke();
-  const target = following && contact(following, view);
+  const target = ringed && contact(ringed, view);
   if (target) {
     const x = target[0] * width,
       y = target[1] * height;
@@ -410,7 +416,7 @@ function observations(
       density,
       font,
       accent,
-      following,
+      following ?? cited,
     );
   }
   ctx.restore();
@@ -699,7 +705,13 @@ export function mountSurface(
           height,
         );
     }
-    const spots = !jersey && overlay && lens ? tick?.[4] : null;
+    // At a stop the player it is about is ringed, with the overlay off too.
+    const about =
+      !jersey && lens && video.paused && settings.cited !== undefined
+        ? onlyPrint(tick?.[4] ?? [], settings.cited)
+        : undefined;
+    const spots =
+      !jersey && lens ? (overlay ? tick?.[4] : about ? [about] : null) : null;
     const puck =
       settings.showPuck !== false && trail?.length
         ? puckDots(trail, (mark) => project(mark, view))
@@ -721,6 +733,7 @@ export function mountSurface(
         following?.hidden ? undefined : following?.spot,
         settings.skateLine ? following?.trail : undefined,
         puck,
+        about,
       );
     const paused =
       settings.onViewChange &&

@@ -1,4 +1,4 @@
-import { ClipboardList, SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import {
   Button,
@@ -8,7 +8,7 @@ import {
   SearchField,
   SelectField,
 } from "../../../../packages/ui/src";
-import { TRAINING_TITLES } from "../../../../src/copy";
+import type { TRAINING_TITLES } from "../../../../src/copy";
 import {
   compareTraining,
   effortLabels,
@@ -21,8 +21,7 @@ import {
   sortOptions,
 } from "../../../../src/training/platform";
 import { plural } from "../../../team/format";
-import { ToggleGroup, TrainingStats } from "../lesson";
-import { Heading } from "./drill";
+import { TrainingStats } from "../lesson";
 import styles from "./library.css?url";
 
 export function LibraryStyles() {
@@ -31,72 +30,8 @@ export function LibraryStyles() {
   ) : null;
 }
 
-const tabs = ["sessions", "skills", "library", "log"] as const;
-export type TrainingPage = (typeof tabs)[number];
+export type TrainingPage = "sessions" | "skills" | "library" | "log";
 export type Surface = keyof typeof TRAINING_TITLES;
-
-export function TrainingHeader({
-  surface,
-  title = TRAINING_TITLES[surface],
-  staff = false,
-  tab,
-  browse,
-  back,
-  busy,
-  plan,
-  count,
-  viewPlan,
-}: {
-  surface: Surface;
-  title?: string;
-  staff?: boolean;
-  tab: TrainingPage;
-  browse: (tab: TrainingPage) => void;
-  back: () => void;
-  busy: boolean;
-  plan: string;
-  count: number;
-  viewPlan: () => void;
-}) {
-  const ice = surface === "onice";
-  return (
-    <>
-      <LibraryStyles />
-      <Heading title={title} back={back} busy={busy}>
-        <div className="hp-training-nav">
-          <ToggleGroup
-            label={title}
-            labels={[
-              ice ? "Sessions" : "Workouts",
-              "Skills",
-              ice ? "Drills" : "Exercises",
-              ...(staff ? [] : ["Log"]),
-            ]}
-            active={tabs.indexOf(tab)}
-            set={(i) => {
-              const next = tabs[i];
-              if (next && next !== tab && !busy) browse(next);
-            }}
-          />
-        </div>
-        <Button
-          className="hp-open-plan"
-          aria-label={
-            count
-              ? `${plan} · ${plural(count, ice ? "drill" : "exercise")}`
-              : plan
-          }
-          onClick={viewPlan}
-          disabled={busy}
-        >
-          <ClipboardList size={18} aria-hidden />
-          <span>{plan}</span>{" "}
-          {count > 0 && <span className="hp-plan-count">{count}</span>}
-        </Button>
-      </Heading>
-    </>
-  );
-}
 
 export type Selection = {
   query?: string;
@@ -159,140 +94,8 @@ export function Choice({
   );
 }
 
-export function RatingFilters({
-  filters,
-  patch,
-  lengths: available,
-}: {
-  filters: Selection;
-  patch: (value: Partial<Selection>) => void;
-  lengths?: readonly string[];
-}) {
-  return (
-    <>
-      <Choice
-        label="Difficulty"
-        value={filters.level}
-        options={levels}
-        set={(v) => patch({ level: v === levels[0] ? undefined : v })}
-      />
-      <Choice
-        label="Intensity"
-        value={filters.intensity}
-        options={effortLabels}
-        set={(v) => patch({ intensity: v === effortLabels[0] ? undefined : v })}
-      />
-      {available && (
-        <Choice
-          label="Length"
-          value={filters.duration}
-          options={available}
-          set={(v) => patch({ duration: v === lengths[0] ? undefined : v })}
-        />
-      )}
-    </>
-  );
-}
-
 type Item = "exercise" | "drill" | "workout" | "session" | "skill";
 const sortingWithoutTime = sortOptions.filter((o) => o !== "Shortest");
-
-export function Catalog({
-  item,
-  total,
-  query,
-  setQuery,
-  filters,
-  narrow,
-  expanded,
-  toggle,
-  quick,
-  sort,
-  setSort,
-  clear,
-  children,
-  empty,
-  actions,
-}: {
-  item: Item;
-  total: number;
-  query?: string;
-  setQuery: (value: string) => void;
-  filters?: ReactNode;
-  narrow?: number;
-  expanded?: boolean;
-  toggle?: () => void;
-  quick?: ReactNode;
-  sort?: string;
-  setSort?: (value: string) => void;
-  clear?: (() => void) | false;
-  children: ReactNode;
-  empty?: ReactNode;
-  actions?: ReactNode;
-}) {
-  const id = useId();
-  const title = item[0]?.toUpperCase() + item.slice(1);
-  const sorts = item === "exercise" ? sortingWithoutTime : sortOptions;
-  return (
-    <div className="hp-catalog">
-      <LibraryStyles />
-      <search aria-label={`${title} filters`}>
-        <div className="hp-searchline">
-          <SearchField
-            label={`Search ${item}s`}
-            hideLabel
-            placeholder={`Search ${item}s`}
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            value={query ?? ""}
-            onChange={(e) => setQuery(e.currentTarget.value)}
-          />
-          {filters && (
-            <Button
-              className="hp-filter-button"
-              aria-expanded={!!expanded}
-              aria-controls={id}
-              onClick={toggle}
-            >
-              <SlidersHorizontal size={16} aria-hidden /> Filters
-              {!!narrow && ` · ${narrow}`}
-            </Button>
-          )}
-        </div>
-        {filters ? (
-          <div className="hp-refine" id={id} data-open={expanded || undefined}>
-            {quick}
-            <div className="hp-facets">{filters}</div>
-          </div>
-        ) : (
-          quick
-        )}
-        {actions}
-      </search>
-      <section className="hp-results">
-        <div className="hp-line">
-          <h2 aria-live="polite">{plural(total, item)}</h2>
-          {clear && (
-            <Button variant="quiet" aria-label="Clear filters" onClick={clear}>
-              Clear<span> filters</span>
-            </Button>
-          )}
-          {setSort && (
-            <Choice
-              label="Sort by"
-              hidden
-              options={sorts}
-              value={sort}
-              set={setSort}
-            />
-          )}
-        </div>
-        {total ? children : <Empty>{empty ?? `No ${item}s match.`}</Empty>}
-      </section>
-    </div>
-  );
-}
 
 type BaseRow = {
   id: string;
@@ -357,58 +160,10 @@ export function TrainingList({
   );
 }
 
-export function SkillLibrary({
-  rows,
-  filters: f,
-  change,
-  singleRole,
-}: {
-  rows: (RatedRow & { terms: string[] })[];
-  filters: Selection;
-  change: (next: Selection) => void;
-  singleRole?: boolean;
-}) {
-  const patch = (update: Partial<Selection>) => change({ ...f, ...update });
-  const results = rows
-    .filter(
-      (r) =>
-        fitsTraining(r, f) &&
-        matchesWords(f.query ?? "", [
-          r.title,
-          r.role,
-          ...r.terms,
-          typeof r.meta === "string" ? r.meta : "",
-        ]),
-    )
-    .sort((a, b) => compareTraining(a, b, f.sort, f.query));
-  const count = [f.level, f.intensity].filter(Boolean).length;
-  return (
-    <Catalog
-      item="skill"
-      total={results.length}
-      query={f.query}
-      setQuery={(query) => patch({ query })}
-      sort={f.sort}
-      setSort={(sort) => patch({ sort })}
-      expanded={f.expanded}
-      narrow={count}
-      toggle={() => patch({ expanded: !f.expanded })}
-      filters={<RatingFilters filters={f} patch={patch} />}
-      clear={
-        !!(f.query || count) &&
-        (() => change({ expanded: f.expanded, sort: f.sort, role: f.role }))
-      }
-    >
-      <TrainingList
-        label="Skills library"
-        rows={results}
-        singleRole={singleRole}
-      />
-    </Catalog>
-  );
-}
-
-export function fitsTraining(row: RatedRow, f: Selection) {
+export function fitsTraining(
+  row: Pick<RatedRow, "role" | "rating" | "minutes">,
+  f: Selection,
+) {
   return (
     (!f.role || f.role === row.role) &&
     matchesRating(row.rating, f.level, f.intensity) &&

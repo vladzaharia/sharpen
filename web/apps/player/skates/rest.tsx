@@ -328,14 +328,13 @@ export function EverythingElse() {
   );
 }
 
-export function EmptyStall({ label }: { label?: string }) {
+function EmptyStall() {
   return (
     <div
       {...paintProps("snow")}
       className="stride-skates-rest__stall layer-fill"
-      {...(label
-        ? { role: "img", "aria-label": label }
-        : { "aria-hidden": true })}
+      role="img"
+      aria-label="No skates here yet"
     >
       <SkateArt bare />
     </div>
@@ -346,7 +345,7 @@ export function Stall() {
   const { log, pairId } = useSkates();
   const pairs = log.log?.pairs ?? [];
   const pair = pairs.find(({ id }) => id === pairId);
-  if (!pairs.length) return <EmptyStall label="No skates here yet" />;
+  if (!pairs.length) return <EmptyStall />;
   return (
     <div
       {...paintProps("snow")}

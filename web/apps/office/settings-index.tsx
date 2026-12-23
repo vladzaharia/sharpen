@@ -95,8 +95,11 @@ export function settingsDetail(data: ManagerSettings) {
       if (part === "defaults") return defaultWords(ownOf(data).teams);
       if (part === "messages") return messageWords(data.messageDefaults);
       if (!data.facts) return;
-      if (part === "league") return leagueWords(data.facts.league);
-      if (part === "rulebooks") return bookWords(data.facts.rulebooks);
+      // The Team module answers for both; broken, the row says nothing.
+      const { league, rulebooks } = data.facts;
+      if (part === "league") return league && leagueWords(league);
+      if (part === "rulebooks" && rulebooks !== undefined)
+        return bookWords(rulebooks);
       return;
     }
     if (section === "ice-times")

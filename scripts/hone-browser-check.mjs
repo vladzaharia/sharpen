@@ -24,7 +24,16 @@ import { checkDesk } from "./hone-desk-check.mjs";
 import { checkGoalie } from "./hone-goalie-check.mjs";
 import { checkIce } from "./hone-ice-check.mjs";
 import { checkLearning, checkTeaching } from "./hone-learning-check.mjs";
-import { visitHone } from "./hone-menu.mjs";
+import {
+  drillLibrary,
+  drillRow,
+  filmPlace,
+  hubHeading,
+  libraryRow,
+  openDoor,
+  visitHone,
+  workoutsPlace,
+} from "./hone-menu.mjs";
 import {
   checkAutoplay,
   checkGameReplay,
@@ -74,8 +83,12 @@ import { tally } from "./tally.mjs";
 /** @param {Page} page @param {string} name */
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 /** @param {Page} page @param {string} name */
+const radio = (page, name) => page.getByRole("radio", { name, exact: true });
+/** @param {Page} page @param {string} name */
 const heading = (page, name) =>
-  page.getByRole("heading", { name, exact: true }).waitFor();
+  name === "Hone+" || name === "Training"
+    ? hubHeading(page, name)
+    : page.getByRole("heading", { name, exact: true }).waitFor();
 /** @param {Page} page @param {string} name */
 const places = (page) => page.getByRole("navigation", { name: "Places" });
 /** Next is the app's front, on the bar and atop the side. @param {Page} page */
@@ -283,16 +296,8 @@ async function enter(t, options) {
         state: "hidden",
       });
   }
-  await heading(
-    page,
-    plus
-      ? staff
-        ? "Team coaching"
-        : "My coaching"
-      : staff
-        ? "Team practice"
-        : "My training",
-  );
+  const hub = page.locator(".hone-home");
+  await hub.getByRole("heading", { name, level: 1, exact: true }).waitFor();
   if (staff) {
     assert.equal(
       await page
@@ -301,78 +306,128 @@ async function enter(t, options) {
       0,
     );
     await capture(t, "rally-team-home");
-    const gaps = await page
-      .locator(".hone-dashboard > .hone-film-links + .hone-stack")
-      .evaluateAll((items) =>
-        items.flatMap((practice) => {
-          const links = practice.previousElementSibling;
-          const lead = links?.previousElementSibling;
-          const grid = practice.parentElement;
-          if (
-            !grid ||
-            !lead ||
-            !links ||
-            getComputedStyle(links).gridColumnStart !== "2"
-          )
-            return [];
-          const gap =
-            practice.getBoundingClientRect().top -
-            lead.getBoundingClientRect().bottom;
-          return [gap - Number.parseFloat(getComputedStyle(grid).rowGap)];
-        }),
-      );
-    for (const extra of gaps)
-      assert.ok(Math.abs(extra) < 1, "Practice spacing");
+    // The home is one stack: no block leaves a gap under the one before it.
+    const gaps = await hub.locator("[data-job]").evaluateAll((items) =>
+      // Blocks side by side are two columns; only those sharing one are a stack.
+      items.slice(1).flatMap((block, i) => {
+        const above = /** @type {Element} */ (items[i]).getBoundingClientRect();
+        const box = block.getBoundingClientRect();
+        return box.left < above.right - 1 && above.left < box.right - 1
+          ? [
+              {
+                gap: box.top - above.bottom,
+                // As far as a cut edge lets one block tuck under the other.
+                cut:
+                  above.width *
+                  Number(getComputedStyle(block).getPropertyValue("--tan")),
+              },
+            ]
+          : [];
+      }),
+    );
+    for (const { gap, cut } of gaps)
+      assert.ok(gap > -cut - 1 && gap < 1, "Practice spacing");
   }
   assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
   // What is lit is the bar's place, or in the side the hub's own row.
   const lit = phone ? link : overview;
   assert.equal(await lit.getAttribute("aria-current"), "page");
-  if (options.starter && !staff) {
-    await heading(page, "What to watch for");
-    await button(page, "Open drill").waitFor();
-    assert.equal(
-      await page
-        .getByRole("main")
-        .getByRole("heading", { name: /^(Games|Film room)$/ })
-        .count(),
-      0,
+  const drill = hub.locator('[data-job="drill"]');
+  await drill.waitFor();
+  const jobs = await hub
+    .locator("[data-job]")
+    .evaluateAll((blocks) =>
+      blocks.map((block) => block.getAttribute("data-job")),
     );
+  if (options.starter && !staff) {
+    await drill
+      .getByRole("button", { name: "Start drill", exact: true })
+      .waitFor();
+    assert.deepEqual(jobs, ["drill"]);
     assert.equal(await button(page, "My review").count(), 0);
     assert.equal(await button(page, "Manage film").count(), 0);
     return;
   }
-  if (!options.archive || options.learning) {
-    const opener = button(
-      page,
-      options.skating
-        ? "My review"
-        : options.archive && options.learning
-          ? "Watch play"
-          : "Open drill",
+  // The drill's own action, behind its strip where the film leads.
+  const strip = drill.locator("button.ui-strip__press");
+  const shut = (await strip.count())
+    ? (await strip.getAttribute("aria-expanded")) === "false"
+    : false;
+  if (shut) await strip.click();
+  // Open, the drill's field is painted in the team's color.
+  await page.waitForFunction((color) => {
+    const field = document.querySelector(
+      '.hone-home [data-job="drill"] .ui-stack__field',
     );
-    await opener.waitFor();
+    return field && getComputedStyle(field).backgroundColor === color;
+  }, rgb(colors["--theme-paint"]));
+  if (options.skating) {
+    // With no play of their own to watch, the review is one of the doors of Film and reviews.
+    await drill
+      .getByRole("button", { name: "Start drill", exact: true })
+      .waitFor();
+    await page
+      .locator(".hone-home__tools")
+      .getByRole("button", { name: "Film and reviews", exact: true })
+      .click();
+    const place = filmPlace(page);
+    await place
+      .getByRole("button", { name: "My review", exact: true })
+      .waitFor();
+    await page.keyboard.press("Escape");
+    await place.waitFor({ state: "hidden" });
+  } else if (!options.archive || options.learning)
+    await drill
+      .getByRole("button", {
+        name:
+          options.archive && options.learning ? "Watch play" : "Start drill",
+        exact: true,
+      })
+      .waitFor();
+  else
     assert.equal(
-      await opener.evaluate((el) => getComputedStyle(el).backgroundColor),
-      rgb(colors["--theme-accent"]),
-      "The lead action uses the active team color",
-    );
-  } else
-    assert.equal(
-      await button(page, "Open drill").count(),
+      await drill
+        .getByRole("button", { name: /^(Watch play|Watch clip|My review)$/ })
+        .count(),
       0,
-      "Dates lead an archive with no assigned drill",
+      "No film is assigned to the drill of an archive",
     );
+  if (shut) {
+    // The open block stands first in the page, so the leader is found by name.
+    const lead = hub.locator(`[data-job="${jobs[0]}"] button.ui-strip__press`);
+    await lead.click();
+    await lead.and(page.locator('[aria-expanded="true"]')).waitFor();
+  }
   if (plus) {
-    assert.equal(await page.locator(".hone-destinations").count(), 0);
     assert.equal(await button(page, "Video").count(), 0);
     if (options.archive)
       assert.equal(await button(page, "Reviewed clips").count(), 0);
   } else {
-    await button(page, "OnIce").waitFor();
-    await button(page, "Goalies").waitFor();
-    for (const label of ["Reviews", "Coaching", "Video", "TrainAway"])
-      assert.equal(await button(page, label).count(), 0);
+    // Without Hone+ every other place is behind the drill's Library.
+    await button(page, "Library").click();
+    const library = drillLibrary(page);
+    await library
+      .getByRole("button", { name: "OnIce Training", exact: true })
+      .waitFor();
+    await library
+      .getByRole("button", { name: "Goalie drills", exact: true })
+      .waitFor();
+    for (const label of [
+      "My review",
+      "Team findings",
+      "Player coaching",
+      "Scouting",
+      "Manage film",
+      "Head to head",
+      "Game replays",
+      "Workouts",
+    ])
+      assert.equal(
+        await library.getByRole("button", { name: label, exact: true }).count(),
+        0,
+      );
+    await page.keyboard.press("Escape");
+    await library.waitFor({ state: "hidden" });
   }
   // The place you are in is marked without the team's color, which would stand beside
   // Hone's: the bar puts its cut under it, and the side writes its row heavier.
@@ -414,25 +469,21 @@ async function enter(t, options) {
     primary,
     `${name} team paint`,
   );
-  // Keep the next useful action ahead of drill suggestions on a phone.
-  // Test the actual viewport above the fixed nav, including team themes.
-  const hub = page.locator(".hone-hub");
+  // What leads the stack, and its action above the fixed bar on a phone.
   await page.evaluate(() => document.fonts.ready);
-  const sections = await hub.locator(".hone-grid h2").allTextContents();
-  if (options.archive && !options.learning)
-    assert.equal(sections[0], "Scrimmages");
-  else if (plus)
-    assert.ok(sections.includes(staff ? "Team review" : "Film room"));
-  else assert.equal(sections[0], "Drills");
+  // An archive of scrimmages brings no game replays, so no clips stand over the drill.
+  if (options.archive) {
+    assert.ok(jobs.includes("scrimmages"));
+    assert.equal(jobs.includes("clips"), false);
+    assert.equal(jobs[0], "drill");
+  } else assert.equal(jobs[0], plus ? "clips" : "drill");
   if (plus && t.size[0] === "phone") {
-    const action = button(
-      page,
-      staff
-        ? "Manage film"
-        : options.archive
-          ? `View all ${dates.length}`
-          : "My review",
-    );
+    const lead = hub.locator("[data-job]").first();
+    // One clip with no drill of its own leaves only the film to act on.
+    const action = lead
+      .locator(".hone-home__duo .button")
+      .or(lead.getByRole("button", { name: "Play", exact: true }))
+      .last();
     const box = await action.boundingBox();
     const bar = await page.locator(".shell-bar").boundingBox();
     assert.ok(
@@ -457,17 +508,17 @@ async function enter(t, options) {
 /** @param {Harness} t @param {Traffic} traffic */
 async function practice(t, traffic) {
   const { page } = t;
-  await button(page, "Basics").click();
+  await openDoor(page, "Basics");
   await heading(page, "OnIce Training");
-  await button(page, "Three-point handles").waitFor();
-  await button(page, "Clear filters").click();
+  await drillRow(page, "Three-point handles").waitFor();
+  await button(page, "Clear").click();
   await heading(page, "36 drills");
   await page.getByLabel("Search drills").fill("Staggered entry");
-  await button(page, "Staggered entry").click();
+  await drillRow(page, "Staggered entry").click();
   await heading(page, "Staggered entry");
-  await button(page, "Solo").click();
+  await radio(page, "Solo").click();
   await heading(page, "Carry over the blue line");
-  await button(page, "Pair").click();
+  await radio(page, "Pair").click();
   await heading(page, "Staggered entry");
   const sweaters = page.locator(".hone-rink [data-jersey] text");
   assert.deepEqual((await sweaters.allTextContents()).sort(), ["19", "B"]);
@@ -476,8 +527,10 @@ async function practice(t, traffic) {
     .getByText("Blue line", { exact: true })
     .waitFor();
   assert.match(
-    (await page.locator('.hone-cue p[aria-hidden="false"]').textContent()) ??
-      "",
+    (await page
+      .locator(".hone-drill-page__beats button")
+      .first()
+      .textContent()) ?? "",
     /^#19 starts wide with B /,
   );
   const start = button(page, "Start drill");
@@ -485,9 +538,11 @@ async function practice(t, traffic) {
     start.boundingBox(),
     button(page, "Add to plan").boundingBox(),
   ]);
-  assert.ok(play && add && play.height >= 44);
-  assert.equal(play.y, add.y);
-  assert.equal(play.height, add.height);
+  assert.ok(play && add && play.height >= 44 && add.height >= 44);
+  assert.ok(
+    add.y >= play.y + play.height,
+    "Add to plan sits clear of Start drill",
+  );
   assert.equal(
     await start.evaluate((el) => {
       const text = document.createRange();
@@ -502,13 +557,13 @@ async function practice(t, traffic) {
     "Start drill stays on one line",
   );
   assert.match(
-    (await page.locator(".hp-people .hp-duration").textContent()) ?? "",
-    /^\d+ min$/,
+    (await page.locator(".hone-drill-page__fact").first().textContent()) ?? "",
+    /^\d+ min, 2 skaters$/,
   );
-  await button(page, "Save drill").click();
-  await button(page, "Unsave drill").waitFor();
+  await button(page, "Save").click();
+  await button(page, "Saved").waitFor();
   await button(page, "Add to plan").click();
-  await button(page, "Remove from plan").waitFor();
+  await button(page, "In plan").waitFor();
   assert.deepEqual(
     traffic.writes.map((w) => w.action === "practice" && w.change.op),
     ["favorite", "edit"],
@@ -534,8 +589,12 @@ async function practice(t, traffic) {
   await button(page, "Pause timer").click();
   await button(page, "Complete drill").click();
   await heading(page, "OnIce Training");
-  await page.locator(".hp-history summary").click();
-  await button(page, "Staggered entry").waitFor();
+  await radio(page, "Log").click();
+  await page.locator(".hone-library__ses").first().click();
+  await page
+    .locator("button.hone-library__row")
+    .filter({ hasText: "Staggered entry" })
+    .waitFor();
   const completion = traffic.writes[2];
   assert.ok(completion?.action === "practice");
   assert.ok(
@@ -550,11 +609,11 @@ async function practice(t, traffic) {
     people: 2,
     goalie: false,
   });
-  await button(page, "Sessions").click();
+  await radio(page, "Sessions").click();
   await heading(page, "34 sessions");
   const [header, catalog] = await Promise.all([
-    page.locator(".hp-heading").boundingBox(),
-    page.locator(".hp-catalog").boundingBox(),
+    page.locator(".hone-library__top").boundingBox(),
+    page.locator(".hone-library").boundingBox(),
   ]);
   assert.ok(header && catalog);
   assert.equal(
@@ -578,7 +637,7 @@ async function savedSession(t, traffic) {
     .textContent();
   assert.ok(first);
   await button(page, "Back").click();
-  await heading(page, "Team practice");
+  await hubHeading(page, "Training");
   await button(page, "Run practice").click();
   await heading(page, first);
   await button(page, "Back").click();
@@ -586,7 +645,7 @@ async function savedSession(t, traffic) {
     .getByRole("dialog", { name: "End practice?" })
     .getByRole("button", { name: "End practice", exact: true })
     .click();
-  await heading(page, "Team practice");
+  await hubHeading(page, "Training");
   assert.deepEqual(
     traffic.writes.map((w) => w.action === "practice" && w.change.op),
     ["build"],
@@ -670,20 +729,36 @@ async function clips(t, traffic) {
   assert.equal(await video.count(), 0);
 }
 
+/** The home is a stack: a job that is not open shows its name alone.
+ * @param {Page} page @param {"prep" | "scrimmages"} job */
+async function openJob(page, job) {
+  const press = page.locator(`.hone-home [data-job="${job}"] .ui-strip__press`);
+  await press.waitFor();
+  if ((await press.getAttribute("aria-expanded")) !== "true")
+    await press.click();
+}
+
 /** @param {Harness} t @param {Traffic} traffic */
 async function player(t, traffic) {
   const { page } = t;
   await capture(t, "stride");
   await checkGameReplay(t, traffic, {}, capture);
+  // The findings and their examples stand on the game's preparation.
+  await openJob(page, "prep");
+  await button(page, "Game prep").click();
+  await heading(page, "Game prep");
   await page
-    .getByRole("button", { name: /^History and examples · On-time entries/ })
+    .getByRole("button", { name: "History and examples" })
+    .first()
     .click();
   await heading(page, "Film room");
   await heading(page, "Teaching example");
   await heading(page, "Recent games");
   assert.deepEqual(traffic.clips, []);
   await button(page, "Back").click();
-  await heading(page, "My coaching");
+  await heading(page, "Game prep");
+  await button(page, "Back").click();
+  await hubHeading(page, "Hone+");
   await gameOnNext(t);
   const prep = page.getByRole("link", { name: /Game prep/ });
   await prep.waitFor();
@@ -700,7 +775,8 @@ async function player(t, traffic) {
   await heading(page, "Staggered entry");
   await button(page, "Add to plan").waitFor();
   if (t.size[0] === "tablet") await capture(t, "drill");
-  await checkStepPaint(page);
+  // The drill page writes its steps out; no track stands over them.
+  await heading(page, "Steps");
 }
 
 /** The range can cover part of Setup even when hit testing and the boxes
@@ -722,10 +798,12 @@ async function checkStepPaint(page) {
 /** @param {Harness} t @param {Traffic} traffic */
 async function staffReview(t, traffic) {
   const { page } = t;
-  await button(page, "Manage film").waitFor();
+  await hubHeading(page, "Hone+");
   await capture(t, "rally");
+  const home = page.url();
   await checkGameReplay(t, traffic, { staff: true }, capture);
-  await checkDesk({ page, origin, output });
+  await page.goto(home);
+  await openJob(page, "prep");
   await button(page, "Opponent brief").click();
   await button(page, "Bench").click();
   await page
@@ -751,6 +829,9 @@ async function staffReview(t, traffic) {
   await button(page, "Catch in stride").click();
   await heading(page, "Catch in stride");
   assert.deepEqual(traffic.clips, []);
+  await page.goto(home);
+  await hubHeading(page, "Hone+");
+  await checkDesk({ page, origin, output });
 }
 
 /** @param {Harness} t @param {Traffic} traffic */
@@ -874,12 +955,21 @@ async function scrimmageRink(page) {
     await lit.getAttribute("aria-label"),
     "Rink 3, Virginia Mason Franciscan Health",
   );
+  // Where the guide lies over the page, the page under it is out of reach.
+  const covered = () =>
+    place.evaluate(
+      (node) =>
+        node.closest('[inert], [aria-hidden="true"], [data-base-ui-inert]') !==
+        null,
+    );
+  if ((page.viewportSize()?.width ?? 0) < 1100) assert.ok(await covered());
   const opened = new URL(page.url());
   assert.equal(opened.pathname, report.pathname);
   assert.equal(opened.searchParams.get("side"), "rink/iceplex/3");
   await guide.getByRole("button", { name: "Close", exact: true }).click();
   await guide.waitFor({ state: "hidden" });
   assert.equal(page.url(), report.href);
+  assert.equal(await covered(), false);
 }
 
 /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
@@ -887,12 +977,10 @@ async function scrimmages(t, traffic, { staff }) {
   const { page } = t;
   const screen = staff ? "rally" : "stride";
   await capture(t, `${screen}-archive-home`);
-  const archive = button(
-    page,
-    staff ? "Scrimmages" : `View all ${dates.length}`,
-  );
+  const archive = button(page, `View all ${dates.length}`);
+  await openJob(page, "scrimmages");
   if (!staff) {
-    await page.getByRole("button", { name: /Jan 5 · vs Visitors/ }).click();
+    await page.getByRole("button", { name: /Jan 5, Visitors/ }).click();
     await heading(page, "Scrimmages");
     assert.equal(
       await page.getByRole("combobox", { name: "Scrimmage date" }).inputValue(),
@@ -900,6 +988,7 @@ async function scrimmages(t, traffic, { staff }) {
     );
     await button(page, "Back").click();
   }
+  await openJob(page, "scrimmages");
   await archive.click();
   await heading(page, "Scrimmages");
   const date = page.getByRole("combobox", { name: "Scrimmage date" });
@@ -1057,10 +1146,7 @@ async function gated(t, traffic, { staff, tier }) {
   const entry = new URL(page.url());
   entry.searchParams.set("section", staff ? "scouting" : "video");
   await page.goto(entry.href);
-  await heading(
-    page,
-    tier === "plus" ? "My coaching" : staff ? "Team practice" : "My training",
-  );
+  await hubHeading(page, tier === "plus" ? "Hone+" : "Training");
   assert.equal(
     await page.getByRole("heading", { name: /^(Scouting|Game film)$/ }).count(),
     0,
@@ -1069,7 +1155,7 @@ async function gated(t, traffic, { staff, tier }) {
     for (const route of ["away", "findings", "coaching", "watch"]) {
       entry.searchParams.set("section", route);
       await page.goto(entry.href);
-      await heading(page, staff ? "Team practice" : "My training");
+      await hubHeading(page, "Training");
       assert.equal(
         await page.locator(".hone-away,.hone-review,.hone-learn").count(),
         0,
@@ -1077,7 +1163,7 @@ async function gated(t, traffic, { staff, tier }) {
     }
     entry.searchParams.set("section", "scrimmages");
     await page.goto(entry.href);
-    await heading(page, staff ? "Team practice" : "My training");
+    await hubHeading(page, "Training");
     assert.equal(await button(page, "Scrimmages").count(), 0);
     for (const [section, game] of Object.entries({
       replays: gameId,
@@ -1087,7 +1173,7 @@ async function gated(t, traffic, { staff, tier }) {
       entry.searchParams.set("game", game);
       entry.searchParams.set("replay", "24");
       await page.goto(entry.href);
-      await heading(page, staff ? "Team practice" : "My training");
+      await hubHeading(page, "Training");
       assert.equal(await button(page, "Game replays").count(), 0);
       assert.equal(await button(page, "Watch replay").count(), 0);
       assert.equal(
@@ -1102,7 +1188,8 @@ async function gated(t, traffic, { staff, tier }) {
     const reads = traffic.reads;
     entry.searchParams.set("team", "outside");
     await page.goto(entry.href);
-    await page.getByText("No team selected.").waitFor();
+    await page.getByRole("heading", { name: /^No team ?selected$/ }).waitFor();
+    await page.getByRole("link", { name: "Blue Team", exact: true }).waitFor();
     assert.equal(
       traffic.reads,
       reads,
@@ -1235,19 +1322,34 @@ async function practiceDraft(t, traffic) {
   const { page } = t;
   const origin = page.url();
   await visitHone(page, "OnIce Training");
-  await button(page, "My plan").click();
+  /** @param {string} name */
+  const tab = (name) => page.getByRole("radio", { name, exact: true });
+  // A phone's way into a plan with no drills yet is beside the drills.
+  const mine = page.getByRole("button", { name: /^My plan/ });
+  const drills = async () => {
+    await tab("Drills").click();
+    await mine.waitFor();
+  };
+  // A tab is a step of its own inside the editor: Back over it asks nothing.
+  const sessions = async () => {
+    await page.evaluate(() => history.back());
+    await tab("Sessions").and(page.locator(":checked")).waitFor();
+  };
+  await drills();
+  await mine.click();
   const minutes = page.getByRole("spinbutton", {
     name: "Minutes",
     exact: true,
   });
   await minutes.fill("42");
   await page.goBack();
-  await button(page, "My plan").waitFor();
-  const training = page.url();
+  await mine.waitFor();
   await page.goForward();
   assert.equal(await minutes.inputValue(), "42");
   await page.goBack();
-  await button(page, "My plan").waitFor();
+  await mine.waitFor();
+  await sessions();
+  const training = page.url();
   // The first Back stays in the practice editor. Leaving it asks once.
   await page.evaluate(() => history.back());
   const discard = page.getByRole("dialog", {
@@ -1258,10 +1360,12 @@ async function practiceDraft(t, traffic) {
   await page.waitForURL(training);
   // The question took a history entry of its own, so nothing lies ahead: the
   // draft is reached through its button.
-  await button(page, "My plan").click();
+  await drills();
+  await mine.click();
   assert.equal(await minutes.inputValue(), "42");
   await button(page, "Back").click();
-  await button(page, "My plan").waitFor();
+  await mine.waitFor();
+  await sessions();
   await page.evaluate(() => history.back());
   await discard.getByRole("button", { name: "Discard", exact: true }).click();
   await page.waitForURL(origin);
@@ -1274,7 +1378,8 @@ async function practiceDraft(t, traffic) {
 async function draftKeepsTeam(t) {
   const { page } = t;
   await visitHone(page, "OnIce practice");
-  await button(page, "Group plan").click();
+  await page.getByRole("radio", { name: "Drills", exact: true }).click();
+  await page.getByRole("button", { name: /^Group plan/ }).click();
   await page
     .getByRole("spinbutton", { name: "Minutes", exact: true })
     .fill("42");
@@ -1316,7 +1421,7 @@ async function trainingLinks(t, traffic, options) {
   await visitHone(page, title);
   await heading(page, title);
   const sessions = page.url();
-  await button(page, "Drills").click();
+  await radio(page, "Drills").click();
   const search = page.getByRole("searchbox", {
     name: "Search drills",
     exact: true,
@@ -1325,10 +1430,10 @@ async function trainingLinks(t, traffic, options) {
   const drills = page.url();
   assert.equal(new URL(drills).searchParams.get("section"), "library");
   assert.notEqual(drills, sessions);
-  await button(page, "Staggered entry").click();
+  await drillRow(page, "Staggered entry").click();
   await heading(page, "Staggered entry");
   assert.equal(new URL(page.url()).searchParams.get("detail"), "2s");
-  await button(page, "Solo").click();
+  await radio(page, "Solo").click();
   await heading(page, "Carry over the blue line");
   const link = new URL(page.url());
   assert.equal(link.searchParams.get("team"), "t1");
@@ -1340,9 +1445,7 @@ async function trainingLinks(t, traffic, options) {
   assert.equal(page.url(), drills);
   assert.equal(await search.inputValue(), "Staggered entry");
   await page.goBack();
-  await button(page, "Sessions")
-    .and(page.locator('[aria-pressed="true"]'))
-    .waitFor();
+  await radio(page, "Sessions").and(page.locator(":checked")).waitFor();
   assert.equal(page.url(), sessions);
   await page.goForward();
   await search.waitFor();
@@ -1362,8 +1465,8 @@ async function trainingLinks(t, traffic, options) {
     await other.page.goto(link.href);
     await heading(other.page, "Carry over the blue line");
     assert.equal(
-      await button(other.page, "Solo").getAttribute("aria-pressed"),
-      "true",
+      await other.page.getByRole("radio", { name: "Solo" }).isChecked(),
+      true,
     );
     await capture(other, "linked-drill");
     assert.deepEqual(fresh.writes, []);
@@ -1403,8 +1506,11 @@ async function checkTrainingFromHome() {
         assert.equal(await offer.count(), 0);
       }
       await visitHone(page, "TrainAway Training");
-      await heading(page, "TrainAway Training");
-      await button(page, "First strides").waitFor();
+      await workoutsPlace(page);
+      await page
+        .getByRole("list", { name: "Workouts", exact: true })
+        .getByRole("button", { name: "First strides", exact: true })
+        .waitFor();
       await capture(t, dismiss ? "after-offer" : "with-offer");
       assert.equal(
         await page
@@ -1465,9 +1571,9 @@ async function checkHealth(platform, staff) {
     await installPhone(page, origin, platform, agenda);
     await page.goto(staff ? url() : playerUrl(origin));
     await visitHone(page, staff ? "OnIce practice" : "OnIce Training");
-    await button(page, "Drills").click();
+    await radio(page, "Drills").click();
     await page.getByLabel("Search drills").fill("Staggered entry");
-    await button(page, "Staggered entry").click();
+    await drillRow(page, "Staggered entry").click();
     assert.equal(await button(page, "Send to Apple Watch").count(), 0);
     if (staff) {
       await button(page, "Time drill").click();
@@ -1486,7 +1592,7 @@ async function checkHealth(platform, staff) {
     await button(page, "Start timer").waitFor();
     await context.clock.fastForward("03:00");
     await button(page, "Complete drill").click();
-    await page.locator(".hp-history summary").first().click();
+    await page.locator(".hone-library__log summary").first().click();
     await save.waitFor();
     await capture(t, `health-${platform}-ice`);
     const saveBox = await save.boundingBox();
@@ -1549,7 +1655,7 @@ async function checkHealth(platform, staff) {
       .getByRole("button", { name: "Finish workout" })
       .click();
     await page
-      .getByRole("list", { name: "Workout log" })
+      .getByRole("list", { name: "Workouts" })
       .getByRole("button", { name: "My workout", exact: true })
       .click();
     await save.waitFor();
@@ -1613,8 +1719,11 @@ async function checkWatch(staff) {
       // Existing goalie drill links still work without changing the saved view.
       await page.goto(`${playerUrl(origin, "/hone")}&team=t1&section=goalies`);
     }
-    await button(page, "Skills").click();
-    await button(page, "Post play").click();
+    await radio(page, "Skills").click();
+    await page
+      .getByRole("list", { name: "Skills" })
+      .getByRole("button", { name: /^Post play/ })
+      .click();
     await heading(page, "Post play");
     if (staff) {
       assert.equal(await send.count(), 0);
@@ -1627,9 +1736,9 @@ async function checkWatch(staff) {
         window.dispatchEvent(new Event("sharpenworkout"));
       });
       await visitHone(page, "OnIce practice");
-      await button(page, "Drills").click();
+      await radio(page, "Drills").click();
       await page.getByLabel("Search drills").fill("Staggered entry");
-      await button(page, "Staggered entry").click();
+      await drillRow(page, "Staggered entry").click();
       await button(page, "Time drill").waitFor();
       assert.equal(await send.count(), 0);
       assert.deepEqual(await requests(), []);
@@ -1740,9 +1849,9 @@ async function checkWatch(staff) {
       assert.equal((await requests()).at(-1).training.acknowledge, ids[1]);
     }
     await visitHone(page, "OnIce Training");
-    await button(page, "Drills").click();
+    await radio(page, "Drills").click();
     await page.getByLabel("Search drills").fill("Staggered entry");
-    await button(page, "Staggered entry").click();
+    await drillRow(page, "Staggered entry").click();
     await send.waitFor();
     await context.clock.fastForward("00:06");
     await capture(t, `watch-${product}-drill`);
@@ -1754,7 +1863,7 @@ async function checkWatch(staff) {
       ),
     );
     await visitHone(page, "TrainAway Training");
-    await button(page, "Skills").click();
+    await radio(page, "Skills").click();
     await button(page, "Tracking").click();
     await send.click();
     await page.waitForFunction(() =>
@@ -1774,8 +1883,8 @@ async function checkWatch(staff) {
       ),
     );
     await button(page, "Back").click();
-    await button(page, "Workouts").click();
-    await button(page, "Build workout").click();
+    await radio(page, "Workouts").click();
+    await button(page, "Build one").click();
     await send.waitFor();
     await send.scrollIntoViewIfNeeded();
     await context.clock.fastForward("00:06");
@@ -1802,6 +1911,30 @@ async function checkWatch(staff) {
     await context.close();
   }
 }
+/** A running session asks before the menu or the browser's Back takes it away,
+ * and staying keeps it with its time. @param {Harness} t */
+async function asksBeforeLeaving({ page, context }) {
+  const time = page.getByRole("timer", { name: "Time left" });
+  const full = await time.textContent();
+  await button(page, "Start timer").click();
+  await context.clock.fastForward("00:05");
+  await button(page, "Pause timer").click();
+  const left = await time.textContent();
+  assert.notEqual(left, full);
+  const address = page.url();
+  const asked = page.getByRole("dialog", { name: "End practice?" });
+  for (const leave of [
+    () => places(page).getByRole("link").first().click(),
+    () => page.evaluate(() => history.back()),
+  ]) {
+    await leave();
+    await asked.getByRole("button", { name: "Continue", exact: true }).click();
+    await asked.waitFor({ state: "hidden" });
+    assert.equal(page.url(), address);
+    assert.equal(await time.textContent(), left);
+  }
+}
+
 /** @param {Harness} t @param {Traffic} traffic */
 async function teamPractice(t, traffic) {
   const { page } = t;
@@ -1810,17 +1943,15 @@ async function teamPractice(t, traffic) {
     current.searchParams.set("section", section);
     current.searchParams.set("detail", "log");
     await page.goto(current.href);
-    await heading(
-      page,
-      section === "onice" ? "OnIce practice" : "Team coaching",
-    );
+    await heading(page, section === "onice" ? "OnIce practice" : "Hone+");
     assert.equal(await page.locator(".hone-away, .hp-log").count(), 0);
-    assert.equal(await button(page, "Log").count(), 0);
+    assert.equal(await radio(page, "Log").count(), 0);
   }
-  await button(page, "Give and go").click();
+  await libraryRow(page, "Sessions", "Give and go").click();
   await button(page, "Run practice").click();
   await button(page, "Switch roles").click();
   await capture(t, "rally-running");
+  await asksBeforeLeaving(t);
   await button(page, "Next drill").click();
   await button(page, "Back").click();
   await page.getByRole("dialog", { name: "End practice?" }).waitFor();
@@ -1830,13 +1961,13 @@ async function teamPractice(t, traffic) {
   await button(page, "End practice").click();
   await heading(page, "Give and go");
   await button(page, "Back").click();
-  await button(page, "Drills").click();
+  await radio(page, "Drills").click();
   await page.getByLabel("Search drills").fill("Staggered entry");
-  await button(page, "Staggered entry").click();
-  await button(page, "Save drill").click();
-  await button(page, "Unsave drill").waitFor();
+  await drillRow(page, "Staggered entry").click();
+  await button(page, "Save").click();
+  await button(page, "Saved").waitFor();
   await button(page, "Add to plan").click();
-  await button(page, "Remove from plan").waitFor();
+  await button(page, "In plan").waitFor();
   await capture(t, "rally-saved-drill");
   assert.deepEqual(
     traffic.writes.map((w) => w.action === "practice" && w.change.op),
@@ -1849,19 +1980,22 @@ async function teamPractice(t, traffic) {
 async function savedInRally(t, traffic) {
   const { page } = t;
   await visitHone(page, "OnIce Training");
-  await button(page, "Log").click();
+  await radio(page, "Log").click();
   await heading(page, "Saved in Rally");
-  await page.locator(".hp-history summary").click();
-  await button(page, "Staggered entry").waitFor();
+  await page.locator(".hone-library__log summary").click();
+  await page
+    .locator(".hone-library__log-in")
+    .getByRole("button", { name: /^Staggered entry/ })
+    .waitFor();
   await capture(t, "rally-history-ice");
   await button(page, "Remove from log").click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Remove", exact: true })
     .click();
-  await page.getByText("No sessions logged.").waitFor();
+  await page.getByText(/Nothing\s*logged/i).waitFor();
   await visitHone(page, "TrainAway Training");
-  await button(page, "Log").click();
+  await radio(page, "Log").click();
   await heading(page, "Saved in Rally");
   await page
     .getByRole("list", { name: "Saved in Rally" })
@@ -1871,12 +2005,16 @@ async function savedInRally(t, traffic) {
   assert.equal(await button(page, "Repeat workout").count(), 0);
   await capture(t, "rally-history-away");
   await button(page, "Back").click();
-  await button(page, "Remove Bodyweight squat from log").click();
+  await page
+    .getByRole("list", { name: "Saved in Rally" })
+    .getByRole("button", { name: "Bodyweight squat", exact: true })
+    .click();
+  await button(page, "Remove").click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Remove", exact: true })
     .click();
-  await page.getByText("No workouts logged.").waitFor();
+  await page.getByText(/Nothing\s*logged\s*yet/i).waitFor();
   assert.deepEqual(
     traffic.writes.map((w) => w.action === "practice" && w.change),
     [
@@ -1897,13 +2035,18 @@ async function skatingReview(t, traffic) {
       duplicateKeys.push(msg.text());
   });
   const back = button(page, "Back");
-  await heading(page, "Film room");
-  await heading(page, "Scrimmages");
-  await heading(page, "Practice");
-  await page.getByText("Total ice", { exact: true }).waitFor();
+  const scrimmages = page.locator('.hone-home [data-job="scrimmages"]');
+  await scrimmages.locator("button.ui-strip__press").click();
+  // Total ice, the shifts and their length.
+  await scrimmages
+    .getByText(/^\d+:\d\d on ice *$/)
+    .first()
+    .waitFor();
+  await scrimmages.getByText(/^\d+ shifts?$/).waitFor();
+  await scrimmages.getByText(/^\d+:\d\d a shift$/).waitFor();
   assert.equal(await page.locator(".hone-skate-film").count(), 0);
   await capture(t, "skating-home");
-  await button(page, "My review").click();
+  await openDoor(page, "My review");
   await page
     .getByText(/toward the middle on 3 shifts across 3 scrimmages/)
     .waitFor();
@@ -2317,14 +2460,21 @@ async function checkTraining() {
           await capture(t, `${staff ? "rally" : "stride"}-${theme}`);
           const library = staff ? "OnIce practice" : "TrainAway Training";
           await visitHone(t.page, library);
-          await heading(t.page, library);
-          await button(t.page, "Filters").click();
-          assert.equal(await button(t.page, "All").count(), 0);
+          if (staff) await heading(t.page, library);
+          else await workoutsPlace(t.page);
+          // The tab that says which part of the library shows.
+          const tabs = staff
+            ? `[role="radiogroup"][aria-label="${library}"]`
+            : 'nav[aria-label="Workouts"]';
           await assertReadable(
             t.page,
-            '.hp-training-nav .button[aria-pressed="true"]',
+            `${tabs} .ui-slab__option:has(:checked)`,
             `Selected library in ${theme}`,
+            // A slab fills the one chosen from a layer of its own.
+            `${tabs} .ui-slab__thumb > i`,
           );
+          await button(t.page, "Filters").click();
+          assert.equal(await button(t.page, "All").count(), 0);
         },
       );
     }

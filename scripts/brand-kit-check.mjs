@@ -10,6 +10,7 @@ import { build } from "esbuild";
 import { fixtureMedia } from "./browser-media.mjs";
 import { chromium } from "./browsers.mjs";
 import { checkHockeyMotion } from "./motion-browser-check.mjs";
+import { writePartStyles } from "./ui-styles.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 const output =
@@ -394,6 +395,8 @@ ${sections.map((s, i) => s.source.replace(/\bSection\b/g, `Section${i}`)).join("
 createRoot(document.getElementById("root")).render(<>${sections.map((_, i) => `<Section${i} />`).join("")}</>);
 `;
 
+// The kit draws parts the app may not use, so it takes every part's sheet.
+await writePartStyles();
 const bundle = await build({
   stdin: { contents: entry, resolveDir: root, loader: "tsx" },
   bundle: true,
@@ -417,7 +420,7 @@ assert(js, "bundle produced no script");
 
 const page = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Brand kit</title>
-<link rel="stylesheet" href="/web/generated/ui.css">
+<link rel="stylesheet" href="/web/generated/parts.css">
 <link rel="stylesheet" href="/web/brand/css/motion.css">
 <link rel="stylesheet" href="/web/brand/css/core.css">
 <link rel="stylesheet" href="/web/brand/css/data.css">

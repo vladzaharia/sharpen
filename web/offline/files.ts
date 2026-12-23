@@ -2,7 +2,7 @@
 import type { PageHashes } from "../../src/core/content-policy.ts";
 import { guideId } from "../../src/core/rink-guides.ts";
 import {
-  formerGuidesHost,
+  aliasGuidesHost,
   hostMode,
   hostRole,
   internalPath,
@@ -51,15 +51,14 @@ export const shellOf = (_app: OfflineApp) => "/";
 
 /** The app whose worker a host serves; none in single-host mode, which includes Discord's frame. */
 export function hostApp(hostname: string): OfflineApp | null {
-  if (hostMode(hostname) === "single" || formerGuidesHost(hostname))
-    return null;
+  if (hostMode(hostname) === "single" || aliasGuidesHost(hostname)) return null;
   const role = hostRole(hostname);
   return OFFLINE_APPS.find((app) => app === role) ?? null;
 }
 
 /** The worker an address registered before its pages moved, which is now removed. */
 export function movedApp(hostname: string): OfflineApp | null {
-  if (formerGuidesHost(hostname)) return "docs";
+  if (aliasGuidesHost(hostname)) return "docs";
   return hostMode(hostname) !== "single" && hostRole(hostname) === "apex"
     ? "rinks"
     : null;

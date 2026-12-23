@@ -365,7 +365,9 @@ export async function office({
 
     const schedule = async () => {
       await open(`/games?team=${team.id}&q=Fog`, manager, ["team"]);
-      await checkCounts(page, ".game-days .button", ["Upcoming", "Past"]);
+      const dates = target(page, "office-game-dates");
+      for (const view of ["Coming up", "Played"])
+        await dates.getByText(view, { exact: true }).waitFor();
     };
     const roster = () =>
       checkCounts(page, ".game-roster .nr-headcount li", [

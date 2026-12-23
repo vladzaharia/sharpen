@@ -87,7 +87,7 @@ export function LeaguePage() {
           retry={() => void query.refetch()}
         />
       ) : (
-        <Pending page />
+        <Pending />
       )}
     </LeaguePlace>
   );

@@ -153,7 +153,7 @@ export function SectionContent({
         }
       >
         {league && (
-          <QueryContent query={sources}>
+          <QueryContent headed query={sources}>
             {(items) => (
               <LeagueList
                 key={String(data.paused)}

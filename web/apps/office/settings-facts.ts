@@ -36,7 +36,7 @@ export function leagueWords({
   off,
   name,
   linked,
-}: Omit<Facts["league"], "name"> & { name: string | null }) {
+}: Omit<NonNullable<Facts["league"]>, "name"> & { name: string | null }) {
   if (off) return "Updates are off";
   const teams = linked || name ? counted(linked, "team") : "";
   return [name, teams].filter(Boolean).join(", ") || NONE;

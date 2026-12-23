@@ -1,0 +1,498 @@
+// A manager's Games: the list, one game beside it, Add game and a team's messages.
+// Run one part with GAMES_ONLY=<part>. Pictures go to PICTURES when it is set.
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import {
+  assertToastClear,
+  assertTouchLink,
+  fixtureMedia,
+  teamImage,
+} from "./browser-media.mjs";
+import { chromium } from "./browsers.mjs";
+import {
+  gameDetail,
+  gameRow,
+  guildId,
+  officeReads,
+  team,
+  team2,
+} from "./office-fixture.mjs";
+import { checkGameDates, checkGameRights } from "./office-schedule-check.mjs";
+
+const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
+const pictures = process.env.PICTURES;
+const zone = "America/Los_Angeles";
+const at = (path) =>
+  `${origin}${path}${path.includes("?") ? "&" : "?"}guild=${guildId}`;
+const detail = (id, extra = {}) => ({
+  ...gameDetail(id),
+  guildId,
+  timeZone: zone,
+  csrf: "fixture-csrf",
+  ...extra,
+});
+const exact = (scope, role, name) =>
+  scope.getByRole(role, { name, exact: true });
+const rows = (page) => page.locator(".office-games__list tbody tr");
+// A step beside the list is a region on a wide screen and a sheet below it.
+const pane = (page, name) =>
+  exact(page, page.viewportSize().width >= 1100 ? "region" : "dialog", name);
+/** Answers every write, keeps what was sent, and refuses when `refuse` is set. */
+async function writes(page) {
+  const sent = [];
+  const state = { sent, refuse: null };
+  await page.route(`${origin}/api/team/action*`, (route) => {
+    sent.push(route.request().postDataJSON());
+    const refuse = state.refuse;
+    state.refuse = null;
+    return route.fulfill(
+      refuse ? { status: 400, json: refuse } : { json: { saved: true } },
+    );
+  });
+  state.next = async (act) => {
+    const before = sent.length;
+    const answered = page.waitForResponse("**/api/team/action*");
+    await act();
+    await answered;
+    assert.equal(sent.length, before + 1);
+    return sent.at(-1);
+  };
+  return state;
+}
+const oneGame = (page, data) =>
+  page.route("**/api/team/game?*", (route) => route.fulfill({ json: data() }));
+
+// Closing a dialog is a step back, which would cancel a goto begun before it lands.
+const settled = (page) => page.waitForFunction(() => !history.state?.layers);
+
+const parts = {
+  async schedule({ page, screenshot }) {
+    await checkGameRights({ page, origin, guildId, gameDetail, screenshot });
+    await checkGameDates({
+      page,
+      origin,
+      guildId,
+      team,
+      team2,
+      gameRow,
+      screenshot,
+    });
+  },
+
+  async list({ page, screenshot }) {
+    await page.goto(at("/games"));
+    await rows(page).first().waitFor();
+    const list = page.locator(".office-games__list");
+    for (const mark of ["Postponed", "Post failed", "Held", "No channel"])
+      assert.equal(
+        await list.getByText(mark, { exact: true }).count(),
+        1,
+        mark,
+      );
+    const tone = (word) =>
+      list.getByText(word, { exact: true }).getAttribute("data-tone");
+    assert.equal(await tone("Post failed"), "danger");
+    assert.equal(await tone("Held"), "warning");
+    assert.equal(await tone("Cancelled"), "quiet");
+    // A team without a logo shows its initial on a plate.
+    assert.ok((await list.locator(".crest").count()) > 0);
+    assert.equal(
+      await page.locator('[data-tour="office-next-game"]').count(),
+      1,
+    );
+    await screenshot("games");
+    await exact(page, "radio", "Played").check();
+    await list.getByText("Scrimmage").first().waitFor();
+    // A scrimmage says so once; it is not also "Unofficial".
+    assert.equal(await list.getByText("Scrimmage").count(), 1);
+    assert.equal(await list.getByText("Unofficial").count(), 0);
+  },
+
+  async add({ page, screenshot }) {
+    const write = await writes(page);
+    await page.goto(at("/games"));
+    await rows(page).first().waitFor();
+    await page
+      .getByRole("group", { name: "Show" })
+      .getByRole("button", { name: team.name })
+      .click();
+    await exact(page, "button", "Add game").first().click();
+    const adding = pane(page, "Add game");
+    await adding.waitFor();
+    const kind = (name) =>
+      adding.getByLabel("Game type").getByText(name, { exact: true }).click();
+    const submit = () => exact(adding, "button", "Add game").click();
+    await kind("Game");
+    await adding.getByLabel("Team name").fill("Wolves");
+    await kind("Practice");
+    assert.equal(await adding.getByLabel("Team name").count(), 0);
+    await kind("Game");
+    assert.equal(await adding.getByLabel("Team name").inputValue(), "Wolves");
+    await adding.getByLabel("Date").fill("2031-03-09");
+    await adding.getByLabel("Time").fill("02:30");
+    const gap = "2:30 AM does not exist on that day.";
+    write.refuse = { error: gap, field: "time" };
+    await write.next(submit);
+    await adding.getByText(gap).waitFor();
+    await adding.getByLabel("Time").fill("19:30");
+    await adding.getByText(gap).waitFor({ state: "hidden" });
+    await adding.getByLabel("Date").fill("2031-11-02");
+    await adding.getByLabel("Time").fill("01:30");
+    write.refuse = {
+      error: "That time happens twice on Nov 2. Pick PDT or PST.",
+      field: "pick",
+    };
+    await write.next(submit);
+    const fold = adding.getByRole("combobox", { name: "Time zone" });
+    await fold.and(page.locator(":focus")).waitFor();
+    await screenshot("games-add-time-zone");
+    await page.keyboard.press("Enter");
+    await page.getByRole("option", { name: /PST \(second\)/ }).click();
+    const near = {
+      error: "A league game is within 3 hours.",
+      field: "force",
+    };
+    write.refuse = near;
+    const first = await write.next(submit);
+    assert.equal(first.pick, "PST");
+    assert.equal("force" in first, false);
+    await exact(adding, "button", "Add anyway").waitFor();
+    write.refuse = near;
+    const entered = await write.next(() =>
+      adding.getByLabel("Rink").press("Enter"),
+    );
+    assert.equal("force" in entered, false);
+    const added = await write.next(() =>
+      exact(adding, "button", "Add anyway").click(),
+    );
+    assert.deepEqual(
+      {
+        action: added.action,
+        kind: added.kind,
+        teamId: added.teamId,
+        opponent: added.opponent,
+        pick: added.pick,
+        force: added.force,
+      },
+      {
+        action: "game-add",
+        kind: "game",
+        teamId: team.id,
+        opponent: "Wolves",
+        pick: "PST",
+        force: true,
+      },
+    );
+    await adding.waitFor({ state: "hidden" });
+  },
+
+  async face({ page, screenshot }) {
+    await page.route("**/league-logos/**", (route) =>
+      route.fulfill({ path: teamImage }),
+    );
+    await page.goto(at("/games/g-last"));
+    const last = pane(page, "Wolves");
+    await last.locator("img.crest[src*='/league-logos/']").waitFor();
+    await last.getByText("Unofficial", { exact: true }).waitFor();
+    await last.getByText("Ice Owls 1, Wolves 3").waitFor({ state: "attached" });
+    await screenshot("game-unofficial");
+
+    await page.goto(at("/games/g-old"));
+    const old = pane(page, "Fog Hawks");
+    await old.getByText("MVP Jane Doe", { exact: true }).waitFor();
+    assert.equal(await old.getByText("Unofficial").count(), 0);
+    assert.equal(await exact(old, "button", "Edit result").count(), 0);
+    assert.equal(await page.title(), "Fog Hawks vs Ice Owls · Front Office");
+    await screenshot("game-result");
+    await old.getByRole("button", { name: /^Goals/ }).click();
+    await page.getByText("1st period 5:12 Jane Doe (Sam Roe)").waitFor();
+
+    await page.goto(at("/games/g-next"));
+    const next = pane(page, "Fog Hawks");
+    await next.getByText("LR5").waitFor();
+    assert.equal(
+      await next.getByRole("link", { name: /Rink 2/ }).getAttribute("href"),
+      "/rinks/iceplex?sheet=2",
+    );
+    assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Front Office");
+    assert.equal(
+      await next.locator("img.crest[src*='/league-logos/']").count(),
+      0,
+    );
+    await exact(next, "button", "Close").click();
+    await next.waitFor({ state: "hidden" });
+    assert.equal(await page.title(), "Games · Front Office");
+
+    await page.goto(at("/games/g-moved"));
+    await pane(page, "Sharks")
+      .getByText(/^Moved from /)
+      .waitFor();
+
+    await page.goto(at("/games/g-cancelled"));
+    const off = pane(page, "Wolves");
+    await off.getByText("Cancelled", { exact: true }).waitFor();
+    assert.equal(await off.getByText("Cancelled", { exact: true }).count(), 1);
+    assert.equal(await off.getByText("MVP Jane Doe").count(), 0);
+    assert.equal(await off.getByRole("button", { name: /^Goals/ }).count(), 0);
+  },
+
+  async people({ page, screenshot }) {
+    await page.goto(at("/games/g-next"));
+    const game = pane(page, "Fog Hawks");
+    await game.getByRole("button", { name: /^Skaters/ }).click();
+    const who = pane(page, "Who's in");
+    await who.waitFor();
+    assert.deepEqual(
+      (await who.getByRole("heading", { level: 3 }).allTextContents()).map(
+        (text) => text.replace(/\s*\d+$/, ""),
+      ),
+      [
+        "Skaters",
+        "Goalies",
+        "Waitlist",
+        "Goalie waitlist",
+        "Maybe",
+        "Out",
+        "No reply",
+      ],
+    );
+    for (const name of ["Rae Park", "Jo Kim", "Dee Wolfe", "Sid Park"])
+      await who.getByText(name).waitFor();
+    assert.equal(await who.getByText("Suspended", { exact: true }).count(), 1);
+    await screenshot("game-whos-in");
+
+    await page.goto(at("/games/g-next"));
+    await game.getByRole("button", { name: "Lineup", exact: true }).click();
+    const lineup = pane(page, "Lineup");
+    const rink = lineup.locator(".tactical-rink");
+    const line = (name) => exact(lineup, "radio", name);
+    // The whole lineup is a list; one line stands on the ice.
+    await lineup.getByText("Pair 1").first().waitFor();
+    await lineup.getByText("Open", { exact: true }).waitFor();
+    await screenshot("game-lineup-full");
+    await line("Line 2").check();
+    await rink
+      .locator('[data-place="RW"][data-open]')
+      .getByText("Open", { exact: true })
+      .waitFor();
+    await screenshot("game-line-two");
+    await line("Line 1").check();
+    await rink.locator('[data-place="C"]').getByText("Kim Lee").waitFor();
+    // Back leaves the step, not one line choice; forward returns to the line.
+    await page.goBack();
+    await game.getByRole("button", { name: "Lineup", exact: true }).waitFor();
+    await page.goForward();
+    await rink.locator('[data-place="C"]').getByText("Kim Lee").waitFor();
+
+    await page.goto(at("/games/g-held"));
+    const held = pane(page, "Orcas");
+    await held.getByText("None yet").waitFor();
+  },
+
+  async posts({ page, screenshot }) {
+    const write = await writes(page);
+    await page.goto(at("/games/g-next"));
+    const game = pane(page, "Fog Hawks");
+    const sent = game.getByRole("link", { name: "Open in Discord Who's in" });
+    assert.equal(
+      await sent.getAttribute("href"),
+      `https://discord.com/channels/${guildId}/100000000000000600/100000000000000700`,
+    );
+    await game.getByText(/The channel is missing\./).waitFor();
+    await screenshot("game-posts");
+    const retried = await write.next(() =>
+      exact(game, "button", "Retry Game day").click(),
+    );
+    assert.equal(retried.action, "post-retry");
+    assert.equal(retried.key, "game-day");
+    await page.getByText("Retrying.", { exact: true }).waitFor();
+    await assertToastClear(page, "retry");
+  },
+
+  async writes({ page }) {
+    const write = await writes(page);
+    await page.goto(at("/games/g-moved"));
+    const moved = pane(page, "Sharks");
+    await exact(moved, "button", "Edit").click();
+    const edit = pane(page, "Edit Sharks");
+    await edit.getByLabel("Locker room").fill("LR9");
+    const edited = await write.next(() =>
+      exact(edit, "button", "Save").click(),
+    );
+    assert.equal(edited.action, "game-edit");
+    assert.equal(edited.lockerRoom, "LR9");
+    for (const same of ["date", "time", "rink", "opponent"])
+      assert.equal(same in edited, false, same);
+    await exact(moved, "button", "Cancel game").click();
+    const cancel = page.getByRole("dialog", {
+      name: "Cancel Ice Owls vs Sharks?",
+    });
+    const cancelled = await write.next(() =>
+      exact(cancel, "button", "Cancel game").click(),
+    );
+    assert.equal(cancelled.action, "game-cancel");
+    assert.equal(cancelled.id, "g-moved");
+    await settled(page);
+
+    await page.goto(at("/games/g-postponed"));
+    const postponed = pane(page, "Wolves");
+    await exact(postponed, "button", "Restore game").click();
+    assert.equal(await exact(postponed, "button", "Edit").count(), 0);
+    const restore = page.getByRole("dialog", {
+      name: "Restore Ice Owls vs Wolves?",
+    });
+    await exact(restore, "button", "Keep postponed").waitFor();
+    const restored = await write.next(() =>
+      exact(restore, "button", "Restore game").click(),
+    );
+    assert.equal(restored.action, "game-restore");
+    await settled(page);
+
+    await page.goto(at("/games/g-channel"));
+    const practice = pane(page, "Practice");
+    await exact(practice, "button", "Delete practice").click();
+    const remove = page.getByRole("dialog", {
+      name: "Delete Ice Owls practice?",
+    });
+    const removed = await write.next(() =>
+      exact(remove, "button", "Delete practice").click(),
+    );
+    assert.equal(removed.action, "game-delete");
+    await page.waitForURL((url) => url.pathname === "/games");
+    await rows(page).first().waitFor();
+    // The closed game gives the focus back to its row.
+    await page.locator(".office-games__list tr:has(:focus)").first().waitFor();
+  },
+
+  async clock({ page }) {
+    const now = Math.floor(Date.now() / 1000);
+    // The device is past puck drop; the server still has 15 minutes to go.
+    const drop = detail("g-next", {
+      now: now - 3600,
+      starts_at: now - 2700,
+      ends_at: now + 1800,
+    });
+    let data = drop;
+    await oneGame(page, () => data);
+    await page.goto(at("/games/g-next"));
+    const game = pane(page, "Fog Hawks");
+    await game.locator(".office-game__top").waitFor();
+    assert.equal(await game.getByText("On the ice").count(), 0);
+    assert.equal(await exact(game, "button", "Enter result").count(), 0);
+    data = { ...drop, now, mayEnterResult: true };
+    await page.reload();
+    await game.getByText("On the ice").waitFor();
+    await exact(game, "button", "Enter result").waitFor();
+  },
+
+  async access({ page }) {
+    await page.goto(at("/games/g-next"));
+    const game = pane(page, "Fog Hawks");
+    await game.locator(".office-game__top").waitFor();
+    await page.route(
+      "**/api/profile?*",
+      (route) =>
+        route.fulfill({
+          status: 403,
+          json: { error: "This server is unavailable." },
+        }),
+      { times: 1 },
+    );
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("visibilitychange")),
+    );
+    await page.getByRole("heading", { name: "Access required" }).waitFor();
+    assert.equal(await page.locator(".office-game__top").count(), 0);
+    assert.equal(await page.title(), "Access required · Sharpen");
+    await exact(page, "button", "Try again")
+      .and(page.locator(":focus"))
+      .waitFor();
+    await page.keyboard.press("Enter");
+    await game.locator(".office-game__top").waitFor();
+    assert.equal(await page.title(), "Ice Owls vs Fog Hawks · Front Office");
+  },
+
+  async messages({ page, screenshot }) {
+    const sent = [];
+    await page.route(`${origin}/api/team/action*`, (route) => {
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ json: { saved: true } });
+    });
+    await page.goto(at(`/teams/${team.id}?part=messages`));
+    const link = page.locator(".office-messages__panel h2 a").first();
+    await link.waitFor();
+    await screenshot("team-messages");
+    const days = page.getByRole("radiogroup", {
+      name: "Players get the Who's in card",
+    });
+    const saved = page.waitForResponse("**/api/team/action*");
+    await days.getByRole("radio", { name: /^3 / }).check();
+    await saved;
+    assert.equal(sent[0].action, "settings-team");
+    assert.equal(sent[0].teamId, team.id);
+    assert.deepEqual(sent[0].patch, { open_days: 3 });
+    await exact(page, "button", "Use defaults").click();
+    const confirm = page.getByRole("dialog", {
+      name: `Use defaults for ${team.name}?`,
+    });
+    await exact(confirm, "button", "Keep settings").waitFor();
+    const reset = page.waitForResponse("**/api/team/action*");
+    await exact(confirm, "button", "Use defaults").click();
+    await reset;
+    assert.equal(sent[1].useDefaults, true);
+    await page.getByText("Using defaults.", { exact: true }).waitFor();
+    await assertTouchLink(link);
+  },
+};
+
+const only = process.env.GAMES_ONLY;
+assert(!only || Object.hasOwn(parts, only), `no part has the name ${only}`);
+// A part that is about narrow screens runs on a phone.
+const narrow = new Set(["access", "messages"]);
+if (pictures) await mkdir(pictures, { recursive: true });
+const browser = await chromium.launch({ headless: true });
+let failed = 0;
+try {
+  for (const [name, run] of Object.entries(parts)) {
+    if (only && name !== only) continue;
+    const phone = narrow.has(name);
+    const context = await browser.newContext({
+      viewport: phone
+        ? { width: 390, height: 844 }
+        : { width: 1280, height: 900 },
+      hasTouch: phone,
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(10000);
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await officeReads(page);
+    await fixtureMedia(page);
+    const screenshot = async (shot) => {
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        true,
+        `${shot} overflow`,
+      );
+      if (pictures) await page.screenshot({ path: `${pictures}/${shot}.png` });
+    };
+    try {
+      await run({ page, screenshot });
+      assert.deepEqual(errors, []);
+      console.log(`ok ${name}`);
+    } catch (error) {
+      failed += 1;
+      console.error(`FAIL ${name}`, error);
+      if (pictures)
+        await page.screenshot({ path: `${pictures}/fail-${name}.png` });
+    } finally {
+      await context.close();
+    }
+  }
+} finally {
+  await browser.close();
+}
+if (failed) process.exit(1);

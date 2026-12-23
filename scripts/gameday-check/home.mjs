@@ -80,7 +80,7 @@ export async function run(h, size) {
       {
         action: "game-add",
         teamId: "t1",
-        kind: "scrimmage",
+        kind: "game",
         opponent: "Hawks",
         date: "2027-03-14",
         time: "19:00",
@@ -89,6 +89,26 @@ export async function run(h, size) {
     );
     assert.ok(added.opId, "an add carries its op id");
     await t.page.getByText("Game added.").waitFor();
+    await t.context.close();
+  }
+
+  // A scrimmage is chosen, never assumed.
+  {
+    const t = await open(size, (s) => {
+      s.games = [];
+    });
+    await t.page.goto(url());
+    await t.page.getByRole("button", { name: "Add game" }).click();
+    const dialog = t.page.getByRole("dialog", { name: "Add game" });
+    await dialog.getByRole("button", { name: "Scrimmage" }).click();
+    await dialog.getByLabel("Team name").fill("Hawks");
+    await dialog.getByLabel("Date").fill("2027-03-21");
+    await dialog.getByLabel("Time").fill("19:00");
+    await dialog.getByLabel("Rink").fill("Rink 1");
+    const scrimmage = await t.written(() =>
+      dialog.getByRole("button", { name: "Add game" }).click(),
+    );
+    assert.equal(scrimmage.kind, "scrimmage");
     await t.context.close();
   }
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { closeAccount } from "./account-controls.mjs";
 import { output } from "./gameday-harness.mjs";
 import { gameName } from "./hone-browser-fixture.mjs";
-import { openGoalie, visitHone } from "./hone-menu.mjs";
+import { hubHeading, openDoor, openGoalie, visitHone } from "./hone-menu.mjs";
 import { checkAutoplay, frame } from "./hone-replay-check.mjs";
 import { gameId } from "./hone-replay-fixture.mjs";
 import { guildId, PINNED_NOW as now } from "./player-checks/fixture.mjs";
@@ -199,7 +199,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
 
   await page.route(routePattern, handle);
   try {
-    await page.getByRole("button", { name: /^Open ice\b/ }).click();
+    await openDoor(page, "Open ice");
     await page.getByRole("heading", { name: "Open ice", level: 1 }).waitFor();
     await page.waitForURL((url) => url.searchParams.get("detail") === going.id);
     await sessions
@@ -351,9 +351,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await noPersonal();
     await review(false);
     await button("Back").click();
-    await page
-      .getByRole("heading", { name: staff ? "Team coaching" : "My coaching" })
-      .waitFor();
+    await hubHeading(page, "Hone+");
     assert.deepEqual(posts, ["preview", "preview", "run", "match", "unmatch"]);
     if (!staff) {
       await visitHone(page, "Reviews");

@@ -16,9 +16,13 @@ import {
   SelectField,
   type Tone,
   Failure as UiFailure,
+  Pending as UiPending,
 } from "../packages/ui/src";
 import { CANT_ADD, NO_THREAD, POST_FAILED_LABEL } from "../src/copy";
 import { APP_NAMES, type AppId } from "../src/core/app-names";
+import { entryApp } from "../src/core/sweater";
+import { hostRole, internalPath } from "../src/hosts";
+import { placeName } from "../src/shell/place-names";
 import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Hollow } from "./client";
 import { ProductIcon } from "./product-icon";
@@ -36,6 +40,20 @@ export function Brand({
       <ProductIcon app={app} width="30" height="30" alt="" />
       <strong>{app ? APP_NAMES[app] : "Sharpen"}</strong>
     </Link>
+  );
+}
+
+/** The banner of a page says the place of the address, in the words of the menus. */
+export function Pending({ page }: { page?: boolean }) {
+  return page ? <UiPending page name={placeHere()} /> : <UiPending />;
+}
+function placeHere() {
+  const url = new URL(location.href);
+  const path = internalPath(url) + url.search;
+  const role = hostRole(url.hostname);
+  return placeName(
+    entryApp(path) ?? (role === "auth" ? "auth" : "launcher"),
+    path,
   );
 }
 

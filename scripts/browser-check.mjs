@@ -175,6 +175,23 @@ try {
             json: { error: "Teams are off." },
           }),
     );
+    // The Teams page's own read answers with Teams off too.
+    await page.route(`${origin}/api/teams?*`, (route) =>
+      route.fulfill({
+        json: {
+          manager: true,
+          csrf: "csrf",
+          teams: [],
+          links: [],
+          roles: [],
+          channels: [],
+          logos: [],
+          leagueLogos: [],
+          leagueOptions: [],
+          suggestions: [],
+        },
+      }),
+    );
     await page.route(`${origin}/api/team/overview-games**`, (route) =>
       route.fulfill({ json: { teams: [], games: [], likely: [] } }),
     );
@@ -345,12 +362,14 @@ try {
     await assertOfficeHeader(page, { name: "North Shore" });
     // The list at the side names each team, so a wide screen reads them once.
     // A phone does not until its list is opened.
-    const listed = width >= 768 ? ["/api/team/overview"] : [];
+    const listed =
+      width >= 768 ? ["/api/team/overview", "/api/team/suspensions"] : [];
+    // Only the group of the page stands open, so its rows wait closed.
     if (listed.length)
       await page
         .locator(".shell-everything__row[href*='/teams/']")
         .first()
-        .waitFor();
+        .waitFor({ state: "attached" });
     assert.deepEqual(
       officeReads
         .filter(
@@ -1260,11 +1279,25 @@ try {
       .filter({ hasText: "Teams turned off" })
       .waitFor();
     await teamsOn.waitFor();
+    // Teams keeps its place while it is off: its page holds the switch that turns it on.
+    const otherTeamLinks = teamLinks.filter((link) => link !== "Teams");
     await modulesShot(
       "team-off",
-      ["This week", "People", ...sharpeningLinks],
-      teamLinks,
+      ["This week", "People", "Teams", ...sharpeningLinks],
+      otherTeamLinks,
     );
+    await navigation("Teams");
+    await page.waitForURL(/\/teams(\?|$)/);
+    await page.getByText("No teams", { exact: true }).waitFor();
+    await teamsOn.waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "Add team" }).count(),
+      0,
+      `${name}: Add team offered with Teams off`,
+    );
+    await screenshot("team-off-teams", true);
+    await navigation("Settings");
+    await teamsOn.waitFor();
     assert.equal(
       await page.getByText("Captain role", { exact: true }).count(),
       0,
@@ -1325,8 +1358,8 @@ try {
     await flip("off", "Teams");
     await modulesShot(
       "both-off",
-      ["This week"],
-      ["People", ...sharpeningLinks, ...teamLinks],
+      ["This week", "Teams"],
+      ["People", ...sharpeningLinks, ...otherTeamLinks],
     );
     assert.equal((await flip("on", "Teams")).on, true);
     assert.equal((await flip("on", "Sharpening")).on, true);
@@ -1378,16 +1411,14 @@ try {
           likelySuspensions: 0,
         },
       });
-    const leagueReads = [];
-    const noteLeague = (request) => {
-      if (request.url().includes("/api/team/league")) leagueReads.push(request);
-    };
     await page.route(`${origin}/api/team/overview**`, noLeague);
-    page.on("request", noteLeague);
     await page.goto(`${origin}/league?guild=100000000000000009`);
     await page.waitForURL(/\/teams(\?|$)/);
-    assert.equal(leagueReads.length, 0, `${name}: League page was read`);
-    page.off("request", noteLeague);
+    assert.equal(
+      await page.getByRole("heading", { name: "League", exact: true }).count(),
+      0,
+      `${name}: League page was shown`,
+    );
     await page.unroute(`${origin}/api/team/overview**`, noLeague);
     await page.goto(`${origin}/settings/sharpening?part=equipment`);
     await page

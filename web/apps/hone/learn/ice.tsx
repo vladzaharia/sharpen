@@ -7,13 +7,11 @@ import {
   RowList,
 } from "../../../../packages/ui/src";
 import { exercise } from "../../../../src/training/away/session";
-import { peakRating } from "../../../../src/training/platform";
-import { previewDrill, ratingFor } from "../../../../src/training/practice";
-import { type Skill, skills, stages } from "../../../../src/training/skills";
+import { previewDrill } from "../../../../src/training/practice";
+import { type Skill, stages } from "../../../../src/training/skills";
 import { goaliePace } from "../../../../src/training/summary";
 import { plural } from "../../../team/format";
 import { DrillPreview } from "../lesson/preview";
-import { type Selection, SkillLibrary } from "../practice/catalog";
 import { ToWatch } from "../watch";
 import { iceOffer } from "../watch-plan";
 import type { Props } from "./types";
@@ -117,49 +115,5 @@ export function SkillDetail({
         />
       </section>
     </div>
-  );
-}
-
-export function IceSkills({
-  goalie,
-  filters,
-  change,
-  go,
-}: {
-  goalie: boolean;
-  filters: Selection;
-  change: (next: Selection) => void;
-  go: (page: "path", detail: string) => void;
-}) {
-  return (
-    <SkillLibrary
-      singleRole
-      filters={filters}
-      change={change}
-      rows={skills.flatMap((skill) => {
-        const all = stages(skill);
-        if (skill.goalie !== goalie) return [];
-        const drills = all.flatMap((step) => previewDrill(step.i, step) ?? []);
-        const x = drills[0];
-        return x
-          ? [
-              {
-                id: skill.id,
-                title: skill.title,
-                role: skill.goalie ? "goalie" : "skater",
-                choose: () => go("path", skill.id),
-                rating: peakRating(drills.map((d) => ratingFor(d))),
-                minutes: drills.reduce((t, d) => t + d.minutes, 0),
-                terms: [
-                  skill.cue,
-                  ...drills.flatMap((d) => [d.title, d.skill, d.gear]),
-                ],
-                preview: <DrillPreview x={x} />,
-                meta: `${plural(all.length, "drill")} · ${x.skill}`,
-              },
-            ]
-          : [];
-      })}
-    />
   );
 }
