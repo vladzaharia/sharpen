@@ -857,6 +857,8 @@ function LabelEditor({
         title={player ? nameOf(player) : "Unassigned"}
         fact={menu}
         busy={busy}
+        // Height, design and copies are for this printing: nothing to lose.
+        unsaved={dirty}
         onClose={onClose}
         footer={
           <div className="grind-labels-page__foot">

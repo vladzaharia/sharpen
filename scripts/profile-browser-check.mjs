@@ -5274,14 +5274,32 @@ try {
       };
     });
     await page.getByRole("button", { name: "New batch", exact: true }).click();
-    const create = page.getByRole("dialog", {
-      name: "New batch",
-      exact: true,
-    });
+    // Above 1100 px a task stands in the side pane, below it in a sheet.
+    const beside = width >= 1100;
+    const taskWith = (text) =>
+      (beside
+        ? page.locator(".shell-side--task")
+        : page.getByRole("dialog")
+      ).filter({ hasText: text });
+    const taskFits = async (layer, label) => {
+      if (!beside) return assertLayerFits(layer, label);
+      const box = await layer.boundingBox();
+      assert.ok(
+        box.x >= 0 &&
+          box.x + box.width <= width &&
+          box.y + box.height <= height,
+        `${label} stays in the window`,
+      );
+      assert.ok(
+        await layer.evaluate((node) => node.scrollWidth <= node.clientWidth),
+        `${label} scrolls sideways`,
+      );
+    };
+    const create = task("New batch");
     await create
       .getByRole("textbox", { name: "Labels", exact: true })
       .fill("3");
-    await assertLayerFits(create, "Create batch");
+    await taskFits(create, "Create batch");
     await create
       .getByRole("button", { name: "Create batch", exact: true })
       .click()
@@ -5298,9 +5316,7 @@ try {
         .getByText(new RegExp(`^${name}( \\d+)?$`))
         .click();
     await codeLink(extraLabel.code).click();
-    const extraEditor = page
-      .getByRole("dialog")
-      .filter({ hasText: extraLabel.code });
+    const extraEditor = taskWith(extraLabel.code);
     await extraEditor.getByRole("button", { name: "Label actions" }).click();
     await page.getByRole("menuitem", { name: "Revoke code" }).click();
     const revokeLabel = page.getByRole("dialog", {
@@ -5329,8 +5345,7 @@ try {
     await page
       .getByRole("button", { name: "Print batch", exact: true })
       .click();
-    await page
-      .getByRole("dialog", { name: "Print batch", exact: true })
+    await task("Print batch")
       .getByRole("button", { name: "Print", exact: true })
       .click();
     await page.waitForFunction(() => window.printedJobs.length === 1);
@@ -5363,7 +5378,7 @@ try {
     await status("All");
     await labelSearch.clear();
     await codeLink(labels[1].code).click();
-    const editor = page.getByRole("dialog").filter({ hasText: labels[1].code });
+    const editor = taskWith(labels[1].code);
     await editor
       .getByRole("searchbox", { name: "Player", exact: true })
       .fill("87");
@@ -5394,7 +5409,7 @@ try {
     assert.equal(assigned.expectedLabelRevision, labelRevision(labels[1]));
     await editor.getByRole("radio", { name: "Team logo", exact: true }).check();
     await editor.getByRole("img", { name: "Skate label preview" }).waitFor();
-    await assertLayerFits(editor, "Label editor");
+    await taskFits(editor, "Label editor");
     await editor.getByRole("button", { name: "Download SVG" }).waitFor();
     await screenshot("label-design");
     const [labelDownload] = await Promise.all([
