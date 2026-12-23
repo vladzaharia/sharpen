@@ -2,6 +2,8 @@ import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import robots from "../public/robots.txt?raw";
 import sitemap from "../public/sitemap.xml?raw";
+import { publicUrl } from "../src/hosts";
+import { CANONICAL_ORIGIN } from "../src/origin";
 import docs from "../web/generated/docs.json";
 
 const origin = "https://sharpen.example";
@@ -11,6 +13,9 @@ const unlisted = [
   "/docs/hone+/player",
   "/docs/hone+/goalie",
   "/docs/hone+/captain",
+  "/docs/hone+/practice",
+  "/docs/hone+/discord",
+  "/docs/hone+/credits",
   "/docs/hone+/manager",
 ];
 const named = /hone\+|hone%2b/i;
@@ -46,6 +51,29 @@ describe("the unlisted Hone+ guide", () => {
         /<a rel="(?:prev|next)" href="([^"]+)"/g,
       ))
         expect(unlisted).toContain(href);
+    }
+  });
+
+  it("has short addresses on the guides' own host", async () => {
+    const guides = publicUrl("/docs", CANONICAL_ORIGIN);
+    for (const path of unlisted) {
+      const address = publicUrl(path, CANONICAL_ORIGIN);
+      expect(address).toBe(
+        new URL(path.slice("/docs".length), guides).toString(),
+      );
+      const response = await SELF.fetch(address, { redirect: "manual" });
+      expect(response.status, address).toBe(200);
+      const html = await response.text();
+      expect(html).toContain(`rel="canonical" href="${address}"`);
+      expect(html).not.toContain('href="/docs/hone+');
+    }
+  });
+
+  it("shares its own title and picture", () => {
+    const picture = publicUrl("/brand/hone-plus-og.png", CANONICAL_ORIGIN);
+    for (const path of unlisted) {
+      expect(pages[path]).toMatch(/"og:title" content="[^"]*Hone\+/);
+      expect(pages[path]).toContain(`"og:image" content="${picture}"`);
     }
   });
 

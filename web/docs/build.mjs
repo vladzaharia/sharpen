@@ -42,6 +42,7 @@ import { icePlayback, renderIceScene, sceneStyles } from "../site/ice/art.mjs";
 import { buildDevelopment } from "./development/build.mjs";
 import { frame, marks, plain, start } from "./frame.mjs";
 import { homeStyles, prune } from "./look.mjs";
+import { PLUS_MARK } from "./plus-mark.mjs";
 
 /** The live examples and the layers they open, which bring their own styles. */
 const EXAMPLES = "article *, :where([data-base-ui-portal] *)";
@@ -67,9 +68,6 @@ const GROUP_NAMES = new Map(GROUPS);
 // The Hone+ guide is public and unlisted: it links only to itself, and no list names it.
 const UNLISTED = "plus";
 const UNLISTED_NAMES = new Map([[UNLISTED, "Hone+"]]);
-/** The H+ sign on its black, as web/apps/hone/mark.tsx draws it. */
-const PLUS_MARK =
-  '<p class="hplus"><svg viewBox="0 0 131 80" role="img" aria-label="Hone+"><g transform="matrix(1 0 -.225 1 18 0)"><path d="M0 6 6 0H21V74L15 80H0Z"/><path d="M16 30H49V50H16Z"/><path transform="translate(43)" d="M0 6 6 0H21V74L15 80H0Z"/></g><path d="M99 21 104 16H115V32H131V43L126 48H115V59L110 64H99V48H83V37L88 32H99Z"/></svg></p>';
 const PLUS_STYLE =
   ".hplus{display:inline-flex;padding:10px 14px;background:#000;color:#12e8ca}.hplus svg{width:auto;height:28px;fill:currentColor}";
 const FIELDS = ["title", "description", "group", "order"];
@@ -633,7 +631,10 @@ for (const page of pages) {
     description: esc(page.description),
     canonical: publicUrl(page.path, CANONICAL_ORIGIN),
     theme: appGround("launcher"),
-    shareImage: publicUrl("/brand/sharpen-og.png", CANONICAL_ORIGIN),
+    shareImage: publicUrl(
+      hidden ? "/brand/hone-plus-og.png" : "/brand/sharpen-og.png",
+      CANONICAL_ORIGIN,
+    ),
     alternate: page.markdown
       ? `<link rel="alternate" type="text/markdown" href="${esc(page.markdown)}">`
       : "",
