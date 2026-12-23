@@ -1,3 +1,4 @@
+import { CANONICAL_ORIGIN } from "../../src/origin";
 import { type Clock, flat, tall } from "./clock";
 import {
   clean,
@@ -110,7 +111,8 @@ function foot(
   const first = last - (lines.length - 1) * text * 1.27;
   const club = clean(team);
   const big = club ? fitSize(club, room, text * 1.6, { face: "name" }) : 0;
-  const here = measure("sharpen.here", text, { face: "body" });
+  const site = new URL(CANONICAL_ORIGIN).host;
+  const here = measure(site, text, { face: "body" });
   return {
     svg: `${name.svg}${lines
       .map((line, i) =>
@@ -123,7 +125,7 @@ function foot(
       )}${club ? write(club, margin, first - text * 1.35, big, color, { face: "name" }) : ""}${
       left - text * 0.9 - name.right > here + text
         ? write(
-            "sharpen.here",
+            site,
             left - text * 0.9,
             bottom - (tile - cap) / 2,
             text,

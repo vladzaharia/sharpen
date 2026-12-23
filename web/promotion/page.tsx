@@ -691,12 +691,20 @@ function PrintAndShare({
   ]
     .filter(Boolean)
     .join(" ");
+  // Ten cards are shown as the page they are cut from.
+  const shown =
+    svg && art.data && layout.startsWith("cards-")
+      ? art.data.cardSheet(svg, layout === "cards-a4" ? "a4" : "letter")
+      : svg;
   const [, , width = 1020, height = 1320] = (
-    /viewBox="([^"]+)"/.exec(svg)?.[1] ?? ""
+    /viewBox="([^"]+)"/.exec(shown)?.[1] ?? ""
   )
     .split(/[\s,]+/)
     .map(Number);
-  const shape = svg ? width / height : (RATIO[material] ?? 1020 / 1320);
+  const shape =
+    svg || layout.startsWith("cards-")
+      ? width / height
+      : (RATIO[material] ?? 1020 / 1320);
   const download = async (format: "pdf" | "png") => {
     if (!svg || busy) return;
     setBusy(format);
@@ -734,7 +742,7 @@ function PrintAndShare({
             style={ratio(shape)}
             width={Math.round(width)}
             height={Math.round(height)}
-            src={picture(svg)}
+            src={picture(shown)}
             alt={alt}
           />
         ) : (

@@ -42,3 +42,28 @@ export function card({ app, team, links }: Card) {
     { bleed: 40 },
   );
 }
+
+/** The page a printer cuts ten cards from, in points, as the PDF lays it out. */
+export function cardSheet(svg: string, paper: "letter" | "a4") {
+  const [width, height] =
+    paper === "a4" ? [(210 * 72) / 25.4, (297 * 72) / 25.4] : [612, 792];
+  const left = (width - 504) / 2;
+  const top = (height - 720) / 2;
+  const cells = Array.from(
+    { length: 10 },
+    (_, i) =>
+      `<use href="#card" x="${left + (i % 2) * 252}" y="${top + Math.floor(i / 2) * 144}"/>`,
+  );
+  const across = [0, 1, 2, 3, 4, 5].flatMap((row) => {
+    const y = top + row * 144;
+    return [`M${left - 3} ${y}h-9`, `M${left + 507} ${y}h9`];
+  });
+  const down = [0, 1, 2].flatMap((col) => {
+    const x = left + col * 252;
+    return [`M${x} ${top - 3}v-9`, `M${x} ${top + 723}v9`];
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><defs>${svg.replace(
+    /<svg\b[^>]*>/,
+    '<svg id="card" viewBox="0 0 1050 600" width="252" height="144">',
+  )}</defs><path fill="#fff" d="M0 0h${width}v${height}H0z"/>${cells.join("")}<path stroke="#737373" stroke-width=".5" d="${[...across, ...down].join("")}"/></svg>`;
+}
