@@ -656,9 +656,14 @@ export const phoneSetMessage = (
 };
 
 /** What that DM becomes once the number is cleared: the way back is to add one. */
-export const phoneClearedMessage = (guildId: string): Message =>
+export const phoneClearedMessage = (
+  guildId: string,
+  serverName?: string | null,
+): Message =>
   sentence({
-    say: PHONE_CLEARED,
+    say: serverName
+      ? `${escapeMarkdown(serverName)}: ${PHONE_CLEARED.replace("Your", "your")}`
+      : PHONE_CLEARED,
     note: PHONE_CLEARED_LINE,
     buttons: [phoneChangeRow(guildId).components as unknown as Buttons],
   });

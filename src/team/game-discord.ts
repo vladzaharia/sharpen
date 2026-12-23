@@ -21,7 +21,7 @@ import {
 import { refused, says } from "../discord/refusals";
 import { calendarView } from "../discord/views/calendar";
 import { nextView } from "../discord/views/next";
-import { answerTo } from "../discord/views/private";
+import { answerTo, four } from "../discord/views/private";
 import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, textEmoji } from "../emojis";
@@ -30,6 +30,7 @@ import { runningLateOpen } from "../player/games";
 import type { Message, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import { type Ca, currentCa } from "./alerts";
+import { gameAnnouncements } from "./announcements";
 import {
   ANSWERS,
   type Answer,
@@ -76,6 +77,7 @@ import {
 } from "./duties";
 import { dutyVersion, passDuty } from "./duties-discord";
 import { SuspendedError } from "./eligibility";
+import { gameEvents } from "./events";
 import { gameWho } from "./games";
 import { gameSync } from "./league/discord";
 import {
@@ -177,7 +179,10 @@ function dropConfirm(
   const line = lineOf(sql, game.id, personId);
   const place = line ? `${line.pair ? "Pair" : "Line"} ${line.number}` : "";
   const tonight = isToday(game as never, Date.now() / 1000);
-  const say = `Drop out${place ? ` of ${place}` : ""}${tonight ? " tonight" : place ? "" : " of this game"}?`;
+  const say =
+    !place && waiting.length
+      ? `Give up your spot? ${waiting.length} ${waiting.length === 1 ? "is" : "are"} waiting`
+      : `Drop out${place ? ` of ${place}` : ""}${tonight ? " tonight" : place ? "" : " of this game"}?`;
   const id = (action: string, arg = "") =>
     context.dm
       ? `tm:dm:${guildOf(context)}:${context.target.subject}:${action}`
@@ -355,17 +360,18 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
       ? [gameButton(game.id, "manage", "Manage game")]
       : []),
   ];
-  const matching = usesPositions(sql, game.team_id);
-  const unranked =
-    matching &&
-    !!mine &&
-    mine.status !== "out" &&
-    playerKind(sql, seat.personId, game.team_id) !== "goalie" &&
-    !skaterPositions(sql, seat.personId, game.team_id).length;
+  // The page of announcements and events is offered when it holds something, or he may write there.
+  const extras =
+    rank === "captain" ||
+    rank === "alternate" ||
+    gameAnnouncements(sql, game.team_id, game.id).length > 0 ||
+    gameEvents(sql, game.team_id, game.id).length > 0;
+  // By the id alone: the room has its own control beside the game, and More keeps to the matter.
   const rest = [
-    ...(matching ? positionsRow().components : []),
     ...own,
-    ...gameExtrasRows(core, game).flatMap((one) => one.components),
+    ...(extras
+      ? gameExtrasRows(core, game.id).flatMap((one) => one.components)
+      : []),
   ];
   // A ticket with no goalie has no In and Out of its own: whoever has not answered finds them here.
   // In a row of its own: a row of four loses its emoji.
@@ -403,14 +409,13 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
         ...(mine?.status === "in" && scratched(sql, game.id, seat.personId)
           ? [["roster_full", "Lineup is full"] as const]
           : []),
-        ...(unranked ? [["positions", "No positions set"] as const] : []),
       ],
       line: lineOf(sql, game.id, seat.personId),
       guide: rinkGuideFor(game.rink)
         ? webUrl(gameRinkPath(game.id), guildId)
         : undefined,
       rows,
-      next: "tm:me:-:next",
+      ways: four(context, "next"),
       noted: !dropped,
     },
   );
@@ -550,21 +555,45 @@ const refuse = (title: string, rows: MessageRows = dmRows()) =>
   privateReply(title, rows);
 
 /** An In refused for a suspension: the game, that nothing was saved, and how far along it is. */
-const suspendedCard = (
+/** The first game past the ones he sits out, when the schedule holds it. */
+function backOn(sql: Sql, error: SuspendedError, game: CardGame) {
+  const { of, game: at = 1 } = error.issue;
+  if (of == null) return;
+  return sql
+    .exec<{ starts_at: number; time_zone: string }>(
+      "SELECT starts_at, time_zone FROM games WHERE team_id = ? AND kind = 'game' AND status = 'scheduled' AND starts_at > ? ORDER BY starts_at LIMIT 1 OFFSET ?",
+      game.team_id,
+      game.starts_at,
+      of - at,
+    )
+    .toArray()[0];
+}
+function suspendedCard(
   error: SuspendedError,
   game: CardGame,
-  dm: boolean,
-  guildId: string,
-) =>
-  privateMessage(
+  context: TeamContext,
+) {
+  const back = backOn(context.core.storage.sql, error, game);
+  const until = back
+    ? `. You can play again on ${new Date(back.starts_at * 1000).toLocaleDateString("en-US", { timeZone: back.time_zone, weekday: "short", month: "short", day: "numeric" })}`
+    : "";
+  return privateMessage(
     refused(
       `You are suspended for ${gameDay(game)}. Your answer was not saved`,
-      [row([press("calendar", myGamesId({ dm, guildId }))])],
+      [
+        row([
+          press(
+            "calendar",
+            myGamesId({ dm: context.dm, guildId: guildOf(context) }),
+          ),
+        ]),
+      ],
       error.issue.of == null
         ? "Until the league rules"
-        : `Game ${error.issue.game ?? 1} of ${error.issue.of}`,
+        : `Game ${error.issue.game ?? 1} of ${error.issue.of}${until}`,
     ),
   );
+}
 
 export type Standing = { personId: string; who: Answerer };
 /** The person behind the account and how they rank on teams; null for someone with no profile. */
@@ -981,7 +1010,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
       }
     } catch (error) {
       if (error instanceof SuspendedError)
-        return suspendedCard(error, game, context.dm, guildOf(context));
+        return suspendedCard(error, game, context);
       if (!(error instanceof InputError)) throw error;
       return refuse(error.message);
     }

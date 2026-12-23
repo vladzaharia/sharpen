@@ -55,6 +55,7 @@ import { lineupSettings } from "./smartmatch/method";
 import {
   currentSeason,
   gameStats,
+  goalAssists,
   leaders,
   type PlayedGame,
   playedGames,
@@ -258,7 +259,16 @@ export function seasonPicture(
     ...figure,
     games: marks,
     played: games.length,
-    next: !!nextGame(sql, [{ id: team }]),
+    toCome: sql
+      .exec<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM games WHERE team_id = ? AND status IN ('scheduled', 'postponed')
+           AND archived_at IS NULL AND starts_at > ?
+           AND COALESCE(provider || ':' || league_ref || ':' || season_ref, '') = ?`,
+        team,
+        Math.floor(Date.now() / 1000),
+        games.at(-1)?.seasonId ?? "",
+      )
+      .one().n,
     season: term,
   };
   const alt = `${data.who}${data.number ? `, number ${data.number}` : ""}: ${figure.big} ${figure.word} in ${counted(games.length, "game")}, ${term}.`;
@@ -310,7 +320,10 @@ function mySeason(
   let head: string;
   if (goalie) {
     const shutouts = inGoal.filter((g) => g.goalsAgainst === 0 && g.saves);
-    head = `${counted(games.length, "game")} in goal, ${counted(shutouts.length, "shutout")}`;
+    const tally = inGoal.every((g) => g.won !== undefined)
+      ? `${counted(inGoal.filter((g) => g.won).length, "win")} in ${counted(games.length, "game")}`
+      : `${counted(games.length, "game")} in goal`;
+    head = `${tally}, ${counted(shutouts.length, "shutout")}`;
     const best = [...inGoal].sort((a, b) => b.saves - a.saves)[0];
     if (best?.saves)
       facts.push(
@@ -344,6 +357,21 @@ function mySeason(
           "stats",
           "Best night",
           `${counted(best.points, "point")} vs ${escapeMarkdown(best.opponent)}, ${shortDate(zoneOf(context), best.startsAt)}`,
+        ),
+      );
+    const assists = new Map<string, number>();
+    for (const a of goalAssists(sql, viewer))
+      if (term === "all" || a.season === term)
+        assists.set(a.personId, (assists.get(a.personId) ?? 0) + 1);
+    const [partner, shared = 0] =
+      [...assists].sort((a, b) => b[1] - a[1])[0] ?? [];
+    const partnerName = partner && people(sql).get(partner)?.name;
+    if (partnerName && shared > 1)
+      facts.push(
+        fact(
+          "people",
+          "Most goals with",
+          `${escapeMarkdown(partnerName)}, ${shared} of ${sum((g) => g.goals)}`,
         ),
       );
     const run = games.length - 1 - games.findLastIndex((g) => !g.points);

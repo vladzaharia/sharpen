@@ -16,6 +16,7 @@ import {
   view,
 } from "../discord/parts";
 import { answerTo, idOf, subjectOf, under } from "../discord/views/private";
+import { dayOf } from "../discord/views/what-changed";
 import { escapeMarkdown } from "../discord-layout";
 import { privateReply } from "../discord-ui";
 import { positionEmoji } from "../emojis";
@@ -142,7 +143,7 @@ function dutiesView(context: TeamContext, seat: Seat, page = 0, done?: string) {
               fact(
                 "calendar",
                 "Your turn",
-                `<t:${next.starts_at}:D>, ${DUTY_NAMES[next.duty].toLowerCase()}`,
+                `${dayOf(next.starts_at, "America/Los_Angeles")}, ${DUTY_NAMES[next.duty].toLowerCase()}`,
               ),
             ),
           ]
@@ -244,7 +245,7 @@ function subView(context: TeamContext, seat: Seat, done?: string) {
             fact(
               "clock",
               "Free",
-              `before <t:${until}:t>. Those Captains see it`,
+              `before ${new Date(until * 1000).toLocaleTimeString("en-US", { timeZone: zone ?? "America/Los_Angeles", hour: "numeric", minute: "2-digit" })}. Those Captains see it`,
             ),
         ]
           .filter(Boolean)
@@ -279,7 +280,7 @@ function subView(context: TeamContext, seat: Seat, done?: string) {
               "Free",
               [
                 ...subWindows(now, zone, until).map((choice) => ({
-                  label: `Free before ${choice.label}`,
+                  label: `Free before ${choice.label.replace(/ [A-Z]{2,5}$/, "")}`,
                   value: String(choice.until),
                   note: "Those Captains see it",
                 })),

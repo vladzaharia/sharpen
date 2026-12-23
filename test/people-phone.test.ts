@@ -177,7 +177,7 @@ describe("a manager's phone field", () => {
 
 describe("who sees a phone number", () => {
   it("names whose Captains and Alternates see it", () => {
-    expect(PHONE_WHO).toBe("Your Captains, Alternates and managers see it.");
+    expect(PHONE_WHO).toBe("Your Captains, Alternates and managers see it");
     expect(PHONE_WHO_THEIRS).toBe(
       "Their Captains, Alternates and managers see it.",
     );
@@ -729,7 +729,7 @@ describe("a person's say over the number Captains hold", () => {
     );
     const done = JSON.stringify(await clearPress(owner));
     expect(done).toContain(PHONE_CLEARED);
-    expect(done).toContain("Nobody but you can add one again.");
+    expect(done).toContain("Nobody but you can add one again");
     expect(done).not.toContain("phone-clear");
     expect(await held("p1")).toBeNull();
     expect(await save(manager, "415 555 0132")).toEqual({

@@ -53,6 +53,8 @@ export type TicketFacts = {
    */
   moved: { at: number; from: number; since?: number } | null;
   rinkMovedAt: number | null;
+  /** The rink the ticket named before, while that is news. */
+  rinkWas?: string;
   /** Players who said something, whatever it was. */
   answers: number;
   skaters: Bench;
@@ -178,6 +180,13 @@ export function ticketFacts(
       game.moved_at && was && was.from !== game.starts_at
         ? { at: game.moved_at, from: was.from, since: was.since }
         : null,
+    rinkWas: sql
+      .exec<{ before: string }>(
+        "SELECT before FROM game_changes WHERE game_id = ? AND field = 'rink' AND COALESCE(before, '') <> '' AND at > ? ORDER BY at, id LIMIT 1",
+        game.id,
+        now - MOVED_FOR,
+      )
+      .toArray()[0]?.before,
     // The first rink a game gets is news, not a move.
     rinkMovedAt: one<{ at: number | null }>(
       "SELECT MAX(at) AS at FROM game_changes WHERE game_id = ? AND field = 'rink' AND COALESCE(before, '') <> ''",

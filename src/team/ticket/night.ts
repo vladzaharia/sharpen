@@ -87,7 +87,8 @@ function lateFact(core: Core, gameId: string): Fact | false {
   );
 }
 
-function faceOf(
+/** The picture of a game on its night, in the state it is in. */
+export function faceOf(
   core: Core,
   game: CardGame,
   state: TicketState,
@@ -165,7 +166,12 @@ export function nightTicket(
     say = `${word}, ${where}${state === "tonight_open" && open > 0 ? `. ${open} ${open === 1 ? "spot" : "spots"} open` : ""}`;
 
   const lines = lineupFacts(core, game.id, goalie);
-  const who = () => whoFacts(whoIsIn(core.storage.sql, game.id, ""));
+  const who = () =>
+    whoFacts(
+      whoIsIn(core.storage.sql, game.id, ""),
+      true,
+      state === "started" ? 0 : open,
+    );
   const beer = gameDuties(core.storage.sql, game.id).find(
     (duty) => duty.duty === "beer",
   )?.personId;

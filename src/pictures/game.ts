@@ -68,14 +68,19 @@ export function clashPicture(
   };
 }
 
-/** The same game, its new time across the face. */
-export function movedPicture(core: Core, game: CardGame): GameSpec | undefined {
+/** The same game, what changed across the face: its new time, or the rink given here. */
+export function movedPicture(
+  core: Core,
+  game: CardGame,
+  rink?: string,
+): GameSpec | undefined {
   const spec = gamePicture(core, game);
   return (
     spec && {
       ...spec,
       face: "moved",
-      alt: `Moved to ${spec.data.time}, ${spec.alt}`,
+      alt: `Moved to ${rink ?? spec.data.time}, ${spec.alt}`,
+      data: rink ? { ...spec.data, big: rink } : spec.data,
     }
   );
 }

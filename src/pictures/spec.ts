@@ -42,6 +42,8 @@ export type GamePicture = {
   place?: string;
   /** The locker room as the rink writes it. */
   room?: string;
+  /** What stands across the Moved face instead of the time: the new rink. */
+  big?: string;
   /** When the players are to be dressed, beside the room. */
   dressed?: string;
 };

@@ -216,7 +216,7 @@ function remindersView(
       ...(quiet && quiet.quietStart !== quiet.quietEnd
         ? [
             text(
-              `${textEmoji("quiet")} From ${wall(quiet.quietStart)} to ${wall(quiet.quietEnd)}, changes and requests wait for morning unless within 12 hours; the rest still arrives`,
+              `${textEmoji("quiet")} Changes and requests wait from ${wall(quiet.quietStart)} to ${wall(quiet.quietEnd)}, unless the game is within 12 hours`,
             ),
           ]
         : []),

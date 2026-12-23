@@ -140,4 +140,47 @@ describe("My season in Discord", () => {
       );
     });
   });
+
+  it("names who he scores most with, and dots the games still to come", async () => {
+    await run(
+      club(
+        FRIDAY,
+        played("m1", "2026-11-05T21:00"),
+        game({ id: "next", at: "2026-12-20T21:00", opponent: "Wolves" }),
+      ),
+      async (b) => {
+        await b.inServer((_, sql) => {
+          sql.exec(
+            `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, sheet_name, person_id, goalie, goals, assists, pim, source, sheet_hash, fetched_at)
+             VALUES ('team', ?, 'm1', 'Rae', ?, 'Rae', 'Rae', 0, 0, 2, 0, 'upload', 'h', 0)`,
+            TEAM,
+            TEAM,
+          );
+          sql.exec(
+            "UPDATE game_player_stats SET goals = 2 WHERE person_id = 'Bo'",
+          );
+          for (const seq of [1, 2])
+            sql.exec(
+              `INSERT INTO game_goals (provider, league_ref, game_ref, seq, league_team_ref, scorer_ref, assist1_ref, period, source)
+               VALUES ('team', ?, 'm1', ?, ?, 'Bo', 'Rae', '1', 'upload')`,
+              TEAM,
+              seq,
+              TEAM,
+            );
+        });
+        await open(b);
+        expect(JSON.stringify(b.out)).toContain("Rae, 2 of 2");
+        const picture = await b.inServer((core, sql) =>
+          seasonPicture(
+            { core } as TeamContext,
+            "Bo",
+            playedGames(sql, "Bo"),
+            { big: "2", word: "points" },
+            "This season",
+          ),
+        );
+        expect(picture?.data.toCome).toBe(1);
+      },
+    );
+  });
 });

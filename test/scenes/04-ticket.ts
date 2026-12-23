@@ -6,7 +6,15 @@ import { savePositions } from "../../src/team/positions";
 import { SETTLE_MS } from "../../src/team/ticket/times";
 import { outbound } from "../setup";
 import { type Bench, type Out, stored } from "./bench";
-import { answers, CHANNELS, club, game, type Person, TEAM } from "./club";
+import {
+  answers,
+  CHANNELS,
+  club,
+  crests,
+  game,
+  type Person,
+  TEAM,
+} from "./club";
 import type { Scene } from "./scene";
 
 type Add = (bench: Bench) => Promise<unknown>;
@@ -37,9 +45,26 @@ const press =
     for (const person of who) await bench.press(name, person);
   };
 
+const keeper: Add = (bench) =>
+  bench.inServer((_, sql) => {
+    savePositions(sql, "Dee", { kind: "goalie" }, "self", "Dee");
+  });
+
 /** Thursday's game, its card up since 9:00 AM a week before. */
+/** An earlier card went first, so the line about reminders is not on this one. */
 const up = (...adds: Add[]) =>
-  club("2026-12-10T09:00", game(), alarm, at("2026-12-10T18:10"), ...adds);
+  club(
+    "2026-11-28T09:00",
+    game({ id: "earlier", at: "2026-12-05T21:30" }),
+    alarm,
+    at("2026-12-10T09:00"),
+    game(),
+    crests,
+    keeper,
+    alarm,
+    at("2026-12-10T18:10"),
+    ...adds,
+  );
 const show = (seed: Add, pick: (bench: Bench) => Out = card) =>
   stored(seed, async (bench) => pick(bench));
 const reply = (bench: Bench) => bench.out.at(-1) as Out;
@@ -129,9 +154,13 @@ const taken = (id = "northshore") =>
   );
 const full = (...adds: Add[]) =>
   club(
-    "2026-12-10T09:00",
+    "2026-11-28T09:00",
     limits,
+    game({ id: "earlier", at: "2026-12-05T21:30" }),
+    alarm,
+    at("2026-12-10T09:00"),
     game(),
+    crests,
     alarm,
     at("2026-12-10T18:10"),
     taken(),
@@ -218,6 +247,7 @@ export default [
         alarm,
         at("2026-12-10T09:00"),
         game(),
+        crests,
         alarm,
       ),
     ),
@@ -225,7 +255,7 @@ export default [
   scene(
     "01",
     "The very first one in a club",
-    show(club("2026-12-10T09:00", game(), alarm)),
+    show(club("2026-12-10T09:00", game(), crests, alarm)),
   ),
   scene("01", "Names fill the card", show(few)),
   scene(
@@ -290,7 +320,7 @@ export default [
           ) as Out,
     ),
   ),
-  scene("01", "Thirteen in, two waiting", show(full())),
+  scene("01", "Thirteen in, two waiting", show(full(later(SETTLE_MS)))),
   scene("01", "In, when every spot is taken", show(full(), reply)),
   scene(
     "01",
@@ -311,7 +341,9 @@ export default [
         [...bench.out]
           .reverse()
           .find(
-            (out) => !Object.values<string>(CHANNELS).includes(out.channel),
+            (out) =>
+              !Object.values<string>(CHANNELS).includes(out.channel) &&
+              JSON.stringify(out.message ?? "").includes("a spot opened"),
           ) as Out,
     ),
   ),
@@ -324,8 +356,9 @@ export default [
       up(
         press("In", "Bo"),
         at("2026-12-14T19:15"),
-        edit({ rink: "Rink 1" }),
+        edit({ rink: "Rink 4" }),
         press("In", "Rae"),
+        later(SETTLE_MS),
       ),
     ),
   ),
@@ -408,6 +441,7 @@ export default [
         alarm,
         at("2026-12-22T18:10"),
         taken("practice"),
+        later(SETTLE_MS),
       ),
       pucks,
     ),

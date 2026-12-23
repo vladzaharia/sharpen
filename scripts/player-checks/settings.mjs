@@ -312,7 +312,7 @@ export default async function ({ browser, origin, output }) {
       [
         "refused",
         me({ phone: null, phoneSource: { by: null, refused: true } }),
-        "Nobody can add one for you. Your Captains, Alternates and managers see it.",
+        "Nobody but you can add one again. Your Captains, Alternates and managers see it.",
       ],
     ]) {
       const { page, context } = await open(browser, origin, width, payload);
@@ -566,7 +566,7 @@ export default async function ({ browser, origin, output }) {
   await clear.click();
   await button(confirm, "Clear").click();
   await page.getByText("Number cleared").first().waitFor();
-  await page.getByText(/Nobody can add one for you\./).waitFor();
+  await page.getByText(/Nobody but you can add one again\./).waitFor();
   assert.equal(state.actions.at(-1).phone, "");
   assert.equal(await phone.inputValue(), "");
   await phone.and(page.locator(":focus")).waitFor();

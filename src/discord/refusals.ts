@@ -118,8 +118,17 @@ export const REASONS = {
   unread: {
     say: (f: { typed: string; kind: "day" | "time"; like: string }) =>
       `"${escapeMarkdown(cut(f.typed, 24))}" is not a ${f.kind}. Nothing was saved`,
-    note: (f: { typed: string; kind: "day" | "time"; like: string }) =>
-      `Write it like ${f.like}. The rest of the form is kept.`,
+    note: (f: {
+      typed: string;
+      kind: "day" | "time";
+      like: string;
+      kept?: string;
+    }) =>
+      f.kind === "time"
+        ? `Write it like ${f.like}. The rest of the form is kept.`
+        : [`Write it like ${f.like}`, f.kept && escapeMarkdown(f.kept)]
+            .filter(Boolean)
+            .join(". "),
     next: ["reopen"],
   },
   no_session: {

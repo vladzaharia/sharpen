@@ -195,17 +195,14 @@ describe("/rules", () => {
     );
   });
 
-  it("puts League decides before the source when the entry is flagged, and not otherwise", async () => {
+  it("says no bare League decides, and shows the rule's topic as chosen", async () => {
     await setup();
-    const flagged = text(
-      await workshop().handle(search("Repeated three-penalty games")),
+    const answer = await workshop().handle(
+      search("Repeated three-penalty games"),
     );
-    expect(flagged).toContain("League decides");
-    expect(flagged.indexOf("League decides")).toBeLessThan(
-      flagged.indexOf("KHL rules p.14"),
-    );
-    expect(text(await workshop().handle(search("Majors")))).not.toContain(
-      "League decides",
+    expect(text(answer)).not.toContain("League decides");
+    expect(JSON.stringify(answer)).toContain(
+      '"value":"suspensions","default":true',
     );
   });
 
