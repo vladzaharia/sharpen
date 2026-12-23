@@ -5,6 +5,8 @@
  * The calls are written by the build, see `scripts/sheets.ts`.
  */
 const coming = new Map<string, Promise<void>>();
+/** A sheet that does not answer, on a weak signal, holds the page no longer than this. */
+const LIMIT_MS = 5000;
 
 /** Fetches a stylesheet that a part of this code draws with. React puts it in the page itself. */
 export function sheet(href: string) {
@@ -16,9 +18,16 @@ export function sheet(href: string) {
   coming.set(
     href,
     new Promise((come) => {
-      link.onload = () => come();
-      // One that fails is React's to deal with, as before.
-      link.onerror = () => come();
+      // React takes a sheet that stands in the page for one it need not wait for. The part is
+      // drawn, and dressed when its styles come after all.
+      const late = setTimeout(() => {
+        link.rel = "stylesheet";
+        come();
+      }, LIMIT_MS);
+      link.onload = link.onerror = () => {
+        clearTimeout(late);
+        come();
+      };
     }),
   );
   document.head.appendChild(link);
