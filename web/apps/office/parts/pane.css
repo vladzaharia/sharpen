@@ -104,7 +104,7 @@
   .office-pane__rows > li[data-danger] .office-pane__who > b {
     color: var(--danger);
   }
-  a.office-pane__press {
+  .office-pane__press:any-link {
     text-decoration: none;
   }
   .office-pane__rows[data-dense] > li {
