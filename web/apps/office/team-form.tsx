@@ -41,7 +41,7 @@ function Changed({ draft }: { draft: TeamDraft }) {
   const logo = (id?: string | null) =>
     id ? <TeamLogo id={id} size={28} /> : "None";
   const color = (value: string) => (
-    <span className="office-changed__color">
+    <span className="office-team-form__changed-color">
       <i style={{ backgroundColor: value }} />
       {value}
     </span>
@@ -49,7 +49,7 @@ function Changed({ draft }: { draft: TeamDraft }) {
   const same = (one: string, other: string) =>
     one.toLowerCase() === other.toLowerCase();
   return (
-    <div className="office-changed">
+    <div className="office-team-form__changed">
       <p role="alert">
         <TriangleAlert size={18} aria-hidden />
         {draft.current?.name ?? latest.name} changed while you were editing
@@ -86,7 +86,7 @@ function Changed({ draft }: { draft: TeamDraft }) {
           </tr>
         </tbody>
       </table>
-      <div className="office-changed__choice">
+      <div className="office-team-form__changed-choice">
         <Button onClick={() => draft.resume(false)}>Use saved</Button>
         <Button onClick={() => draft.resume(true)}>Keep mine</Button>
       </div>
@@ -117,7 +117,7 @@ function RemoveLogo({
           onClose();
       }}
     >
-      <div className="office-logo__swap">
+      <div className="office-team-form__logo-swap">
         <TeamLogo
           id={stored?.emojiId}
           size={64}

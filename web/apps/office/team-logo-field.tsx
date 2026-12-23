@@ -62,10 +62,10 @@ export function TeamLogoField({
   const state = STATES[leagueState];
   const both = !!team && draft.tiles && (hasUpload || draft.showLeague);
   return (
-    <fieldset className="field office-logo">
+    <fieldset className="field office-team-form__logo">
       <legend className="field-label">Logo</legend>
       {both && draft.showLeague && (
-        <div className="office-logo__row">
+        <div className="office-team-form__logo-row">
           <label>
             <input
               type="radio"
@@ -74,7 +74,7 @@ export function TeamLogoField({
               disabled={blocked || !hasLeague}
               onChange={() => void draft.choose("league")}
             />
-            <span className="office-logo__mark">
+            <span className="office-team-form__logo-mark">
               {hasLeague ? (
                 <TeamLogo
                   id={source === "league" ? shown : undefined}
@@ -85,7 +85,7 @@ export function TeamLogoField({
                 <Image size={24} aria-hidden />
               )}
             </span>
-            <span className="office-logo__name">
+            <span className="office-team-form__logo-name">
               League
               {leagueState === "pending" ? (
                 <InFlight>Fetching</InFlight>
@@ -110,7 +110,7 @@ export function TeamLogoField({
           )}
         </div>
       )}
-      <div className="office-logo__row">
+      <div className="office-team-form__logo-row">
         {both ? (
           <label>
             <input
@@ -120,7 +120,7 @@ export function TeamLogoField({
               disabled={blocked || !hasUpload}
               onChange={() => void draft.choose("upload")}
             />
-            <span className="office-logo__mark">
+            <span className="office-team-form__logo-mark">
               {hasUpload ? (
                 <TeamLogo
                   id={source === "upload" ? shown : undefined}
@@ -133,7 +133,7 @@ export function TeamLogoField({
                 <Image size={24} aria-hidden />
               )}
             </span>
-            <span className="office-logo__name">Uploaded</span>
+            <span className="office-team-form__logo-name">Uploaded</span>
           </label>
         ) : (
           <TeamLogo id={draft.activeLogo?.id} size={36} />

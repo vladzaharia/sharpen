@@ -18,8 +18,9 @@
   }
   .office-team__rows > li > :is(a, button) {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 14px;
+    gap: 0 14px;
     inline-size: 100%;
     min-block-size: 44px;
     padding: 6px 0;
@@ -49,7 +50,7 @@
   }
   .office-team__name {
     display: grid;
-    flex: 1;
+    flex: 1 1 6em;
     min-inline-size: 0;
     overflow-wrap: anywhere;
   }
@@ -70,6 +71,7 @@
   }
   .office-team__end {
     max-inline-size: 60%;
+    margin-inline-start: auto;
     text-align: end;
     overflow-wrap: anywhere;
   }

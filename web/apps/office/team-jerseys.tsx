@@ -101,9 +101,12 @@ export function JerseyEditor({
     );
   const { jerseyColors, loginJersey } = value;
   return (
-    <section className="office-jerseys" aria-labelledby="jerseys-title">
+    <section
+      className="office-team-form__jerseys"
+      aria-labelledby="jerseys-title"
+    >
       <h3 id="jerseys-title">Jersey colors</h3>
-      <div className="office-jerseys__pairs">
+      <div className="office-team-form__jerseys-pairs">
         {JERSEY_SIDES.map((side) => {
           const name = side === "home" ? "Home" : "Away";
           const kit = jerseyColors[side];
@@ -132,7 +135,7 @@ export function JerseyEditor({
           );
         })}
       </div>
-      <div className="office-jerseys__themes">
+      <div className="office-team-form__jerseys-themes">
         {(["team-dark", "team-light"] as const).map((mode) => {
           const colors = productPalette("dashboard", mode, value);
           return (

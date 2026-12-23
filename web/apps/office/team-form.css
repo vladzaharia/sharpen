@@ -1,13 +1,13 @@
 @layer screens {
   .office-team-form,
   .office-team-form__name,
-  .office-jerseys {
+  .office-team-form__jerseys {
     display: grid;
     gap: 20px;
     min-inline-size: 0;
   }
   .office-team-form__pair,
-  .office-jerseys__pairs {
+  .office-team-form__jerseys-pairs {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
     gap: 16px 12px;
@@ -19,10 +19,10 @@
     justify-self: start;
   }
 
-  .office-logo {
+  .office-team-form__logo {
     min-inline-size: 0;
   }
-  .office-logo__row {
+  .office-team-form__logo-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -30,10 +30,10 @@
     min-block-size: 56px;
     padding-block: 6px;
   }
-  .office-logo__row + .office-logo__row {
+  .office-team-form__logo-row + .office-team-form__logo-row {
     border-block-start: 1px solid var(--rule);
   }
-  .office-logo__row > label:not(.button) {
+  .office-team-form__logo-row > label:not(.button) {
     display: flex;
     flex: 1 1 11rem;
     align-items: center;
@@ -42,18 +42,20 @@
     min-block-size: 44px;
     cursor: pointer;
   }
-  .office-logo__row > label:has(input:disabled) {
-    color: var(--muted);
+  .office-team-form__logo-row > label:has(input:disabled) {
     cursor: default;
   }
-  .office-logo__mark {
+  .office-team-form__logo-row input:disabled ~ * {
+    color: var(--muted);
+  }
+  .office-team-form__logo-mark {
     display: grid;
     flex: none;
     place-items: center;
     inline-size: 36px;
     block-size: 36px;
   }
-  .office-logo__name {
+  .office-team-form__logo-name {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -61,93 +63,94 @@
     min-inline-size: 0;
     font-weight: 600;
   }
-  .office-logo .team-logo,
-  .office-logo__swap .team-logo,
-  .office-changed .team-logo {
+  .office-team-form__logo .team-logo,
+  .office-team-form__logo-swap .team-logo,
+  .office-team-form__changed .team-logo {
     object-fit: contain;
   }
-  .office-logo__swap {
+  .office-team-form__logo-swap {
     display: flex;
     align-items: center;
     gap: 20px;
   }
 
-  .office-changed {
+  .office-team-form__changed {
     display: grid;
     gap: 12px;
     margin-block-end: 24px;
   }
-  .office-changed table {
+  .office-team-form__changed table {
     inline-size: 100%;
     border-collapse: collapse;
     text-align: start;
   }
-  .office-changed :is(th, td) {
+  .office-team-form__changed :is(th, td) {
     padding: 10px 12px 10px 0;
     border-block-end: 1px solid var(--rule);
     text-align: start;
     overflow-wrap: anywhere;
   }
-  .office-changed th {
+  .office-team-form__changed th {
     color: var(--muted);
     font-size: var(--t-small);
     font-weight: 500;
+    white-space: nowrap;
   }
-  .office-changed > p {
+  .office-team-form__changed > p {
     display: flex;
     align-items: center;
     gap: 10px;
     margin: 0;
     font-weight: 600;
   }
-  .office-changed > p > svg,
-  .office-changed [data-differs] {
+  .office-team-form__changed > p > svg,
+  .office-team-form__changed [data-differs] {
     color: var(--warning);
   }
-  .office-changed > p > svg {
+  .office-team-form__changed > p > svg {
     flex: none;
   }
-  .office-changed__choice {
+  .office-team-form__changed-choice {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
   }
-  .office-changed__color {
+  .office-team-form__changed-color {
     display: inline-flex;
     align-items: center;
     gap: 8px;
   }
-  .office-changed__color > i {
+  .office-team-form__changed-color > i {
     inline-size: 16px;
     block-size: 16px;
     border-radius: 50%;
     box-shadow: inset 0 0 0 1px var(--rule);
   }
 
-  .office-jerseys {
+  .office-team-form__jerseys {
     gap: 14px;
   }
-  .office-jerseys h3 {
+  .office-team-form__jerseys h3 {
     margin: 0;
     font-size: var(--text-md);
   }
-  .office-jerseys fieldset {
+  .office-team-form__jerseys fieldset {
     min-inline-size: 0;
   }
-  .office-jerseys fieldset label {
+  .office-team-form__jerseys fieldset label {
     color: var(--muted);
     font-size: var(--t-small);
   }
-  .office-jerseys .ui-sweater {
+  .office-team-form__jerseys .ui-sweater {
     display: block;
     inline-size: 72px;
     margin-block: 4px 10px;
   }
-  .office-jerseys__themes {
+  .office-team-form__jerseys-themes {
     display: grid;
     gap: 4px;
   }
-  .office-jerseys__themes > div {
+  .office-team-form__jerseys-themes > div {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -155,13 +158,13 @@
     padding: 8px 14px;
     border-radius: 6px;
   }
-  .office-jerseys__themes b {
+  .office-team-form__jerseys-themes b {
     flex: 1;
   }
-  .office-jerseys > .button--quiet {
+  .office-team-form__jerseys > .button--quiet {
     justify-self: start;
   }
-  .office-jerseys > p {
+  .office-team-form__jerseys > p {
     margin: 0;
     color: var(--muted);
     font-size: var(--t-small);
