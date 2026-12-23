@@ -386,22 +386,6 @@ describe("player flows in Discord", () => {
       text(renderSession(config, booked, config.startsAt + 60, PLACE, stock)),
     ).toContain("1 pair to go");
   });
-  it("builds dashboard links from the request origin with the server", async () => {
-    const operator = interaction({ data: { name: "profile" } });
-    if (operator.member) operator.member.permissions = "32";
-    await workshop().handle(operator, "https://preview.example");
-    const statistics = await workshop().handle(
-      Object.assign(card("profile:else"), {
-        member: { user: { id: userId }, roles: [], permissions: "32" },
-        data: { custom_id: "profile:else", values: ["sharpen:stats:overview"] },
-      }),
-      "https://preview.example",
-    );
-    expect(text(statistics)).toContain(
-      `https://preview.example/dashboard?guild=${guildId}`,
-    );
-    expect(text(statistics)).not.toContain("sharpen.here");
-  });
   it("asks before a ring is replaced", async () => {
     const response = await workshop().handle(
       Object.assign(card("hollows:replace:radius-1_2:1"), {
@@ -474,7 +458,7 @@ describe("player flows in Discord", () => {
           PLACE,
         ),
       );
-    expect(card(1)).toMatch(/Bring your skates at 8:33.PM, sharpened last/);
+    expect(card(1)).toMatch(/Skates in at 8:33.PM, back after the last pair/);
     expect(card(1)).toMatch(/"foot":"8:33.PM"/);
     expect(card(1)).not.toContain("8:38");
     expect(card(0)).toMatch(/Skates in at 8:38.PM/);

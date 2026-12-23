@@ -70,7 +70,7 @@ export function sessionModal(settings: Settings, channelId?: string) {
     [
       F.write("date", "Date", { must: true, max: 20 }),
       F.write("time", "Time", { must: true, max: 10 }),
-      F.write("description", "Game, team or class", { must: true, max: 200 }),
+      F.write("description", "Game, team or class", { max: 200 }),
       F.write("slots", "Slots", {
         must: true,
         max: 2,

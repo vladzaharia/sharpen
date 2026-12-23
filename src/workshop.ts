@@ -6867,11 +6867,12 @@ export class Workshop extends DurableObject<Env> {
         reply(says("form_gone", {}))
       );
     // What lists or books a session is checked against the channels this member can see.
-    const viewable = /:(sessions|slot|slot-submit|reserve|reserve-submit|reserve-confirm|revise-hollow)$/.test(
-      String(interaction.data?.custom_id),
-    )
-      ? await this.visibleChannelsIn(guildId, actor)
-      : undefined;
+    const viewable =
+      /:(sessions|slot|slot-submit|reserve|reserve-submit|reserve-confirm|revise-hollow)$/.test(
+        String(interaction.data?.custom_id),
+      )
+        ? await this.visibleChannelsIn(guildId, actor)
+        : undefined;
     let response: object;
     try {
       response = this.ctx.storage.transactionSync(() => {
@@ -7216,7 +7217,7 @@ export class Workshop extends DurableObject<Env> {
         return privateMessage(
           richMessage(
             "Confirmation cancelled",
-            [this.escape(config.description)],
+            [this.escape(config.description)].filter(Boolean),
             [
               {
                 type: 1,
@@ -8485,7 +8486,7 @@ export class Workshop extends DurableObject<Env> {
   }
   private sessionPlace(config: SessionConfig) {
     const zone = this.settings().timeZone;
-    return { zone, game: sessionGame(this.ctx.storage.sql, config, zone) };
+    return { zone, ...sessionGame(this.ctx.storage.sql, config, zone) };
   }
   private sessionUrl(config: SessionConfig) {
     return (

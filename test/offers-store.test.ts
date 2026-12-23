@@ -38,9 +38,9 @@ import {
   offerWakes,
 } from "../src/team/offer-store";
 import {
-  channelId,
   action,
   admin,
+  channelId,
   failure,
   guildId,
   interaction,
@@ -1094,10 +1094,9 @@ describe("offer messages", () => {
       ),
     );
     expect((await ledger()).reservations).toHaveLength(1);
-    expect(
-      results.filter((r) => (r as unknown as { type: number }).type === 7),
-    ).toHaveLength(1);
-    expect(json(results)).toMatch(/Offer ended|Session full/);
+    // The other keeps his message, with the full session where the offer was.
+    expect(results.filter((r) => json(r).includes("is full"))).toHaveLength(1);
+    expect(json(results)).toContain("Other sessions");
   });
 
   it("an offer that expires while the modal is open answers Offer ended and reserves nothing", async () => {
@@ -1552,7 +1551,7 @@ describe("offer messages", () => {
     } as never);
     expect(json(done)).toContain("slot 3 of");
     expect(json(done)).toMatch(/6:00.PM/);
-    expect(json(done)).toContain("sharpened last");
+    expect(json(done)).toContain("back after the last pair");
     expect((await offers())[0]?.outcome).toBe("reserved");
     expect(
       await inside((storage) =>
@@ -1624,7 +1623,7 @@ describe("offer messages", () => {
       expect(edit).toContain("slot 2 of");
       expect(edit).toMatch(change ? /11:58.PM/ : /12:03.AM/);
       expect(edit).not.toMatch(change ? /12:03.AM/ : /11:58.PM/);
-      if (change) expect(edit).toContain("sharpened last");
+      if (change) expect(edit).toContain("back after the last pair");
       else expect(edit).not.toContain("Hollow change");
       expect(edit).toContain(
         dm

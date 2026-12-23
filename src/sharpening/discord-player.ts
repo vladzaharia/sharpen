@@ -103,7 +103,7 @@ export type PlayerHost = {
 
 const placeOf = (h: PlayerHost, config: SessionConfig): SessionPlace => {
   const zone = h.settings().timeZone;
-  return { zone, game: sessionGame(h.storage.sql, config, zone) };
+  return { zone, ...sessionGame(h.storage.sql, config, zone) };
 };
 /** When it closed: the hour alone on the day itself. */
 const since = (h: PlayerHost, at: number) => {
@@ -405,7 +405,7 @@ const ownCard = (h: PlayerHost, config: SessionConfig, own: Reservation) => {
   const profile = h.profiles.read(own.user_id);
   return slotCard(config, own, placeOf(h, config), {
     from: profile.current_hollow,
-    earlier: profile.history.length > 0,
+    earlier: profile.current_hollow === own.hollow_id,
     url: h.postUrl(config),
   });
 };
@@ -584,6 +584,10 @@ export function dmReserve(
   if (
     !asked &&
     !confirming &&
+    !(
+      hasOffer(i.message?.components ?? [], sessionId) &&
+      h.bookings(config.id).length >= config.capacity
+    ) &&
     !sql
       .exec(
         "SELECT 1 FROM sharpen_offers WHERE session_id = ? AND user_id = ? AND outcome IS NULL",
@@ -731,9 +735,10 @@ function fullOffer(
       actor.id,
     )
     .toArray();
-  if (!open.length) return undefined;
-  endOffers(sql, open, "expired");
   const components = i.message?.components ?? [];
+  // A full session closes its offers, and the one still under his answer says so.
+  if (!open.length && !hasOffer(components, sessionId)) return undefined;
+  endOffers(sql, open, "expired");
   if (hasOffer(components, sessionId))
     sql.exec(
       "UPDATE offer_messages SET edited_at = ? WHERE session_id = ? AND user_id = ?",
@@ -921,7 +926,7 @@ export function reserve(
     placeOf(h, config),
     {
       from: baseline,
-      earlier: h.profiles.read(actor.id).history.length > 0,
+      earlier: h.profiles.read(actor.id).current_hollow === hollow,
       url: h.postUrl(config),
     },
   );

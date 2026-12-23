@@ -79,7 +79,7 @@ export function parseSession(
   const values = new Map(options.map((option) => [option.name, option.value]));
   const date = values.get("date");
   const time = values.get("time");
-  const description = values.get("description");
+  const description = values.get("description") ?? "";
   const capacity = values.get("slots");
   if (
     typeof date !== "string" ||
@@ -90,8 +90,8 @@ export function parseSession(
       "Provide a date, time, description, and number of slots.",
     );
   }
-  if (!description.trim() || description.length > 200) {
-    throw new InputError("Keep the description between 1 and 200 characters.");
+  if (description.length > 200) {
+    throw new InputError("Keep the description to 200 characters.");
   }
   if (
     typeof capacity !== "number" ||

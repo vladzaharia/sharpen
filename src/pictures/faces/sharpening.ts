@@ -31,6 +31,8 @@ export type RackSlot = null | "in" | "done" | "not";
 export type Rack = {
   day: string;
   date: string;
+  /** The arena, under the date; absent while it is not known. */
+  arena?: string;
   slots: RackSlot[];
   /** On the strip: the time, or what the session came to. */
   word: string;
@@ -104,7 +106,10 @@ export function ring({ hollow, left, of, low }: Ring, alt: string) {
 }
 
 /** The session as a rack: a pair hangs in a taken slot, a free slot is a hole. */
-export function rack({ day, date, slots, word, over }: Rack, alt: string) {
+export function rack(
+  { day, date, arena = "", slots, word, over }: Rack,
+  alt: string,
+) {
   const bg = over ? GREY : LIME;
   const cols = slots.length <= 5 ? slots.length : Math.ceil(slots.length / 2);
   const cw = (STUB_X - 40) / cols;
@@ -136,7 +141,10 @@ export function rack({ day, date, slots, word, over }: Rack, alt: string) {
   body +=
     band(346, 700, INK) +
     words(word, 26, 392, 38, STUB_X - 60, light, { wide: 92 });
-  return svg(alt, ticket(body, stub({ day, date, rink: "" }, INK, light), cut));
+  return svg(
+    alt,
+    ticket(body, stub({ day, date, rink: arena }, INK, light), cut),
+  );
 }
 
 /** A pair: its hollow over the blade it makes. */

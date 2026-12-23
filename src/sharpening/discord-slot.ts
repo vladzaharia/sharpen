@@ -54,7 +54,7 @@ const skatesIn = (
   zone: string,
 ) =>
   slot.hollow_change
-    ? `Bring your skates ${when}, sharpened last`
+    ? `Skates in ${when}, back after the last pair`
     : `Skates in ${when}, back at ${clock(slotAt(config, slot.slot + 1), zone)}`;
 const mayCancel = (config: SessionConfig) =>
   !config.cancelled &&
