@@ -290,7 +290,7 @@ export default [
           ) as Out,
     ),
   ),
-  scene("01", "Thirteen in, two waiting", show(full())),
+  scene("01", "Thirteen in, two waiting", show(full(later(SETTLE_MS)))),
   scene("01", "In, when every spot is taken", show(full(), reply)),
   scene(
     "01",
@@ -311,7 +311,9 @@ export default [
         [...bench.out]
           .reverse()
           .find(
-            (out) => !Object.values<string>(CHANNELS).includes(out.channel),
+            (out) =>
+              !Object.values<string>(CHANNELS).includes(out.channel) &&
+              JSON.stringify(out.message ?? "").includes("a spot opened"),
           ) as Out,
     ),
   ),
@@ -324,8 +326,9 @@ export default [
       up(
         press("In", "Bo"),
         at("2026-12-14T19:15"),
-        edit({ rink: "Rink 1" }),
+        edit({ rink: "Rink 4" }),
         press("In", "Rae"),
+        later(SETTLE_MS),
       ),
     ),
   ),
