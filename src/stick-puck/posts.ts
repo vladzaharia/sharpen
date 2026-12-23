@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { POST_DELETED } from "../copy";
 import type { Core, Post, PostKind } from "../core/module";
+import { press, ticket } from "../discord/parts";
 import type { Message } from "../protocol";
 import { type ArenaWeek, horizonOf, listedSessions } from "./arena-week";
 import { forgetMessage } from "./cleanup";
@@ -412,6 +413,55 @@ export function arenaHash(week: ArenaWeek): string {
   );
 }
 
+const WEEK_MS = 7 * 24 * 3_600_000;
+const KIND_NAME: Record<SessionKind, string> = {
+  "stick-puck": "Stick and Puck",
+  "drop-in": "Drop-in",
+};
+
+/** Last week's post goes once this week's stands, and a week after its end in any case. */
+function replaced(
+  core: Core,
+  post: Post,
+  kind: SessionKind,
+  id: { monday: string; rinkId: string },
+  zone: string,
+  now: number,
+): boolean {
+  const end = weekEndMs(id.monday, zone);
+  if (now < end) return false;
+  if (now >= end + WEEK_MS) return true;
+  return (
+    core.storage.sql
+      .exec(
+        "SELECT 1 FROM posts WHERE id = ? AND channel_id = ? AND message_id IS NOT NULL",
+        arenaPostId(kind, addDays(id.monday, 7), id.rinkId),
+        post.channel_id,
+      )
+      .toArray().length > 0
+  );
+}
+
+/** What the arena's post says from its week's end until next week's stands. */
+function weekOver(
+  pack: Pack,
+  kind: SessionKind,
+  rinkId: string,
+): Message | null {
+  const rink = pack.rinks.find((r) => r.id === rinkId);
+  if (!rink) return null;
+  const url = kind === "drop-in" ? (rink.dropInUrl ?? rink.url) : rink.url;
+  const name = KIND_NAME[kind];
+  const line = `${name} at ${rink.name} is over for this week`;
+  return ticket({
+    // A first line holds 60 characters: a long rink name goes under it.
+    ...(line.length <= 60
+      ? { say: line }
+      : { say: `${name} is over for this week`, note: rink.name }),
+    buttons: [press("site", url)],
+  });
+}
+
 const arenaKind = (kind: SessionKind): PostKind => ({
   ring: "ice.week",
   render(core: Core, post: Post): Message | null {
@@ -426,7 +476,9 @@ const arenaKind = (kind: SessionKind): PostKind => ({
     )
       return null;
     const pack = PACKS[s.area];
-    if (now >= weekEndMs(id.monday, pack.timeZone)) return null;
+    if (replaced(core, post, kind, id, pack.timeZone, now)) return null;
+    if (now >= weekEndMs(id.monday, pack.timeZone))
+      return id.part > 1 ? null : weekOver(pack, kind, id.rinkId);
     const arena = arenaRow(core, pack.id, id.monday, id.rinkId, kind);
     if (!arena || id.part > arena.parts) return null;
     const week = arenaWeekOf(core, pack.id, id.monday, id.rinkId, now, kind);
@@ -447,6 +499,7 @@ const arenaKind = (kind: SessionKind): PostKind => ({
       return "none";
     const pack = PACKS[s.area];
     const now = Date.now();
+    if (replaced(core, post, kind, id, pack.timeZone, now)) return "replaced";
     if (now >= weekEndMs(id.monday, pack.timeZone)) return "ended";
     const arena = arenaRow(core, pack.id, id.monday, id.rinkId, kind);
     const week = arenaWeekOf(core, pack.id, id.monday, id.rinkId, now, kind);

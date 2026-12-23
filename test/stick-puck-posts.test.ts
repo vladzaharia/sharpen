@@ -357,7 +357,14 @@ describe("weekly posts", () => {
     const edited = sent("PATCH").find((c) => named(c) === "kraken");
     expect(text(edited)).not.toContain("Mon, Dec 14");
     expect(text(edited)).toContain("Wed, Dec 16");
+    // With no next week listed, the post says so for a week, then goes.
+    calls.length = 0;
     now("2026-12-21T08:00:01Z");
+    await pass();
+    expect(text(sent("PATCH").find((c) => named(c) === "kraken"))).toContain(
+      "is over for this week",
+    );
+    now("2026-12-28T08:00:01Z");
     await pass();
     expect(
       (await spPosts())
@@ -491,7 +498,7 @@ describe("retired posts", () => {
       ...(await messagesOf(WEEK)),
     ].sort();
     expect(week).toHaveLength(2 * RINKS.length);
-    now("2026-12-21T08:00:01Z");
+    now("2026-12-28T08:00:01Z");
     await pass();
     expect(deletedIds()).toEqual(week);
     expect(sent("DELETE").every((c) => c.url.includes(CHANNEL))).toBe(true);
@@ -515,12 +522,12 @@ describe("retired posts", () => {
         ? new Response("{}", { status: 404 })
         : Response.json({ id: nextId() });
     });
-    now("2026-12-21T08:00:01Z");
+    now("2026-12-28T08:00:01Z");
     await pass();
     const first = sent("DELETE").length;
     expect(first).toBeGreaterThanOrEqual(RINKS.length);
     expect(await cleanupRows()).toEqual([]);
-    now("2026-12-21T12:00:00Z");
+    now("2026-12-28T12:00:00Z");
     await pass();
     expect(sent("DELETE")).toHaveLength(first);
   });
@@ -538,7 +545,7 @@ describe("retired posts", () => {
         : Response.json({ id: nextId() });
     });
     const week = await messagesOf(WEEK);
-    now("2026-12-21T08:00:01Z");
+    now("2026-12-28T08:00:01Z");
     await pass(2);
     const tries = () =>
       sent("DELETE").filter((c) => week.some((id) => c.url.endsWith(id)));
@@ -546,8 +553,10 @@ describe("retired posts", () => {
     // Not again before the backoff.
     await pass();
     expect(tries()).toHaveLength(RINKS.length);
-    for (let day = 22; day < 28; day++) {
-      now(`2026-12-${day}T08:00:00Z`);
+    for (let day = 1; day < 7; day++) {
+      vi.setSystemTime(
+        Date.parse("2026-12-28T08:00:00Z") + day * 24 * 3_600_000,
+      );
       await pass(1);
     }
     expect(tries()).toHaveLength(RINKS.length * CLEANUP_TRIES);

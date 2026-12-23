@@ -80,6 +80,7 @@ export const ACTIONS = {
   out: ["Out", "plain"],
   more: ["More", "plain"],
   open: ["Open the game", "plain"],
+  site: ["Arena site", "plain"],
   dashboard: ["Open the dashboard", "plain"],
   ask: ["Ask", "main"],
   askmore: ["Ask more", "plain"],
