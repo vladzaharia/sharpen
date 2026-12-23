@@ -985,7 +985,6 @@ function movedUpReady(
       movedUpMessage(
         game,
         guildId,
-        cardUrl(core, guildId, game.id),
         publishedSpot(sql, game.id, who.personId),
         room,
       ),

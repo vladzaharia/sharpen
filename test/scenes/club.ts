@@ -41,6 +41,8 @@ export const PEOPLE = {
   Ola: person(2),
   Theo: person(90),
   Robin: person(55),
+  "Bartholomew-James": person(41),
+  Wojciechowska: person(66),
 };
 export type Person = keyof typeof PEOPLE;
 export const CHANNELS = {

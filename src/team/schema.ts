@@ -2065,4 +2065,14 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         );
     },
   },
+  {
+    // Every live ticket reads both by game after every answer.
+    name: "team-0070-ticket-indexes",
+    run(sql) {
+      sql.exec(`
+        CREATE INDEX IF NOT EXISTS game_changes_game ON game_changes (game_id, field);
+        CREATE INDEX IF NOT EXISTS sub_asks_game ON sub_asks (game_id);
+      `);
+    },
+  },
 ];

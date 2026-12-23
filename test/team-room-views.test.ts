@@ -195,10 +195,12 @@ describe("Discord room sources", () => {
         ready(storage, promoted),
       ]);
     await post("LR17");
-    for (const message of await messages()) {
-      expect(message).toMatch(/Locker room 17.*Official/);
-      expect(message).not.toContain("Locker room 12");
-    }
+    // The nudge names the room; the DM of a move up leads to it.
+    const [asked, moved] = await messages();
+    expect(asked).toMatch(/Locker room 17.*Official/);
+    expect(asked).not.toContain("Locker room 12");
+    expect(moved).toContain("Rink guide");
+    expect(moved).not.toMatch(/Locker room (12|17)/);
     await post(null);
     for (const view of [
       await card(),
@@ -210,8 +212,9 @@ describe("Discord room sources", () => {
       expect(view).not.toMatch(/Locker room (12|17)/);
     }
     await share("North");
-    for (const message of await messages())
-      expect(message).toMatch(/North.*Shared by Lee/);
+    const [shared, up] = await messages();
+    expect(shared).toMatch(/North.*Shared by Lee/);
+    expect(up).toContain("Rink guide");
     expect(await card()).not.toMatch(/North|Lee/);
     await inServer((sql) => {
       sql.exec("UPDATE profiles SET roles='[]'");

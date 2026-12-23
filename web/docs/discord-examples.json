@@ -739,14 +739,11 @@
     ]
   },
   "promoted": {
-    "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## Ice Owls vs Northshore",
-      "{{e:answer_in}} You're in",
-      "{{e:waitlist}} Moved up from the waitlist",
-      "{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 3 hours",
-      "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3",
+      "### Ice Owls: a spot opened. You are in Thu 9:30 PM",
+      "**Ice Owls vs Northshore**",
+      "Iceplex, Rink 2, dark jersey",
       "{{e:line_1}} You're on Line 1 · {{e:pos_w}} Wing"
     ],
     "rows": [
@@ -754,12 +751,6 @@
         {
           "label": "{{e:answer_out}} Can't make it",
           "style": 2
-        }
-      ],
-      [
-        {
-          "label": "{{e:servers}} Game card",
-          "style": 5
         }
       ]
     ]

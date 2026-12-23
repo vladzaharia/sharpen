@@ -1095,12 +1095,19 @@ export const runningLateWords = (minutes: number | null | undefined) =>
     : minutes >= 30
       ? "30+ minutes late"
       : lateMinutesWords(minutes);
-/** The planned arrival and leaving on an answer, as Discord's note form words them: [stored value, label]. */
+/** The planned arrival and leaving on an answer, as the web words them: [stored value, label]. */
 export const TIMING_CHOICES: readonly (readonly [Timing, string])[] = [
   ["on_time", "On time"],
   ["late", "Running late"],
   ["early", "Leaves early"],
   ["late_early", "Running late, leaves early"],
+];
+/** The same choices in Discord's note form. */
+export const NOTE_TIMING_CHOICES: typeof TIMING_CHOICES = [
+  ["on_time", "On time"],
+  ["late", "Running late"],
+  ["early", "Leaving early"],
+  ["late_early", "Late, and leaving early"],
 ];
 /** The line on a game that clashes with another the player is In for: "Same day · Blue Team vs Hawks 7:30 PM". */
 export const sameDayWords = (name: string, time: string) =>

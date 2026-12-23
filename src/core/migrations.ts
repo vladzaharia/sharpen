@@ -436,6 +436,26 @@ export const CORE_MIGRATIONS: Migration[] = [
       );
     },
   },
+  {
+    // A deleted post comes back once, and an edit that would change nothing is not sent.
+    name: "core-0019-settled-posts",
+    run: (sql) =>
+      addColumns(sql, "posts", [
+        ["edited_at", "INTEGER"],
+        ["lost", "INTEGER NOT NULL DEFAULT 0"],
+        ["sent_hash", "TEXT"],
+      ]),
+  },
+  {
+    // The latest a ticket's settling edit may wait, and what was typed with an answer that waits to be confirmed.
+    name: "core-0020-ticket-pending",
+    run(sql) {
+      addColumns(sql, "posts", [["settle_by", "INTEGER"]]);
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS pending_notes (user_id TEXT NOT NULL, game_id TEXT NOT NULL, status TEXT NOT NULL, note TEXT NOT NULL, late INTEGER NOT NULL, early INTEGER NOT NULL, expires_at INTEGER NOT NULL, PRIMARY KEY (user_id, game_id))",
+      );
+    },
+  },
 ];
 
 /**
