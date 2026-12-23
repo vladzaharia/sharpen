@@ -29,6 +29,7 @@ import { Place } from "../../shell/place";
 import { Styles } from "../../shell/styles";
 import { Avatar, HollowValue, StatusBadge, when } from "../../ui";
 import { useDraftPage } from "../../use-current-page";
+import { usePageDetail } from "../../use-page-search";
 import { useWrite } from "../../use-write";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import {
@@ -38,6 +39,7 @@ import {
   TeamCell,
 } from "./parts/person-cells";
 import css from "./people.css?url";
+import { ProfilePane } from "./person";
 
 const PAGE = 100;
 
@@ -56,12 +58,19 @@ function syncing(sync?: Directory["sync"]) {
   );
 }
 
-export function PeoplePage() {
+export function PeoplePage({
+  person,
+}: {
+  /** Whose pane stands open, on the address of one profile. */
+  person?: string;
+} = {}) {
   const scope = useWorkspace();
   const { guild } = scope;
   const { sharpening, people } = officeAccess(scope);
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
+  const detail = usePageDetail("player");
+  const open = person ?? detail.value;
   const registered = search.registered === "1";
   const q = (search.q ?? "").slice(0, 100).trim();
   const start = Number(search.offset);
@@ -169,9 +178,41 @@ export function PeoplePage() {
         <span className="sr-only" aria-live="polite">
           {data && counted(data.total, "member")}
         </span>
+        {open && people && (
+          <ProfilePane
+            key={open}
+            discordId={open}
+            onClose={
+              person
+                ? () =>
+                    void navigate({
+                      to: "/profiles",
+                      search: scopedSearch(search, guild, {
+                        ...filters(q, registered, offset),
+                        id: undefined,
+                      }),
+                    })
+                : detail.close
+            }
+          />
+        )}
         {data ? (
           <PeopleList
             data={data}
+            open={open}
+            pick={
+              person
+                ? (id) =>
+                    void navigate({
+                      to: "/profiles",
+                      search: scopedSearch(search, guild, {
+                        ...filters(q, registered, offset),
+                        id: undefined,
+                        player: id,
+                      }),
+                    })
+                : detail.open
+            }
             q={q}
             offset={offset}
             registered={registered}
@@ -249,7 +290,7 @@ function Who({
         />
       )}
       <span>
-        <Link to="/profile" search={search} tabIndex={-1}>
+        <Link to="/profiles" search={search} tabIndex={-1}>
           {name}
         </Link>
         {avatar && person.number && <small> #{person.number}</small>}
@@ -261,6 +302,8 @@ function Who({
 
 function PeopleList({
   data,
+  open,
+  pick,
   q,
   offset,
   registered,
@@ -268,6 +311,8 @@ function PeopleList({
   sync,
 }: {
   data: Directory;
+  open?: string;
+  pick: (id: string) => void;
   q: string;
   offset: number;
   registered: boolean;
@@ -279,10 +324,8 @@ function PeopleList({
   const { guild } = scope;
   const { teams, sharpening } = officeAccess(scope);
   const search = useSearch({ strict: false });
-  const navigate = useNavigate();
   const page = (start: number) =>
     scopedSearch(search, guild, filters(q, registered, start));
-  const profileOf = (id: string) => scopedSearch(search, guild, { id });
   const more = offset + data.profiles.length < data.total;
   const several = teams && data.teams.length > 1;
   const date = new Intl.DateTimeFormat("en-US", {
@@ -337,17 +380,18 @@ function PeopleList({
             ? { key: "hollow", label: "Hollow" }
             : { key: "registered", label: "Registered" },
         ]}
-        onOpen={(id) =>
-          void navigate({ to: "/profile", search: profileOf(String(id)) })
-        }
+        onOpen={(id) => pick(String(id))}
         rows={data.profiles.map((profile) => ({
           id: profile.discord_id,
+          current: profile.discord_id === open,
           name: profile.person.name || profile.discord_name,
           cells: [
             <Who
               key="name"
               profile={profile}
-              search={profileOf(profile.discord_id)}
+              search={scopedSearch(search, guild, {
+                player: profile.discord_id,
+              })}
             />,
             ...(withTeam ? [team(profile)] : []),
             !profile.registered_at ? (

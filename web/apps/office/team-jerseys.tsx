@@ -1,20 +1,18 @@
 import { useState } from "react";
-import { InputGroup, Segmented } from "../packages/ui/src";
-import { interfaceMark } from "../src/core/app-icons";
-import { APP_NAMES, type AppId } from "../src/core/app-names";
+import { InputGroup, Segmented, Sweater } from "../../../packages/ui/src";
+import { interfaceMark } from "../../../src/core/app-icons";
+import { APP_NAMES, type AppId } from "../../../src/core/app-names";
 import {
   JERSEY_SIDES,
   type JerseySettings,
   SIGN_IN_JERSEYS,
-} from "../src/core/jerseys";
+} from "../../../src/core/jerseys";
 import {
   contrastingInk,
   isColor,
   productPalette,
-  THEMES,
-} from "../src/core/theme";
-import { HockeySweater } from "./entry-sweater";
-import { Button, Fieldset } from "./ui";
+} from "../../../src/core/theme";
+import { Button, Fieldset } from "../../ui";
 
 function JerseyColor({
   side,
@@ -103,25 +101,18 @@ export function JerseyEditor({
     );
   const { jerseyColors, loginJersey } = value;
   return (
-    <section className="jersey-editor stack">
-      <div className="spread">
-        <h3>Jersey colors</h3>
-        <Button
-          variant="quiet"
-          disabled={disabled}
-          aria-label="Remove jersey colors"
-          onClick={() => change()}
-        >
-          Remove
-        </Button>
-      </div>
-      <div className="jersey-pairs">
+    <section
+      className="office-team-form__jerseys"
+      aria-labelledby="jerseys-title"
+    >
+      <h3 id="jerseys-title">Jersey colors</h3>
+      <div className="office-team-form__jerseys-pairs">
         {JERSEY_SIDES.map((side) => {
           const name = side === "home" ? "Home" : "Away";
           const kit = jerseyColors[side];
           return (
             <Fieldset key={side} label={name} disabled={disabled}>
-              <HockeySweater jersey={kit} />
+              <Sweater colors={kit} />
               {(["primary", "secondary"] as const).map((key) => (
                 <JerseyColor
                   key={key}
@@ -144,8 +135,8 @@ export function JerseyEditor({
           );
         })}
       </div>
-      <div className="jersey-themes">
-        {(["team-light", "team-dark"] as const).map((mode) => {
+      <div className="office-team-form__jerseys-themes">
+        {(["team-dark", "team-light"] as const).map((mode) => {
           const colors = productPalette("dashboard", mode, value);
           return (
             <div
@@ -155,22 +146,23 @@ export function JerseyEditor({
                 color: colors["--snow"],
               }}
             >
-              <strong>{THEMES[mode]}</strong>
-              <span className="jersey-icons">
-                {(Object.keys(APP_NAMES) as AppId[]).map((app) => (
-                  <img
-                    key={app}
-                    src={interfaceMark(app, mode, value)}
-                    alt={APP_NAMES[app]}
-                    width="32"
-                    height="32"
-                  />
-                ))}
-              </span>
+              <b>{mode === "team-dark" ? "Dark" : "Light"}</b>
+              {(Object.keys(APP_NAMES) as AppId[]).map((app) => (
+                <img
+                  key={app}
+                  src={interfaceMark(app, mode, value)}
+                  alt={APP_NAMES[app]}
+                  width="24"
+                  height="24"
+                />
+              ))}
             </div>
           );
         })}
       </div>
+      <Button variant="quiet" disabled={disabled} onClick={() => change()}>
+        Remove jersey colors
+      </Button>
       <Segmented
         label="Sign-in jersey"
         value={loginJersey}
@@ -188,9 +180,7 @@ export function JerseyEditor({
         disabled={disabled}
       />
       {loginJersey !== "app" && (
-        <p className="muted">
-          Anyone with a server sign-in link can see these colors.
-        </p>
+        <p>Anyone with a server sign-in link can see these colors.</p>
       )}
     </section>
   );
