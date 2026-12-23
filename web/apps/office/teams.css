@@ -75,7 +75,7 @@
     .office-teams__table[data-games]
       .ui-data-table
       tr
-      > .ui-data-table__extra:nth-child(3) {
+      > .ui-data-table__extra:nth-child(5) {
       display: table-cell;
     }
     .office-teams__table .office-teams__game small {

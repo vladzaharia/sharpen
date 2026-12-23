@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import { Profiles } from "../src/profiles";
 import { addGame, gamesView, type Who } from "../src/team/games";
-import { personFacts } from "../src/team/list-people";
+import { personFacts, teamFacts } from "../src/team/list-people";
 import { overviewGames } from "../src/team/overview-games";
 import type { Rank } from "../src/team/ranks";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
@@ -155,5 +155,27 @@ describe("what the lists of people show", () => {
         next: { answer: null, asked: true },
       });
       expect(other?.next).toBeNull();
+    }));
+});
+
+describe("what the team list adds", () => {
+  it("gives a manager the record, only an administrator Hone+, and others nothing", () =>
+    inServer(({ sql, blue, red, add }) => {
+      const game = add(blue);
+      sql.exec("UPDATE games SET result = 'W' WHERE id = ?", game);
+      sql.exec(
+        "INSERT INTO team_hone (team_id, plus_enabled, plus_granted) VALUES (?, 1, 1)",
+        blue,
+      );
+      const ids = [blue, red];
+      expect(
+        teamFacts(sql, { manager: true, administrator: false }, ids),
+      ).toEqual({ records: { [blue]: "1–0–0" }, honePlus: {} });
+      expect(
+        teamFacts(sql, { manager: true, administrator: true }, ids).honePlus,
+      ).toEqual({ [blue]: true });
+      expect(
+        teamFacts(sql, { manager: false, administrator: false }, ids),
+      ).toEqual({ records: {}, honePlus: {} });
     }));
 });

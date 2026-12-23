@@ -558,7 +558,7 @@ import {
 } from "./team/league/stop";
 import { readStoredLink } from "./team/league/stored-link";
 import { decideReview } from "./team/league/sync";
-import { personFacts } from "./team/list-people";
+import { personFacts, teamFacts } from "./team/list-people";
 import {
   applyMergeAction,
   isMergeAction,
@@ -1856,6 +1856,15 @@ export class Workshop extends DurableObject<Env> {
     this.pauseRefusal();
     new TeamLogos(this.ctx.storage.sql).setLeagueImage(teamId, hash);
   }
+  async teamFacts(actor: Actor) {
+    this.teamReader(actor);
+    return teamFacts(
+      this.ctx.storage.sql,
+      computeAccess(actor, this.settings(), this.sharpeningOn()),
+      this.profiles.teams().map((team) => team.id),
+    );
+  }
+
   /** Links, suggestions and the setup state behind the Teams page. */
   async teamLinks(actor: Actor) {
     this.teamReader(actor);

@@ -699,33 +699,42 @@ export async function profileRoute(
         return Response.json({ logos, leagueLogos });
       }
       await chargeReads(env, auth.session, TEAM_LIST_UNITS);
-      const [roles, appEmojis, guildEmojis, teams, links, prefix, logoState] =
-        await Promise.all([
-          discordRequest<GuildRole[]>(
-            "GET",
-            `/guilds/${guildId}/roles`,
-            undefined,
-            env.DISCORD_BOT_TOKEN,
-          ),
-          discordRequest<{
-            items: { id: string; name: string; animated?: boolean }[];
-          }>(
-            "GET",
-            `/applications/${env.DISCORD_APPLICATION_ID}/emojis`,
-            undefined,
-            env.DISCORD_BOT_TOKEN,
-          ),
-          discordRequest<{ id: string; name: string; animated?: boolean }[]>(
-            "GET",
-            `/guilds/${guildId}/emojis`,
-            undefined,
-            env.DISCORD_BOT_TOKEN,
-          ),
-          workshop.teams(auth.actor),
-          workshop.teamLinks(auth.actor),
-          teamLogoPrefix(guildId),
-          workshop.teamLogos(auth.actor),
-        ]);
+      const [
+        roles,
+        appEmojis,
+        guildEmojis,
+        teams,
+        links,
+        prefix,
+        logoState,
+        facts,
+      ] = await Promise.all([
+        discordRequest<GuildRole[]>(
+          "GET",
+          `/guilds/${guildId}/roles`,
+          undefined,
+          env.DISCORD_BOT_TOKEN,
+        ),
+        discordRequest<{
+          items: { id: string; name: string; animated?: boolean }[];
+        }>(
+          "GET",
+          `/applications/${env.DISCORD_APPLICATION_ID}/emojis`,
+          undefined,
+          env.DISCORD_BOT_TOKEN,
+        ),
+        discordRequest<{ id: string; name: string; animated?: boolean }[]>(
+          "GET",
+          `/guilds/${guildId}/emojis`,
+          undefined,
+          env.DISCORD_BOT_TOKEN,
+        ),
+        workshop.teams(auth.actor),
+        workshop.teamLinks(auth.actor),
+        teamLogoPrefix(guildId),
+        workshop.teamLogos(auth.actor),
+        workshop.teamFacts(auth.actor),
+      ]);
       const guildRoles = roles ?? [];
       // A failed channel read leaves the page usable; the link dialog says so.
       // Only a manager links teams, so only a manager sees channel names, which include private ones.
@@ -743,6 +752,7 @@ export async function profileRoute(
         leagueLogos: logoState.leagueLogos,
         leagueOptions: logoState.leagueOptions,
         ...links,
+        ...facts,
         suggestions: links.manager ? links.suggestions : [],
         roles: guildRoles
           .filter((r) => roleFits(r, guildId))

@@ -1,3 +1,4 @@
+import { seasonRecord } from "./gameday-home";
 import type { RankRoles } from "./ranks";
 import { currentSeason, personLines } from "./stats";
 
@@ -21,7 +22,7 @@ export type PersonFacts = {
 type Row = { personId: string | null; teams: string[] };
 
 /**
- * What the player list shows beside each person, for the teams the row already names,
+ * What the player and team lists show beside each person, for the teams the row already names,
  * so a Captain reads their own teams only. One read each, however many players.
  */
 export function personFacts<T extends Row>(
@@ -154,4 +155,33 @@ export function personFacts<T extends Row>(
       stats: person ? stats : null,
     };
   });
+}
+
+/**
+ * What the team list adds for a manager: each team's record this season and, for an
+ * administrator, whether Hone+ is on for the teams that have it. Anyone else gets nothing.
+ */
+export function teamFacts(
+  sql: Sql,
+  access: { manager: boolean; administrator: boolean },
+  teamIds: string[],
+): { records: Record<string, string>; honePlus: Record<string, boolean> } {
+  if (!access.manager) return { records: {}, honePlus: {} };
+  const records = Object.fromEntries(
+    teamIds.flatMap((id) => {
+      const record = seasonRecord(sql, id);
+      return record ? [[id, record]] : [];
+    }),
+  );
+  const honePlus = access.administrator
+    ? Object.fromEntries(
+        sql
+          .exec<{ team_id: string; plus_enabled: number }>(
+            "SELECT team_id, plus_enabled FROM team_hone WHERE plus_granted = 1",
+          )
+          .toArray()
+          .map((row) => [row.team_id, Boolean(row.plus_enabled)]),
+      )
+    : {};
+  return { records, honePlus };
 }

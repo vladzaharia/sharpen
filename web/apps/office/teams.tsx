@@ -113,7 +113,14 @@ function useCounts(on: boolean) {
   const counts = new Map<string, number>();
   for (const player of data?.players ?? [])
     for (const id of player.teams) counts.set(id, (counts.get(id) ?? 0) + 1);
-  return data && counts;
+  if (!data) return undefined;
+  /** "Hal 46" for everyone who wears the letter. */
+  const wearing = (teamId: string, letter: "C" | "A") =>
+    data.players
+      .filter((player) => player.letters?.[teamId] === letter)
+      .map((player) => [player.name, player.number].filter(Boolean).join(" "))
+      .join(", ");
+  return { counts, wearing };
 }
 
 const isSuggestion = (item?: Suggestion): item is Suggestion => !!item;
@@ -249,6 +256,8 @@ function TeamList({
       : { steps: [] },
   );
   const editing = dialog?.kind === "edit";
+  // Sent to an administrator only, for the teams that have Hone+.
+  const plus = Object.keys(data.honePlus ?? {}).length > 0;
   const pane = editing || !!teamId;
 
   const row = (team: Team) => {
@@ -448,7 +457,11 @@ function TeamList({
         </span>,
         ...(works
           ? [
-              counts ? (counts.get(team.id) ?? 0) : "",
+              counts ? (counts.counts.get(team.id) ?? 0) : "",
+              ...(["C", "A"] as const).map(
+                (letter) =>
+                  counts && (counts.wearing(team.id, letter) || orNone()),
+              ),
               games &&
                 (game ? (
                   <span key="game" className="office-teams__game">
@@ -458,12 +471,22 @@ function TeamList({
                 ) : (
                   orNone()
                 )),
+              data.records?.[team.id] ?? orNone(),
             ]
           : []),
         roles.length
           ? roles.join(" ")
           : (suggestion(roleSuggestion) ?? orNone()),
         channel() ?? suggestion(channelSuggestion) ?? orNone(),
+        ...(plus
+          ? [
+              data.honePlus?.[team.id] === undefined
+                ? orNone()
+                : data.honePlus[team.id]
+                  ? "On"
+                  : "Off",
+            ]
+          : []),
         <span key="act" className="office-teams__act">
           {action}
           {menu}
@@ -551,11 +574,15 @@ function TeamList({
               ...(works
                 ? [
                     { key: "players", label: "Players", num: true },
+                    { key: "captain", label: "Captain", extra: true },
+                    { key: "alternate", label: "Alternate", extra: true },
                     { key: "game", label: "Next game", extra: true },
+                    { key: "record", label: "Record", extra: true },
                   ]
                 : []),
               { key: "roles", label: "Roles", extra: true },
               { key: "channel", label: "Channel", extra: true },
+              ...(plus ? [{ key: "plus", label: "Hone+", extra: true }] : []),
               { key: "act", label: "" },
             ]}
             rows={data.teams.map(row)}
