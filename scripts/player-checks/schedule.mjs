@@ -648,6 +648,13 @@ async function publicIce(browser, origin, output) {
     assert.equal(await scope.getByText(text).count(), 0);
   const exact = (scope, text) =>
     scope.getByText(text, { exact: true }).waitFor();
+  // The pane says where: the sheet on its own row, its locker room on the next.
+  const roomRow = async (scope, rooms) =>
+    scope
+      .getByRole("listitem")
+      .filter({ has: page.getByText(rooms, { exact: true }) })
+      .getByText("Posted by the rink", { exact: true })
+      .waitFor();
   const rinkLink = (body, rink, surface) =>
     button(body, `${rink} ${surface} · Rink guide`);
   // The floor plan and the way there are in the rink guide, a step away.
@@ -670,7 +677,8 @@ async function publicIce(browser, origin, output) {
   assert.equal(await body.locator("fieldset").count(), 0);
   assert.equal(await answers(body).count(), 0);
   let more = await details(page);
-  await exact(more, "1 & 3 · Posted by the rink");
+  await more.getByText(`${venue} Main Rink`, { exact: true }).waitFor();
+  await roomRow(more, "Locker rooms 1 & 3");
   await none(more, /Check the screens/);
   assert.equal(await button(more, "Share room").count(), 0);
   await shutDetails();
@@ -770,7 +778,7 @@ async function publicIce(browser, origin, output) {
   assert.ok(await role("Goalie").isDisabled());
   assert.ok(await role("Skater").isEnabled());
   more = await details(page);
-  await exact(more, "5 & 7 · Posted by the rink");
+  await roomRow(more, "Locker rooms 5 & 7");
   await none(more, /Check the screens/);
   await shutDetails();
   await shot(page, output, "goalies-full");
