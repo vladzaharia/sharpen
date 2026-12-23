@@ -179,3 +179,42 @@ describe("what the team list adds", () => {
       ).toEqual({ records: {}, honePlus: {} });
     }));
 });
+
+describe("last week, on This week", () => {
+  const WEEK = 7 * 86400;
+
+  it("gives a finished game its score, or none, and leaves out the rest", () =>
+    inServer(({ sql, blue, red, add }) => {
+      const won = add(blue);
+      const open = add(blue, "2027-01-13");
+      const old = add(blue, "2027-01-14");
+      const off = add(blue, "2027-01-15");
+      const theirs = add(red, "2027-01-16");
+      const end = (id: string, at: number) =>
+        sql.exec(
+          "UPDATE games SET starts_at = ?, ends_at = ? WHERE id = ?",
+          at - 5400,
+          at,
+          id,
+        );
+      expect(overviewGames(sql, manager, NOW, ZONE).last).toEqual([]);
+      end(won, NOW - 3600);
+      end(open, NOW - 2 * 86400);
+      end(old, NOW - WEEK - 60);
+      end(off, NOW - 3600);
+      end(theirs, NOW - 3600);
+      sql.exec(
+        "UPDATE games SET status = 'final', goals_for = 4, goals_against = 3, decided_in = 'OT', result = 'W' WHERE id = ?",
+        won,
+      );
+      sql.exec("UPDATE games SET status = 'cancelled' WHERE id = ?", off);
+      const last = overviewGames(sql, captainOf(blue), NOW, ZONE).last;
+      expect(last).toMatchObject([
+        { id: won, goalsFor: 4, goalsAgainst: 3, decidedIn: "OT" },
+        { id: open, goalsFor: null, goalsAgainst: null, decidedIn: null },
+      ]);
+      expect(last).toHaveLength(2);
+      const stranger: Who = { ...captainOf("none") };
+      expect(overviewGames(sql, stranger, NOW, ZONE).last).toEqual([]);
+    }));
+});

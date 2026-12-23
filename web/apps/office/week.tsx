@@ -19,11 +19,13 @@ import {
   workspaceKey,
 } from "../../client";
 import { QueryFailure } from "../../dashboard";
+import { ListRow, RowList } from "../../list";
 import { syncOverview } from "../../office-home";
 import { accessRefused } from "../../query-client";
 import { useSessionClock } from "../../session-clock";
 import { Place } from "../../shell/place";
 import { Styles } from "../../shell/styles";
+import { stamp } from "../../team/format";
 import { Empty, Failure } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarDay } from "../calendar/dates";
@@ -86,6 +88,60 @@ function Ghost() {
         </Group>
       </div>
     </div>
+  );
+}
+
+/** The games of the last seven days: the score, or that none is in. */
+function LastWeek({
+  games,
+  teams,
+  zone,
+  link,
+}: {
+  games: Week["last"];
+  teams: WeekTeam[];
+  zone: string;
+  link: ReturnType<typeof scopedSearch>;
+}) {
+  return (
+    <RowList label="Last week" cells={{ lead: true, fact: true, last: true }}>
+      {games.map((game) => {
+        const team = teams.find((item) => item.id === game.teamId);
+        const { goalsFor: us, goalsAgainst: them } = game;
+        const scored = us !== null && them !== null;
+        const word = !scored
+          ? "Played"
+          : us > them
+            ? "Beat"
+            : us < them
+              ? "Lost to"
+              : "Tied";
+        const extra = game.decidedIn === "REG" ? null : game.decidedIn;
+        return (
+          <ListRow
+            key={game.id}
+            lead={team && <Crest team={clubCrest(team)} size={28} decorative />}
+            name={`${word} ${game.opponent}`}
+            meta={[team?.name, stamp(game.startsAt, zone)]
+              .filter(Boolean)
+              .join(" · ")}
+            fact={
+              scored
+                ? [`${us}–${them}`, extra].filter(Boolean).join(" ")
+                : "No score"
+            }
+            tone={scored ? undefined : "warning"}
+            open={
+              <Link
+                to="/games/$gameId"
+                params={{ gameId: game.id }}
+                search={link}
+              />
+            }
+          />
+        );
+      })}
+    </RowList>
   );
 }
 
@@ -395,6 +451,16 @@ export function OfficeWeek() {
               <Lanes lanes={lanes} today={today} now={now} zone={zone} />
             )
           )}
+        </Group>
+      )}
+      {team && !!games.data?.last?.length && teams?.count !== 0 && (
+        <Group name="Last week">
+          <LastWeek
+            games={games.data.last}
+            teams={games.data.teams}
+            zone={zone}
+            link={link}
+          />
         </Group>
       )}
       {quiet}

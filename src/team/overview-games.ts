@@ -10,6 +10,21 @@ type Sql = Pick<SqlStorage, "exec">;
 /** Games the Overview draws from: enough for tonight across several teams and the next one after. */
 const LIMIT = 40;
 
+/** How far back "Last week" reads. */
+const PAST = 7 * 86400;
+
+type Result = {
+  id: string;
+  team_id: string;
+  starts_at: number;
+  opponent: string;
+  opponent_team_id: string | null;
+  goals_for: number | null;
+  goals_against: number | null;
+  decided_in: "REG" | "OT" | "SO" | null;
+  kind: string;
+};
+
 type Row = {
   id: string;
   team_id: string;
@@ -62,9 +77,21 @@ export function overviewGames(
         )
         .toArray()
     : [];
+  // Played in the last seven days, newest first. A game with no score yet is among them.
+  const past = teams.length
+    ? sql
+        .exec<Result>(
+          `SELECT id, team_id, starts_at, opponent, opponent_team_id, provider, league_ref, season_ref, opponent_ref, goals_for, goals_against, decided_in, kind FROM games WHERE team_id IN (${teams.map(() => "?").join(",")}) AND archived_at IS NULL AND status IN ('scheduled', 'final', 'forfeit') AND kind != 'practice' AND ends_at < ? AND ends_at >= ? ORDER BY starts_at DESC, id LIMIT ?`,
+          ...teams.map((team) => team.id),
+          now,
+          now - PAST,
+          LIMIT,
+        )
+        .toArray()
+    : [];
   const opponents = teamMarks(
     sql,
-    rows.map((row) => row.opponent_team_id),
+    [...rows, ...past].map((row) => row.opponent_team_id),
   );
   const failed = new Set(
     rows.length ? failedGamePosts(sql).map((row) => row.id) : [],
@@ -104,6 +131,16 @@ export function overviewGames(
       name: team.name,
       logo: team.logo_emoji_id,
       color: team.label_color,
+    })),
+    last: past.map((row) => ({
+      id: row.id,
+      teamId: row.team_id,
+      startsAt: row.starts_at,
+      opponent: row.opponent,
+      ...opponentMark(row, opponents, links?.opponentLogo),
+      goalsFor: row.goals_for,
+      goalsAgainst: row.goals_against,
+      decidedIn: row.decided_in,
     })),
     games: rows.map((row) => {
       const given = answers.get(row.id) ?? [];
