@@ -110,8 +110,9 @@ export function PlanPage({
   const wide = useSide();
   const used = duration(ids);
   const timed = validTime(setup.minutes);
-  const room = setup.minutes - used;
-  const tight = timed && !empty && room < 4;
+  // What is left once warm-up and resets have their four minutes.
+  const free = setup.minutes - used - 4;
+  const tight = timed && !empty && free < 0;
   const valid = canSave(plan);
   const choices = empty ? [] : fitting(plan, editor.state);
   // Never put an order on a plan that has changed under it.
@@ -182,10 +183,10 @@ export function PlanPage({
         sign={<TrafficCone />}
         name={name}
         action={
-          timed && !empty && room ? (
+          timed && !empty && free ? (
             <Climb as="span">
               <b className="hone-library__min">
-                {Math.abs(room)} min {room < 0 ? "over" : "free"}
+                {Math.abs(free)} min {free < 0 ? "over" : "free"}
               </b>
             </Climb>
           ) : undefined
@@ -256,7 +257,7 @@ export function PlanPage({
               {choices.length > 0 && (
                 <li
                   className="hone-library__deep hone-plan__free"
-                  style={{ "--m": room, "--at": ids.length } as CSSProperties}
+                  style={{ "--m": free, "--at": ids.length } as CSSProperties}
                 >
                   <button
                     type="button"
@@ -268,7 +269,7 @@ export function PlanPage({
                     <Plus />
                     <b>Add a drill</b>
                     <em>
-                      {room} <small>min</small>
+                      {free} <small>min</small>
                     </em>
                   </span>
                 </li>
@@ -276,9 +277,7 @@ export function PlanPage({
             </ol>
             {timed && !tight && (
               <p className="hone-library__rest">
-                {choices.length
-                  ? "Keep 4 min for warm-up, water and resets"
-                  : `${room} min for warm-up, water and resets`}
+                Keep 4 min for warm-up, water and resets
               </p>
             )}
             {longRoute(ids, setup) && (
