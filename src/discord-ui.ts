@@ -66,10 +66,11 @@ import { zoneName } from "./zones";
 
 /**
  * Where a private answer goes: into the private message that was pressed when the press `i` is given, else into one
- * of its own. A picture cannot go with the answer itself, so with `queue` it follows.
+ * of its own. A picture cannot go with the answer itself, so it follows through `queue`, which a message
+ * that has one needs.
  */
-export function privateMessage(
-  message: Message,
+export function privateMessage<M extends Message>(
+  message: M & (M extends { pictures: object } ? never : unknown),
   i?: Interaction,
 ): { type: number; data: Message & { flags: number } };
 export function privateMessage(

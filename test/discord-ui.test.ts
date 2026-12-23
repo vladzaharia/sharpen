@@ -23,6 +23,7 @@ import {
   reservationCard,
   type SessionConfig,
 } from "../src/model";
+import type { PictureSpec } from "../src/pictures/spec";
 import type { Interaction, Message } from "../src/protocol";
 import { DEFAULT_SETTINGS } from "../src/settings";
 import {
@@ -158,9 +159,11 @@ describe("rich Discord interactions", () => {
     // The answer cannot carry a file, so a message with a picture follows it.
     const queue = (message: Message) => ({ type: 5, queued: message });
     expect(privateMessage(shown, press(64), queue)).toMatchObject({ type: 7 });
-    const drawn = { ...shown, pictures: [{}] } as Message;
+    const drawn = { ...shown, pictures: [{} as PictureSpec] };
     expect(privateMessage(drawn, press(64), queue)).toEqual(queue(drawn));
-    expect(privateMessage(drawn).data).not.toHaveProperty("pictures");
+    // Without a way to send it the picture would be lost, so this does not compile.
+    // @ts-expect-error a picture needs the press and the way to queue it
+    void (() => privateMessage(drawn));
   });
   it("opens browsing privately from public posts and pages within the private reply", async () => {
     const button = interaction({

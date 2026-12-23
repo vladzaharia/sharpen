@@ -329,21 +329,26 @@ export const sheet = (
 type Drawn =
   | { picture?: Face; plate?: Words & { thumb: Thumb } }
   | { picture?: undefined; plate?: Words & { face: Face } };
+type Shown = { done?: string; body: readonly Part[]; ways: Buttons };
 /**
  * The private place. `done`: what the last press did. `picture`: on top. `plate`: the first words with a player
  * beside them, from an address (`thumb`) or drawn (`face`). `ways`: the tabs, or Back and Next.
  */
-export const view = ({
+export function view(
+  given: Shown &
+    (
+      | { picture: Face; plate?: Words & { thumb: Thumb } }
+      | { picture?: undefined; plate: Words & { face: Face } }
+    ),
+): Message & { pictures: PictureSpec[] };
+export function view(given: Drawn & Shown): Message;
+export function view({
   done,
   picture,
   plate,
   body,
   ways,
-}: Drawn & {
-  done?: string;
-  body: readonly Part[];
-  ways: Buttons;
-}) => {
+}: Drawn & Shown): Message {
   const face = plate && "face" in plate ? plate.face : undefined;
   const thumb =
     plate && "thumb" in plate
@@ -363,7 +368,7 @@ export const view = ({
       picture ?? face,
     ),
   );
-};
+}
 /** The four tabs of the private place; the one shown is the main one. */
 export const tabs = (
   on: "next" | "calendar" | "training" | "hone" | "all",
