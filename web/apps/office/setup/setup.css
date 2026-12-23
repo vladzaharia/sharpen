@@ -230,7 +230,6 @@
     }
   }
   .office-setup__sheet {
-    --ice-blue: #4a8fe0;
     display: grid;
     > * {
       grid-area: 1 / 1;
@@ -249,7 +248,7 @@
       stroke: var(--ice-red);
     }
     .blue {
-      stroke: var(--ice-blue);
+      stroke: var(--accent);
       stroke-width: 1.6;
     }
     .red {
@@ -258,7 +257,7 @@
     }
     .center {
       fill: var(--surface);
-      stroke: var(--ice-blue);
+      stroke: var(--accent);
     }
     .spot {
       fill: var(--ice-red);
@@ -272,7 +271,6 @@
   /* The way through: a sheet of ice with a zone for each page. */
   .office-setup__way {
     --rink-line: var(--line-strong);
-    --ice-blue: #4a8fe0;
     ol {
       display: flex;
       margin: 0;
@@ -373,7 +371,7 @@
         border-color: var(--ice-red);
       }
       li:nth-child(4)[data-done] button::before {
-        border-color: var(--ice-blue);
+        border-color: var(--accent);
       }
       li[data-now]::before {
         content: "";
@@ -399,7 +397,7 @@
         inset-block-end: -4px;
       }
       li[data-done][data-line="blue"]::after {
-        border-block-end: 8px solid var(--ice-blue);
+        border-block-end: 8px solid var(--accent);
         inset-block-end: -4px;
       }
     }
