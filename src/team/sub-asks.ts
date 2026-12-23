@@ -516,9 +516,98 @@ export function replyAskFor(
   return replyAsk(sql, askId, personId, reply, now, quiet, who.personId);
 }
 
+/** Members hold every spot of the ask's kind. With members waiting for one, the Captain asked over them, so the sub still plays. */
+function spotTaken(sql: Sql, ask: AskRow) {
+  const key = ask.kind === "goalie" ? "goalies" : "skaters";
+  const bench = benchCount(sql, ask.game_id);
+  return (
+    bench[key].max !== null &&
+    bench[key].in >= bench[key].max &&
+    bench.waitlist[key] === 0
+  );
+}
+
+/**
+ * A sub says no after someone said yes for them: they are out as by their own Out, and the ask goes on where it was
+ * unless a waiting player has the spot now. Those who heard nothing yet are asked in their turn, the others may answer again.
+ */
+function takeBack(
+  sql: Sql,
+  ask: AskRow,
+  personId: string,
+  now: number,
+  quiet: Quiet,
+) {
+  const key = ask.kind === "goalie" ? "goalies" : "skaters";
+  const held = benchCount(sql, ask.game_id)[key].in;
+  answer(sql, { personId, rank: () => "player", onTeam: () => false }, now, {
+    gameId: ask.game_id,
+    status: "out",
+    source: "dm",
+  });
+  sql.exec(
+    "UPDATE sub_ask_people SET state = 'declined', answered_at = ?, answered_by = NULL WHERE ask_id = ? AND person_id = ?",
+    now,
+    ask.id,
+    personId,
+  );
+  if (ask.state !== "filled") return;
+  sql.exec(
+    "UPDATE sub_asks SET state = 'asking', ended_at = NULL WHERE id = ?",
+    ask.id,
+  );
+  // One open ask per net, as when an ask starts.
+  const otherGoalieAsk =
+    ask.kind === "goalie" &&
+    sql
+      .exec(
+        "SELECT 1 FROM sub_asks WHERE game_id = ? AND kind = 'goalie' AND state = 'asking' AND id != ?",
+        ask.game_id,
+        ask.id,
+      )
+      .toArray().length > 0;
+  if (
+    otherGoalieAsk ||
+    benchCount(sql, ask.game_id)[key].in >= held ||
+    spotTaken(sql, ask)
+  ) {
+    endAsk(sql, ask.id, "ended", now);
+    return;
+  }
+  // A request withdrawn before it went out has no row among the day's sends.
+  sql.exec(
+    `UPDATE sub_ask_people SET state = 'waiting', asked_at = NULL, until = NULL
+     WHERE ask_id = ?1 AND state = 'taken' AND asked_at > ?2 AND NOT EXISTS (
+       SELECT 1 FROM sub_ask_sends s WHERE s.person_id = sub_ask_people.person_id
+         AND substr(s.notice_id, 1, length(?3)) = ?3)`,
+    ask.id,
+    now - 86_400,
+    noticePrefix(ask.id),
+  );
+  sql.exec(
+    "UPDATE sub_ask_people SET state = 'asked' WHERE ask_id = ? AND state = 'taken'",
+    ask.id,
+  );
+  sql.exec(
+    "UPDATE sub_ask_people SET answered_at = NULL WHERE ask_id = ? AND state IN ('asked','waiting')",
+    ask.id,
+  );
+  // Whoever was asked for another spot of the game meanwhile is not asked twice.
+  sql.exec(
+    `UPDATE sub_ask_people SET state = 'expired' WHERE ask_id = ?1 AND state IN ('asked','waiting') AND person_id IN (
+       SELECT p.person_id FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id
+       WHERE a.game_id = ?2 AND a.id != ?1
+         AND (p.state = 'accepted' OR (a.state = 'asking' AND p.state IN ('asked','waiting'))))`,
+    ask.id,
+    ask.game_id,
+  );
+  advanceAsk(sql, { ...ask, state: "asking", ended_at: null }, now, quiet);
+}
+
 /**
  * A sub's answer. The first accept takes the spot and is seated as a guest In;
- * a later one hears the spot is taken. Repeating an answer changes nothing.
+ * a later one hears the spot is taken. Repeating an answer changes nothing, but the
+ * sub's own word replaces what a Captain or Alternate said for them.
  */
 export function replyAsk(
   sql: Sql,
@@ -532,13 +621,41 @@ export function replyAsk(
 ): { state: "subbing" | "taken" | "passed" | "closed" } {
   const ask = askRow(sql, askId);
   const person = sql
-    .exec<{ state: string; asked_at: number | null }>(
-      "SELECT state, asked_at FROM sub_ask_people WHERE ask_id = ? AND person_id = ?",
+    .exec<{
+      state: string;
+      asked_at: number | null;
+      answered_by: string | null;
+    }>(
+      "SELECT state, asked_at, answered_by FROM sub_ask_people WHERE ask_id = ? AND person_id = ?",
       askId,
       personId,
     )
     .toArray()[0];
   if (!ask || !person) throw new InputError("This request is out of date.");
+  // The sub's own word, where someone else had answered for them.
+  const corrects = by === null && person.answered_by !== null;
+  if (corrects && person.state === "accepted" && reply === "decline") {
+    takeBack(sql, ask, personId, now, quiet);
+    return { state: "passed" };
+  }
+  if (
+    corrects &&
+    (person.state === "accepted" ||
+      (person.state === "declined" && reply === "decline"))
+  ) {
+    sql.exec(
+      "UPDATE sub_ask_people SET answered_at = ?, answered_by = NULL WHERE ask_id = ? AND person_id = ?",
+      now,
+      askId,
+      personId,
+    );
+    if (person.state === "accepted")
+      sql.exec(
+        "UPDATE availability SET set_by = ?1, source = 'dm' WHERE game_id = ?2 AND person_id = ?1 AND status = 'in'",
+        personId,
+        ask.game_id,
+      );
+  }
   if (person.state === "accepted") return { state: "subbing" };
   if (
     cannotContact(sql, ask.started_by, personId) ||
@@ -547,11 +664,12 @@ export function replyAsk(
     return { state: "closed" };
   if (ask.state === "filled" || person.state === "taken")
     return { state: "taken" };
-  // A decline stands: only someone asked, or whose turn ran out, may answer.
-  if (person.state === "declined") return { state: "passed" };
+  // A decline stands: only someone asked, or whose turn ran out, may answer, or a sub whose no was said for them.
+  const anew = corrects && reply === "accept" && ask.state === "asking";
+  if (person.state === "declined" && !anew) return { state: "passed" };
   if (
     person.asked_at === null ||
-    (person.state !== "asked" && person.state !== "expired")
+    !["asked", "expired", "declined"].includes(person.state)
   )
     throw new InputError("This request is out of date.");
   if (ask.state === "asking") advanceAsk(sql, ask, now, quiet);
@@ -567,19 +685,13 @@ export function replyAsk(
     advanceAsk(sql, ask, now, quiet);
     return { state: "passed" };
   }
-  // Members filled the seat while asking: the spot is taken. With members waiting for the seat,
-  // the Captain asked over them, so the sub still plays.
-  const key = ask.kind === "goalie" ? "goalies" : "skaters";
-  const bench = benchCount(sql, ask.game_id);
-  if (
-    bench[key].max !== null &&
-    bench[key].in >= bench[key].max &&
-    bench.waitlist[key] === 0
-  ) {
+  // Members filled the seat while asking: the spot is taken.
+  if (spotTaken(sql, ask)) {
     sql.exec(
-      "UPDATE sub_ask_people SET state = 'taken', answered_at = ? WHERE ask_id = ? AND state IN ('asked','expired')",
+      "UPDATE sub_ask_people SET state = 'taken', answered_at = ?, answered_by = NULL WHERE ask_id = ? AND (state IN ('asked','expired') OR person_id = ?)",
       now,
       askId,
+      personId,
     );
     endAsk(sql, askId, "ended", now);
     return { state: "taken" };

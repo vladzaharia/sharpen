@@ -15,6 +15,7 @@ import {
 } from "vitest";
 import { LEAGUE_NOT_FOLLOWING, PHONE_REFUSED } from "../src/copy";
 import type { Actor } from "../src/settings";
+import { detectAlerts } from "../src/team/alerts";
 import {
   assignDuties,
   gameDuties,
@@ -1788,16 +1789,14 @@ describe("the sub list and who was asked", () => {
           .toArray(),
       );
     /** Delivers what is due and gives back the texts Discord was sent. */
-    const deliver = async () => {
+    const deliver = async (to = "100000000000000880") => {
       const sent: string[] = [];
       outbound.mockImplementation(async (url, init) => {
         if (String(url).endsWith("/messages")) sent.push(String(init?.body));
         return Response.json({ id: "900000000000000001" });
       });
       await inServer((sql) =>
-        sql.exec(
-          "UPDATE notices SET next_attempt = 0 WHERE user_id = '100000000000000880'",
-        ),
+        sql.exec("UPDATE notices SET next_attempt = 0 WHERE user_id = ?", to),
       );
       await runInDurableObject(workshop(), (instance) =>
         (instance as unknown as { schedule(): Promise<void> }).schedule(),
@@ -1907,6 +1906,334 @@ describe("the sub list and who was asked", () => {
       expect(
         (await waiting()).filter((one) => one.id.includes(":answered:")),
       ).toEqual([]);
+    });
+
+    /** What the sub answers for themselves. */
+    const own = async (
+      askId: string,
+      reply: "accept" | "decline",
+      who = "s1",
+      requestId: ReturnType<typeof uuid> = uuid(),
+    ) => {
+      const said = await workshop().playerAction(
+        actor(`10000000000000088${SUBS.indexOf(who)}`, who, []),
+        { requestId, action: "sub-reply", askId, reply },
+      );
+      return "result" in said ? (said.result as { state: string }).state : said;
+    };
+    const answerIn = (gameId: string, personId: string) =>
+      inServer(
+        (sql) =>
+          sql
+            .exec<{ status: string }>(
+              "SELECT status FROM availability WHERE game_id = ? AND person_id = ?",
+              gameId,
+              personId,
+            )
+            .toArray()[0]?.status,
+      );
+    /** The request is out and s1 was marked In in a drafted lineup, hours before the game. */
+    const drafted = async () => {
+      const { g1 } = await seed();
+      allowNoControl();
+      await fill();
+      vi.setSystemTime((GAME - 5 * 3600) * 1000);
+      await inServer((sql) => {
+        saveGameSettings(sql, "t1", { max_skaters: null });
+        sql.exec("UPDATE availability SET wait_seq = NULL");
+      });
+      const start = saved(
+        await act(captain, {
+          action: "ask-start",
+          game: g1,
+          kind: "skater",
+          mode: "order",
+          personIds: SUBS,
+        }),
+      ) as { current: { askId: string } };
+      const id = start.current.askId;
+      saved(await say(captain, id));
+      await workshop().submitGameday(captain, {
+        opId: uuid(),
+        action: "roster-rebuild",
+        gameId: g1,
+        expectedRevision: null,
+      });
+      const { revision } = await inServer((sql) =>
+        sql
+          .exec<{ revision: number }>(
+            "SELECT revision FROM rosters WHERE game_id = ?",
+            g1,
+          )
+          .one(),
+      );
+      const publish = () =>
+        workshop().submitGameday(captain, {
+          opId: uuid(),
+          action: "roster-publish",
+          gameId: g1,
+          expectedRevision: revision,
+        });
+      return { g1, id, publish };
+    };
+    const places = (gameId: string) =>
+      inServer((sql) =>
+        sql
+          .exec<{ person_id: string | null; vacated_by: string | null }>(
+            "SELECT person_id, vacated_by FROM roster_slots WHERE game_id = ? AND (person_id = 's1' OR vacated_by = 's1')",
+            gameId,
+          )
+          .toArray(),
+      );
+
+    it("takes the sub's own no over a yes said for them, and asks the next", async () => {
+      const { g1, id } = await ask();
+      saved(await say(captain, id));
+      expect(await own(id, "decline")).toBe("passed");
+      const at = await rows(g1);
+      expect(at.people).toEqual([
+        { person_id: "s1", state: "declined", answered_by: null },
+        { person_id: "s2", state: "asked", answered_by: null },
+        { person_id: "s3", state: "waiting", answered_by: null },
+      ]);
+      expect(at.answers).toEqual([
+        { status: "out", guest: 1, source: "dm", set_by: "s1" },
+      ]);
+      const view = await read(captain, g1);
+      expect(view.asks[0]).toMatchObject({
+        state: "asking",
+        upPersonId: "s2",
+        acceptedBy: null,
+      });
+      expect(stateOf(view, id)).toEqual({ s1: "no", s2: "asked" });
+      // Said again, or said for them once more, nothing changes.
+      expect(await own(id, "decline")).toBe("passed");
+      saved(await say(captain, id));
+      expect(await rows(g1)).toEqual(at);
+      // The next one's request goes out; the message about the yes does not any more.
+      const sent = await deliver();
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toContain("sub-accept");
+      expect(await waiting()).toEqual([]);
+    });
+
+    it("gives those asked together their request back", async () => {
+      const { g1, id } = await ask("all");
+      saved(await say(captain, id));
+      expect(stateOf(await read(captain, g1), id)).toEqual({
+        s1: "yes",
+        s2: "no-reply",
+        s3: "no-reply",
+      });
+      await own(id, "decline");
+      expect(stateOf(await read(captain, g1), id)).toEqual({
+        s1: "no",
+        s2: "asked",
+        s3: "asked",
+      });
+      expect(await own(id, "accept", "s2")).toBe("subbing");
+    });
+
+    it("asks nobody a second time when they are in another request for the game", async () => {
+      const { g1, id } = await ask("order");
+      saved(await say(captain, id));
+      saved(
+        await act(captain, {
+          action: "ask-start",
+          game: g1,
+          kind: "skater",
+          mode: "all",
+          personIds: ["s2"],
+        }),
+      );
+      await own(id, "decline");
+      const view = await read(captain, g1);
+      expect(view.asks.find((one) => one.askId === id)).toMatchObject({
+        state: "asking",
+        upPersonId: "s3",
+      });
+      expect(
+        await inServer(
+          (sql) =>
+            sql
+              .exec<{ n: number }>(
+                "SELECT COUNT(*) AS n FROM notices WHERE user_id = '100000000000000881'",
+              )
+              .one().n,
+        ),
+      ).toBe(1);
+    });
+
+    it("leaves the request closed when a waiting player moved up", async () => {
+      const { g1, id } = await ask();
+      saved(await say(captain, id));
+      await inServer((sql) => {
+        saveGameSettings(sql, "t1", { max_skaters: 2 });
+      });
+      await own(id, "decline");
+      expect(await answerIn(g1, "s1")).toBe("out");
+      const view = await read(captain, g1);
+      expect(view.asks[0]).toMatchObject({ state: "ended", acceptedBy: null });
+      expect(stateOf(view, id)).toEqual({ s1: "no" });
+    });
+
+    it("keeps the sub's own yes in place of the one said for them", async () => {
+      const { g1, id } = await ask();
+      saved(await say(captain, id));
+      expect(await own(id, "accept")).toBe("subbing");
+      const at = await rows(g1);
+      expect(at.people[0]).toEqual({
+        person_id: "s1",
+        state: "accepted",
+        answered_by: null,
+      });
+      expect(at.answers).toEqual([
+        { status: "in", guest: 1, source: "dm", set_by: "s1" },
+      ]);
+      // They know: the message about it is not sent.
+      expect(await deliver()).toEqual([]);
+      // From here it is an answer like any sub's.
+      expect(await own(id, "decline")).toBe("subbing");
+      expect(await rows(g1)).toEqual(at);
+    });
+
+    it("takes the sub's own yes after a no said for them while the spot is open", async () => {
+      const { g1, id } = await ask();
+      saved(await say(captain, id, "decline"));
+      // Said for them again, the no stands.
+      expect(saved(await say(captain, id))).toMatchObject({
+        changed: false,
+        current: { reply: "passed" },
+      });
+      expect(await own(id, "accept")).toBe("subbing");
+      const at = await rows(g1);
+      expect(at.people).toEqual([
+        { person_id: "s1", state: "accepted", answered_by: null },
+        { person_id: "s2", state: "taken", answered_by: null },
+        { person_id: "s3", state: "waiting", answered_by: null },
+      ]);
+      expect(at.answers).toEqual([
+        { status: "in", guest: 1, source: "dm", set_by: "s1" },
+      ]);
+      expect(await read(captain, g1)).toMatchObject({
+        asks: [{ state: "filled", acceptedBy: { personId: "s1" } }],
+      });
+    });
+
+    it("refuses that yes once the spot is gone or the request is stopped", async () => {
+      const { g1, id } = await ask();
+      saved(await say(captain, id, "decline"));
+      await own(id, "accept", "s2");
+      expect(await own(id, "accept")).toBe("taken");
+      expect(await answerIn(g1, "s1")).toBeUndefined();
+      const second = await ask();
+      saved(await say(captain, second.id, "decline"));
+      saved(await act(captain, { action: "ask-stop", askId: second.id }));
+      expect(await own(second.id, "accept")).toBe("passed");
+      expect(await answerIn(second.g1, "s1")).toBeUndefined();
+    });
+
+    it("lets a sub confirm the no said for them", async () => {
+      const { g1, id } = await ask();
+      saved(await say(captain, id, "decline"));
+      expect(await own(id, "decline")).toBe("passed");
+      expect((await rows(g1)).people[0]).toEqual({
+        person_id: "s1",
+        state: "declined",
+        answered_by: null,
+      });
+      // Now it is theirs, and it stands.
+      expect(await own(id, "accept")).toBe("passed");
+    });
+
+    it("frees their place in a published lineup and tells the Captains", async () => {
+      const { g1, id, publish } = await drafted();
+      expect(await publish()).not.toHaveProperty("error");
+      expect(await places(g1)).toEqual([{ person_id: "s1", vacated_by: null }]);
+      await own(id, "decline");
+      expect(await places(g1)).toEqual([{ person_id: null, vacated_by: "s1" }]);
+      const alerts = await inServer((sql, storage) => {
+        sql.exec(
+          "INSERT OR REPLACE INTO posts (id, kind, channel_id, message_id, expires_at, publish_at, next_attempt) VALUES (?, 'game-card', '1', '2', 0, 0, 0)",
+          `game:${g1}:card`,
+        );
+        detectAlerts({ storage, sql } as never, GAME - 5 * 3600);
+        return sql
+          .exec<{ kind: string }>(
+            "SELECT kind FROM ca_alerts WHERE kind = 'late-out' AND resolved_at IS NULL",
+          )
+          .toArray();
+      });
+      expect(alerts).toEqual([{ kind: "late-out" }]);
+    });
+
+    it("ends with the sub out and in no place when their no meets the lineup going out", async () => {
+      for (const first of ["no", "publish"]) {
+        const { g1, id, publish } = await drafted();
+        const no = () => own(id, "decline");
+        await Promise.all(
+          first === "no" ? [no(), publish()] : [publish(), no()],
+        );
+        expect(await answerIn(g1, "s1")).toBe("out");
+        expect((await places(g1)).filter((one) => one.person_id)).toEqual([]);
+        expect((await rows(g1)).people[0]).toEqual({
+          person_id: "s1",
+          state: "declined",
+          answered_by: null,
+        });
+      }
+    });
+
+    it("gives the spot to one when their own yes meets another's", async () => {
+      for (const order of [
+        ["s1", "s2"],
+        ["s2", "s1"],
+      ]) {
+        const { g1, id } = await ask("all");
+        saved(await say(captain, id, "decline"));
+        const said = await Promise.all(
+          order.map((who) => own(id, "accept", who)),
+        );
+        expect(said.sort()).toEqual(["subbing", "taken"]);
+        const { people } = await rows(g1);
+        expect(people.filter((one) => one.state === "accepted")).toHaveLength(
+          1,
+        );
+        const inNow = await Promise.all(
+          ["s1", "s2"].map((who) => answerIn(g1, who)),
+        );
+        expect(inNow.filter((one) => one === "in")).toHaveLength(1);
+      }
+    });
+
+    it("counts the same press once", async () => {
+      const { g1, id } = await ask();
+      saved(await say(captain, id));
+      const same = uuid();
+      await Promise.all([
+        own(id, "decline", "s1", same),
+        own(id, "decline", "s1", same),
+        own(id, "decline"),
+      ]);
+      const at = await rows(g1);
+      expect(at.log).toBe(2);
+      expect(at.people.map((one) => one.state)).toEqual([
+        "declined",
+        "asked",
+        "waiting",
+      ]);
+    });
+
+    it("sends each message once when the object restarts before it goes", async () => {
+      const { id } = await ask();
+      saved(await say(captain, id));
+      await evictDurableObject(workshop());
+      expect(await deliver()).toHaveLength(1);
+      expect(await deliver()).toEqual([]);
+      await own(id, "decline");
+      await evictDurableObject(workshop());
+      expect(await deliver("100000000000000881")).toHaveLength(1);
+      expect(await deliver("100000000000000881")).toEqual([]);
     });
   });
 

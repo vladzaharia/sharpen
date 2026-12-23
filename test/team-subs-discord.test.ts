@@ -6,6 +6,7 @@ import type { Message } from "../src/protocol";
 import type { Actor } from "../src/settings";
 import { teamModule } from "../src/team/module";
 import { setSubWindow } from "../src/team/player-prefs";
+import { replyAskFor } from "../src/team/sub-asks";
 import {
   askMessage,
   localWhen,
@@ -626,4 +627,46 @@ describe("the sub list", () => {
     expect(text(reply)).toContain("on this team");
     expect(await order()).toEqual(["s1:W", "s2:W", "s3:W"]);
   });
+});
+
+/** A Captain passes on what the first sub said outside the app. */
+const noted = (askId: string, reply: "accept" | "decline") =>
+  inServer((sql) =>
+    replyAskFor(
+      sql,
+      { personId: "cap", rank: () => "captain" },
+      askId,
+      "s1",
+      reply,
+      nowSeconds(),
+      {
+        timeZone: "America/Los_Angeles",
+        team: { quietStart: "22:00", quietEnd: "08:00" },
+      } as never,
+    ),
+  );
+
+it("lets a sub answer for themselves after a Captain answered for them", async () => {
+  const askId = await started("ask-order");
+  await noted(askId, "accept");
+  expect(await asks()).toMatchObject([{ state: "filled" }]);
+  expect(text(await dm("sub-decline", askId, SUBS[0].discord))).toContain(
+    "You're out",
+  );
+  expect(await seats()).toEqual([]);
+  expect(await asks()).toMatchObject([{ state: "asking" }]);
+  // Their no is theirs now, and stands.
+  expect(text(await dm("sub-accept", askId, SUBS[0].discord))).toContain(
+    "Passed",
+  );
+  expect(await seats()).toEqual([]);
+});
+
+it("takes a sub's yes in the message after a no said for them", async () => {
+  const askId = await started("ask-order");
+  await noted(askId, "decline");
+  expect(text(await dm("sub-accept", askId, SUBS[0].discord))).toContain(
+    "You're in",
+  );
+  expect(await seats()).toMatchObject([{ person_id: "s1", guest: 1 }]);
 });

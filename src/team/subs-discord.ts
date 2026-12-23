@@ -638,21 +638,24 @@ const reply =
             SUB_ASK_GONE,
           textEmoji("denied"),
         );
-      const before = sql
-        .exec<{ state: string }>(
-          "SELECT state FROM sub_ask_people WHERE ask_id = ? AND person_id = ?",
+      const row = sql
+        .exec<{ state: string; answered_by: string | null }>(
+          "SELECT state, answered_by FROM sub_ask_people WHERE ask_id = ? AND person_id = ?",
           askId,
           seat.personId,
         )
-        .toArray()[0]?.state;
+        .toArray()[0];
+      const before = row?.state;
+      // What a Captain or Alternate said for them gives way to their own word.
+      const noted = !!row?.answered_by;
       // Someone who passed stays passed.
-      if (answer === "accept" && before === "declined")
+      if (answer === "accept" && before === "declined" && !noted)
         return closed(ask, "Passed", textEmoji("answer_out"));
       const quiet = quietTimes(core);
       if (!quiet) return gone();
       if (before === "taken")
         return closed(ask, SPOT_TAKEN, textEmoji("denied"));
-      if (before && ask.state !== "asking" && before !== "accepted")
+      if (before && ask.state !== "asking" && before !== "accepted" && !noted)
         return outcome();
       try {
         const { state } = replyAsk(
@@ -666,7 +669,11 @@ const reply =
         if (state === "subbing")
           return closed(ask, "You're in", textEmoji("answer_in"));
         if (state === "passed")
-          return closed(ask, "Passed", textEmoji("answer_out"));
+          return closed(
+            ask,
+            before === "accepted" ? "You're out" : "Passed",
+            textEmoji("answer_out"),
+          );
         if (state === "taken")
           return closed(ask, SPOT_TAKEN, textEmoji("denied"));
         return before ? outcome() : gone();
