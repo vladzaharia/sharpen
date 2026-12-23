@@ -320,7 +320,7 @@ export function GamesPage() {
         <DetailsPlace />
       </div>
       {beside && (
-        <Touches of="results" title="Next" paint="black" waiting={waiting}>
+        <Touches of="results" title="Next" paint="black" waiting={!!waiting}>
           {coming.data ? (
             <ComingGames
               games={coming.data.games}
