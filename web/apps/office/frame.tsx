@@ -332,6 +332,8 @@ export function OfficeFrame({
           own={
             isCurrent("/dashboard", shownPath) ||
             shownPath === "/rules" ||
+            shownPath === "/players" ||
+            shownPath === "/profiles" ||
             (shownPath === "/settings/teams" &&
               shownSearch.part === "rulebooks")
           }
@@ -371,17 +373,17 @@ function OfficePage({
   named,
   path,
   place,
-  listed,
   own,
+  listed,
   children,
 }: {
   name: string;
   named: boolean;
   path: string;
   place: string;
-  listed: boolean;
   /** The page is built from the shell's parts and brings its own band. */
   own: boolean;
+  listed: boolean;
   children: ReactNode;
 }) {
   const scope = useWorkspace();

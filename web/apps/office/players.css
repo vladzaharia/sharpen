@@ -1,0 +1,230 @@
+@layer screens {
+  .office-players {
+    container: office-players / inline-size;
+  }
+  .office-players .empty {
+    color: var(--ink);
+    font-size: var(--text-md);
+  }
+  /* The pane stands beside the list, not over it. */
+  @media (min-width: 68.75em) {
+    .office-players:is([data-wing="over"] *),
+    .office-players__do:is([data-wing="over"] *) {
+      margin-inline-end: calc(var(--wing) + var(--lean));
+    }
+    /* Clear of the bell and the number. */
+    .office-players__do:is([data-wing="none"] *) {
+      margin-inline-end: 112px;
+    }
+  }
+  .office-players__do {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .office-players__do > button {
+    white-space: nowrap;
+  }
+  .office-players__review {
+    margin-block-end: 12px;
+  }
+
+  .office-players__filters {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-block-end: 10px;
+  }
+  .office-players__filters > :has(input) {
+    flex: 1 1 200px;
+    min-inline-size: 0;
+    margin: 0;
+  }
+  .office-players__filters > fieldset {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .office-players__filters .ui-chips__chip {
+    flex: none;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .office-players__filters .ui-chips__chip[data-chosen] {
+    background-color: var(--chip-on);
+    box-shadow: inset 0 -3px 0 var(--accent);
+  }
+  .office-players__filters small,
+  .office-players__option small {
+    color: var(--muted);
+    font-size: inherit;
+  }
+  .office-players__option {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  /* The search has its own line, and the chips run on under the thumb. */
+  @container office-players (inline-size <= 940px) {
+    .office-players__filters {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .office-players__filters > :has(input) {
+      flex: none;
+    }
+    .office-players__filters > fieldset {
+      flex-wrap: wrap;
+    }
+  }
+  @container office-players (inline-size <= 460px) {
+    .office-players__filters > fieldset {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      /* Room for the ring of the first and the last. */
+      margin-inline: -4px;
+      padding: 4px;
+    }
+  }
+  /* A count of three digits keeps the head on one line. */
+  @media (max-width: 26em) {
+    .office-players__do {
+      gap: 6px;
+    }
+    .office-players__do > button + button {
+      padding-inline: 10px 12px;
+    }
+    .office-players .ui-data-table__bulk > button {
+      padding-inline: 10px;
+    }
+  }
+
+  /* The name takes what the others leave. */
+  .office-players__table thead th:first-child {
+    inline-size: 45px;
+  }
+  .office-players__table thead th:nth-child(2) {
+    inline-size: 60px;
+  }
+  .office-players__table thead th:nth-child(3) {
+    inline-size: 34%;
+  }
+  .office-players__league .ui-data-table__tick {
+    visibility: hidden;
+  }
+  /* Discord goes first, then what the player plays: it moves under the name. */
+  @container office-players (inline-size <= 560px) {
+    .office-players__table :is(th, td):nth-child(5),
+    .office-players__table[data-teams] :is(th, td):nth-child(6) {
+      display: none;
+    }
+    .office-players__table:not([data-teams]) :is(th, td):nth-child(5) {
+      display: none;
+    }
+    .office-players__table[data-teams] :is(th, td):nth-child(5) {
+      display: table-cell;
+    }
+  }
+  @container office-players (inline-size <= 460px) {
+    .office-players__table :is(th, td):nth-child(4),
+    .office-players__table[data-teams] :is(th, td):nth-child(5) {
+      display: none;
+    }
+    .office-players__table[data-teams] :is(th, td):nth-child(4) {
+      display: table-cell;
+    }
+  }
+
+  .office-players__batch-left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    color: var(--warning);
+    font-weight: 600;
+  }
+  .office-players__batch-out {
+    margin-block: 8px;
+    border-block: 1px solid var(--line-strong);
+  }
+
+  .office-players__add,
+  .office-players__import {
+    display: grid;
+    gap: 20px;
+  }
+  .office-players__add-who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: 12px;
+  }
+  .office-players__add-who > * {
+    flex: 1 1 5.5em;
+    min-inline-size: 0;
+  }
+  .office-players__add-who > :first-child {
+    flex: 2 1 10em;
+  }
+  .office-players__add-who[data-same] input[name="name"] {
+    border-color: var(--danger);
+    outline: 1px solid var(--danger);
+  }
+  .office-players__import-file {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  .office-players__import-file > span {
+    flex: 1 0 100%;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-players__import-file > b {
+    flex: 1 1 8em;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+  }
+  .office-players__import-file > label {
+    justify-self: start;
+    cursor: pointer;
+  }
+  .office-players__import-file > label:focus-within {
+    outline: 2px solid var(--focus, var(--snow));
+    outline-offset: 2px;
+  }
+  .office-players__import-file > label[data-disabled] {
+    background: var(--surface);
+    color: var(--muted);
+    cursor: default;
+  }
+  .office-players__import-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 28px;
+    margin: 0;
+  }
+  .office-players__import-counts dt {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-players__import-counts dd {
+    margin: 0;
+    font-weight: 700;
+  }
+  .office-players__import h3 {
+    margin: 0 0 4px;
+    font-size: var(--t-body);
+  }
+}
