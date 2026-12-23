@@ -128,12 +128,8 @@ export function StartBody({
   const open = useGameLink(game);
   const main = stand.kind === "off" ? undefined : NEXT[stand.kind];
   const note = typeof game.note === "string" && game.note.trim();
-  const line =
-    stand.kind === "played"
-      ? stand.line
-      : stand.kind === "off"
-        ? stand.word
-        : undefined;
+  // A game that is off says so on its cover, once.
+  const line = stand.kind === "played" ? stand.line : undefined;
   return (
     <div className="rally-game__start">
       <div className="rally-game__trouble">

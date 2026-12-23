@@ -1,4 +1,5 @@
 import { Trophy } from "lucide-react";
+import { type CSSProperties, useId } from "react";
 import {
   Group,
   ListRow,
@@ -6,26 +7,27 @@ import {
   RowList,
   Sweater,
 } from "../../../../packages/ui/src";
+import { Cloth } from "../../../../packages/ui/src/sweater";
 import { goalieLine, skaterLine } from "../../../brand/game-figures";
 import { Badge } from "../../../ui";
 import { assistWords, periodWords } from "../../player/game/goals";
 import { useRollRows } from "../attendance";
 import { firstName } from "../day/words";
 import type { ScreenProps } from "../frame";
-import { effectiveMvp, MARK_BADGE, type Mark } from "../ops";
+import { effectiveMvp, MARK_BADGE, MARK_WORDS, type Mark } from "../ops";
 import { placeWords, type Spot } from "./places";
 
 /** Small figures in a row, each under its word. */
 export function Figures({
   items,
 }: {
-  items: { label: string; value: number | string }[];
+  items: { label: string; long?: string; value: number | string }[];
 }) {
   return (
     <dl className="rally-game__figures">
-      {items.map(({ label, value }) => (
+      {items.map(({ label, long, value }) => (
         <div key={label}>
-          <dt>{label}</dt>
+          <dt>{long ? <abbr title={long}>{label}</abbr> : label}</dt>
           <dd>{value}</dd>
         </div>
       ))}
@@ -114,24 +116,16 @@ export function NightBody({
   );
 }
 
-/** How many came, and everybody who did not simply turn up. */
-export function CameBody({
-  props,
-  places,
-}: {
-  props: ScreenProps;
-  places: Spot[];
-}) {
+/** How many came, and everybody of the lineup in a sweater: a mark in words, or an outline. */
+export function CameBody({ props }: { props: ScreenProps }) {
   const { ids, lineup, statusOf } = useRollRows(props);
+  const ghost = useId();
   const count = (status: Mark) =>
     ids.filter((id) => statusOf(id) === status).length;
   const excused = count("excused");
-  const others = lineup
-    .flatMap((group) => group.rows)
-    .flatMap(({ person }) => {
-      const status = statusOf(person.id);
-      return status && status !== "here" ? [{ person, status }] : [];
-    });
+  const seats = lineup.flatMap((group) => group.rows);
+  const colors = props.game.team?.jerseyColors?.home;
+  const room = seatRoom(seats.length);
   return (
     <div className="rally-game__came">
       <Figures
@@ -143,23 +137,72 @@ export function CameBody({
           ...(excused ? [{ label: "Excused", value: excused }] : []),
         ]}
       />
-      {others.length > 0 && (
-        <RowList label="Attendance" cells={{ lead: true, fact: true }}>
-          {others.map(({ person, status }) => {
-            const [label, tone] = MARK_BADGE[status];
-            const spot = places.find(({ personId }) => personId === person.id);
+      <svg className="rally-game__ghost" aria-hidden="true" focusable="false">
+        <defs>
+          <g id={ghost}>
+            <Cloth kit={NO_CLOTH} />
+          </g>
+        </defs>
+      </svg>
+      <div className="rally-game__stand" style={room}>
+        <ul className="rally-game__seats" aria-label="Attendance">
+          {seats.map(({ person }) => {
+            const status = statusOf(person.id);
+            const mark =
+              status && status !== "here" ? MARK_BADGE[status] : undefined;
             return (
-              <ListRow
-                key={person.id}
-                lead={<Plate number={person.number} />}
-                name={person.name}
-                meta={spot && placeWords(spot.slot)}
-                fact={<Badge tone={tone}>{label}</Badge>}
-              />
+              <li key={person.id} data-mark={status ?? "none"}>
+                <Sweater
+                  number={person.number}
+                  colors={colors}
+                  cloth={status ? undefined : ghost}
+                />
+                {mark && (
+                  <span className="rally-game__mark" aria-hidden="true">
+                    <Badge fill={mark[1] === "warning" ? "warning" : "neutral"}>
+                      {mark[0]}
+                    </Badge>
+                  </span>
+                )}
+                <span aria-hidden="true">{firstName(person.name)}</span>
+                <span className="sr-only">
+                  {[
+                    person.name,
+                    person.number,
+                    status ? MARK_WORDS[status] : "Not marked",
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </span>
+              </li>
             );
           })}
-        </RowList>
-      )}
+        </ul>
+      </div>
     </div>
   );
+}
+
+/** A sweater nobody was marked in has a seam and no cloth. */
+const NO_CLOTH = {
+  body: "none",
+  yoke: "none",
+  stripe: "none",
+  line: "none",
+  number: "none",
+  rim: "none",
+};
+
+/** Columns and rows of the sweaters, on a phone and on a wide block, so that they are
+ * as large as the block lets them be. */
+function seatRoom(count: number) {
+  const narrow = count > 12 ? 5 : 4;
+  const wide = count > 20 ? 6 : count > 12 ? 5 : 4;
+  return {
+    "--cols-narrow": narrow,
+    "--rows-narrow": Math.max(1, Math.ceil(count / narrow)),
+    "--cols-wide": wide,
+    "--rows-wide": Math.max(1, Math.ceil(count / wide)),
+    "--rows-large": Math.max(1, Math.ceil(count / 3)),
+  } as CSSProperties;
 }

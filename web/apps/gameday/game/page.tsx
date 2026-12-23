@@ -137,7 +137,7 @@ export function GameDetails(props: ScreenProps) {
             : "Confirmed"
           : undefined,
       },
-      children: <CameBody props={props} places={places} />,
+      children: <CameBody props={props} />,
     });
   }
   const title = lineupTitle({
@@ -191,13 +191,18 @@ export function GameDetails(props: ScreenProps) {
         name: WATCH_HEADING,
         fact: (
           <span className="rally-game__stars">
-            {own.watch.slice(0, 3).map(({ name, number }) => (
-              <Plate key={name} number={number} size={28} />
-            ))}
+            {own.watch
+              .slice(0, 3)
+              .map(
+                ({ name, number }) =>
+                  number && <Plate key={name} number={number} size={28} />,
+              )}
           </span>
         ),
       },
-      children: <Leaders rows={own.watch} />,
+      children: (
+        <Leaders rows={own.watch} color={own.opponentColor as string | null} />
+      ),
     });
 
   const shown = parts.some(({ id }) => id === open) ? open : "game";
@@ -207,7 +212,12 @@ export function GameDetails(props: ScreenProps) {
         props={props}
         own
         title={titleOf(own)}
-        paint={parts.find(({ id }) => id === shown)?.paint ?? paint}
+        // The cover is a picture in both teams' colors, so the header on it is white.
+        paint={
+          shown === "game"
+            ? "black"
+            : (parts.find(({ id }) => id === shown)?.paint ?? paint)
+        }
         side={
           <>
             <PhoneButton game={own} returning={over} />
