@@ -2,6 +2,7 @@ import {
   GOING_EXPIRED,
   GOING_NO_SESSIONS,
   GOING_WEEK_ENDED,
+  ICE_JERSEY,
   SCHEDULE_NOT_AVAILABLE,
 } from "../copy";
 import { runMutation } from "../core/ledger";
@@ -25,6 +26,7 @@ import { refused, refuse as refuseFor } from "../discord/refusals";
 import { webUrl } from "../discord-layout";
 import { privateMessage } from "../discord-ui";
 import type { Interaction, Message } from "../protocol";
+import { suggestSweater } from "../team/coaching/ice-source";
 import { refusalRows } from "../team/dm";
 import type { ArenaWeek } from "./arena-week";
 import {
@@ -124,6 +126,12 @@ const others = (
 const daysOf = (times: IceTime[], today: string) =>
   list([...new Set(times.map((time) => whenOf(time, today)))]);
 
+/** The team jersey line for a skater whose own print Hone+ could match; else nothing. */
+const jersey = ({ core, i, user }: Side, times: IceTime[]) =>
+  times.some((time) => time.skate.includes(user)) &&
+  suggestSweater(core, i.guild_id, user, i.member?.roles) &&
+  ICE_JERSEY;
+
 /** What was saved: one time with its rooms and who else skates, or each time on a line. */
 function saved(side: Side, week: ArenaWeek, times: IceTime[]): Message {
   const { user, core } = side;
@@ -145,6 +153,7 @@ function saved(side: Side, week: ArenaWeek, times: IceTime[]): Message {
           !fits && `With ${who}`,
           where,
           `${seen(side, week)}. Spots are booked at the arena`,
+          jersey(side, times),
         ]
           .filter(Boolean)
           .join("\n"),
@@ -164,11 +173,14 @@ function saved(side: Side, week: ArenaWeek, times: IceTime[]): Message {
         days.length <= 60
           ? days
           : `You're going ${plural(times.length, "time")} this week`,
-      note: times
-        .map((time) => {
+      note: [
+        ...times.map((time) => {
           const who = others(time, user, skating);
           return `${upper(whenAt(time, week.today))}${time.inGoal.includes(user) ? ", in goal" : ""}${who ? `, with ${who}` : ""}`;
-        })
+        }),
+        jersey(side, times),
+      ]
+        .filter(Boolean)
         .join("\n"),
       buttons: row(another(week), site(week), ...guide(week, times)),
     }),
@@ -380,7 +392,7 @@ function picker(
         kind === "drop-in"
           ? "Which Drop-ins are you going to?"
           : "Which times are you going to?",
-      note: seen(side, week),
+      note: [seen(side, week), jersey(side, shown)].filter(Boolean).join("\n"),
       more: [
         ...(kind === "drop-in" && skate.length
           ? [text("**As a skater**")]
