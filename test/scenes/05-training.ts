@@ -46,7 +46,7 @@ const planned = async (bench: Bench) => {
 };
 
 const scenes: Scene[] = [
-  scene("Training home", home),
+  scene("Without Hone+: Training: The morning after", home),
   scene("My plan, nothing yet", (bench) => more(bench, "plan")),
   scene("My plan", async (bench) => {
     await planned(bench);
