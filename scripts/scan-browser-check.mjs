@@ -184,7 +184,7 @@ try {
   const places = by("navigation", "Places");
   const everything = by("navigation", "Everything");
   await click("Everything", places);
-  await by("link", "Rings", everything).waitFor();
+  await by("link", "Hollows", everything).waitFor();
   await by("link", "Labels", everything).waitFor();
   // The foot of the menu.
   for (const [name, path] of [
@@ -421,7 +421,7 @@ try {
   await by("link", "Next", places).click();
   await heading(current);
   for (const [label, path, title] of [
-    ["Rings", "hollows", "Rings"],
+    ["Hollows", "hollows", "Hollows"],
     [/^Sessions( \d+ ahead)?$/, "sessions", "Sessions"],
     ["Past sessions", "history", "Past sessions"],
     ["Reports", "reports", "Reports"],

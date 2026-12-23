@@ -14,6 +14,19 @@ export async function checkUnreadRefresh(page, said, kept) {
   const notice = page.getByText(said, { exact: true });
   await notice.waitFor();
   assert.ok(await kept.isVisible());
+  // Across a desk the notice still reads as one line, not as two ends of a slope.
+  const narrow = page.viewportSize();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const words = await notice.boundingBox();
+  const way = await page
+    .getByRole("button", { name: "Try again", exact: true })
+    .boundingBox();
+  assert.ok(
+    Math.abs(words.y + words.height / 2 - (way.y + way.height / 2)) <
+      way.height / 2,
+    `${said} at 1440: words ${Math.round(words.y)}, Try again ${Math.round(way.y)}`,
+  );
+  await page.setViewportSize(narrow);
   await page.unroute("**/api/dashboard**", unread);
   await page.getByRole("button", { name: "Try again", exact: true }).click();
   await notice.waitFor({ state: "hidden" });
