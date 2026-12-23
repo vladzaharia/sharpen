@@ -4,7 +4,13 @@ import {
   StringSelectMenuBuilder,
   TextInputBuilder,
 } from "@discordjs/builders";
-import { counted, HOLLOW_CHANGE_DETAIL, HOLLOW_CHANGE_RULE } from "./copy";
+import { Temporal } from "@js-temporal/polyfill";
+import {
+  counted,
+  HOLLOW_CHANGE_DETAIL,
+  HOLLOW_CHANGE_RULE,
+  passesPerBlade,
+} from "./copy";
 import { dayLabel } from "./core/game-clock";
 import type { ProfileSection } from "./core/module";
 import { type Buttons, only, press, sentence, ticket } from "./discord/parts";
@@ -349,18 +355,26 @@ export function historyMessage(
       }),
     );
   const at = Math.min(Math.max(0, page), Math.ceil(history.length / 10) - 1);
+  const yearOf = (at: number) =>
+    Temporal.Instant.fromEpochMilliseconds(at).toZonedDateTimeISO(zone).year;
+  const thisYear = yearOf(Date.now());
+  const oldest = history.at(-1)?.created_at ?? Date.now();
   const month = new Intl.DateTimeFormat("en-US", {
     month: "long",
     timeZone: zone,
-  }).format(history.at(-1)?.created_at);
+  }).format(oldest);
   return only(
     ticket({
-      say: `Sharpened ${history.length === 1 ? "once" : `${history.length} times`} since ${month}`,
+      say: `Sharpened ${history.length === 1 ? "once" : `${history.length} times`} since ${month}${yearOf(oldest) === thisYear ? "" : ` ${yearOf(oldest)}`}`,
       facts: history.slice(at * 10, at * 10 + 10).map((one) => {
         const [week, ...date] = dayLabel(one.created_at / 1000, zone).split(
           " ",
         );
-        return `${hollowMark(one.hollow_id)} **${week}, ${date.join(" ")}** ${hollowSize(one.hollow_id)}`;
+        const year = yearOf(one.created_at);
+        const passes = one.passes_per_blade
+          ? `, ${passesPerBlade(Math.round(one.passes_per_blade))}`
+          : "";
+        return `${hollowMark(one.hollow_id)} **${week}, ${date.join(" ")}${year === thisYear ? "" : `, ${year}`}** ${hollowSize(one.hollow_id)}${passes}, ${escapeText(one.description)}`;
       }),
       buttons: [
         ...(at > 0 ? [press("newer", turn(at - 1))] : []),

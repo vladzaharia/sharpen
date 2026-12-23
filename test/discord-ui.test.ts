@@ -16,6 +16,7 @@ import {
   type HollowStock,
   INITIAL_HOLLOWS,
 } from "../src/hollows";
+import { historyMessage } from "../src/discord-profiles";
 import { myRequests } from "../src/discord-requests";
 import type { SessionConfig } from "../src/model";
 import type { PictureSpec } from "../src/pictures/spec";
@@ -736,4 +737,33 @@ it("pages the hollows a player asked for, so each can be withdrawn", () => {
   expect(withdrawn).toEqual(asked.map((one) => `hollows:withdraw:${one.hollow_id}`));
   expect(page(0)).toContain("hollows:mine:1");
   expect(page(1)).toContain("hollows:mine:0");
+});
+
+it("says the passes, the session and an earlier year in the history", () => {
+  const year = new Date().getUTCFullYear();
+  const done = (at: number, passes_per_blade: number | null) => ({
+    id: at,
+    session_id: "one",
+    description: `Night ${at}`,
+    hollow_id: "1-2",
+    created_at: at,
+    cycles: null,
+    passes_per_blade,
+  });
+  const said = JSON.stringify(
+    historyMessage(
+      {
+        history: [
+          done(Date.UTC(year, 0, 1, 12), 10),
+          done(Date.UTC(2020, 8, 2, 12), null),
+        ],
+      } as unknown as Parameters<typeof historyMessage>[0],
+      0,
+      "UTC",
+    ),
+  );
+  expect(said).toContain("since September 2020");
+  expect(said).toContain("10 passes per blade, Night");
+  expect(said).toContain("Sep 2, 2020**");
+  expect(said).not.toContain(`, ${year}**`);
 });
