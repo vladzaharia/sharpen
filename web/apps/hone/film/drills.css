@@ -1,0 +1,115 @@
+@layer screens {
+  .hone-drills {
+    --frame: 82px;
+    container-type: inline-size;
+    min-inline-size: 0;
+    margin-block-end: 14px;
+  }
+  .hone-drills__row {
+    display: grid;
+    grid-template-columns: repeat(var(--across, 3), minmax(0, 1fr));
+    gap: 12px 5px;
+    margin: calc(100cqi * var(--tan) + 4px) 0 0;
+    padding: 0;
+    list-style: none;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .hone-drills__row :is(button, a) {
+    display: grid;
+    align-content: start;
+    inline-size: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+    outline-offset: 2px;
+  }
+  .hone-drills__still {
+    position: relative;
+    display: block;
+    overflow: clip;
+    inline-size: var(--still, 100%);
+    block-size: var(--frame, 82px);
+    background: var(--sheet);
+  }
+  /* The strip climbs, the ice in it stands upright. */
+  .hone-drills__still > svg {
+    position: absolute;
+    inset: calc(var(--frame, 82px) * -0.12) 0;
+    inline-size: 100%;
+    transform: skewY(calc(var(--cut) * -1));
+  }
+  .hone-drills__still--cut {
+    --lift: calc(var(--ratio, 1.7778) * var(--tan) * 100%);
+    inline-size: var(--still, 104px);
+    block-size: auto;
+    aspect-ratio: var(--ratio, 1.7778);
+    clip-path: polygon(
+      0 var(--lift),
+      100% 0,
+      100% calc(100% - var(--lift)),
+      0 100%
+    );
+  }
+  .hone-drills__still--cut > svg {
+    inset: 0;
+    transform: none;
+  }
+  .hone-drills__name {
+    position: relative;
+    padding: 10px 6px 0 0;
+    font: 750 0.9375rem / 1.1 var(--heading);
+    font-stretch: 84%;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  .hone-drills__name::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    block-size: 5px;
+    background: var(--on);
+    scale: 0 1;
+    transform-origin: 0 50%;
+    transition: scale 260ms var(--ease);
+  }
+  .hone-drills__row small {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-block-start: 3px;
+    color: var(--dim);
+    font: 650 0.875rem / 1.2 var(--body);
+  }
+  .hone-drills__row small > svg {
+    flex: none;
+    color: var(--success);
+  }
+  .hone-drills__row small > svg:where([data-paint]:not([data-quiet]) *) {
+    color: inherit;
+  }
+  .hone-drills__row [aria-current="true"] > .hone-drills__name::before {
+    scale: 1;
+  }
+  .hone-drills__row [aria-current="true"] > small {
+    color: inherit;
+    font-weight: 750;
+  }
+  @media (min-width: 48em) {
+    .hone-drills {
+      --frame: 104px;
+    }
+  }
+  @media (forced-colors: active) {
+    .hone-drills__still {
+      forced-color-adjust: none;
+    }
+    .hone-drills__row [aria-current="true"] {
+      outline: 2px solid Highlight;
+    }
+  }
+}

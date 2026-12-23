@@ -215,7 +215,7 @@ describe("finding a jersey in one recording", () => {
     );
     expect(html).toContain("Sightings of #0 · Color unclear");
     expect(html).toContain(">#0 · Color unclear<");
-    expect(html).toContain(">1 sighting<");
+    expect(html).toContain(">Sighting 1 of 1<");
     expect(html).toContain('aria-label="Jump to #0 · Color unclear"');
     expect(html).toContain("0:00");
     expect(html.match(/<button[^>]+disabled/g)).toHaveLength(2);
@@ -238,7 +238,7 @@ describe("finding a jersey in one recording", () => {
       );
       expect(html).toContain(`aria-label="Sightings of ${label}"`);
       expect(html).toContain(`>${label}<`);
-      expect(html).toContain(">2 sightings<");
+      expect(html).toContain(">Sighting 1 of 2<");
       expect(html).toContain(`aria-label="Jump to ${label}"`);
       expect(html).not.toContain(`#${key}`);
     },

@@ -2,6 +2,7 @@ import { type ReactNode, useMemo } from "react";
 import { nativeClient } from "../../../../src/core/native-client";
 import type { HoneData } from "../../../../src/team/coaching/view";
 import { embedded, endpoint, request } from "../../../client";
+import { StillsContext, useStillBook } from "../film";
 import {
   AngleContext,
   type Asset,
@@ -59,9 +60,18 @@ export function ReplayAccess({
         : undefined,
     [data, team, staff, clip],
   );
+  // Whoever gets the clips of this team's record gets their pictures, with a
+  // player profile of their own or without one.
+  const viewer = data?.plus && data.hone && data.team === team;
+  const person = viewer ? data.practice.self?.id : undefined;
+  const book = useStillBook({ guild, team, person: person ?? "", staff });
   return (
     <ReadContext value={load}>
-      <AngleContext value={angles}>{children}</AngleContext>
+      <AngleContext value={angles}>
+        <StillsContext value={viewer ? book : undefined}>
+          {children}
+        </StillsContext>
+      </AngleContext>
     </ReadContext>
   );
 }

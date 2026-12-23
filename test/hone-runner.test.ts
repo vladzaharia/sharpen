@@ -63,6 +63,7 @@ import {
   uploadPath,
 } from "../src/team/coaching/resources";
 import { processingWindow } from "../src/team/coaching/runner";
+import type { Still } from "../src/team/coaching/stills";
 import type { ReviewedClip, RunRequest } from "../src/team/coaching/video-api";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
@@ -868,8 +869,14 @@ describe("Hone+ receipts and private media", () => {
       });
       const privateKey = clipPath(guildId, teamId, h.ticket.id, personal.id);
       const teamKey = clipPath(guildId, teamId, h.ticket.id, team.id);
+      personal.stills = [[personal.at, "s", 0, 4]];
+      h.host.responses.set(`/stills/${personal.id}`, () =>
+        mediaResponse("jpeg"),
+      );
+      const pictures = privateKey.replace(/mp4$/, "stills");
       offerReplay(h, manifest(false, 5), result);
       await h.step();
+      expect(await film.head(pictures)).not.toBeNull();
       expect(await film.head(privateKey)).not.toBeNull();
       const stored = await film.head(teamKey);
       expect(stored).not.toBeNull();
@@ -893,6 +900,7 @@ describe("Hone+ receipts and private media", () => {
       }
       await h.step();
       const kept = change === "unchanged";
+      expect((await film.head(pictures)) !== null).toBe(kept);
       expect(await h.job()).toMatchObject({
         state: "complete",
         clips: kept ? 2 : 1,
@@ -5320,6 +5328,166 @@ describe("Recording balance and media delivery", () => {
       "meter",
       "failed",
     ]);
+    await closed(h);
+  });
+});
+
+describe("Still pictures", () => {
+  // The only play of `complete` runs from 7 to 14 seconds.
+  const clipKey = (h: Harness, id = "play-0", ext = "stills") =>
+    clipPath(guildId, teamId, h.ticket.id, id).replace(/mp4$/, ext);
+  const rows = (h: Harness) =>
+    db((sql) =>
+      sql
+        .exec<{ source: string; stills: string | null }>(
+          "SELECT source,stills FROM hone_clips WHERE job=? ORDER BY source",
+          h.ticket.id,
+        )
+        .toArray()
+        .map((r) => [r.source, r.stills && JSON.parse(r.stills)]),
+    );
+  const asked = (h: Harness) =>
+    h.traffic.filter((t) => t.path.startsWith("/stills/")).map((t) => t.path);
+  const small: Still[] = [
+    [10, "s", 0, 4],
+    [10, "l", 4, 4],
+  ];
+  const pictured = (count = 1) => {
+    const result = complete(count);
+    for (const clip of result.clips) clip.stills = [[clip.at, "s", 0, 8]];
+    return result;
+  };
+  const offer = (h: Harness, path: string, body = "pictures") =>
+    h.host.responses.set(path, () => mediaResponse(body));
+
+  it("keeps stills with the film across eviction and repeated delivery, and takes them back with it", async () => {
+    const h = await setup();
+    await launch(h);
+    await stageMaster(h, manifest(false, 2));
+    const result = { ...complete(), highlights: [shot], stills: small };
+    for (const clip of result.clips.slice(0, 1)) clip.stills = small;
+    offerReplay(h, manifest(true, 2), result);
+    offer(h, "/stills/play-0");
+    offer(h, "/stills/replay");
+    h.host.responses.set(
+      "/replay/1.json",
+      () => new Response(null, { status: 503 }),
+    );
+    await h.step();
+    // Film and clip stills are stored; the game's are not yet.
+    expect((await h.snapshot()).run).toMatchObject({
+      pictured: ["play-0"],
+      stored: expect.arrayContaining([clipKey(h)]),
+    });
+    const prefix = ownPrefix(h);
+    expect(await film.head(`${prefix}stills.bin`)).toBeNull();
+    await evictDurableObject(h.stub);
+    offerReplay(h, manifest(true, 2), result);
+    h.host.loseAck = true;
+    await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
+    await evictDurableObject(h.stub);
+    await h.step();
+    expect(asked(h)).toEqual(["/stills/play-0", "/stills/replay"]);
+    expect(await rows(h)).toEqual([["play-0", small]]);
+    expect(await (await film.get(clipKey(h)))?.text()).toBe("pictures");
+    expect(await (await film.get(`${prefix}stills.json`))?.json()).toEqual(
+      small,
+    );
+    expect(await (await film.get(`${prefix}stills.bin`))?.text()).toBe(
+      "pictures",
+    );
+    await closed(h);
+    await clearFilm(film, await db((sql) => withdraw(sql, actor, h.ticket.id)));
+    expect(await film.head(clipKey(h))).toBeNull();
+    expect(await film.head(clipKey(h, "play-0", "mp4"))).toBeNull();
+    expect(await replayKeys(prefix)).toEqual([]);
+  });
+
+  const over = (size: "s" | "l", bytes: number) => ({
+    stills: [[10, size, 0, bytes]] as Still[],
+    body: "x".repeat(bytes),
+  });
+  it.each([
+    ["no stills", { stills: undefined, body: "pictures" }],
+    ["a small picture over its limit", over("s", 64 * 1024 + 1)],
+    ["a large picture over its limit", over("l", 512 * 1024 + 1)],
+    ["entries past the end", { stills: small, body: "short" }],
+    [
+      "a time outside the clip",
+      { stills: [[60, "s", 0, 8]] as Still[], body: "pictures" },
+    ],
+    ["no file", { stills: small, body: undefined }],
+  ])("completes the review without a pack: %s", async (_, pack) => {
+    const h = await setup();
+    await launch(h);
+    const result = complete();
+    for (const clip of result.clips.slice(0, 1)) clip.stills = pack.stills;
+    h.host.status = result;
+    h.host.responses.set("/stills/play-0", () =>
+      pack.body === undefined
+        ? new Response(null, { status: 404 })
+        : mediaResponse(pack.body),
+    );
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    expect(await rows(h)).toEqual([["play-0", null]]);
+    expect(await film.head(clipKey(h))).toBeNull();
+    expect(asked(h)).toHaveLength(pack.stills ? 1 : 0);
+    await closed(h);
+  });
+
+  it("drops only the game pack when one of its pictures is over its limit", async () => {
+    const h = await setup();
+    await launch(h);
+    await stageMaster(h, manifest(false, 2));
+    const big = over("l", 512 * 1024 + 1);
+    const result = { ...complete(), highlights: [shot], stills: big.stills };
+    offerReplay(h, manifest(true, 2), result);
+    offer(h, "/stills/replay", big.body);
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    expect(asked(h)).toEqual(["/stills/replay"]);
+    const stored = await replayKeys(ownPrefix(h));
+    expect(stored).toContain("highlights.json");
+    expect(stored.filter((k) => k.startsWith("stills"))).toEqual([]);
+    await closed(h);
+  });
+
+  it("waits for a broken pack once", async () => {
+    const h = await setup();
+    await launch(h);
+    h.host.status = pictured(2);
+    h.host.responses.set("/stills/play-0", () => {
+      throw new DOMException("The operation timed out", "TimeoutError");
+    });
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 2 });
+    expect(asked(h)).toEqual(["/stills/play-0"]);
+    expect(await rows(h)).toEqual([
+      ["play-0", null],
+      ["play-1", null],
+    ]);
+    await closed(h);
+  });
+
+  it("leaves no stills behind a review that fails after storing them", async () => {
+    const h = await setup();
+    await launch(h);
+    h.host.status = pictured(2);
+    offer(h, "/stills/play-0");
+    h.host.responses.set(
+      "/clip/play-1",
+      () => new Response(null, { status: 503 }),
+    );
+    await h.step();
+    expect(await film.head(clipKey(h))).not.toBeNull();
+    for (let i = 0; i < 2; i++) {
+      await evictDurableObject(h.stub);
+      await h.step();
+    }
+    expect(await h.job()).toMatchObject({ state: "failed", clips: 0 });
+    expect(await film.head(clipKey(h))).toBeNull();
+    expect(await film.head(clipKey(h, "play-0", "mp4"))).toBeNull();
     await closed(h);
   });
 });

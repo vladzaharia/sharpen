@@ -533,7 +533,9 @@ describe("private replay cleanup", () => {
     expect(all.has(`${own}sightings.json`)).toBe(true);
     expect(all.has(`${own}highlights.json`)).toBe(true);
     expect(all.has(`${own}puck.json`)).toBe(true);
-    expect(all.size).toBe(2 * replayPartLimit + 5);
+    expect(all.has(`${own}stills.json`)).toBe(true);
+    expect(all.has(`${own}stills.bin`)).toBe(true);
+    expect(all.size).toBe(2 * replayPartLimit + 7);
     const sizes: number[] = [];
     let verified = false;
     await drain({
@@ -556,7 +558,7 @@ describe("private replay cleanup", () => {
     });
     expect(verified).toBe(true);
     expect(all.size).toBe(0);
-    expect(sizes).toEqual([500, 500, 500, 500, 53]);
+    expect(sizes).toEqual([500, 500, 500, 500, 55]);
     expect(await wake()).toBeUndefined();
   });
 

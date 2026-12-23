@@ -21,6 +21,7 @@ import {
   validSightings,
 } from "./replay-sightings";
 import { archivePrefix } from "./replays";
+import { replayStillBytes, validStills } from "./stills";
 import type { ReviewedClip } from "./video-api";
 export type ReplayStored = { parts: number; mapped: boolean; master?: true };
 export type Transfer = ReplayStored & {
@@ -73,7 +74,11 @@ export function keysForReplay(prefix: string, entry?: ReplayStored): string[] {
     return [];
   const keys = [prefix + (entry.master ? "master.json" : "index.json")];
   if (!entry.master && prefix.startsWith("replays/"))
-    keys.push(`${prefix}highlights.json`);
+    keys.push(
+      `${prefix}highlights.json`,
+      `${prefix}stills.json`,
+      `${prefix}stills.bin`,
+    );
   // Cleanup can run after a failed publication, without a sidecar receipt.
   // A retained raw master must never keep a discarded map's sightings.
   if (entry.mapped && !entry.master && prefix.startsWith("replays/"))
@@ -84,6 +89,33 @@ export function keysForReplay(prefix: string, entry?: ReplayStored): string[] {
   }
   return keys;
 }
+export const stillsWait = 15_000;
+// Throws only when the film could not be read or written in time.
+export async function copyStills(
+  bucket: R2Bucket,
+  fetch: (path: string, init?: RequestInit) => Promise<Response>,
+  path: string,
+  key: string,
+  limit: number,
+  valid: (bytes: number) => boolean,
+): Promise<boolean> {
+  const pack = await fetch(path, { signal: AbortSignal.timeout(stillsWait) });
+  const bytes = Number(pack.headers.get("Content-Length"));
+  if (
+    pack.status !== 200 ||
+    !pack.body ||
+    !Number.isSafeInteger(bytes) ||
+    bytes < 1 ||
+    bytes > limit ||
+    !valid(bytes)
+  ) {
+    await pack.body?.cancel();
+    return false;
+  }
+  await bucket.put(key, pack.body, privateOptions("application/octet-stream"));
+  return true;
+}
+
 export async function clearFilm(bucket: R2Bucket, paths: string[]) {
   for (let start = 0; start < paths.length; start += 500)
     await bucket.delete(paths.slice(start, start + 500));
@@ -237,6 +269,7 @@ export async function transferParts(
   saved?: Transfer,
   highlights?: ReplayHighlight[],
   puckPaths?: ReplayPuckPath[],
+  stills?: unknown,
 ): Promise<boolean> {
   const prefix = archivePrefix(
     job.guildId,
@@ -319,6 +352,25 @@ export async function transferParts(
         privateOptions("application/json"),
       ),
     );
+    if (stills !== undefined)
+      try {
+        const copied = await copyStills(
+          bucket,
+          fetch,
+          "/stills/replay",
+          `${prefix}stills.bin`,
+          replayStillBytes,
+          (bytes) =>
+            validStills(stills, bytes, 0, index.seconds, 2 * highlights.length),
+        );
+        // Written last: the list never names a pack that is not there.
+        if (copied)
+          await bucket.put(
+            `${prefix}stills.json`,
+            JSON.stringify(stills),
+            privateOptions("application/json"),
+          );
+      } catch {}
   }
   if (collect) {
     // Independent of the two-reader event gate. This is a measured layer

@@ -204,14 +204,17 @@ async function responsiveSections(browser, origin) {
         );
       }
     }
-    // A view inside the sheet leads back to it, and Escape leads to Next.
-    const credits = page.getByRole("link", { name: "Credits" });
-    await credits.press("Enter");
-    const inner = page.getByRole("dialog", { name: "Credits" });
-    await inner.waitFor();
-    await button(inner, "Settings").press("Enter");
+    // Credits are a page of their own: Back returns to the sheet, and Escape leads to Next.
+    await page.getByRole("link", { name: "Credits" }).press("Enter");
+    await page
+      .getByRole("heading", { level: 1, name: /^Credits(,|$)/ })
+      .waitFor();
+    await sheet(page).waitFor({ state: "hidden" });
+    await page.locator(".hone-credits").waitFor();
+    await page.goBack();
     await sheet(page).waitFor();
-    assert.equal(new URL(page.url()).searchParams.get("tab"), null);
+    // Back lands on the part of the sheet they were on.
+    assert.equal(new URL(page.url()).searchParams.get("tab"), "player");
     await page.keyboard.press("Escape");
     await sheet(page).waitFor({ state: "hidden" });
     assert.ok(!new URL(page.url()).pathname.endsWith("/settings"));

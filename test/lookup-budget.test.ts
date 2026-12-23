@@ -119,17 +119,22 @@ describe("Discord lookups per person", () => {
     const roster = await cost(session, "/api/event-roster?id=none");
     const player = await cost(session, "/api/player/home");
     const film = await cost(session, "/api/gameday/hone/clip?id=none");
+    const stills = await cost(session, "/api/gameday/hone/stills?ids=none.0.s");
     const page = 1 + GUILD_CHOICE_UNITS;
     // Film bytes cost what a page read costs, not what a write does.
-    expect([live, roster, player, film]).toEqual([1, 1, 1, 1]);
+    expect([live, roster, player, film, stills]).toEqual([1, 1, 1, 1, 1]);
     // One device at the rink: today's game, Home, the waitlist and the sub queue, the roster and the player page.
     const device =
       4 * live * perMinute(LIVE_POLL_MS) +
       roster * perMinute(ROSTER_POLL_MS) +
       2 * player * perMinute(PLAYER_POLL_MS);
-    // A laptop and a phone, a clip request a second, an upload part every 5s, four page loads and ten writes.
+    // A laptop and a phone, a clip request a second, an upload part every 5s, four page loads with two lists of stills each, and ten writes.
     const busy =
-      2 * device + film * 60 + film * 12 + 4 * page + 10 * WRITE_LOOKUP_UNITS;
+      2 * device +
+      film * 60 +
+      film * 12 +
+      4 * (page + 2 * stills) +
+      10 * WRITE_LOOKUP_UNITS;
     expect(busy * 1.5).toBeLessThanOrEqual(LOOKUP_UNITS_PER_MINUTE);
     // Setup's progress alone, on a page load that needs no lists again.
     expect(
