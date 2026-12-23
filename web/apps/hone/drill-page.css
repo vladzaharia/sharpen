@@ -222,25 +222,49 @@
       grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
       column-gap: var(--space-m);
       align-content: start;
+      align-items: start;
     }
     .hone-drill-page__top > .ui-band__field > * {
       grid-column: 1;
       min-inline-size: 0;
     }
-    .hone-drill-page__top > .ui-band__field > .ui-band__line {
+    /* The ice and its moments start on one row, under what they show. */
+    .hone-drill-page__top > .ui-band__field > .hone-drill-page__act {
+      display: contents;
+    }
+    .hone-drill-page__top > .ui-band__field > .ui-band__line,
+    .hone-drill-page__top .hone-drill-page__point {
       grid-column: 1 / -1;
     }
-    .hone-drill-page__rink {
+    .hone-drill-page__top .hone-drill-page__point {
+      grid-row: 2;
+    }
+    .hone-drill-page__top > .ui-band__field > .hone-ruler {
+      grid-row: 4;
+    }
+    .hone-drill-page__top .hone-legend {
+      grid-row: 5;
+    }
+    .hone-drill-page__top .hone-drill-page__rink {
+      grid-row: 3;
       margin: 0;
       clip-path: none;
     }
-    .hone-drill-page__rink svg {
-      max-block-size: calc(100dvh - 12rem);
+    .hone-drill-page__rink .hone-reel__cut {
+      padding-block: 0;
+      clip-path: none;
     }
-    .hone-drill-page__top > .ui-band__field > .hone-drill-page__act {
-      display: block;
+    .hone-drill-page__rink svg {
+      max-block-size: calc(100dvh - 8rem);
+    }
+    .hone-drill-page__top .hone-drill-page__beats {
       grid-column: 2;
-      grid-row: 2 / span 3;
+      grid-row: 3;
+      margin: 0;
+    }
+    .hone-drill-page__top .hone-drill-page__stand {
+      grid-column: 2;
+      grid-row: 4 / span 2;
     }
     .hone-drill-page__point {
       margin: 0 0 6px;
