@@ -446,15 +446,13 @@ export function EventsPage({ team, guild, today }: ViewProps) {
   const roster = players.data?.groups.flatMap((group) => group.players);
   const below = (
     <>
-      {listed.answers?.length ? (
+      {listed.answers && (
         <ReplyGroups
           guild={guild}
           team={team.id}
           answers={listed.answers}
           players={roster}
         />
-      ) : (
-        <Group name="Replies" none="No replies yet" />
       )}
       {list("Coming up", others)}
       {list("Past", ended, true)}

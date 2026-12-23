@@ -381,9 +381,29 @@ export async function run(h, size) {
           "2026-12-20T18:00:00-08:00",
           "2026-12-20T20:00:00-08:00",
         ),
-      ],
+      ].map((event) => ({
+        ...event,
+        answers: [],
+        counts: { in: 0, maybe: 0, out: 0 },
+      })),
     });
+    await p.route(`${h.origin}/api/gameday/players**`, (route) =>
+      route.fulfill({
+        json: {
+          count: 1,
+          groups: [
+            { players: [{ personId: "p1", name: "Alex", number: "88" }] },
+          ],
+          csrf: "csrf",
+          guildId: h.guildId,
+          viewer: page.server.viewer,
+        },
+      }),
+    );
     await p.goto(url("/team/events"));
+    // Nobody has answered: the band says it, and the side names who has not.
+    await p.getByRole("heading", { name: /^No reply/ }).waitFor();
+    assert.equal(await p.getByText("No replies yet").count(), 1);
     await p.getByRole("button", { name: "Add event" }).first().click();
     const form = task(page, "Add event");
     await form.getByLabel("Title").fill("Film night");
