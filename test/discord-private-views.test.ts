@@ -1,4 +1,4 @@
-import { runInDurableObject } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { Temporal } from "@js-temporal/polyfill";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { readDay } from "../src/discord/views/calendar";
@@ -144,6 +144,26 @@ describe("private views", () => {
     ]);
   });
 
+  it("lists a night he subs for another club", async () => {
+    await inServer((sql) =>
+      sql.exec("INSERT INTO teams (id, name) VALUES ('t3', 'Puddle Ducks')"),
+    );
+    const id = await game(2, "t3");
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('a1', ?, 'skater', 'all', 'filled', 'test', 0)",
+        id,
+      );
+      sql.exec(
+        "INSERT INTO sub_ask_people (ask_id, person_id, seq, state) VALUES ('a1', 'me', 0, 'accepted')",
+      );
+    });
+    expect(await press("calendar")).toContain("sub for the Puddle Ducks");
+    expect(await press("night", "-", [id])).toContain(
+      "You sub for the Puddle Ducks",
+    );
+  });
+
   it("saves the answer pressed on Next", async () => {
     const id = await game(2);
     await press("next-maybe", id);
@@ -182,6 +202,33 @@ describe("presses that race or come late", () => {
     expect(await press("next")).toContain("Still in?");
     await press("next-in", id);
     expect(await press("next")).not.toContain("Still in?");
+  });
+
+  it("saves a press on a view opened before the object restarted", async () => {
+    const id = await game(2);
+    expect(await press("next")).toContain("In or out?");
+    await evictDurableObject(workshop());
+    await press("next-in", id);
+    expect(await statuses()).toEqual([
+      { game_id: id, status: "in", source: "card" },
+    ]);
+  });
+
+  it("answers the game as it now stands when it moved under an open view", async () => {
+    const id = await game(2);
+    await press("next");
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE games SET previous_starts_at = starts_at, starts_at = starts_at + 2700, ends_at = ends_at + 2700, moved_at = ? WHERE id = ?",
+        nowSeconds(),
+        id,
+      ),
+    );
+    const said = await press("next-in", id);
+    expect(await statuses()).toEqual([
+      { game_id: id, status: "in", source: "card" },
+    ]);
+    expect(said).not.toContain("Still in?");
   });
 
   it("shows a game under way and lists it in Calendar", async () => {

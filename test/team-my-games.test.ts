@@ -182,21 +182,17 @@ describe("a player's games, from a My games button", () => {
       ),
     );
     const reply = await shown(click("tm:me:-:my-games"));
-    expect(reply).toContain("You're on Line 2");
-    expect(reply).toContain("Wing");
-    // The game with no lineup out keeps the answer word.
-    expect(reply).toContain("You are in");
-    expect(reply.match(/You're on Line/g)).toHaveLength(1);
+    expect(reply).toContain("You are on Line 2");
+    expect(reply).not.toContain("You are in");
   });
 
-  it("offers only the other answers, and Reminders is in Everything", async () => {
+  it("offers a note on his own ticket, and Reminders is in Everything", async () => {
     await seed();
     const g = await game(nowSeconds() + DAY);
     await workshop().handle(click(`tm:me:${g}:maybe`));
     const reply = await shown(click("tm:me:-:my-games"));
-    expect(reply).toContain(`tm:me:${g}:next-in"`);
-    expect(reply).toContain(`tm:me:${g}:next-out"`);
-    expect(reply).not.toContain(`tm:me:${g}:next-maybe"`);
+    expect(reply).toContain("You are a maybe");
+    expect(reply).not.toContain(`tm:me:${g}:next-`);
     expect(reply).toContain(`tm:me:${g}:note"`);
     expect(await shown(click("tm:me:-:everything"))).toContain('"reminders"');
     const modal = await shown(click("tm:me:-:reminders"));
@@ -522,7 +518,7 @@ describe("Test DM and the profile", () => {
     expect([6, 7]).toContain(answered.type);
     expect(JSON.stringify([answered, await queued()])).toContain("You are in");
     expect(JSON.stringify([answered, await queued()])).toContain(
-      `tm:dm:${guildId}:mg:${g}:next-out`,
+      `tm:dm:${guildId}:mg:${g}:note`,
     );
     expect(await answers()).toEqual([
       { game_id: g, person_id: "me", status: "in", source: "dm" },

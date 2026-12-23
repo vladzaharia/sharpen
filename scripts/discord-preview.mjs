@@ -92,7 +92,12 @@ function compare(scenes, art) {
     timeZone: "America/Los_Angeles",
   };
   const named = (ids = {}, from = {}) =>
-    Object.fromEntries(Object.entries(ids).map(([id, key]) => [id, from[key]]));
+    Object.fromEntries(
+      Object.entries(ids).flatMap(([id, key]) =>
+        // The design's cast is smaller than the bench's club.
+        from[key] ? [[id, from[key]]] : [],
+      ),
+    );
   const emoji = (value) =>
     Object.fromEntries(
       [...JSON.stringify(value).matchAll(/<a?:(\w+):\d+>|"name":"(\w+)"/g)]

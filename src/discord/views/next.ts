@@ -425,9 +425,9 @@ function together(
   });
 }
 
-/** `about`: the game More was pressed on. */
+/** `about`: the game an older message was about. */
 export function nextView(context: TeamContext, shown: Shown = {}) {
-  const { done, about, mark } = shown;
+  const { done, about } = shown;
   const mine = seat(context);
   const ways = four(context, "next");
   if (!mine)

@@ -105,9 +105,7 @@ export {
 /** Server scope handlers, one per package. */
 export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
   game: (context) => {
-    const { action = "", arg, subject } = context.target;
-    if (action === "more")
-      return answerTo(context, nextView(context, { about: subject }));
+    const { action = "", arg } = context.target;
     const handler =
       (arg ? ANSWER_FOR[action] : undefined) ??
       GAME_HANDLERS[action] ??
