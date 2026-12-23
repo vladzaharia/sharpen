@@ -72,6 +72,8 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
     () => [...workspaceKey(guild), app, "device", scope],
     [guild, app, scope],
   );
+  // When the server last answered on this page. A plan from the phone's own copy leaves parts out.
+  const answered = useRef<number>(undefined);
   const query = useQuery({
     ...serverRead({
       // The captain's agenda names a roster; only the player's own stays.
@@ -87,6 +89,7 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
             undefined,
             "not-yours",
           );
+        answered.current = data.at;
         return data;
       },
     }),
@@ -109,6 +112,8 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
     !denied && query.isFetchedAfterMount && query.data?.scope === scope
       ? query.data
       : undefined;
+  // The phone app holds the whole plan already and keeps it.
+  const copied = !!agenda && agenda.at !== answered.current;
   const [skates, setSkates] = useState<Snapshot["skates"]>();
   // The phone counts from the shop's sharpenings, as My skates does.
   const shop = useQuery({
@@ -140,7 +145,8 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
   );
   const sequence = useRef(0);
   useEffect(() => {
-    if (!native || !snapshot || query.isError || query.isPaused) return;
+    if (!native || !snapshot || copied || query.isError || query.isPaused)
+      return;
     // The watch can finish pairing or installing after the first snapshot.
     // A native event carries no data. Ask the same bridge for current features.
     function syncDevice() {
@@ -160,7 +166,7 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
       window.removeEventListener("sharpenwatchchange", syncDevice);
       sequence.current++;
     };
-  }, [native, snapshot, query.isError, query.isPaused]);
+  }, [native, snapshot, copied, query.isError, query.isPaused]);
   // The same mutation may invalidate several page reads. Refresh the agenda once,
   // after the write succeeds, even when the current page keeps its own cache.
   useEffect(() => {
@@ -253,9 +259,13 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
       !!snapshot &&
       native &&
       sync?.snapshot !== snapshot &&
+      !copied &&
       !query.isError &&
       !query.isPaused,
-    loading: !enabled || query.isLoading || (!!snapshot && native && !status),
+    loading:
+      !enabled ||
+      query.isLoading ||
+      (!!snapshot && native && !copied && !status),
     refreshing: query.isFetching,
     failed: query.isPaused || query.isError,
     unavailable: denied
