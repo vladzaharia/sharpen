@@ -88,10 +88,12 @@ function known(context: TeamContext, mine: Seat, game: CardGame) {
   const clash = other
     ? [sameDayWords(gameName(other), `<t:${other.starts_at}:t>`)]
     : [];
+  const place = privatePlaceLine(game, room);
   return {
     clash,
+    locker: room ? place.split("\n").slice(1) : [],
     all: [
-      privatePlaceLine(game, room),
+      place,
       jersey(game),
       own && isLate(own.timing) && `${textEmoji("answer_late")} Running late`,
       own &&
@@ -189,6 +191,8 @@ function ask(context: TeamContext, mine: Seat, game: CardGame, done?: string) {
       text(`### ${nightName(game)}. In or out?`),
       ...lines([
         ...whenAndWear(game),
+        // A locker room somebody knows is said here too; the rink is already.
+        ...own.locker,
         ...own.clash,
         ...whoLines(context, game),
       ]),

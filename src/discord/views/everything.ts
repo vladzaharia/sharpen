@@ -4,13 +4,20 @@ import { type Button, pick, press, row, text, view } from "../parts";
 import { answerTo, four, idOf, seat } from "./private";
 
 const VIEWS = [
-  { value: "stats", label: "My season", team: true },
-  { value: "ranks", label: "Positions", team: true },
-  { value: "sub-prefs", label: "Sub requests", team: false },
-  { value: "reminders", label: "Reminders", team: true },
-  { value: "duties", label: "Duties", team: true },
+  { value: "stats", label: "My season", emoji: "stats", team: true },
+  { value: "leaders", label: "Leaders", emoji: "league", team: true },
+  { value: "ranks", label: "Positions", emoji: "positions", team: true },
+  {
+    value: "sub-prefs",
+    label: "Sub requests",
+    emoji: "roster_sub",
+    team: false,
+  },
+  { value: "reminders", label: "Reminders", emoji: "reminder", team: true },
+  { value: "duties", label: "Duties", emoji: "duty_beer", team: true },
+  { value: "rules", label: "Rulebook", emoji: "rules", team: true },
   // Listed only for a Captain or an Alternate: nobody else is given the action.
-  { value: "manage", label: "Manage", team: true },
+  { value: "manage", label: "Manage", emoji: "settings", team: true },
 ] as const;
 const lastKey = (context: TeamContext) => `views:${context.actor.id}`;
 const lastUsed = (context: TeamContext) =>

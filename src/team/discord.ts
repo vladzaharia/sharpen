@@ -539,8 +539,12 @@ export function routeTeam(
     };
     const entry = HELD_ENTRIES[i.data?.name ?? ""];
     if (entry) return entry(context);
+    // A team's member no player is linked to yet keeps the card: answering it links them.
     const shown =
-      SLASH_VIEWS[i.data?.name ?? ""] ?? (seat(context) ? nextView : undefined);
+      SLASH_VIEWS[i.data?.name ?? ""] ??
+      (seat(context) || !memberTeams(core, actor).length
+        ? nextView
+        : undefined);
     if (!shown) return teamCommand(core, actor, access.manager);
     return answerTo(context, shown(context));
   }

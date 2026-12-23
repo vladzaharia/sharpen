@@ -159,6 +159,38 @@ describe("private views", () => {
   });
 });
 
+describe("presses that race or come late", () => {
+  it("saves one answer when In is pressed twice at once", async () => {
+    const id = await game(2);
+    await Promise.all([press("next-in", id), press("next-in", id)]);
+    expect(await statuses()).toEqual([
+      { game_id: id, status: "in", source: "card" },
+    ]);
+  });
+
+  it("asks still in after the game moved, and pressing In settles it", async () => {
+    const id = await game(2);
+    await press("next-in", id);
+    await inServer((sql) => {
+      sql.exec("UPDATE availability SET set_at = set_at - 60");
+      sql.exec(
+        "UPDATE games SET previous_starts_at = starts_at, starts_at = starts_at + 2700, ends_at = ends_at + 2700, moved_at = ? WHERE id = ?",
+        nowSeconds() - 30,
+        id,
+      );
+    });
+    expect(await press("next")).toContain("Still in?");
+    await press("next-in", id);
+    expect(await press("next")).not.toContain("Still in?");
+  });
+
+  it("shows a game under way and lists it in Calendar", async () => {
+    await game(-1 / DAY);
+    expect(await press("next")).toContain("Started at");
+    expect(await press("calendar")).toContain("Started");
+  });
+});
+
 describe("the commands and Everything", () => {
   it("answers each command with its view", async () => {
     for (const [name, says] of [
