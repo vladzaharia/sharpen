@@ -180,6 +180,7 @@ export function Composer({
   return (
     <Task
       title="Announcement"
+      className="rally-announcement-form__task"
       busy={busy}
       onClose={onClose}
       footer={
