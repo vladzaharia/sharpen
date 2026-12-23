@@ -215,11 +215,12 @@ export function CreditsRow({
 
 /**
  * The way here from Settings. Without Hone+ it is there while there is a balance or any activity,
- * or while the balance cannot be read.
+ * or while the balance cannot be read; with `hone` it is also there for any team that has Hone.
  */
 export function useCreditTeams(
   scope: Omit<Scope, "team">,
   teams: CreditTeam[],
+  hone = false,
 ): { team: CreditTeam; left?: number }[] {
   const balances = useBalances(scope, teams);
   return teams.flatMap((team, i) => {
@@ -231,7 +232,9 @@ export function useCreditTeams(
       (statement.balance.available > 0 ||
         statement.entries.length > 0 ||
         statement.months.length > 1);
-    return levelOf(team) === "plus" || kept || failed ? [{ team, left }] : [];
+    const level = levelOf(team);
+    const has = level === "plus" || (hone && level === "basic");
+    return has || kept || failed ? [{ team, left }] : [];
   });
 }
 
