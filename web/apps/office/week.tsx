@@ -31,7 +31,7 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarDay } from "../calendar/dates";
 import { booked } from "../sharpening/session-status";
 import { Fixes } from "./fix";
-import { jobCount, officeJobs, weekTitle } from "./jobs";
+import { jobCount, officeJobs, readsOf, weekGroup, weekTitle } from "./jobs";
 import { type Lane, Lanes, weekDays } from "./lanes";
 import { fetchLeague } from "./league-changes";
 import { ModulesSection } from "./module-switch";
@@ -393,10 +393,26 @@ export function OfficeWeek() {
       : access.sharpening && work.isError
         ? work
         : undefined;
-  const team = moduleOn(scope, "team") && access.teams;
+  const answered = readsOf([
+    access.server && history,
+    access.teams && games,
+    access.sharpening && work,
+  ]);
+  if (!jobs.length && answered === "reading")
+    return (
+      <Frame title={weekTitle(jobs, answered)}>
+        {strip}
+        <Ghost />
+      </Frame>
+    );
+  const group = weekGroup(
+    moduleOn(scope, "team") && access.teams,
+    teams?.count,
+    access.sharpening,
+  );
   const empty = !lanes.some((lane) => lane.items.length);
   return (
-    <Frame title={weekTitle(jobs)} fact={jobCount(jobs) || undefined}>
+    <Frame title={weekTitle(jobs, answered)} fact={jobCount(jobs) || undefined}>
       {strip}
       {!!jobs.length && (
         <Fixes
@@ -410,12 +426,12 @@ export function OfficeWeek() {
           done={again}
         />
       )}
-      {(team || access.sharpening) && teams?.count !== 0 && (
+      {group.shown && (
         <Group
           name="This week"
           action={
             <>
-              {team && (
+              {group.games && (
                 <Link
                   className="button button--secondary"
                   to="/games"
@@ -435,13 +451,7 @@ export function OfficeWeek() {
               )}
             </>
           }
-          none={
-            !waiting && !lost && empty
-              ? team
-                ? "No games this week"
-                : "No sessions this week"
-              : undefined
-          }
+          none={!waiting && !lost && empty ? group.none : undefined}
         >
           {lost && (
             <QueryFailure
@@ -463,7 +473,7 @@ export function OfficeWeek() {
           )}
         </Group>
       )}
-      {team && !!games.data?.last?.length && teams?.count !== 0 && (
+      {access.teams && !!games.data?.last?.length && teams?.count !== 0 && (
         <Group name="Last week">
           <LastWeek
             games={games.data.last}

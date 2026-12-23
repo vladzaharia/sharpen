@@ -9,6 +9,9 @@ export type TourPlan = {
   subject?: string;
   /** A Stride reply guide uses this game to verify its team on the server. */
   game?: string;
+  /** The page that holds these steps, from a page that names its record and leads there. Only a
+   * chosen tour goes. */
+  lead?: { to: string; search?: Record<string, string> };
   /** False suppresses invitations only. The chooser stays available. */
   offer?: boolean;
 };

@@ -158,6 +158,35 @@ const sameEmoji = (
 ) => (a?.id ?? "") === (b?.id ?? "");
 
 /** The rules every Discord message follows. Returns what this message breaks. */
+/** What a message made of the parts keeps to: a short first line, four buttons a row, a picture that is described. */
+function partViolations(parts: Node[], title: string): string[] {
+  const found: string[] = [];
+  const read = title
+    .replace(CUSTOM_EMOJI, "")
+    .replace(/<t:\d+:\w>/g, "in 2 days")
+    .replace(/<[@#]&?\d+>/g, "@somebody")
+    .replace(/^#+\s*|\*\*|\\(?=\W)/g, "")
+    .trim();
+  if ([...read].length > 60)
+    found.push(`first line longer than 60 characters: ${read}`);
+  const pictures = parts.flatMap((part) =>
+    part.type === 12
+      ? (part.items as Node[])
+      : part.type === 9 && (part.accessory as Node | undefined)?.type === 11
+        ? [part.accessory as Node]
+        : [],
+  );
+  if (pictures.some(({ description }) => !String(description ?? "").trim()))
+    found.push(`picture without a description: ${title}`);
+  for (const part of parts) {
+    if (part.type !== 1) continue;
+    const row = (part.components as Node[]).filter(({ type }) => type === 2);
+    if (row.length > 4) found.push(`more than 4 buttons in a row: ${title}`);
+    if (row.length === 4 && row.some(({ emoji }) => emoji))
+      found.push(`emoji in a row of 4 buttons: ${title}`);
+  }
+  return found;
+}
 export function messageViolations(message: unknown): string[] {
   if (!message || typeof message !== "object") return ["missing message body"];
   const found: string[] = [];
@@ -172,11 +201,11 @@ export function messageViolations(message: unknown): string[] {
   const title = lines[0] ?? "";
   if (typeof root.flags !== "number" || !(root.flags & COMPONENTS_V2))
     found.push(`missing Components V2 flag: ${title}`);
-  if (
-    !Array.isArray(root.components) ||
-    !root.components.some((part) => part?.type === 17)
-  )
-    found.push(`missing Components V2 container: ${title}`);
+  if (!Array.isArray(root.components) || root.components.length === 0)
+    found.push("message without a part");
+  // The rules of src/discord/parts.ts. A container is an older message that has not been drawn again yet.
+  else if (!root.components.some((part) => part?.type === 17))
+    found.push(...partViolations(root.components, title));
   // An edit may explicitly clear legacy content and embeds on the existing message.
   if (root.content != null || (root.embeds?.length ?? 0) > 0)
     found.push(`legacy content or embeds: ${title}`);

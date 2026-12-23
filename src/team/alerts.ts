@@ -22,6 +22,8 @@ import { runMutation } from "../core/ledger";
 import type { Core, Post, PostKind } from "../core/module";
 import { candidates, teamChannel } from "../core/slots";
 import { DiscordError, discordRequest } from "../discord";
+import { refuse, says } from "../discord/refusals";
+import type { NoticeRing, PostRing } from "../discord/rings";
 import {
   escapeMarkdown,
   forServer,
@@ -208,6 +210,11 @@ type AlertRow = {
 };
 
 const detailOf = (row: AlertRow) => JSON.parse(row.detail) as Detail;
+/** Whether a person other than this one ended the alert; a claim alone, or a cause that went away, is nobody. */
+export const endedByAnother = (alert: AlertRow, personId: string) =>
+  detailOf(alert).ended === "person" &&
+  !!alert.claimed_by &&
+  alert.claimed_by !== personId;
 const findAlert = (core: Core, id: string) =>
   core.storage.sql
     .exec<AlertRow>("SELECT * FROM ca_alerts WHERE id = ?", id)
@@ -910,7 +917,23 @@ export function alertMessage(
 
 const alertIdOf = (post: Post) => post.id.slice("ca:".length);
 
+/** How an alert arrives. */
+const alertRing = (kind: AlertKind): NoticeRing & PostRing =>
+  kind === "late-out"
+    ? "captain.dropout"
+    : kind === "late-in"
+      ? "captain.solved"
+      : "captain.trouble";
+
 const alertPost: PostKind = {
+  ring(core, post) {
+    const kind = findAlert(core, alertIdOf(post))?.kind;
+    return kind ? alertRing(kind) : "captain.trouble";
+  },
+  startsAt(core, post) {
+    const id = findAlert(core, alertIdOf(post))?.game_id;
+    return id ? gameOf(core, id)?.starts_at : undefined;
+  },
   render(core, post) {
     const alert = findAlert(core, alertIdOf(post));
     return alert ? alertMessage(core, alert, false) : null;
@@ -984,6 +1007,8 @@ function statusMessage(core: Core, gameId: string, dm = false): Message | null {
 const statusGame = (postId: string) =>
   postId.slice("ca:".length, -":status".length);
 const statusPost: PostKind = {
+  ring: "captain.today",
+  startsAt: (core, post) => gameOf(core, statusGame(post.id))?.starts_at,
   render: (core, post) => statusMessage(core, statusGame(post.id)),
   phase(core, post) {
     const game = gameOf(core, statusGame(post.id));
@@ -1001,6 +1026,7 @@ const statusPost: PostKind = {
 
 /** The last post in a Captains thread that moved: a link to the new one. The id is `camoved:<team>:<new thread>`. */
 const movedPost: PostKind = {
+  ring: "captain.jobs",
   render(core, post) {
     const guild = core.storage.kv.get<string>("guild-id");
     if (!guild) return null;
@@ -2427,6 +2453,7 @@ function sendDms(
   message: Message,
   recipients: Ca[],
   at: number,
+  arrival: { ring: NoticeRing; startsAt: number | null },
 ) {
   const sent = new Set(core.storage.kv.get<string[]>(dmKey(subject)) ?? []);
   for (const ca of recipients) {
@@ -2435,6 +2462,7 @@ function sendDms(
       id: `ca:${subject}:${ca.discordId}`,
       userId: ca.discordId,
       message,
+      ...arrival,
       module: "team",
       at: at * 1000,
     });
@@ -2455,6 +2483,10 @@ function sendAlertDms(
     forServer(core.storage, () => alertMessage(core, alert, true)),
     recipients,
     at,
+    {
+      ring: alertRing(alert.kind),
+      startsAt: gameOf(core, alert.game_id)?.starts_at ?? null,
+    },
   );
 }
 
@@ -2467,7 +2499,11 @@ function sendStatusDms(
   const message = forServer(core.storage, () =>
     statusMessage(core, gameId, true),
   );
-  if (message) sendDms(core, `${gameId}:status`, message, recipients, at);
+  if (message)
+    sendDms(core, `${gameId}:status`, message, recipients, at, {
+      ring: "captain.today",
+      startsAt: gameOf(core, gameId)?.starts_at ?? null,
+    });
 }
 
 /** A quiet-hours hold can exist on the thread, on DMs, or both. A failed delivery keeps its retry deadline. */
@@ -2777,10 +2813,21 @@ export const alertSheet: TeamHandler = (context) => {
         seat.personId,
         now,
       );
-      if (alert.resolved_at === null)
-        resolveAlert(core, alert.id, now, undefined, "person");
+      if (alert.resolved_at === null) {
+        if (done) claimAlert(core, alert.id, seat.personId, now);
+        resolveAlert(
+          core,
+          alert.id,
+          now,
+          undefined,
+          done ? "person" : undefined,
+        );
+      }
       if (!done)
-        return privateReply("Already decided", refusalRows(context.dm));
+        return privateReply(
+          says(endedByAnother(alert, seat.personId) ? "beaten" : "settled", {}),
+          refusalRows(context.dm),
+        );
       return privateMessage(
         richMessage(
           done === "kept"
@@ -2852,7 +2899,8 @@ export const alertManage: TeamHandler = (context) => {
       const now = Math.floor(Date.now() / 1000);
       claimAlert(core, alert.id, seat.personId, now);
       const gameId = alert.game_id;
-      if (!gameId) return privateReply("Game not found", refusalRows(false));
+      if (!gameId)
+        return privateReply(says("game_gone", {}), refusalRows(false));
       const open = target.action === "find-sub" ? "find-sub" : "manage";
       const opened = (
         open === "find-sub" ? SUB_HANDLERS["find-sub"] : MANAGE_HANDLERS.manage
@@ -2929,7 +2977,10 @@ export function lateAction(
         : undefined;
     notice = `${textEmoji("lineup_published")} Lineup updated${told ? ` · ${told} ${told === 1 ? "player" : "players"} told` : ""}`;
   } else {
-    if (late.kind !== "late-in") throw new InputError("Already dealt with");
+    if (late.kind !== "late-in")
+      throw new InputError(
+        says(endedByAnother(alert, personId) ? "beaten" : "settled", {}),
+      );
     const keep = action === "keep-off";
     moveSlot(
       sql,
@@ -2951,6 +3002,35 @@ export function lateAction(
   detectAlerts(core, now);
   return { kind: "done", notice, told };
 }
+
+/** A game's start, as Discord shows it to each reader. */
+const startOf = (core: Core, gameId: string | null) =>
+  `<t:${core.storage.sql.exec<{ starts_at: number }>("SELECT starts_at FROM games WHERE id = ?", gameId).one().starts_at}:t>`;
+
+/** A late change that is over: who put it away and when, where the alert says. */
+const dealtReply = (
+  core: Core,
+  alert: AlertRow,
+  personId: string,
+  rows: MessageRows,
+) => {
+  const by = endedByAnother(alert, personId)
+    ? core.storage.sql
+        .exec<{ name: string }>(
+          "SELECT name FROM people WHERE id = ?",
+          alert.claimed_by,
+        )
+        .toArray()[0]?.name
+    : undefined;
+  const custom = rows[0]?.components[0];
+  return by && alert.resolved_at !== null && custom && "custom_id" in custom
+    ? refuse(
+        "put_away",
+        { by, time: `<t:${alert.resolved_at}:t>` },
+        { open: custom.custom_id as string },
+      )
+    : privateReply(says("settled", {}), rows);
+};
 
 /** The open alert a Game Day banner names, with the seat it is for. */
 export const alertById = (core: Core, id: string) => findAlert(core, id);
@@ -2996,9 +3076,17 @@ export const alertLate: TeamHandler = (context) => {
           anyway ? { acknowledged: shown ?? null } : undefined,
         );
         if (outcome.kind === "started")
-          return privateReply("The game has started", manage);
+          return privateReply(
+            says("underway", { time: startOf(core, alert.game_id) }),
+            manage,
+          );
         if (outcome.kind === "dealt")
-          return privateReply("Already dealt with", manage);
+          return dealtReply(
+            core,
+            findAlert(core, alert.id) ?? alert,
+            seat.personId,
+            manage,
+          );
         if (outcome.kind === "missing")
           return privateReply("Alert not found", refusalRows(context.dm));
         if (outcome.kind === "stale")

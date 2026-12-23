@@ -184,6 +184,7 @@ try {
     const writes = [];
     let refuseSave = true;
     let published;
+    let hold;
     await page.route(`${origin}/api/team/rules**`, (r) => {
       const selected = new URL(r.request().url()).searchParams.get("set");
       if (selected === "removed")
@@ -194,7 +195,8 @@ try {
       const current = selected === "draft-2" ? state : (published ?? state);
       return r.fulfill({ json: { ...current, sets: state.sets } });
     });
-    await page.route(`${origin}/api/team/action**`, (r) => {
+    await page.route(`${origin}/api/team/action**`, async (r) => {
+      await hold;
       const body = r.request().postDataJSON();
       writes.push(body);
       const rule = state.entries.find(
@@ -302,7 +304,9 @@ try {
     await assertTapTargets(page.getByRole("link", { name: "Open file" }));
     for (const name of ["League", "USA Hockey rules"])
       await books.getByText(name, { exact: true }).waitFor();
-    await page.getByText("Draft of 2026", { exact: true }).waitFor();
+    // A first draft replaces nothing, so nothing in it is marked as changed.
+    await page.getByText("Draft 2026", { exact: true }).waitFor();
+    assert.equal(await table.locator("em").count(), 0);
     await shot("list");
 
     await button("All topics").click();
@@ -319,6 +323,12 @@ try {
     await row("Penalty lengths").waitFor({ state: "hidden" });
     await row("Captains").waitFor();
     await shot("search");
+    // A search covers both books.
+    await search.fill("misconduct");
+    await row("Penalty lengths").waitFor();
+    await button("1 rule in USA Hockey rules").click();
+    await row("Misconduct").waitFor();
+    await books.getByRole("radio", { name: "League" }).check();
     await search.fill("zzzz");
     await page.getByText(/^No rules found/).waitFor();
     await shot("empty");
@@ -361,7 +371,33 @@ try {
     await pane.getByText("Text is 1 to 300 characters.").waitFor();
     assert.equal(await text.inputValue(), changed);
     await shot("invalid");
+    const wide = width >= 1100;
+    if (wide) {
+      // Another rule starts without this one's refusal.
+      await row("Captains").click();
+      await pane.getByRole("heading", { name: "Captains" }).waitFor();
+      assert.equal(
+        await pane.getByText("Text is 1 to 300 characters.").count(),
+        0,
+      );
+      // Words not saved hold Publish back, and the rule that has them opens.
+      await button("Publish").click();
+      await page.getByText("Penalty lengths not saved").waitFor();
+      await pane.getByRole("heading", { name: "Penalty lengths" }).waitFor();
+      assert.equal(await dialog("Publish 2026?").count(), 0);
+      assert.equal(await text.inputValue(), changed);
+    }
+    let release;
+    hold = new Promise((resolve) => {
+      release = resolve;
+    });
     await button("Save", pane).click();
+    if (wide) {
+      // A save on its way keeps its rule.
+      await row("Captains").click();
+      await pane.getByRole("heading", { name: "Penalty lengths" }).waitFor();
+    }
+    release();
     await table.getByText(changed).first().waitFor({ state: "attached" });
     await pane.waitFor({ state: "hidden" });
     assert.equal(writes.at(-1).expectedVersion, 1);
@@ -384,7 +420,8 @@ try {
     await button("New version").waitFor();
     assert.equal(writes.at(-1).action, "rule-set-publish");
     assert.equal(writes.at(-1).expectedVersion, 0);
-    // Editing a published rule opens the same rule on a copy.
+    // Editing a published rule opens the same rule on a copy, and keeps the search.
+    await search.fill("captain");
     await row("Captains").click();
     await button("Edit", pane).click();
     await pane.getByRole("textbox", { name: "Text" }).waitFor();
@@ -402,6 +439,7 @@ try {
     assert.equal(writes.at(-1).setId, "draft-2");
     assert.equal(writes.at(-1).key, "captains");
     assert.equal(writes.at(-1).expectedVersion, 0);
+    assert.equal(await search.inputValue(), "captain");
     assert.equal(await button("New version").count(), 0);
     await shot("draft");
     await version.click();
@@ -410,6 +448,7 @@ try {
       .getByText(view.entries[0].body)
       .first()
       .waitFor({ state: "attached" });
+    assert.equal(await search.inputValue(), "captain");
     assert.equal(await button("Publish").count(), 0);
     await button("Open the draft").waitFor();
     await version.click();
@@ -455,6 +494,11 @@ try {
     );
     assert.equal(await local.getAttribute("target"), "_blank");
     assert.equal(await local.getAttribute("rel"), "noreferrer");
+    await page.goto(`${origin}/rules?guild=${guild}&rule=${"0".repeat(32)}`);
+    await page.getByText(/^No rules found/).waitFor();
+    assert.equal(await table.count(), 0);
+    await button("All rules").click();
+    await row("Penalty lengths").waitFor();
     grants.administrator = false;
     listed.servers[0].administrator = false;
     state.canEdit = true;

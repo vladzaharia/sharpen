@@ -101,6 +101,9 @@ export interface Message {
     | MessageRows[number]
     | import("discord-api-types/v10").APIContainerComponent
     | import("discord-api-types/v10").APIMediaGalleryComponent
+    | import("discord-api-types/v10").APITextDisplayComponent
+    | import("discord-api-types/v10").APISectionComponent
+    | import("discord-api-types/v10").APISeparatorComponent
   )[];
   /** Drawings that go with the message as files; never part of what Discord receives. */
   pictures?: import("./pictures/spec").PictureSpec[];

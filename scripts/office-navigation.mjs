@@ -105,6 +105,7 @@ export async function refreshOffice(page) {
 /** Old headings of the menus, as groups of the places. */
 const groups = {
   Server: "settings",
+  Games: "games",
   Teams: "team",
   Sharpening: "sharpening",
   "Ice times": "ice",

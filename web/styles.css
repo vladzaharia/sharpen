@@ -2281,38 +2281,6 @@
     flex-wrap: wrap;
     gap: var(--space-sm);
   }
-  .launch {
-    display: grid;
-    gap: var(--space-sm);
-  }
-  .launch-steps {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 0.3rem;
-  }
-  .launch-steps > span {
-    block-size: 0.25rem;
-    border-radius: 99px;
-    background: var(--line);
-  }
-  .launch-steps > span[data-state="done"] {
-    background: var(--accent);
-  }
-  .launch-steps > span[data-state="active"] {
-    background: var(--muted);
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    /* The spinner owns the wait. Only the current step draws in. */
-    .launch-steps > span[data-state="active"] {
-      transform-origin: left;
-      animation: launch-stage var(--motion-enter) var(--motion-ease);
-    }
-    @keyframes launch-stage {
-      from {
-        scale: 0.18 1;
-      }
-    }
-  }
   .utility-context .server-name {
     min-inline-size: 0;
   }

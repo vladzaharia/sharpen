@@ -656,7 +656,7 @@ export function NotFound() {
             to={staff ? "/dashboard" : "/apps"}
             search={scopedSearch(search, guild)}
           >
-            {staff ? "Overview" : "My apps"}
+            {staff ? "This week" : "My apps"}
           </Link>
         }
       >

@@ -1,3 +1,4 @@
+import type { PostRing } from "../discord/rings";
 import type { Env } from "../env";
 import type {
   AllowedMentions,
@@ -67,6 +68,10 @@ export interface PostKind {
   phase(core: Core, post: Post): string;
   /** Future instants (epoch ms) at which the phase changes. */
   edges(core: Core, post: Post): number[];
+  /** How a new message of this kind arrives. */
+  ring: PostRing | ((core: Core, post: Post) => PostRing);
+  /** The game the post is about, in epoch seconds: one that starts soon does not wait for the morning. */
+  startsAt?(core: Core, post: Post): number | undefined;
   /** Who the first publish may mention; reposts and edits never ping. */
   mentions?(core: Core, post: Post): AllowedMentions;
   /** True to delete the message and post again at this phase change. */

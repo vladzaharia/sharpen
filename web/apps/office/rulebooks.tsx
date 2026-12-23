@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { Building2, Check, ClipboardCheck, Pencil } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Button,
   Checkbox,
@@ -76,7 +76,7 @@ export function RulebooksPage({
 type Refresh = () => Promise<RulebookSettings | undefined>;
 
 /** The server's own choice reads as a team without an id. */
-const clubOf = (data: RulebookSettings): BookTeam => ({
+const serverOf = (data: RulebookSettings): BookTeam => ({
   id: "",
   name: "Server default",
   selected: data.serverDefault.selected,
@@ -100,8 +100,11 @@ function Matrix({
   const write = useWrite(guild, csrf, "team");
   const overview = useQuery(teamOverviewQuery(guild));
   const [editing, setEditing] = useState<string>();
-  const club = clubOf(data);
-  const columns = [club, ...data.teams];
+  // Another team's "Change" replaces the pane, so it asks what Close would.
+  const unsaved = useRef(false);
+  const [next, setNext] = useState<string>();
+  const server = serverOf(data);
+  const columns = [server, ...data.teams];
   const enabled = data.books.filter((book) => book.enabled);
   const open = columns.find((team) => team.id === editing);
   const short = (team: BookTeam) => (team.id ? team.name : "Server");
@@ -165,7 +168,7 @@ function Matrix({
                         paused ||
                         write.isPending ||
                         used.length > 0 ||
-                        club.selected.includes(book.id)
+                        server.selected.includes(book.id)
                       }
                       onCheckedChange={() =>
                         write.mutate(
@@ -220,7 +223,7 @@ function Matrix({
                   </small>
                   {(team.id || administrator) && (
                     <Button
-                      id={`team-rulebook-${team.id || "club"}`}
+                      id={`team-rulebook-${team.id || "server"}`}
                       aria-label={`Change the books of ${team.id ? team.name : "the server"}`}
                       aria-pressed={editing === team.id || undefined}
                       disabled={
@@ -228,7 +231,11 @@ function Matrix({
                         (!enabled.length &&
                           (!team.id || team.rulebook === "none"))
                       }
-                      onClick={() => setEditing(team.id)}
+                      onClick={() =>
+                        unsaved.current && editing !== team.id
+                          ? setNext(team.id)
+                          : setEditing(team.id)
+                      }
                     >
                       <Pencil size={18} aria-hidden />
                       <span>Change</span>
@@ -265,7 +272,22 @@ function Matrix({
           csrf={csrf}
           team={open}
           refresh={refresh}
+          onUnsaved={(value) => {
+            unsaved.current = value;
+          }}
           onClose={() => setEditing(undefined)}
+        />
+      )}
+      {next !== undefined && (
+        <ConfirmDialog
+          title="Discard changes?"
+          tone="danger"
+          confirm="Discard"
+          onClose={() => setNext(undefined)}
+          onConfirm={() => {
+            setEditing(next);
+            setNext(undefined);
+          }}
         />
       )}
     </>
@@ -277,12 +299,14 @@ function Chooser({
   csrf,
   team,
   refresh,
+  onUnsaved,
   onClose,
 }: {
   data: RulebookSettings;
   csrf: string;
   team: BookTeam;
   refresh: Refresh;
+  onUnsaved(value: boolean): void;
   onClose(): void;
 }) {
   const { guild } = useWorkspace();
@@ -303,10 +327,19 @@ function Chooser({
   const changed = !sameBooks(from.selected, chosen);
   const stale = /changed\. Reload/.test(write.error?.message ?? "");
   const busy = write.isPending || reading;
+  const unsettled = settles(
+    { selected: from.selected, inherited: !!from.inherited },
+    chosen,
+    inherit,
+  );
+  useEffect(() => {
+    onUnsaved(unsettled);
+    return () => onUnsaved(false);
+  }, [unsettled, onUnsaved]);
   const whose = from.id ? from.name : "the server";
-  const choose = (next: BookId[], asClub = false) => {
+  const choose = (next: BookId[], asServer = false) => {
     write.reset();
-    setInherit(asClub);
+    setInherit(asServer);
     setSelected(next);
   };
   const save = () => {
@@ -332,7 +365,7 @@ function Chooser({
     setReading(true);
     const next = await refresh();
     setReading(false);
-    const now = next && [clubOf(next), ...next.teams];
+    const now = next && [serverOf(next), ...next.teams];
     const fresh = now?.find((one) => one.id === from.id);
     if (!fresh) return next && onClose();
     write.reset();
@@ -366,16 +399,7 @@ function Chooser({
           </Button>
           <Button
             variant="primary"
-            disabled={
-              busy ||
-              clash ||
-              stale ||
-              !settles(
-                { selected: from.selected, inherited: !!from.inherited },
-                chosen,
-                inherit,
-              )
-            }
+            disabled={busy || clash || stale || !unsettled}
             onClick={() =>
               from.suspensions && changed ? setConfirming(true) : save()
             }
@@ -389,7 +413,7 @@ function Chooser({
         <legend className="sr-only">Books</legend>
         {from.id && (
           <Checkbox
-            name="as-club"
+            name="as-server"
             checked={inherit}
             onCheckedChange={(on) => choose(chosen, on)}
             label={

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { Plan } from "../../../src/mobile/model";
 import { carAt, minuteAt, nightOf, sceneryOf, timeAt } from "./road-map";
 import {
+  answerAsk,
   daylight,
+  holdsSpot,
   lookAt,
   lostTrip,
   partAt,
@@ -194,5 +196,22 @@ describe("a trip whose game changed", () => {
     );
     expect(spotWords(false, "")).toBe("Your spot isn’t confirmed.");
     expect(spotWords(true, "")).toBeUndefined();
+  });
+  it("asks again about a moved game that is still ahead", () => {
+    const moved = { reconfirm: true, mine: { status: "in" } };
+    expect(answerAsk(moved, true)).toBe("again");
+    expect(answerAsk(moved, false)).toBeUndefined();
+    expect(answerAsk({ reconfirm: false, mine: { status: "in" } }, true)).toBe(
+      undefined,
+    );
+    expect(answerAsk({ reconfirm: false, mine: null }, true)).toBe("first");
+    expect(answerAsk({ ...moved, guest: {} }, true)).toBeUndefined();
+  });
+  it("holds the spot as soon as In is saved", () => {
+    const row = { reconfirm: false, mine: { status: "in" } };
+    expect(holdsSpot(false, row)).toBe(true);
+    expect(holdsSpot(false, { ...row, reconfirm: true })).toBe(false);
+    expect(holdsSpot(false, { ...row, mine: { status: "maybe" } })).toBe(false);
+    expect(holdsSpot(true, undefined)).toBe(true);
   });
 });

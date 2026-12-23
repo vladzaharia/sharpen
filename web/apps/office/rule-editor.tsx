@@ -26,16 +26,14 @@ import { Task } from "../../shell/side";
 import { RuleText } from "../../team/rule-library";
 import type { useScheduleWrite } from "../../team/schedule";
 import {
+  kept,
   RULE_LIMITS,
   type RuleWords,
   ruleFaults,
   sameWords,
+  slotOf,
   wordsOf,
 } from "./rule-words";
-
-/** What was typed and not saved, by version and rule. It outlives the pane and the page. */
-type Kept = { words: RuleWords; version: number; mine?: RuleWords };
-const kept = new Map<string, Kept>();
 
 const conflicts = (error: unknown) =>
   error instanceof ApiError && /changed\. Reload/.test(error.message);
@@ -57,7 +55,7 @@ export function RuleEditor({
   onUndo(): void;
 }) {
   const form = useId();
-  const slot = `${rule.rule_set_id}:${rule.key}`;
+  const slot = slotOf(rule);
   const [start] = useState(() => kept.get(slot));
   const [words, setWords] = useState(start?.words ?? wordsOf(rule));
   const [version, setVersion] = useState(start?.version ?? rule.version);

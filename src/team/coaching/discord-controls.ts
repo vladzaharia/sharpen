@@ -280,7 +280,8 @@ export class Training {
   }
 
   page(title: string, lines: string[], rows: MessageRows) {
-    const reply = privateMessage(
+    // A public component or a modal without a private source must never edit the original.
+    return privateMessage(
       richMessage(
         title,
         [escapeMarkdown(this.data.name), ...lines].filter(Boolean),
@@ -288,11 +289,8 @@ export class Training {
         [],
         0x12e8ca,
       ),
+      this.context.i,
     );
-    // A public component or a modal without a private source must never edit the original.
-    return (this.context.i.message?.flags ?? 0) & 64
-      ? { type: 7, data: reply.data }
-      : reply;
   }
 
   stamp(extra: string | number = "") {

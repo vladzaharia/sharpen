@@ -12,6 +12,7 @@ import {
   chipText,
   leagueWords,
   type MatchReview,
+  matchVerb,
   playerName,
   reasons,
   teamIds,
@@ -24,7 +25,12 @@ const matchRow = (match: Match): PaneRow => ({
   number: match.number,
   name: match.name,
   under: [
-    [match.teamName ?? match.leagueTeam, reasons(match.evidence)]
+    [
+      [...new Set([match.teamName, match.leagueTeam])]
+        .filter(Boolean)
+        .join(" · "),
+      reasons(match.evidence),
+    ]
       .filter(Boolean)
       .join(". "),
     leagueWords(match, { name: match.targetName, number: match.targetNumber }),
@@ -70,7 +76,11 @@ export function ReviewPane({
       : "Ignore"
     : batch.kind === "player-dismiss"
       ? "Dismiss"
-      : "Accept";
+      : matchVerb(
+          batch.kind === "all"
+            ? batch.review.matches.map((match) => !!match.claim)
+            : rows.map((row) => row.suggestions.some((s) => s.claim)),
+        );
   const changed =
     (error instanceof ApiError && error.field === "matches") ||
     batchChanged(batch, latest, players);

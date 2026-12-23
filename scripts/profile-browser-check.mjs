@@ -30,6 +30,7 @@ import { checkLeagueControls } from "./office-league-check.mjs";
 import {
   assertTapTargets,
   closeOfficeMenu,
+  officeBar,
   officeDestinations,
   officeLink,
   openOffice,
@@ -1352,6 +1353,8 @@ try {
                   servers: [
                     {
                       guildId,
+                      name: "Ice Owls",
+                      icon: serverIcon,
                       teams: id === "sharpening" ? [headerTeam] : undefined,
                     },
                   ],
@@ -2839,7 +2842,10 @@ try {
         // The fixture's office read names no teams, so their list stays marked.
         assert.equal(await currentDestination(page), "Teams");
         // The rank menu is offered only on rows of members who are on the team with an account.
-        assert.equal(await page.getByRole("combobox").count(), 1);
+        assert.equal(
+          await page.getByRole("main").getByRole("combobox").count(),
+          1,
+        );
         assert.equal(
           await page
             .getByRole("button", { name: "Change rank: Mia Tran" })
@@ -2970,7 +2976,10 @@ try {
         await method.waitFor();
         assert.equal(await allowHone.count(), 0);
         assert.equal(await plus.count(), 0);
-        assert.equal(await page.getByRole("combobox").count(), 1);
+        assert.equal(
+          await page.getByRole("main").getByRole("combobox").count(),
+          1,
+        );
         assert.equal(
           await page.getByRole("button", { name: /Change rank/ }).count(),
           0,
@@ -3268,14 +3277,16 @@ try {
     teamsOn = true;
     await page.goto(`${origin}/players?guild=${guildId}`);
     await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
-    const players = page.getByRole("list", { name: "Players" });
+    const players = page.getByRole("table", { name: "Players", exact: true });
+    const playerRows = players.locator("tbody > tr");
     await players.waitFor();
+    const teamChips = page.getByRole("group", { name: "Show" });
     for (const [to, id] of [
-      ["Blue Team", "blue"],
-      ["All teams", null],
+      [/^Blue Team/, "blue"],
+      [/^All/, null],
     ]) {
-      await showTeam(page, "Players", to);
-      assert.equal(new URL(page.url()).searchParams.get("team"), id);
+      await teamChips.getByRole("button", { name: to }).click();
+      await page.waitForURL((url) => url.searchParams.get("team") === id);
       await players.waitFor();
     }
     // A number plate doubles with the text and must stay inside its own cell.
@@ -3283,7 +3294,7 @@ try {
       document.documentElement.style.fontSize = "200%";
     });
     assert.ok(
-      await players.locator(".list-row__lead > .jersey-disc").evaluateAll(
+      await players.locator("tbody .ui-plate").evaluateAll(
         (plates) =>
           plates.length > 0 &&
           plates.every((plate) => {
@@ -3297,10 +3308,7 @@ try {
     await page.evaluate(() => {
       document.documentElement.style.removeProperty("font-size");
     });
-    assert.equal(
-      await players.getByRole("listitem").count(),
-      playersFixture.players.length,
-    );
+    assert.equal(await playerRows.count(), playersFixture.players.length);
     assert.equal(
       await players.getByText("Conflict", { exact: true }).count(),
       3,
@@ -3309,85 +3317,85 @@ try {
       (row) => row.status === "review",
     );
     assert.equal(
-      await players.getByRole("button", { description: /^Suggested:/ }).count(),
-      playersFixture.players.filter((row) => row.suggestions.length).length,
+      await players.getByText(/^(Suggested link|Claimed)$/).count(),
+      reviewRows.length,
     );
     assert.equal(await players.getByText("Review", { exact: true }).count(), 0);
     assert.ok(reviewRows.length > 0);
-    await page.getByRole("combobox", { name: "Status", exact: true }).click();
-    await page.getByRole("option", { name: "Review", exact: true }).click();
+    const reviewChip = teamChips.getByRole("button", { name: /^Review/ });
+    await reviewChip.click();
     await page.waitForFunction(
       (count) =>
-        document.querySelectorAll('ul[aria-label="Players"] > li').length ===
-        count,
+        document.querySelectorAll('table[aria-label="Players"] tbody > tr')
+          .length === count,
       reviewRows.length,
     );
-    assert.equal(
-      await players.getByRole("listitem").count(),
-      reviewRows.length,
-    );
-    await page.getByRole("combobox", { name: "Status", exact: true }).click();
-    await page.getByRole("option", { name: "All", exact: true }).click();
-    await players
-      .getByRole("listitem")
-      .nth(playersFixture.players.length - 1)
-      .waitFor();
+    assert.equal(await playerRows.count(), reviewRows.length);
+    await reviewChip.click();
+    await playerRows.nth(playersFixture.players.length - 1).waitFor();
     assert.equal(
       await players.getByText("Suspended", { exact: true }).count(),
       1,
     );
     await screenshot("players");
     const selectPlayers = page.getByRole("checkbox", {
-      name: "Select all players",
+      name: "Select all",
     });
     await selectPlayers.focus();
     await page.keyboard.press("Space");
-    const selectedPlayers = page.getByRole("button", {
-      name: "Selected players",
-      exact: true,
-    });
-    await selectedPlayers.click();
-    const selectedMenu = page.getByRole("menu", { name: "Selected players" });
     for (const action of ["Confirm", "Dismiss", "Ignore"])
-      await selectedMenu
-        .getByRole("menuitem", { name: action, exact: true })
-        .waitFor();
-    await page.keyboard.press("Escape");
-    await selectedMenu.waitFor({ state: "hidden" });
+      await page.getByRole("button", { name: action, exact: true }).waitFor();
+    await page.getByRole("button", { name: "Clear selection" }).click();
     const playerSearch = page.getByRole("searchbox", {
-      name: "Search players",
+      name: "Find a player",
     });
+    // Beside the list, the add form is not left without asking about what was typed.
+    if (device === "desktop") {
+      await page.getByRole("button", { name: "Add player" }).first().click();
+      const typed = page.getByRole("textbox", { name: "Name" });
+      await typed.fill("Kept Name");
+      await page.getByRole("button", { name: "Review 2 matches" }).click();
+      const asked = page.getByRole("alertdialog", { name: "Discard changes?" });
+      await asked.waitFor();
+      await asked.getByRole("button", { name: "Cancel" }).click();
+      await asked.waitFor({ state: "detached" });
+      assert.equal(await typed.inputValue(), "Kept Name");
+      await players
+        .getByRole("button", { name: "Jane Doe", exact: true })
+        .click();
+      await asked.getByRole("button", { name: "Discard", exact: true }).click();
+      await typed.waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "Close" }).click();
+    }
     await playerSearch.fill("#17");
-    assert.equal(await players.getByRole("listitem").count(), 1);
+    assert.equal(await playerRows.count(), 1);
     assert.equal(await selectPlayers.isChecked(), false);
     await players
       .getByRole("button", { name: "Jane Doe", exact: true })
       .waitFor();
     await playerSearch.fill("No matching player");
     await page.getByRole("button", { name: "Clear filters" }).click();
-    assert.equal(
-      await players.getByRole("listitem").count(),
-      playersFixture.players.length,
-    );
-    await page.getByRole("button", { name: "Review 2", exact: true }).click();
+    assert.equal(await playerRows.count(), playersFixture.players.length);
+    await page.getByRole("button", { name: "Review 2 matches" }).click();
     const acceptDialog = page.getByRole("dialog", {
-      name: "Accept 2 matches?",
+      name: "Confirm 2 matches?",
     });
     await acceptDialog.getByText("All teams", { exact: true }).waitFor();
     const matches = acceptDialog.getByRole("list", { name: "Matches" });
+    // Team and evidence stand on one line under each name.
     assert.equal(
-      await matches.getByText("Blue Team", { exact: true }).count(),
+      await matches.getByText(/^Blue Team · Kraken Blue\. Same /).count(),
       2,
     );
     for (const row of reviewMatches) {
       await matches.getByText(row.name, { exact: true }).waitFor();
     }
-    await matches.getByText("Same name, number and role · Claimed").waitFor();
+    await matches.getByText("Claimed", { exact: true }).first().waitFor();
     await screenshot("players-confirm");
     const confirmed = await written(() =>
       page
         .getByRole("dialog")
-        .getByRole("button", { name: "Accept", exact: true })
+        .getByRole("button", { name: "Confirm 2", exact: true })
         .click(),
     );
     assert.equal(confirmed.action, "player-confirm-strong");
@@ -3401,10 +3409,10 @@ try {
       joinable.find((row) => row !== first);
     const label = (row) => `${row.name} #${row.number}`;
     await players
-      .getByRole("button", { name: `Actions: ${first.name}`, exact: true })
-      .click();
+      .getByRole("checkbox", { name: `Select ${first.name}`, exact: true })
+      .check();
     await page
-      .getByRole("menuitem", { name: "Join with another record", exact: true })
+      .getByRole("button", { name: "Join with another record", exact: true })
       .click();
     const joinSheet = page.getByRole("dialog", {
       name: "Join with another record",
@@ -3496,9 +3504,7 @@ try {
     });
     await page.getByRole("dialog").first().waitFor({ state: "detached" });
     // Import positions: choose the file, read the preview, import.
-    await page
-      .getByRole("button", { name: "More actions", exact: true })
-      .click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
     await page
       .getByRole("menuitem", { name: "Import positions", exact: true })
       .click();
@@ -3518,19 +3524,26 @@ try {
     };
     const positionFile = importDialog.locator('input[type="file"]');
     await positionFile.setInputFiles(signups);
-    await importDialog.getByText("3 matched").waitFor();
+    await importDialog
+      .getByRole("button", { name: "Import 3", exact: true })
+      .waitFor();
     await positionFile.setInputFiles({
       ...signups,
       buffer: Buffer.alloc(150001),
     });
-    await importDialog.getByText("That file is too large.").waitFor();
+    await importDialog.getByText(/file is too large/).waitFor();
     assert.equal(
       await importDialog.getByRole("button", { name: "Import" }).isDisabled(),
       true,
     );
-    assert.equal(await importDialog.getByText("3 matched").count(), 0);
+    assert.equal(
+      await importDialog.getByRole("button", { name: "Import 3" }).count(),
+      0,
+    );
     await positionFile.setInputFiles(signups);
-    await importDialog.getByText("3 matched").waitFor();
+    await importDialog
+      .getByRole("button", { name: "Import 3", exact: true })
+      .waitFor();
     await importDialog.getByText("Jordan Pike").waitFor();
     await screenshot("players-import-preview");
     const imported = await written(() =>
@@ -3636,12 +3649,7 @@ try {
     const janes = await players
       .getByRole("button", { name: "Jane Doe" })
       .count();
-    await page
-      .getByRole("button", { name: "More actions", exact: true })
-      .click();
-    await page
-      .getByRole("menuitem", { name: "Add player", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Add player", exact: true }).click();
     const addDialog = page.getByRole("dialog", { name: "Add player" });
     await addDialog.waitFor();
     await screenshot("players-add");
@@ -3652,19 +3660,22 @@ try {
       true,
     );
     await addDialog
-      .getByRole("combobox", { name: "Team", exact: true })
+      .getByRole("group", { name: "Team" })
+      .getByRole("radio", { name: "Blue Team", exact: true })
       .click();
-    await page.getByRole("option", { name: "Blue Team", exact: true }).click();
     await written(() =>
       addDialog
         .getByRole("button", { name: "Add player", exact: true })
         .click(),
     );
     await addDialog.getByText("Enter a name.", { exact: true }).waitFor();
-    await addDialog.getByLabel("Name").and(page.locator(":focus")).waitFor();
+    await addDialog
+      .getByLabel("Name", { exact: true })
+      .and(page.locator(":focus"))
+      .waitFor();
     await screenshot("players-add-name-error");
-    await addDialog.getByLabel("Name").fill("Bea Marsh");
-    await addDialog.getByLabel("Jersey number").fill("12");
+    await addDialog.getByLabel("Name", { exact: true }).fill("Bea Marsh");
+    await addDialog.getByLabel("Number", { exact: true }).fill("12");
     await written(() =>
       addDialog
         .getByRole("button", { name: "Add player", exact: true })
@@ -3672,12 +3683,12 @@ try {
     );
     await addDialog.getByText("Cara Lind has number 12.").waitFor();
     await addDialog
-      .getByLabel("Jersey number")
+      .getByLabel("Number", { exact: true })
       .and(page.locator(":focus"))
       .waitFor();
     await screenshot("players-add-jersey-error");
-    await addDialog.getByLabel("Jersey number").fill("");
-    await addDialog.getByLabel("Name").fill("Jane Doe");
+    await addDialog.getByLabel("Number", { exact: true }).fill("");
+    await addDialog.getByLabel("Name", { exact: true }).fill("Jane Doe");
     await written(() =>
       addDialog
         .getByRole("button", { name: "Add player", exact: true })
@@ -3689,10 +3700,10 @@ try {
       name: "Add anyway",
       exact: true,
     });
-    await addDialog.getByLabel("Jersey number").fill("19");
+    await addDialog.getByLabel("Number", { exact: true }).fill("19");
     assert.equal(await overridePlayer.count(), 0);
     const checkedPlayer = await written(() =>
-      addDialog.getByLabel("Jersey number").press("Enter"),
+      addDialog.getByLabel("Number", { exact: true }).press("Enter"),
     );
     assert.equal(checkedPlayer.confirm, false);
     assert.equal(checkedPlayer.jersey, "19");
@@ -3774,7 +3785,7 @@ try {
       });
     playersEmpty = true;
     await page.reload();
-    await page.getByText("No players.", { exact: true }).waitFor();
+    await page.getByText("No players", { exact: true }).waitFor();
     assert.equal(
       await page.getByRole("button", { name: /^Review \d/ }).count(),
       0,
@@ -4444,13 +4455,17 @@ try {
     teamsManager = true;
     playersNav = false;
     await page.goto(`${origin}/games?guild=${guildId}`);
-    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+    await page
+      .getByRole("heading", { name: "Games", exact: true, level: 1 })
+      .waitFor();
     assert.equal((await officeDestinations(page)).includes("Players"), false);
     playersNav = true;
     // No team has a league source: League is out of the menu, its path opens Teams, and the roster statuses are gone.
     leagueOffered = false;
     await page.goto(`${origin}/games?guild=${guildId}`);
-    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+    await page
+      .getByRole("heading", { name: "Games", exact: true, level: 1 })
+      .waitFor();
     assert.equal(
       (await officeDestinations(page)).includes("League sync"),
       false,
@@ -4463,12 +4478,12 @@ try {
     await screenshot("no-source-teams");
     await page.goto(`${origin}/players?guild=${guildId}`);
     await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
-    await page.getByRole("combobox", { name: "Status" }).click();
+    await page.getByRole("button", { name: "Status", exact: true }).click();
+    await page.getByRole("menuitem", { name: /^Suspended/ }).waitFor();
     assert.equal(
-      await page.getByRole("option", { name: "Not on league" }).count(),
+      await page.getByRole("menuitem", { name: /^Not on league/ }).count(),
       0,
     );
-    await page.getByRole("option", { name: "Suspended" }).waitFor();
     await page.keyboard.press("Escape");
     leagueOffered = true;
     leagueState = leagueStates.unlinked;
@@ -4514,7 +4529,9 @@ try {
         return groups;
       };
       await page.goto(`${origin}/games?guild=${guildId}`);
-      await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+      await page
+        .getByRole("heading", { name: "Games", exact: true, level: 1 })
+        .waitFor();
       // The phone's bar has its own places; wider, the side list is the whole of it.
       const bar = page.locator(".shell-bar");
       if (await bar.isVisible())
@@ -4624,7 +4641,9 @@ try {
       screenshot,
     });
     await page.goto(`${origin}/games?guild=${guildId}`);
-    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+    await page
+      .getByRole("heading", { name: "Games", exact: true, level: 1 })
+      .waitFor();
     await page
       .getByRole("list", { name: /^[A-Z][a-z]+ \d{4}$/ })
       .first()
@@ -5219,7 +5238,9 @@ try {
         .getByRole("button", { name: "Delete game" })
         .click(),
     );
-    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+    await page
+      .getByRole("heading", { name: "Games", exact: true, level: 1 })
+      .waitFor();
     assert.equal(gameDeleted.action, "game-delete");
     await page.goto(
       `${origin}/teams/${team.id}?guild=${guildId}&part=messages`,
@@ -6385,7 +6406,11 @@ try {
       );
       assert.equal(
         await page
-          .getByRole("navigation", { name: "Dashboard", exact: true })
+          .locator(
+            ["players", "people", "roles", "settings"]
+              .map((path) => `nav a[href*="/${path}"]`)
+              .join(),
+          )
           .count(),
         0,
       );
@@ -6501,18 +6526,18 @@ try {
     await page
       .getByRole("region", { name: "My profile", exact: true })
       .waitFor();
-    const links = page.getByRole("navigation", {
-      name: "Dashboard",
-      exact: true,
-    });
+    const links = officeBar(page);
     assert.equal(
       await links.locator("a[aria-current],button[data-active]").count(),
       0,
       "My profile is outside the staff directory",
     );
+    const gamesMenu = await openOfficeGroup(page, "Games");
+    await gamesMenu.getByRole("link", { name: "Games", exact: true }).waitFor();
     const teamMenu = await openOfficeGroup(page, "Teams");
-    for (const name of ["Games", "Players"])
-      await teamMenu.getByRole("link", { name, exact: true }).waitFor();
+    await teamMenu
+      .getByRole("link", { name: "Players", exact: true })
+      .waitFor();
     await screenshot("manager-navigation");
     await closeOfficeMenu(teamMenu);
     // A manager with no Sharpener role checks a finished league game again, as the dashboard sends it.
@@ -6845,7 +6870,9 @@ try {
     teamsManager = true;
     teamsOn = false;
     await page.goto(`${origin}/games?guild=${guildId}`);
-    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+    await page
+      .getByRole("heading", { name: "Games", exact: true, level: 1 })
+      .waitFor();
     await page.getByText("Teams are off", { exact: true }).waitFor();
     await links.waitFor();
     assert.ok(!(await officeDestinations(page)).includes("Games"));

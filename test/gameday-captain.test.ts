@@ -862,7 +862,7 @@ describe("Game Day suspensions", () => {
     expect(await refused(appeal(skater, "t1", "s3"))).toEqual({
       code: "bad-input",
       error:
-        "Only the player, a Captain, an Alternate or a manager can record this.",
+        "You can’t record this. Only the player, a Captain, an Alternate or a manager can.",
     });
   });
 

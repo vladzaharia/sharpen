@@ -219,3 +219,23 @@ export function daylight(plan: Plan) {
   );
   return hour >= 7 && hour < 17;
 }
+
+type Answered = {
+  reconfirm?: boolean;
+  mine?: { status: string } | null;
+  guest?: object | null;
+};
+
+/** What the trip asks of my answer: a first one, or again because the game moved. */
+export function answerAsk(
+  row: Answered,
+  ahead: boolean,
+): "first" | "again" | undefined {
+  if (!ahead || row.guest) return;
+  if (!row.mine) return "first";
+  if (row.reconfirm) return "again";
+}
+
+/** The agenda is read less often than the game, so a saved In counts at once. */
+export const holdsSpot = (confirmed: boolean, row?: Answered) =>
+  confirmed || (!row?.reconfirm && row?.mine?.status === "in");

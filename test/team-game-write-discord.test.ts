@@ -224,15 +224,24 @@ describe("Add game from Discord", () => {
         { date: "2030-03-10", time: "02:30" },
         { date: "2030-03-10", time: "02:30" },
       ],
-      [{ date: "15/01/2030" }, { date: "15/01/2030" }],
+      [{ date: "15/1/2030" }, { date: "15/1/2030" }],
       [{ time: "7pm" }, { time: "7pm" }],
     ];
     for (const [form, body] of cases) {
       const reason = await web(manager, { ...WEB, ...body });
       expect(reason).not.toBe("");
       const reply = text(await added(form));
-      expect(reply).toContain(said(reason));
-      expect(reply).toContain('tm:game:t1:add-next"');
+      // A time or a day that is not written as asked, or that the clocks skip, has one refusal; the rest keep the web's words.
+      expect(reply).toContain(
+        form.time === "7pm"
+          ? "is not a time. Nothing was saved"
+          : form.date === "15/1/2030"
+            ? "is not a day. Nothing was saved"
+            : form.date === "2030-03-10"
+              ? "2:30 AM does not exist on Mar 10. Nothing was saved"
+              : said(reason),
+      );
+      expect(reply).toContain("tm:v:-:form:");
     }
     expect(await count()).toBe(0);
   });
@@ -298,7 +307,8 @@ describe("Add game from Discord", () => {
     expect(refusal).toContain("tm:game:t1:add-anyway");
     expect(await count()).toBe(1);
     // The refusal keeps the draft, so the modal opens with it again.
-    expect(text(await send(click("tm:game:t1:add-next")))).toContain("19:30");
+    const form = /tm:v:-:form:[0-9a-f-]{36}/.exec(refusal)?.[0] as string;
+    expect(text(await send(click(form)))).toContain("19:30");
     expect(text(await send(click("tm:game:t1:add-anyway")))).toContain(
       "Game added",
     );
@@ -540,7 +550,9 @@ describe("where the controls are", () => {
       ...customIds(await send(click("tm:game:t1:add"))),
       ...customIds(await send(click("tm:game:t1:add-next"))),
       ...customIds(await send(click(`tm:game:${id}:edit`))),
-      ...customIds(await added({ date: "2020-01-01" })),
+      ...customIds(await added({ date: "2020-01-01" })).filter(
+        (value) => !value.startsWith("tm:v:"),
+      ),
     ];
     expect(ids.length).toBeGreaterThan(8);
     for (const customId of ids) {
@@ -632,10 +644,10 @@ describe("fixes from review", () => {
     expect((await games())[0]?.time_zone).toBe("America/New_York");
   });
 
-  it("a validation refusal has no denied emoji and the panel names the type", async () => {
+  it("a validation refusal carries the denied mark and the panel names the type", async () => {
     await seed();
     const refused = text(await added({ date: "2020-01-15" }));
-    expect(refused).not.toContain("sharpen_denied");
+    expect(refused).toContain("sharpen_denied");
     const ok = text(await added({ kind: "practice" }));
     expect(ok).toContain("Practice");
     expect(ok).not.toContain("Game <t:");
@@ -806,6 +818,36 @@ describe("Add game against a server team", () => {
     expect(text(await send(click(`tm:game:${id}:edit`)))).not.toContain(
       '"Opponent"',
     );
+  });
+});
+
+describe("A refused game form", () => {
+  /** Presses the reply's "Open it again" and returns the form it opens. */
+  const reopened = async (reply: string) => {
+    const id = /tm:v:-:form:[0-9a-f-]{36}/.exec(reply)?.[0] as string;
+    expect(id).toBeDefined();
+    return text(await send(click(id)));
+  };
+
+  it("keeps what was typed in Edit game", async () => {
+    await seed();
+    const id = await game();
+    await send(click(`tm:game:${id}:edit`));
+    const reply = text(
+      await edit(id, { ...same, time: "7pm", rink: "Rink 9" }),
+    );
+    const form = await reopened(reply);
+    expect(form).toContain("7pm");
+    expect(form).toContain("Rink 9");
+  });
+
+  it("keeps what was typed in Add game", async () => {
+    await seed();
+    const form = await reopened(
+      text(await added({ time: "7pm", rink: "Rink 9" })),
+    );
+    expect(form).toContain("7pm");
+    expect(form).toContain("Rink 9");
   });
 });
 

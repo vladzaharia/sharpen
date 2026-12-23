@@ -186,7 +186,7 @@ const screens = [
     path: "/dashboard",
     only: "phone",
     role: "manager",
-    ready: (p) => text(p, "Server overview").waitFor(),
+    ready: (p) => text(p, "Recent syncs").waitFor(),
     act: (p) => openOfficeGroup(p, "Server"),
   },
   {
@@ -219,7 +219,8 @@ const screens = [
     role: "manager",
     ready: (p) => button(p, "Gus").waitFor(),
     act: async (p) => {
-      await openMenu(p, "More actions", "Add player");
+      await button(p, "Add player").click();
+      await p.getByLabel("Number", { exact: true }).waitFor();
     },
     photo: { fit: true },
   },
