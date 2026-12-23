@@ -2478,13 +2478,12 @@ try {
     }
     const leagueTab = (name) =>
       page
-        .getByRole("group", { name: "League", exact: true })
-        .getByRole("button", { name, exact: true });
+        .getByRole("radiogroup", { name: "League", exact: true })
+        .getByRole("radio", { name, exact: true });
     const setupRowOf = (name) =>
       page
-        .getByRole("list", { name: "Teams" })
-        .locator("li")
-        .filter({ hasText: name });
+        .locator(".office-season__lanes > li:not(.office-season__lane--head)")
+        .filter({ has: page.getByText(name, { exact: true }) });
     const task = (name) =>
       page.getByRole(device === "desktop" ? "region" : "dialog", { name });
     if (part("players")) {
@@ -3435,12 +3434,15 @@ try {
           .count(),
         0,
       );
-      assert.equal(
-        await page.getByText("Not linked", { exact: true }).count(),
-        1,
+      // Each team has one row: what is missing and its overlaps stand in it.
+      const lanes = page.locator(
+        ".office-season__lanes > li:not(.office-season__lane--head)",
       );
-      await page.getByRole("list", { name: "Schedule" }).waitFor();
-      // A missing team shows one badge and Link; a linked team shows neither.
+      await lanes.first().waitFor();
+      assert.equal(await lanes.count(), 3);
+      await setupRowOf("Blue Team")
+        .getByText("Harbor Blue suggested", { exact: true })
+        .waitFor();
       const missingRow = setupRowOf("Purple Team");
       await missingRow.getByText("Not in season", { exact: true }).waitFor();
       await missingRow
@@ -3451,30 +3453,17 @@ try {
         await setupRowOf("Red Team").getByText("Not linked").count(),
         0,
       );
-      // Setup and schedule are separate lists: link state in the first, overlaps in the second.
-      const setupRows = page.getByRole("list", { name: "Teams" }).locator("li");
-      assert.equal(await setupRows.count(), 3);
-      assert.equal(
-        await page
-          .getByRole("list", { name: "Teams" })
-          .getByText("overlap")
-          .count(),
-        0,
-      );
-      await page
-        .getByRole("list", { name: "Schedule" })
-        .getByText("2 overlaps", { exact: true })
+      await setupRowOf("Blue Team")
+        .getByRole("button", { name: "2 overlaps", exact: true })
         .waitFor();
       await screenshot("season-not-started");
       await page
-        .getByRole("button", { name: "More actions", exact: true })
+        .getByRole("button", { name: "More", exact: true })
         .click();
       await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
-      await page.getByRole("dialog", { name: "Rename season" }).waitFor();
+      await task("Rename season").waitFor();
       await page.keyboard.press("Escape");
-      await page
-        .getByRole("dialog", { name: "Rename season" })
-        .waitFor({ state: "hidden" });
+      await task("Rename season").waitFor({ state: "hidden" });
       const seasonRules = page.getByRole("combobox", {
         name: "Rules",
         exact: true,
@@ -3514,7 +3503,7 @@ try {
       const startDialog = page.getByRole("dialog", {
         name: "Start Spring 2030?",
       });
-      await startDialog.getByText("26 games · 2 teams").waitFor();
+      await startDialog.getByText("26 games, 2 teams").waitFor();
       await startDialog.getByText("26 posts in 2 channels").waitFor();
       await startDialog.getByText("Winter 2030", { exact: true }).waitFor();
       await startDialog.getByText("7 games left", { exact: true }).waitFor();
@@ -3529,19 +3518,19 @@ try {
       );
       seasonState = seasonStates.running;
       await page.reload();
-      await page.getByRole("table", { name: "Teams" }).waitFor();
+      await setupRowOf("Purple Team").getByText("No games").waitFor();
       await page.mouse.move(0, 0);
       await page
         .locator(".toast")
         .first()
         .waitFor({ state: "hidden", timeout: 15000 });
       await page
-        .getByRole("button", { name: "More actions", exact: true })
+        .getByRole("button", { name: "More", exact: true })
         .click();
       await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
-      const rename = page.getByRole("dialog", { name: "Rename season" });
+      const rename = task("Rename season");
       await screenshot("season-rename");
-      await rename.getByLabel("Name").fill("Spring league");
+      await rename.getByLabel("Name for players and staff").fill("Spring league");
       const seasonRenamed = await written(() =>
         rename.getByRole("button", { name: "Save" }).click(),
       );
@@ -3554,11 +3543,7 @@ try {
         await page.getByRole("button", { name: "Start season" }).count(),
         0,
       );
-      assert.equal(
-        await page.getByRole("columnheader", { name: "Problem" }).count(),
-        0,
-      );
-      assert.equal(await page.locator("main .badge").count(), 1);
+      assert.equal(await page.locator("main .badge").count(), 0);
       await screenshot("season-running");
       seasonState = seasonStates.archived;
       await page.goto(`${origin}/league/seasons/77?guild=${guildId}`);
@@ -3587,7 +3572,7 @@ try {
         start: { ...seasonStates.open.start, games: 0 },
       };
       await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
-      await page.getByText("No teams linked to this season.").waitFor();
+      await page.getByText("No teams in this season").waitFor();
       assert.ok(
         await page
           .getByRole("button", { name: "Start season", exact: true })
@@ -3600,7 +3585,7 @@ try {
       await screenshot("season-error");
       seasonState = seasonStates.open;
       await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
-      await page.getByRole("table", { name: "Teams" }).waitFor();
+      await lanes.first().waitFor();
       await page.getByRole("link", { name: "Link", exact: true }).focus();
       await screenshot("season-focus");
       // A playoff season with two players short: marking one exempt takes the row away.
@@ -3609,12 +3594,12 @@ try {
       const ready = playoffPlayer("p-ada", "Ada Fox", "4", 9, false);
       seasonState = playoffSeason([mia, noor, ready]);
       await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
-      const shortList = page.getByRole("list", {
-        name: "Playoff minimum",
-      });
+      const shortList = page.locator(".office-season__short");
       await shortList.waitFor();
       assert.equal(await shortList.locator("li").count(), 2);
-      await shortList.getByText("5 of 8 games", { exact: true }).waitFor();
+      await shortList.getByText("5 of 8 games", { exact: true }).waitFor({
+        state: "attached",
+      });
       await screenshot("season-playoff");
       seasonState = playoffSeason([
         { ...mia, exempt: "", short: null },
@@ -3674,7 +3659,7 @@ try {
       });
       await typeDialog.getByText("Who counts as short will change.").waitFor();
       await screenshot("season-playoff-type");
-      await typeDialog.getByRole("button", { name: "Cancel" }).click();
+      await typeDialog.getByRole("button", { name: "Keep it" }).click();
       await typeDialog.waitFor({ state: "hidden" });
       seasonState = playoffSeason([
         { ...mia, exempt: "", short: null },
