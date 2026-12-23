@@ -193,7 +193,8 @@ export function ticketFacts(
           "SELECT published_at AS at FROM rosters WHERE game_id = ?",
         ).at
       : null,
-    room: teamRoom(sql, game.id, now)?.label ?? "",
+    // A finished game's room is of no use to anyone reading later.
+    room: now < game.ends_at ? (teamRoom(sql, game.id, now)?.label ?? "") : "",
     filled:
       one<{ n: number }>(
         "SELECT COUNT(*) AS n FROM sub_ask_people p JOIN sub_asks a ON a.id = p.ask_id JOIN availability v ON v.game_id = a.game_id AND v.person_id = p.person_id WHERE a.game_id = ? AND a.kind = 'goalie' AND p.state = 'accepted' AND v.status = 'in'",
