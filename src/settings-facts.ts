@@ -69,10 +69,11 @@ export function settingsFacts(
   teams: boolean,
   administrator: boolean,
 ) {
+  // Team tables are read only while the module answers; a broken one has none.
   return {
-    league: leagueFact(storage.sql, settings),
+    league: teams ? leagueFact(storage.sql, settings) : undefined,
     failedSync: failedSync(storage, teams),
-    rulebooks: rulebooksOn(storage.sql).length,
+    rulebooks: teams ? rulebooksOn(storage.sql).length : undefined,
     plusTeams: administrator && teams ? plusTeams(storage.sql) : [],
   };
 }

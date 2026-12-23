@@ -1893,6 +1893,9 @@ export class Workshop extends DurableObject<Env> {
   }
   async teamFacts(actor: Actor) {
     this.teamReader(actor);
+    // A broken Team module has no tables; switched off, its facts still count.
+    if (teamBroken({ storage: this.ctx.storage }))
+      return { records: {}, honePlus: {}, games: {} };
     return teamFacts(
       this.ctx.storage.sql,
       computeAccess(actor, this.settings(), this.sharpeningOn()),
@@ -9798,7 +9801,8 @@ export class Workshop extends DurableObject<Env> {
       facts: settingsFacts(
         this.ctx.storage,
         settings,
-        fields.enabledModules.includes("team"),
+        this.enabledModules().has("team") &&
+          !teamBroken({ storage: this.ctx.storage }),
         computeAccess(actor, settings, this.sharpeningOn()).administrator,
       ),
       equipment: {
