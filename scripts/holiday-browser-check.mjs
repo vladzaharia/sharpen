@@ -11,6 +11,7 @@ const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const first = Date.parse("2027-06-01T19:00:00Z");
 const middle = Date.parse("2027-06-15T19:00:00Z");
 const holidays = Date.parse("2027-12-22T19:00:00Z");
+const newYear = Date.parse("2027-12-30T20:00:00Z");
 
 // One browser at a time, Safari's engine first.
 let browser;
@@ -208,43 +209,48 @@ async function checks(name) {
     assert.equal(await sheet.count(), 1);
     await context.close();
   });
-  await parts.run(`${name}: the number is filled, also mid-roll`, async () => {
-    const { context, page } = await open(middle);
-    const still = await inked(page);
-    // A roll held in its middle, with the letters `Roll` writes.
-    await page
-      .locator(".ui-poster__line")
-      .first()
-      .evaluate((line) => {
-        const place = (name, inside) => {
-          const node = document.createElement("span");
-          node.className = name;
-          inside.append(node);
-          return node;
-        };
-        line.textContent = "";
-        const roll = place("ui-roll", line);
-        roll.dataset.rolling = "";
-        const cells = place("ui-roll__cells", roll);
-        for (const digit of ["8", ":", "8", "8"]) {
-          const cell = place("ui-roll__cell", cells);
-          place("ui-roll__digit", cell).textContent = digit;
-        }
-      });
-    const rolling = await inked(page);
-    assert.ok(still > 0.2, `at rest: ${still}`);
-    assert.ok(rolling > 0.2, `in a roll: ${rolling}`);
-    await context.close();
-  });
-
-  for (const [title, id, day] of [
+  // What every theme with files of its own holds, on one of its days.
+  for (const [title, id, time] of [
     ["Pride", "pride", middle],
     ["Holidays", "holidays", holidays],
+    ["New Year’s", "new-year", newYear],
   ]) {
     await parts.run(
-      `${name} ${title}: a press hurries a move out`,
+      `${name}, ${title}: the number is filled, also mid-roll`,
       async () => {
-        const { context, page, errors } = await open(day);
+        const { context, page } = await open(time);
+        const still = await inked(page);
+        // A roll held in its middle, with the letters `Roll` writes.
+        await page
+          .locator(".ui-poster__line")
+          .first()
+          .evaluate((line) => {
+            const place = (name, inside) => {
+              const node = document.createElement("span");
+              node.className = name;
+              inside.append(node);
+              return node;
+            };
+            line.textContent = "";
+            const roll = place("ui-roll", line);
+            roll.dataset.rolling = "";
+            const cells = place("ui-roll__cells", roll);
+            for (const digit of ["8", ":", "8", "8"]) {
+              const cell = place("ui-roll__cell", cells);
+              place("ui-roll__digit", cell).textContent = digit;
+            }
+          });
+        const rolling = await inked(page);
+        assert.ok(still > 0.2, `at rest: ${still}`);
+        assert.ok(rolling > 0.2, `in a roll: ${rolling}`);
+        await context.close();
+      },
+    );
+
+    await parts.run(
+      `${name}, ${title}: a press hurries a move out`,
+      async () => {
+        const { context, page, errors } = await open(time);
         await sayIn(page);
         const { rates } = await played(page);
         assert.ok(
@@ -257,9 +263,9 @@ async function checks(name) {
     );
 
     await parts.run(
-      `${name} ${title}: a chosen theme answers once`,
+      `${name}, ${title}: a chosen theme answers once`,
       async () => {
-        const { context, page } = await open(day, { told: true });
+        const { context, page } = await open(time, { told: true });
         await choose(page, title);
         await played(page);
         assert.equal((await dress(page)).worn, id);
@@ -268,10 +274,10 @@ async function checks(name) {
     );
 
     await parts.run(
-      `${name} ${title}: without motion it only poses`,
+      `${name}, ${title}: without motion it only poses`,
       async () => {
         const settings = { reducedMotion: "reduce" };
-        const chosen = await open(day, { ...settings, told: true });
+        const chosen = await open(time, { ...settings, told: true });
         await choose(chosen.page, title);
         const { states } = await played(chosen.page);
         assert.ok(
@@ -279,7 +285,7 @@ async function checks(name) {
           `${states}`,
         );
         await chosen.context.close();
-        const { context, page } = await open(day, settings);
+        const { context, page } = await open(time, settings);
         await sayIn(page);
         assert.deepEqual(await page.evaluate(() => window.moved), []);
         await context.close();
