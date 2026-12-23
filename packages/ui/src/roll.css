@@ -19,6 +19,10 @@
     overflow-x: visible;
     overflow-y: clip;
   }
+  /* Its letters are see-through under a special theme's pattern. */
+  .ui-roll[data-rolling]:is(:root[data-worn] .ui-poster__line *) {
+    color: var(--words);
+  }
   .ui-roll__digit {
     display: block;
   }
