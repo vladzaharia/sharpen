@@ -602,7 +602,7 @@ window.addEventListener('message', (event) => {
       .click();
     await memberControls.waitFor({ state: "hidden" });
     await frame
-      .getByRole("button", { name: "Front Office, switch app", exact: true })
+      .getByRole("button", { name: "Stride, switch app", exact: true })
       .click();
     await chooser.getByRole("link", { name: "Rally", exact: true }).waitFor();
     assert.equal(
