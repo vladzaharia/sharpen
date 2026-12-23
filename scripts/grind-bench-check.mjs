@@ -133,9 +133,7 @@ async function bench(browser, width) {
       reservations: state.skaters,
       walkups: [],
       walkIns: [],
-      order: state.skaters
-        .filter((s) => !s.completed_at)
-        .map((s) => s.user_id),
+      order: state.skaters.filter((s) => !s.completed_at).map((s) => s.user_id),
     }),
   );
   await page.route("**/api/label?*", (route) =>
@@ -190,9 +188,7 @@ async function bench(browser, width) {
     await more("Find player");
     return task("Find player");
   };
-  await page.goto(
-    publicUrl(`/apps/sharpening?guild=${guild}`, preview.origin),
-  );
+  await page.goto(publicUrl(`/apps/sharpening?guild=${guild}`, preview.origin));
   await passes(front).waitFor();
   return {
     page,
@@ -218,9 +214,7 @@ const checks = {
     await t.passes(t.front).fill("12");
     const sheet = t.task("Sam Chen");
     await (await t.find()).getByRole("button", { name: /Sam Chen/ }).click();
-    await sheet
-      .getByRole("button", { name: /^5\/8/, pressed: true })
-      .waitFor();
+    await sheet.getByRole("button", { name: /^5\/8/, pressed: true }).waitFor();
     assert.equal(await t.passes(sheet).inputValue(), "12");
     await t.passes(sheet).fill("14");
     await t.click("Close", sheet);
@@ -304,7 +298,10 @@ const checks = {
     await t.click("Sharpened", t.front);
     await t.by("button", "Try again", t.front).waitFor();
     await t.refresh();
-    await t.page.getByRole("button", { name: /1 done/ }).first().waitFor();
+    await t.page
+      .getByRole("button", { name: /1 done/ })
+      .first()
+      .waitFor();
     t.state.reopen();
     await t.refresh();
     await t.page
@@ -341,7 +338,10 @@ try {
         console.log(`ok ${width} ${name}`);
       } catch (error) {
         failed.push(name);
-        if (process.env.SHOTS) await t.page.screenshot({ path: `${process.env.SHOTS}/${width}-${failed.length}.png` });
+        if (process.env.SHOTS)
+          await t.page.screenshot({
+            path: `${process.env.SHOTS}/${width}-${failed.length}.png`,
+          });
         console.log(`FAIL ${width} ${name}: ${error.message.slice(0, 600)}`);
       }
       await t.page.close();
