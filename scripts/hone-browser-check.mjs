@@ -113,26 +113,30 @@ async function enter(t, options) {
   if (homeFilm) {
     const available = page.getByRole("switch", { name: "Available to sub" });
     try {
-      await page.locator(".player-board > .pending").waitFor();
-      await heading(page, "Coming up");
+      // The rest of Next stands without the film, which joins when it arrives.
+      await page
+        .getByRole("region", { name: "Next", exact: true })
+        .getByRole("list")
+        .getByRole("listitem")
+        .first()
+        .waitFor();
+      assert.equal(await page.locator("[data-job]").count(), 0);
       assert.equal(await available.isVisible(), false);
     } finally {
       filmRead.resolve(undefined);
     }
-    await page.locator(".player-board > .pending").waitFor({ state: "hidden" });
+    const latest = page.getByRole("region", { name: /^Latest scrimmage / });
+    await latest.waitFor();
     assert.equal(await available.count(), 0);
     const account = await openAccount(page);
     await available.waitFor();
     await page.keyboard.press("Escape");
     await account.waitFor({ state: "hidden" });
-    const film = page.getByRole("link", {
-      name: /Against .+ · #0 · Light blue.*Video score/,
-    });
-    await film.waitFor();
+    await latest.getByText("#0 · Light blue", { exact: true }).waitFor();
+    const film = latest.getByRole("link", { name: "Scrimmages", exact: true });
     await assertTouchLink(film);
-    const drill = page.locator(".player-board__drill");
-    await drill.waitFor();
-    await assertTouchLink(drill);
+    // With film to watch, no drill waits on Next.
+    assert.equal(await page.locator(".stride-next__drill").count(), 0);
     const review = page.getByRole("link", { name: "My review", exact: true });
     await assertTouchLink(review);
     const replay = page.getByRole("link", {
@@ -636,7 +640,9 @@ async function player(t, traffic) {
   await button(page, "Back").click();
   await heading(page, "My coaching");
   await home(page).click();
-  const prep = page.getByRole("link", { name: /^Game prep/ });
+  // Beside the game on a wide screen, behind Details on the others.
+  if (t.size[0] !== "desktop") await button(page, "Details").click();
+  const prep = page.getByRole("link", { name: /Game prep/ });
   await prep.waitFor();
   const cue = await prep.textContent();
   assert.match(cue ?? "", /On-time entries · 3 of 5/);
@@ -811,21 +817,29 @@ async function scrimmageRink(page) {
   assert.equal(await place.getByRole("button", edit).count(), 0);
   const report = new URL(page.url());
   await place.getByRole("button", { name: "Rink guide" }).click();
-  const guide = page.getByRole("dialog", { name: "Rink guide" });
+  const guide = page.locator(".rinks-alone--over");
   await guide
-    .getByRole("button", {
-      name: "Rink 3 · Virginia Mason Franciscan Health",
-      pressed: true,
-    })
+    .getByRole("heading", { level: 1, name: "Kraken Community Iceplex" })
     .waitFor();
-  assert.equal(await guide.getByRole("button", edit).count(), 0);
+  const lit = guide.locator("button[data-pin][data-lit]");
+  await lit.waitFor();
+  assert.equal(
+    await lit.getAttribute("aria-label"),
+    "Rink 3, Virginia Mason Franciscan Health",
+  );
+  // The page it lies over is out of reach, as it was behind a dialog.
+  assert.ok(await place.evaluate((node) => node.closest("[inert]") !== null));
   const opened = new URL(page.url());
   assert.equal(opened.pathname, report.pathname);
   assert.equal(opened.searchParams.get("venue"), "iceplex");
   assert.equal(opened.searchParams.get("pad"), "3");
-  await page.keyboard.press("Escape");
+  await guide.getByRole("button", { name: "Back", exact: true }).click();
   await guide.waitFor({ state: "hidden" });
   assert.equal(page.url(), report.href);
+  assert.equal(
+    await place.evaluate((node) => node.closest("[inert]") !== null),
+    false,
+  );
 }
 
 /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
@@ -1240,13 +1254,17 @@ async function checkTrainingFromHome() {
       scenario: "day",
     });
     await page.goto(playerUrl(origin));
-    const offer = page.getByText("Sharpen before puck drop?", { exact: true });
+    const offer = page.getByRole("button", {
+      name: /^Sharpen before the game\?/,
+    });
     for (const dismiss of [false, true]) {
       if (dismiss) await home(page).click();
       await offer.waitFor();
       if (dismiss) {
+        await offer.click();
         await button(page, "No thanks").click();
-        await offer.waitFor({ state: "detached" });
+        await button(page, "No thanks").waitFor({ state: "detached" });
+        assert.equal(await offer.count(), 0);
       }
       await visitHone(page, "TrainAway Training");
       await heading(page, "TrainAway Training");
