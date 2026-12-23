@@ -36,6 +36,7 @@ import css from "./games.css?url";
 import { GameFilters } from "./games-filters";
 import type { GamesView } from "./games-list";
 import { GamesTable } from "./games-table";
+import { useSwap } from "./parts/office-pane";
 import { lacksGoalie } from "./short";
 
 function Frame({
@@ -67,6 +68,7 @@ function Frame({
 export function GamesPage() {
   const { guild, manager } = useWorkspace();
   const { gameId } = useParams({ strict: false });
+  const { swap, Held } = useSwap();
   if (!manager)
     return (
       <Frame>
@@ -74,10 +76,10 @@ export function GamesPage() {
       </Frame>
     );
   return (
-    <>
-      <Calendar key={guild} guild={guild} />
+    <Held>
+      <Calendar key={guild} guild={guild} swap={swap} />
       {gameId && <GamePanel key={`${guild}:${gameId}`} id={gameId} />}
-    </>
+    </Held>
   );
 }
 
@@ -97,8 +99,10 @@ function Refused({ guild }: { guild: string }) {
 }
 
 type Read = GamesView & { serverClock: ServerClock };
+/** Asks about the typed words of the open pane before another takes its place. */
+type Swap = ReturnType<typeof useSwap>["swap"];
 
-function Calendar({ guild }: { guild: string }) {
+function Calendar({ guild, swap }: { guild: string; swap: Swap }) {
   const search = useSearch({ strict: false });
   const requested = {
     calendar: 1,
@@ -169,6 +173,7 @@ function Calendar({ guild }: { guild: string }) {
             data={data}
             fetching={query.isPlaceholderData}
             refresh={query.refetch}
+            swap={swap}
           />
         ) : (
           <Frame>
@@ -187,10 +192,12 @@ function Games({
   data,
   fetching,
   refresh,
+  swap,
 }: {
   data: Read;
   fetching: boolean;
   refresh: () => void;
+  swap: Swap;
 }) {
   const page = data.page;
   // The Worker uses whole seconds and counts the end second as upcoming.
@@ -369,9 +376,12 @@ function Games({
       </Frame>
     );
   const total = upcoming ? dates.upcoming : dates.past;
-  const add = async () => {
-    if (gameId) await navigate({ to: "/games", search: filters });
-    setAdding(true);
+  const add = () => {
+    if (adding) return;
+    swap(async () => {
+      if (gameId) await navigate({ to: "/games", search: filters });
+      setAdding(true);
+    });
   };
   return (
     <Frame
@@ -384,7 +394,7 @@ function Games({
         <Button
           variant={adding || gameId ? "secondary" : "primary"}
           data-tour="games-add"
-          onClick={() => void add()}
+          onClick={add}
         >
           <Plus aria-hidden />
           Add game
@@ -445,6 +455,17 @@ function Games({
             current={gameId}
             filters={filters}
             oneTeam={Boolean(team) || data.teams.length === 1}
+            onOpen={(id) => {
+              if (id === gameId) return;
+              swap(() =>
+                navigate({
+                  to: "/games/$gameId",
+                  params: { gameId: id },
+                  search: filters,
+                  resetScroll: false,
+                }),
+              );
+            }}
           />
         </div>
       )}

@@ -216,6 +216,7 @@ export function TeamDiscipline({
                     className="office-discipline__press"
                     onClick={() => {
                       action.reset();
+                      setFromRecord(false);
                       detail.open(row.personId);
                     }}
                   >

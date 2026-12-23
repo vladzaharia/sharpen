@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { TrafficCone } from "lucide-react";
 import { Crest, DataTable } from "../../../packages/ui/src";
 import {
@@ -142,6 +142,7 @@ export function GamesTable({
   current,
   filters,
   oneTeam,
+  onOpen,
 }: {
   data: GamesView;
   games: readonly ListedGame[];
@@ -152,9 +153,8 @@ export function GamesTable({
   filters: Search;
   /** Only one team is in view: its name on each row says nothing. */
   oneTeam: boolean;
+  onOpen: (gameId: string) => void;
 }) {
-  const { guild } = useWorkspace();
-  const navigate = useNavigate();
   const teams = new Map(data.teams.map((item) => [item.id, item]));
   return (
     <div
@@ -177,14 +177,7 @@ export function GamesTable({
               ]
             : [{ key: "score", label: "Score", num: true }]),
         ]}
-        onOpen={(id) =>
-          void navigate({
-            to: "/games/$gameId",
-            params: { gameId: String(id) },
-            search: gameSearch(filters, guild),
-            resetScroll: false,
-          })
-        }
+        onOpen={(id) => onOpen(String(id))}
         rows={games.map((game) => {
           const team = teams.get(game.team_id);
           const off = calledOffKey(game.status);

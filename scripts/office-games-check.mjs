@@ -188,6 +188,32 @@ const parts = {
     await adding.waitFor({ state: "hidden" });
   },
 
+  async typed({ page }) {
+    await page.goto(at("/games"));
+    await rows(page).first().waitFor();
+    const add = exact(page, "button", "Add game").first();
+    const adding = pane(page, "Add game");
+    const words = adding.getByLabel("Team name");
+    const ask = page.getByRole("dialog", { name: "Discard changes?" });
+    await add.click();
+    await words.fill("Wolves");
+    // Another row takes the pane only once the typed words are given up.
+    const score = rows(page).first().getByRole("cell").last();
+    await score.click();
+    await exact(ask, "button", "Cancel").click();
+    await ask.waitFor({ state: "hidden" });
+    assert.equal(await words.inputValue(), "Wolves");
+    await score.click();
+    await exact(ask, "button", "Discard").click();
+    await page.waitForURL(/\/games\/[^/?]+/);
+    await adding.waitFor({ state: "hidden" });
+    // Nothing is typed in the game that opened, so Add game follows at once.
+    await add.click();
+    await adding.waitFor();
+    assert.equal(await ask.count(), 0);
+    assert.equal(await words.inputValue(), "");
+  },
+
   async face({ page, screenshot }) {
     await page.route("**/league-logos/**", (route) =>
       route.fulfill({ path: teamImage }),
