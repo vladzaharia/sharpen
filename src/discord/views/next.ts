@@ -28,10 +28,13 @@ import type { TeamContext, TeamHandler } from "../../team/discord-controls";
 import { spotLine } from "../../team/dm-messages";
 import { gameDuties } from "../../team/duties";
 import {
+  type AskedSpots,
   DM_GAME_HANDLERS,
   dutyFact,
   GAME_HANDLERS,
   lineOf,
+  nightNames,
+  spotsKey,
 } from "../../team/game-discord";
 import { clashWith } from "../../team/my-games";
 import { withSharpening } from "../../team/offer-discord";
@@ -734,6 +737,57 @@ const allUndo: TeamHandler = (context) => {
   });
 };
 
+/** What the last question asked about, and which button of its own was pressed. */
+function askedSpots(context: TeamContext) {
+  const held = context.core.storage.kv.get<AskedSpots>(spotsKey(context));
+  return held?.token === gameIn(context) ? held : undefined;
+}
+
+/** "Drop out" under a question that names several games: each still In is answered Out, once. */
+const giveUpSpots: TeamHandler = (context) => {
+  const mine = seat(context, 500);
+  if (!mine) return respond(context);
+  const done = context.core.storage.transactionSync(() => {
+    const held = askedSpots(context);
+    if (!held || held.done) return held?.done;
+    const named = mine.games.filter((game) => held.ids.includes(game.id));
+    const { saved, refused } = save(
+      context,
+      mine,
+      named
+        .filter((game) => mine.answers.get(game.id)?.status === "in")
+        .map((game) => [game.id, "out"] as const),
+    );
+    const out = named.filter(
+      (game) =>
+        saved.includes(game.id) ||
+        mine.answers.get(game.id)?.status === "out",
+    );
+    const said =
+      [out.length && `Out on ${nightNames(out)}`, refused]
+        .filter(Boolean)
+        .join("\n") || "Nothing was changed";
+    context.core.storage.kv.put(spotsKey(context), { ...held, done: said });
+    return said;
+  });
+  return respond(context, { done });
+};
+
+/** "Stay in": nothing is written, and it says what stands. */
+const keepSpots: TeamHandler = (context) => {
+  const mine = seat(context, 500);
+  const held = askedSpots(context);
+  const kept =
+    mine?.games.filter(
+      (game) =>
+        held?.ids.includes(game.id) &&
+        mine.answers.get(game.id)?.status === "in",
+    ) ?? [];
+  return respond(context, {
+    done: kept.length ? `You're still in on ${nightNames(kept)}` : undefined,
+  });
+};
+
 /** One of the games on a night: In for it, Out for the others. Neither: Out for all. */
 const oneOf =
   (chosen: Answer): TeamHandler =>
@@ -840,4 +894,6 @@ export const NEXT_HANDLERS: Partial<Record<string, TeamHandler>> = {
   neither: oneOf("out"),
   several,
   "several-submit": severalSubmit,
+  "give-up": giveUpSpots,
+  "keep-spots": keepSpots,
 };
