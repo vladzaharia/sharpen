@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { enqueueNotice } from "../core/delivery";
 import type { Core, Post, PostKind } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
+import { quietSpan } from "../core/quiet-hours";
 import { teamPostChannel } from "../core/slots";
 import { gamePicture } from "../pictures/game";
 import { orWords } from "../pictures/post";
@@ -241,6 +242,23 @@ export function followChannels(core: Core) {
   }
 }
 
+/** The ticket's facts; lines that went out in quiet hours count from their end, when the new ticket may go. */
+function factsOf(
+  core: Core,
+  game: Parameters<typeof ticketFacts>[1],
+  now?: number,
+) {
+  const facts = ticketFacts(core.storage.sql, game, now);
+  const quiet = quietTimes(core);
+  const { linesOut, startsAt, timeZone } = facts;
+  // Within half a day of the game nothing waits (`waitsUntil`).
+  if (!quiet || linesOut === null || startsAt - linesOut <= 12 * 3600)
+    return facts;
+  const { quietStart, quietEnd } = quiet.team;
+  const morning = quietSpan(linesOut, timeZone, quietStart, quietEnd)?.end;
+  return morning ? { ...facts, linesOut: morning } : facts;
+}
+
 /**
  * Creates the card post of every eligible game whose open time is within two
  * days (design 7.3, 8.4). Safe to run again: a game with a post row is skipped,
@@ -349,7 +367,7 @@ export function gameTicket(
   ring = false,
 ): Message | null {
   const { sql } = core.storage;
-  const facts = ticketFacts(sql, game, now);
+  const facts = factsOf(core, game, now);
   const state = ticketState(facts, now);
   if (state === "cancelled" || state === "postponed")
     return calledOffTicket(core, game);
@@ -411,7 +429,7 @@ export const gameCard: PostKind = {
     if (!game) return "gone";
     const now = Date.now() / 1000;
     if (now >= editedUntil({ endsAt: game.ends_at })) return "kept";
-    const facts = ticketFacts(core.storage.sql, game);
+    const facts = factsOf(core, game);
     const night = isNight(facts, now);
     // The night's ticket carries the day's word, which midnight changes.
     const early =
@@ -425,7 +443,7 @@ export const gameCard: PostKind = {
   edges(core, post) {
     const game = gameOf(core, post);
     return game
-      ? ticketEdges(ticketFacts(core.storage.sql, game), Date.now() / 1000).map(
+      ? ticketEdges(factsOf(core, game), Date.now() / 1000).map(
           (at) => at * 1000,
         )
       : [];
@@ -461,7 +479,7 @@ export const gameCard: PostKind = {
           message: deletedTwice(
             game.team_name,
             game,
-            ticketFacts(sql, game).answers,
+            factsOf(core, game).answers,
             `tm:dm:${guildId}:${game.id}:post-again`,
           ),
         });
@@ -471,7 +489,7 @@ export const gameCard: PostKind = {
 
 export const gameWeek = weekLine(
   (core, post) => gameOf(core, post),
-  (core, game) => ticketFacts(core.storage.sql, game),
+  (core, game) => factsOf(core, game),
   (game) => editedUntil({ endsAt: game.ends_at }),
 );
 
@@ -484,7 +502,7 @@ export function nightfall(core: Core, now: number) {
     )
     .toArray()) {
     const game = gameOf(core, post);
-    if (game) splitTicket(core, game, ticketFacts(core.storage.sql, game), now);
+    if (game) splitTicket(core, game, factsOf(core, game), now);
   }
 }
 

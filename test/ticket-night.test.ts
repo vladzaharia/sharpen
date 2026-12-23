@@ -157,6 +157,35 @@ it("posts it when the lines go out before noon", async () => {
   shrunkTo(first, posts()[1]?.id as string);
 });
 
+it("waits for the morning when the lines go out after midnight", async () => {
+  const first = await posted();
+  vi.setSystemTime(at(3, -11));
+  await inServer((_, sql) => {
+    sql.exec(
+      "INSERT INTO rosters (game_id, state, published_at, published_slots, published_revision, updated_at) VALUES ('g1', 'published', ?, '[]', 0, 0)",
+      at(3, -11) / 1000,
+    );
+  });
+  await wake();
+  await wake();
+  expect(posts()).toHaveLength(1);
+  // Until then the first ticket is still the one that says who is in.
+  const before = edits(first).length;
+  await inServer((_, sql) => {
+    sql.exec("INSERT INTO people (id, name) VALUES ('p1', 'Rae')");
+    sql.exec(
+      "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) VALUES ('g1', 'p1', 'in', 'card', 'p1', 1, 1)",
+    );
+    sql.exec("UPDATE posts SET revision = revision + 1, next_attempt = 0");
+  });
+  await wakeAt(at(3, -10));
+  expect(edits(first).length).toBeGreaterThan(before);
+  await wakeAt(at(3, -4));
+  await wake();
+  expect(posts()).toHaveLength(2);
+  shrunkTo(first, posts()[1]?.id as string);
+});
+
 it("leaves the first alone until the second has an id, also after a restart", async () => {
   expectLogs("discord_delivery_retry");
   const first = await posted();
