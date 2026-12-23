@@ -1,0 +1,345 @@
+/* Front Office: how a settings form behaves. One row for each setting, the bar that saves them. */
+@layer screens {
+  /* The bar stands at the bottom of the screen, on a short form too. */
+  .shell-shell__main:has(.office-save) {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 100dvh;
+    > * {
+      flex: none;
+    }
+    > .ui-frame__page {
+      display: flex;
+      flex: 1 0 auto;
+      flex-direction: column;
+      padding-block-end: 0;
+    }
+    .office-form {
+      flex: 1 0 auto;
+    }
+  }
+  @media (max-width: 767px) {
+    .shell-shell__main:has(.office-save) > .ui-frame__page {
+      padding-block-end: calc(var(--nav) + var(--safe-bottom));
+    }
+  }
+  .office-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    container: office-form / inline-size;
+  }
+  .office-form > form {
+    display: grid;
+    gap: 28px;
+    margin: 0;
+  }
+  .office-form__on {
+    margin: 0;
+  }
+  .office-form__locked {
+    margin: 0;
+  }
+  .office-form__group {
+    min-inline-size: 0;
+  }
+  .office-form__group > h2 {
+    margin: 0 0 10px;
+    font-family: var(--heading);
+    font-size: 1.125rem;
+    font-weight: 800;
+    font-stretch: 88%;
+    line-height: 1.2;
+  }
+  .office-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    align-items: center;
+    gap: 0 16px;
+    min-block-size: 62px;
+    padding-block: 9px;
+    border-block-end: 1px solid var(--rule);
+  }
+  .office-row:first-child {
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-row[data-shape="wide"] {
+    display: block;
+    padding-block: 14px;
+  }
+  .office-row::before {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: -14px;
+    inline-size: 3px;
+    background: var(--accent);
+    content: "";
+    transform: scaleY(0);
+    transition: transform 160ms var(--ease);
+  }
+  .office-row[data-changed]::before {
+    transform: none;
+  }
+  .office-row__name {
+    display: grid;
+    gap: 2px;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .office-row__name > strong {
+    font-weight: 650;
+  }
+  .office-row__name > small {
+    display: flex;
+    flex-wrap: wrap;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-row__unit {
+    display: none;
+  }
+  .office-row__control {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-inline-size: 0;
+  }
+  .office-row__control > .field {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    max-inline-size: 380px;
+  }
+  .office-row[data-shape="number"] .office-row__control > .field {
+    flex: 0 0 196px;
+  }
+  .office-row__control > .field:has(input[type="time"]) {
+    max-inline-size: 160px;
+  }
+  .office-row__suffix {
+    color: var(--muted);
+  }
+  .office-row[data-shape="switch"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .office-row[data-shape="checks"] {
+    align-items: start;
+  }
+  .office-row[data-shape="checks"] > .office-row__name {
+    padding-block-start: 11px;
+  }
+  .office-row .field-error {
+    font-size: var(--t-small);
+  }
+  .office-choose {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    inline-size: 100%;
+    max-inline-size: 380px;
+    min-block-size: var(--control-height);
+    text-align: start;
+    cursor: pointer;
+  }
+  .office-choose:disabled {
+    cursor: not-allowed;
+  }
+  .office-checks {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
+    gap: 0 16px;
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .office-checks .check-row {
+    min-block-size: 44px;
+  }
+  .office-checks__under {
+    grid-column: 1 / -1;
+  }
+
+  .office-stale {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 8px 10px;
+    margin-block-start: 9px;
+    padding: 10px 14px;
+    border-block-start: 3px solid var(--danger);
+    background: var(--black);
+    color: var(--snow);
+  }
+  .office-stale > svg,
+  .office-save__refused > svg {
+    flex: none;
+    inline-size: 18px;
+    block-size: 18px;
+  }
+  .office-stale > strong {
+    flex: 1 1 200px;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .office-stale__do {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .office-changes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 18px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-wrap: anywhere;
+  }
+  .office-changes s {
+    color: var(--muted);
+  }
+  .ui-modal .office-changes {
+    display: grid;
+    gap: 8px;
+  }
+  .office-save {
+    position: sticky;
+    z-index: 5;
+    inset-block-end: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    margin-block-start: auto;
+    margin-inline: calc(-1 * var(--pad));
+    padding: 10px var(--pad);
+    border-block-start: 1px solid var(--rule);
+    background: var(--surface);
+    animation: office-save-in 200ms var(--ease);
+  }
+  .office-save__what {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+  .office-save__count {
+    display: none;
+    font-weight: 650;
+  }
+  .office-save__do {
+    display: flex;
+    gap: 8px;
+  }
+  .office-save__do > :last-child {
+    min-inline-size: 108px;
+  }
+  .office-save [aria-disabled="true"] {
+    cursor: progress;
+  }
+  .office-save__refused {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-weight: 650;
+  }
+  .office-save[data-refused] {
+    border-block-start: 3px solid var(--danger);
+    background: var(--black);
+    color: var(--snow);
+  }
+  .office-save[data-refused] s {
+    color: inherit;
+    opacity: 0.75;
+  }
+  @keyframes office-save-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @media (max-width: 767px) {
+    .office-save {
+      inset-block-end: calc(var(--nav) + var(--safe-bottom));
+    }
+    .office-save .office-changes {
+      display: none;
+    }
+    .office-save__count {
+      display: block;
+    }
+    .office-save__do > :last-child {
+      min-inline-size: 96px;
+    }
+  }
+
+  @container office-form (inline-size <= 560px) {
+    .office-row {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 192px);
+      gap: 0 12px;
+    }
+    .office-row::before {
+      inset-inline-start: calc(-1 * var(--pad));
+    }
+    .office-row[data-shape="number"] {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .office-row:is(
+      [data-shape="checks"],
+      [data-shape="text"]:not(:has(input[type="time"]))
+    ) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+    .office-row[data-shape="checks"] > .office-row__name {
+      padding-block-start: 0;
+    }
+    .office-row__suffix {
+      display: none;
+    }
+    .office-row__unit {
+      display: inline;
+    }
+    .office-row__unit + span::before {
+      content: ", ";
+    }
+    .office-row__unit + span {
+      text-transform: lowercase;
+    }
+    .office-checks {
+      grid-template-columns: repeat(auto-fill, minmax(min(148px, 100%), 1fr));
+    }
+    .office-checks .check-row {
+      min-block-size: 48px;
+    }
+    .office-stale__do {
+      flex: 1 0 100%;
+    }
+  }
+  @container office-form (inline-size <= 22rem) {
+    .office-row:not([data-shape="switch"]) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+    .office-save__do {
+      flex: 1 0 100%;
+      flex-wrap: wrap;
+    }
+    .office-save__do > * {
+      flex: 1 1 auto;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .office-row::before {
+      transition: none;
+    }
+    .office-save {
+      animation: none;
+    }
+  }
+}

@@ -98,7 +98,7 @@ export const requests = {
   icon: Inbox,
 } as const;
 const labels = { to: "/labels", label: "Labels", icon: Tags } as const;
-const syncHistory = {
+export const syncHistory = {
   to: "/sync-history",
   label: "Sync history",
   icon: History,

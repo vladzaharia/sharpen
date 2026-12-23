@@ -1,0 +1,242 @@
+/* Front Office: the settings index, the module switches and what stands around a form. */
+@layer screens {
+  .office-settings {
+    display: grid;
+    gap: 20px;
+    container: office-settings / inline-size;
+  }
+  .office-notices,
+  .office-switches,
+  .office-effect,
+  .office-settings ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .office-settings__columns {
+    display: grid;
+    gap: 28px;
+  }
+  .office-settings__columns > div {
+    display: grid;
+    align-content: start;
+    gap: 28px;
+    min-inline-size: 0;
+  }
+  .office-settings__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-block-size: 52px;
+  }
+  .office-settings__head h2 {
+    margin: 0;
+    font-family: var(--heading);
+    font-size: 1.125rem;
+    font-weight: 800;
+    font-stretch: 88%;
+    line-height: 1.2;
+  }
+  .office-settings__group > ul {
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-settings__group > ul > li:last-child {
+    border-block-end: 0;
+  }
+  .office-settings__group > .button {
+    margin-block-start: 12px;
+  }
+  .office-settings__group > ul > li {
+    border-block-end: 1px solid var(--rule);
+  }
+  .office-setting {
+    display: grid;
+    grid-template-columns: 21px minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+    min-block-size: 58px;
+    padding-block: 8px;
+    color: inherit;
+    text-decoration: none;
+    transition: background-color 120ms var(--ease);
+  }
+  .office-setting > :first-child:not(i) {
+    inline-size: 21px;
+    block-size: 21px;
+    color: var(--muted);
+  }
+  .office-setting__what {
+    display: grid;
+    gap: 2px;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .office-setting__what > strong {
+    font-weight: 650;
+  }
+  .office-setting__what > span {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-setting__what > [data-bad] {
+    color: var(--danger);
+    font-weight: 600;
+  }
+  @media (hover: hover) {
+    .office-setting:hover {
+      background: var(--surface);
+    }
+  }
+  @container office-settings (inline-size >= 38.75rem) {
+    .office-setting {
+      min-block-size: 46px;
+    }
+    .office-setting__what {
+      grid-template-columns: 148px minmax(0, 1fr);
+      gap: 14px;
+      align-items: baseline;
+    }
+    .office-setting__what > span {
+      font-size: inherit;
+    }
+  }
+  @container office-settings (inline-size >= 58.75rem) {
+    .office-settings__columns {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 56px;
+    }
+    .office-setting {
+      min-block-size: 46px;
+    }
+    .office-setting__what {
+      grid-template-columns: 148px minmax(0, 1fr);
+      gap: 14px;
+      align-items: baseline;
+    }
+    .office-setting__what > span {
+      font-size: inherit;
+    }
+  }
+
+  .office-locked {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-inline-size: 0;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .office-locked > svg {
+    flex: none;
+    inline-size: 15px;
+    block-size: 15px;
+  }
+
+  .office-switches > li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-block-size: 52px;
+    border-block-end: 1px solid var(--rule);
+  }
+  .office-effect {
+    display: grid;
+    gap: 8px;
+  }
+  .office-effect > li {
+    display: flex;
+    gap: 10px;
+  }
+  .office-effect > li > svg {
+    flex: none;
+    inline-size: 18px;
+    block-size: 18px;
+    margin-block-start: 2px;
+  }
+  .office-effect__count {
+    font-weight: 650;
+  }
+
+  .office-off {
+    display: grid;
+    gap: 16px;
+    max-inline-size: 560px;
+  }
+  .office-off h2 {
+    margin: 0;
+    font-family: var(--heading);
+    font-size: 1.125rem;
+    font-weight: 800;
+    font-stretch: 88%;
+    line-height: 1.2;
+  }
+  .office-off__do {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .office-lost > p {
+    margin: 0 0 6px;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .office-lost dl {
+    margin: 0;
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-lost dl > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 16px;
+    padding-block: 11px;
+    border-block-end: 1px solid var(--rule);
+  }
+  .office-lost dd {
+    margin: 0;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+  }
+
+  .office-settings--loading i {
+    display: block;
+    inline-size: 92px;
+    max-inline-size: 100%;
+    block-size: 13px;
+    border-radius: 4px;
+    background: var(--rule);
+    animation: office-settings-wait 1.1s ease-in-out infinite alternate;
+  }
+  .office-settings--loading .office-setting,
+  .office-form__wait > div {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 190px);
+    align-items: center;
+    gap: 14px;
+    min-block-size: 58px;
+  }
+  .office-settings--loading .office-setting > i + i,
+  .office-form__wait i + i {
+    inline-size: 190px;
+  }
+  .office-form__wait > div {
+    grid-template-columns: 200px minmax(0, 190px);
+    min-block-size: 62px;
+    border-block-end: 1px solid var(--rule);
+  }
+  @keyframes office-settings-wait {
+    to {
+      opacity: 0.45;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .office-settings--loading i {
+      animation: none;
+    }
+    .office-setting {
+      transition: none;
+    }
+  }
+}

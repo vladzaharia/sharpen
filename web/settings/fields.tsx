@@ -79,7 +79,7 @@ export const fieldLabel = (field: SectionField): string | undefined =>
       : FIELD_LABELS[field.id as keyof typeof FIELD_LABELS];
 
 /** Words for the values of a `choice` field, by field. */
-const CHOICES: Record<string, Record<string, string>> = {
+export const CHOICES: Record<string, Record<string, string>> = {
   dutiesOn: DUTY_NAMES,
   fetchScope: FETCH_SCOPE_NAMES,
   area: Object.fromEntries(

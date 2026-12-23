@@ -2,8 +2,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { MODULE_ON_EFFECT, TEAMS_UNAVAILABLE_NOTICE } from "../src/copy";
+import { ModulesSection } from "../web/apps/office/module-switch";
 import type { ManagerSettings } from "../web/client";
-import { ModulesSection } from "../web/settings/modules";
+
+/** On the page the sentence stands as a name, without its period. */
+const UNAVAILABLE = TEAMS_UNAVAILABLE_NOTICE.replace(/\.$/, "");
 
 vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://sharpen.here/settings"));
@@ -13,6 +16,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
   useLocation: () => ({}),
 }));
+vi.mock("../web/shell/styles", () => ({ Styles: () => null }));
 vi.mock("../web/workspace", () => ({ useWorkspace: () => ({ guild: "g" }) }));
 vi.mock("../web/use-write", () => ({
   useWrite: () => ({
@@ -55,9 +59,9 @@ describe("module switches", () => {
 
   it("announces unavailable Teams above the panel, not inside it", () => {
     const out = html(settings(["team", "sharpening"], true));
-    const notice = out.indexOf(TEAMS_UNAVAILABLE_NOTICE);
+    const notice = out.indexOf(UNAVAILABLE);
     expect(notice).toBeGreaterThanOrEqual(0);
-    expect(notice).toBeLessThan(out.indexOf("settings-switches"));
+    expect(notice).toBeLessThan(out.indexOf("office-switches"));
     expect(out.match(/notice/g)?.length).toBeGreaterThan(0);
   });
 
@@ -81,9 +85,7 @@ describe("module switches", () => {
   });
 
   it("shows no notice when Teams works or the person cannot switch modules", () => {
-    expect(html(settings(["team"]))).not.toContain(TEAMS_UNAVAILABLE_NOTICE);
-    expect(html(settings(["team"], true, false))).not.toContain(
-      TEAMS_UNAVAILABLE_NOTICE,
-    );
+    expect(html(settings(["team"]))).not.toContain(UNAVAILABLE);
+    expect(html(settings(["team"], true, false))).not.toContain(UNAVAILABLE);
   });
 });
