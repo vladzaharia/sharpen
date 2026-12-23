@@ -8,10 +8,12 @@ import {
 import { Temporal } from "@js-temporal/polyfill";
 import { modalValue } from "../../discord-ui";
 import { InputError } from "../../errors";
+import type { Settings } from "../../settings";
 import { type Answer, answer } from "../../team/availability";
 import { type CardGame, versus } from "../../team/card";
 import type { TeamContext, TeamHandler } from "../../team/discord-controls";
 import { SKIP_GAMES } from "../../team/my-games";
+import { DEFAULT_TIMEZONE } from "../../zones";
 import { fact, pick, press, row, text, view } from "../parts";
 import { says } from "../refusals";
 import {
@@ -27,7 +29,6 @@ import {
   under,
   weekday,
   what,
-  ZONE,
 } from "./private";
 
 const MARK = {
@@ -238,7 +239,11 @@ const openAway: TeamHandler = (context) => {
 
 const saveAway: TeamHandler = (context) => {
   const now = Math.floor(Date.now() / 1000);
-  const today = local(now, ZONE).toPlainDate();
+  // Typed days are the club's days, wherever a game is played.
+  const zone =
+    context.core.storage.kv.get<Partial<Settings>>("settings")?.timeZone ??
+    DEFAULT_TIMEZONE;
+  const today = local(now, zone).toPlainDate();
   const day = (id: string, like: string, after = today) => {
     const typed = String(modalValue(context.i, id)?.value ?? "");
     const read = readDay(typed, after);
@@ -258,7 +263,7 @@ const saveAway: TeamHandler = (context) => {
   let out = 0;
   let done: string | undefined;
   for (const game of mine?.games ?? []) {
-    const date = local(game.starts_at, game.time_zone).toPlainDate();
+    const date = local(game.starts_at, zone).toPlainDate();
     if (
       Temporal.PlainDate.compare(date, from) < 0 ||
       Temporal.PlainDate.compare(date, to) > 0

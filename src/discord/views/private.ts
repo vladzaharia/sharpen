@@ -14,7 +14,7 @@ import {
 import { personOf } from "../../team/positions";
 import { type Buttons, press, tabs } from "../parts";
 
-export const ZONE = "America/Los_Angeles";
+const ZONE = "America/Los_Angeles";
 
 export const guildOf = (context: TeamContext) =>
   context.dm ? (context.i.data?.custom_id?.split(":")[2] ?? "") : "";

@@ -215,6 +215,37 @@ describe("time away", () => {
     expect(after.every((one) => one.source === "away")).toBe(true);
   });
 
+  it("reads the typed days in the club's own zone, to its midnight", async () => {
+    const zone = "America/New_York";
+    await runInDurableObject(workshop(), async (_, state) => {
+      state.storage.kv.put("settings", { timeZone: zone });
+    });
+    const first = Temporal.Now.plainDateISO(zone).add({ days: 10 });
+    const at = async (on: Temporal.PlainDate, time: string) => {
+      const id = await game(1);
+      const startsAt =
+        on.toZonedDateTime({ timeZone: zone, plainTime: time })
+          .epochMilliseconds / 1000;
+      await inServer((sql) =>
+        sql.exec(
+          "UPDATE games SET starts_at = ?, ends_at = ? WHERE id = ?",
+          startsAt,
+          startsAt + 3600,
+          id,
+        ),
+      );
+      return id;
+    };
+    // Just after midnight there is still the evening before in Los Angeles.
+    const early = await at(first, "00:30");
+    const late = await at(first, "23:30");
+    await at(first.add({ days: 1 }), "00:30");
+    await away(first.toString(), first.toString());
+    expect((await statuses()).map((one) => one.game_id).sort()).toEqual(
+      [early, late].sort(),
+    );
+  });
+
   it("saves nothing for a day it cannot read", async () => {
     await game(2);
     expect(JSON.stringify(await away("after xmas", "Jan 3"))).toContain(
