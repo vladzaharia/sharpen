@@ -110,9 +110,13 @@ export function bench(
     ? press("ringon", `sharpen:ringon:${id}:${next.hollow_id}`, {
         label: `Change to ${x}`,
       })
-    : press("pairdone", `sharpen:done:${id}:${next.user_id}`, {
-        label: `${cut(called(next), 16)}'s ${x} is done`,
-      });
+    : press(
+        "pairdone",
+        `sharpen:done:${id}:${next.user_id}:${next.hollow_id}`,
+        {
+          label: `${cut(called(next), 16)}'s ${x} is done`,
+        },
+      );
   return only(
     ticket({
       say: change ? `Change to ${x}` : `${said(next)}, ${x}`,
@@ -274,6 +278,9 @@ export const alreadySaid = (pair: Pair | undefined) => {
     ? `${said(pair)} is already marked not sharpened`
     : `${said(pair)}'s pair is already done`;
 };
+
+export const hollowChanged = (pair: Pair) =>
+  `${said(pair)} changed to ${size(pair)}`;
 
 export function confirmForm(
   queue: Queue,

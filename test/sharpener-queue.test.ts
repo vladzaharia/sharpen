@@ -341,4 +341,22 @@ describe("the sharpener's queue", () => {
       ),
     ).toEqual([{ user_id: players[1] }]);
   });
+
+  it("draws the list again when the hollow changed since it was drawn", async () => {
+    const { session, players } = await club("radius-1_2");
+    const drawn = `sharpen:done:${session}:${players[0]}:radius-1_2`;
+    const list = await press(`sharpen:unskip:${session}:${players[0]}`);
+    expect(list).toContain(drawn);
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec(
+        "UPDATE reservations SET hollow_id = 'radius-5_8' WHERE user_id = ?",
+        players[0],
+      );
+    });
+    const after = await press(drawn);
+    expect(after).toContain("changed to 5/8″");
+    expect(await usage()).toEqual([]);
+    await press(`sharpen:done:${session}:${players[0]}:radius-5_8`);
+    expect(await ring("radius-5_8")).toBe(8);
+  });
 });

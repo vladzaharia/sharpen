@@ -405,6 +405,7 @@ import {
   changedHollow,
   confirmForm,
   dropForm,
+  hollowChanged,
   inTurn,
   lifeForm,
   logForm,
@@ -7648,11 +7649,11 @@ export class Workshop extends DurableObject<Env> {
       return privateMessage(message, i);
     }
     const turn =
-      /^sharpen:(done|ringon|skip|unskip|unadd|unring|bench-pair|bench-more):([a-zA-Z0-9-]{1,40})(?::([a-z0-9_-]{1,40}))?$/.exec(
+      /^sharpen:(done|ringon|skip|unskip|unadd|unring|bench-pair|bench-more):([a-zA-Z0-9-]{1,40})(?::([a-z0-9_-]{1,40}))?(?::([a-z0-9_-]{1,40}))?$/.exec(
         custom,
       );
     if (i.type === 3 && turn) {
-      const [, act, sessionId = "", target = ""] = turn;
+      const [, act, sessionId = "", target = "", drawnFor] = turn;
       const config = this.config(sessionId);
       if (
         !config ||
@@ -7662,7 +7663,7 @@ export class Workshop extends DurableObject<Env> {
         throw new InputError("This session is no longer available.");
       if (act === "done") this.confirms(actor, config);
       else this.operator(actor);
-      return this.turn(i, actor, config, act ?? "", target);
+      return this.turn(i, actor, config, act ?? "", target, drawnFor);
     }
     const match =
       /^sharpen:(manage|complete|finish|close|confirm-close|walkin|drop|confirm-drop):([a-zA-Z0-9-]{1,40})(?::(\d{17,20}|\d{1,2}))?(?::e(\d{1,9}))?(?::(w|\d{1,2}))?$/.exec(
@@ -8121,6 +8122,8 @@ export class Workshop extends DurableObject<Env> {
     config: SessionConfig,
     act: string,
     target: string,
+    /** The hollow `done` was drawn with; a button from before this has none. */
+    drawnFor?: string,
   ) {
     const kv = this.ctx.storage.kv;
     const id = config.id;
@@ -8144,6 +8147,8 @@ export class Workshop extends DurableObject<Env> {
       const pair = this.pair(id, target);
       // A second press of the same button finds the pair done and counts nothing.
       if (pair.completed_at) return show();
+      if (drawnFor && drawnFor !== pair.hollow_id)
+        return show(this.sharpenerList(config, { stale: hollowChanged(pair) }));
       return show(
         this.finishPair(config, pair.user_id, actor.id, {
           hollow: pair.hollow_id ?? "",
