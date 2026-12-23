@@ -200,13 +200,14 @@ export function GameDetails(props: ScreenProps) {
       children: <Leaders rows={own.watch} />,
     });
 
+  const shown = parts.some(({ id }) => id === open) ? open : "game";
   return (
     <DayProvider value={day}>
       <BenchPage
         props={props}
         own
         title={titleOf(own)}
-        paint={off ? "steel" : paint}
+        paint={parts.find(({ id }) => id === shown)?.paint ?? paint}
         side={
           <>
             <PhoneButton game={own} returning={over} />
@@ -252,7 +253,7 @@ export function GameDetails(props: ScreenProps) {
         <div className="rally-game" style={ON_ICE}>
           <Stack
             label={titleOf(own)}
-            open={parts.some(({ id }) => id === open) ? open : "game"}
+            open={shown}
             onOpen={(id) => setOpen(id ?? "game")}
           >
             {parts.map((part) => (

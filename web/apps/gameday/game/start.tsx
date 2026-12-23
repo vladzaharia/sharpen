@@ -37,7 +37,7 @@ import { rallyRoom, type ScreenProps } from "../frame";
 import { GameChanges } from "../game-changes";
 import { rallyPlaceLink } from "../game-links";
 import type { DayGame } from "../jobs";
-import type { GameStep } from "../steps";
+import { type GameStep, stepAnchor } from "../steps";
 import { Figures } from "./after";
 import { RoomTask, roomWords } from "./room";
 import type { Stand } from "./words";
@@ -155,7 +155,11 @@ export function StartBody({
       </div>
       <Foot className="rally-game__foot">
         {main ? (
-          <Link className={buttonClass({ variant: "primary" })} {...open(main)}>
+          <Link
+            className={buttonClass({ variant: "primary" })}
+            {...(main !== "lineup" && stepAnchor(main))}
+            {...open(main)}
+          >
             {main === "roll"
               ? "Roll call"
               : main === "after"

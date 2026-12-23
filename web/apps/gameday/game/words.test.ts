@@ -40,10 +40,9 @@ describe("how a game stands", () => {
     });
   });
   it("names a forfeit and who it went to", () => {
-    expect(standOf({ stage: "forfeit" }, true)).toMatchObject({
-      seam: "Forfeit",
-      line: "By forfeit",
-    });
+    const bare = standOf({ stage: "forfeit" }, true);
+    expect(bare).toMatchObject({ seam: "Forfeit" });
+    expect(bare).not.toHaveProperty("line", expect.anything());
     expect(
       standOf(
         { stage: "forfeit", result: { goalsFor: 1, goalsAgainst: 0 } },

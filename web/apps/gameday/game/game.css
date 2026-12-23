@@ -65,7 +65,7 @@
     padding-inline: 0;
   }
   .rally-game__trouble .gd-decision + .gd-decision {
-    border-color: color-mix(in srgb, currentcolor 22%, transparent);
+    border-color: var(--off);
   }
   .rally-game__trouble .gd-decision :is(h2, div > span),
   .rally-game__trouble .gd-decision > svg {
@@ -172,6 +172,7 @@
   .rally-game__mvp > .ui-sweater {
     flex: none;
     inline-size: 112px;
+    block-size: auto;
   }
   .rally-game__mvp > p {
     display: grid;
@@ -179,13 +180,13 @@
     min-inline-size: 0;
     margin: 0;
   }
-  .rally-game__mvp span {
+  .rally-game__mvp p > span {
     display: flex;
     align-items: center;
     gap: 6px;
     font-weight: 750;
   }
-  .rally-game__mvp span > svg {
+  .rally-game__mvp p > span > svg {
     inline-size: 18px;
     block-size: 18px;
   }
@@ -204,8 +205,7 @@
   .rally-game__leaders :is(th, td) {
     block-size: 48px;
     padding: 0 0 0 10px;
-    border-block-end: 1px solid
-      color-mix(in srgb, currentcolor 22%, transparent);
+    border-block-end: 1px solid var(--off);
     background: none;
     color: inherit;
     text-align: end;
@@ -253,6 +253,13 @@
     }
     .rally-game__face {
       min-block-size: 372px;
+    }
+    /* With figures under it the picture is low: the crests leave the line its room. */
+    .rally-game
+      [data-cover]:has(:is(.rally-game__figures, .gd-decision))
+      .ui-face-off {
+      --crest: min(22cqi, 34dvh, 330px);
+      padding-block-start: calc(var(--over, 0px) + var(--rise) * 0.8 + 18px);
     }
     .rally-game__ice {
       gap: 16px;

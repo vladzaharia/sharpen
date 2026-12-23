@@ -12,6 +12,11 @@ export const STEPS: { key: GameStep; label: string }[] = [
 export const isGameStep = (value: unknown): value is GameStep =>
   STEPS.some(({ key }) => key === value);
 
+/** What a tour points at on the way to a page of the game. */
+export const stepAnchor = (step: Exclude<GameStep, "lineup">) => ({
+  "data-tour": step === "roll" ? "gd-step-roll" : "gd-step-after",
+});
+
 const MINUTE = 60;
 /** Roll call is the step from 90 minutes before the start, and a game with no end time lasts 90 minutes. */
 const LEAD = 90 * MINUTE;
