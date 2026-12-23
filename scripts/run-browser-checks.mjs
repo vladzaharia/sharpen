@@ -31,6 +31,7 @@ const suites = [
   "motion-parts-check",
   "offline-browser-check",
   "parts-shots --check",
+  "reach-check",
 ];
 
 const groups = {
@@ -79,6 +80,7 @@ const groups = {
   },
   parts: { suites: ["parts-shots --check"] },
   settings: { suites: ["settings-browser-check"] },
+  reach: { suites: ["reach-check"] },
   guides: {
     suites: [
       "docs-browser-check",

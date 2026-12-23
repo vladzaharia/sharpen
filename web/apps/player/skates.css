@@ -14,6 +14,7 @@
   }
   /* The drawing runs under the heading and takes none of its presses. */
   .stride-skates__hero .stride-skates__steel,
+  .stride-skates__hero .stride-skates__slope,
   .stride-skates__hero svg {
     pointer-events: none;
   }
