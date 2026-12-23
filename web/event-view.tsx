@@ -7,7 +7,8 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { ArrowUpRight, CalendarDays, Clock3 } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { buttonClass } from "../packages/ui/src/buttons";
 import { cycles, pairs, passes, SHARPENER_NOTE, WALK_IN } from "../src/copy";
 import { OFFERS_LIVE } from "../src/core/offers";
 import { HOLLOW_CATALOG, hollowLabel } from "../src/hollows";
@@ -142,12 +143,31 @@ type SessionProps = {
   retry: () => void;
 };
 
+/** What a page draws in its own hand; choosing a pair stays the same. */
+export type SessionParts = {
+  Head: (props: {
+    event: EventRoster;
+    now: number;
+    open?: ReactNode;
+  }) => ReactNode;
+  Roster: (props: {
+    event: EventRoster;
+    filter: ReturnType<typeof useReservationFilter>;
+    selected?: string;
+    busy: boolean;
+    canScan: boolean;
+    onSelect: (id: string) => void;
+  }) => ReactNode;
+  Side: (props: { review: ReturnType<typeof sessionReview> }) => ReactNode;
+};
+
 export function SessionWork({
   event,
   grind,
   error,
   retry,
-}: SessionProps & { grind?: GrindActions }) {
+  page,
+}: SessionProps & { grind?: GrindActions; page?: SessionParts }) {
   const { guild, serverClock, operator } = useWorkspace();
   const history = useLocation({
     select: (l) => l.pathname === grindPaths.history,
@@ -340,6 +360,24 @@ export function SessionWork({
             usage.current?.scrollIntoView({ block: "start" });
           }}
         />
+      ) : page ? (
+        <page.Head
+          event={event}
+          now={now}
+          open={
+            canScan &&
+            !error && (
+              <Link
+                className={buttonClass({ variant: "primary" })}
+                to="/apps/sharpening"
+                disabled={busy}
+                search={scopedSearch(search, guild, { event: event.id })}
+              >
+                Open session
+              </Link>
+            )
+          }
+        />
       ) : (
         <SessionHero
           title={event.description}
@@ -396,7 +434,11 @@ export function SessionWork({
           }
         />
       )}
-      <div className="app-content session-work">
+      <div
+        className={
+          page ? "session-work grind-session-page" : "app-content session-work"
+        }
+      >
         <div className="session-work__columns">
           <section
             ref={roster}
@@ -418,32 +460,43 @@ export function SessionWork({
               </div>
             )}
             {error && <Failure error={error} retry={retry} />}
-            <ReservationRows
-              event={event}
-              expanded={expanded}
-              bench={!!grind && canScan}
-              reviewTour={!!grind || history}
-              filter={filter}
-              selected={player}
-              inline={!!inline}
-              busy={busy || !!error}
-              onSelect={selectPlayer}
-              onFind={canScan ? grind?.onFind : undefined}
-              emptyAction={
-                canScan && grind ? (
-                  <Link
-                    className="button"
-                    to={grindPaths.walkIn}
-                    data-tour="grind-empty-walk"
-                    disabled={busy || !!error}
-                    search={scopedSearch(search, guild, { event: event.id })}
-                  >
-                    {WALK_IN}
-                  </Link>
-                ) : undefined
-              }
-            />
-            {!grind && <FactsRow items={facts} />}
+            {page ? (
+              <page.Roster
+                event={event}
+                filter={filter}
+                selected={player}
+                busy={busy || !!error}
+                canScan={canScan}
+                onSelect={selectPlayer}
+              />
+            ) : (
+              <ReservationRows
+                event={event}
+                expanded={expanded}
+                bench={!!grind && canScan}
+                reviewTour={!!grind || history}
+                filter={filter}
+                selected={player}
+                inline={!!inline}
+                busy={busy || !!error}
+                onSelect={selectPlayer}
+                onFind={canScan ? grind?.onFind : undefined}
+                emptyAction={
+                  canScan && grind ? (
+                    <Link
+                      className="button"
+                      to={grindPaths.walkIn}
+                      data-tour="grind-empty-walk"
+                      disabled={busy || !!error}
+                      search={scopedSearch(search, guild, { event: event.id })}
+                    >
+                      {WALK_IN}
+                    </Link>
+                  ) : undefined
+                }
+              />
+            )}
+            {!grind && !page && <FactsRow items={facts} />}
           </section>
           <div className="session-work__side">
             {player &&
@@ -473,7 +526,11 @@ export function SessionWork({
                   />
                 </div>
               )}
-            <RingUsage review={review} event={event} anchor={usage} />
+            {page ? (
+              <page.Side review={review} />
+            ) : (
+              <RingUsage review={review} event={event} anchor={usage} />
+            )}
           </div>
         </div>
       </div>

@@ -194,6 +194,8 @@ export function Count({
   by = 1,
   after,
   disabled,
+  error,
+  name,
 }: {
   label: string;
   value: string;
@@ -203,6 +205,8 @@ export function Count({
   by?: number;
   after?: ReactNode;
   disabled?: boolean;
+  error?: string;
+  name?: string;
 }) {
   const id = useId();
   const now = Number(value);
@@ -223,12 +227,14 @@ export function Count({
         </IconButton>
         <input
           id={id}
+          name={name}
           type="text"
           inputMode="numeric"
           autoComplete="off"
           value={value}
           disabled={disabled}
-          aria-invalid={!whole(value, min, max) || undefined}
+          aria-invalid={!!error || !whole(value, min, max) || undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
           onChange={(event) =>
             onChange(event.target.value.replace(/\D/g, "").slice(0, 5))
           }
@@ -242,6 +248,12 @@ export function Count({
         </IconButton>
         {after && <span>{after}</span>}
       </div>
+      {error && (
+        <p className="field-error" id={`${id}-error`}>
+          <CircleAlert size={15} aria-hidden />
+          {error}
+        </p>
+      )}
     </div>
   );
 }

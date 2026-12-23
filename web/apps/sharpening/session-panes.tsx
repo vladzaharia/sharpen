@@ -242,6 +242,8 @@ function fields(session: Session, zone: string) {
   };
 }
 
+const NO_CHANNEL = "Choose a Discord channel.";
+
 export function EditPane({
   data,
   session,
@@ -279,13 +281,15 @@ export function EditPane({
   );
   const slots = Number(draft.slots);
   const few = Boolean(draft.slots) && slots < occupied;
-  const issue =
-    invalid ||
-    (few && `Slot ${occupied} is booked, so ${occupied} is the least`) ||
-    (draft.slots &&
-      (slots < 1 || slots > maxSlots) &&
-      `Slots go from 1 to ${maxSlots}`) ||
-    (!edited && !changed && error?.message);
+  const slotIssue = few
+    ? `Slot ${occupied} is booked, so ${occupied} is the least`
+    : draft.slots && (slots < 1 || slots > maxSlots)
+      ? `Slots go from 1 to ${maxSlots}`
+      : undefined;
+  // What is wrong stands at its field; the foot has what the save was refused for.
+  const channelIssue = invalid === NO_CHANNEL ? invalid : undefined;
+  const timeIssue = channelIssue ? undefined : invalid || undefined;
+  const issue = !edited && !changed && error?.message;
 
   function update(name: keyof typeof draft, value: string) {
     setDraft((old) => ({ ...old, [name]: value }));
@@ -354,7 +358,7 @@ export function EditPane({
             channelChanged &&
             !data.channels.some((choice) => choice.id === draft.channelId)
           ) {
-            setInvalid("Choose a Discord channel.");
+            setInvalid(NO_CHANNEL);
             return;
           }
           setEdited(false);
@@ -404,25 +408,25 @@ export function EditPane({
           name="time"
           value={draft.time}
           onValueChange={(time) => update("time", time)}
+          error={timeIssue}
           type="time"
           date={draft.date}
           timeZone={zone}
           disabled={busy}
           required
         />
-        <Field label="Slots">
+        <Field label="Slots" error={slotIssue}>
           <input
             {...control("slots")}
             type="number"
             inputMode="numeric"
             min={Math.max(1, occupied)}
             max={maxSlots}
-            aria-invalid={few || undefined}
             disabled={busy}
             required
           />
         </Field>
-        <Field label="Channel">
+        <Field label="Channel" error={channelIssue}>
           <Options
             {...control("channelId")}
             options={
