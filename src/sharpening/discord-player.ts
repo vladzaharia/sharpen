@@ -254,7 +254,8 @@ export function playerRoute(
       h.profiles.teams(),
       h.registrationTeams(actor),
     );
-  const mine = () => myRequests(h.requestRows(actor.id), h.settings().timeZone);
+  const mine = (page?: number) =>
+    myRequests(h.requestRows(actor.id), h.settings().timeZone, page);
   if (i.type === 3 && custom === "hollows:review") {
     h.operator(actor);
     return privateMessage(
@@ -310,6 +311,8 @@ export function playerRoute(
         ),
       ),
     ]);
+  const minePage = /^hollows:mine:(\d{1,3})$/.exec(custom);
+  if (i.type === 3 && minePage) return show(mine(Number(minePage[1])));
   if (i.type === 3 && custom === "hollows:list")
     return show(renderPanel(h.stock()));
   if (i.type === 3 && ["hollows:mine", "hollows:my-request"].includes(custom))

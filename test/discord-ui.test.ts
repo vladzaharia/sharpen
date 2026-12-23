@@ -16,6 +16,7 @@ import {
   type HollowStock,
   INITIAL_HOLLOWS,
 } from "../src/hollows";
+import { myRequests } from "../src/discord-requests";
 import type { SessionConfig } from "../src/model";
 import type { PictureSpec } from "../src/pictures/spec";
 import type { Interaction, Message } from "../src/protocol";
@@ -719,4 +720,20 @@ describe("the session form's time label", () => {
     expect(labels).toContain("Time (Pacific)");
     expect(labels).not.toContain("America/Los_Angeles");
   });
+});
+
+it("pages the hollows a player asked for, so each can be withdrawn", () => {
+  const asked = HOLLOW_CATALOG.slice(0, 9).map((one) => ({
+    user_id: "1",
+    hollow_id: one.id,
+    note: "",
+    created_at: 1_900_000_000_000,
+  }));
+  const page = (at: number) => JSON.stringify(myRequests(asked, "UTC", at));
+  const withdrawn = [page(0), page(1)].flatMap(
+    (said) => said.match(/hollows:withdraw:[a-z0-9_-]+/g) ?? [],
+  );
+  expect(withdrawn).toEqual(asked.map((one) => `hollows:withdraw:${one.hollow_id}`));
+  expect(page(0)).toContain("hollows:mine:1");
+  expect(page(1)).toContain("hollows:mine:0");
 });

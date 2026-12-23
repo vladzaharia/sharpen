@@ -1,7 +1,15 @@
 import { ActionRowBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { counted } from "./copy";
 import { dayLabel } from "./core/game-clock";
-import { F, form, jobs, only, press, sentence } from "./discord/parts";
+import {
+  type Buttons,
+  F,
+  form,
+  jobs,
+  only,
+  press,
+  sentence,
+} from "./discord/parts";
 import { escapeText, escapeMarkdown, richMessage } from "./discord-layout";
 import { modalValue, privateMessage } from "./discord-ui";
 import { hollowRingEmoji, hollowSize, hollowWords } from "./emojis";
@@ -16,6 +24,7 @@ import type { Interaction, Message, MessageRows } from "./protocol";
 import { hollowFact } from "./sharpening/words";
 
 const SEEN = "Sharpeners see it";
+const PAGE = 7;
 
 type RequestEntry = {
   user_id: string;
@@ -27,15 +36,19 @@ type RequestEntry = {
 export function myRequests(
   requests: readonly RequestEntry[],
   zone: string,
+  page = 0,
 ): Message {
   const browse = press("browse", "hollows:browse");
   const ask = press("askhollow", "hollows:request");
   if (!requests.length)
     return only(sentence({ say: "No requests yet", buttons: [ask, browse] }));
+  const pages = Math.ceil(requests.length / PAGE);
+  const at = Math.max(0, Math.min(page, pages - 1));
+  const turn = (to: number) => `hollows:mine:${to}`;
   return only(
     jobs({
       say: `You asked for ${counted(requests.length, "hollow")}`,
-      items: requests.slice(0, 7).map((one) => {
+      items: requests.slice(at * PAGE, (at + 1) * PAGE).map((one) => {
         const [first = "", ...more] = one.note.split("\n");
         const session = /^For (.+)$/.exec(first)?.[1];
         const note = session ? more.join("\n") : one.note;
@@ -48,7 +61,12 @@ export function myRequests(
           button: press("withdraw", `hollows:withdraw:${one.hollow_id}`),
         };
       }),
-      buttons: [ask, browse],
+      buttons: [
+        ask,
+        browse,
+        ...(at > 0 ? [press("newer", turn(at - 1))] : []),
+        ...(at < pages - 1 ? [press("older", turn(at + 1))] : []),
+      ] as unknown as Buttons,
     }),
   );
 }
