@@ -166,7 +166,7 @@ export function placeName(app: Product, path: string): string {
 
 /** The sides of Home, which take a part of a wide page. The first frame leaves them their room, so
  * that the banner does not become narrower once the scripts are in. */
-const HOME_SIDES = ["profile"];
+const HOME_SIDES = ["profile", "account"];
 export function placeBeside(app: Product, path: string): boolean {
   const side = new URLSearchParams(path.split("?", 2)[1]).get("side");
   return app === "launcher" && !!side && HOME_SIDES.includes(side);

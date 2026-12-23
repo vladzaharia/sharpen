@@ -11,8 +11,8 @@ describe("Home's sides", () => {
       side: "profile",
     });
   });
-  it("know the profile, and nothing with no server", () => {
-    expect(Object.keys(homeSides)).toEqual(["profile"]);
-    expect(Object.keys(noSides)).toEqual([]);
+  it("know the profile and the account, and only the account with no server", () => {
+    expect(Object.keys(homeSides)).toEqual(["profile", "account"]);
+    expect(Object.keys(noSides)).toEqual(["account"]);
   });
 });
