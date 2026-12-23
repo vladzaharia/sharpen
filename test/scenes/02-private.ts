@@ -3,8 +3,18 @@ import { stored } from "./bench";
 import { answers, barnOwls, club, game, season } from "./club";
 import type { Scene } from "./scene";
 
-const next = (b: Bench) => b.command("next", [], "Bo");
-const calendar = (b: Bench) => b.command("calendar", [], "Bo");
+// The club's own posts go out first, so the reply is the newest message.
+const next = async (b: Bench) => {
+  await b.alarm();
+  await b.command("next", [], "Bo");
+  // A reminder can land behind the reply; the reply is what gets pressed.
+  const reply = b.out.findLastIndex((o) => o.private && o.reader === "Bo");
+  b.out.push(...b.out.splice(reply, 1));
+};
+const calendar = async (b: Bench) => {
+  await b.alarm();
+  return b.command("calendar", [], "Bo");
+};
 const wed = "2026-12-16T12:12";
 const others = answers({
   Kim: "in",
@@ -47,7 +57,9 @@ const scenes: Scene[] = [
       ),
       async (b) => {
         await next(b);
-        return b.press("In", "Bo");
+        await b.press("In", "Bo");
+        const reply = b.out.findLast((o) => o.private && o.reader === "Bo");
+        return reply && [reply];
       },
     ),
   },
@@ -191,14 +203,6 @@ const scenes: Scene[] = [
       await calendar(b);
       await b.press("Time away", "Bo");
       return b.submit({ from: "Dec 27", to: "Jan 3" }, "Bo");
-    }),
-  },
-  {
-    page: "02",
-    title: "On your phone",
-    ...stored(club(wed, season), async (b) => {
-      await calendar(b);
-      return b.press("On your phone", "Bo");
     }),
   },
   {

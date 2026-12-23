@@ -73,10 +73,10 @@ function standing(context: TeamContext, mine: Seat, game: CardGame) {
   return line ? `${word}, Line ${line[1]}` : word;
 }
 
-const nights = (context: TeamContext, mine: Seat, shown?: string) =>
+const nights = (context: TeamContext, mine: Seat, another = false) =>
   pick(
     idOf(context, "night"),
-    shown ? "Another game" : "Open a game",
+    another ? "Another game" : "Open a game",
     listed(mine)
       .slice(0, SKIP_GAMES)
       .map((game) => ({
@@ -85,7 +85,6 @@ const nights = (context: TeamContext, mine: Seat, shown?: string) =>
         note: standing(context, mine, game),
         emoji: mark(mine, game),
       })),
-    shown,
   );
 
 /** One line a day; two games on one day share it. */
@@ -130,7 +129,7 @@ function head(mine: Seat, games: CardGame[]) {
   };
   const open = mine.games.filter((game) => !mine.answers.has(game.id)).length;
   const left = games.findLastIndex((game) => !away(game)) + 1;
-  if (left && left < games.length && !open)
+  if (left && left < games.length)
     return `${nightsOf(left)} on the ice, then you are away`;
   // A list holds no more than this, so a longer season has no end date to give.
   if (mine.games.length === SKIP_GAMES)
@@ -217,10 +216,10 @@ function nightView(
           .filter(Boolean)
           .join("\n"),
       ),
-      nights(context, mine, game.id),
+      nights(context, mine, true),
       row([
         ...answers,
-        press("open", idOf(context, "note", game.id), { label: "Note" }),
+        press("open", idOf(context, "note", game.id), { label: "Add a note" }),
       ] as unknown as Parameters<typeof row>[0]),
     ],
     ways: under(context, "calendar"),

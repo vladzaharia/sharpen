@@ -97,7 +97,7 @@ export const clock = (game: CardGame) =>
   say(game, { hour: "numeric", minute: "2-digit" });
 /** "9:30 PM vs Northshore" */
 export const what = (game: CardGame) =>
-  `${clock(game)} ${escapeMarkdown(versus(game))}`;
+  `${clock(game)}${game.opponent ? " " : ", "}${escapeMarkdown(versus(game))}`;
 /** "Thu, Dec 17, 9:30 PM" */
 export const typed = (game: CardGame) =>
   `${say(game, { weekday: "short" })}, ${say(game, { month: "short", day: "numeric" })}, ${clock(game)}`;

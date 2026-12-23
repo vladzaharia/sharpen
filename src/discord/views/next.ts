@@ -175,7 +175,7 @@ function tools(context: TeamContext, game: CardGame) {
   ] as unknown as Buttons;
   return [
     row([
-      press("open", idOf(context, "note", game.id), { label: "Note" }),
+      press("open", idOf(context, "note", game.id), { label: "Add a note" }),
       ...(guide(context, game) as unknown as Button[]),
     ] as unknown as Buttons),
     ...(more.length ? [row(more)] : []),
@@ -374,6 +374,7 @@ function together(context: TeamContext, open: CardGame[], done?: string) {
         }),
         press("in", idOf(context, "all-in"), {
           label: `In for all ${shown.length}`,
+          look: "plain",
         }),
       ]),
     ],
