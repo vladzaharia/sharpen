@@ -581,6 +581,50 @@ describe("the card's picture", () => {
     expect(logo.bytes).not.toEqual(letters.bytes);
   });
 
+  it("follows a moved game, and leaves a called-off or removed one without it", {
+    timeout: 60_000,
+  }, async () => {
+    await seed();
+    answered();
+    await pass();
+    const [first] = await posts();
+    await inServer((_, sql) => {
+      sql.exec(
+        "UPDATE games SET starts_at = starts_at + 86400, ends_at = ends_at + 86400",
+      );
+    });
+    await change();
+    await pass();
+    expect(calls()[1]?.[1].body).toBeInstanceOf(FormData);
+    const [moved] = await posts();
+    expect(moved?.picture_key).not.toBe(first?.picture_key);
+    expect(payload(calls()[1] as Call).attachments[0].description).toContain(
+      "Jan 3",
+    );
+
+    await inServer((_, sql) => {
+      sql.exec("UPDATE games SET status = 'cancelled'");
+    });
+    await change();
+    await pass();
+    const off = calls()[2] as Call;
+    expect(off[1].method).toBe("PATCH");
+    expect(off[1].body).not.toBeInstanceOf(FormData);
+    expect(payload(off).attachments).toEqual([]);
+    expect(JSON.stringify(payload(off))).not.toContain("attachment://");
+    expect(await posts()).toMatchObject([
+      { picture_key: null, attachment_id: null },
+    ]);
+
+    await inServer((_, sql) => {
+      sql.exec("DELETE FROM games");
+    });
+    await change();
+    await pass();
+    expect(calls()).toHaveLength(3);
+    expect(await posts()).toMatchObject([{ active: 0 }]);
+  });
+
   it("draws at most eight new pictures a pass, and none twice", {
     timeout: 120_000,
   }, async () => {
