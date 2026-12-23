@@ -84,6 +84,8 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     if (pathname === "/api/team/league")
       return json({ csrf: "", teams: [], held: [], features: {} });
     if (pathname === "/api/dashboard") return json(fixture);
+    if (pathname === "/api/team/players")
+      return json({ guildId: guild, manager: true, players: [] });
     if (pathname === "/api/settings" && route.request().method() === "GET") {
       if (!searchParams.has("home") && !searchParams.has("sync"))
         return json({ scope: "manager", paused: false });
@@ -129,8 +131,10 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
       .getByRole("listitem")
       .filter({ hasText: "Registered profiles" })
       .getByText(count, { exact: true });
+  const sources = main.getByRole("list", { name: "Sources" });
   const result = main.getByRole("link", { name: /North Shore · Results/ });
-  const sheet = page.getByRole("dialog", { name: "North Shore · Results" });
+  const row = sources.getByRole("button", { name: "North Shore" });
+  const sheet = page.getByRole("dialog", { name: "Results" });
   const noOverflow = async (label) => {
     assert.equal(
       await page.evaluate(
@@ -177,15 +181,14 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     await failed.waitFor();
 
     await failed.tap();
-    const sources = main.getByRole("list", { name: "Sources" });
-    const all = main.getByRole("button", { name: "All", exact: true });
-    await main.getByRole("button", { name: "Failed", pressed: true }).waitFor();
-    await result.waitFor();
-    assert.equal(await sources.getByRole("link").count(), 1);
-    await all.click();
+    const all = main.getByRole("radio", { name: "All", exact: true });
+    await main.getByRole("radio", { name: "Failed", checked: true }).waitFor();
+    await row.waitFor();
+    assert.equal(await sources.getByRole("listitem").count(), 1);
+    await all.check({ force: true });
     await main.getByText("Recovered", { exact: true }).waitFor();
-    assert.equal(await sources.getByRole("link").count(), 3);
-    await result.focus();
+    assert.equal(await sources.getByRole("listitem").count(), 3);
+    await row.focus();
     await page.keyboard.press("Enter");
     await sheet.waitFor();
     assert.equal(new URL(page.url()).searchParams.get("source"), source);
@@ -193,11 +196,11 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     await sheet.getByText("Incomplete league data").waitFor();
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
-    await sources.locator("a:focus").waitFor();
+    await sources.locator("button:focus").waitFor();
     await page.evaluate(
       () => (document.documentElement.style.fontSize = "200%"),
     );
-    await result.tap();
+    await row.tap();
     await sheet.waitFor();
     await assertLayerFits(sheet, "Sync at 200%");
     await page.screenshot({ path: `${output}/sync-sheet-200.png` });
@@ -212,19 +215,19 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     await page.goto(
       `${origin}/sync-history?guild=${north}&source=${encodeURIComponent(source)}`,
     );
-    await main
-      .getByRole("heading", { name: "North Shore · Results" })
-      .waitFor();
+    await page.getByRole("heading", { name: "Results" }).waitFor();
     const retry = main.getByRole("button", { name: "Refresh", exact: true });
     rows = [history[1]];
     await retry.click();
     await page.waitForURL((url) => !url.searchParams.has("source"));
-    await main.getByRole("heading", { name: "Discord · Members" }).waitFor();
+    await sources.getByRole("button", { name: "Discord" }).waitFor();
     rows = [];
     await retry.click();
-    await main.getByText("No sync history.").waitFor();
-    await main.getByRole("button", { name: "Failed", exact: true }).click();
-    await main.getByText("No recorded failures.").waitFor();
+    await main.getByText("Nothing has synced yet").waitFor();
+    await main
+      .getByRole("radio", { name: "Failed", exact: true })
+      .check({ force: true });
+    await main.getByText("Nothing failed").waitFor();
 
     // Return an old manager response only after the same person's grant changes.
     rows = history;
