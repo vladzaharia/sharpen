@@ -30,7 +30,7 @@ import {
   gamesOf,
   type PlayerCtx,
   playerTeams,
-  seasonsFor,
+  joiningSeason,
 } from "./games";
 import {
   agreedNumber,
@@ -215,10 +215,10 @@ function registrationOf(
           "SELECT id, name FROM teams WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE",
         )
         .toArray();
-  const season = seasonsFor(
+  const season = joiningSeason(
     ctx,
     (memberships.length ? memberships : clubTeams).map(({ id }) => id),
-  )[0]?.name;
+  );
   return {
     registered: Boolean(row?.registered_at),
     skates:

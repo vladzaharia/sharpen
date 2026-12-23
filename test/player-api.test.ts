@@ -431,6 +431,32 @@ describe("Player API reads", () => {
     expect(stranger.phoneSource).toBeNull();
   });
 
+  it("the join page names the newest linked season, and none that is over", async () => {
+    await seed();
+    const now = la("2026-12-15", "09:00");
+    const season = async () =>
+      ((await read("me", now)) as PlayerMe).registration.season;
+    const link = (ref: string, name: string, first: number, last: number) =>
+      inServer((sql) => {
+        sql.exec(
+          "INSERT INTO league_seasons (provider, league_ref, season_ref, name, discovered_at, started_at, first_game_at, last_game_at) VALUES ('khl', 'L1', ?, ?, 0, ?, ?, ?)",
+          ref,
+          name,
+          first < now ? first : null,
+          first,
+          last,
+        );
+        sql.exec(
+          "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES ('t1', 'khl', 'L1', ?, 'ours', 't', 1)",
+          ref,
+        );
+      });
+    await link("S0", "Fall", now - 90 * 86400, now - 7 * 86400);
+    expect(await season()).toBeUndefined();
+    await link("S1", "Winter", now + 14 * 86400, now + 90 * 86400);
+    expect(await season()).toBe("Winter");
+  });
+
   it("keeps the preceding night until the scheduled game ends", async () => {
     await seed();
     const start = la("2026-12-14", "23:30");

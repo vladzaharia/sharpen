@@ -827,6 +827,28 @@ export function seasonsFor(ctx: PlayerCtx, teamIds: string[]) {
   return seasons;
 }
 
+/** The season a newcomer joins: the newest linked one, begun or not, unless it is over. */
+export function joiningSeason(ctx: PlayerCtx, teamIds: string[]) {
+  if (teamIds.length === 0) return;
+  const newest = ctx.sql
+    .exec<{
+      provider: string;
+      name: string;
+      first_game_at: number | null;
+      last_game_at: number | null;
+      source_name: string;
+    }>(
+      `SELECT ls.provider, ls.name, ls.source_name, ls.first_game_at, ls.last_game_at
+       FROM team_league_links l JOIN league_seasons ls ON ls.provider = l.provider AND ls.league_ref = l.league_ref AND ls.season_ref = l.season_ref
+       WHERE l.team_id IN (${teamIds.map(() => "?").join(",")})
+       ORDER BY COALESCE(ls.first_game_at, ls.started_at, ls.discovered_at) DESC, ls.season_ref DESC LIMIT 1`,
+      ...teamIds,
+    )
+    .toArray()[0];
+  if (!newest || (newest.last_game_at ?? ctx.now) < ctx.now) return;
+  return seasonName(newest) || undefined;
+}
+
 export function playerTeams(
   ctx: Pick<PlayerCtx, "sql" | "rank">,
 ): PlayerTeam[] {
