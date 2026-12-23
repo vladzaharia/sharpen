@@ -3,12 +3,14 @@ import { commands } from "../src/commands";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import { textEmoji } from "../src/emojis";
 import { HOLLOW_CATALOG, INITIAL_HOLLOWS } from "../src/hollows";
-import { parseLocalTime, parseSession, renderSession } from "../src/model";
+import { parseLocalTime, parseSession } from "../src/model";
 import { retiredCommands } from "../src/registration";
+import { renderSession } from "../src/sharpening/discord-session";
 import { creation } from "./helpers";
 
+const PLACE = { zone: "America/Los_Angeles" };
 describe("Pacific times and Discord contracts", () => {
-  it("removes the roster, hollows, images, and booking actions from cancelled session messages", () => {
+  it("names who had a slot in a cancelled session, without hollows or booking actions", () => {
     const config = {
       ...parseSession(creation(3), Date.now() / 1000),
       cancelled: true,
@@ -17,13 +19,12 @@ describe("Pacific times and Discord contracts", () => {
       config,
       [{ slot: 0, user_id: "100000000000000004", hollow_id: "fire-3_8" }],
       Date.now() / 1000,
+      PLACE,
     );
     const content = JSON.stringify(message);
-    expect(content).toContain("Session cancelled");
-    expect(content).toContain("\\n\\n**Session cancelled**");
-    expect(content).toContain(config.description);
+    expect(content).toMatch(/cancelled/i);
     expect(content).not.toContain("Available");
-    expect(content).not.toContain("100000000000000004");
+    expect(content).toContain("<@100000000000000004> had a slot");
     expect(content).not.toContain("Reserve slot");
     expect(content).not.toContain("Cancel reservation");
     expect(content).not.toContain("FIRE");
@@ -45,12 +46,12 @@ describe("Pacific times and Discord contracts", () => {
           },
         ],
         Date.now() / 1000,
+        PLACE,
       ),
     );
     expect(content).toContain("3/8″ FIRE");
-    expect(content).toContain("Sharpened · ");
-    expect(content).toContain("changed from 3/8″ FIRE");
-    expect(content).toContain("**Full** · 2 slots");
+    expect(content).toContain(", sharpened");
+    expect(content).toContain("all 2 slots");
   });
   it("interprets winter and summer times using Pacific daylight-saving rules", () => {
     expect(parseLocalTime("2030-01-08 18:00")).toBe(
@@ -94,21 +95,16 @@ describe("Pacific times and Discord contracts", () => {
         hollow_id: "radius-1-3_4",
       })),
       Date.now() / 1000,
+      PLACE,
     );
     expect(message.flags).toBe(COMPONENTS_V2);
     expect(message.embeds).toBeUndefined();
-    const container = message.components?.[0];
-    if (container?.type !== 17) throw new Error("Expected rich container");
-    const text = container.components.find((c) => c.type === 10);
-    expect(text?.content.length).toBeLessThanOrEqual(4000);
-    expect(text?.content).toContain("20. <t:");
-    expect(
-      text?.content.split(
-        `${textEmoji("radius_ring")} ${textEmoji("hollow_1_3_4")}`,
-      ).length,
-    ).toBe(21);
-    const actions = container.components.find((c) => c.type === 1);
-    expect(actions?.components[0]).toMatchObject({ disabled: true });
+    const said = (message.components ?? [])
+      .map((part) => (part.type === 10 ? part.content : ""))
+      .join("");
+    expect(said.length).toBeLessThanOrEqual(4000);
+    expect(said.split(textEmoji("hollow_1_3_4")).length).toBe(21);
+    expect(JSON.stringify(message)).not.toContain("sharpen:reserve");
     expect(commands.map((c) => c.name)).toEqual([
       "profile",
       "sharpen",

@@ -2,10 +2,11 @@ import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { accessAskTitle, BELOW_MINIMUM } from "../src/copy";
 import type { Core, Post } from "../src/core/module";
-import { renderPanel } from "../src/discord-ui";
 import { jerseyEmoji, textEmoji } from "../src/emojis";
 import { HOLLOW_CATALOG, INITIAL_HOLLOWS } from "../src/hollows";
-import { renderSession, type SessionConfig } from "../src/model";
+import type { SessionConfig } from "../src/model";
+import { renderSession } from "../src/sharpening/discord-session";
+import { renderPanel } from "../src/sharpening/discord-slot";
 import { arenaMessage, dayBlocks } from "../src/stick-puck/render";
 import { ALERT_POSTS, type AlertKind, alertMessage } from "../src/team/alerts";
 import {
@@ -507,6 +508,7 @@ function sharpening() {
     { user_id: second, slot: 0, hollow_id: "radius-1_2" },
     { user_id: userId, slot: 1, hollow_id: "radius-1_2" },
   ] as const;
+  const place = { zone: "America/Los_Angeles" };
   const held = config.startsAt + 600;
   return {
     priority: guideMessage(
@@ -514,6 +516,7 @@ function sharpening() {
         { ...config, priorityRoleId: priority, publicAt: at + hour },
         [...bookings],
         at,
+        place,
         stock,
       ),
       at,
@@ -532,6 +535,7 @@ function sharpening() {
           bookings[1],
         ],
         held,
+        place,
         stock,
       ),
       held,
@@ -546,13 +550,20 @@ function sharpening() {
           outcome: r.slot === 0 ? "sharpened" : "not-sharpened",
         })),
         held + day,
+        place,
         stock,
       ),
       held + day,
       names,
     ),
     cancelledSession: guideMessage(
-      renderSession({ ...config, cancelled: true }, [...bookings], at, stock),
+      renderSession(
+        { ...config, cancelled: true },
+        [...bookings],
+        at,
+        place,
+        stock,
+      ),
       at,
       names,
     ),
@@ -562,12 +573,16 @@ function sharpening() {
         config,
         [{ user_id: userId, slot: 1, hollow_id: "radius-1_2" }],
         at,
+        place,
         stock,
       ),
       at,
       { [userId]: "Sam" },
     ),
-    offer: guideMessage(offerMessage({ guildId }, config, 7, "radius-1_2"), at),
+    offer: guideMessage(
+      offerMessage({ guildId }, config, 7, "radius-1_2", place.zone),
+      at,
+    ),
   };
 }
 function iceTimes() {

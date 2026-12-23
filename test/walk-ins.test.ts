@@ -13,6 +13,7 @@ import {
   nextId,
   registeredHandle,
   registerPlayer,
+  sentText,
   userId,
   workshop,
 } from "./helpers";
@@ -118,7 +119,7 @@ beforeEach(() => {
     if (String(url).endsWith("/users/@me/channels"))
       return Response.json({ id: "800" });
     if (/channels\/800\/messages/.test(String(url)))
-      sent.push(String(init?.body ?? ""));
+      sent.push(sentText(init?.body));
     return Response.json({ id: nextId(), guild_id: guildId, type: 0 });
   });
 });
@@ -405,9 +406,9 @@ describe("a reservation cancelled for a player", () => {
     expect((await roster(id)).reservations).toEqual([]);
     await evictDurableObject(workshop());
     await deliver();
-    const told = sent.filter((text) => text.includes("Reservation cancelled"));
+    const told = sent.filter((text) => text.includes("cancelled your"));
     expect(told).toHaveLength(1);
-    expect(told[0]).toContain(`<t:${startsAt}:F>`);
+    expect(told[0]).toMatch(/cancelled your \d+:\d\d.[AP]M slot/);
     expect(await usage()).toEqual([]);
   });
 
@@ -454,7 +455,7 @@ describe("a reservation cancelled for a player", () => {
     await registeredHandle(press(`sharpen:confirm-drop:${id}:${userId}:0`));
     expect((await roster(id)).reservations).toEqual([]);
     await deliver();
-    expect(sent.join()).toContain("Reservation cancelled");
+    expect(sent.join()).toContain("cancelled your");
   });
 });
 
