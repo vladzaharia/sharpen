@@ -45,7 +45,7 @@ import {
   TIME_CHANGED,
 } from "../../../src/copy";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
-import { HERO_FROM_HOUR } from "../../../src/player/timing";
+import { lateFrom } from "../../../src/team/ticket/times";
 import {
   AnswerControl,
   type AnswerOption,
@@ -1026,12 +1026,7 @@ export function useGameStarted(row: PlayerGameRow, watchMorning = false) {
       // The device clock changed before a fresh read confirmed time remains.
       setEnded(null);
     }
-    const morning = watchMorning
-      ? Temporal.Instant.fromEpochMilliseconds(startsAt * 1000)
-          .toZonedDateTimeISO(timeZone)
-          .with({ hour: HERO_FROM_HOUR, minute: 0, second: 0 })
-          .epochMilliseconds
-      : 0;
+    const morning = watchMorning ? lateFrom(startsAt, timeZone) * 1000 : 0;
     let next =
       morning > at() && morning < startsAt * 1000 ? morning : startsAt * 1000;
     let timer: ReturnType<typeof setTimeout>;

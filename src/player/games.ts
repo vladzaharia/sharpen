@@ -58,7 +58,7 @@ import { benchCount, waitingFor, waitlistPlace } from "../team/waitlist";
 import { people, whoIsIn } from "../team/whos-in";
 import { opponentLines } from "./opponent";
 import { openOffers } from "./sharpening";
-import { HERO_FROM_HOUR } from "./timing";
+import { lateFrom } from "../team/ticket/times";
 import type {
   GameDayFlag,
   GameState,
@@ -180,7 +180,7 @@ export function heroStage(
   const days = today
     .toPlainDate()
     .until(start.toPlainDate(), { largestUnit: "days" }).days;
-  if (days === 0 && today.hour >= HERO_FROM_HOUR)
+  if (now >= lateFrom(row.starts_at, zone))
     return { stage: "day", until: null };
   return { stage: days <= WEEK_DAYS ? "week" : "far", until: null };
 }

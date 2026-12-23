@@ -46,9 +46,9 @@ const onDay = (date: Temporal.PlainDate, hour: number, timeZone: string) =>
 export const gameDayFrom = (startsAt: number, timeZone: string) =>
   onDay(evening(startsAt, timeZone), 0, timeZone);
 
-/** The hour of its own date from which a player can be running late for a game. */
+/** The hour of the evening's day from which a player can be running late for a game. */
 export const lateFrom = (startsAt: number, timeZone: string) =>
-  onDay(zoned(startsAt, timeZone).toPlainDate(), HERO_FROM_HOUR, timeZone);
+  onDay(evening(startsAt, timeZone), HERO_FROM_HOUR, timeZone);
 
 /** "Tonight", "Today" for a game in daylight, "Tomorrow" the evening before an early one. */
 export function dayWord(startsAt: number, timeZone: string, now: number) {
