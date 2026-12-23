@@ -43,6 +43,9 @@
     padding-block: 6px;
     overflow-wrap: anywhere;
   }
+  .game-notice__message + .game-notice__message {
+    margin-block-start: var(--space-sm);
+  }
   .game-notice:not([data-open]) .game-notice__message p {
     overflow: hidden;
     white-space: nowrap;

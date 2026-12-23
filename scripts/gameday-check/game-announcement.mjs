@@ -495,4 +495,29 @@ export async function run(h, size) {
   assert.deepEqual(alternate.writes, []);
   await alternate.context.close();
   await captain.context.close();
+  // Two unread: the line says Read, and reading shows every one of them.
+  const note = (id, text) => ({
+    ...{ id, text, gameId: game.id, audience: "team", by: "Sam Ortiz" },
+    ...{ createdAt: h.now, updatedAt: h.now, version: 1 },
+  });
+  const reader = await h.open(size, (s) => {
+    s.games = [
+      h.lineupGame({
+        announcements: [note("a1", "Wear white."), note("a2", "Door two.")],
+        events: [],
+      }),
+    ];
+  });
+  await reader.page.goto(`${h.url("/g1")}&tab=game`);
+  const both = gameNotice(reader.page);
+  await both.shows("Wear white.");
+  await button(both.region, "Read").click();
+  await both.region.getByText("Door two.", { exact: true }).waitFor();
+  await h.noOverflow(reader, "two announcements");
+  await h.shot(reader, "announcement-both");
+  await button(both.region, "Less").click();
+  await both.region
+    .getByText("Door two.", { exact: true })
+    .waitFor({ state: "hidden" });
+  await reader.context.close();
 }

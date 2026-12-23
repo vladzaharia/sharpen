@@ -104,11 +104,14 @@ function GameNotice({
         tabIndex={-1}
       >
         <span className="sr-only">Announcement</span>
-        <AnnouncementText
-          className="game-notice__message"
-          announcement={current}
-          {...clock}
-        />
+        {(open ? pending : [current]).map((note) => (
+          <AnnouncementText
+            key={note.id}
+            className="game-notice__message"
+            announcement={note}
+            {...clock}
+          />
+        ))}
       </div>
       <Button
         variant="quiet"
@@ -116,11 +119,7 @@ function GameNotice({
         aria-controls={description}
         onClick={() => setOpened(open ? undefined : version)}
       >
-        {open
-          ? "Less"
-          : pending.length > 1
-            ? `${pending.length - 1} more`
-            : "Read"}
+        {open ? "Less" : "Read"}
       </Button>
       {/* Replacing the actual button cancels a press begun on an earlier edit. */}
       <Button
