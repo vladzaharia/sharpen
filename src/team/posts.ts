@@ -3,7 +3,7 @@ import { enqueueNotice } from "../core/delivery";
 import type { Core, Post, PostKind } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
 import { teamPostChannel } from "../core/slots";
-import { gamePicture } from "../pictures/game";
+import { gamePicture, movedPicture } from "../pictures/game";
 import { orWords } from "../pictures/post";
 import { runningLateOpen } from "../player/games";
 import type { AllowedMentions, Message } from "../protocol";
@@ -362,12 +362,19 @@ export function gameTicket(
     state,
     full: isFull(facts),
     was: facts.moved?.from,
+    rinkWas: facts.rinkWas === game.rink ? undefined : facts.rinkWas,
     who: whoIsIn(sql, game.id, ""),
     lines:
       roster?.state === "published"
         ? lineupLines(publishedShown(roster), markPerson(core, game.team_id))
         : undefined,
-    face: orWords(() => gamePicture(core, game)),
+    face: orWords(() =>
+      state === "moved_time"
+        ? movedPicture(core, game)
+        : state === "moved_rink" && game.rink.trim()
+          ? movedPicture(core, game, game.rink.trim())
+          : gamePicture(core, game),
+    ),
     first: !sql
       .exec(
         "SELECT 1 FROM posts WHERE kind = ? AND id <> ? AND rowid < COALESCE((SELECT rowid FROM posts WHERE id = ?), 9e18) LIMIT 1",

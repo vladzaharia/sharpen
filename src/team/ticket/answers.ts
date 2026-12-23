@@ -245,12 +245,22 @@ export const deletedTwice = (
 
 /** A ticket pressed is answered with the ticket as it is now. No picture can be sent along, so the one it carries stays. */
 export function redrawn(message: Message, pressed: unknown): Message {
-  const seen = (
-    pressed as {
-      components?: { type: number; items?: { media?: { url?: string } }[] }[];
-    }
-  )?.components?.find((part) => part.type === 12)?.items?.[0]?.media?.url;
-  const url = seen?.startsWith("https://") ? seen : undefined;
+  type Gallery = {
+    type: number;
+    items?: { media?: { url?: string }; description?: string }[];
+  };
+  const picture = (of: unknown) =>
+    (of as { components?: Gallery[] })?.components?.find(
+      (part) => part.type === 12,
+    )?.items?.[0];
+  const seen = picture(pressed);
+  // A picture that says another time or rink than the words would mislead: the settled edit brings the new one.
+  const now = picture(message)?.description;
+  const stale = !!seen?.description && !!now && seen.description !== now;
+  const url =
+    !stale && seen?.media?.url?.startsWith("https://")
+      ? seen.media.url
+      : undefined;
   const { attachments: _none, ...sent } = outgoing(
     message,
     !!url,

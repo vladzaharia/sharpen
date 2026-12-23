@@ -55,6 +55,7 @@ export function weekTicket({
   roles = [],
   full = state === "full",
   was,
+  rinkWas,
 }: {
   game: TicketGame;
   state: TicketState;
@@ -70,24 +71,49 @@ export function weekTicket({
   full?: boolean;
   /** When the game was, if the ticket said so before. */
   was?: number;
+  /** Where the game was, if it has just changed rinks. */
+  rinkWas?: string;
 }): Message {
   const practice = game.kind === "practice";
   const rink = game.rink.trim();
   const to = (action: string) => `tm:game:${game.id}:${action}`;
+  const newTime = state === "moved_time" && !!was;
+  const newRink = state === "moved_rink" && !!rink && !!rinkWas;
+  const moved = newTime || newRink;
+  const [weekday, ...clockOfDay] = gameDay(game).split(" ");
+  const them = game.opponent ? `vs ${name(game.opponent)}` : versus(game);
+  const movedSay = newRink
+    ? `Moved to ${name(rink)}: ${gameWords(game)}`
+    : `Moved to ${clockOfDay.join(" ")}: ${[`${weekday} ${them}`, rink && name(rink)].filter(Boolean).join(", ")}`;
   return ticket({
     face,
-    say: practice
-      ? `Practice ${[gameDay(game), rink && name(rink)].filter(Boolean).join(", ")}. In or out?`
-      : `${gameWords(game)}. In or out?`,
-    note: full ? "Every spot is taken. In puts you on the waitlist" : undefined,
+    say: moved
+      ? movedSay
+      : practice
+        ? `Practice ${[gameDay(game), rink && name(rink)].filter(Boolean).join(", ")}. In or out?`
+        : `${gameWords(game)}. In or out?`,
+    note:
+      [
+        moved && "Who was in is still in",
+        full && "Every spot is taken. In puts you on the waitlist",
+      ]
+        .filter(Boolean)
+        .join(". ") || undefined,
     facts: [
+      newRink && [
+        "game_moved",
+        "Was",
+        [was && dayClock(was, game.time_zone), name(rinkWas)]
+          .filter(Boolean)
+          .join(", "),
+      ],
       [
         "clock",
         practice ? "On the ice" : "Puck drop",
         dateClock(game.starts_at, game.time_zone),
       ],
-      !!was && ["game_moved", "Was", dayClock(was, game.time_zone)],
-      kitFact(game, !practice),
+      !newRink && !!was && ["game_moved", "Was", dayClock(was, game.time_zone)],
+      kitFact(game, !practice && !moved),
       ...(lines ?? []),
       ...whoFacts(who, !lines),
       first && [
