@@ -18,6 +18,8 @@ export type SeasonData = SeasonView & {
   guildId: string;
 };
 
+type ClashGame = SeasonData["clashes"][number]["own"];
+
 export function useSeason(key: string, enabled: boolean) {
   const { guild, administrator } = useWorkspace();
   return useQuery({
@@ -61,9 +63,6 @@ function useGames(season: string | null, enabled: boolean) {
 
 const keyOf = (game: ListedGame) =>
   `${game.provider}:${game.league_ref}:${game.season_ref}`;
-
-const overlapping = (a: ListedGame, b: ListedGame) =>
-  a.team_id === b.team_id && a.starts_at < b.ends_at && b.starts_at < a.ends_at;
 
 /** A month of the year as a number that counts on. */
 export function monthOf(seconds: number, timeZone: string) {
@@ -138,14 +137,8 @@ export function Lanes({
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const [sheet, setSheet] = useState<string | null>(null);
-  const overlaps = data.schedule.some((team) => team.overlaps > 0);
   const season = useGames(data.id, data.schedule.length > 0).data?.filter(
     (game) => keyOf(game) === data.key,
-  );
-  const hand = useGames(null, overlaps).data?.filter(
-    (game) =>
-      game.source === "manual" &&
-      (game.status === "scheduled" || game.status === "postponed"),
   );
   const now = Math.floor(Date.now() / 1000);
   const first = data.firstGameAt ?? data.schedule[0]?.first ?? null;
@@ -274,7 +267,9 @@ export function Lanes({
                       style={at(line.x(game.starts_at), { "--i": i })}
                       data-past={game.starts_at < now || undefined}
                       data-tone={
-                        hand?.some((other) => overlapping(other, game))
+                        data.clashes.some((pair) =>
+                          pair.league.some((other) => other.id === game.id),
+                        )
                           ? "clash"
                           : game.problem === "held" ||
                               game.status === "postponed"
@@ -312,8 +307,7 @@ export function Lanes({
       {open && (
         <Overlaps
           team={open.name}
-          mine={(season ?? []).filter((game) => game.team_id === open.teamId)}
-          hand={(hand ?? []).filter((game) => game.team_id === open.teamId)}
+          pairs={data.clashes.filter((pair) => pair.teamId === open.teamId)}
           timeZone={data.timeZone}
           onClose={() => setSheet(null)}
         />
@@ -324,30 +318,24 @@ export function Lanes({
 
 function Overlaps({
   team,
-  mine,
-  hand,
+  pairs,
   timeZone,
   onClose,
 }: {
   team: string;
-  mine: ListedGame[];
-  hand: ListedGame[];
+  pairs: SeasonData["clashes"];
   timeZone: string;
   onClose: () => void;
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
-  const pairs = hand.flatMap((own) => {
-    const league = mine.filter((game) => overlapping(own, game));
-    return league.length ? [{ own, league }] : [];
-  });
   const first = pairs[0]?.own;
-  const to = (game: ListedGame) => ({
+  const to = (game: ClashGame) => ({
     to: "/games/$gameId" as const,
     params: { gameId: game.id },
     search: scopedSearch(search, guild),
   });
-  const row = (game: ListedGame, from: string) => (
+  const row = (game: ClashGame, from: string) => (
     <li key={game.id}>
       <Link {...to(game)}>
         <span>

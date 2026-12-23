@@ -107,6 +107,7 @@ function Calendar({ guild }: { guild: string }) {
     season: search.season === "" ? "all" : search.season,
     page: gamePage(search.page),
     q: search.q?.trim(),
+    goalie: search.goalie === "none" ? "none" : undefined,
   };
   // A small server returns the whole list. Keep one cache entry and local
   // filtering until a read indicates we need an individual page per filter.
@@ -281,7 +282,13 @@ function Games({
   const goalie = filters.goalie;
   const dates = useMemo(() => {
     if (page)
-      return { upcoming: page.upcoming, past: page.past, shown: data.games };
+      return {
+        upcoming: page.upcoming,
+        past: page.past,
+        shown: data.games,
+        counts: undefined,
+        lacking: page.lacking,
+      };
     const rows = data.games.filter(
       (game) =>
         !(

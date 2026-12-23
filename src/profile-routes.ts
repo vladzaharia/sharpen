@@ -450,6 +450,7 @@ export async function profileRoute(
               ? {
                   page: Number(url.searchParams.get("page")),
                   q: url.searchParams.get("q") ?? "",
+                  goalie: url.searchParams.get("goalie") === "none",
                 }
               : undefined,
         })),

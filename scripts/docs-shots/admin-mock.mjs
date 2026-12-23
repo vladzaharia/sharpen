@@ -226,6 +226,7 @@ export const season = {
     last: 1803619800,
     overlaps: 0,
   })),
+  clashes: [],
   start: { games: 26, teams: 2, posts: 26, channels: 2, previousLeft: null },
   rules: {
     options: [{ id: "rs1", name: "League rules 2026–27" }],

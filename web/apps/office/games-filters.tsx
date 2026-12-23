@@ -36,7 +36,7 @@ export function GameFilters({
 }) {
   const chips = data.teams.length > 1 && data.teams.length < 4;
   const select = data.teams.length > 3;
-  const short = upcoming && counts && (goalie || Boolean(lacking));
+  const short = upcoming && (goalie || Boolean(lacking));
   return (
     <div className="office-games__filters" aria-busy={busy || undefined}>
       <SearchField

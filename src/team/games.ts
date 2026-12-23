@@ -13,7 +13,7 @@ import { noteGoneGame } from "./gone-games";
 import { seasonRemoved } from "./league/active";
 import { checkedToday } from "./league/jobs";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "./limits";
-import { listSeats } from "./list-seats";
+import { listSeats, lacksGoalie } from "./list-seats";
 import {
   forgetUnsent,
   queueCancelled,
@@ -911,7 +911,7 @@ export type GameFilter = {
   season?: string;
   when?: "upcoming" | "past";
   /** Front Office uses season keys and includes manual games with every season. */
-  calendar?: { page: number; q: string };
+  calendar?: { page: number; q: string; goalie?: boolean };
 };
 
 const withSettings = (sql: Sql, game: GameRow) => ({
@@ -1251,8 +1251,8 @@ function calendarGames(
       ? calendar.page
       : 1;
   const needle = calendar.q.trim().toLowerCase();
-  const rows = sql.exec<Pick<GameRow, "id" | "ends_at" | "opponent" | "rink">>(
-    `SELECT id, ends_at, opponent, rink FROM games
+  const found = sql.exec<GameRow>(
+    `SELECT * FROM games
        WHERE archived_at IS NULL AND team_id IN (${scope.map(() => "?").join(",")})
          ${selected ? "AND (season_ref IS NULL OR (provider = ? AND league_ref = ? AND season_ref = ?))" : ""}
        ORDER BY ${order}`,
@@ -1261,7 +1261,14 @@ function calendarGames(
       ? [selected.provider, selected.league_ref, selected.season_ref]
       : []),
   );
-  let upcoming = 0,
+  const rows = found.toArray();
+  // Asked of every game still to be played, not only of the page shown.
+  const seats = listSeats(
+    sql,
+    rows.filter((game) => game.status === "scheduled" && game.ends_at >= now),
+  );
+  let lacking = 0,
+    upcoming = 0,
     ended = 0;
   let boundary: number | null = null;
   let last: string[] = [];
@@ -1274,6 +1281,8 @@ function calendarGames(
     )
       continue;
     const finished = game.ends_at < now;
+    if (!finished && lacksGoalie(seats.get(game.id))) lacking++;
+    else if (!finished && calendar.goalie && !past) continue;
     if (finished) ended++;
     else {
       upcoming++;
@@ -1311,6 +1320,7 @@ function calendarGames(
       pages,
       upcoming,
       past: ended,
+      lacking: past ? 0 : lacking,
       boundary,
       chooseSeason,
     },

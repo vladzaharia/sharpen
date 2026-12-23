@@ -310,6 +310,21 @@ export const seasonBase = {
       overlaps: 0,
     },
   ],
+  clashes: [1898204400, 1898809200].map((starts_at, index) => {
+    const game = (id, kind, opponent) => ({
+      id,
+      team_id: "t-blue",
+      kind,
+      opponent,
+      starts_at,
+      ends_at: starts_at + 4500,
+    });
+    return {
+      teamId: "t-blue",
+      own: game(`hand-${index}`, "practice", ""),
+      league: [game(`league-${index}`, "game", "Narwhals")],
+    };
+  }),
   start: {
     games: 26,
     teams: 2,

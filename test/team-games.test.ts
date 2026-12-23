@@ -18,6 +18,7 @@ import {
   toldBy,
   type Who,
 } from "../src/team/games";
+import { seasonView } from "../src/team/season";
 import { leagueDay } from "../src/team/league/feed";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "../src/team/limits";
 import { teamMessages } from "../src/team/messages";
@@ -971,6 +972,75 @@ describe("retrying a failed post", () => {
 });
 
 describe("games page data", () => {
+  it("sends each hand-added game with the season games it runs into, as counted", () =>
+    inServer(({ sql, blue }) => {
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, name, started_at, discovered_at) VALUES ('league', 'north', '7', 'North', 1, 1)",
+      );
+      const insert = (id: string, source: string, at: number) =>
+        sql.exec(
+          `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, opponent, source, provider, league_ref, season_ref, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, '2027-01-01', '18:00', '', ?, ?, ?, ?, 0, 0)`,
+          id,
+          blue,
+          at,
+          at + 3600,
+          ZONE,
+          source,
+          ...(source === "league" ? ["league", "north", "7"] : [null, null, null]),
+        );
+      insert("listed", "league", NOW + 7200);
+      insert("over", "manual", NOW + 9000);
+      insert("clear", "manual", NOW + 90000);
+      const view = seasonView(sql, "league:north:7", NOW, false);
+      expect(view?.schedule[0]?.overlaps).toBe(1);
+      expect(view?.clashes).toMatchObject([
+        { teamId: blue, own: { id: "over" }, league: [{ id: "listed" }] },
+      ]);
+    }));
+
+  it("keeps only games without a goalie when asked, past the first page", () =>
+    inServer(({ core, sql, blue }) => {
+      for (let i = 0; i < 301; i++)
+        sql.exec(
+          `INSERT INTO games (id, team_id, starts_at, ends_at, time_zone, local_date, local_time, rink, opponent, kind, source, time_by, rink_by, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, '2027-01-01', '18:00', '', 'Narwhals', 'game', 'manual', 'person', 'person', ?, ?)`,
+          `many-${i}`,
+          blue,
+          NOW + 3600 * (i + 1),
+          NOW + 3600 * (i + 2),
+          ZONE,
+          NOW,
+          NOW,
+        );
+      for (const id of ["g", "s"])
+        sql.exec(
+          "INSERT INTO people (id, name, number, origin) VALUES (?, ?, '', 'manual')",
+          id,
+          id,
+        );
+      sql.exec(
+        "INSERT INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at) VALUES ('g', '', 'goalie', 'self', 'm', 1)",
+      );
+      // A skater answers for the first and the last game, a goalie for one between.
+      for (const [game, person] of [
+        ["many-0", "s"],
+        ["many-1", "g"],
+        ["many-300", "s"],
+      ])
+        sql.exec(
+          "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at, guest, reconfirm) VALUES (?, ?, 'in', 'web', ?, 1, 1, 0, 0)",
+          game,
+          person,
+          person,
+        );
+      const view = gamesView(core, manager, NOW, {
+        calendar: { page: 1, q: "", goalie: true },
+      });
+      expect(view.page).toMatchObject({ lacking: 2, upcoming: 2, pages: 1 });
+      expect(view.games.map((item) => item.id)).toEqual(["many-0", "many-300"]);
+    }));
+
   const time = {
     timeZone: ZONE,
     team: { quietStart: "22:00", quietEnd: "07:00" },
@@ -1033,6 +1103,7 @@ describe("games page data", () => {
       const calendar = { page: 1, q: "" };
       const upcoming = gamesView(core, manager, NOW, { calendar });
       expect(upcoming.page).toEqual({
+        lacking: 0,
         number: 1,
         pages: 7,
         upcoming: 340,

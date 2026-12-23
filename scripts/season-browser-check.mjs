@@ -88,6 +88,7 @@ export async function checkSeasonChanges({
             games: 7,
             overlaps: 0,
           })),
+          clashes: [],
         },
       });
     }
