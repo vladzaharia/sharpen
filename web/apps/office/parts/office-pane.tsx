@@ -48,6 +48,12 @@ export type PaneRow = {
   /** One line each, under the name. */
   under?: readonly string[];
   end?: ReactNode;
+  /** A sign in place of a number. */
+  sign?: ReactNode;
+  /** Makes the row a button; without `end` it is a plain row. */
+  onPress?: () => void;
+  /** The row can be chosen but not now; it says why under the name. */
+  blocked?: boolean;
 };
 
 /** Names in a pane, each with a line and what stands at its end. */
@@ -60,18 +66,39 @@ export function PaneRows({
 }) {
   return (
     <ul className="office-pane__rows" aria-label={label}>
-      {rows.map((row) => (
-        <li key={row.key}>
-          {row.number !== undefined && <Plate number={row.number} size={36} />}
-          <span className="office-pane__who">
-            <b>{row.name}</b>
-            {row.under?.filter(Boolean).map((line) => (
-              <small key={line}>{line}</small>
-            ))}
-          </span>
-          {row.end && <span className="office-pane__end">{row.end}</span>}
-        </li>
-      ))}
+      {rows.map((row) => {
+        const body = (
+          <>
+            {row.sign}
+            {row.number !== undefined && (
+              <Plate number={row.number} size={36} />
+            )}
+            <span className="office-pane__who">
+              <b>{row.name}</b>
+              {row.under?.filter(Boolean).map((line) => (
+                <small key={line}>{line}</small>
+              ))}
+            </span>
+            {row.end && <span className="office-pane__end">{row.end}</span>}
+          </>
+        );
+        return (
+          <li key={row.key} data-blocked={row.blocked || undefined}>
+            {row.onPress || row.blocked ? (
+              <button
+                type="button"
+                className="office-pane__press"
+                disabled={row.blocked}
+                onClick={row.onPress}
+              >
+                {body}
+              </button>
+            ) : (
+              body
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

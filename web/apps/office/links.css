@@ -1,0 +1,23 @@
+@layer screens {
+  .office-links__records {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .office-links__records > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    padding-block: 10px;
+  }
+  .office-links__records > li + li {
+    border-block-start: 1px solid var(--rule);
+  }
+  .office-links__do {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}

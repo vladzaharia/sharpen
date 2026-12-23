@@ -479,8 +479,7 @@
   .players,
   .player-facts,
   .player-match,
-  .match-details,
-  .join-options {
+  .match-details {
     display: grid;
     min-inline-size: 0;
     grid-template-columns: minmax(0, 1fr);
@@ -499,10 +498,6 @@
   }
   .player-removal {
     justify-content: space-between;
-  }
-  .join-options label,
-  .join-options input {
-    cursor: pointer;
   }
   .player-facts,
   .player-match {
@@ -527,38 +522,6 @@
   }
   .match-details {
     gap: 2px;
-  }
-  .join-options {
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  .join-options > legend {
-    padding: 0 0 var(--space-xs);
-    color: var(--muted);
-    font-size: var(--text-action);
-  }
-  .join-options > label {
-    display: flex;
-    align-items: center;
-    min-block-size: var(--control-height);
-    gap: var(--space-sm);
-    padding-block: var(--space-xs);
-  }
-  .join-options > label + label {
-    border-block-start: 1px solid var(--line);
-  }
-  .join-options > label:has(:checked) {
-    font-weight: var(--weight-strong);
-  }
-  .join-options input {
-    flex: none;
-    margin: 0;
-  }
-  .join-options label:has(:disabled),
-  .join-options input:disabled {
-    color: var(--muted);
-    cursor: not-allowed;
   }
 }
 
