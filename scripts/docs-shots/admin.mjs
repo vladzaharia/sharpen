@@ -178,7 +178,7 @@ const screens = [
   {
     name: "overview",
     path: "/dashboard",
-    ready: (p) => text(p, "Recent syncs").waitFor(),
+    ready: (p) => text(p, "This week").waitFor(),
     photo: { fit: true },
   },
   {
@@ -186,7 +186,7 @@ const screens = [
     path: "/dashboard",
     only: "phone",
     role: "manager",
-    ready: (p) => text(p, "Recent syncs").waitFor(),
+    ready: (p) => text(p, "This week").waitFor(),
     act: (p) => openOfficeGroup(p, "Server"),
   },
   {
