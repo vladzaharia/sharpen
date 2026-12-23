@@ -6395,6 +6395,8 @@ export class Workshop extends DurableObject<Env> {
           (notice.id.startsWith("sub:") ||
             notice.id.startsWith("ca:") ||
             notice.id.includes(":answered:") ||
+            notice.id.includes(":moved:") ||
+            notice.id.includes(":cancelled:") ||
             notice.id.includes(":nudge:") ||
             notice.id.includes(":gameday:"))
         ) {

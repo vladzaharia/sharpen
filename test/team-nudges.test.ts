@@ -1818,6 +1818,47 @@ describe("moves and cancellations", () => {
     expect(await messageOf(id)).not.toContain("marked you");
   });
 
+  it.each([
+    [
+      "moved",
+      "UPDATE games SET starts_at = starts_at + 900 WHERE id = ?",
+      (g: string) => moveTo(g, GAME + 3600, "2030-01-03"),
+    ],
+    [
+      "cancelled",
+      "UPDATE games SET status = 'scheduled' WHERE id = ?",
+      (g: string) => callOff(g),
+    ],
+  ])(
+    "drops a %s DM that stops holding while the channel opens",
+    async (_, undo, change) => {
+      await seed();
+      const g = await game(GAME);
+      await answer(g, pc.id, "in");
+      await change(g);
+      expect(await dms()).toHaveLength(1);
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(AFTER * 1000));
+      await plan(AFTER);
+      let opened = 0;
+      const bodies: string[] = [];
+      await runInDurableObject(workshop(), async (instance, state) => {
+        outbound.mockImplementation(async (url, init) => {
+          if (String(url).endsWith("/users/@me/channels")) {
+            opened += 1;
+            state.storage.sql.exec(undo, g);
+          } else bodies.push(String(init?.body));
+          return Response.json({ id: nextId() });
+        });
+        await (
+          instance as unknown as { deliverNotices(): Promise<void> }
+        ).deliverNotices();
+      });
+      expect(opened).toBe(1);
+      expect(bodies).toEqual([]);
+    },
+  );
+
   it("drops a moved DM when the game moved again or the player answered, and a cancelled one after a restore", async () => {
     await seed();
     const g = await game(GAME);
