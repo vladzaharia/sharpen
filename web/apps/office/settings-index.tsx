@@ -279,10 +279,10 @@ export function SettingsIndex({
               params={{ teamId: team.id }}
               search={{ ...scopedSearch(search, guild), part: "film" }}
             >
-              <PlaceSign sign="icon:film" name="Film" />
+              <i />
               <span className="office-settings__what">
-                <strong>Film</strong>
-                <span>{team.on ? team.name : `${team.name} off`}</span>
+                <strong>{team.name}</strong>
+                {!team.on && <span>Off</span>}
               </span>
             </Link>
           </li>
