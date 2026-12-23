@@ -382,7 +382,9 @@ export function useDesk({
     },
     [],
   );
-  const showPlayer = own && !!index.lens && map;
+  // "In view" stays chosen away from the map, so the jersey stays read.
+  const showPlayer =
+    own && !!index.lens && (map || readFilter(eventFilter).view === "visible");
   const observations = useMotion(
     id,
     load,
