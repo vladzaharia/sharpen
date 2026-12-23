@@ -1,15 +1,17 @@
 import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Group, Plate } from "../../../packages/ui/src";
 import type { TeamEvent } from "../../../src/team/events";
+import { Task } from "../../shell/side";
+import { Styles } from "../../shell/styles";
 import { dayLabel } from "../../team/format";
-import { Button, ConfirmDialog, Notice, Sheet } from "../../ui";
+import { Button, ConfirmDialog, Notice } from "../../ui";
 import { CalendarTime } from "../calendar/row";
-import { PageSheet } from "../page-actions";
 import type { EventRow, ListedEvent, Saved } from "./event-model";
 import { fixtureLabel } from "./event-sheet";
+import sheets from "./event-sheets.css?url";
 import { GameContext } from "./game-announcements";
 import type { Game } from "./ops";
-import { PlayerRow } from "./parts";
 
 function EventContext({ event, zone }: { event: TeamEvent; zone: string }) {
   return (
@@ -66,7 +68,7 @@ export function AttachEvent({
   if (moving?.game)
     return (
       <ConfirmDialog
-        title="Move event to this game?"
+        title={`Move it to ${game.opponent || "this game"}?`}
         confirm="Move event"
         cancel="Keep link"
         busy={pending}
@@ -79,7 +81,14 @@ export function AttachEvent({
       </ConfirmDialog>
     );
   return (
-    <Sheet title="Add to game" busy={pending} onClose={onClose}>
+    <Task
+      title="Add to game"
+      paint="snow"
+      className="rally-event-task"
+      busy={pending}
+      onClose={onClose}
+    >
+      <Styles href={sheets} />
       <div className="stack">
         <GameContext game={game} />
         <Button variant="primary" disabled={pending} onClick={onAdd}>
@@ -105,12 +114,12 @@ export function AttachEvent({
                       <Button
                         variant="quiet"
                         disabled={pending}
-                        aria-label={`Link ${event.title} · ${dayLabel(event.startsAt, game.timeZone)} · ${event.place}`}
+                        aria-label={`${event.game ? "Move" : "Link"} ${event.title} · ${dayLabel(event.startsAt, game.timeZone)} · ${event.place}`}
                         onClick={() =>
                           event.game ? setMoving(event) : void link(event)
                         }
                       >
-                        Link
+                        {event.game ? "Move" : "Link"}
                       </Button>
                     </li>
                   ))}
@@ -119,11 +128,16 @@ export function AttachEvent({
             )
           ))}
       </div>
-    </Sheet>
+    </Task>
   );
 }
 
-const answerLabels = { in: "In", maybe: "Maybe", out: "Out" };
+/** The order in which replies are read everywhere. */
+export const REPLY_GROUPS = [
+  { answer: "in", name: "In" },
+  { answer: "maybe", name: "Maybe" },
+  { answer: "out", name: "Out" },
+] as const;
 
 export function EventReplies({
   event,
@@ -139,7 +153,13 @@ export function EventReplies({
 }) {
   const answers = listing?.answers;
   return (
-    <PageSheet title="Event replies" onClose={onClose}>
+    <Task
+      title="Replies"
+      paint="snow"
+      className="rally-event-task"
+      onClose={onClose}
+    >
+      <Styles href={sheets} />
       <div className="stack">
         <EventContext event={listing ?? event} zone={zone} />
         {failure ??
@@ -150,26 +170,25 @@ export function EventReplies({
           ) : !answers.length ? (
             <p>No replies yet.</p>
           ) : (
-            <>
-              {listing?.counts && (
-                <strong>
-                  {listing.counts.in} in · {listing.counts.maybe} maybe ·{" "}
-                  {listing.counts.out} out
-                </strong>
-              )}
-              <ul className="player-rows">
-                {answers.map((answer) => (
-                  <PlayerRow
-                    key={answer.personId}
-                    name={answer.name}
-                    number={answer.numeral}
-                    trailing={answerLabels[answer.answer]}
-                  />
-                ))}
-              </ul>
-            </>
+            REPLY_GROUPS.map(({ answer, name }) => {
+              const said = answers.filter((guest) => guest.answer === answer);
+              return (
+                said.length > 0 && (
+                  <Group key={answer} name={name} fact={said.length}>
+                    <ul className="rally-replies">
+                      {said.map((guest) => (
+                        <li key={guest.personId}>
+                          <Plate number={guest.numeral} />
+                          <span>{guest.name}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </Group>
+                )
+              );
+            })
           ))}
       </div>
-    </PageSheet>
+    </Task>
   );
 }

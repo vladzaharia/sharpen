@@ -1,0 +1,591 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link, useSearch } from "@tanstack/react-router";
+import {
+  AtSign,
+  Gavel,
+  Phone,
+  TriangleAlert,
+  UserRound,
+  Users,
+} from "lucide-react";
+import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
+import {
+  Action,
+  Actions,
+  Band,
+  Clock,
+  Group,
+  ListRow,
+  Poster,
+  RowList,
+  Sweater,
+} from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
+import { paintProps } from "../../../packages/ui/src/paint";
+import { Slab } from "../../../packages/ui/src/slab";
+import {
+  APPEAL_RECORD,
+  EVENT_TO_SEND,
+  GAME_LEAGUE_DECIDES,
+  GAME_NOT_SERVED,
+  GAME_SERVED,
+  gamesLeft,
+  NO_GAMES_TO_MARK,
+} from "../../../src/copy";
+import { Crest, clubCrest } from "../../brand";
+import { useRinkDay } from "../../session-clock";
+import { useFrame } from "../../shell/frame";
+import { Task, Touches } from "../../shell/side";
+import { Styles } from "../../shell/styles";
+import { dateLabel, dayLabel } from "../../team/format";
+import { Button, ConfirmDialog, Failure, toast } from "../../ui";
+import { usePageDetail } from "../../use-page-search";
+import { scopedSearch } from "../../workspace";
+import {
+  disciplineQuery,
+  type Home,
+  readFailure,
+  type TeamDiscipline,
+  useHome,
+} from "./data";
+import { ACTION, inAction, ourDeepPaint } from "./day/parts";
+import { firstName } from "./day/words";
+import { type DisciplinePayload, isDiscipline } from "./discipline-ops";
+import { gameLink } from "./game-links";
+import { useOnline, type ViewProps } from "./gameday";
+import { ListFailure } from "./home";
+import { PhoneRow, useContact } from "./phone";
+import { useNumbers } from "./players-read";
+import { useRallyQueues } from "./queues";
+import { appealLine, sitsOut, tally, ticks } from "./suspension-words";
+import styles from "./suspensions.css?url";
+
+type Suspension = TeamDiscipline["open"][number];
+type Match = Suspension["matches"][number];
+type Mark = "served" | "not-served";
+type Freed = { row: Suspension; at: number };
+
+const MARKS = [
+  { value: "served", label: GAME_SERVED },
+  { value: "not-served", label: GAME_NOT_SERVED },
+] as const;
+const snow = paintProps("snow");
+
+/** What this device has asked for and the server has not answered yet. */
+function useWaiting(team: string) {
+  const { offline } = useRallyQueues().game;
+  return useMemo(() => {
+    const marks = new Map<string, Mark>();
+    const appeals = new Set<string>();
+    for (const { payload } of offline.ops) {
+      if (!isDiscipline(payload) || (payload.teamId && payload.teamId !== team))
+        continue;
+      if (payload.action === "susp-game-mark")
+        marks.set(`${payload.personId}:${payload.gameId}`, payload.state);
+      else appeals.add(payload.id);
+    }
+    return { marks, appeals };
+  }, [offline.ops, team]);
+}
+
+/** Who sits in the box, how long, and what the reader may do about it. */
+export function Suspensions({ team, guild }: ViewProps) {
+  const online = useOnline();
+  const query = disciplineQuery(guild, team.id);
+  const read = useQuery({ ...query, refetchOnMount: "always" });
+  const { offline } = useRallyQueues().game;
+  const waiting = useWaiting(team.id);
+  const today = useRinkDay(read.data?.timeZone, read.data?.serverClock);
+  const home = useHome(guild, team.id);
+  const numbers = useNumbers(guild, team.id);
+  const seat = usePageDetail("suspension");
+  const [recording, setRecording] = useState<Suspension | null>(null);
+  const [person, setPerson] = useState<Suspension | null>(null);
+  const [changed, setChanged] = useState<string | null>(null);
+  const [freed, setFreed] = useState<Freed | null>(null);
+  const { pane } = useFrame();
+  const search = useSearch({ strict: false });
+
+  const paint = ourDeepPaint({ team } as unknown as Home);
+  const colors = team.jerseyColors?.home;
+  const page = (children: ReactNode, extra?: ReactNode) => (
+    <div className="rally-box">
+      <Styles href={styles} />
+      <Band paint={paint} className="rally-box__band">
+        {children}
+      </Band>
+      {extra}
+    </div>
+  );
+  const view = (name: string) => ({
+    to: "/apps/gameday/team/$view" as const,
+    params: { view: name },
+    search: scopedSearch(search, guild, { team: team.id }),
+  });
+
+  const failed = read.error || (!read.data && read.isPaused);
+  if (failed || !read.data) {
+    const error = failed ? readFailure(read.error, online) : null;
+    const status = (read.error as { status?: number } | null)?.status;
+    if (status === 401 || status === 403)
+      return (
+        <ListFailure
+          error={read.error}
+          online={online}
+          retry={() => void read.refetch()}
+        />
+      );
+    return page(
+      <>
+        <p className="rally-box__lede">Suspensions</p>
+        <div
+          className="rally-box__seats"
+          data-ghost={failed ? undefined : ""}
+          style={{ "--n": 2 } as CSSProperties}
+          aria-hidden
+        >
+          {[0, 1].map((at) => (
+            <div
+              key={at}
+              className="rally-box__seat"
+              style={{ "--i": at } as CSSProperties}
+            >
+              <span>
+                <Sweater />
+              </span>
+            </div>
+          ))}
+        </div>
+        <div {...snow} className="rally-box__boards">
+          {error ? (
+            <div className="rally-box__fault">
+              <Failure error={error} retry={() => void read.refetch()} />
+            </div>
+          ) : (
+            <p className="rally-box__ghosts" role="status">
+              <span className="sr-only">Loading suspensions</span>
+              <i />
+              <i />
+              <i />
+            </p>
+          )}
+        </div>
+      </>,
+    );
+  }
+
+  const { open } = read.data;
+  const send = async (payload: DisciplinePayload, row: Suspension) => {
+    const opId = crypto.randomUUID();
+    try {
+      await offline.queue.enqueue(payload, opId);
+    } catch (error) {
+      toast((error as Error).message, "error");
+      return null;
+    }
+    void offline.queue.replay();
+    const end = await offline.queue.outcome(opId);
+    // It waits, or the queue has told the refusal.
+    if (!end) return null;
+    if (!("result" in end)) {
+      if (/changed/i.test(String((end as { error?: unknown }).error)))
+        setChanged(row.id);
+      return null;
+    }
+    const result = end.result as {
+      conflict?: unknown;
+      current?: { version?: number };
+    };
+    if (result.conflict) {
+      setChanged(row.id);
+      return null;
+    }
+    return result.current ?? {};
+  };
+  const mark = async (row: Suspension, match: Match, state: Mark) => {
+    setChanged(null);
+    const saved = await send(
+      {
+        action: "susp-game-mark",
+        teamId: team.id,
+        gameId: match.gameId,
+        personId: row.personId,
+        state,
+        expectedVersion: match.version,
+      },
+      row,
+    );
+    if (!saved) return;
+    if (state !== "served") {
+      setFreed(null);
+      return;
+    }
+    if (row.remaining !== 1 || match.state === "served") return;
+    // Only now is the last game on the server's books.
+    setFreed({
+      row: { ...row, served: row.served + 1, remaining: 0 },
+      at: Math.max(0, open.indexOf(row)),
+    });
+    toast(`${firstName(row.name)} can play again`, "success", {
+      scope: `freed:${row.id}`,
+      undo: () =>
+        void mark(
+          row,
+          { ...match, state: "served", version: Number(saved.version) },
+          "not-served",
+        ),
+    });
+  };
+
+  const boxed = open.filter(({ id }) => id !== freed?.row.id);
+  const seated = [...boxed];
+  if (freed) seated.splice(freed.at, 0, freed.row);
+  const shown =
+    seated.find(({ id }) => id === seat.value) ??
+    (freed && !seat.value ? freed.row : seated[0]);
+
+  if (!shown) {
+    return page(
+      <>
+        <div className="rally-box__zero" aria-hidden>
+          <Clock time="0:00" />
+        </div>
+        <div {...snow} className="rally-box__boards rally-box__boards--none">
+          <Poster as="h2" lines={["Nobody", "in the box"]} cap={0.2} />
+          <p className="rally-box__line">No open suspensions</p>
+          <Link
+            {...view("players")}
+            className={`${buttonClass({ variant: "primary", wide: true })} rally-box__main`}
+          >
+            <Users aria-hidden /> Players
+          </Link>
+        </div>
+      </>,
+    );
+  }
+
+  const free = shown.id === freed?.row.id;
+  const appeal = free ? null : appealLine(shown, today);
+  const sending = waiting.appeals.has(shown.id);
+  const mayAppeal = !free && shown.canAppeal && !shown.appealSentOn;
+  const name = firstName(shown.name);
+  const coming = free
+    ? []
+    : sitsOut(home.data?.upcoming ?? [], shown.remaining);
+  const below = (
+    <div className="rally-box__below">
+      {!free && (
+        <Group
+          name="Games"
+          fact={tally(shown)}
+          none={shown.matches.length ? undefined : NO_GAMES_TO_MARK}
+        >
+          {shown.matches.length > 0 && (
+            <ul className="rally-box__games">
+              {[...shown.matches].reverse().map((match) => {
+                const held = waiting.marks.get(
+                  `${shown.personId}:${match.gameId}`,
+                );
+                return (
+                  <li key={match.gameId}>
+                    <Crest
+                      team={clubCrest({
+                        name: match.opponent || "TBD",
+                        logo: null,
+                        color: null,
+                      })}
+                      size={40}
+                      decorative
+                    />
+                    <span className="rally-box__against">
+                      <strong>{match.opponent || "TBD"}</strong>
+                      <small>
+                        {dateLabel(match.date)}
+                        {held
+                          ? ` · ${EVENT_TO_SEND}`
+                          : match.state === "league-decides"
+                            ? ` · ${GAME_LEAGUE_DECIDES}`
+                            : ""}
+                      </small>
+                    </span>
+                    <Slab
+                      label={`${dateLabel(match.date)} against ${match.opponent || "TBD"}`}
+                      options={MARKS}
+                      value={
+                        match.state === "served" || match.state === "not-served"
+                          ? match.state
+                          : null
+                      }
+                      pending={held}
+                      disabled={Boolean(held) || !shown.canMark}
+                      onChange={(state: Mark) => {
+                        if (state !== match.state)
+                          void mark(shown, match, state);
+                      }}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Group>
+      )}
+      {coming.length > 0 && (
+        <Group name="Sits out next">
+          <RowList label="Sits out next" cells={{ lead: true, last: true }}>
+            {coming.map((game) => (
+              <ListRow
+                key={game.id}
+                name={game.opponent || "TBD"}
+                meta={dayLabel(game.startsAt, read.data.timeZone)}
+                lead={
+                  <Crest
+                    team={clubCrest({
+                      name: game.opponent || "TBD",
+                      logo: game.opponentLogo ?? null,
+                      color: game.opponentColor ?? null,
+                    })}
+                    size={32}
+                    decorative
+                  />
+                }
+                open={
+                  <Link
+                    {...gameLink(
+                      search,
+                      guild,
+                      { id: game.id, teamId: team.id },
+                      "game",
+                      false,
+                    )}
+                  />
+                }
+              />
+            ))}
+          </RowList>
+        </Group>
+      )}
+      <Group name="Team">
+        <RowList label="Team" cells={{ last: true }}>
+          <ListRow name="Players" open={<Link {...view("players")} />} />
+          <ListRow name="Team events" open={<Link {...view("events")} />} />
+        </RowList>
+      </Group>
+    </div>
+  );
+
+  return page(
+    <>
+      <p className="rally-box__lede">
+        {boxed.length ? `${boxed.length} suspended` : "Suspensions"}
+      </p>
+      <fieldset
+        className="rally-box__seats"
+        data-many={seated.length > 2 || undefined}
+        style={{ "--n": Math.max(2, seated.length) } as CSSProperties}
+      >
+        <legend className="sr-only">Suspended players</legend>
+        {seated.map((row, at) => (
+          <button
+            key={row.id}
+            type="button"
+            className="rally-box__seat"
+            data-freed={row.id === freed?.row.id || undefined}
+            aria-pressed={row.id === shown.id}
+            aria-label={`${row.name}, ${
+              row.id === freed?.row.id ? "can play" : gamesLeft(row.remaining)
+            }`}
+            style={{ "--i": at } as CSSProperties}
+            onClick={() => {
+              if (row.id !== freed?.row.id) setFreed(null);
+              setChanged(null);
+              seat.open(row.id);
+            }}
+          >
+            <span>
+              <Sweater number={numbers.get(row.personId)} colors={colors} />
+            </span>
+            <b aria-hidden>{firstName(row.name)}</b>
+          </button>
+        ))}
+        {seated.length === 1 && (
+          <div
+            className="rally-box__seat"
+            style={{ "--i": 1 } as CSSProperties}
+          />
+        )}
+      </fieldset>
+      <div {...snow} className="rally-box__boards">
+        {changed === shown.id && (
+          <p className="rally-box__trouble" role="alert">
+            <TriangleAlert aria-hidden />
+            <span>The ruling changed. Review it again.</span>
+            <button type="button" onClick={() => setChanged(null)}>
+              OK
+            </button>
+          </p>
+        )}
+        <div
+          className="rally-box__words"
+          key={shown.id}
+          data-free={free || undefined}
+        >
+          <Poster
+            as="h2"
+            lines={[free ? `${name} can play` : `${name} sits out`]}
+            cap={0.14}
+          />
+          <p className="rally-box__length">
+            <span>{free ? tally(shown) : gamesLeft(shown.remaining)}</span>
+            {ticks(shown).length > 0 && (
+              <span className="rally-box__ticks" aria-hidden>
+                {ticks(shown).map((on, index) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: a tick is its place
+                  <i key={index} data-on={on || undefined} />
+                ))}
+              </span>
+            )}
+          </p>
+          {!free && (
+            <p className="rally-box__line">
+              <span>Since {dateLabel(shown.onDate)}</span>
+              {sending ? (
+                <span>Appeal waits to send</span>
+              ) : (
+                appeal && (
+                  <span data-soon={appeal.soon || undefined}>
+                    {appeal.text}
+                  </span>
+                )
+              )}
+            </p>
+          )}
+        </div>
+        <div className="rally-box__stand">
+          {mayAppeal && (
+            <Button
+              variant="primary"
+              size="big"
+              wide
+              className="rally-box__main"
+              disabled={sending}
+              onClick={() => setRecording(shown)}
+            >
+              <Gavel aria-hidden /> {APPEAL_RECORD}
+            </Button>
+          )}
+          <Reach
+            key={shown.personId}
+            guild={guild}
+            team={team.id}
+            row={shown}
+            onPlayer={() => setPerson(shown)}
+          />
+        </div>
+      </div>
+      {recording && (
+        <ConfirmDialog
+          title={`${firstName(recording.name)}’s appeal sent?`}
+          confirm={APPEAL_RECORD}
+          cancel="Not yet"
+          onClose={() => setRecording(null)}
+          onConfirm={() => {
+            const row = recording;
+            setRecording(null);
+            void send(
+              {
+                action: "susp-appeal",
+                teamId: read.data.teamId,
+                id: row.id,
+                expectedVersion: row.version,
+              },
+              row,
+            );
+          }}
+        >
+          <p>
+            Record it only when the league has it. This cannot be taken back.
+          </p>
+        </ConfirmDialog>
+      )}
+      {person && (
+        <Task
+          title={person.name}
+          paint={paint}
+          onClose={() => setPerson(null)}
+          className="rally-person"
+        >
+          <Styles href={styles} />
+          <div className="rally-person__top">
+            <Poster
+              as="p"
+              lines={[tally(person), gamesLeft(person.remaining)]}
+              cap={0.16}
+            />
+            <Sweater number={numbers.get(person.personId)} colors={colors} />
+          </div>
+          <PhoneRow
+            guild={guild}
+            csrf={read.data.csrf}
+            team={team.id}
+            personId={person.personId}
+          />
+          <RowList label={person.name} cells={{ last: true }}>
+            <ListRow name="Players" open={<Link {...view("players")} />} />
+          </RowList>
+        </Task>
+      )}
+    </>,
+    pane ? (
+      <Touches of={`box:${shown.id}`} title={name} paint="black">
+        {below}
+      </Touches>
+    ) : (
+      below
+    ),
+  );
+}
+
+/** The ways to reach the player, and the rest about them. */
+function Reach({
+  guild,
+  team,
+  row,
+  onPlayer,
+}: {
+  guild: string;
+  team: string;
+  row: Suspension;
+  onPlayer: () => void;
+}) {
+  const { contact } = useContact(guild, team, row.personId);
+  const discord =
+    contact?.discordId && /^\d{17,20}$/.test(contact.discordId)
+      ? `https://discord.com/users/${contact.discordId}`
+      : null;
+  return (
+    <Actions className="rally-box__reach">
+      {contact?.phone ? (
+        <Action sign={<Phone aria-hidden />} href={`tel:${contact.phone}`}>
+          Call
+        </Action>
+      ) : (
+        <Action
+          sign={<Phone aria-hidden />}
+          disabled={!contact}
+          onClick={onPlayer}
+        >
+          Add number
+        </Action>
+      )}
+      {discord && (
+        <a className={ACTION} href={discord} target="_blank" rel="noreferrer">
+          {inAction(<AtSign aria-hidden />, "Discord")}
+        </a>
+      )}
+      <Action sign={<UserRound aria-hidden />} onClick={onPlayer}>
+        Player
+      </Action>
+    </Actions>
+  );
+}

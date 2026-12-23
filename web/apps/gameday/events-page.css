@@ -1,0 +1,253 @@
+@layer screens {
+  .old-page:has(> .gd-home > .rally-events) {
+    gap: 0;
+    padding: 0;
+  }
+  .gd-home:has(> .rally-events) {
+    --gutter: var(--pad);
+    padding: 0;
+  }
+  .rally-events {
+    --rise: calc(100cqi * var(--tan, 0));
+    container: table / inline-size;
+    min-inline-size: 0;
+  }
+  .rally-events__band {
+    margin: 0;
+  }
+  .rally-events__band > .ui-band__field {
+    padding: calc(var(--head) + var(--safe-top) + var(--rise) + 8px)
+      var(--pad-r) calc(var(--rise) + 14px) var(--pad);
+  }
+  .rally-events__lede {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 0 8px;
+    font-size: var(--t-lead);
+    font-stretch: 80%;
+    font-weight: 850;
+    line-height: 1;
+  }
+  .rally-events__lede > small {
+    margin-inline-start: auto;
+    font-size: 1rem;
+  }
+  .rally-events__facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+    font-weight: 700;
+  }
+  .rally-events__facts > li {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .rally-events__facts svg {
+    flex: none;
+    inline-size: 18px;
+    block-size: 18px;
+  }
+  .rally-events__facts a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    color: inherit;
+    text-underline-offset: 3px;
+  }
+  .rally-events__trouble {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-block-size: 44px;
+    margin: 0 calc(var(--pad-r) * -1) 16px calc(var(--pad) * -1);
+    padding: 0 var(--pad-r) 0 var(--pad);
+    background: #000;
+    color: #fff;
+    font-weight: 650;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .rally-events__trouble > span {
+    flex: 1;
+  }
+  .rally-events__trouble > svg {
+    flex: none;
+    inline-size: 20px;
+    color: #ffbd60;
+  }
+  .rally-events__trouble > button {
+    min-block-size: 44px;
+    padding: 0 2px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .rally-table {
+    --w: calc(92cqi / var(--seats));
+    margin: calc(var(--rise) * 0.75) calc(var(--pad-r) * -1) 8px
+      calc(var(--pad) * -1);
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .rally-table__side {
+    display: flex;
+    justify-content: center;
+    padding-inline: 4cqi;
+  }
+  .rally-table__side[data-side="far"] {
+    position: relative;
+    block-size: calc(var(--w) * 0.86);
+  }
+  .rally-table__side[data-side="near"] {
+    position: relative;
+    z-index: 2;
+    margin-block-start: 6px;
+  }
+  .rally-table__chair {
+    position: relative;
+    flex: 0 0 calc(100% / var(--seats));
+  }
+  .rally-table__chair .ui-sweater {
+    display: block;
+    inline-size: 112%;
+    block-size: auto;
+    margin-inline: -6%;
+  }
+  .rally-table__side[data-side="far"] .ui-sweater {
+    position: absolute;
+    inset-block-end: calc(var(--w) * -0.2);
+    inset-inline-start: 0;
+  }
+  .rally-table__chair[data-maybe] {
+    opacity: 0.45;
+  }
+  .rally-table__free {
+    display: block;
+    inline-size: 82%;
+    aspect-ratio: 1;
+    margin: 6px auto 0;
+    border: 3px dashed color-mix(in srgb, currentcolor 55%, transparent);
+    border-radius: 10px;
+  }
+  .rally-table__side[data-side="far"] .rally-table__free {
+    position: absolute;
+    inset-block-end: calc(var(--w) * -0.27);
+    inset-inline: 9%;
+  }
+  .rally-table__top {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-block-size: 54px;
+    padding: 8px 5cqi 14px;
+    background: #000;
+    color: #f3f7f8;
+    font-size: min(var(--t-title), 7.2cqi);
+    font-stretch: 74%;
+    font-weight: 850;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .rally-table__top > button {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .rally-table__top > button:focus-visible {
+    outline: 3px solid currentcolor;
+  }
+  .rally-table__top small {
+    color: #c3ccd1;
+    font-size: min(1.0625rem, 4.4cqi);
+    font-stretch: 82%;
+    font-weight: 750;
+  }
+  .rally-table[data-off] {
+    filter: grayscale(1);
+    opacity: 0.66;
+  }
+  .rally-table[data-ghost] {
+    opacity: 0.35;
+  }
+  .rally-table[data-ghost] .rally-table__top > * {
+    visibility: hidden;
+  }
+  .rally-events__stand {
+    margin-block-start: 18px;
+  }
+  .rally-events__below {
+    padding: 18px var(--pad-r) calc(var(--nav, 0px) + 24px) var(--pad);
+  }
+  @media (min-width: 48em) {
+    .rally-table {
+      margin-block-start: calc(var(--rise) * 1.05);
+    }
+    .rally-table__top {
+      min-block-size: 76px;
+      font-size: 2.5rem;
+    }
+    .rally-table__top small {
+      font-size: 1.375rem;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .rally-events__band > .ui-band__field {
+      display: flex;
+      flex-direction: column;
+      min-block-size: 100dvh;
+    }
+    .rally-events__facts {
+      gap: 30px;
+    }
+    .rally-table {
+      margin-block: auto;
+      padding-block-start: 30px;
+    }
+    .rally-events__stand {
+      margin-block-start: auto;
+    }
+  }
+}
+/* The replies stand in the page or in the pane beside it. */
+@layer screens {
+  .rally-events__replies h3 {
+    display: flex;
+    justify-content: space-between;
+    margin: 12px 0 4px;
+    font-size: var(--t-lead);
+  }
+  .rally-events__replies ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .rally-events__replies li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-block-size: 52px;
+    font-weight: 700;
+  }
+}

@@ -100,6 +100,7 @@ const VIEW_NAMES: Record<string, string> = {
   blocked: BLOCKED_PEOPLE,
   calendar: "Calendar",
   discipline: "Suspensions",
+  events: "Team events",
   "find-sub": "Find sub",
   hone: "Hone",
   players: "Players",
@@ -193,7 +194,9 @@ function TeamView({ view }: { view: string }) {
   const online = useOnline();
   const list = useToday(guild);
   const calendar = view === "calendar";
-  const detail = view === "find-sub" || view === "discipline";
+  const detail = view === "find-sub";
+  // The box and the table run to the edges and carry the first words themselves.
+  const bare = view === "discipline" || view === "events";
   // Reconfirm the captain's grant on a fresh entry. A failed request must
   // never leave a private team's name, menu or actions on screen.
   const waiting =
@@ -232,7 +235,9 @@ function TeamView({ view }: { view: string }) {
         view === "subs" ||
         view === "settings"
           ? "own"
-          : "low"
+          : bare
+            ? "bare"
+            : "low"
       }
       back={
         detail || (!team && !list.isLoading && !waiting)

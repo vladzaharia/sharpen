@@ -13,22 +13,17 @@ import {
   EVENT_WHO,
 } from "../../../src/copy";
 import type { TeamEvent } from "../../../src/team/events";
+import { Task } from "../../shell/side";
+import { Styles } from "../../shell/styles";
 import { zoneLabel } from "../../team/format";
-import {
-  Button,
-  Failure,
-  Field,
-  Form,
-  Notice,
-  Sheet,
-  TextField,
-} from "../../ui";
+import { Button, Failure, Field, Form, Notice, TextField } from "../../ui";
 import {
   type EventFormProps,
   fixtureLabel,
   safeDate,
   useEventForm,
 } from "./event-form";
+import sheets from "./event-sheets.css?url";
 
 export { fixtureLabel };
 
@@ -57,8 +52,10 @@ export function EventSheet(
   } = useEventForm(props);
 
   return (
-    <Sheet
+    <Task
       title={event ? EVENT_EDIT : EVENT_ADD}
+      paint="snow"
+      className="rally-event-task"
       busy={busy}
       onClose={onClose}
       footer={
@@ -87,6 +84,7 @@ export function EventSheet(
         </>
       }
     >
+      <Styles href={sheets} />
       <Form
         id={form}
         className="stack gd-event-form"
@@ -110,6 +108,7 @@ export function EventSheet(
           value={fields.title}
           onChange={set("title")}
         />
+        {!game?.team && <p className="gd-contact-who">{EVENT_WHO}</p>}
         <TextField
           label={EVENT_PLACE_LABEL}
           error={on("place")}
@@ -201,10 +200,9 @@ export function EventSheet(
             <Unlink size={16} aria-hidden /> Unlink from game
           </Button>
         )}
-        {!game?.team && <p className="gd-contact-who">{EVENT_WHO}</p>}
         {refusal && <Notice tone="error">{refusal}</Notice>}
       </Form>
       {dialog}
-    </Sheet>
+    </Task>
   );
 }

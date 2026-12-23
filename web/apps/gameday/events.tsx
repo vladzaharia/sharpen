@@ -5,7 +5,6 @@ import {
   EVENT_ADDED,
   EVENT_CANCEL,
   EVENT_CANCEL_DONE,
-  EVENT_CANCEL_TITLE,
   EVENT_CANCELLED_BADGE,
   EVENT_EDIT,
   EVENT_EDIT_ROW,
@@ -165,7 +164,7 @@ function CancelEvent({
   const [error, setError] = useState<Error | null>(null);
   return (
     <ConfirmDialog
-      title={EVENT_CANCEL_TITLE}
+      title={`Cancel ${event.title}?`}
       confirm={EVENT_CANCEL}
       cancel={EVENT_KEEP}
       tone="danger"
@@ -192,7 +191,7 @@ function CancelEvent({
           <small>{meta(event, zone)}</small>
         </span>
       </div>
-      <p className="gd-told">{EVENT_NO_MESSAGE}</p>
+      <p className="gd-told">It cannot be restored. {EVENT_NO_MESSAGE}</p>
     </ConfirmDialog>
   );
 }
@@ -620,6 +619,19 @@ export function useTeamEvents({
     cancel: (id: string) => {
       const event = target(id);
       if (event) setLayer({ kind: "cancel", event });
+    },
+    /** The game has moved and the event stays where it is. */
+    keep: async (id: string): Promise<Saved | undefined> => {
+      const event = target(id);
+      if (!event?.game) return;
+      return send({
+        action: "event-edit",
+        team,
+        eventId: event.id,
+        expectedVersion: event.version,
+        gameId: event.game.id,
+        confirmGameStartsAt: event.game.startsAt,
+      });
     },
     /** The write behind the calendar's own sheet, which adds every kind. */
     save,
