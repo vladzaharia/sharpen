@@ -380,7 +380,16 @@ describe("weekly posts", () => {
 
   it("posts a message deleted in Discord again once, and stops the second time", async () => {
     expectLogs("post_unavailable");
-    await pass();
+    // An edit that would say the same is not sent, so each step changes what Kraken's post shows.
+    const spotted = async (left: number, time: string) => {
+      const sessions = fixtureSessions().map((s) =>
+        s.rinkId === "kraken" ? { ...s, spots: { left, capacity: 34 } } : s,
+      );
+      feed.weeks.set(WEEK, snapshotOf(WEEK, sessions, `spots-${left}`));
+      now(time);
+      await pass();
+    };
+    await spotted(20, "2026-12-14T02:00:00Z");
     const usual = outbound.getMockImplementation() as typeof fetch;
     outbound.mockImplementation(async (url, init) => {
       const answer = await usual(url, init);
@@ -388,23 +397,14 @@ describe("weekly posts", () => {
         ? Response.json({ code: 10008 }, { status: 404 })
         : answer;
     });
-    const kraken = `sp:${PAST}:kraken`;
-    const edit = () =>
-      runInDurableObject(workshop(), (_instance, state) => {
-        state.storage.sql.exec(
-          "UPDATE posts SET revision = revision + 1, next_attempt = 0 WHERE id = ?",
-          kraken,
-        );
-      });
     calls.length = 0;
-    await edit();
-    await pass();
+    await spotted(0, "2026-12-14T02:05:00Z");
     expect(sent("POST").map(named)).toEqual(["kraken"]);
     calls.length = 0;
-    await edit();
-    await pass();
+    await spotted(20, "2026-12-14T02:10:00Z");
     expect(sent("PATCH")).toHaveLength(1);
     expect(sent("POST")).toHaveLength(0);
+    const kraken = `sp:${WEEK}:kraken`;
     expect((await spPosts()).find((p) => p.id === kraken)?.active).toBe(0);
   });
 
@@ -450,7 +450,7 @@ describe("weekly posts", () => {
     now("2026-12-14T02:00:00Z");
     await pass();
     calls.length = 0;
-    feed.weeks.set(WEEK, snapshotOf(WEEK, spotted(19), "s2"));
+    feed.weeks.set(WEEK, snapshotOf(WEEK, spotted(0), "s2"));
     now("2026-12-14T02:05:00Z");
     await pass();
     expect(sent("PATCH").map(named)).toEqual(["kraken"]);
@@ -1093,7 +1093,11 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     // Published by the code before drop-ins: its phases, the new-format week stored beside them.
     await sql((db) => {
       for (const [id, phase] of Object.entries(LEGACY_PHASES))
-        db.exec("UPDATE posts SET published_phase = ? WHERE id = ?", phase, id);
+        db.exec(
+          "UPDATE posts SET published_phase = ?, sent_hash = NULL WHERE id = ?",
+          phase,
+          id,
+        );
     });
     const before = (await spPosts()).map((p) => [p.id, p.message_id]);
     const grouped: Session = {
@@ -1174,7 +1178,11 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
         );
       }
       for (const [id, phase] of Object.entries(LEGACY_PHASES))
-        db.exec("UPDATE posts SET published_phase = ? WHERE id = ?", phase, id);
+        db.exec(
+          "UPDATE posts SET published_phase = ?, sent_hash = NULL WHERE id = ?",
+          phase,
+          id,
+        );
     });
     await evictDurableObject(workshop());
     const before = (await spPosts()).map((p) => [p.id, p.message_id]);
@@ -1287,7 +1295,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
       d.rinkId === "kraken" && d.spots
         ? {
             ...d,
-            spots: { left: d.spots.left - 1, capacity: d.spots.capacity },
+            spots: { left: 0, capacity: d.spots.capacity },
           }
         : d,
     );

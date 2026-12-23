@@ -1164,7 +1164,7 @@
           "style": 2
         },
         {
-          "label": "Next",
+          "label": "{{e:game}} Next",
           "style": 2
         }
       ]

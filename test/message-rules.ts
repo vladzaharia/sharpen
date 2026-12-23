@@ -317,7 +317,7 @@ export function messageViolations(message: unknown): string[] {
       // "Next" pages a list, except the private view of the next game.
       const paging =
         /^(?:Previous|Next)$/.test(label) &&
-        !/^tm:(?:me|dm):.*:next$/.test(control.custom_id);
+        !/^tm:(?:me|dm):.*:(?:next|my-games)$/.test(control.custom_id);
       const icon = paging ? undefined : actionEmoji(control.custom_id);
       // A button may carry less than the map gives (a control that shares an id with another meaning), never more.
       if (
