@@ -19,14 +19,17 @@ import {
 } from "react";
 import { cycles } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
+import { officeAccess } from "../../../src/core/office";
 import { Crest, clubCrest } from "../../brand";
 import {
   appsQuery,
+  embedded,
   type GrindCounts,
   get,
   rememberServer,
   workspaceKey,
 } from "../../client";
+import { accountPath } from "../../hosts";
 import { grindPaths, isGrindPath, routePaths } from "../../routes";
 import { WorkStyles } from "../../sharpening";
 import { GrindAccount } from "../../shell/account/grind";
@@ -140,6 +143,7 @@ export function GrindFrame() {
 
   // Discord's own parameters stay with every link inside its window.
   const kept = JSON.stringify(scopedSearch(search, guild));
+  const posts = !embedded && officeAccess(scope).sharpening;
   const { entries, bar } = useMemo(
     () =>
       grindPlaces(
@@ -147,8 +151,9 @@ export function GrindFrame() {
           path +
           router.options.stringifySearch({ ...JSON.parse(kept), ...values }),
         bench?.event,
+        { posts, account: embedded ? undefined : accountPath() },
       ),
-    [kept, router, bench?.event],
+    [kept, router, bench?.event, posts],
   );
   const on = moduleOn(scope, "sharpening");
   // One small read for what no page at hand says. Every save of the server reads it again.

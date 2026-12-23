@@ -156,15 +156,18 @@ export function syncProductHead(path: string) {
   manifest.setAttribute("href", manifestPath(id, false));
 }
 
+/** The account page as the router knows it. */
+export const accountPath = (
+  origin = globalThis.location?.origin ?? CANONICAL_ORIGIN,
+) =>
+  hostMode(new URL(origin).hostname) === "single" ? PINNED_ACCOUNT : "/signin";
+
 /** A shared host keeps explicit sign-in links separate from the account page. */
 export function accountHref(
   guild?: string,
   origin = globalThis.location?.origin ?? CANONICAL_ORIGIN,
 ) {
-  const path =
-    hostMode(new URL(origin).hostname) === "single"
-      ? PINNED_ACCOUNT
-      : "/signin";
+  const path = accountPath(origin);
   return publicUrl(
     guild ? `${path}?guild=${encodeURIComponent(guild)}` : path,
     origin,

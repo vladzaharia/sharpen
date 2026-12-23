@@ -9,6 +9,8 @@ import { grindPaths, routePaths } from "../../routes";
 export function grindPlaces(
   link: (path: string, values?: Search) => string,
   event?: string,
+  /** What the reader has: the server's session posts, and the path of their account. */
+  who: { posts?: boolean; account?: string } = {},
 ): { entries: Entry[]; bar: Bar } {
   const entry = (sign: Entry["sign"], name: string, to: string): Entry => ({
     id: `sharpening ${name}`,
@@ -16,6 +18,11 @@ export function grindPlaces(
     sign,
     name,
     to,
+  });
+  const foot = (sign: Entry["sign"], name: string, to: string): Entry => ({
+    ...entry(sign, name, to),
+    id: `settings ${name}`,
+    group: "settings",
   });
   const bench = link(routePaths.scan, { event });
   const walkIn = entry(
@@ -71,6 +78,30 @@ export function grindPlaces(
       {
         ...entry("icon:chart-column", "Reports", link(grindPaths.reports)),
         words: "export csv",
+      },
+      ...(who.posts
+        ? [
+            {
+              ...foot(
+                "icon:message-square",
+                "Session posts",
+                link("/settings/sharpening", { part: "posts" }),
+              ),
+              words: "settings",
+            },
+          ]
+        : []),
+      ...(who.account
+        ? [
+            {
+              ...foot("icon:key-round", "Account", link(who.account)),
+              words: "settings sign in",
+            },
+          ]
+        : []),
+      {
+        ...foot("icon:circle-help", "Help", "/docs/player/sharpeners"),
+        words: "guide",
       },
     ],
   };
