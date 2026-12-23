@@ -10,7 +10,7 @@
     align-items: center;
     gap: 0 4px;
     min-block-size: 44px;
-    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    margin-inline: calc(var(--pad) * -1);
     padding-inline: var(--pad);
     background: var(--block);
     color: var(--ink);
@@ -51,6 +51,14 @@
     font-weight: 750;
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+  /* Beside the page, the line keeps to the column of the form. */
+  .shell-side--task .rally-note__line {
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+  .shell-side--task .rally-note__line[data-failed] {
+    padding-inline-start: 10px;
   }
   .rally-note__form textarea {
     block-size: 96px;
