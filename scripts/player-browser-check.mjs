@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { chromium, webkit } from "playwright";
+import { chromium, webkit } from "./browsers.mjs";
 import { PINNED_NOW } from "./player-checks/fixture.mjs";
 import { tally } from "./tally.mjs";
 

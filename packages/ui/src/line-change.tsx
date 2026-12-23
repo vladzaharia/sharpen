@@ -14,11 +14,21 @@ const HOP = 92;
 export const climbOf = (element: Element) =>
   Number(getComputedStyle(element).getPropertyValue("--tan")) || 0;
 
+let ridden: ((panel: Element) => void) | undefined;
+/** For a special theme, which rides along with a line change. */
+export function lineThrough(ride: typeof ridden): () => void {
+  ridden = ride;
+  return () => {
+    if (ridden === ride) ridden = undefined;
+  };
+}
+
 /** Rides out to the right along the slope. Its trailing edge leans without an
  * animated shape, which would cost every frame a paint: `field`, the one child
  * of `panel`, draws back under a fixed cut that starts outside it. */
 export function leaveAlong(panel: HTMLElement, field: HTMLElement): Motion[] {
   if (volumeOf(panel) === "calm") return [move(panel, { opacity: 0 })];
+  ridden?.(panel);
   const { offsetWidth: width, offsetHeight: height } = panel;
   const tan = climbOf(panel);
   const lean = Math.min(height * 0.16, width * 0.24);

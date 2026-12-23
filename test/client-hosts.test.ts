@@ -74,7 +74,7 @@ describe("client host routing", () => {
         "https://stride.sharpen.here/apps/player/schedule",
       "/s/0123456789AB": "https://grind.sharpen.here/s/0123456789AB",
       "/events/e1": "https://frontoffice.sharpen.here/events/e1",
-      "/docs/admin/games": "https://docs.sharpen.here/admin/games",
+      "/docs/admin/games": "https://guides.sharpen.here/admin/games",
     };
     for (const [path, href] of Object.entries(addresses)) {
       const suffix = "?guild=1#top";

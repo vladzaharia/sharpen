@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
+import { chromium } from "./browsers.mjs";
 import { checkDownloads } from "./site-examples.mjs";
 
 // Every guide under /docs: no overflow, no console errors, no request to another

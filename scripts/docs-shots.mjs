@@ -2,7 +2,7 @@
 // images come directly from the iOS simulator and Android emulator.
 // Usage: SHARPEN_PREVIEW_URL=http://127.0.0.1:<port> node scripts/docs-shots.mjs
 // DOCS_SHOTS_ONLY=<text> keeps only the shots whose name contains the text.
-import { chromium } from "playwright";
+import { chromium } from "./browsers.mjs";
 import { run as admin } from "./docs-shots/admin.mjs";
 import { run as adminMore } from "./docs-shots/admin-more.mjs";
 import { run as adminNew } from "./docs-shots/admin-new.mjs";

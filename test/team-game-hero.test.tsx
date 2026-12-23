@@ -63,7 +63,7 @@ describe("a game's face", () => {
       origin: "https://frontoffice.sharpen.localhost",
     });
     expect(render(game({ rink: "KCI, Rink 3" }), STARTS - 1800)).toContain(
-      'href="https://sharpen.localhost/rinks/iceplex?sheet=3"',
+      'href="https://rinks.sharpen.localhost/iceplex?sheet=3"',
     );
   });
   it("shows both sides, the time and the facts before the game", () => {

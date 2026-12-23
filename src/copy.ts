@@ -631,12 +631,8 @@ export const TOUR_STEP_COPY = {
   },
 } as const;
 
-/** Stick and Puck. */
-export const noStickAndPuck = (range: string) => `No Stick and Puck ${range}`;
 export const SCHEDULE_REFUSED = "You can’t create sessions here";
 export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
-export const NOT_LISTED_YET = "Not listed yet";
-export const listedThrough = (day: string) => `Listed through ${day}`;
 export const GOING = "Going";
 /** The place, or the pair on it, is no longer what the open form shows. */
 export const RESERVATION_CHANGED = "This reservation changed. Reopen it.";
@@ -646,7 +642,6 @@ export const IM_GOING = "I’m going";
 export const ICE_JERSEY = "Wear your team jersey to make matching easier.";
 export const FULL = "Full";
 export const spotsLeftShort = (count: number) => `${count} left`;
-export const CONTINUED = "continued";
 export const KIND_NAMES = {
   "stick-puck": "Stick and Puck",
   "drop-in": "Drop in",
@@ -686,7 +681,6 @@ export const WEEKDAY_NAMES: Record<number, string> = {
 };
 export const hourName = (hour: number) =>
   `${hour % 12 || 12} ${hour < 12 ? "AM" : "PM"}`;
-export const noDropIn = (range: string) => `No drop in ${range}`;
 export const skaterSpotsLeft = (count: number) =>
   `${counted(count, "skater spot")} left`;
 export const goalieSpotsLeft = (count: number) =>
@@ -789,13 +783,6 @@ export const LEAGUE_UPDATED = "Updated";
 export const LEAGUE_CHECK_AGAIN = "Check again";
 export const LEAGUE_CHECKING_AGAIN = "Checking again";
 export const STICK_PUCK_UNAVAILABLE = "Ice times are unavailable";
-/** The private Going message. */
-export const goingTo = (count: number) =>
-  `Going to ${counted(count, "session")}`;
-export const NOT_GOING = "Not going to any";
-export const PICKS_UNCHANGED = "Your picks didn’t change";
-export const GOING_STARTED = "Already started";
-export const GOING_GONE = "No longer scheduled";
 export const GOING_NO_SESSIONS = "No sessions left";
 export const GOING_WEEK_ENDED = "This week has ended";
 /** Answers a button and a select alike. */
@@ -804,13 +791,9 @@ export const ICE_DATE_RANGE = "Choose a date range.";
 export const ICE_KIND_CHOICE = "Choose Stick and Puck or Drop in.";
 export const ICE_ARENA_CHOICE = "Choose arenas from the list.";
 export const GOING_NOT_OFFERED = "Choose from the sessions listed";
-export const CHOOSE_SESSIONS = "Choose sessions";
-export const CHOOSE_DAY = "Choose a day";
 /** Skater or goalie on a drop-in: the two selects, the web toggle and the going line. */
 export const SKATER = "Skater";
 export const GOALIE = "Goalie";
-export const goalieList = (mentions: string, count: number) =>
-  `${count === 1 ? "goalie" : "goalies"} ${mentions}`;
 /** The Ice times lines of what the server will receive. */
 export const NO_CHANNEL = "No channel";
 export const NO_AREA_NO_POSTS = "Nothing posts without an area";
@@ -1101,12 +1084,19 @@ export const runningLateWords = (minutes: number | null | undefined) =>
     : minutes >= 30
       ? "30+ minutes late"
       : lateMinutesWords(minutes);
-/** The planned arrival and leaving on an answer, as Discord's note form words them: [stored value, label]. */
+/** The planned arrival and leaving on an answer, as the web words them: [stored value, label]. */
 export const TIMING_CHOICES: readonly (readonly [Timing, string])[] = [
   ["on_time", "On time"],
   ["late", "Running late"],
   ["early", "Leaves early"],
   ["late_early", "Running late, leaves early"],
+];
+/** The same choices in Discord's note form. */
+export const NOTE_TIMING_CHOICES: typeof TIMING_CHOICES = [
+  ["on_time", "On time"],
+  ["late", "Running late"],
+  ["early", "Leaving early"],
+  ["late_early", "Late, and leaving early"],
 ];
 /** The line on a game that clashes with another the player is In for: "Same day · Blue Team vs Hawks 7:30 PM". */
 export const sameDayWords = (name: string, time: string) =>
@@ -1148,7 +1138,7 @@ export const WAITLIST_CHANGED = "Already changed";
 /** Sharpening refusals Discord and the Player app share. */
 export const NO_RESERVATION = "You don’t have a reservation for this session.";
 export const REQUEST_HOLLOW_INVALID =
-  "Choose a valid hollow and keep the note under 200 characters.";
+  "Choose a valid hollow and keep the note under 300 characters.";
 export const REQUEST_HOLLOW_AVAILABLE =
   "That hollow is already available for booking.";
 /** Your own phone number, as the Discord profile and the Player app's Settings say it. */
@@ -1373,6 +1363,7 @@ export const ASK_MODE_LABEL = "How to ask";
 export const ASK_ALL_GETS = "Everyone at once. The first yes takes the spot.";
 export const ASK_NOBODY = "Nobody to ask.";
 export const ASK_CLOSED = "Too close to the game to ask.";
+export const ASK_AWAY = "Out";
 export const ASK_REQUESTS_OFF = "Requests off";
 export const ASK_CLASH = "Clash";
 export const SUB_NOT_SAVED = "Not saved yet";

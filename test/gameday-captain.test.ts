@@ -451,8 +451,8 @@ describe("Game Day post retry", () => {
   });
 
   it("answers a second retry while the first is queued, and sends the post once", async () => {
-    // Tried with its picture first, then in words.
-    expectLogs("picture_refused", "post_unavailable");
+    // Refused by the channel, so not tried again in words.
+    expectLogs("post_unavailable");
     const gameId = await setup();
     await sendable(gameId);
     outbound.mockImplementation(
@@ -484,8 +484,8 @@ describe("Game Day post retry", () => {
   });
 
   it("moves the game's revision when its post stops for good and when it is sent", async () => {
-    // Tried with its picture first, then in words.
-    expectLogs("picture_refused", "post_unavailable");
+    // Refused by the channel, so not tried again in words.
+    expectLogs("post_unavailable");
     const gameId = await setup();
     await sendable(gameId);
     const start = (await snapshot(skater, gameId)).revision;

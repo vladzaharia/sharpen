@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { chromium, webkit } from "playwright";
 import { MODULE_NAMES } from "../src/copy.ts";
 import {
   assertLayerFits,
@@ -8,6 +7,7 @@ import {
   fixtureMedia,
   serverIcon,
 } from "./browser-media.mjs";
+import { chromium, webkit } from "./browsers.mjs";
 import { checkGrants } from "./credit-checks.mjs";
 import { targetSize } from "./office-navigation.mjs";
 

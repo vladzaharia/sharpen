@@ -4,6 +4,7 @@ import { buttonClass } from "../../../../packages/ui/src/buttons";
 import {
   ASK_ALL,
   ASK_ALL_GETS,
+  ASK_AWAY,
   ASK_CLASH,
   ASK_CLOSED,
   ASK_MODE_LABEL,
@@ -145,7 +146,7 @@ export function FindSubPanel({
         ? [{ ...who, position }]
         : [];
     }) ?? [];
-  const askable = pool.filter((who) => !who.off);
+  const askable = pool.filter((who) => !who.off && !who.out);
   const available = askable.filter((who) =>
     subWindowOpen(who.availableUntil, startTime, now),
   );
@@ -569,8 +570,9 @@ function Who({
           {available && <small>{available}</small>}
         </span>
       </span>
-      {(who.off || who.clash) && (
+      {(who.off || who.clash || who.out) && (
         <span className="gd-marks">
+          {who.out && <Badge tone="neutral">{ASK_AWAY}</Badge>}
           {who.off && <Badge tone="neutral">{ASK_REQUESTS_OFF}</Badge>}
           {who.clash && <Badge tone="warning">{ASK_CLASH}</Badge>}
         </span>

@@ -8,7 +8,7 @@ import { hollowWords, inches } from "./blade";
 import { useSkates } from "./context";
 import { Curves, Refused } from "./deck-parts";
 
-const NOTE_LIMIT = 200;
+const NOTE_LIMIT = 300;
 
 /** Hollows the shop does not have, and I have not asked for yet. */
 export const requestable = ({

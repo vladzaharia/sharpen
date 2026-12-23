@@ -13,7 +13,13 @@ import {
   testDmWait,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
-import { escapeMarkdown, keepOrder, richMessage } from "../discord-layout";
+import { cut, name, press, sentence, stubs } from "../discord/parts";
+import {
+  escapeMarkdown,
+  escapeText,
+  keepOrder,
+  richMessage,
+} from "../discord-layout";
 import {
   componentEmoji,
   type EmojiName,
@@ -23,9 +29,10 @@ import {
 } from "../emojis";
 import { InputError } from "../errors";
 import type { Message, MessageRows } from "../protocol";
+import { capital, dayAndTime } from "../sharpening/words";
 import type { Answer, AnswerRow } from "./availability";
 import { isLate, leavesEarly } from "./availability";
-import { type CardGame, calledOffWord, gameName } from "./card";
+import { type CardGame, calledOffWord, gameName, versus } from "./card";
 import type { Duty } from "./duties";
 import { dutyWord } from "./duties-discord";
 import { myGamesId } from "./my-games";
@@ -35,6 +42,7 @@ import { reminderIds } from "./reminders";
 import type { TeamRoom } from "./rink/room";
 import { privatePlaceLine, roomButtons, roomEntry } from "./rink/room-controls";
 import { type Spot, slotKind, slotLine, slotPosition } from "./roster";
+import { dayClock } from "./ticket/times";
 
 /** A game as the player DMs read it. */
 export type DmGame = CardGame & { locker_room: string };
@@ -76,11 +84,13 @@ export const offerGameMessage = (
   game: CardGame,
   cardUrl: string | undefined,
 ): Message =>
-  richMessage(
-    title(game),
-    [`${textEmoji("game")} Game <t:${game.starts_at}:F>`],
-    cardLink(cardUrl),
-  );
+  sentence({
+    say: title(game),
+    note: capital(
+      dayAndTime(game.starts_at, Math.floor(Date.now() / 1000), game.time_zone),
+    ),
+    ...(cardUrl && { buttons: [press("open", cardUrl)] }),
+  });
 
 /** Which DM a press came from: a nudge, the game-day DM (`gd:`), the Answered for you DM (`af:`), the Moved DM of a same-day change (`mv:`) or of a date change that asks again (`mr:`), Lineup changed (`lc:`), the duty handover (`du:`); the id of the game follows. */
 export const DM_KINDS = ["gd", "af", "mv", "mr", "mg", "lc", "du"] as const;
@@ -214,7 +224,7 @@ export function nudgeMessage(
         leavesEarly(mine.timing)
           ? `${textEmoji("answer_early")} Leaves early`
           : "",
-        mine.note ? `Note: ${escapeMarkdown(mine.note)}` : "",
+        mine.note ? `Note: ${escapeText(mine.note)}` : "",
       ].filter(Boolean)
     : [];
   const lines = [
@@ -405,41 +415,38 @@ export function answeredForMessage(
   );
 }
 
-/** The Moved up DM: a spot opened and the player is in, with the game, their spot once the lineup is out, and Can't make it. */
+/** A spot opened and the player is in: the game, their spot once the lines are out, and the way out. */
 export function movedUpMessage(
   game: DmGame,
   guildId: string,
-  cardUrl: string | undefined,
   spot?: Spot,
   room?: TeamRoom,
 ): Message {
-  const lines = [
-    `${textEmoji("answer_in")} You're in`,
-    `${textEmoji("waitlist")} Moved up from the waitlist`,
-    `${textEmoji("game")} Game <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
-  ];
-  const where = privatePlaceLine(game, room);
-  if (where) lines.push(where);
-  if (spot !== undefined) lines.push(spotLine(spot));
-  return richMessage(
-    title(game),
-    lines,
-    keepOrder([
+  const [guide] = room ? roomEntry(game, guildId, true) : [];
+  const out = press("drop", dmId(guildId, game.id, "out"));
+  const kit = [
+    game.rink.trim() && name(game.rink.trim()),
+    game.jersey === "dark" || game.jersey === "light"
+      ? `${game.jersey} jersey`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return stubs({
+    say: `${name(cut(game.team_name, 20))}: a spot opened. You are in ${dayClock(game.starts_at, game.time_zone)}`,
+    items: [
       {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 2,
-            label: "Can't make it",
-            custom_id: dmId(guildId, game.id, "out"),
-          },
-          ...(room ? roomEntry(game, guildId, true) : []),
-        ],
+        say: `${name(game.team_name)} ${game.opponent ? `vs ${name(game.opponent)}` : versus(game)}`,
+        note: [kit, spot !== undefined && spotLine(spot)]
+          .filter(Boolean)
+          .join("\n"),
       },
-      ...cardLink(cardUrl),
-    ]),
-  );
+    ],
+    buttons:
+      guide && "custom_id" in guide
+        ? [out, press("guide", String(guide.custom_id))]
+        : [out],
+  });
 }
 
 /** The duty handover DM: the duty is yours for this game, with the game and its time. */

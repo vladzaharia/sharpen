@@ -526,11 +526,15 @@ describe("where the controls are", () => {
     expect(boss.filter((id_) => /:(edit|cancel|add)$/.test(id_))).toEqual([]);
   });
 
-  it("/team offers Add game with no game, beside Manage game with one, and never to a player", async () => {
+  it("Manage offers Add game with no game, beside Manage game with one, and never to a player", async () => {
     await seed();
     const command = (who: Actor) =>
       send(
-        interaction({ member: member(who), type: 2, data: { name: "team" } }),
+        interaction({
+          member: member(who),
+          type: 3,
+          data: { custom_id: "tm:me:-:team" },
+        }),
       );
     expect(customIds(await command(captain))).toContain("tm:game:t1:add");
     expect(customIds(await command(player))).not.toContain("tm:game:t1:add");

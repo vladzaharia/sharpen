@@ -125,7 +125,7 @@ describe("team action emoji", () => {
   const game = (action: string) => actionEmoji(`tm:game:g1:${action}`);
   const dm = (action: string) => actionEmoji(`tm:dm:100:g1:${action}`);
   const table: Record<string, string[]> = {
-    answer_in: ["in", "still-in", "stay", "sub-accept"],
+    answer_in: ["in", "in-other", "still-in", "stay", "sub-accept"],
     answer_maybe: ["maybe"],
     answer_out: [
       "out",

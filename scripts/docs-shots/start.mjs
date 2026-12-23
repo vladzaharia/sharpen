@@ -97,7 +97,7 @@ const apps = Object.entries(grants).map(([id, grant]) => ({
 }));
 
 export async function run(kinds) {
-  const { chromium } = await import("playwright");
+  const { chromium } = await import("../browsers.mjs");
   const browser = await chromium.launch({ headless: true });
   for (const kind of kinds) {
     const fresh = async () => {

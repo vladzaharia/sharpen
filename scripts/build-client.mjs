@@ -34,6 +34,7 @@ if ((await readFile(file, "utf8").catch(() => null)) !== data)
   await writeFile(file, data);
 
 await buildTokens();
+await import("./build-themes.mjs");
 await import("./build-startup.mjs");
 
 // The marketing page served at / to signed-out visitors.

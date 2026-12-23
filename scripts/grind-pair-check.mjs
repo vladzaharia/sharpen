@@ -5,9 +5,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { Resvg } from "@resvg/resvg-js";
-import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 import { labelSvg } from "../src/labels.ts";
+import { chromium } from "./browsers.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
 const preview = new URL(

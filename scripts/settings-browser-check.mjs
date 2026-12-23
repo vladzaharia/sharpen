@@ -6,8 +6,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { registerHooks } from "node:module";
-import { chromium, webkit } from "playwright";
 import { assertLayerFits } from "./browser-media.mjs";
+import { chromium, webkit } from "./browsers.mjs";
 import { assertTapTargets } from "./office-navigation.mjs";
 import { administrator } from "./staff-fixture.mjs";
 

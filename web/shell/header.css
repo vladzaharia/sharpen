@@ -13,6 +13,15 @@
     padding-inline: max(8px, env(safe-area-inset-left)) var(--end);
     pointer-events: none;
   }
+  /* Front Office wears one level line of a special theme, and no more. */
+  .shell-header:is(:root[data-worn][data-volume="calm"] *)::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    block-size: var(--th-rail-h, 0px);
+    background: var(--th-rail, none);
+    pointer-events: none;
+  }
   .shell-header__side {
     display: flex;
     align-items: center;

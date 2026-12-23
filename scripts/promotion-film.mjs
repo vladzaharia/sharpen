@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { build } from "esbuild";
-import { chromium } from "playwright";
+import { chromium } from "./browsers.mjs";
 
 const run = promisify(execFile);
 const folder = await mkdtemp(join(tmpdir(), "promotion-film-"));

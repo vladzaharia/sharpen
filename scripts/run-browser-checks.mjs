@@ -28,6 +28,7 @@ const suites = [
   "grind-bench-check",
   "docs-browser-check",
   "sharpen-ui-browser-check",
+  "holiday-browser-check",
   "shell-history-check",
   "layer-check",
   "motion-parts-check",
@@ -90,7 +91,7 @@ const groups = {
   },
   parts: { suites: ["parts-shots --check"] },
   settings: { suites: ["settings-browser-check"] },
-  reach: { suites: ["reach-check", "no-flash-check"] },
+  reach: { suites: ["reach-check", "no-flash-check", "holiday-browser-check"] },
   guides: {
     suites: [
       "docs-browser-check",

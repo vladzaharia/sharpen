@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdir } from "node:fs/promises";
-import { chromium } from "playwright";
+import { chromium } from "./browsers.mjs";
 import { identityPreview } from "./identity-preview.mjs";
 import { applyLocal } from "./local-accounts.mjs";
 

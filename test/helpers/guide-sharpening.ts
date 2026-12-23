@@ -43,7 +43,9 @@ export async function sharpeningNotices() {
               id,
             )
             .one();
-          return guideMessage(JSON.parse(message), Date.now() / 1000);
+          return guideMessage(JSON.parse(message), Date.now() / 1000, {
+            [admin.id]: "Kim",
+          });
         };
         sql.exec(
           "INSERT INTO sessions (id, config) VALUES (?, ?)",

@@ -64,8 +64,8 @@ describe("what the worker answers", () => {
     ["admin", "/", "/"],
     ["admin", "/settings/modules", "/"],
     ["admin", "/profile?id=42", "/"],
-    ["rinks", "/rinks", "/rinks"],
-    ["rinks", "/rinks/everett?from=a", "/rinks/everett"],
+    ["rinks", "/", "/"],
+    ["rinks", "/everett?from=a", "/everett"],
     ["docs", "/", "/"],
     ["docs", "/stride/tags", "/stride/tags"],
   ])("answers a %s page at %s", (app, path, key) => {
@@ -130,7 +130,8 @@ describe("what the worker answers", () => {
   it("answers no page that belongs to another host", () => {
     expect(open("player", "/privacy")).toEqual(network);
     expect(open("player", "/settings")).toEqual(network);
-    expect(open("rinks", "/")).toEqual(network);
+    expect(open("rinks", "/rinks")).toEqual(network);
+    expect(open("rinks", "/unknown")).toEqual(network);
     expect(open("rinks", "/docs")).toEqual(network);
   });
 
@@ -158,11 +159,12 @@ describe("which hosts have a worker", () => {
     ["https://rally.sharpen.localhost/", "gameday"],
     ["https://grind.sharpen.here/", "sharpening"],
     ["https://frontoffice.sharpen.here/", "admin"],
-    ["https://docs.sharpen.here/", "docs"],
-    ["https://sharpen.here/rinks", "rinks"],
-    ["https://sharpen.here/rinks/everett", "rinks"],
+    ["https://guides.sharpen.here/", "docs"],
+    ["https://docs.sharpen.here/", null],
+    ["https://rinks.sharpen.here/", "rinks"],
+    ["https://rinks.sharpen.localhost/everett", "rinks"],
+    ["https://sharpen.here/rinks", null],
     ["https://sharpen.here/", null],
-    ["https://sharpen.here/rinksale", null],
     ["https://auth.sharpen.here/", null],
     ["https://go.sharpen.here/", null],
     ["https://apps.sharpen.here/", null],

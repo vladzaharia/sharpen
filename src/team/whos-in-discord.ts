@@ -7,6 +7,7 @@ import {
   POSITION_NAMES,
   WAITLIST,
 } from "../copy";
+import { type Fact, name, names } from "../discord/parts";
 import { positionEmoji, textEmoji } from "../emojis";
 import type { GroupKey, WhosIn, WhosInRow } from "./whos-in";
 
@@ -88,4 +89,66 @@ export function whosInLines(
       );
   }
   return lines;
+}
+
+const SPOTS: Partial<Record<GroupKey, string>> = {
+  C: "up front",
+  W: "up front",
+  D: "on defense",
+  goalies: "in goal",
+};
+/** More than this many stand apart by where they play with a semicolon. */
+const MANY = 7;
+/** Who is in, maybe, out, late and waiting, one line each, for the ticket. `playing` is false where the lines say it. */
+export function whoFacts(who: WhosIn, playing = true): Fact[] {
+  const rows = (...keys: GroupKey[]) =>
+    who.groups.flatMap((group) => (keys.includes(group.key) ? group.rows : []));
+  const said = (list: readonly WhosInRow[]) => names(list.map((r) => r.name));
+  const seated = rows("C", "W", "D", "any", "goalies");
+  const facts: Fact[] = [];
+  if (seated.length && playing) {
+    const by = new Map<string, WhosInRow[]>();
+    for (const [keys, spot] of [
+      [["C", "W"], SPOTS.C],
+      [["D"], SPOTS.D],
+      [["any"], ""],
+      [["goalies"], SPOTS.goalies],
+    ] as [GroupKey[], string][]) {
+      const there = rows(...keys);
+      if (there.length) by.set(spot, there);
+    }
+    facts.push([
+      "answer_in",
+      `${seated.length} in`,
+      [...by]
+        .map(([spot, there]) => [said(there), spot].filter(Boolean).join(" "))
+        .join(by.size > 1 && seated.length > MANY ? "; " : ", "),
+    ]);
+  }
+  const maybe = rows("maybe");
+  const out = rows("out");
+  if (maybe.length)
+    facts.push(["answer_maybe", `${maybe.length} maybe`, said(maybe)]);
+  if (out.length) facts.push(["answer_out", `${out.length} out`, said(out)]);
+  const late = seated.filter((row) => row.late);
+  if (late.length)
+    facts.push([
+      "answer_late",
+      `${late.length} late`,
+      late
+        .map(
+          (row) =>
+            `${name(row.name)}${row.lateMinutes ? `, ${row.lateMinutes} minutes` : ""}`,
+        )
+        .join("; "),
+    ]);
+  const early = seated.filter((row) => row.leavesEarly);
+  if (early.length)
+    facts.push(["answer_early", `${early.length} leaving early`, said(early)]);
+  const waiting = rows("waitlist", "goalieWaitlist");
+  if (waiting.length)
+    facts.push(["waitlist", `${waiting.length} waiting`, said(waiting)]);
+  if (seated.length > 5 && who.gap)
+    facts.push(["pos_g", "Goalie", "nobody yet"]);
+  return facts;
 }

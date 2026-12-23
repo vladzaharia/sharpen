@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -107,6 +107,21 @@ describe("the offline list", () => {
     expect(list.media).toEqual(["/rink-media/everett.jpg"]);
   });
 
+  it("lets the rinks' worker keep the sheet a rink page wears on a holiday", async () => {
+    const sheet = "/assets/theme-pride-01234567.css";
+    const themed = await mkdtemp(path.join(tmpdir(), "offline-themed-"));
+    await cp(publicDir, themed, { recursive: true });
+    await mkdir(path.join(themed, "assets"), { recursive: true });
+    await writeFile(path.join(themed, sheet), "pride");
+    const list = offlineList("rinks", bundle, themed);
+    expect(list.themes?.pride).toEqual([sheet]);
+    expect(list.hashes).toHaveProperty([sheet]);
+    // The page that links the sheet is still one the worker saves.
+    const page = `<script src="${list.mark}"></script><link rel="stylesheet" href="${sheet}" data-theme-sheet="">`;
+    expect(complete(page, list)).toBe(true);
+    expect(complete(page, { ...list, themes: {} })).toBe(false);
+  });
+
   it("gives Front Office its start only", () => {
     const list = offlineList("admin", bundle, publicDir);
     expect(built(list.files)).toEqual(
@@ -183,7 +198,7 @@ describe("the offline list", () => {
 
 describe("the guides", () => {
   it("can save every page of the sitemap", async () => {
-    const origin = "https://docs.sharpen.here";
+    const origin = "https://guides.sharpen.here";
     const paths = [
       ...(await docsSitemap().text()).matchAll(/<loc>([^<]*)</g),
     ].map(([, address]) => new URL(String(address)).pathname);

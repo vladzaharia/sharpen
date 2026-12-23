@@ -227,9 +227,9 @@ describe("eligibility in Discord", () => {
     const g = await game();
     await suspend("pl");
     const body = text(await send(click(`tm:game:${g}:in`, player)));
-    expect(body).toContain("Suspended");
+    expect(body).toContain("You are suspended for");
     expect(body).toContain("Game 1 of 1");
-    expect(body).toContain("My games");
+    expect(body).toContain("tm:me:-:my-games");
     expect(
       await inServer((sql) =>
         sql.exec("SELECT 1 FROM availability WHERE game_id = ?", g).toArray(),

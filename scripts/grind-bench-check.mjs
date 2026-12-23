@@ -1,8 +1,8 @@
 // The bench and the sheet the scanner opens over it share what is set on a pair.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
+import { chromium } from "./browsers.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
 const preview = new URL(

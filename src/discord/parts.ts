@@ -17,6 +17,7 @@ import {
   built,
   escapeMarkdown,
   linkEmoji,
+  withoutEmoji,
 } from "../discord-layout";
 import { componentEmoji, type EmojiName, textEmoji } from "../emojis";
 import { PICTURE_FILE, type PictureSpec } from "../pictures/spec";
@@ -62,16 +63,34 @@ export const list = (words: readonly string[], last = "and") =>
   words.length < 2
     ? (words[0] ?? "")
     : `${words.slice(0, -1).join(", ")} ${last} ${words.at(-1)}`;
+/** Names already written, the first `most` of them. */
+export const atMost = (written: readonly string[], most = 20) =>
+  written.length > most
+    ? `${written.slice(0, most).join(", ")} and ${written.length - most} more`
+    : list(written);
 export const names = (people: readonly string[], most = 20) =>
-  people.length > most
-    ? `${people.slice(0, most).map(name).join(", ")} and ${people.length - most} more`
-    : list(people.map(name));
+  atMost(people.map(name), most);
 /** "in 2 days", counted by the reader's own phone. */
 export const left = (at: number) => `<t:${Math.floor(at / 1000)}:R>`;
+/** Without a label only the value stands beside its emoji. */
 export const fact = (emoji: EmojiName, label: string, value: string) =>
-  `${textEmoji(emoji)} **${label}:** ${value}`;
+  `${textEmoji(emoji)} ${label ? `**${label}:** ` : ""}${value}`;
 
 /* ---- buttons */
+/** The links whose own emoji their address does not tell. */
+export const LINK: Partial<Record<Action, EmojiName | false>> = {
+  week: false,
+  site: "venue",
+  guide: "rink",
+};
+/** The presses whose emoji their custom id does not tell, or that carry none:
+ * "Open the game" says neither word of the manage emoji, and the question before a drop is words alone. */
+export const PRESS: Partial<Record<Action, EmojiName | false>> = {
+  open: false,
+  leave: false,
+  stay: false,
+  again: "sync",
+};
 const LOOK = { main: 1, plain: 2, yes: 3, danger: 4 } as const;
 /** What every button is called, and how it looks. A word stands here once. */
 export const ACTIONS = {
@@ -80,6 +99,7 @@ export const ACTIONS = {
   out: ["Out", "plain"],
   more: ["More", "plain"],
   open: ["Open the game", "plain"],
+  site: ["Arena site", "plain"],
   dashboard: ["Open the dashboard", "plain"],
   ask: ["Ask", "main"],
   askmore: ["Ask more", "plain"],
@@ -101,11 +121,53 @@ export const ACTIONS = {
   keep: ["Keep ours", "plain"],
   use: ["Use theirs", "main"],
   score: ["Enter the score", "main"],
-  sessions: ["View sessions", "plain"],
+  sessions: ["Other sessions", "plain"],
+  slots: ["See the slots", "plain"],
+  browse: ["Browse hollows", "plain"],
+  askhollow: ["Request a hollow", "plain"],
+  requests: ["My requests", "plain"],
+  withdraw: ["Withdraw", "plain"],
+  older: ["Next page", "plain"],
+  newer: ["Previous page", "plain"],
+  past: ["Sharpening history", "plain"],
+  pairs: ["My pairs", "plain"],
+  create: ["Create session", "main"],
+  nothanks: ["No thanks", "plain"],
   channel: ["Open the channel", "plain"],
+  change: ["Change hollow", "plain"],
+  giveup: ["Cancel reservation", "danger"],
+  reserve: ["Reserve a slot", "yes"],
+  sure: ["Yes, reserve", "yes"],
+  session: ["Open the session", "plain"],
+  note: ["Add a note", "plain"],
+  guide: ["Rink guide", "plain"],
+  post: ["Post it again", "main"],
+  drop: ["Can't make it", "plain"],
+  reminders: ["Reminders", "plain"],
+  going: ["I'm going", "yes"],
+  goal: ["I'm in goal", "main"],
+  notgoing: ["Not going", "plain"],
+  another: ["Another time", "plain"],
+  days: ["Other days", "plain"],
+  week: ["This week's post", "plain"],
+  subs: ["Sub requests", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 
+/** Drawn with words alone, whatever the same id carries elsewhere. */
+const PLAIN: ReadonlySet<Action> = new Set([
+  "open",
+  "reserve",
+  "sure",
+  "sessions",
+  "slots",
+  "past",
+  "pairs",
+  "requests",
+  "withdraw",
+  "older",
+  "newer",
+]);
 /** `to`: a custom id, or an https address. `label` only where the button names a person or a day. */
 export function press(
   action: Action,
@@ -114,7 +176,8 @@ export function press(
 ): Button {
   const words = cut(label ?? ACTIONS[action][0], 80);
   if (to.startsWith("https://")) {
-    const emoji = componentEmoji(linkEmoji(to));
+    const name = LINK[action] ?? linkEmoji(to);
+    const emoji = name && componentEmoji(name);
     return {
       type: 2,
       style: 5,
@@ -123,16 +186,18 @@ export function press(
       ...(emoji && { emoji }),
     };
   }
-  // "Open the game" says neither word of the manage emoji, so it carries none.
-  const icon = action === "open" ? undefined : actionEmoji(to);
+  const icon = PLAIN.has(action)
+    ? undefined
+    : (PRESS[action] ?? actionEmoji(to));
   const emoji = icon && componentEmoji(icon);
-  return {
+  const button: Button = {
     type: 2,
     style: LOOK[look ?? ACTIONS[action][1]],
     label: words,
     custom_id: to,
     ...(emoji && { emoji }),
   };
+  return PLAIN.has(action) ? withoutEmoji(button) : button;
 }
 /** Four buttons do not fit on a phone with their emoji. */
 export const row = (buttons: Buttons): Row => ({
@@ -241,7 +306,8 @@ export const ticket = (
     face?: Face;
     facts?: readonly Maybe<Fact>[];
     buttons?: Rows;
-    more?: readonly Part[];
+    /** Parts that stand between the facts and the buttons. */
+    above?: readonly Part[];
   },
 ) =>
   message(
@@ -249,8 +315,8 @@ export const ticket = (
       given.face && pic(given.face),
       head(given),
       factText(given.facts),
+      ...(given.above ?? []),
       ...rows(given.buttons),
-      ...(given.more ?? []),
     ],
     given.face,
   );
@@ -329,7 +395,13 @@ export const sheet = (
 type Drawn =
   | { picture?: Face; plate?: Words & { thumb: Thumb } }
   | { picture?: undefined; plate?: Words & { face: Face } };
-type Shown = { done?: string; body: readonly Part[]; ways: Buttons };
+type Shown = {
+  done?: string;
+  /** The done line's emoji, when it says more than "done". */
+  mark?: EmojiName;
+  body: readonly Part[];
+  ways: Buttons;
+};
 /**
  * The private place. `done`: what the last press did. `picture`: on top. `plate`: the first words with a player
  * beside them, from an address (`thumb`) or drawn (`face`). `ways`: the tabs, or Back and Next.
@@ -344,6 +416,7 @@ export function view(
 export function view(given: Drawn & Shown): Message;
 export function view({
   done,
+  mark = "complete",
   picture,
   plate,
   body,
@@ -357,7 +430,7 @@ export function view({
   return only(
     message(
       [
-        !!done && text(`${textEmoji("complete")} **${done}**`),
+        !!done && text(`${textEmoji(mark)} **${done}**`),
         !!done && line,
         picture && pic(picture),
         plate && thumb && beside(headed(plate), thumb),
@@ -446,9 +519,12 @@ const field = (label: string, component: object, description?: string) => ({
   ...(description && { description: cut(description, 100) }),
   component,
 });
-export type Field = ReturnType<typeof field>;
+const said = (content: string) => ({ type: 10 as const, content });
+export type Field = ReturnType<typeof field> | ReturnType<typeof said>;
 /** The fields of a form. */
 export const F = {
+  /** A line of words above the fields. */
+  say: said,
   choose: (id: string, label: string, options: readonly Option[]) =>
     field(label, { type: 21, custom_id: id, options: options.map(option) }),
   tick: (id: string, label: string, options: readonly Option[]) =>
@@ -469,33 +545,42 @@ export const F = {
       max = 100,
       value = "",
       hint = "",
+      about,
     }: {
       long?: boolean;
       must?: boolean;
       max?: number;
       value?: string;
       hint?: string;
+      /** A line above the field, which stays while it is filled in. */
+      about?: string;
     } = {},
   ) =>
-    field(label, {
-      type: 4,
-      custom_id: id,
-      style: long ? 2 : 1,
-      required: must,
-      max_length: max,
-      ...(value && { value }),
-      ...(hint && { placeholder: hint }),
-    }),
+    field(
+      label,
+      {
+        type: 4,
+        custom_id: id,
+        style: long ? 2 : 1,
+        required: must,
+        max_length: max,
+        ...(value && { value }),
+        ...(hint && { placeholder: hint }),
+      },
+      about,
+    ),
   select: (
     id: string,
     label: string,
     options: readonly Option[],
     must = true,
+    hint = "",
   ) =>
     field(label, {
       type: 3,
       custom_id: id,
       required: must,
+      ...(hint && { placeholder: hint }),
       options: options.slice(0, 25).map(option),
     }),
   person: (id: string, label: string, must = false) =>

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { chromium, webkit } from "playwright";
 import { cuts } from "../packages/ui/src/numerals.ts";
 import { iconColors, iconImage, interfaceMark } from "../src/core/app-icons.ts";
 import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
@@ -10,6 +9,7 @@ import {
   editionNames,
   unlockAt,
 } from "../src/core/editions.ts";
+import { holidayOn, today } from "../src/core/holidays.ts";
 import markPaths from "../src/core/mark-paths.json" with { type: "json" };
 import {
   productPalette,
@@ -19,6 +19,7 @@ import {
 import { signedInPage } from "../src/web-routes.ts";
 import { accountPanel, appSwitch, closeAccount } from "./account-controls.mjs";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
+import { chromium, webkit } from "./browsers.mjs";
 import {
   assertPickerInsets,
   installPhone,
@@ -1445,17 +1446,24 @@ async function checkThemePicker(page, trigger, resumed, size) {
   await page.keyboard.press("Enter");
   await focus(choice("App color"));
   await assertPickerInsets(dialog);
+  const { now, zone } = await page.evaluate(() => ({
+    now: Date.now(),
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  }));
+  // The holiday that runs today stands on top, and only there.
+  const holiday = holidayOn(today(zone, now))?.id;
   assert.deepEqual(
     await dialog.locator(".shell-theme__look b").allTextContents(),
     [
+      ...(holiday ? [EDITIONS[holiday].label] : []),
       "App color",
       "Sharpen",
       "Team color",
       "Team light",
       "Team dark",
-      ...availableEditions(await page.evaluate(() => Date.now())).map(
-        (id) => EDITIONS[id].label,
-      ),
+      ...availableEditions(now)
+        .filter((id) => id !== holiday)
+        .map((id) => EDITIONS[id].label),
     ],
   );
   await page.keyboard.press("ArrowDown");
@@ -1774,6 +1782,9 @@ async function checkUnlock() {
     origin,
     "iOS",
     phoneAgenda("player", first, PINNED_NOW, mePayload().teams, []),
+    true,
+    false,
+    false,
   );
   const mark = page.getByRole("banner").locator(".shell-header__mark img");
   const unlock = (id) =>

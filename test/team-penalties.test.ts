@@ -1017,7 +1017,7 @@ describe("a dismissed warning", () => {
         c.team,
       );
       c.sql.exec(
-        "DELETE FROM _migrations WHERE name = 'team-0073-warning-facts'",
+        "DELETE FROM _migrations WHERE name = 'team-0074-warning-facts'",
       );
       runMigrations(c.core.storage, TEAM_SCHEMA_MIGRATIONS, "team");
       expect(

@@ -119,6 +119,28 @@ export function offeredKeys(
 
 export type GoingRole = "skater" | "goalie";
 
+/** The times this member picked after `since`, epoch milliseconds. */
+export const pickedSince = (
+  sql: SqlStorage,
+  monday: string,
+  rinkId: string,
+  userId: string,
+  since: number,
+) =>
+  new Set(
+    sql
+      .exec<{ session_key: string }>(
+        "SELECT session_key FROM sp_going WHERE pack_id = ? AND week_start = ? AND rink_id = ? AND user_id = ? AND joined_at > ?",
+        spSettings(sql).area ?? "",
+        monday,
+        rinkId,
+        userId,
+        since,
+      )
+      .toArray()
+      .map((row) => row.session_key),
+  );
+
 /** Sets the member's picks among `offered` to `picked`, keeping joined_at for kept picks. On a drop-in, `goalies` (a subset
  *  of `picked`) are the ones in goal and the rest skate; a kept pick whose role changes counts as a change. Bumps
  *  sp_arenas.going_rev and re-syncs the arena posts only on change. InputError when picked is not inside offered. Caller's transaction. */
