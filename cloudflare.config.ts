@@ -32,6 +32,7 @@ export default defineConfig({
       "player.sharpen.here",
       "sharpening.sharpen.here",
       "docs.sharpen.here",
+      "guide.sharpen.here",
     ],
     entrypoint: "./src/index.ts",
     compatibilityDate: "2026-12-07",

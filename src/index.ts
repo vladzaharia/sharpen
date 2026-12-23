@@ -119,8 +119,8 @@ import { connectEquipment } from "./equipment-controls";
 import { gamedayBenchRoute } from "./gameday-bench-routes";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import {
+  aliasGuidesHost,
   authUrl,
-  formerGuidesHost,
   type HostRole,
   hostMode,
   hostRole,
@@ -345,7 +345,7 @@ async function verifySection(
 export function hostRedirect(request: Request, url: URL): Response | null {
   const role = hostRole(url.hostname);
   if (!role) return new Response("Not found", { status: 404 });
-  if (formerGuidesHost(url.hostname) && url.pathname !== "/health")
+  if (aliasGuidesHost(url.hostname) && url.pathname !== "/health")
     return Response.redirect(
       `${originOf(url.origin, "docs")}${url.pathname}${url.search}`,
       301,

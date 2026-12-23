@@ -69,7 +69,7 @@ export function besideIn(groups: Group[], side: string | undefined) {
 /** The groups somebody left open, and the group of the place they were in. */
 export type Folds = { at: GroupId | undefined; open: GroupId[] };
 
-/** An office is worked in for an hour, so its groups stand open side by side. */
+/** An office is worked in for an hour, so what somebody opens there stays open. */
 const several = (app: AppId) => app === "dashboard";
 
 /** Which groups stand open beside the page: as they were left, and always the one of a place
@@ -83,8 +83,6 @@ export function openGroups(
   const entered = at && left?.at !== at ? [at] : [];
   if (left && (several(app) || !entered.length))
     return ids.filter((id) => left.open.includes(id) || entered.includes(id));
-  if (several(app))
-    return ids.filter((id) => id === "games" || id === "team" || id === at);
   return at ? [at] : ids.slice(0, 1);
 }
 

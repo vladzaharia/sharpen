@@ -81,17 +81,46 @@ for (const film of $$("[data-film]")) {
   again.addEventListener("click", () => play(film));
 }
 
-/** The clips of a player: a press plays one, and only one plays. */
-const clips = $$(".p-clips label");
-for (const clip of clips) {
-  watch(clip);
+/** One play in three clips, end to end: each hands over to the next, whichever was
+ * pressed first. A press on the one that runs holds it. */
+const reel = $(".p-clips");
+const clips = $$("label", reel);
+const watched = $("[data-watched]", reel);
+/** The clip that runs or is held. */
+let current = null;
+let filling = 0;
+function fill() {
+  const { currentTime, duration, paused } = $("video", current);
+  const share =
+    (clips.indexOf(current) + currentTime / (duration || 1)) / clips.length;
+  watched.style.setProperty("--seen", `${share * 100}%`);
+  if (!paused) filling = requestAnimationFrame(fill);
+}
+function follow(clip) {
+  if (current && current !== clip) $("video", current).pause();
+  current = clip;
+  $("input", clip).checked = true;
+  play(clip);
+}
+for (const [i, clip] of clips.entries()) {
+  const video = $("video", clip);
+  video.addEventListener("playing", () => {
+    // What has run keeps its last frame, what comes next goes back to its first.
+    for (const later of clips.slice(i + 1))
+      later.removeAttribute("data-playing");
+    clip.setAttribute("data-playing", "");
+    cancelAnimationFrame(filling);
+    fill();
+  });
+  video.addEventListener("ended", () => {
+    if (clips[i + 1]) follow(clips[i + 1]);
+  });
+  for (const event of ["error", "emptied"])
+    video.addEventListener(event, () => clip.removeAttribute("data-playing"));
   $("input", clip).addEventListener("click", () => {
-    for (const other of clips) {
-      if (other === clip) continue;
-      $("video", other).pause();
-      other.removeAttribute("data-playing");
-    }
-    play(clip);
+    if (clip !== current || video.ended) follow(clip);
+    else if (video.paused) video.play();
+    else video.pause();
   });
 }
 const near = new IntersectionObserver(
@@ -111,6 +140,8 @@ const seen = new IntersectionObserver(
       seen.unobserve(target);
       if (target.matches("[data-film]")) {
         if (!still()) play(target);
+      } else if (target === reel) {
+        if (!still() && !current) follow(clips[0]);
       } else if (target.matches("[data-line]")) draw(target);
       else run($(".ice", target));
     }
@@ -120,7 +151,12 @@ const seen = new IntersectionObserver(
 const films = $$("[data-film]");
 addEventListener("load", () => {
   for (const film of [...films, ...clips]) near.observe(film);
-  for (const part of [...films, ...$$("[data-seen]"), ...$$("[data-line]")])
+  for (const part of [
+    ...films,
+    reel,
+    ...$$("[data-seen]"),
+    ...$$("[data-line]"),
+  ])
     seen.observe(part);
 });
 
