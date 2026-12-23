@@ -84,7 +84,7 @@
     }
   }
   @media (min-width: 37.5em) and (max-width: 47.99em) {
-    .first-frame {
+    :is(.first-frame, .platform) {
       --rail: 84px;
     }
     .first-frame .shell-header {
@@ -92,12 +92,12 @@
     }
   }
   @media (min-width: 48em) {
-    .first-frame {
+    :is(.first-frame, .platform) {
       --aisle: max(288px, min(18rem, 40vw));
     }
   }
   @media (min-width: 68.75em) {
-    .first-frame {
+    :is(.first-frame, .platform) {
       --aisle: max(300px, min(18.75rem, 34vw));
     }
   }
@@ -109,6 +109,13 @@
   .first-frame > .pending--page {
     inline-size: auto;
     inset-inline-start: calc(var(--rail) + var(--aisle));
+  }
+  /* The platform's pages have no shell, and their banner takes the same box. */
+  .platform > .app-content > .pending--page {
+    position: absolute;
+    inset: calc(var(--head) + var(--safe-top)) 0 auto
+      calc(var(--rail, 0px) + var(--aisle, 0px));
+    inline-size: auto;
   }
   /* The header is over the aisle here, so a page starts at the very top. Home has no aisle. */
   @media (min-width: 68.75em) {
