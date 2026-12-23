@@ -69,6 +69,20 @@ export async function emptyStride(page, origin, { ahead = false } = {}) {
     }),
   });
   await answer("/api/player/hone", honeRead);
+  await answer("/api/player/players/p1", {
+    ...base,
+    personId: "p1",
+    name: "Kim Lee",
+    numeral: "19",
+    kind: "skater",
+    positions: ["W"],
+    teams: [team],
+    stats: [],
+    lastGames: [],
+    nextTogether: null,
+    canMessage: false,
+    gameDay: false,
+  });
 
   const next = gamesPayload("upcoming", PINNED_NOW).games[0];
   const game = next && { ...next, duties: [], mine: null };
@@ -124,7 +138,7 @@ export async function emptyStride(page, origin, { ahead = false } = {}) {
 const mark = { id: team.id, name: team.name, hone: "plus", coaching: true };
 
 /** Rally's reads for the same team, seen by its Captain. */
-export async function emptyRally(page, origin, { ahead = false } = {}) {
+export async function emptyRally(page, origin, { ahead = false, only } = {}) {
   const now = PINNED_NOW;
   const startsAt = now + 3 * 86400;
   const list = { timeZone: zone, ...base, viewer };
@@ -295,6 +309,8 @@ export async function emptyRally(page, origin, { ahead = false } = {}) {
       asks: [],
     },
     "/api/gameday/hone": { ...honeRead, viewer },
+    "/api/tours": { progress: {}, available: [], csrf: base.csrf },
+    "/api/gameday/bench/waitlist": { ...list, whoIsIn: { groups: [] } },
     "/api/player/ice": {
       ...list,
       status: "off",
@@ -303,6 +319,13 @@ export async function emptyRally(page, origin, { ahead = false } = {}) {
     },
   };
   // The Game Day page is a framed request, which the server serves without a session.
+  // `only` answers those reads and leaves the rest, and the document, to what already answers.
+  if (only)
+    return page.route(
+      (url) => url.origin === origin && only.includes(url.pathname),
+      (route) =>
+        route.fulfill({ json: reads[new URL(route.request().url()).pathname] }),
+    );
   await page.route(`${origin}/apps/gameday**`, (route) =>
     route.request().resourceType() === "document"
       ? route.continue({

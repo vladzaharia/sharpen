@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { APP_NAMES } from "../src/core/app-names.ts";
 import { fixtureMedia } from "./browser-media.mjs";
+import { emptyRally } from "./empty-team-fixture.mjs";
 import { origin } from "./gameday-harness.mjs";
 import { fixture as honeData } from "./hone-browser-fixture.mjs";
 import {
@@ -18,6 +19,7 @@ import { payload as gamePayload } from "./player-checks/game.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
 const DESKTOP = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
 const dashboard = JSON.parse(
   readFileSync(new URL("../test/fixtures/dashboard.json", import.meta.url)),
 );
@@ -29,16 +31,25 @@ const hub = (hone, staff) =>
     staff,
   );
 
-/** A signed-in player. `edit` changes what single reads answer. */
-function stride(name, path, { scenario = "day", mock, edit = {} } = {}) {
+/** A signed-in player, on a desktop and on a phone. `edit` changes what single reads answer. */
+function stride(name, path, options) {
+  return [
+    at(DESKTOP, name, path, options),
+    at(PHONE, `phone ${name}`, path, options),
+  ];
+}
+
+function at(viewport, name, path, options = {}) {
+  const { scenario = "day", mock, edit = {}, side } = options;
   const [route, query] = path.split("?");
   return {
     name: `stride ${name}`,
-    width: DESKTOP.width,
+    width: viewport.width,
+    side,
     url: playerUrl(origin, route) + (query ? `&${query}` : ""),
     async open({ browser }) {
       const context = await browser.newContext({
-        viewport: DESKTOP,
+        viewport,
         serviceWorkers: "block",
       });
       await context.clock.install({ time: PINNED_NOW * 1000 });
@@ -75,6 +86,13 @@ const quiet = (now) => ({
 const rostered = (hone) => ({
   meFields: { teams: mePayload().teams.map((team) => ({ ...team, hone })) },
 });
+
+const blocks = {
+  "/api/people/blocks": () => ({
+    players: [],
+    blocked: [{ id: "block-1", name: "Sam", at: 1 }],
+  }),
+};
 
 const stridePages = [
   stride("next, a game tonight", ""),
@@ -114,6 +132,7 @@ const stridePages = [
   }),
   stride("teammate", "/players/p3", {
     edit: {
+      ...blocks,
       "/api/player/players/p3": () => ({
         personId: "p3",
         name: "Sam Ortiz",
@@ -131,15 +150,24 @@ const stridePages = [
   }),
   stride("settings", "/settings", { mock: { meFields: {} } }),
   stride("rules", "/rules"),
-  stride("blocked people", "/blocked", {
-    edit: {
-      "/api/people/blocks": () => ({
-        players: [],
-        blocked: [{ id: "block-1", name: "Sam", at: 1 }],
-      }),
-    },
-  }),
-];
+  stride("blocked people", "/blocked", { edit: blocks }),
+  // What opens beside Next. A rink's side joins when the rink branch is in.
+  ...[
+    "settings",
+    "settings/duties",
+    "credits",
+    "account",
+    "profile",
+    "blocked",
+    "messages",
+  ].map((side) =>
+    stride(`side ${side}`, `?side=${side}`, {
+      side: true,
+      mock: { meFields: {} },
+      edit: side === "blocked" ? blocks : {},
+    }),
+  ),
+].flat();
 
 /** A Captain's Rally, from its harness. */
 function rally(name, path, setup, hone = "plus") {
@@ -154,6 +182,23 @@ function rally(name, path, setup, hone = "plus") {
       );
       await context.clock.install({ time: server.now * 1000 });
       await context.clock.pauseAt(server.now * 1000 + 1000);
+      // What the harness does not serve, as a team with nothing to list answers it.
+      await emptyRally(page, origin, {
+        only: [
+          "/api/gameday/players",
+          "/api/gameday/rules",
+          "/api/gameday/discipline",
+          "/api/gameday/bench/subs",
+        ],
+      });
+      await page.route(`${origin}/api/tours**`, (route) =>
+        route.fulfill({
+          json: { progress: {}, available: [], csrf: "csrf" },
+        }),
+      );
+      await page.route(`${origin}/api/people/blocks**`, (route) =>
+        route.fulfill({ json: blocks["/api/people/blocks"]() }),
+      );
       await page.route(`${origin}/api/gameday/hone**`, (route) =>
         route.fulfill({ json: { ...hub(hone, true), guildId } }),
       );
