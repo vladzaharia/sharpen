@@ -7,12 +7,11 @@ import { userAgent } from "../mobile-browser-fixture.mjs";
 
 const endpoint = "/api/gameday/bench/events";
 const button = (page, name) => page.getByRole("button", { name, exact: true });
-// The game's page lists with a menu on each row. Home lists the newest, with Edit.
-const menu = (page, text) => button(page, `Announcement options · ${text}`);
+// Each row of the game's page and of Home carries Edit.
+const menu = (page, text) => button(page, `Edit announcement ${text}`);
 const edit = async (page, text) => {
   await menu(page, text).click();
-  await page.getByRole("menuitem", { name: "Edit announcement" }).click();
-  return page.getByRole("dialog", { name: "Edit announcement" });
+  return page.getByRole("dialog", { name: "Announcement" });
 };
 const listed = (page, text) => button(page, `Edit announcement ${text}`);
 
@@ -133,7 +132,7 @@ export async function run(h, size) {
         ? size[0] === "desktop"
           ? button(page, "Announce")
           : button(page, "Details")
-        : button(page, "Add announcement"),
+        : button(page, "Announce"),
       // An installed app stays where it is: its name leads home.
       home && phone
         ? page.getByRole("banner").getByRole("link", { name: "Rally, home" })
@@ -162,11 +161,12 @@ export async function run(h, size) {
   const first = "Use the west entrance. The lobby doors are locked.";
   await pane();
   await button(page, "Announce").click();
-  const add = page.getByRole("dialog", { name: "Add announcement" });
-  const field = add.getByLabel("Visible to Blue Team members");
+  const add = page.getByRole("dialog", { name: "Announcement" });
+  const field = add.getByRole("textbox", { name: "Message" });
+  await add.getByText("Visible to Blue Team members").waitFor();
   assert.equal(await field.inputValue(), "");
   assert.equal(await field.getAttribute("maxlength"), "300");
-  await h.noOverflow(captain, "Add announcement");
+  await h.noOverflow(captain, "Announce");
   await h.shot(captain, "announcement-add");
   await field.fill("    ");
   await button(add, "Post").click();
@@ -239,18 +239,19 @@ export async function run(h, size) {
   const old = await edit(other, first);
   await otherNotice.region.waitFor({ state: "hidden" });
   const draft = "Use the west entrance. Locker room 4.";
-  const altText = old.getByLabel("Visible to Blue Team members");
+  const altText = old.getByRole("textbox", { name: "Message" });
+  await old.getByText("Visible to Blue Team members").waitFor();
   await altText.fill(draft);
   await pane();
   await listed(page, first).click();
-  const mine = page.getByRole("dialog", { name: "Edit announcement" });
+  const mine = page.getByRole("dialog", { name: "Announcement" });
   const newer = "Use the front door.";
   await mine.getByRole("textbox").fill(newer);
-  await button(mine, "Save changes").click();
+  await button(mine, "Save").click();
   await mine.waitFor({ state: "hidden" });
   await away();
   await notice.shows(newer);
-  await button(old, "Save changes").click();
+  await button(old, "Save").click();
   await old.getByText("This announcement changed.").waitFor();
   await old.getByText(newer, { exact: true }).waitFor();
   assert.equal(await altText.inputValue(), draft);
@@ -265,8 +266,8 @@ export async function run(h, size) {
   // Lose the receipt once. The retry must keep the UUID.
   alternate.drop = true;
   const second = "Bring both jerseys.";
-  await button(other, "Add announcement").click();
-  const more = other.getByRole("dialog", { name: "Add announcement" });
+  await button(other, "Announce").click();
+  const more = other.getByRole("dialog", { name: "Announcement" });
   await more.getByRole("textbox").fill(second);
   await button(more, "Post").click();
   await more.waitFor({ state: "hidden" });
@@ -290,10 +291,10 @@ export async function run(h, size) {
     1,
   );
   await listed(page, second).click();
-  const stale = page.getByRole("dialog", { name: "Edit announcement" });
+  const stale = page.getByRole("dialog", { name: "Announcement" });
   await stale.getByRole("textbox").fill("Stale draft");
-  await menu(other, second).click();
-  await other.getByRole("menuitem", { name: "Remove announcement" }).click();
+  const removing = await edit(other, second);
+  await button(removing, "Remove").click();
   const remove = other.getByRole("dialog", { name: "Remove announcement?" });
   await button(remove, "Remove").click();
   await remove.waitFor({ state: "hidden" });
@@ -309,9 +310,9 @@ export async function run(h, size) {
   assert.equal((await poll.json()).unchanged, true);
   await otherNotice.region.waitFor({ state: "hidden" });
   await menu(other, draft).waitFor();
-  await button(stale, "Save changes").click();
+  await button(stale, "Save").click();
   await stale.getByText("This announcement was removed.").waitFor();
-  assert.ok(await button(stale, "Save changes").isDisabled());
+  assert.ok(await button(stale, "Save").isDisabled());
   assert.equal(await stale.getByRole("textbox").inputValue(), "Stale draft");
   await h.shot(captain, "announcement-removed");
   await page.keyboard.press("Escape");
@@ -345,7 +346,7 @@ export async function run(h, size) {
   // Home removes from the edit sheet, and still asks first.
   await listed(page, "Room 5 after all.").click();
   await button(
-    page.getByRole("dialog", { name: "Edit announcement" }),
+    page.getByRole("dialog", { name: "Announcement" }),
     "Remove",
   ).click();
   const gone = page.getByRole("dialog", { name: "Remove announcement?" });
@@ -354,12 +355,12 @@ export async function run(h, size) {
   await listed(page, "Room 5 after all.").waitFor({ state: "hidden" });
   assert.ok(!game.announcements.some((n) => n.text === "Room 5 after all."));
 
-  await button(other, "Add announcement").click();
+  await button(other, "Announce").click();
   await more.getByRole("textbox").fill("Use the west stairs.");
   await button(more, "Post").click();
   await more.waitFor({ state: "hidden" });
   await otherNotice.shows("Use the west stairs.");
-  await button(other, "Add announcement").click();
+  await button(other, "Announce").click();
   await more.getByRole("textbox").fill("Must be refused");
   alternate.revoked = true;
   await other.route(`${h.origin}/api/gameday/game?**`, (route) =>
@@ -371,7 +372,7 @@ export async function run(h, size) {
   await button(more, "Post").click();
   await section.waitFor({ state: "hidden" });
   await more.waitFor({ state: "hidden" });
-  assert.equal(await button(other, "Add announcement").count(), 0);
+  assert.equal(await button(other, "Announce").count(), 0);
   assert.equal(await other.locator(".game-notice").count(), 0);
   await other
     .getByText("Captains and Alternates only", { exact: true })

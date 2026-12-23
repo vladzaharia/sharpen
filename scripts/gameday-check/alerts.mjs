@@ -27,14 +27,14 @@ const sheet2 = {
 
 /** A failed post and a league change: in the top bar and its sheet, in Home's "Needs you", never for a player. */
 export async function run(h, size) {
-  const { open, shot, noOverflow, url, origin, lineupGame, alert, game, row } =
+  const { open, shot, noOverflow, url, origin, lineupGame, alert, game } =
     h;
   const height = async (locator) => (await locator.boundingBox()).height;
   const bell = (t) =>
     t.page.getByRole("button", { name: /^Notices, \d+ new$/ });
-  const sheet = (t) => t.page.getByRole("dialog", { name: "Alerts" });
+  const sheet = (t) => t.page.getByRole("dialog", { name: "Notices" });
   const item = (t, name) =>
-    sheet(t).locator(".gd-alert", { hasText: name }).first();
+    sheet(t).locator(".rally-alerts-sheet__row", { hasText: name }).first();
   // A player's place on the roll call's sheet of ice, said by first name.
   const sweater = (t, name) =>
     t.page
@@ -65,15 +65,13 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    // The alert the lineup opened with sits in its group.
-    const line = t.page.locator(".player-section", { hasText: "Line 1" });
-    await line.locator(".gd-alert", { hasText: "Late out" }).waitFor();
+    // The alert the lineup opened with is said over the benches.
+    const strip = t.page.locator(".rally-board__trouble");
+    await strip.getByText("Sam out late").waitFor();
     assert.equal(await bell(t).count(), 0);
-    const seat = row(t, "Kim Lee");
+    const seat = t.page.locator('.ui-iced__spot[aria-label*=", Kim, "]');
     const seatBox = await seat.boundingBox();
-    const alertBox = await line
-      .locator(".gd-alert", { hasText: "Late out" })
-      .boundingBox();
+    const alertBox = await strip.boundingBox();
     poll(t, (g) => {
       g.post = failedPost;
     });
@@ -90,7 +88,7 @@ export async function run(h, size) {
       .waitFor({ timeout: 20_000 });
     assert.deepEqual(await seat.boundingBox(), seatBox, "seat moved again");
     assert.deepEqual(
-      await line.locator(".gd-alert", { hasText: "Late out" }).boundingBox(),
+      await strip.boundingBox(),
       alertBox,
       "placed alert moved",
     );
@@ -102,12 +100,10 @@ export async function run(h, size) {
     await bell(t).click();
     await item(t, "Post failed").waitFor();
     assert.ok(
-      await item(t, "Post failed").evaluate((n) => n.matches(".notice--error")),
+      await item(t, "Post failed").evaluate((n) => n.dataset.sign === "failed"),
     );
     assert.ok(
-      await item(t, "League result").evaluate((n) =>
-        n.matches(".notice--warning"),
-      ),
+      await item(t, "League result").evaluate((n) => n.dataset.sign !== "failed"),
     );
     await t.page.getByText("Discord denied access to the channel.").waitFor();
     await t.page.getByText("League Win 4–3 · Ours Loss 3–4").waitFor();
@@ -117,13 +113,13 @@ export async function run(h, size) {
     const post = item(t, "Post failed");
     const before = await height(post);
     const retried = await t.written(
-      () => post.getByRole("button", { name: "Try again" }).click(),
+      () => post.getByRole("button", { name: "Retry" }).click(),
       (p) => p.action === "post-retry",
     );
     assert.equal(retried.gameId, "g1");
     await post.getByText("Post sent again.").waitFor();
     assert.equal(
-      await post.getByRole("button", { name: "Try again" }).isVisible(),
+      await post.getByRole("button", { name: "Retry" }).isVisible(),
       false,
     );
     assert.equal(await height(post), before, "post alert jumped");
@@ -149,8 +145,8 @@ export async function run(h, size) {
     );
     assert.equal(kept.decision, "keep");
     await shot(t, "alerts-decided");
-    // A receipt goes with Dismiss; the count is of what still needs someone.
-    await post.getByRole("button", { name: "Dismiss" }).click();
+    // A receipt can be put away; the count is of what still needs someone.
+    await post.getByRole("button", { name: /^Put away, / }).click();
     await post.waitFor({ state: "detached" });
     await t.context.close();
   }
@@ -181,7 +177,7 @@ export async function run(h, size) {
     await bell(t).click();
     await item(t, "Post failed").waitFor();
     assert.equal(
-      await t.page.getByRole("button", { name: "Try again" }).count(),
+      await t.page.getByRole("button", { name: "Retry" }).count(),
       0,
     );
     await t.context.close();
@@ -198,7 +194,7 @@ export async function run(h, size) {
     await post.waitFor();
     const before = await height(post);
     await t.context.setOffline(true);
-    await post.getByRole("button", { name: "Try again" }).click();
+    await post.getByRole("button", { name: "Retry" }).click();
     await post.getByText("Not saved").waitFor();
     assert.equal(
       await post.getByText("Retrying").count(),
@@ -212,7 +208,7 @@ export async function run(h, size) {
       await league.getByRole("button", { name: "Keep ours" }).isDisabled(),
       true,
     );
-    const retry = post.getByRole("button", { name: "Try again" });
+    const retry = post.getByRole("button", { name: "Retry" });
     assert.equal(await retry.isDisabled(), true);
     assert.equal(await height(post), before, "pending row jumped");
     await shot(t, "alerts-offline-pending");
@@ -270,10 +266,10 @@ export async function run(h, size) {
     await panel.getByText("League result differs").waitFor();
     await noOverflow(t, "home alerts");
     await shot(t, "alerts-home");
-    const row = panel.locator(".gd-need--alert", { hasText: "Post failed" });
+    const row = panel.locator(".rally-alerts-sheet__row", { hasText: "Post failed" });
     const before = await height(row);
     const retried = await t.written(
-      () => row.getByRole("button", { name: "Try again" }).click(),
+      () => row.getByRole("button", { name: "Retry" }).click(),
       (p) => p.action === "post-retry",
     );
     assert.equal(retried.gameId, "g1");

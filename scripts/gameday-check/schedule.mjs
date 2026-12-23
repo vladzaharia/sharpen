@@ -32,8 +32,8 @@ export async function run(h, size) {
     await t.page.goto(`${url("/g1")}&tab=roll`);
     await bell(t).click();
     const card = t.page
-      .getByRole("dialog", { name: "Alerts" })
-      .locator(".gd-alert", { hasText: "Game rink differs" });
+      .getByRole("dialog", { name: "Notices" })
+      .locator(".rally-alerts-sheet__row", { hasText: "Game rink differs" });
     await card.waitFor();
     await card.getByText("Rink schedule says North").waitFor();
     await noOverflow(t, "schedule question");
@@ -56,8 +56,8 @@ export async function run(h, size) {
     await t.page.goto(`${url("/g1")}&tab=roll`);
     await bell(t).click();
     const card = t.page
-      .getByRole("dialog", { name: "Alerts" })
-      .locator(".gd-alert", { hasText: "Game time differs" });
+      .getByRole("dialog", { name: "Notices" })
+      .locator(".rally-alerts-sheet__row", { hasText: "Game time differs" });
     await card.getByText(/That time has passed/).waitFor();
     assert.equal(
       await card.getByRole("button", { name: "Use rink schedule" }).count(),
