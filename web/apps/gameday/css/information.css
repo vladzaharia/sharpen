@@ -57,9 +57,6 @@
     font-size: var(--text-action);
     font-weight: var(--weight-strong);
   }
-  .gd-lineup footer {
-    min-block-size: 0;
-  }
   @container rally (inline-size < 26rem) {
     .gd-rail .gd-details-link {
       max-inline-size: 4rem;

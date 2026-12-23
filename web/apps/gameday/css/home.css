@@ -80,23 +80,6 @@
       grid-column: 1 / -1;
     }
   }
-  .gd-lineup {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-  }
-  @container play (16rem <= inline-size < 26rem) {
-    .gd-lines .segmented:has(> :nth-child(6)) {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-  }
-  .gd-lineup .tactical-rink {
-    inline-size: 100%;
-  }
-  .gd-lineup footer > span {
-    font-size: var(--text-sm);
-  }
   .gd-need-rows {
     list-style: none;
     margin: 0;
@@ -118,28 +101,6 @@
   @media (max-width: 719px) {
     .gd-line {
       grid-template-columns: 4rem repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  /* Needs you: an amber bar on each row. */
-  .gd-need {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0.3rem var(--space-sm);
-    padding: 0.55rem 0.35rem 0.55rem 0.85rem;
-    border-inline-start: 3px solid var(--warning);
-  }
-  .gd-need + .gd-need {
-    border-block-start: 1px solid var(--line);
-  }
-  .gd-need > .gd-line-label {
-    grid-column: 1 / -1;
-  }
-  @container play (inline-size < 16rem) {
-    .gd-need {
-      grid-template-columns: minmax(0, 1fr);
-      padding-inline-start: 0.35rem;
     }
   }
 

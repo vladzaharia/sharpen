@@ -129,7 +129,7 @@
     font-size: var(--text-sm);
     padding-inline: clamp(6px, 0.65rem, 12px);
   }
-  .filter-chips:where(:not(.gd-lines, .gd-roll-filters))
+  .filter-chips:where(:not(.gd-roll-filters))
     :where(.segmented)
     > .button:where(:has(b)) {
     flex: 1 1 auto;
@@ -407,8 +407,7 @@
       display: none;
     }
   }
-  .gd-title,
-  .gd-lineup footer {
+  .gd-title {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -416,8 +415,7 @@
     gap: var(--space-sm);
     min-block-size: var(--control-height);
   }
-  .gd-title > span,
-  .gd-lineup footer > span {
+  .gd-title > span {
     font-size: var(--text-action);
     font-weight: var(--weight-strong);
     color: var(--muted);
@@ -586,37 +584,6 @@
     color: var(--dim);
     font-family: var(--font-body);
     font-variant-numeric: tabular-nums;
-  }
-  .gd-alert {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--space-sm);
-  }
-  .gd-alert-text {
-    flex: 1 1 10rem;
-    display: grid;
-    min-inline-size: 0;
-  }
-  span.gd-alert-text small {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .gd-alert-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-sm);
-  }
-  .gd-alert[data-dealt] {
-    color: var(--muted);
-    background: var(--raised);
-    border-inline-start-color: var(--line-strong);
-  }
-  /* Dealt with, the answers give way to Dismiss; the row keeps its height (see Alert). */
-  .gd-alert[data-dealt] .gd-alert-actions > :not(.button--quiet) {
-    visibility: hidden;
-    position: absolute;
   }
   .gd-remove {
     display: flex;
