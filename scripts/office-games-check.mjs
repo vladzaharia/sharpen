@@ -8,7 +8,7 @@ import {
   fixtureMedia,
   teamImage,
 } from "./browser-media.mjs";
-import { chromium } from "./browsers.mjs";
+import { chromium, webkit } from "./browsers.mjs";
 import {
   gameDetail,
   gameRow,
@@ -457,7 +457,10 @@ assert(!only || Object.hasOwn(parts, only), `no part has the name ${only}`);
 // A part that is about narrow screens runs on a phone.
 const narrow = new Set(["access", "messages"]);
 if (pictures) await mkdir(pictures, { recursive: true });
-const browser = await chromium.launch({ headless: true });
+// SHARPEN_BROWSER is the engine: chromium, or webkit for Safari's.
+const engine = { chromium, webkit }[process.env.SHARPEN_BROWSER || "chromium"];
+assert(engine, "SHARPEN_BROWSER is chromium or webkit");
+const browser = await engine.launch({ headless: true });
 let failed = 0;
 try {
   for (const [name, run] of Object.entries(parts)) {

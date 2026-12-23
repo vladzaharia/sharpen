@@ -90,7 +90,9 @@ export function GamePanel({ id }: { id: string }) {
     () => () => {
       focusSoon(() => {
         const now = document.activeElement;
-        if (now !== document.body && !now?.closest("[data-leaving]")) return;
+        // The shell may have given the arriving list's heading the focus first: nobody chose that.
+        const nowhere = now === document.body || now?.id === "shell-heading";
+        if (!nowhere && !now?.closest("[data-leaving]")) return;
         const list = document.querySelector<HTMLElement>(".office-games__list");
         const link = list?.querySelector(`a[href*="/games/${CSS.escape(id)}"]`);
         return link?.closest("tr") ?? list;

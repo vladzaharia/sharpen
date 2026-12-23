@@ -19,7 +19,7 @@ import {
   serverIcon,
   teamImage,
 } from "./browser-media.mjs";
-import { chromium } from "./browsers.mjs";
+import { chromium, webkit } from "./browsers.mjs";
 import { fileChooser } from "./file-chooser.mjs";
 import { checkMySignIn, mockAccount } from "./my-sign-in-check.mjs";
 import {
@@ -276,7 +276,10 @@ const PARTS = [
 const only = process.env.PROFILE_ONLY;
 assert(!only || PARTS.includes(only), `no part has the name ${only}`);
 const part = (name) => !only || only === name;
-const browser = await chromium.launch({ headless: true });
+// SHARPEN_BROWSER is the engine: chromium, or webkit for Safari's.
+const engine = { chromium, webkit }[process.env.SHARPEN_BROWSER || "chromium"];
+assert(engine, "SHARPEN_BROWSER is chromium or webkit");
+const browser = await engine.launch({ headless: true });
 const errors = [];
 try {
   if (part("office")) await checkOfficePeople(browser, origin, fixture, output);
