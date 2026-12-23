@@ -3077,7 +3077,7 @@ try {
       leagueState = leagueStates.healthy;
       await page.goto(`${origin}/league?guild=${guildId}`);
       await page
-        .getByRole("heading", { name: "League", exact: true })
+        .getByRole("heading", { name: "League sync", exact: true })
         .waitFor();
       const teams = page.locator(".office-league__feeds");
       await teams.waitFor();

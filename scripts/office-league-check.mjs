@@ -170,8 +170,16 @@ export async function checkLeagueControls({
     // The last change answered leaves the focus on what stands in its place.
     await page.locator(":focus", { hasText: "Nothing to decide" }).waitFor();
     await page.goto(url);
+    // With no source to update, the file is the page's own button and not in its menu.
     await button("More").click();
-    await page.getByRole("menuitem", { name: "Add from a file" }).click();
+    await page.getByRole("menuitem", { name: "Rules" }).waitFor();
+    assert.equal(
+      await page.getByRole("menuitem", { name: "Add from a file" }).count(),
+      0,
+    );
+    await page.keyboard.press("Escape");
+    await screenshot("league-upload-only");
+    await button("Add from a file").click();
     const form = task("Add from a file");
     assert.ok(await form.getByRole("radio", { name: "Schedule" }).isDisabled());
     assert.ok(await form.getByRole("radio", { name: "Roster" }).isChecked());
@@ -193,8 +201,12 @@ export async function checkLeagueControls({
     await form.getByText("2 players in the file").waitFor();
     assert.equal(uploads[1].check, true);
     await form.getByRole("button", { name: "Add 1 player" }).click();
-    const done = task(`${data.uploadTeams[0].name} roster`);
+    // The task keeps its name and says whose roster it is.
+    const done = task("Add from a file");
     await done.getByText("Row 2 needs a name.").waitFor();
+    await done
+      .getByText(`${data.uploadTeams[0].name} roster`, { exact: true })
+      .waitFor();
     const players = done.getByRole("link", { name: "Open players" });
     await players.waitFor();
     const target = new URL(await players.getAttribute("href"), origin);
