@@ -456,16 +456,14 @@ describe("player flows in Discord", () => {
     );
     expect(text(profile)).not.toContain("sharpen.here");
   });
-  it("makes ring replacement a danger button", async () => {
+  it("asks before a ring is replaced", async () => {
     const response = await workshop().handle(
       Object.assign(card("hollows:replace:radius-1_2:1"), {
         member: { user: { id: userId }, roles: [], permissions: "32" },
       }),
     );
-    const button = text(response).match(
-      /"style":(\d),"label":"Confirm new ring"/,
-    );
-    expect(button?.[1]).toBe("4");
+    const button = text(response).match(/"style":(\d),"label":"Yes, it's new"/);
+    expect(button?.[1]).toBe("3");
   });
   it("lets a player change a reservation from any channel instead of dead-ending, once per delivery", async () => {
     const id = await reserved();

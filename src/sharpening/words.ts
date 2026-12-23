@@ -75,7 +75,7 @@ export function besideHollow(id: string, from = "radius-1_2") {
     ? `More bite, less glide than ${hollowSize(from)}`
     : `More glide, less bite than ${hollowSize(from)}`;
 }
-const drawn = (id: string) => hollowSize(id).replace(/″| FIRE/g, "");
+export const drawn = (id: string) => hollowSize(id).replace(/″| FIRE/g, "");
 
 /** What the session is before: its game, or what its sharpener wrote. */
 export const beforeWhat = (config: SessionConfig, { game }: SessionPlace) =>

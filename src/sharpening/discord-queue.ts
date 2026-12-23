@@ -5,7 +5,6 @@ import {
   cut,
   F,
   form,
-  line,
   name,
   only,
   pick,
@@ -16,12 +15,13 @@ import {
   ticket,
 } from "../discord/parts";
 import { webUrl } from "../discord-layout";
+import { equipmentTarget, ringTarget } from "../discord-ui";
 import { hollowSize, textEmoji } from "../emojis";
 import { HOLLOW_CATALOG, type HollowStock } from "../hollows";
 import type { Reservation, SessionConfig, WalkIn } from "../model";
 import type { Message } from "../protocol";
 import { ringStatus } from "../ring-status";
-import { hollowFact, hollowMark, sessionDay, slotAt } from "./words";
+import { drawn, hollowFact, hollowMark, sessionDay, slotAt } from "./words";
 import { bookingOutcome, waitingOrder } from "./work";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -423,3 +423,176 @@ export function allRings(
     }),
   );
 }
+
+/* ---- one ring */
+
+export type Ring = HollowStock & {
+  /** Passes per blade without a hollow change. */
+  passes: number;
+  lowPercent: number;
+  epoch: number;
+};
+
+const lifeOf = (ring: Ring) => {
+  const cycles = Math.max(0, ring.cycle_capacity - ring.cycles_used);
+  return {
+    cycles,
+    status: ringStatus(cycles, ring.cycle_capacity, ring.lowPercent),
+    left: Math.floor(cycles / (ring.passes * 2)),
+  };
+};
+
+/** One ring: what is left of it, and what can be done to it. */
+export function oneRing(ring: Ring, booked: number): Message {
+  const x = hollowSize(ring.id);
+  const target = ringTarget(ring, ring.epoch);
+  const rings = press("rings", "hollows:rings:all");
+  const toggle = equipmentTarget(`hollows:toggle:${ring.id}`, ring.epoch);
+  if (!ring.enabled)
+    return only(
+      sentence({
+        say: `${x} is out of use. Nobody can book it`,
+        buttons: [
+          press("off", toggle, { label: "Put it back in use", look: "main" }),
+          rings,
+        ],
+      }),
+    );
+  const { cycles, status, left } = lifeOf(ring);
+  const log = equipmentTarget(`hollows:usage:${ring.id}`, ring.epoch);
+  const waits = `${plural(booked, "pair")} ${booked === 1 ? "is" : "are"} booked`;
+  const low = status === "empty" ? "Empty" : "Low";
+  return only(
+    ticket({
+      face: {
+        face: "ring",
+        alt: `${x} ring, ${cycles} of ${ring.cycle_capacity} cycles left`,
+        data: {
+          hollow: drawn(ring.id),
+          left: cycles,
+          of: ring.cycle_capacity,
+          ...(status && { low: true }),
+        },
+      },
+      say: `${status ? "" : "About "}${plural(left, "pair")} left on the ${x} ring`,
+      note: `${cycles} of ${ring.cycle_capacity} cycles`,
+      above: [
+        ...(status
+          ? [
+              text(
+                `${textEmoji("ring_low")} **${low}${booked ? `,** and ${waits}` : "**"}`,
+              ),
+            ]
+          : booked
+            ? [
+                text(
+                  `${textEmoji("reserved")} ${plural(booked, "pair")} booked, not counted yet`,
+                ),
+              ]
+            : []),
+        ...(status
+          ? [
+              row([
+                press("replace", `hollows:replace:${target}`, { look: "main" }),
+                press("log", log, { look: "plain" }),
+                rings,
+              ]),
+            ]
+          : [
+              pick(`hollows:more:${target}`, "Something else", [
+                { label: "Set ring life", value: "remaining" },
+                { label: "Replace ring", value: "replace" },
+                {
+                  label: "Take out of use",
+                  value: "toggle",
+                  note: "Nobody can book it",
+                },
+              ]),
+              row([press("log", log), rings]),
+            ]),
+      ],
+    }),
+  );
+}
+
+export const replaceQuestion = (ring: Ring) =>
+  only(
+    sentence({
+      say: `Is a new ${hollowSize(ring.id)} ring on the machine?`,
+      note: `Its life starts again at ${ring.cycle_capacity} cycles`,
+      buttons: [
+        press(
+          "replace",
+          `hollows:replace-confirm:${ringTarget(ring, ring.epoch)}`,
+          {
+            label: "Yes, it's new",
+            look: "yes",
+          },
+        ),
+        press("back", `hollows:ring-back:${ring.id}`),
+      ],
+    }),
+  );
+
+export const logged = (
+  ring: Ring,
+  uses: number,
+  cycles: number,
+  usageId: string,
+) =>
+  only(
+    sentence({
+      mark: "complete",
+      say: `${plural(uses, "pair")} on ${hollowSize(ring.id)} ${uses === 1 ? "is" : "are"} logged, ${cycles} cycles`,
+      note: `About ${plural(lifeOf(ring).left, "pair")} left on the ring`,
+      buttons: [
+        press("undo", `hollows:unlog:${usageId}`),
+        press("ring", `hollows:ring:${ring.id}`),
+      ],
+    }),
+  );
+
+export const logForm = (
+  stock: readonly HollowStock[],
+  passes: number,
+  hollow: string,
+  epoch: number,
+) =>
+  form(equipmentTarget("hollows:usage-submit", epoch), "Log sharpening", [
+    F.select(
+      "hollow",
+      "Hollow",
+      HOLLOW_CATALOG.filter(
+        (h) => h.id === hollow || stock.some((s) => s.id === h.id && s.enabled),
+      ).map((h) => ({
+        label: hollowSize(h.id),
+        value: h.id,
+        default: h.id === hollow,
+      })),
+    ),
+    F.write("uses", "Pairs sharpened", { must: true, max: 4, value: "1" }),
+    F.write("cycles", "Passes per blade", {
+      must: true,
+      max: 2,
+      value: String(passes),
+    }),
+  ]);
+
+export const lifeForm = (ring: Ring) => {
+  const { cycles } = lifeOf(ring);
+  return form(
+    `hollows:remaining-submit:${ringTarget(ring, ring.epoch)}`,
+    "Set ring life",
+    [
+      F.say(
+        `**${hollowSize(ring.id)} ring, ${cycles} of ${ring.cycle_capacity} cycles left**`,
+      ),
+      F.write("remaining", "Cycles left", {
+        must: true,
+        max: 6,
+        value: String(cycles),
+        hint: `0 to ${ring.cycle_capacity}`,
+      }),
+    ],
+  );
+};

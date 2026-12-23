@@ -30,7 +30,6 @@ import {
   CAL_ZONE_REFUSED,
   CHANNEL_MEMBER_REFUSED,
   counted,
-  cycles as cyclesCount,
   EDITOR_REFUSED,
   EQUIPMENT_ON_DASHBOARD,
   GAME_DAY,
@@ -260,21 +259,11 @@ import {
   onPrivate,
   privateMessage,
   privateReply,
-  remainingModal,
   richMessage,
-  ringMessage,
-  ringTarget,
   sessionModal,
   statisticsMessage,
-  usageModal,
 } from "./discord-ui";
-import {
-  componentEmoji,
-  type EmojiName,
-  hollowSize,
-  hollowWords,
-  textEmoji,
-} from "./emojis";
+import { hollowSize } from "./emojis";
 import type { Env } from "./env";
 import {
   type EquipmentOperation,
@@ -289,7 +278,6 @@ import {
   HOLLOW_CATALOG,
   type HollowStock,
   hollowImage,
-  hollowLabel,
 } from "./hollows";
 import {
   type ActivityCommand,
@@ -392,7 +380,6 @@ import {
   canBook,
   cancel,
   dmReserve,
-  hollowConfirmation,
   type PlayerHost,
   playerRoute,
   type RequestRow,
@@ -406,8 +393,13 @@ import {
   changedHollow,
   confirmForm,
   inTurn,
+  lifeForm,
+  logForm,
+  logged,
+  oneRing,
   passesFor,
   type Queue,
+  replaceQuestion,
   sessionCancelled,
   bench as sharpenerBench,
   undone,
@@ -5590,15 +5582,27 @@ export class Workshop extends DurableObject<Env> {
     const { cyclesPerBlade, lowRingPercent } = this.settings();
     return allRings(this.stock(), cyclesPerBlade, lowRingPercent);
   }
-  private ringDetails(stock: HollowStock[], ring: HollowStock) {
+  private ringOf(ring: HollowStock) {
     const { cyclesPerBlade, lowRingPercent } = this.settings();
-    return ringMessage(
-      stock,
-      ring,
-      cyclesPerBlade,
-      lowRingPercent,
-      this.equipmentEpoch(),
-    );
+    return {
+      ...ring,
+      passes: cyclesPerBlade,
+      lowPercent: lowRingPercent,
+      epoch: this.equipmentEpoch(),
+    };
+  }
+  private ringDetails(ring: HollowStock) {
+    // Pairs that wait for this ring and have counted nothing yet.
+    const booked = this.ctx.storage.sql
+      .exec<{ pairs: number }>(
+        `SELECT COUNT(*) AS pairs FROM (SELECT session_id, hollow_id, completed_at FROM reservations UNION ALL SELECT session_id, hollow_id, completed_at FROM walkins) r
+         JOIN sessions s ON s.id = r.session_id
+         WHERE r.hollow_id = ? AND r.completed_at IS NULL AND COALESCE(json_extract(s.config, '$.cancelled'), 0) = 0 AND json_extract(s.config, '$.startsAt') > ?`,
+        ring.id,
+        Math.floor(Date.now() / 1000) - 86_400,
+      )
+      .one().pairs;
+    return oneRing(this.ringOf(ring), booked);
   }
   private saveSettings(settings: Settings): void {
     const previous = this.settings();
@@ -6095,19 +6099,6 @@ export class Workshop extends DurableObject<Env> {
     when: { at?: number; startsAt: number | null },
   ): void {
     enqueueNotice(this.ctx.storage, { id, userId, message, ring, ...when });
-  }
-  private noticeLink(
-    label: string,
-    url: string,
-    emoji?: EmojiName,
-  ): MessageRows {
-    const link = { type: 2 as const, style: 5 as const, label, url };
-    return [
-      {
-        type: 1,
-        components: [emoji ? { ...link, emoji: componentEmoji(emoji) } : link],
-      },
-    ];
   }
   // A request is fulfilled once its hollow can be booked; the requester hears about it once.
   // The request stays until its notice is sent or given up (`noticeDone`), so a notice dropped
@@ -7335,58 +7326,50 @@ export class Workshop extends DurableObject<Env> {
       }
       const hollow = modalValue(i, "hollow")?.values?.[0] ?? "";
       const uses = Number(modalValue(i, "uses")?.value);
-      const cycles = Number(modalValue(i, "cycles")?.values?.[0]);
+      // A form opened before the field was written into sends a choice.
+      const passes = modalValue(i, "cycles");
+      const cycles = Number(passes?.value ?? passes?.values?.[0]);
       this.logUsage(i.id, hollow, uses, actor.id, cycles);
+      const ring = this.stock().find((h) => h.id === hollow) as HollowStock;
       return this.queue(
         i,
-        hollowConfirmation(
-          `${textEmoji("complete")} Sharpening logged`,
-          hollow,
-          [
-            {
-              type: 1,
-              components: [
-                {
-                  type: 2,
-                  style: 2,
-                  label: "View ring",
-                  custom_id: `hollows:ring:${hollow}`,
-                },
-                {
-                  type: 2,
-                  style: 2,
-                  label: "Log sharpening",
-                  custom_id: equipmentTarget(`hollows:usage:${hollow}`, epoch),
-                },
-              ],
-            },
-          ],
-          [
-            `${pairs(uses)} · ${cyclesCount(ringCycles(cycles, uses)).replace("cycle", "ring cycle")}`,
-          ],
-        ),
+        logged(this.ringOf(ring), uses, ringCycles(cycles, uses), i.id),
       );
+    }
+    const unlog = /^hollows:unlog:([\w-]{1,40})$/.exec(custom);
+    if (i.type === 3 && unlog) {
+      this.operator(actor);
+      const usage = this.ctx.storage.sql
+        .exec<{ hollow_id: string }>(
+          "SELECT hollow_id FROM usage_log WHERE id = ?",
+          unlog[1],
+        )
+        .toArray()[0];
+      // A second press finds the pairs gone and takes nothing more.
+      if (!usage) return this.respond(i, this.ringList());
+      this.reverseUsage(unlog[1] as string);
+      const ring = this.stock().find((h) => h.id === usage.hollow_id);
+      return this.queue(i, this.ringDetails(ring as HollowStock));
     }
     if (i.type === 3 && custom === "hollows:rings:all") {
       this.operator(actor);
       return this.respond(i, this.ringList());
     }
     const ringAction =
-      /^hollows:(ring|usage|replace|replace-confirm|remaining|remaining-submit|toggle)(?::([a-z0-9_-]+))?(?::(\d+))?(?::e(\d+))?$/.exec(
+      /^hollows:(ring|ring-back|more|usage|replace|replace-confirm|remaining|remaining-submit|toggle)(?::([a-z0-9_-]+))?(?::(\d+))?(?::e(\d+))?$/.exec(
         custom,
       );
     if (ringAction && (i.type === 3 || i.type === 5)) {
       this.operator(actor);
-      const action = ringAction[1];
+      const action =
+        ringAction[1] === "more" ? (i.data?.values?.[0] ?? "") : ringAction[1];
       const stock = this.stock();
       const ring = stock.find(
         (h) => h.id === (ringAction[2] ?? i.data?.values?.[0]),
       );
       if (!ring) throw new InputError("Choose a valid ring.");
-      if (i.type === 3 && action === "ring") {
-        const message = this.ringDetails(stock, ring);
-        return privateMessage(message, i);
-      }
+      if (i.type === 3 && (action === "ring" || action === "ring-back"))
+        return this.respond(i, this.ringDetails(ring));
       if (
         [
           "replace",
@@ -7402,35 +7385,11 @@ export class Workshop extends DurableObject<Env> {
       const epoch = Number(ringAction[4] ?? 0);
       if (i.type === 3) this.checkEquipmentEpoch(epoch);
       if (i.type === 3 && action === "usage")
-        return usageModal(
-          stock,
-          this.settings().cyclesPerBlade,
-          ring.id,
-          epoch,
-        );
-      if (i.type === 3 && (action === "replace" || action === "remaining")) {
-        if (action === "remaining") return remainingModal(ring, epoch);
-        return privateMessage(
-          richMessage(
-            "Replace this ring?",
-            [hollowWords(ring.id), "Ring life resets. Lifetime usage is kept."],
-            [
-              {
-                type: 1,
-                components: [
-                  {
-                    type: 2,
-                    style: 4,
-                    label: "Confirm new ring",
-                    custom_id: `hollows:replace-confirm:${ringTarget(ring, epoch)}`,
-                  },
-                ],
-              },
-            ],
-            [{ url: hollowImage(ring.id), description: hollowLabel(ring.id) }],
-          ),
-        );
-      }
+        return logForm(stock, this.settings().cyclesPerBlade, ring.id, epoch);
+      if (i.type === 3 && action === "remaining")
+        return lifeForm(this.ringOf(ring));
+      if (i.type === 3 && action === "replace")
+        return privateMessage(replaceQuestion(this.ringOf(ring)), i);
       if (i.type === 5 && action === "remaining-submit") {
         this.adjustRing(
           ring.id,
@@ -7458,10 +7417,7 @@ export class Workshop extends DurableObject<Env> {
       const updated = this.stock();
       return this.queue(
         i,
-        this.ringDetails(
-          updated,
-          updated.find((h) => h.id === ring.id) ?? ring,
-        ),
+        this.ringDetails(updated.find((h) => h.id === ring.id) ?? ring),
       );
     }
     if (i.type === 2 && name === "sharpen") {
@@ -7574,7 +7530,7 @@ export class Workshop extends DurableObject<Env> {
         const stock = this.stock();
         const ring = stock.find((h) => h.enabled) ?? stock[0];
         if (!ring) throw new InputError("No rings configured.");
-        return privateMessage(this.ringDetails(stock, ring));
+        return privateMessage(this.ringDetails(ring));
       }
       if (sub?.name === "configure")
         return hollowModal(

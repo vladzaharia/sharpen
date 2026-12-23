@@ -9,7 +9,6 @@ import {
 } from "@discordjs/builders";
 import {
   ADD_WALK_IN,
-  CYCLES_LEFT,
   counted,
   cyclesLeft,
   PASSES_PER_BLADE,
@@ -18,12 +17,7 @@ import {
   WALK_IN,
 } from "./copy";
 import { refused } from "./discord/refusals";
-import {
-  escapeMarkdown,
-  escapeText,
-  fitsMessage,
-  richMessage,
-} from "./discord-layout";
+import { escapeText, fitsMessage, richMessage } from "./discord-layout";
 import {
   componentEmoji,
   hollowRingEmoji,
@@ -35,11 +29,9 @@ import {
 export { richMessage } from "./discord-layout";
 
 import {
-  bookable,
   commonHollowIds,
   HOLLOW_CATALOG,
   type HollowStock,
-  hollowImage,
   hollowLabel,
 } from "./hollows";
 import type { Reservation, SessionConfig, WalkIn } from "./model";
@@ -50,7 +42,6 @@ import type {
   MessageRows,
   ModalComponent,
 } from "./protocol";
-import { ringPercent, ringStatus } from "./ring-status";
 import { sessionLifecycle, workOpen } from "./session-state";
 import type { Settings } from "./settings";
 import { waitingOrder } from "./sharpening/work";
@@ -149,7 +140,7 @@ export function sessionModal(settings: Settings, channelId?: string) {
   return { type: 9, data: modal.toJSON() };
 }
 
-function cycleField(cycles: number) {
+function _cycleField(cycles: number) {
   return new LabelBuilder()
     .setLabel(PASSES_PER_BLADE)
     .setStringSelectMenuComponent(
@@ -170,159 +161,9 @@ function cycleField(cycles: number) {
 export const equipmentTarget = (id: string, epoch: number) =>
   epoch ? `${id}:e${epoch}` : id;
 
-export function usageModal(
-  stock: HollowStock[],
-  cycles: number,
-  hollow?: string,
-  epoch = 0,
-) {
-  const select = new StringSelectMenuBuilder()
-    .setCustomId("hollow")
-    .setRequired(true)
-    .addOptions(
-      [...HOLLOW_CATALOG]
-        .sort(
-          (a, b) =>
-            Number(stock.some((s) => s.id === b.id && s.enabled)) -
-            Number(stock.some((s) => s.id === a.id && s.enabled)),
-        )
-        .map((h) => ({
-          label: h.label,
-          value: h.id,
-          default: h.id === hollow,
-          emoji: hollowRingEmoji(h.id),
-        })),
-    );
-  const modal = new ModalBuilder()
-    .setCustomId(equipmentTarget("hollows:usage-submit", epoch))
-    .setTitle("Log sharpening")
-    .addLabelComponents(
-      new LabelBuilder()
-        .setLabel("Hollow")
-        .setStringSelectMenuComponent(select),
-      new LabelBuilder()
-        .setLabel("Pairs sharpened")
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("uses")
-            .setStyle(1)
-            .setRequired(true)
-            .setValue("1")
-            .setMaxLength(5),
-        ),
-      cycleField(cycles),
-    );
-  return { type: 9, data: modal.toJSON() };
-}
-
 export const ringTarget = (ring: HollowStock, epoch: number) =>
   equipmentTarget(`${ring.id}:${ring.generation}`, epoch);
 
-export function remainingModal(ring: HollowStock, epoch = 0) {
-  const modal = new ModalBuilder()
-    .setCustomId(`hollows:remaining-submit:${ringTarget(ring, epoch)}`)
-    .setTitle("Set ring life")
-    .addLabelComponents(
-      new LabelBuilder()
-        .setLabel(`${CYCLES_LEFT} (0–${ring.cycle_capacity})`)
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("remaining")
-            .setStyle(1)
-            .setRequired(true)
-            .setMaxLength(6)
-            .setValue(
-              String(Math.max(0, ring.cycle_capacity - ring.cycles_used)),
-            ),
-        ),
-    );
-  return { type: 9, data: modal.toJSON() };
-}
-
-export function ringMessage(
-  stock: HollowStock[],
-  ring: HollowStock,
-  cycles: number,
-  lowRingPercent: number,
-  epoch = 0,
-): Message {
-  const remaining = Math.max(0, ring.cycle_capacity - ring.cycles_used);
-  const percent = ringPercent(remaining, ring.cycle_capacity);
-  const selector = new StringSelectMenuBuilder()
-    .setCustomId("hollows:ring")
-    .setPlaceholder("Choose a ring")
-    .addOptions(
-      HOLLOW_CATALOG.map((h) => ({
-        label: h.label,
-        value: h.id,
-        default: ring.id === h.id,
-        emoji: hollowRingEmoji(h.id),
-        description: stock.some((s) => s.id === h.id && s.enabled)
-          ? undefined
-          : "Unavailable",
-      })),
-    );
-  // Ring life carries its status: empty, low, or nothing when healthy.
-  const status = ringStatus(remaining, ring.cycle_capacity, lowRingPercent);
-  const life =
-    status === "empty"
-      ? `${textEmoji("warning")} `
-      : status === "low"
-        ? `${textEmoji("ring_low")} `
-        : "";
-  return richMessage(
-    `${hollowSize(ring.id)} ring`,
-    [
-      `${life}Ring life **${percent}%**${status ? ` · ${status}` : ""}`,
-      `${textEmoji("cycles")} ${remaining} of ${ring.cycle_capacity} ${CYCLES_LEFT.toLowerCase()} · about ${pairs(Math.floor(remaining / (cycles * 2)))}`,
-      `Ring ${ring.generation} · ${pairs(ring.ring_uses)} on this ring · ${ring.uses} in all`,
-      ...(bookable(ring)
-        ? []
-        : [ring.enabled ? "Ring empty" : "Unavailable to reserve"]),
-    ],
-    [
-      new ActionRowBuilder<StringSelectMenuBuilder>()
-        .addComponents(selector)
-        .toJSON(),
-      {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 1,
-            label: "Log sharpening",
-            custom_id: equipmentTarget(`hollows:usage:${ring.id}`, epoch),
-          },
-          {
-            type: 2,
-            style: 2,
-            label: "Replace ring",
-            custom_id: `hollows:replace:${ringTarget(ring, epoch)}`,
-          },
-          {
-            type: 2,
-            style: 2,
-            label: "Set ring life",
-            custom_id: `hollows:remaining:${ringTarget(ring, epoch)}`,
-          },
-          {
-            type: 2,
-            style: 2,
-            label: ring.enabled ? "Disable" : "Enable",
-            custom_id: equipmentTarget(`hollows:toggle:${ring.id}`, epoch),
-          },
-          {
-            type: 2,
-            style: 2,
-            label: "Open dashboard",
-            custom_id: "sharpen:activity",
-          },
-        ],
-      },
-    ],
-    [{ url: hollowImage(ring.id), description: hollowLabel(ring.id) }],
-  );
-}
 /** Which hollows the shop has. */
 export function hollowModal(
   customId: string,
