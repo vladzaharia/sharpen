@@ -108,7 +108,7 @@ export function opponentLogoPath(
 }
 
 /** The opponent's logo as a card image; nothing until it is stored. */
-function opponentImage(core: Core, game: CardGame): MessageImage[] {
+export function opponentImage(core: Core, game: CardGame): MessageImage[] {
   const path = opponentLogoPath(core, game);
   return path ? [{ url: webUrl(path, ""), description: game.opponent }] : [];
 }

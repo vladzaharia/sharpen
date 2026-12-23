@@ -10,7 +10,7 @@ import {
   heldAnswersFor,
   shownAnswers,
 } from "./availability";
-import { GAME_SQL, lineupRowFor, teamMemberIds } from "./card";
+import { GAME_SQL, lineupRowFor, opponentImage, teamMemberIds } from "./card";
 import { cannotContact, contactLimits } from "./contact";
 import {
   type AnsweredBy,
@@ -993,6 +993,7 @@ function movedUpReady(
         guildId,
         publishedSpot(sql, game.id, who.personId),
         room,
+        opponentImage(core, game)[0],
       ),
     ),
     noticeId,

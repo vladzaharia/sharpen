@@ -19,6 +19,18 @@ import type { Scene } from "./scene";
 
 type Add = (bench: Bench) => Promise<unknown>;
 
+/** The league has Northshore's crest, so a message about the game can show it. */
+const leagueCrest: Add = (bench) =>
+  bench.inServer(({ storage }, sql) => {
+    sql.exec(
+      "UPDATE games SET provider = 'khl', league_ref = '1', season_ref = '1', opponent_ref = '920002' WHERE id = 'northshore'",
+    );
+    sql.exec(
+      "INSERT INTO league_teams (provider, league_ref, season_ref, league_team_ref, name, logo_hash, seen_at) VALUES ('khl', '1', '1', '920002', 'Northshore', 'northshore', 0)",
+    );
+    storage.kv.put("league-logo-mime:northshore", "image/png");
+  });
+
 /** The last message that carries this game's answer buttons. */
 const ticket =
   (id = "northshore") =>
@@ -332,6 +344,7 @@ export default [
     "A spot opens",
     show(
       full(
+        leagueCrest,
         at("2026-12-16T18:10"),
         press("tm:game:northshore:out", "Theo"),
         press("Drop out", "Theo"),

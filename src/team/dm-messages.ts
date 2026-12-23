@@ -22,6 +22,7 @@ import {
   press,
   sentence,
   stubs,
+  type Thumb,
 } from "../discord/parts";
 import {
   escapeMarkdown,
@@ -430,6 +431,7 @@ export function movedUpMessage(
   guildId: string,
   spot?: Spot,
   room?: TeamRoom,
+  thumb?: Thumb,
 ): Message {
   const [guide] = room ? roomEntry(game, guildId, true) : [];
   const out = press("drop", dmId(guildId, game.id, "out"));
@@ -449,6 +451,7 @@ export function movedUpMessage(
         note: [kit, spot !== undefined && spotLine(spot)]
           .filter(Boolean)
           .join("\n"),
+        ...(thumb && { thumb }),
       },
     ],
     buttons:

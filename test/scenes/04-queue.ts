@@ -69,6 +69,14 @@ const asked: Add = (bench) =>
         at,
       );
   });
+/** What a sharpener wrote about Tay's pair the last time. */
+const lastTime: Add = (bench) =>
+  bench.inServer((_, sql) => {
+    sql.exec(
+      "INSERT INTO reservations (session_id, user_id, slot, hollow_id, completed_at, confirmation_note) VALUES ('last-time', ?, 1, 'radius-7_16', 1, 'nick near the left toe')",
+      PEOPLE.Tay.id,
+    );
+  });
 const press =
   (to: string, values?: string[]): Add =>
   (bench) =>
@@ -202,8 +210,9 @@ export default [
   scene("Kim's skates are not there", open, press("sharpen:skip")),
   scene(
     "Not sharpened, or not as booked",
+    lastTime,
     open,
-    ...times(5),
+    ...times(6),
     press("sharpen:bench-more", ["other"]),
   ),
   scene("Add Walk-in", open, ...times(3), press("sharpen:walkin")),

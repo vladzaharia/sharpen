@@ -76,6 +76,10 @@ const registered = async (bench: Bench) => {
       "INSERT INTO league_roster (provider, league_ref, season_ref, league_team_ref, player_ref, roster_number, first_seen, last_seen) VALUES ('khl', '990001', '1', '920001', '900001', '8', 1, 1)",
     );
     sql.exec(
+      "INSERT INTO team_league_links (team_id, provider, league_ref, season_ref, league_team_ref, confirmed_by, confirmed_at) VALUES (?, 'khl', '990001', '1', '920001', 'test', 1)",
+      TEAM,
+    );
+    sql.exec(
       "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES ('Bo', 'khl', '990001', '900001', 'test', 1)",
     );
   });

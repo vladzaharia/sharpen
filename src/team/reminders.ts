@@ -15,6 +15,7 @@ import { InputError } from "../errors";
 import type { TeamContext } from "./discord";
 import { personOf } from "./positions";
 import { quietTimes } from "./posts";
+import { gameSettings } from "./settings";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -106,6 +107,20 @@ function sharpensFor(
   );
 }
 
+/** When an answer is asked for: the teams' own lead time, where they all share one. */
+function askedWhen(sql: TeamContext["core"]["storage"]["sql"]): string {
+  const leads = new Set(
+    sql
+      .exec<{ id: string }>("SELECT id FROM teams WHERE archived_at IS NULL")
+      .toArray()
+      .map((team) => gameSettings(sql, team.id).nudge_minutes),
+  );
+  const [minutes = 0] = leads;
+  const days = minutes / 1440;
+  if (leads.size !== 1 || !Number.isInteger(days)) return "Before a game";
+  return `${days} ${days === 1 ? "day" : "days"} before`;
+}
+
 const AT_ONCE = [
   "game_moved",
   "At once",
@@ -128,33 +143,32 @@ const SPOT = [
   "Sharpening",
   "a free slot before the game",
 ] as const;
+type Fact = readonly [EmojiName, string, string];
 /** The first line and what reaches the player, for each level. */
-const REACHES: Record<
-  ReminderLevel,
-  { say: string; facts: readonly (readonly [EmojiName, string, string])[] }
-> = {
-  all: {
-    say: "You get everything about your games",
-    facts: [
-      ["reminder", "Before a game", "In or out, if you have not answered"],
-      YOUR_NIGHT,
-      AT_ONCE,
-      SUB_ASKS,
-    ],
-  },
-  gameday: {
-    say: "You get your night, lineup, subs and changes",
-    facts: [YOUR_NIGHT, AT_ONCE, SUB_ASKS],
-  },
-  essentials: {
-    say: "You hear when something changes",
-    facts: [
-      ["lineup_published", "", "Your lineup, when it is set"],
-      AT_ONCE,
-      ["answer_none", "", "Nobody reminds you to answer"],
-    ],
-  },
-};
+const REACHES: Record<ReminderLevel, { say: string; facts: readonly Fact[] }> =
+  {
+    all: {
+      say: "You get everything about your games",
+      facts: [
+        ["reminder", "", "In or out, if you have not answered"],
+        YOUR_NIGHT,
+        AT_ONCE,
+        SUB_ASKS,
+      ],
+    },
+    gameday: {
+      say: "You get your night, lineup, subs and changes",
+      facts: [YOUR_NIGHT, AT_ONCE, SUB_ASKS],
+    },
+    essentials: {
+      say: "You hear when something changes",
+      facts: [
+        ["lineup_published", "", "Your lineup, when it is set"],
+        AT_ONCE,
+        ["answer_none", "", "Nobody reminds you to answer"],
+      ],
+    },
+  };
 
 /** "22:00" as "10:00 PM". */
 const wall = (time: string) =>
@@ -175,6 +189,7 @@ function remindersView(
   done?: string,
 ) {
   const { say, facts } = REACHES[level];
+  const asked = askedWhen(context.core.storage.sql);
   const quiet = quietTimes(context.core)?.team;
   const sharpens = moduleOn(modulesOf(context.core.storage), "sharpening");
   return view({
@@ -184,7 +199,13 @@ function remindersView(
         [
           `### ${say}`,
           ...[
-            ...facts,
+            ...facts.map(
+              ([emoji, when, what]): Fact => [
+                emoji,
+                emoji === "reminder" ? asked : when,
+                what,
+              ],
+            ),
             ...(sharpens && levelSends(level, "offer") ? [SPOT] : []),
             ...(levelSends(level, "bench") &&
             sharpensFor(context.core.storage, context.actor.id)
