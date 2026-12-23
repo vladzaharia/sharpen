@@ -546,21 +546,45 @@ const refuse = (title: string, rows: MessageRows = dmRows()) =>
   privateReply(title, rows);
 
 /** An In refused for a suspension: the game, that nothing was saved, and how far along it is. */
-const suspendedCard = (
+/** The first game past the ones he sits out, when the schedule holds it. */
+function backOn(sql: Sql, error: SuspendedError, game: CardGame) {
+  const { of, game: at = 1 } = error.issue;
+  if (of == null) return;
+  return sql
+    .exec<{ starts_at: number; time_zone: string }>(
+      "SELECT starts_at, time_zone FROM games WHERE team_id = ? AND kind = 'game' AND status = 'scheduled' AND starts_at > ? ORDER BY starts_at LIMIT 1 OFFSET ?",
+      game.team_id,
+      game.starts_at,
+      of - at,
+    )
+    .toArray()[0];
+}
+function suspendedCard(
   error: SuspendedError,
   game: CardGame,
-  dm: boolean,
-  guildId: string,
-) =>
-  privateMessage(
+  context: TeamContext,
+) {
+  const back = backOn(context.core.storage.sql, error, game);
+  const until = back
+    ? `. You can play again on ${new Date(back.starts_at * 1000).toLocaleDateString("en-US", { timeZone: back.time_zone, weekday: "short", month: "short", day: "numeric" })}`
+    : "";
+  return privateMessage(
     refused(
       `You are suspended for ${gameDay(game)}. Your answer was not saved`,
-      [row([press("calendar", myGamesId({ dm, guildId }))])],
+      [
+        row([
+          press(
+            "calendar",
+            myGamesId({ dm: context.dm, guildId: guildOf(context) }),
+          ),
+        ]),
+      ],
       error.issue.of == null
         ? "Until the league rules"
-        : `Game ${error.issue.game ?? 1} of ${error.issue.of}`,
+        : `Game ${error.issue.game ?? 1} of ${error.issue.of}${until}`,
     ),
   );
+}
 
 export type Standing = { personId: string; who: Answerer };
 /** The person behind the account and how they rank on teams; null for someone with no profile. */
@@ -961,7 +985,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
       }
     } catch (error) {
       if (error instanceof SuspendedError)
-        return suspendedCard(error, game, context.dm, guildOf(context));
+        return suspendedCard(error, game, context);
       if (!(error instanceof InputError)) throw error;
       return refuse(error.message);
     }

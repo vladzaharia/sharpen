@@ -982,7 +982,7 @@ export const SUB_ASK_ENDED = {
 export const SUB_ASK_GONE = "Ask closed";
 export const APP_PLAYER = "Player";
 export const PHONE = "Phone";
-export const PHONE_WHO = "Your Captains, Alternates and managers see it.";
+export const PHONE_WHO = "Your Captains, Alternates and managers see it";
 export const PHONE_WHO_THEIRS =
   "Their Captains, Alternates and managers see it.";
 /** What a write refuses with when the person asked that nobody keep a number for them. */
@@ -1004,7 +1004,7 @@ export const PHONE_MODAL_TITLE = "Phone number";
 export const PHONE_SAVED = "Number saved";
 export const PHONE_RETRY = "Try again";
 export const PHONE_CLEARED = "Your phone number is deleted";
-export const PHONE_CLEARED_LINE = "Nobody but you can add one again.";
+export const PHONE_CLEARED_LINE = "Nobody but you can add one again";
 export const SUB_REQUESTS = {
   off: "Off",
   teams: "My teams",

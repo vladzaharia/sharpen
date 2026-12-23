@@ -106,6 +106,7 @@ export function registrationModal(
         default: !profile.team || Boolean(profile.person.team_override),
       },
     );
+  const others = free.filter((value) => value !== profile.person.number);
   return {
     type: 9,
     data: new ModalBuilder()
@@ -114,7 +115,7 @@ export function registrationModal(
       .addLabelComponents(
         input(
           "name",
-          "Name",
+          "Name on the back",
           profile.person.name,
           // A longer name saved on the web must still open.
           Math.max(24, profile.person.name.length),
@@ -127,8 +128,8 @@ export function registrationModal(
                 profile.person.number,
                 2,
                 true,
-                free.length
-                  ? `Free: ${free.slice(0, 6).join(", ")} and others`
+                others.length
+                  ? `Free: ${others.slice(0, 6).join(", ")} and others`
                   : undefined,
               ),
             ]
@@ -189,8 +190,8 @@ export function profileMessage(
       : escapeMarkdown(name) || "My profile";
   const changeNext = Boolean(
     profile.preferred_hollow &&
-      profile.current_hollow &&
-      profile.preferred_hollow !== profile.current_hollow,
+    profile.current_hollow &&
+    profile.preferred_hollow !== profile.current_hollow,
   );
   const note = [
     card?.plays && fact("positions", "Plays", card.plays),

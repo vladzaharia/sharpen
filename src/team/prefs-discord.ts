@@ -4,6 +4,7 @@ import {
   SUB_REQUEST_WORDS,
   SUB_REQUESTS,
 } from "../copy";
+import { dayOf } from "../discord/views/what-changed";
 import { runMutation } from "../core/ledger";
 import { subWindows } from "../core/sub-window";
 import {
@@ -142,7 +143,7 @@ function dutiesView(context: TeamContext, seat: Seat, page = 0, done?: string) {
               fact(
                 "calendar",
                 "Your turn",
-                `<t:${next.starts_at}:D>, ${DUTY_NAMES[next.duty].toLowerCase()}`,
+                `${dayOf(next.starts_at, "America/Los_Angeles")}, ${DUTY_NAMES[next.duty].toLowerCase()}`,
               ),
             ),
           ]

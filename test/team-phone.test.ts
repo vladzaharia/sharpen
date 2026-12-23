@@ -335,7 +335,7 @@ describe("a refused number", () => {
       expect(text).toContain("A Captain saved your phone number");
       expect(text).toContain("Pond ");
       expect(text).toContain("Hockey");
-      expect(text).toContain("Your Captains, Alternates and managers see it.");
+      expect(text).toContain("Your Captains, Alternates and managers see it");
       expect(text).toContain(`tm:dm:${guild}:-:phone-clear`);
       expect(text).not.toContain("5550132");
       // The delivered notice is gone, and the day still holds the bound.

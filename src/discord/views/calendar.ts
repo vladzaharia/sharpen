@@ -216,7 +216,10 @@ function span(
     date.toLocaleString("en-US", {
       month: "short",
       day: "numeric",
-      ...(date.year === today.year ? {} : { year: "numeric" }),
+      // Within a year of today the date names itself.
+      ...(date.year === today.year || Math.abs(today.until(date).days) < 300
+        ? {}
+        : { year: "numeric" }),
     });
   return first.equals(last)
     ? words(first)
