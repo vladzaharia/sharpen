@@ -3453,7 +3453,7 @@ try {
       await lanes.first().waitFor();
       assert.equal(await lanes.count(), 3);
       await setupRowOf("Blue Team")
-        .getByText("Harbor Blue suggested", { exact: true })
+        .getByText("Harbor Blue?", { exact: true })
         .waitFor();
       const missingRow = setupRowOf("Purple Team");
       await missingRow.getByText("Not in season", { exact: true }).waitFor();
