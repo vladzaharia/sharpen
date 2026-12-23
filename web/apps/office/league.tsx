@@ -126,28 +126,22 @@ function League({ data }: { data: LeagueRead }) {
             Add from a file
           </Button>
         ) : (
-          at === "teams" && (
-            <>
-              {upload.able && (
-                <Button onClick={() => upload.open("")}>Add from a file</Button>
+          at === "teams" &&
+          sync.able && (
+            <Button
+              variant="primary"
+              data-tour="league-update"
+              aria-busy={sync.checking || undefined}
+              disabled={sync.checking || !sync.ready}
+              onClick={() => void sync.every()}
+            >
+              {sync.checking && (
+                <InFlight>
+                  <span className="sr-only">Updating</span>
+                </InFlight>
               )}
-              {sync.able && (
-                <Button
-                  variant="primary"
-                  data-tour="league-update"
-                  aria-busy={sync.checking || undefined}
-                  disabled={sync.checking || !sync.ready}
-                  onClick={() => void sync.every()}
-                >
-                  {sync.checking && (
-                    <InFlight>
-                      <span className="sr-only">Updating</span>
-                    </InFlight>
-                  )}
-                  {LEAGUE_UPDATE_ALL}
-                </Button>
-              )}
-            </>
+              {LEAGUE_UPDATE_ALL}
+            </Button>
           )
         )
       }
@@ -260,6 +254,12 @@ function Teams({
         >
           {LEAGUE_NO_TEAM_LINKED(data.features.sources[0]?.name ?? "")}
         </Empty>
+      )}
+      {/* Under the teams and over the seasons, which come later: the page's head has no room on a phone. */}
+      {upload.able && sync.able && (
+        <div className="office-league__add">
+          <Button onClick={() => upload.open("")}>Add from a file</Button>
+        </div>
       )}
       {data.seasons
         ?.filter((season) => season.status === "running")

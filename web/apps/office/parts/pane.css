@@ -17,7 +17,7 @@
   }
 
   /* Who is told stands above the save that tells them. */
-  .office-tells {
+  .office-pane .office-tells {
     flex: 1 1 100%;
     grid-column: 1 / -1;
     margin: 0;

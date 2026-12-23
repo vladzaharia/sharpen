@@ -28,6 +28,10 @@
       white-space: nowrap;
     }
   }
+  .office-league__add {
+    display: flex;
+  }
+
   .office-league__places {
     display: flex;
     flex-wrap: wrap;
