@@ -130,6 +130,7 @@ export function FindSubPanel({
     ...pool.filter(
       (who) =>
         !who.off &&
+        !who.out &&
         who.personId !== taken &&
         !extra.some((one) => one.personId === who.personId),
     ),
@@ -286,7 +287,7 @@ export function FindSubPanel({
         guild={guild}
         team={team}
         askable={askable}
-        off={pool.filter((who) => who.off)}
+        off={pool.filter((who) => who.off || who.out)}
         added={new Set(added.map((who) => who.personId))}
         available={available}
         numeral={numeral}

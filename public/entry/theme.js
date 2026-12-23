@@ -32,12 +32,34 @@
   if (picker && opener) {
     const root = document.documentElement;
     const choices = picker.querySelector("form");
-    const kept = () => choices.querySelector("[value='" + worn + "']");
-    let worn = root.dataset.theme;
-    const wear = (choice) => {
-      root.dataset.theme = choice.value;
-      if (choice.dataset.scheme) root.dataset.scheme = choice.dataset.scheme;
-      else delete root.dataset.scheme;
+    const checked = choices.querySelector("input:checked");
+    // The page as it was drawn, a holiday's edges and all.
+    const DRESS = ["theme", "scheme", "worn", "wornScheme", "thDay"];
+    const drawn = DRESS.map((name) => root.dataset[name]);
+    const linked = () => find("link[data-theme-sheet]");
+    const drawnSheet = linked()?.getAttribute("href");
+    const put = (name, value) => {
+      if (value) root.dataset[name] = value;
+      else delete root.dataset[name];
+    };
+    const link = (href) => {
+      const held = linked();
+      if (held?.getAttribute("href") === href) return;
+      held?.remove();
+      if (!href) return;
+      const sheet = document.createElement("link");
+      sheet.rel = "stylesheet";
+      sheet.href = href;
+      sheet.dataset.themeSheet = "";
+      document.head.appendChild(sheet);
+    };
+    const wear = ({ value, dataset: { scheme, sheet } }) => {
+      root.dataset.theme = value;
+      put("scheme", scheme);
+      put("worn", sheet && value);
+      put("wornScheme", sheet && (scheme === "light" ? "light" : "dark"));
+      put("thDay");
+      link(sheet);
     };
     opener.removeAttribute("commandfor");
     opener.removeAttribute("aria-haspopup");
@@ -60,11 +82,9 @@
     const leave = () =>
       change(() => {
         release();
-        const back = kept();
-        if (back) {
-          back.checked = true;
-          wear(back);
-        }
+        if (checked) checked.checked = true;
+        for (const [at, name] of DRESS.entries()) put(name, drawn[at]);
+        link(drawnSheet);
         picker.close();
         opener.hidden = false;
         opener.focus({ preventScroll: true });
@@ -90,7 +110,7 @@
       if (done.ariaBusy === "true") return;
       done.ariaBusy = "true";
       const choice = choices.elements.theme.value;
-      // The answer is a way back to this page, which already wears the theme.
+      // The answer is a way back to this page.
       const answer = await fetch(choices.action, {
         method: "POST",
         body: new URLSearchParams({ theme: choice }),
@@ -99,9 +119,11 @@
       done.ariaBusy = null;
       if (answer?.type !== "opaqueredirect")
         return say("The theme wasn’t saved. Try again.", true);
-      worn = choice;
-      leave();
-      say("Theme saved");
+      // The server says what is worn now: a holiday may have come or gone.
+      try {
+        sessionStorage.setItem(SAID, "Theme saved");
+      } catch {}
+      location.reload();
     });
   }
   try {

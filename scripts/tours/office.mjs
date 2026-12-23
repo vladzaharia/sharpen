@@ -508,7 +508,7 @@ export async function office({
 
     await page.keyboard.press("Escape");
     await page
-      .getByRole("dialog", { name: "Manage availability" })
+      .getByRole("dialog", { name: "Hollows on offer" })
       .waitFor({ state: "detached" });
 
     // The empty team branch opens a real, unsaved draft. One Escape must

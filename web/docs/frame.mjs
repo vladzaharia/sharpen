@@ -32,6 +32,7 @@ const PAINT = {
   personal: "ice-owls",
   discord: "ice-owls-dark",
   development: "ice-owls",
+  plus: "accent",
 };
 const paint = (group, path = "") =>
   path.startsWith("/docs/development/sharpen-ui")
@@ -105,7 +106,16 @@ function rail(groups, here) {
   return `<nav class="rail38" id="drawer" tabindex="-1" aria-label="All guides"><a class="btn back" href="#main">Back to guide</a><div class="rail38__in">${search("found")}<div class="tree" data-guides>${tree}</div><ul class="hits" hidden></ul>${none}</div></nav>`;
 }
 
-export function frame({ page, groups, names, toc, prev, next, hasShots }) {
+export function frame({
+  page,
+  groups,
+  names,
+  toc,
+  prev,
+  next,
+  hasShots,
+  sign = "",
+}) {
   const turns =
     prev || next
       ? `<nav class="turns38" aria-label="More guides">${turn(prev, "prev", names)}${turn(next, "next", names)}</nav>`
@@ -118,6 +128,7 @@ export function frame({ page, groups, names, toc, prev, next, hasShots }) {
         ...(names.has(page.group) ? [{ title: names.get(page.group) }] : []),
       ],
       look: paint(page.group, page.path),
+      after: sign,
     })}<div class="cols">${rail(groups, page.path)}<article class="prose">{{slot:body}}</article>${contents(toc)}</div>${turns}</main>${foot()}${thumb(toc)}${sheets}${hasShots ? viewer : ""}`,
     ROLES[page.group] ? ` data-app="${ROLES[page.group][0]}"` : "",
   );

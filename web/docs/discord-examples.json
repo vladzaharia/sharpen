@@ -739,14 +739,11 @@
     ]
   },
   "promoted": {
-    "accent": 2662524,
     "sent": "Dec 17, 6:30 PM",
     "lines": [
-      "## Ice Owls vs Northshore",
-      "{{e:answer_in}} You're in",
-      "{{e:waitlist}} Moved up from the waitlist",
-      "{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 3 hours",
-      "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3",
+      "### Ice Owls: a spot opened. You are in Thu 9:30 PM",
+      "**Ice Owls vs Northshore**",
+      "Iceplex, Rink 2, dark jersey",
       "{{e:line_1}} You're on Line 1 · {{e:pos_w}} Wing"
     ],
     "rows": [
@@ -754,12 +751,6 @@
         {
           "label": "{{e:answer_out}} Can't make it",
           "style": 2
-        }
-      ],
-      [
-        {
-          "label": "{{e:servers}} Game card",
-          "style": 5
         }
       ]
     ]
@@ -1149,85 +1140,71 @@
     ]
   },
   "hollowAvailable": {
-    "accent": 2662524,
-    "hollow": "radius-3_8",
     "sent": "Dec 16, 8:00 PM",
-    "lines": [
-      "## Hollow available",
-      "{{e:radius_ring}} {{e:hollow_3_8}} 3/8″ · you asked for it"
-    ],
+    "lines": ["### 3/8″ is here. Next sharpening Thu at 8:00 PM"],
     "rows": [
       [
         {
-          "label": "{{e:servers}} Open session",
+          "label": "{{e:servers}} Open the session",
           "style": 5
         }
       ]
     ]
   },
   "sharpened": {
-    "accent": 2662524,
-    "hollow": "radius-1_2",
     "sent": "Dec 17, 8:10 PM",
     "lines": [
-      "## {{e:complete}} Skates sharpened",
-      "Ice Owls sharpening · Held Dec 17, 8:00 PM",
-      "Hollow · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″"
+      "### Your skates are done. Come and get them",
+      "{{e:hollow_1_2}} 1/2″, 4 passes per blade"
     ],
     "rows": [
       [
         {
-          "label": "{{e:servers}} Open session",
-          "style": 5
+          "label": "Sharpening history",
+          "style": 2
+        },
+        {
+          "label": "{{e:game}} Next",
+          "style": 2
         }
       ]
     ]
   },
   "notSharpened": {
-    "accent": 2662524,
     "sent": "Dec 17, 8:10 PM",
-    "lines": [
-      "## {{e:skipped}} Not sharpened",
-      "Ice Owls sharpening · Held Dec 17, 8:00 PM"
-    ],
+    "lines": ["### Your skates were not sharpened. Ask @Kim why"],
     "rows": [
       [
         {
-          "label": "{{e:servers}} Open session",
+          "label": "{{e:servers}} Open the session",
           "style": 5
+        },
+        {
+          "label": "Other sessions",
+          "style": 2
         }
       ]
     ]
   },
   "requestDone": {
-    "accent": 2662524,
-    "hollow": "radius-7_16",
     "sent": "Dec 16, 8:00 PM",
-    "lines": [
-      "## {{e:complete}} Hollow request done",
-      "{{e:radius_ring}} {{e:hollow_7_16}} 7/16″"
-    ],
+    "lines": ["{{e:complete}} **Your request for 7/16″ is done**"],
     "rows": [
       [
         {
-          "label": "{{e:servers}} Open server",
+          "label": "{{e:servers}} Open the server",
           "style": 5
         }
       ]
     ]
   },
   "requestDismissed": {
-    "accent": 2662524,
-    "hollow": "fire-5_8",
     "sent": "Dec 16, 8:00 PM",
-    "lines": [
-      "## Hollow request dismissed",
-      "{{e:fire_ring}} {{e:hollow_5_8}} 5/8″ FIRE"
-    ],
+    "lines": ["**Your request for 5/8″ FIRE was dismissed**"],
     "rows": [
       [
         {
-          "label": "{{e:servers}} Open server",
+          "label": "{{e:servers}} Open the server",
           "style": 5
         },
         {
@@ -1238,187 +1215,142 @@
     ]
   },
   "priority": {
-    "accent": 2662524,
     "sent": "Dec 16, 9:30 PM",
     "lines": [
-      "## Ice Owls sharpening",
-      "Starts Thursday, December 17, 2026 at 8:00 PM · in 23 hours",
-      "**6 of 8 slots left**",
-      "{{e:privacy}} @Ice Owls books first · everyone in 1 hour",
-      "1. 8:00 PM · @Jo · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″",
-      "2. 8:05 PM · @Sam · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″",
-      "3. 8:10 PM",
-      "4. 8:15 PM",
-      "5. 8:20 PM",
-      "6. 8:25 PM",
-      "7. 8:30 PM",
-      "8. 8:35 PM",
-      "Hollows · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″ · {{e:radius_ring}} {{e:hollow_5_8}} 5/8″ · {{e:fire_ring}} {{e:hollow_3_8}} 3/8″ FIRE · {{e:fire_ring}} {{e:hollow_1_2}} 1/2″ FIRE"
+      "### Sharpening Thu at 8:00 PM. @Ice Owls book first",
+      "Ice Owls sharpening",
+      "{{e:hollow_1_2}} **8:00 PM** @Jo, 1/2″",
+      "{{e:hollow_1_2}} **8:05 PM** @Sam, 1/2″",
+      "**Free:** 8:10 PM, 8:15 PM, 8:20 PM, 8:25 PM, 8:30 PM, 8:35 PM",
+      "{{e:privacy}} @Ice Owls now, everyone else from tonight at 10:30 PM"
     ],
     "rows": [
       [
         {
-          "label": "{{e:reserved}} Reserve slot",
-          "style": 1
+          "label": "Reserve a slot",
+          "style": 3
         },
         {
-          "label": "{{e:cancel}} Cancel reservation",
-          "style": 4
+          "label": "See the slots",
+          "style": 2
         },
         {
-          "label": "{{e:calendar}} View session",
+          "label": "{{e:radius_ring}} Browse hollows",
           "style": 2
         }
       ]
     ]
   },
   "underway": {
-    "accent": 14388796,
     "sent": "Dec 17, 8:10 PM",
     "lines": [
-      "## {{e:blade}} Ice Owls sharpening",
-      "Starts Thursday, December 17, 2026 at 8:00 PM",
-      "**In progress**",
-      "1. 8:00 PM · @Jo · {{e:complete}} Sharpened · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″",
-      "2. 8:05 PM · @Sam · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″",
-      "3. 8:10 PM",
-      "4. 8:15 PM",
-      "5. 8:20 PM",
-      "6. 8:25 PM",
-      "7. 8:30 PM",
-      "8. 8:35 PM"
+      "### @Jo is done. 1 pair to go",
+      "Ice Owls sharpening",
+      "{{e:complete}} **8:00 PM** @Jo, 1/2″, sharpened",
+      "{{e:hollow_1_2}} **8:05 PM** @Sam, 1/2″"
     ],
     "rows": [
       [
         {
-          "label": "{{e:calendar}} View session",
+          "label": "See the slots",
           "style": 2
         }
       ]
     ]
   },
   "finished": {
-    "accent": 2662524,
     "sent": "Dec 18, 8:10 PM",
     "lines": [
-      "## {{e:complete}} Ice Owls sharpening",
-      "Starts Thursday, December 17, 2026 at 8:00 PM",
-      "**Session complete**",
-      "1. 8:00 PM · @Jo · {{e:complete}} Sharpened · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″",
-      "2. 8:05 PM · @Sam · {{e:skipped}} Not sharpened",
-      "3. 8:10 PM",
-      "4. 8:15 PM",
-      "5. 8:20 PM",
-      "6. 8:25 PM",
-      "7. 8:30 PM",
-      "8. 8:35 PM"
+      "### 1 pair sharpened on Thu, Dec 17, 1 not",
+      "Ice Owls sharpening",
+      "{{e:complete}} **8:00 PM** @Jo, 1/2″, sharpened",
+      "{{e:skipped}} **8:05 PM** @Sam, 1/2″, not sharpened"
     ],
     "rows": [
       [
         {
-          "label": "{{e:calendar}} View session",
+          "label": "Other sessions",
           "style": 2
         }
       ]
     ]
   },
   "cancelledSession": {
-    "accent": 7634829,
     "sent": "Dec 16, 9:30 PM",
-    "lines": [
-      "## {{e:cancel}} Ice Owls sharpening",
-      "Was Thursday, December 17, 2026 at 8:00 PM",
-      "**Session cancelled**"
-    ],
+    "lines": ["### Thu's sharpening is cancelled", "@Jo and @Sam had slots"],
     "rows": [
       [
         {
-          "label": "{{e:calendar}} View session",
+          "label": "Other sessions",
           "style": 2
         }
       ]
     ]
   },
   "panel": {
-    "accent": 2662524,
     "sent": "Dec 16, 9:30 PM",
     "lines": [
-      "## Available hollows",
-      "{{e:radius_ring}} {{e:hollow_1_2}} 1/2″ · {{e:radius_ring}} {{e:hollow_5_8}} 5/8″ · {{e:fire_ring}} {{e:hollow_3_8}} 3/8″ FIRE · {{e:fire_ring}} {{e:hollow_1_2}} 1/2″ FIRE"
+      "### 4 hollows to pick from",
+      "**In the middle**",
+      "{{e:hollow_1_2}} 1/2″",
+      "**More glide**",
+      "{{e:hollow_5_8}} 5/8″",
+      "**FIRE**",
+      "{{e:fire_ring}} 3/8″ and 1/2″"
     ],
     "rows": [
       [
         {
+          "label": "{{e:radius_ring}} Browse hollows",
+          "style": 2
+        },
+        {
           "label": "{{e:request}} Request a hollow",
-          "style": 1
-        },
-        {
-          "label": "Browse hollows",
           "style": 2
         },
         {
-          "label": "{{e:request}} My requests",
-          "style": 2
-        },
-        {
-          "label": "{{e:calendar}} View sessions",
-          "style": 2
-        },
-        {
-          "label": "{{e:activity}} My profile",
+          "label": "Other sessions",
           "style": 2
         }
       ]
     ]
   },
   "session": {
-    "accent": 2662524,
     "sent": "Dec 16, 9:30 PM",
     "lines": [
-      "## Ice Owls sharpening",
-      "Starts Thursday, December 17, 2026 at 8:00 PM · in 23 hours",
-      "**7 of 8 slots left**",
-      "1. 8:00 PM",
-      "2. 8:05 PM · @Sam · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″",
-      "3. 8:10 PM",
-      "4. 8:15 PM",
-      "5. 8:20 PM",
-      "6. 8:25 PM",
-      "7. 8:30 PM",
-      "8. 8:35 PM",
-      "Hollows · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″ · {{e:radius_ring}} {{e:hollow_5_8}} 5/8″ · {{e:fire_ring}} {{e:hollow_3_8}} 3/8″ FIRE · {{e:fire_ring}} {{e:hollow_1_2}} 1/2″ FIRE"
+      "### Sharpening Thu at 8:00 PM. 7 slots free",
+      "Ice Owls sharpening",
+      "{{e:hollow_1_2}} **8:05 PM** @Sam, 1/2″",
+      "**Free:** 8:00 PM, 8:10 PM, 8:15 PM, 8:20 PM, 8:25 PM, 8:30 PM, 8:35 PM"
     ],
     "rows": [
       [
         {
-          "label": "{{e:reserved}} Reserve slot",
-          "style": 1
+          "label": "Reserve a slot",
+          "style": 3
         },
         {
-          "label": "{{e:cancel}} Cancel reservation",
-          "style": 4
+          "label": "See the slots",
+          "style": 2
         },
         {
-          "label": "{{e:calendar}} View session",
+          "label": "{{e:radius_ring}} Browse hollows",
           "style": 2
         }
       ]
     ]
   },
   "offer": {
-    "accent": 2662524,
     "sent": "Dec 16, 9:30 PM",
     "lines": [
-      "## Sharpen before the game?",
-      "**Ice Owls sharpening** · Thursday, December 17, 2026 at 8:00 PM · in 23 hours",
-      "Hollow · {{e:radius_ring}} {{e:hollow_1_2}} 1/2″",
-      "7 slots left"
+      "**Sharpen before the game?**",
+      "{{e:hollow_1_2}} 1/2″ on Thu, Dec 17 at 8:00 PM, 7 slots left"
     ],
     "rows": [
       [
         {
-          "label": "{{e:reserved}} Reserve slot",
-          "style": 1
+          "label": "Reserve a slot",
+          "style": 3
         },
         {
           "label": "No thanks",
@@ -1428,56 +1360,58 @@
     ]
   },
   "stick": {
-    "accent": 2662524,
     "sent": "Dec 14, 12:00 AM",
     "lines": [
-      "### Stick and Puck · Sno-King Kirkland",
-      "**Mon, Dec 14**",
-      "5:00 AM to 6:45 AM",
-      "7:00 AM to 8:45 AM",
-      "-# {{e:answer_in}} Going 2 · @Sam @Jo",
-      "9:00 AM to 10:45 AM"
+      "### Kim and Rae skate today at 7:00 AM",
+      "**Today** 5:00 AM",
+      "**Today** 7:00 AM",
+      "{{e:answer_in}} **2 going:** Kim and Rae",
+      "**Today** 9:00 AM",
+      "{{e:rink}} Stick and Puck, Kirkland Ice",
+      "1 hour 45 minutes each"
     ],
     "rows": [
       [
         {
-          "label": "{{e:answer_in}} I’m going",
+          "label": "I'm going today 7:00 AM",
           "style": 3
-        }
-      ],
-      [
+        },
         {
-          "label": "{{e:venue}} Rink guide",
+          "label": "Another time",
+          "style": 2
+        },
+        {
+          "label": "{{e:venue}} Arena site",
           "style": 5
         }
       ]
     ]
   },
   "drop": {
-    "accent": 2662524,
     "sent": "Dec 14, 12:00 AM",
     "lines": [
-      "### Drop in · Sno-King Kirkland",
-      "**Mon, Dec 14**",
-      "5:00 AM to 6:45 AM · Novice",
-      "-# 12 skater spots left · 1 goalie spot left",
-      "7:00 AM to 8:45 AM · Lunch hockey",
-      "-# 12 skater spots left · 1 goalie spot left",
-      "-# {{e:answer_in}} Going 1 · @Sam",
-      "9:00 AM to 10:45 AM · Novice",
-      "-# 12 skater spots left · 1 goalie spot left"
+      "### Kim skates today at 7:00 AM. Goalie?",
+      "**Today** 5:00 AM, Novice, 12 skater and 1 goalie spot",
+      "**Today** 7:00 AM, Lunch hockey, 12 skater and 1 goalie spot",
+      "{{e:answer_in}} **1 skater:** Kim",
+      "**Today** 9:00 AM, Novice, 12 skater and 1 goalie spot",
+      "{{e:rink}} Drop-in, Kirkland Ice",
+      "1 hour 45 minutes each",
+      "{{e:venue}} Arena site"
     ],
     "rows": [
       [
         {
-          "label": "{{e:answer_in}} I’m going",
+          "label": "I'm going today 7:00 AM",
           "style": 3
-        }
-      ],
-      [
+        },
         {
-          "label": "{{e:venue}} Rink guide",
-          "style": 5
+          "label": "I'm in goal today",
+          "style": 1
+        },
+        {
+          "label": "Another time",
+          "style": 2
         }
       ]
     ]

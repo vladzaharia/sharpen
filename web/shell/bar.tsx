@@ -54,7 +54,8 @@ export function Bar({
       key={id}
       className="shell-bar__place"
       href={hrefOf(to)}
-      data-tour={`shell-${id}`}
+      // The middle place is named in full: a tour points at it.
+      data-tour={id === "main" ? "shell-main" : `shell-${id}`}
       aria-current={at === id ? "page" : undefined}
       onClick={(event) => onGo(event, to)}
     >

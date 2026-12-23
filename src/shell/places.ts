@@ -2,7 +2,13 @@ import type { Entry } from "./directory";
 
 /** The four places under 768 px. Everything is always last. Without `main` its room is kept: the
  * read that decides it is still on its way, and no place may change under a thumb. */
-export type Bar = { next: string; main?: Entry; training?: Entry };
+export type Bar = {
+  next: string;
+  main?: Entry;
+  training?: Entry;
+  /** The main place's work is open on a page whose address does not say so. */
+  working?: boolean;
+};
 
 const trimmed = (path: string) => path.replace(/\/+$/, "") || "/";
 
@@ -23,7 +29,8 @@ export function placeOf(
   const shown = new URLSearchParams(search);
   let found: { entry: Entry; rank: number[] } | undefined;
   for (const entry of entries) {
-    const path = trimmed(entry.to.replace(/[?#].*$/, ""));
+    const own = trimmed(entry.to.replace(/[?#].*$/, ""));
+    const path = entry.also?.includes(here) ? here : own;
     if (here !== path && (path === "/" || !here.startsWith(`${path}/`)))
       continue;
     const asked = [...asks(entry)];
@@ -50,9 +57,10 @@ export function address(url: string, search?: string): string {
 export function barPlace(
   pathname: string,
   search: string | undefined,
-  { next, main, training }: Bar,
+  { next, main, training, working }: Bar,
   here: Entry | undefined,
 ): "next" | "main" | "training" | undefined {
+  if (working && main) return "main";
   if (address(pathname, search) === address(next)) return "next";
   // Some places are the main page in a mode, as all events are of the calendar.
   if (main && here && address(here.to) === address(main.to)) return "main";

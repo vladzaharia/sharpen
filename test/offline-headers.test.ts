@@ -17,8 +17,8 @@ describe("offline worker files", () => {
     ["rally.", "gameday"],
     ["grind.", "sharpening"],
     ["frontoffice.", "admin"],
-    ["docs.", "docs"],
-    ["", "rinks"],
+    ["guides.", "docs"],
+    ["rinks.", "rinks"],
   ])("serves %ssharpen.here its own worker, revalidated", async (host, app) => {
     const response = await get(`https://${host}sharpen.here/sw-${app}.js`);
     expect(response.status).toBe(200);
@@ -44,6 +44,39 @@ describe("offline worker files", () => {
     expect((await get(url)).status).toBe(404);
   });
 
+  it.each([
+    "https://docs.sharpen.here/sw-docs.js",
+    "https://sharpen.here/sw-rinks.js",
+  ])(
+    "answers the old worker at %s with the one that removes it",
+    async (url) => {
+      const asked: string[] = [];
+      const ctx = createExecutionContext();
+      const response = await worker.fetch(
+        new Request(url, { redirect: "manual" }),
+        {
+          ...env,
+          ASSETS: {
+            fetch: async (request: Request | URL) => {
+              asked.push(new URL(new Request(request).url).pathname);
+              return new Response("unregister", {
+                headers: { "Content-Type": "text/javascript" },
+              });
+            },
+          },
+        } as unknown as Env,
+        ctx,
+      );
+      await waitOnExecutionContext(ctx);
+      expect(response.status).toBe(200);
+      expect(asked).toEqual(["/sw-retire.js"]);
+      expect(response.headers.get("Cache-Control")).toBe("no-cache");
+      expect(response.headers.get("Content-Type")).toBe(
+        "text/javascript; charset=utf-8",
+      );
+    },
+  );
+
   it("keeps no-cache on no other answer", async () => {
     const ctx = createExecutionContext();
     const response = await worker.fetch(
@@ -65,7 +98,7 @@ describe("offline worker files", () => {
   it("lets only the docs' hashed page start a worker", async () => {
     const policy = async (url: string) =>
       (await get(url)).headers.get("Content-Security-Policy");
-    const docs = await policy("https://docs.sharpen.here/");
+    const docs = await policy("https://guides.sharpen.here/");
     expect(docs).toContain("script-src 'sha256-");
     expect(docs).toContain("worker-src 'self'");
     expect(await policy("https://sharpen.here/")).not.toContain("worker-src");

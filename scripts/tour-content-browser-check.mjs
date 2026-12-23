@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { chromium } from "playwright";
 import { EDITIONS, unlockAt } from "../src/core/editions.ts";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
+import { chromium } from "./browsers.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
 import { button, chooseTour } from "./tours/harness.mjs";
 
@@ -423,7 +423,7 @@ try {
       "Schedule a session",
       "Session slots",
       "Ring life",
-      "Manage availability",
+      "Hollows on offer",
       "Record usage",
       "Requests",
       "Sharpening settings",

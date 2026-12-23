@@ -655,8 +655,16 @@ export async function installPhone(
   agenda,
   gameDay = true,
   watch = false,
+  // The person has heard of every released icon, so none is announced over the page.
+  iconsSeen = true,
 ) {
   const { app, guild, scope, at } = agenda;
+  if (iconsSeen)
+    await page.addInitScript((key) => {
+      try {
+        localStorage.setItem(key, String(Number.MAX_SAFE_INTEGER));
+      } catch {}
+    }, `sharpen.icon-release.${app}`);
   await ownMethods(page, origin);
   await page.route(`${origin}/api/${app}/device**`, (route) => {
     assert.equal(route.request().method(), "GET");

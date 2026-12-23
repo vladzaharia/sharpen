@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import { chromium } from "playwright";
 import {
   assertToastClear,
   fixtureMedia,
   serverIcon,
 } from "./browser-media.mjs";
+import { chromium } from "./browsers.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
 
 // Runs the internal demo tour from Hollows to Requests: a missing anchor, Back, a do step that
@@ -222,17 +222,21 @@ try {
       (await coach.locator("footer button").allTextContents()).sort(),
       ["Back", "Skip"],
     );
-    await page.locator('[data-tour="hollows-availability"]').click();
-    const availability = page.getByRole("dialog", {
-      name: "Manage availability",
+    await page.locator('[data-tour="hollows-availability"]:visible').click();
+    // A desktop stands this task in the side pane, narrower pages in a sheet.
+    const beside = name === "desktop";
+    const availability = page.getByRole(beside ? "region" : "dialog", {
+      name: "Hollows on offer",
     });
     await availability.waitFor();
     // The next step lives in that dialog: the card shows inside it, above its scrim.
     await card("Save your choice").waitFor();
-    assert.equal(await availability.locator(".coach").count(), 1);
+    assert.equal(await availability.locator(".coach").count(), beside ? 0 : 1);
     await coach.getByText("3 of 5", { exact: true }).waitFor();
     await placed("in-dialog", "availability-save");
     await shot("in-dialog");
+    // Nothing to save until a hollow changes.
+    await availability.getByRole("button", { pressed: true }).first().click();
     await availability
       .getByRole("button", { name: "Save", exact: true })
       .click();
@@ -250,7 +254,7 @@ try {
     await page.locator('[data-tour="hollows-record"]').scrollIntoViewIfNeeded();
     await page.locator('[data-tour="hollows-record"]').click();
     const usage = page
-      .getByRole("dialog", { name: "Record usage" })
+      .getByRole(beside ? "region" : "dialog", { name: "Record usage" })
       .and(page.locator(":not(.coach)"));
     await usage.waitFor();
     await coach.waitFor({ state: "detached" });
@@ -302,7 +306,7 @@ try {
         document.activeElement ===
         document.querySelector(
           outcome === "done"
-            ? '[data-tour="requests-list"] button:not(:disabled)'
+            ? '[data-tour="requests-list"] input[type="search"]'
             : '[data-tour="shell-apps"]',
         ),
       outcome,
@@ -364,10 +368,12 @@ try {
     // A do step survives its anchor being replaced: the used control still advances it.
     await resume();
     await page.evaluate(() => {
-      const node = document.querySelector('[data-tour="hollows-availability"]');
+      const node = [
+        ...document.querySelectorAll('[data-tour="hollows-availability"]'),
+      ].find((button) => button.getClientRects().length);
       node.replaceWith(node.cloneNode(true));
     });
-    await page.locator('[data-tour="hollows-availability"]').click();
+    await page.locator('[data-tour="hollows-availability"]:visible').click();
     await card("Set availability").waitFor({ state: "detached" });
 
     // A quiet end (leaving the tour's pages) stores nothing beyond the steps shown.
@@ -405,11 +411,13 @@ try {
       await page.evaluate(() => {
         document.documentElement.style.fontSize = "200%";
       });
-      const target = page.locator('[data-tour="hollows-availability"]');
+      const target = page.locator('[data-tour="hollows-availability"]:visible');
       await target.evaluate((node) => node.scrollIntoView({ block: "center" }));
       await page.waitForFunction(() => {
-        const anchor = document
-          .querySelector('[data-tour="hollows-availability"]')
+        const anchor = [
+          ...document.querySelectorAll('[data-tour="hollows-availability"]'),
+        ]
+          .find((button) => button.getClientRects().length)
           .getBoundingClientRect();
         const coach = document.querySelector(".coach").getBoundingClientRect();
         const bar = document

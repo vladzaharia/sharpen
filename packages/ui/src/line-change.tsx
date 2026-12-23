@@ -14,11 +14,21 @@ const HOP = 92;
 export const climbOf = (element: Element) =>
   Number(getComputedStyle(element).getPropertyValue("--tan")) || 0;
 
+let ridden: ((panel: Element) => void) | undefined;
+/** For a special theme, which rides along with a line change. */
+export function lineThrough(ride: typeof ridden): () => void {
+  ridden = ride;
+  return () => {
+    if (ridden === ride) ridden = undefined;
+  };
+}
+
 /** Rides out to the right along the slope. Its trailing edge leans without an
  * animated shape, which would cost every frame a paint: `field`, the one child
  * of `panel`, draws back under a fixed cut that starts outside it. */
 export function leaveAlong(panel: HTMLElement, field: HTMLElement): Motion[] {
   if (volumeOf(panel) === "calm") return [move(panel, { opacity: 0 })];
+  ridden?.(panel);
   const { offsetWidth: width, offsetHeight: height } = panel;
   const tan = climbOf(panel);
   const lean = Math.min(height * 0.16, width * 0.24);
@@ -82,6 +92,20 @@ export class Echo {
   private heard: Press | null = null;
   private until = Number.NEGATIVE_INFINITY;
   private focus: Element | null = null;
+  private seen: unknown = null;
+  private mine: unknown = null;
+
+  /** Listens for every press on the page. The one after a press that landed
+   * somewhere else is not the second of two. */
+  watch(page: EventTarget): () => void {
+    page.addEventListener("click", this.sees, true);
+    return () => page.removeEventListener("click", this.sees, true);
+  }
+  private sees = (press: unknown) => {
+    if (press === this.seen) return;
+    if (this.seen !== this.mine) this.until = Number.NEGATIVE_INFINITY;
+    this.seen = press;
+  };
 
   /** For a press, before it does anything. True when it is only an echo. */
   hears(press: Press): boolean {
@@ -89,6 +113,7 @@ export class Echo {
     // React hands one press over once for each nested layer it stands in. The
     // time does not tell: both presses of a double tap can carry the same one.
     if (press === this.heard) return false;
+    this.mine = press;
     if (at < this.until) {
       // A key has no place. It presses again where the focus has moved.
       const again = detail
@@ -140,6 +165,7 @@ export class LineChange extends Component<
   private said = createRef<HTMLParagraphElement>();
   private running: Motion[] = [];
   private echo = new Echo();
+  private unwatch?: () => void;
 
   static getDerivedStateFromProps(
     { id, children }: LineChangeProps,
@@ -192,7 +218,12 @@ export class LineChange extends Component<
     void Promise.all(this.running.map(({ finished }) => finished)).then(rest);
   }
 
+  componentDidMount() {
+    this.unwatch = this.echo.watch(window);
+  }
+
   componentWillUnmount() {
+    this.unwatch?.();
     for (const motion of this.running) motion.stop();
   }
 

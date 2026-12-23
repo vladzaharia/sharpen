@@ -1,13 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { HOLLOW_CHANGE_BADGE, passes, WALK_IN } from "../src/copy";
-import { clock } from "../src/core/game-clock";
 import { hollowLabel } from "../src/hollows";
 import type { Reservation } from "../src/model";
 import { reservationArrival } from "../src/session-state";
 import { bookingOutcome } from "../src/sharpening/work";
 import { matchingSkates } from "./apps/sharpening/roster";
-import { JerseyDisc, SegmentTime, useChangeMotion } from "./brand";
+import { JerseyDisc, useChangeMotion } from "./brand";
 import { ApiError, type EventRoster, get, workspaceKey } from "./client";
 import { FilterBar, ListRow, RowList } from "./list";
 import { ROSTER_POLL_MS } from "./poll";
@@ -80,7 +79,6 @@ export function skateQualifier(event: EventRoster, person: Person) {
 
 type OpenRow = Pick<ComponentProps<typeof ListRow>, "open" | "action"> & {
   roster?: boolean;
-  upNext?: { at: number; time: string };
 };
 
 function SkateRow({
@@ -92,7 +90,6 @@ function SkateRow({
   hollow,
   roster,
   qualifier,
-  upNext,
   ...row
 }: OpenRow & {
   person: Person;
@@ -109,15 +106,12 @@ function SkateRow({
   return (
     <ListRow
       {...row}
-      className={upNext ? "grind-next-row" : undefined}
-      tour={upNext ? "grind-next" : undefined}
       action={roster ? <span ref={size}>{label}</span> : row.action}
       lead={<JerseyDisc number={person.number} />}
       name={
         <>
           {person.name}
           <span className="sr-only">
-            {upNext && `, arrives at ${upNext.time}`}
             {person.number && `, jersey ${person.number}`}
             {slot ? `, slot ${slot}` : `, ${qualifier ?? WALK_IN}`}
             {roster &&
@@ -133,25 +127,16 @@ function SkateRow({
       }
       meta={meta}
       badge={
-        upNext || outcome || change ? (
-          <>
-            {upNext && (
-              <SegmentTime
-                time={upNext.time}
-                size="compact"
-                dateTime={new Date(upNext.at * 1000).toISOString()}
-              />
-            )}
-            {outcome ? (
-              <span ref={ref}>
-                <StatusBadge status={outcome} />
-              </span>
-            ) : change ? (
-              <StatusBadge status="in-progress">
-                {HOLLOW_CHANGE_BADGE}
-              </StatusBadge>
-            ) : null}
-          </>
+        outcome || change ? (
+          outcome ? (
+            <span ref={ref}>
+              <StatusBadge status={outcome} />
+            </span>
+          ) : change ? (
+            <StatusBadge status="in-progress">
+              {HOLLOW_CHANGE_BADGE}
+            </StatusBadge>
+          ) : null
         ) : undefined
       }
     />
@@ -277,27 +262,21 @@ export function useReservationFilter(event: EventRoster) {
 export function ReservationRows({
   event,
   expanded,
-  bench,
   reviewTour,
   filter,
   selected,
   inline,
   busy,
   onSelect,
-  onFind,
-  emptyAction,
 }: {
   event: EventRoster;
   expanded: boolean;
-  bench?: boolean;
   reviewTour?: boolean;
   filter: ReturnType<typeof useReservationFilter>;
   selected?: string;
   inline: boolean;
   busy: boolean;
   onSelect: (id: string) => void;
-  onFind?: () => void;
-  emptyAction?: ReactNode;
 }) {
   const {
     term,
@@ -308,11 +287,6 @@ export function ReservationRows({
     walkIns,
     unsharpened,
   } = filter;
-  const find = onFind && (
-    <Button onClick={onFind} disabled={busy}>
-      Find player
-    </Button>
-  );
   if (
     !event.reservations.length &&
     !event.walkups.length &&
@@ -320,7 +294,7 @@ export function ReservationRows({
     !term &&
     review === "all"
   )
-    return <Empty action={emptyAction ?? find}>No reservations.</Empty>;
+    return <Empty>No reservations.</Empty>;
   const open = (id: string) => (
     <button
       type="button"
@@ -328,11 +302,9 @@ export function ReservationRows({
       aria-current={selected === id || undefined}
       data-player={id}
       data-tour={
-        bench && filter.firstPending?.user_id === id
-          ? "grind-open-pair"
-          : reviewTour && filter.latestReview?.user_id === id
-            ? "grind-open-receipt"
-            : undefined
+        reviewTour && filter.latestReview?.user_id === id
+          ? "grind-open-receipt"
+          : undefined
       }
       disabled={busy}
       onClick={() => onSelect(id)}
@@ -340,11 +312,7 @@ export function ReservationRows({
   );
   return (
     <>
-      <search
-        aria-label="Reservations"
-        data-tour={bench ? "grind-roster-search" : undefined}
-        data-tour-control="input[type=search]"
-      >
+      <search aria-label="Reservations">
         <FilterBar
           search={{
             value: term,
@@ -366,16 +334,14 @@ export function ReservationRows({
       {!reservations.length && !walkIns.length && !unsharpened.length ? (
         <Empty
           action={
-            (!bench && find) || (
-              <Button
-                onClick={() => {
-                  setTerm("");
-                  setReview("all");
-                }}
-              >
-                Clear filters
-              </Button>
-            )
+            <Button
+              onClick={() => {
+                setTerm("");
+                setReview("all");
+              }}
+            >
+              Clear filters
+            </Button>
           }
         >
           No matches.
@@ -388,28 +354,15 @@ export function ReservationRows({
               { slot: r.slot, hollow_change: r.hollow_change },
               event.slotMinutes,
             );
-            const time = clock(at, event.timeZone);
-            const outcome = bookingOutcome(r);
-            const next = bench && r === filter.firstPending;
-            const slot = `Slot ${r.slot + 1}`;
             const qualifier = skateQualifier(event, r);
             return (
               <BookingRow
                 key={r.user_id}
                 roster
                 booking={r}
-                upNext={next ? { at, time } : undefined}
-                time={
-                  bench
-                    ? next
-                      ? `Up next · ${slot}`
-                      : outcome === "sharpened"
-                        ? qualifier
-                        : `${slot} · ${time}`
-                    : [qualifier, expanded && when(at, event.timeZone)]
-                        .filter(Boolean)
-                        .join(" · ")
-                }
+                time={[qualifier, expanded && when(at, event.timeZone)]
+                  .filter(Boolean)
+                  .join(" · ")}
                 open={open(r.user_id)}
               />
             );

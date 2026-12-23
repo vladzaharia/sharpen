@@ -15,7 +15,7 @@ import { stickPuckModule } from "../src/stick-puck/module";
 import { teamModule } from "../src/team/module";
 import OLD from "./fixtures/old-custom-ids.json";
 import { now, people, seedGameExtras } from "./game-extras-fixture";
-import { guildId, interaction, namespace } from "./helpers";
+import { interaction, namespace } from "./helpers";
 import { outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
 
@@ -56,7 +56,7 @@ const press = (who: Actor, custom_id: string, guild_id: string) => {
 };
 
 /** Presses each id and returns those that broke, and those that were called out of date. */
-async function pressed(who: Actor, ids: string[], server = guildId) {
+async function pressed(who: Actor, ids: string[], server: string) {
   await seedGameExtras(server);
   const stub = namespace().getByName(server);
   outbound.mockImplementation(async () =>
@@ -92,19 +92,28 @@ async function pressed(who: Actor, ids: string[], server = guildId) {
 /** Ids whose button is out of date for good. A new name here needs a reason. */
 const OUT_OF_DATE: string[] = [];
 
+/** A hundred presses a test, so that none comes near the time limit on a loaded machine. */
+const PARTS = Array.from({ length: Math.ceil(OLD.length / 100) }, (_, at) => ({
+  part: at + 1,
+  ids: OLD.slice(at * 100, (at + 1) * 100),
+}));
+
 describe("old messages", () => {
-  it.each([
-    ["a player", people.player, guildId],
-    // A server of its own, so that nothing the player did is there.
-    ["a Captain", people.cap, "100000000000000102"],
-  ])(
-    "still answer %s: every custom id there ever was",
-    async (_, who, server) => {
-      const { broke, outdated } = await pressed(who, OLD, server);
-      expect(broke).toEqual([]);
-      expect(outdated).toEqual(OUT_OF_DATE);
-    },
-  );
+  describe.each([
+    ["a player", people.player, "1000000000000002"],
+    // Servers of its own, so that nothing the player did is there.
+    ["a Captain", people.cap, "1000000000000003"],
+  ])("pressed by %s", (_, who, servers) => {
+    it.each(PARTS)(
+      "still answer every custom id there ever was, part $part",
+      async ({ part, ids }) => {
+        const server = `${servers}${String(part).padStart(2, "0")}`;
+        const { broke, outdated } = await pressed(who, ids, server);
+        expect(broke).toEqual([]);
+        expect(outdated).toEqual(OUT_OF_DATE);
+      },
+    );
+  });
   it("are called out of date when nothing answers their button any more", async () => {
     const server = "100000000000000103";
     const dropped = [

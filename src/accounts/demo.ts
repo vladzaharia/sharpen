@@ -4,7 +4,7 @@ import {
   handoffApproval,
   loginSession,
 } from "../auth";
-import { readTheme } from "../core/theme";
+import { readWorn } from "../core/theme";
 import type { Env } from "../env";
 import { originOf, publicUrl } from "../hosts";
 import { reviewDestination } from "../review/access";
@@ -67,7 +67,7 @@ export async function signInDemo(
       next,
       await signedServer(env, next),
       url.origin,
-      readTheme(request.headers.get("Cookie")),
+      readWorn(request),
       { kind: "password", address: username, error: "limited" },
       request.headers.get("User-Agent") ?? "",
       sheet?.attempt,

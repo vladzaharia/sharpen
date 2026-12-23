@@ -1,9 +1,19 @@
-import { SlashCommandBuilder } from "@discordjs/builders";
+import {
+  ContextMenuCommandBuilder,
+  SlashCommandBuilder,
+} from "@discordjs/builders";
 
 const base = (name: string, description: string) =>
   new SlashCommandBuilder()
     .setName(name)
     .setDescription(description)
+    .setContexts(0)
+    .setIntegrationTypes(0);
+/** A long press on a person (2) or a message (3), under Apps. */
+const held = (name: string, type: 2 | 3) =>
+  new ContextMenuCommandBuilder()
+    .setName(name)
+    .setType(type)
     .setContexts(0)
     .setIntegrationTypes(0);
 export const commands = [
@@ -61,6 +71,9 @@ export const commands = [
         .setMaxValue(60),
     ),
   base("team", "Your team and next game"),
+  base("next", "Your next game"),
+  base("calendar", "Your nights ahead"),
+  base("everything", "Everything of yours"),
   base("rules", "Look up a league or USA Hockey rule").addStringOption((o) =>
     o
       .setName("search")
@@ -68,4 +81,8 @@ export const commands = [
       .setAutocomplete(true)
       .setMaxLength(100),
   ),
+  held("Stats", 2),
+  held("Ask to sub", 2),
+  held("Answer for them", 2),
+  held("Take as an answer", 3),
 ].map((command) => command.toJSON());

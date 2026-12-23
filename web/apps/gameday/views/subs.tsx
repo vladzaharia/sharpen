@@ -13,6 +13,7 @@ import {
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { Slab } from "../../../../packages/ui/src/slab";
 import {
+  ASK_AWAY,
   ASK_REQUESTS_OFF,
   NO_SUBS,
   ordinal,
@@ -146,7 +147,9 @@ export default function Subs({ team, guild }: ViewProps) {
   if (read.data && game && game.startsAt > read.dataUpdatedAt / 1000)
     for (const kind of ["goalie", "skater"] as const)
       for (const who of read.data.candidates[kind])
-        if (who.off) facts.set(`${kind}:${who.personId}`, ASK_REQUESTS_OFF);
+        if (who.out) facts.set(`${kind}:${who.personId}`, ASK_AWAY);
+        else if (who.off)
+          facts.set(`${kind}:${who.personId}`, ASK_REQUESTS_OFF);
         else if (who.availableUntil)
           facts.set(
             `${kind}:${who.personId}`,

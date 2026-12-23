@@ -383,16 +383,16 @@ describe("tour progress rules", () => {
 describe("tour checks", () => {
   const anchors = new Map([
     [
-      "equipment.tsx",
+      "apps/sharpening/rings-page.tsx",
       new Set([
         "hollows-start",
         "hollows-availability",
-        "availability-save",
         "hollows-record",
+        "hollows-ring",
       ]),
     ],
-    ["apps/sharpening/rings.tsx", new Set(["hollows-ring"])],
-    ["apps/sharpening/requests.tsx", new Set(["requests-list"])],
+    ["apps/sharpening/ring-panes.tsx", new Set(["availability-save"])],
+    ["apps/sharpening/requests-page.tsx", new Set(["requests-list"])],
     ["workspace.tsx", new Set(["nav-requests"])],
   ]);
   const pages = new Set(Object.keys(TOUR_PAGES));

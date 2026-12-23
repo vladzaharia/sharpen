@@ -1,11 +1,11 @@
 // @ts-check
 
 import assert from "node:assert/strict";
-import { webkit } from "playwright";
 import { themeVariables } from "../src/core/theme.ts";
 // The two real apps share coaching screens but never share player and staff API grants.
 import { openAccount } from "./account-controls.mjs";
 import { assertReadable, assertTouchLink } from "./browser-media.mjs";
+import { webkit } from "./browsers.mjs";
 import {
   browser,
   open,

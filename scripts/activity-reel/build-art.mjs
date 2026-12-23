@@ -1,8 +1,8 @@
 // node scripts/activity-reel/build-art.mjs [--check] [cover|background|...]
 // PNGs are rendered from the same self-contained SVGs that ship beside them.
 import { readFileSync, writeFileSync } from "node:fs";
-import { chromium } from "playwright";
 import sharp from "sharp";
+import { chromium } from "../browsers.mjs";
 import { source, xml } from "./arena.mjs";
 import * as gallery from "./gallery.mjs";
 import * as art from "./stills.mjs";

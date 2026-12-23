@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { TourDescriptor, TourProgress } from "../src/core/tours";
 import { IDLE, type TourAction, tourReducer } from "../web/tour/machine";
-import { canEnter, matches, offerFor, planTour } from "../web/tour/plan";
+import { placeCard, shortOf } from "../web/tour/place";
+import {
+  canEnter,
+  matches,
+  offerFor,
+  planTour,
+  replaced,
+} from "../web/tour/plan";
 
 const job: TourDescriptor = {
   id: "past",
@@ -158,5 +165,43 @@ describe("a tour for the task at hand", () => {
         { type: "missing" },
       ).outcome,
     ).toBe("quiet");
+  });
+});
+
+describe("a running tour whose page no longer holds its work", () => {
+  const covered = { began: "pair", now: "bench", offered: true };
+  const still = { resting: false, loading: false };
+  it("survives the moment in which its next place mounts", () => {
+    expect(replaced({ ...covered, ...still, loading: true })).toBe(false);
+    expect(
+      replaced({ ...covered, ...still, offered: false, loading: true }),
+    ).toBe(false);
+  });
+  it("waits while its work is covered", () => {
+    expect(replaced({ ...covered, ...still, resting: true })).toBe(false);
+  });
+  it("ends once the settled page holds other work or none", () => {
+    expect(replaced({ ...covered, ...still })).toBe(true);
+    expect(
+      replaced({ ...covered, ...still, now: "pair", offered: false }),
+    ).toBe(true);
+  });
+  it("goes on for the same work", () => {
+    expect(replaced({ ...covered, ...still, now: "pair" })).toBe(false);
+  });
+});
+
+describe("a card limited above its target", () => {
+  const screen = { left: 0, top: 0, width: 320, height: 568 };
+  const target = { left: 12, top: 198, width: 296, height: 322 };
+
+  it("asks the target to start as much lower as its words are short", () => {
+    const placed = placeCard(screen, target, 197);
+    expect(shortOf(placed, target, 197)).toBe(197 - 172);
+  });
+
+  it("asks for nothing when the card fits", () => {
+    const low = { ...target, top: 300 };
+    expect(shortOf(placeCard(screen, low, 197), low, 197)).toBe(0);
   });
 });

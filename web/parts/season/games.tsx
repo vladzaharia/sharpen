@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Failure } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
+import { recordOf } from "../../apps/calendar/record";
 import styles from "../../apps/calendar/results.css?url";
 import strips from "../../apps/calendar/schedule.css?url";
 import type { PlayerGames } from "../../apps/player/api";
@@ -76,6 +77,9 @@ export function SeasonGames({
           data-leaders={leaders || undefined}
           data-alone={alone || undefined}
           {...(field && paintProps(field))}
+          data-dress={
+            results && shown && !recordOf(shown.games) ? "" : undefined
+          }
         >
           <div className="calendar-results__hero-slab">{tabs}</div>
           {line && <div className="calendar-results__hero-line">{line}</div>}

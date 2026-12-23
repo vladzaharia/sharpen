@@ -65,7 +65,7 @@ describe("game summary", () => {
     });
     const html = render(game({ rink: "KCI, Rink 3" }), STARTS - 1800);
     expect(html).toContain(
-      'href="https://sharpen.localhost/rinks/iceplex?sheet=3"',
+      'href="https://rinks.sharpen.localhost/iceplex?sheet=3"',
     );
   });
   it("shows both crests, the time and the facts before the game", () => {

@@ -2,7 +2,7 @@
 // Run it again after a rink's name or front picture changes.
 import { mkdir, readFile } from "node:fs/promises";
 import { build } from "esbuild";
-import { chromium } from "playwright";
+import { chromium } from "./browsers.mjs";
 
 const root = new URL("../public/", import.meta.url);
 const { outputFiles } = await build({

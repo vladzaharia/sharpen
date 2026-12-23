@@ -28,9 +28,9 @@ import {
 } from "../../src/core/tours";
 import { ApiError, get, post, workspaceKey } from "../client";
 import type { Search } from "../router";
-import { DIALOG, interrupted, over, shown } from "./anchors";
+import { interrupted, LAYER, loading, over, shown } from "./anchors";
 import { TourBindings, TourContext, type TourPlan } from "./context";
-import { canEnter, matches, offerFor, planTour } from "./plan";
+import { canEnter, matches, offerFor, planTour, replaced } from "./plan";
 
 type Tours = {
   progress: Record<string, TourProgress>;
@@ -77,11 +77,16 @@ function demoOn() {
 
 /** Watch only current-page controls, including late reads and responsive replacements. */
 function useTargets(names: string) {
-  const [snapshot, set] = useState({ anchors: "", covered: "", silent: true });
+  const [snapshot, set] = useState({
+    anchors: "",
+    covered: "",
+    silent: true,
+    loading: false,
+  });
   useLayoutEffect(() => {
     const steps = JSON.parse(names) as TourDescriptor["steps"];
     if (!steps.length) {
-      set({ anchors: "", covered: "", silent: true });
+      set({ anchors: "", covered: "", silent: true, loading: false });
       return;
     }
     const read = () => {
@@ -96,14 +101,16 @@ function useTargets(names: string) {
         .map(({ name }) => name)
         .join(" ");
       const silent = interrupted(
-        found.find(({ node }) => node.closest(DIALOG) && !over(node))?.node,
+        found.find(({ node }) => node.closest(LAYER) && !over(node))?.node,
       );
+      const busy = loading();
       set((old) =>
         old.anchors === anchors &&
         old.covered === covered &&
-        old.silent === silent
+        old.silent === silent &&
+        old.loading === busy
           ? old
-          : { anchors, covered, silent },
+          : { anchors, covered, silent, loading: busy },
       );
     };
     read();
@@ -145,6 +152,7 @@ function useTargets(names: string) {
     visible: new Set(snapshot.anchors.split(" ").filter(Boolean)),
     covered: new Set(snapshot.covered.split(" ").filter(Boolean)),
     silent: snapshot.silent,
+    loading: snapshot.loading,
   };
 }
 
@@ -182,6 +190,9 @@ export function TourProvider({
   const [requested, request] = useState<Running | null>(null);
   const [handled, setHandled] = useState("");
   const demo = !surface && demoOn();
+  const held = useRef(new Map<string, TourPlan[]>());
+  const [rests, setRests] = useState(0);
+  const resting = rests > 0;
   const bindings = useMemo(
     () => ({
       identifyTeam: (id: string) => {
@@ -189,14 +200,26 @@ export function TourProvider({
         return () =>
           setTeam((current) => (current === id ? undefined : current));
       },
+      rest: () => {
+        setRests((count) => count + 1);
+        return () => setRests((count) => count - 1);
+      },
+      // The last to register speaks for a tour. When it leaves, the one it
+      // spoke over does again: a bench under a closed pair keeps its tours.
       register: (id: string, plan: TourPlan) => {
-        setPlans((old) => ({ ...old, [id]: plan }));
-        return () =>
-          setPlans((old) => {
-            if (old[id] !== plan) return old;
-            const { [id]: _removed, ...others } = old;
-            return others;
+        const stack = held.current.get(id) ?? [];
+        held.current.set(id, stack);
+        stack.push(plan);
+        const tell = () =>
+          setPlans(({ [id]: _old, ...others }) => {
+            const last = stack.at(-1);
+            return last ? { ...others, [id]: last } : others;
           });
+        tell();
+        return () => {
+          stack.splice(stack.indexOf(plan), 1);
+          tell();
+        };
       },
     }),
     [],
@@ -231,7 +254,12 @@ export function TourProvider({
   const current = local.flatMap((tour) =>
     tour.steps.filter((step) => matches(step, location)),
   );
-  const { visible, covered, silent } = useTargets(JSON.stringify(current));
+  const {
+    visible,
+    covered,
+    silent,
+    loading: busy,
+  } = useTargets(JSON.stringify(current));
   const product = surface ?? "dashboard";
   const context = JSON.stringify([
     guild,
@@ -296,16 +324,23 @@ export function TourProvider({
         )
       : undefined;
   const activePlan = running ? plans[running.tour.id] : undefined;
-  const ended =
-    running &&
-    ((team && running.team !== team) ||
-      (activePlan?.subject &&
-        running.subject &&
-        activePlan.subject !== running.subject) ||
-      (!!data &&
-        (scopeOf(running.tour, data) !== running.scope ||
-          !jobs.some((tour) => tour.id === running.tour.id))) ||
+  // Another team, another scope or a service that fails ends it at once.
+  const revoked =
+    !!running &&
+    (!!(team && running.team !== team) ||
+      (!!data && scopeOf(running.tour, data) !== running.scope) ||
       query.isError);
+  // What the page itself says is asked again after the commit, where a loading place shows.
+  const questioned = (now: boolean) =>
+    !!running &&
+    replaced({
+      began: running.subject,
+      now: activePlan?.subject,
+      offered: !data || jobs.some((tour) => tour.id === running.tour.id),
+      resting,
+      loading: now,
+    });
+  const doubted = questioned(false);
 
   function choose(tour: TourDescriptor) {
     // Manual replay on an active task may continue at an already visible
@@ -403,9 +438,11 @@ export function TourProvider({
     };
   }, [requested, chooser]);
 
+  // `busy` only asks again once the page has settled.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the DOM is read after each commit
   useEffect(() => {
-    if (ended) setRunning(null);
-  }, [ended]);
+    if (revoked || (doubted && questioned(loading()))) setRunning(null);
+  }, [revoked, doubted, busy]);
 
   function record(tour: TourDescriptor, status: TourStatus, at: number) {
     const original = registry.find((item) => item.id === tour.id);
@@ -482,10 +519,11 @@ export function TourProvider({
                 }}
               />
             )}
-            {running && !ended && data && (
+            {running && !revoked && data && (
               <TourEngine
                 tour={running.tour}
                 at={running.at}
+                resting={resting || doubted}
                 reach={reach}
                 open={open}
                 record={(status, step) => record(running.tour, status, step)}

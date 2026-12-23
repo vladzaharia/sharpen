@@ -5,6 +5,7 @@ import {
   waitOnExecutionContext,
 } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import { accountOrigins } from "../src/accounts/options";
 import type { Env } from "../src/env";
 import {
   cookieDomain,
@@ -13,6 +14,7 @@ import {
   internalPath,
   originOf,
   ownerOf,
+  productionOrigins,
   publicUrl,
 } from "../src/hosts";
 import worker, { hostRedirect } from "../src/index";
@@ -29,6 +31,8 @@ const HOSTS = [
   "stride.sharpen.here",
   "grind.sharpen.here",
   "docs.sharpen.here",
+  "guides.sharpen.here",
+  "rinks.sharpen.here",
 ];
 
 // Every route in web/router.tsx, with sample parameters.
@@ -72,6 +76,8 @@ describe("host table", () => {
       "player",
       "sharpening",
       "docs",
+      "docs",
+      "rinks",
     ]);
     expect(hostRole("app.sharpen.here")).toBeNull();
     expect(hostRole("evil.sharpen.here.example")).toBe("apex");
@@ -94,7 +100,13 @@ describe("host table", () => {
   });
 
   it("round trips every route and query once every host serves its pages", () => {
-    for (const path of [...ROUTES, "/docs", "/docs/admin/games"]) {
+    for (const path of [
+      ...ROUTES,
+      "/docs",
+      "/docs/admin/games",
+      "/rinks",
+      "/rinks/everett",
+    ]) {
       for (const tail of ["", "?guild=1&sig=ab", "?from=app#top"]) {
         const full = `${path}${tail}`;
         const url = new URL(publicUrl(full, "https://sharpen.here"));
@@ -147,8 +159,10 @@ describe("hosts answer", () => {
     return response.headers.get("Location");
   };
 
-  it("answers /health on every host", async () => {
-    for (const host of HOSTS) {
+  it("answers /health on every origin the deploy checks, without a redirect", async () => {
+    const checked = productionOrigins().map((at) => new URL(at).hostname);
+    expect(checked).toContain("docs.sharpen.here");
+    for (const host of new Set([...checked, ...HOSTS])) {
       const ctx = createExecutionContext();
       const response = await worker.fetch(
         new Request(`https://${host}/health`, { redirect: "manual" }),
@@ -189,6 +203,91 @@ describe("hosts answer", () => {
     expect(
       await location("https://go.sharpen.here/auth/discord?next=%2F", 302),
     ).toBe("https://auth.sharpen.here/auth/discord?next=%2F");
+  });
+
+  it("sends the old addresses to the guides and the rinks", async () => {
+    for (const [from, to] of [
+      [
+        "docs.sharpen.here/player/app?x=1",
+        "guides.sharpen.here/player/app?x=1",
+      ],
+      ["docs.sharpen.here/", "guides.sharpen.here/"],
+      ["docs.sharpen.here/sitemap.xml", "guides.sharpen.here/sitemap.xml"],
+      ["docs.sharpen.here/docs/start", "guides.sharpen.here/docs/start"],
+      ["guides.sharpen.here/docs/start/apps", "guides.sharpen.here/start/apps"],
+      ["docs.sharpen.here//evil.example", "guides.sharpen.here//evil.example"],
+      ["docs.sharpen.localhost/player", "guides.sharpen.localhost/player"],
+      [
+        "sharpen.here/docs/admin/games?x=1",
+        "guides.sharpen.here/admin/games?x=1",
+      ],
+      ["sharpen.here/rinks", "rinks.sharpen.here/"],
+      [
+        "sharpen.here/rinks/everett?sheet=2",
+        "rinks.sharpen.here/everett?sheet=2",
+      ],
+      ["guides.sharpen.here/rinks/everett", "rinks.sharpen.here/everett"],
+    ])
+      expect(await location(`https://${from}`, 301), from).toBe(
+        `https://${to}`,
+      );
+    for (const url of [
+      "https://rinks.sharpen.here/terms",
+      "https://guides.sharpen.here/privacy",
+    ])
+      expect(await location(url, 301)).toBe(
+        `https://sharpen.here${new URL(url).pathname}`,
+      );
+  });
+
+  it("lets no session travel from the public hosts", () => {
+    const trusted = accountOrigins("https://auth.sharpen.here");
+    for (const host of ["guides", "rinks", "docs"])
+      expect(trusted).not.toContain(`https://${host}.sharpen.here`);
+    expect(trusted).toContain("https://sharpen.here");
+    expect(trusted).toContain("https://stride.sharpen.here");
+  });
+
+  it.each(["guides.sharpen.here", "rinks.sharpen.here"])(
+    "answers 404 to every API address and write on %s",
+    async (host) => {
+      for (const [method, path] of [
+        ["GET", "/api"],
+        ["GET", "/api/session"],
+        ["HEAD", "/api/session"],
+        ["GET", "/api/emojis"],
+        ["POST", "/api/logout"],
+        ["POST", "/"],
+        ["PUT", "/"],
+        ["PATCH", "/everett"],
+        ["DELETE", "/everett"],
+        ["POST", "/interactions"],
+        ["POST", "/auth/logout"],
+      ] as const) {
+        const response = await get(`https://${host}${path}`, { method });
+        expect(response.status, `${method} ${path}`).toBe(404);
+        expect(response.headers.getSetCookie()).toEqual([]);
+      }
+    },
+  );
+
+  it("serves a rink page that is not stored, sets no cookie and cannot be framed", async () => {
+    const framed: Record<string, string>[] = [
+      {},
+      { "Sec-Fetch-Dest": "iframe" },
+    ];
+    for (const path of ["/", "/everett", "/everett?frame_id=1"])
+      for (const headers of framed) {
+        const response = await get(`https://rinks.sharpen.here${path}`, {
+          headers,
+        });
+        expect(response.status, path).toBe(200);
+        expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+        expect(response.headers.getSetCookie()).toEqual([]);
+        expect(response.headers.get("Content-Security-Policy")).toContain(
+          "frame-ancestors 'none'",
+        );
+      }
   });
 
   it("does not redirect framed requests, APIs, POSTs or the activity login", async () => {

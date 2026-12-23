@@ -16,8 +16,9 @@ import {
 import { createPortal } from "react-dom";
 import { Action } from "../../packages/ui/src/actions-row";
 import { Button, IconButton } from "../../packages/ui/src/buttons";
+import { layerOpener } from "../../packages/ui/src/focus-guards";
 import { topLayer, watchLayers } from "../../packages/ui/src/layer-stack";
-import { ConfirmDialog } from "../../packages/ui/src/layers";
+import { ConfirmDialog, Sheet } from "../../packages/ui/src/layers";
 import { type Paint, paintProps } from "../../packages/ui/src/paint";
 import { PageSheet } from "../apps/page-actions";
 import { useFrame } from "./frame";
@@ -367,6 +368,10 @@ export type TaskProps = {
   /** The task that stands over this one. It comes once this one is there, so it is on top for a
    * keyboard and a screen reader too, also when a link opens both. */
   over?: ReactNode;
+  /** What draws the sheet. A task in the address has Share link in it without a word. */
+  sheet?: typeof Sheet;
+  /** Stands before Close in the pane. A `sheet` of its own brings the same to the sheet. */
+  tools?: ReactNode;
   children: ReactNode;
 };
 
@@ -395,6 +400,8 @@ function TaskFrame({
   leaving,
   className,
   over,
+  sheet,
+  tools,
   children,
 }: TaskProps) {
   const under = useContext(UnderStands);
@@ -409,7 +416,8 @@ function TaskFrame({
   const stands = at.in("sheet") ? sheetStands : ran;
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
-  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  // As a layer remembers it: from a menu, back to what opened the menu.
+  const [opener] = useState(layerOpener);
   const inPane = at.placed === "pane" && wide;
   const typed = useTyped(at.held.own);
   const [asking, setAsking] = useState<{ next: () => void }>();
@@ -435,6 +443,7 @@ function TaskFrame({
   };
   // While busy it stays, and Back keeps its place.
   const addressed = useContext(Addressed);
+  const Layer = sheet ?? (addressed ? PageSheet : Sheet);
   useBackCloses(inPane && !addressed, () => (busy ? false : leave()));
   useSideQuestion(!!addressed, (to) => {
     if (addressed && !addressed(to)) return false;
@@ -516,7 +525,9 @@ function TaskFrame({
     const shown = new ResizeObserver(() => {
       if (!title.checkVisibility()) return;
       shown.disconnect();
-      title.focus({ preventScroll: true });
+      // A tour's card that came with the pane keeps the focus.
+      if (!document.activeElement?.closest(".coach"))
+        title.focus({ preventScroll: true });
     });
     shown.observe(title);
     return () => shown.disconnect();
@@ -538,7 +549,7 @@ function TaskFrame({
           if (!at.held.own.closest("[data-leaving]")) return;
         } else if (now !== document.body && !now?.closest("[data-leaving]"))
           return;
-        if (opener?.isConnected) opener.focus({ preventScroll: true });
+        opener()?.focus({ preventScroll: true });
       });
     },
     [opener, at.held],
@@ -571,6 +582,7 @@ function TaskFrame({
                 {title}
               </h2>
               {fact && <span className="layer-fact">{fact}</span>}
+              {tools}
               <IconButton
                 label="Close"
                 variant="quiet"
@@ -588,7 +600,7 @@ function TaskFrame({
           pane,
         )}
       {at.in("sheet") && under && (
-        <PageSheet
+        <Layer
           title={title}
           paint={paint}
           fact={fact}
@@ -601,7 +613,7 @@ function TaskFrame({
         >
           <div className="shell-side__slot" ref={at.sheet} />
           {discard}
-        </PageSheet>
+        </Layer>
       )}
       {!at.in("sheet") && discard}
       {over && ran && <UnderStands value={stands}>{over}</UnderStands>}

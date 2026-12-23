@@ -54,8 +54,13 @@ export function DateField(props: LocalProps) {
     inputRef,
   } = props;
   const problem = issue(props);
+  // A caller's error for a clock reading that does not exist says less than ours.
+  const error =
+    props.error && props.type === "time" && props.date
+      ? clockIssue(props.date, value, props.timeZone) || props.error
+      : props.error;
   return (
-    <Field label={label} error={props.error} className="ui-date-field">
+    <Field label={label} error={error} className="ui-date-field">
       <input
         ref={(node) => {
           node?.setCustomValidity(problem);

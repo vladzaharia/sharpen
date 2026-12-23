@@ -3,7 +3,6 @@ import {
   Link,
   useLocation,
   useNavigate,
-  useRouter,
   useSearch,
 } from "@tanstack/react-router";
 import { Download, Plus, Upload } from "lucide-react";
@@ -27,16 +26,14 @@ import {
   OfficeSession,
   SessionSummary,
 } from "./apps/sharpening/office-session";
-import { remaining } from "./apps/sharpening/rings";
 import { Schedule } from "./apps/sharpening/schedule";
 import { EditSession } from "./apps/sharpening/session-editor";
 import { SessionList } from "./apps/sharpening/session-list";
 import type { Session, SessionChange } from "./apps/sharpening/session-status";
+import { remaining } from "./apps/sharpening/stock";
 import { ApiError, type Dashboard, dashboardQuery } from "./client";
 import { download, QueryContent, QueryFailure } from "./dashboard";
-import { FilterBar, PageActions } from "./list";
-import { grindPaths, isGrindPath } from "./routes";
-import { RowMenuItem } from "./row-menu";
+import { FilterBar } from "./list";
 import { sessionStamp, useSessionClock } from "./session-clock";
 import {
   HollowConfirmation,
@@ -63,7 +60,6 @@ import {
   toast,
   when,
 } from "./ui";
-import { useCurrentPage } from "./use-current-page";
 import { usePageQuery } from "./use-page-search";
 import { useWrite } from "./use-write";
 import { scopedSearch, useWorkspace } from "./workspace";
@@ -281,11 +277,6 @@ function SharpeningReports({ data }: { data: Dashboard }) {
   );
 }
 
-declare module "@tanstack/react-router" {
-  interface HistoryState {
-    grindChange?: { guild: string; id: string; kind: SessionChange["kind"] };
-  }
-}
 type Booking = Session["reservations"][number];
 type SessionAction =
   | { kind: "schedule" | "import" }
@@ -371,40 +362,15 @@ function SessionDirectory() {
 
 function SessionsContent({ data }: { data: Dashboard }) {
   const { guild, operator, scheduler, serverClock } = useWorkspace();
-  const isCurrent = useCurrentPage();
   const search = useSearch({ strict: false });
-  const { pathname, state } = useLocation();
-  const router = useRouter();
-  const grind = isGrindPath(pathname);
-  const history = pathname === grindPaths.history;
-  const scheduling =
-    pathname === grindPaths.schedule || pathname === grindPaths.import;
-  const change =
-    grind && state.grindChange?.guild === guild ? state.grindChange : undefined;
-  const [localAction, setAction] = useState<SessionAction>();
   const office = useWorkDialog<{ action: SessionAction; zone: string }>();
   const zone = data.settings.timeZone ?? DEFAULT_TIMEZONE;
   const write = useWrite(guild, data.csrf);
   const sending = useRef(false);
-  const active = change && data.sessions.find((item) => item.id === change.id);
-  const requested: SessionAction | undefined =
-    scheduling && scheduler
-      ? { kind: pathname === grindPaths.import ? "import" : "schedule" }
-      : !grind
-        ? office.value?.action
-        : change &&
-            localAction &&
-            "session" in localAction &&
-            change.id === localAction.session.id &&
-            change.kind === localAction.kind
-          ? localAction
-          : active
-            ? { kind: change.kind, session: active }
-            : undefined;
+  const requested = office.value?.action;
   const { text: term, change: setTerm } = usePageQuery();
-  const range = history
-    ? "past"
-    : search.range === "past" || search.range === "upcoming"
+  const range =
+    search.range === "past" || search.range === "upcoming"
       ? search.range
       : "all";
   const navigate = useNavigate();
@@ -457,64 +423,30 @@ function SessionsContent({ data }: { data: Dashboard }) {
   // the inline form. Never guide an activation of that button.
   useTourPlan(
     "officeSessions",
-    grind
-      ? undefined
-      : !scheduler || changed
-        ? { steps: [] }
-        : {
-            subject: `${zone}:${privateSessions}:${receipt?.sequence ?? 0}`,
-            steps: privateSessions
-              ? [
-                  "sessions-schedule",
-                  "office-schedule-date",
-                  "office-schedule-slots",
-                  "office-schedule-post",
-                  ...(data.channels.length ? ["office-schedule-channel"] : []),
-                ]
-              : [
-                  "office-inline-date",
-                  "office-inline-slots",
-                  "office-inline-post",
-                  ...(data.channels.length ? ["office-inline-channel"] : []),
-                ],
-          },
+    !scheduler || changed
+      ? { steps: [] }
+      : {
+          subject: `${zone}:${privateSessions}:${receipt?.sequence ?? 0}`,
+          steps: privateSessions
+            ? [
+                "sessions-schedule",
+                "office-schedule-date",
+                "office-schedule-slots",
+                "office-schedule-post",
+                ...(data.channels.length ? ["office-schedule-channel"] : []),
+              ]
+            : [
+                "office-inline-date",
+                "office-inline-slots",
+                "office-inline-post",
+                ...(data.channels.length ? ["office-inline-channel"] : []),
+              ],
+        },
   );
   const show = (next?: SessionAction) => {
-    if (
-      grind &&
-      (next?.kind === "schedule" || next?.kind === "import" || scheduling)
-    ) {
-      void navigate({
-        to:
-          next?.kind === "import"
-            ? grindPaths.import
-            : next?.kind === "schedule"
-              ? grindPaths.schedule
-              : grindPaths.sessions,
-        search: scopedSearch(search, guild),
-        replace: scheduling,
-      });
-      return;
-    }
     write.reset();
     setCancelScope("one");
-    if (!grind) {
-      office.show(next && { action: next, zone });
-      return;
-    }
-    if (next && "session" in next && next.kind !== "complete") {
-      const entry = { guild, id: next.session.id, kind: next.kind };
-      setAction(next);
-      void navigate({
-        to: ".",
-        search: true,
-        state: (previous) => ({ ...previous, grindChange: entry }),
-        resetScroll: false,
-      });
-    } else if (change) {
-      if (router.history.location.state.grindChange?.id === change.id)
-        router.history.back();
-    } else setAction(next);
+    office.show(next && { action: next, zone });
   };
   const isUpcoming = (session: Session) => workEndsAt(session) > now;
   const needle = term.trim().toLocaleLowerCase();
@@ -544,13 +476,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
     sending.current = true;
     try {
       const result = await write.mutateAsync(payload);
-      if (grind && result.created !== undefined) {
-        await client.invalidateQueries(
-          { queryKey: dashboardQuery(guild).queryKey },
-          { cancelRefetch: false },
-        );
-        toast(`${counted(result.created, "session")} scheduled.`);
-      } else if (!privateSessions && result.created !== undefined) {
+      if (!privateSessions && result.created !== undefined) {
         const created = result.created;
         const imported = action?.kind === "import";
         setReceipt((last) => ({
@@ -559,7 +485,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
           sequence: (last?.sequence ?? 0) + (imported ? 0 : 1),
         }));
       } else toast(message);
-      if (!grind || isCurrent()) show();
+      show();
     } catch (error) {
       if (
         "action" in payload &&
@@ -613,27 +539,8 @@ function SessionsContent({ data }: { data: Dashboard }) {
       ? { session: write.variables.sessionId, message: write.error.message }
       : undefined;
   // Scheduling access returns only the form fields, without module settings.
-  if (
-    (!data.schedulingOnly && !moduleOn(data, "sharpening")) ||
-    (grind && !privateSessions)
-  )
+  if (!data.schedulingOnly && !moduleOn(data, "sharpening"))
     return <Empty>Sharpening access required.</Empty>;
-  if (scheduling) {
-    if (!scheduler || !privateSessions)
-      return <Empty>Scheduling access required.</Empty>;
-    return (
-      <Schedule
-        key={pathname}
-        placement="grind"
-        data={data}
-        importing={pathname === grindPaths.import}
-        onClose={() => show()}
-        save={(payload) => save(payload, "Sessions scheduled.")}
-        busy={write.isPending}
-        error={write.error}
-      />
-    );
-  }
   const filters = data.sessions.length > 0 && (
     <FilterBar
       search={{
@@ -641,28 +548,24 @@ function SessionsContent({ data }: { data: Dashboard }) {
         onChange: setTerm,
         placeholder: "Search sessions",
       }}
-      segment={
-        history
-          ? undefined
-          : {
-              label: "Session dates",
-              value: range,
-              onChange: (value) =>
-                void navigate({
-                  to: grind ? grindPaths.sessions : "/sessions",
-                  search: scopedSearch(search, guild, {
-                    range: value === "all" ? undefined : value,
-                    q: term || undefined,
-                  }),
-                  resetScroll: false,
-                }),
-              options: [
-                { value: "all", label: "All" },
-                { value: "upcoming", label: "Upcoming" },
-                { value: "past", label: "Past" },
-              ],
-            }
-      }
+      segment={{
+        label: "Session dates",
+        value: range,
+        onChange: (value) =>
+          void navigate({
+            to: "/sessions",
+            search: scopedSearch(search, guild, {
+              range: value === "all" ? undefined : value,
+              q: term || undefined,
+            }),
+            resetScroll: false,
+          }),
+        options: [
+          { value: "all", label: "All" },
+          { value: "upcoming", label: "Upcoming" },
+          { value: "past", label: "Past" },
+        ],
+      }}
     />
   );
   const empty = (
@@ -670,14 +573,6 @@ function SessionsContent({ data }: { data: Dashboard }) {
       action={
         term.trim() ? (
           <Button onClick={() => setTerm("")}>Clear search</Button>
-        ) : grind ? (
-          <Link
-            className="button"
-            to={history ? grindPaths.sessions : grindPaths.walkIn}
-            search={scopedSearch(search, guild)}
-          >
-            {history ? "Sessions" : "Walk-in"}
-          </Link>
         ) : undefined
       }
     >
@@ -693,8 +588,8 @@ function SessionsContent({ data }: { data: Dashboard }) {
   return (
     <>
       <WorkStyles />
-      <PageHeading title={history ? "Past sessions" : "Sessions"}>
-        {scheduler && (!privateSessions || !grind) && (
+      <PageHeading title="Sessions">
+        {scheduler && (
           <Button
             aria-haspopup="dialog"
             disabled={write.isPending}
@@ -703,42 +598,16 @@ function SessionsContent({ data }: { data: Dashboard }) {
             {!privateSessions && <Upload size={18} aria-hidden />} Import
           </Button>
         )}
-        {scheduler && privateSessions && !history && (
-          <PageActions
-            menuLabel="Session tools"
-            primary={
-              <Button
-                variant="primary"
-                data-tour="sessions-schedule"
-                aria-haspopup={grind ? undefined : "dialog"}
-                disabled={write.isPending}
-                onClick={() => show({ kind: "schedule" })}
-              >
-                <Plus size={18} aria-hidden /> Schedule
-              </Button>
-            }
+        {scheduler && privateSessions && (
+          <Button
+            variant="primary"
+            data-tour="sessions-schedule"
+            aria-haspopup="dialog"
+            disabled={write.isPending}
+            onClick={() => show({ kind: "schedule" })}
           >
-            {grind && (
-              <RowMenuItem
-                disabled={write.isPending}
-                onClick={() => show({ kind: "import" })}
-              >
-                Import schedule
-              </RowMenuItem>
-            )}
-            {grind && (
-              <RowMenuItem
-                render={
-                  <Link
-                    to={grindPaths.reports}
-                    search={scopedSearch(search, guild)}
-                  />
-                }
-              >
-                Reports
-              </RowMenuItem>
-            )}
-          </PageActions>
+            <Plus size={18} aria-hidden /> Schedule
+          </Button>
         )}
       </PageHeading>
       {scheduler && !privateSessions && (
@@ -781,34 +650,28 @@ function SessionsContent({ data }: { data: Dashboard }) {
               }
             }
             onRepost={repostSession}
-            officeDetail={
-              grind
-                ? undefined
-                : (session) => (
-                    <OfficeSession
-                      session={session}
-                      channels={data.channels}
-                      now={now}
-                      zone={zone}
-                      busy={write.isPending}
-                      refusal={
-                        repost?.session === session
-                          ? refused?.message
-                          : undefined
-                      }
-                      onRepost={() => repostSession(session)}
-                      onChange={show}
-                      onComplete={(booking) =>
-                        show({
-                          kind: "complete",
-                          session,
-                          booking,
-                          correct: booking.completed_at ? true : undefined,
-                        })
-                      }
-                    />
-                  )
-            }
+            officeDetail={(session) => (
+              <OfficeSession
+                session={session}
+                channels={data.channels}
+                now={now}
+                zone={zone}
+                busy={write.isPending}
+                refusal={
+                  repost?.session === session ? refused?.message : undefined
+                }
+                onRepost={() => repostSession(session)}
+                onChange={show}
+                onComplete={(booking) =>
+                  show({
+                    kind: "complete",
+                    session,
+                    booking,
+                    correct: booking.completed_at ? true : undefined,
+                  })
+                }
+              />
+            )}
           />
         </>
       )}

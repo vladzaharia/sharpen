@@ -1,6 +1,6 @@
 // Builds one service worker per app, each carrying the list of files that app needs to start offline.
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
@@ -127,13 +127,33 @@ function startFile(html) {
  * One app's list and the hash that names it. `bundle` is the client build's output; `pages` are the
  * hashes the server builds each guide's policy from.
  */
+const themeOf = (chunk) =>
+  chunk?.facadeModuleId?.match(/\/web\/themes\/([\w-]+)\/moves\.ts$/)?.[1];
+/** The files of each special theme, by its id. */
+function themeFiles(bundle, publicDir) {
+  const themes = {};
+  const add = (id, path) => {
+    themes[id] = [...(themes[id] ?? []), path];
+  };
+  if (existsSync(join(publicDir, "assets")))
+    for (const path of publicFiles(publicDir, "assets")) {
+      const id = path.match(/^\/assets\/theme-([\w-]+)-[\da-f]{8}\.css$/)?.[1];
+      if (id) add(id, path);
+    }
+  for (const [name, chunk] of Object.entries(bundle)) {
+    const id = themeOf(chunk);
+    if (id) add(id, `/${name}`);
+  }
+  return themes;
+}
+
 export function offlineList(app, bundle, publicDir, pages) {
   const built =
     app === "docs"
       ? { files: [], code: "", rinks: false }
       : appBuild(app, bundle);
   const files = [
-    ...built.files,
+    ...built.files.filter((path) => !themeOf(bundle[path.slice(1)])),
     ...publicFiles(publicDir, "fonts"),
     ...publicFiles(publicDir, `app-icons/${ICON_FOLDERS[app]}`, (name) =>
       name.endsWith(".svg"),
@@ -146,6 +166,9 @@ export function offlineList(app, bundle, publicDir, pages) {
       .filter((folder) => built.code.includes(`/${folder}/`))
       .flatMap((folder) => publicFiles(publicDir, folder)),
   ].sort();
+  // A theme is fetched when it is worn, not with the app.
+  const themes = app === "docs" ? {} : themeFiles(bundle, publicDir);
+  const worn = Object.values(themes).flat();
   const media = built.rinks ? publicFiles(publicDir, "rink-media").sort() : [];
   const content = (path) =>
     bundle[path.slice(1)]
@@ -164,16 +187,17 @@ export function offlineList(app, bundle, publicDir, pages) {
     ),
     files,
     media,
+    themes,
     mediaVersion: hash(media),
     hashes: Object.fromEntries(
-      [...files, ...media].map((path) => [
+      [...files, ...media, ...worn].map((path) => [
         path,
         createHash("sha256").update(content(path)).digest("hex"),
       ]),
     ),
     ...(app === "docs" && pages && { pages }),
     types: Object.fromEntries(
-      [...files, ...media].map((path) => [path, typeOf(path)]),
+      [...files, ...media, ...worn].map((path) => [path, typeOf(path)]),
     ),
     mark:
       app === "docs"
@@ -240,6 +264,11 @@ export function offlineWorkers() {
             source: await bundleWorker(config),
           });
         }
+        this.emitFile({
+          type: "asset",
+          fileName: "sw-retire.js",
+          source: await compile({}, true),
+        });
       },
     },
   };

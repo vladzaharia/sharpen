@@ -12,6 +12,7 @@ import { Slab } from "../../../../packages/ui/src/slab";
 import {
   ASK_AGAIN,
   ASK_ALL,
+  ASK_AWAY,
   ASK_CLASH,
   ASK_CLOSED,
   ASK_MODE_LABEL,
@@ -223,7 +224,10 @@ function RowCall({
   );
 }
 
-/** Everyone by the list they stand on, in the order they are asked; those who want no requests by themselves. */
+/** Why somebody is not asked. */
+const restWords = (who: Candidate) => (who.out ? ASK_AWAY : ASK_REQUESTS_OFF);
+
+/** Everyone by the list they stand on, in the order they are asked; those who are out or want no requests by themselves. */
 function Pool({
   askable,
   off,
@@ -245,7 +249,7 @@ function Pool({
   const runs: { label: string; from: number; people: Candidate[] }[] = [];
   for (const [at, who] of (quiet ? off : askable).entries()) {
     const label = quiet
-      ? ASK_REQUESTS_OFF
+      ? restWords(who)
       : added.has(who.personId)
         ? SOMEONE_ELSE
         : SOURCE[who.source];
@@ -259,7 +263,7 @@ function Pool({
     const fact = who.clash ? (
       <Badge tone="warning">{ASK_CLASH}</Badge>
     ) : quiet ? (
-      ASK_REQUESTS_OFF
+      restWords(who)
     ) : (
       ordered &&
       !closed &&

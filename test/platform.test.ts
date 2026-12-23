@@ -626,6 +626,7 @@ describe("a paused server", () => {
     storedSettings: "read",
     dashboard: "read",
     sharpenerDashboard: "read",
+    sharpeningCounts: "read",
     readGuildActor: "read",
     sessionServers: "read",
     lookupAbsent: "read",

@@ -375,10 +375,26 @@ function handOver() {
 
 worker.addEventListener("install", (event) => event.waitUntil(install()));
 worker.addEventListener("activate", (event) => event.waitUntil(activate()));
+const ofVersion = (path: string) =>
+  [config.files, ...Object.values(config.themes ?? {})].some((list) =>
+    list.includes(path),
+  );
+/** The worn theme and the next one: a page names them each time it opens. */
+async function keepThemes(ids: unknown[]) {
+  const cache = await caches.open(VERSION);
+  for (const [id, files] of Object.entries(config.themes ?? {}))
+    if (ids.includes(id))
+      for (const path of files)
+        if (!(await cache.match(path, ANY_VARIANT)))
+          await save(cache, path, FILE_MS).catch(() => {});
+}
+
 worker.addEventListener("message", (event) => {
   // Not waited for: it settles only once this version is the active one.
   if (event.data === "activate") void worker.skipWaiting().catch(() => {});
   if (event.data === "files") event.waitUntil(refill());
+  const themes = (event.data as { themes?: unknown } | null)?.themes;
+  if (Array.isArray(themes)) event.waitUntil(keepThemes(themes));
   if (event.data === "media") event.waitUntil(refill().then(media));
 });
 worker.addEventListener("fetch", (event) => {
@@ -402,10 +418,7 @@ worker.addEventListener("fetch", (event) => {
       return event.respondWith(page(event, decision.key));
     case "asset":
       return event.respondWith(
-        savedFirst(
-          event,
-          config.files.includes(decision.path) ? VERSION : null,
-        ),
+        savedFirst(event, ofVersion(decision.path) ? VERSION : null),
       );
     case "file":
       return event.respondWith(savedFirst(event, VERSION));

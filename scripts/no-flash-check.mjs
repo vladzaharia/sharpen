@@ -7,7 +7,7 @@
 // page's entry lists the refusal. `node scripts/no-flash-check.mjs games` runs the pages whose name has
 // "games"; NO_FLASH_ENGINE=webkit runs them in WebKit.
 
-import { webkit } from "playwright";
+import { webkit } from "./browsers.mjs";
 import * as harness from "./gameday-harness.mjs";
 import { pages } from "./no-flash-pages.mjs";
 

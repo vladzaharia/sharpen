@@ -86,6 +86,21 @@ const enter = (who: Actor = player, gameId = "g1") =>
   press(who, `tm:game:${gameId}:rink-room:${guildId}`, false);
 const show = async (who: Actor = player, gameId = "g1") =>
   panel(await workshop().handle(enter(who, gameId)), 4);
+/** A view with a picture is answered later: the message queued for it. */
+const drawn = async (reply: unknown) => {
+  const { type } = reply as { type: number };
+  if (type !== 5 && type !== 6) return reply;
+  const data = await inServer((sql) =>
+    JSON.parse(
+      sql
+        .exec<{ response: string }>(
+          "SELECT response FROM replies ORDER BY rowid DESC LIMIT 1",
+        )
+        .one().response,
+    ),
+  );
+  return { type: 4, data };
+};
 type Form = {
   custom_id: string;
   components: [
@@ -148,6 +163,9 @@ describe("Locker room access in Discord", () => {
         player.id,
       );
     });
+    // Two games that night: Next asks which he plays before it shows either.
+    await workshop().handle(press(both, "tm:me:g1:one-of"));
+    await workshop().handle(press(both, "tm:me:g3:next-out"));
     const before = await card();
     const open = enter().data?.custom_id;
     expect(partsOf(before).controls).toContainEqual(
@@ -162,7 +180,7 @@ describe("Locker room access in Discord", () => {
     expect(view.controls).toContainEqual(
       expect.objectContaining({ label: "Rink guide", url }),
     );
-    expect(linkEmoji(url)).toBe("venue");
+    expect(linkEmoji(url)).toBe("rink");
     const first = await compose();
     expect(first.components[0].content).toContain("Check the screens");
     const request = submit(player, first, " 12 ");
@@ -174,15 +192,14 @@ describe("Locker room access in Discord", () => {
     expect(panel(two).text).toContain("Shared by Bo");
     expect(await card()).toEqual(before);
     expect((await show(both, "g2")).text).not.toMatch(/room 12|Shared by/);
-    const team = panel(await workshop().handle(command(both)), 4);
-    expect(team.id("Rink & room")).toBe(open);
-    const list = panel(
-      await workshop().handle(press(both, "tm:me:-:my-games")),
+    const team = panel(await drawn(await workshop().handle(command(both))), 4);
+    expect(team.text).toContain("Shared by Bo");
+    const mine = panel(
+      await drawn(await workshop().handle(press(both, "tm:me:-:my-games"))),
       4,
     );
-    const their = panel(
-      await workshop().handle(press(both, list.id("Rink & room"))),
-    );
+    expect(mine.text).toContain("Shared by Bo");
+    const their = await show(both);
     expect(their.text).toContain("Shared by Bo");
     const update = form(
       await workshop().handle(press(both, their.id("Update room"))),
@@ -307,17 +324,27 @@ describe("Locker room access in Discord", () => {
 
   it("keeps the current game and team room on /team until the end of ice", async () => {
     vi.setSystemTime(new Date((now + 3700) * 1000));
-    const live = panel(await workshop().handle(command(player)), 4);
+    const live = panel(
+      await drawn(await workshop().handle(command(player))),
+      4,
+    );
     expect(live.id("Rink & room")).toBe(enter().data?.custom_id);
-    expect(live.text).toContain("Check the screens");
+    // Next says the room once it is known; how to check is behind its button.
+    const how = await workshop().handle(press(player, live.id("Rink & room")));
+    expect(panel(how).text).toContain("Check the screens");
     await workshop().handle(submit(player, await compose(), "9"));
     expect(
-      panel(await workshop().handle(command(people.cap)), 4).text,
+      panel(await drawn(await workshop().handle(command(people.cap))), 4).text,
     ).toContain("Shared by Bo");
     vi.setSystemTime(new Date((now + 7200) * 1000));
-    expect(
-      panel(await workshop().handle(command(people.cap)), 4).id("Rink & room"),
-    ).toBe(enter(people.cap, "g3").data?.custom_id);
+    // The ice is over: the game is told as played, with no way to a room.
+    const after = panel(
+      await drawn(await workshop().handle(command(people.cap))),
+      4,
+    );
+    expect(after.text).toContain("### Played");
+    expect(after.controls.map((c) => c.label)).not.toContain("Rink & room");
+    expect(after.id("In Wed")).toBe("tm:me:g3:next-in");
     expect((await show()).text).toContain("Game unavailable");
   });
 });

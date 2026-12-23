@@ -211,7 +211,6 @@ function weekOf(
     pack: SEATTLE,
     rink,
     kind,
-    titled: false,
     monday: WEEK_MONDAY,
     today,
     now: (zonedEpoch(today, "00:00:00", SEATTLE.timeZone) ?? 0) * 1000,

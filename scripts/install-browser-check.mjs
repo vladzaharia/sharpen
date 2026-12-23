@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
 import sharp from "sharp";
 import {
   APP_INK,
@@ -9,6 +8,7 @@ import {
 } from "../src/core/app-names.ts";
 import { closeAccount, openAccount } from "./account-controls.mjs";
 import { checkAuthHandoff } from "./auth-handoff-browser-check.mjs";
+import { chromium } from "./browsers.mjs";
 
 import { checkNative } from "./native-browser-check.mjs";
 

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { Temporal } from "@js-temporal/polyfill";
-import { chromium, webkit } from "playwright";
 import { fixtureMedia, seenEditions, serverIcon } from "./browser-media.mjs";
+import { chromium, webkit } from "./browsers.mjs";
 import { creditFixture } from "./credit-checks.mjs";
 import { game, logo, now, people, slots } from "./gameday-fixture.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";

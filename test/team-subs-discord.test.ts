@@ -222,6 +222,19 @@ describe("Find sub", () => {
     expect(shown).toContain("tm:game:g1:sub-list");
   });
 
+  it("says Out for a sub with time away", async () => {
+    await seed();
+    await runInDurableObject(workshop(), async (_, state) => {
+      state.storage.sql.exec(
+        "INSERT INTO time_away (id, person_id, first_day, last_day, starts_at, ends_at, at) VALUES ('a1', ?, '', '', 0, 9999999999, 0)",
+        SUBS[0].id,
+      );
+    });
+    const shown = text(await send(click("tm:game:g1:find-sub")));
+    expect(shown).toContain("Out");
+    expect(shown).not.toContain("Away");
+  });
+
   it("Find goalie has no position select", async () => {
     await seed();
     const reply = await send(click("tm:game:g1:find-goalie"));

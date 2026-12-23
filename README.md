@@ -7,15 +7,15 @@ Manage games, lineups, ice times and skate sharpening for a Discord server.
 - Sharpeners and administrators use [Grind](https://grind.sharpen.here/) to scan labels, work through reservations and record Walk-ins.
 - Managers and administrators use [Front Office](https://frontoffice.sharpen.here/) to run teams, schedules and server settings.
 
-[Sign in](https://docs.sharpen.here/start/sign-in) with your club’s Discord account the first time. To add another method, open **Settings → Sign-in methods** in Stride or Rally. See [Account and privacy](https://docs.sharpen.here/start/account) to block someone, report a problem or sign out.
+[Sign in](https://guides.sharpen.here/start/sign-in) with your club’s Discord account the first time. To add another method, open **Settings → Sign-in methods** in Stride or Rally. See [Account and privacy](https://guides.sharpen.here/start/account) to block someone, report a problem or sign out.
 
 In a browser, choose the app icon at the top left to open **Switch apps**. Choose the server name to switch clubs. In the installed apps, the logo takes you home. Switch clubs using the club selector in Stride or the team name in Rally.
 
 In Front Office, look for **Server**, **Teams**, **Sharpening** and **Ice times** at the top on desktop or along the bottom on phones. Your roles and enabled modules determine which menus appear.
 
-[Install Stride or Rally](https://docs.sharpen.here/start/apps#add-an-app-to-your-phone) through TestFlight on iPhone or iPad. On Android, use your Google Play invitation if you have one, or [get the APK or F-Droid link](https://vladzaharia.github.io/sharpen/).
+[Install Stride or Rally](https://guides.sharpen.here/start/apps#add-an-app-to-your-phone) through TestFlight on iPhone or iPad. On Android, use your Google Play invitation if you have one, or [get the APK or F-Droid link](https://vladzaharia.github.io/sharpen/).
 
-[Guides](https://docs.sharpen.here/) · [Emoji gallery](https://sharpen.here/emojis) · [Terms](https://sharpen.here/terms) · [Privacy](https://sharpen.here/privacy)
+[Guides](https://guides.sharpen.here/) · [Emoji gallery](https://sharpen.here/emojis) · [Terms](https://sharpen.here/terms) · [Privacy](https://sharpen.here/privacy)
 
 ## Games and ice times
 
@@ -23,7 +23,7 @@ In Discord, open `/team` or answer **In**, **Maybe** or **Out** on the game card
 
 In Stride and Rally, open **Calendar** for games, practices and gatherings. With ice times enabled, choose **All events** to find Stick and Puck and Drop-In sessions. Your picks appear in **My plans**. Reserve your place with the rink separately.
 
-On your phone, [sync a calendar](https://docs.sharpen.here/player/app#phone-calendar) in one app per destination. For [game day](https://docs.sharpen.here/start/game-day), choose **Follow trip** in Stride for departure and dressing times. Captains and Alternates can also choose **Follow team** in Rally for replies, goalie coverage, roll call and wrap-up. [Widgets and shortcuts](https://docs.sharpen.here/start/shortcuts) show the next game and open common tasks.
+On your phone, [sync a calendar](https://guides.sharpen.here/player/app#phone-calendar) in one app per destination. For [game day](https://guides.sharpen.here/start/game-day), choose **Follow trip** in Stride for departure and dressing times. Captains and Alternates can also choose **Follow team** in Rally for replies, goalie coverage, roll call and wrap-up. [Widgets and shortcuts](https://guides.sharpen.here/start/shortcuts) show the next game and open common tasks.
 
 ## Profiles and teams
 
@@ -31,12 +31,12 @@ Open `/profile` in Discord to register, edit your profile or review reservations
 
 In Front Office, open **Server** → **People** for member profiles. Sharpeners without a **Server** menu use **Sharpening** → **People**.
 
-Open **Teams** → **Team list** to link Discord roles and channels or upload a team logo. Administrators [assign individual team ranks](https://docs.sharpen.here/admin/teams#ranks) and enable rulebooks. Players can look up a rule with `/rules` in Discord.
+Open **Teams** → **Team list** to link Discord roles and channels or upload a team logo. Administrators [assign individual team ranks](https://guides.sharpen.here/admin/teams#ranks) and enable rulebooks. Players can look up a rule with `/rules` in Discord.
 
 ## Booking a sharpening
 
-- In [Discord](https://docs.sharpen.here/player/sharpening#in-discord), choose **Reserve slot** on the session post. Select a hollow. If asked for **Hollow on your skates**, choose the current cut, **Same as requested** or **I don’t know**. Choose **Submit** and, if asked, **Confirm reservation**.
-- In [Stride](https://docs.sharpen.here/player/sharpening#in-stride), open **Sharpening** and choose **Reserve** under **Sessions**. Check the requested cut and the hollow on your skates, then choose **Confirm reservation**. To change a booking, choose **Change**, then **Save changes**.
+- In [Discord](https://guides.sharpen.here/player/sharpening#in-discord), choose **Reserve slot** on the session post. Select a hollow. If asked for **Hollow on your skates**, choose the current cut, **Same as requested** or **I don’t know**. Choose **Submit** and, if asked, **Confirm reservation**.
+- In [Stride](https://guides.sharpen.here/player/sharpening#in-stride), open **Sharpening** and choose **Reserve** under **Sessions**. Check the requested cut and the hollow on your skates, then choose **Confirm reservation**. To change a booking, choose **Change**, then **Save changes**.
 
 Check the arrival time on your reservation. Stride shows rink time first and adds device time when the offsets differ. For a hollow change, arrive at the session start. The Sharpener works on these pairs last and uses at least 10 passes per blade.
 
@@ -97,7 +97,7 @@ To share equipment, you need administrator access on both servers. Shared usage 
 
 The browser and Activity share a React and TypeScript client built with Vite, TanStack Router, TanStack Query, and Base UI. The Worker uses Discord.js builders, native Discord HTTP interactions, and a SQLite-backed Durable Object per Discord server. Reservations, usage, requests, and schedules share one transactional store per server. No Gateway connection or privileged message-content intent is needed.
 
-The apps share [SharpenUI](https://docs.sharpen.here/development/sharpen-ui) for navigation, forms, dialogs and feedback. The guide pairs live React examples with TypeScript source and an API reference. Download the [Vite starter](https://docs.sharpen.here/development/sharpen-ui-starter.zip) to run the examples or the [package](https://docs.sharpen.here/development/sharpen-ui.tgz) for an existing React app. See [SharpenUI usage](packages/ui/AGENTS.md) for component and accessibility conventions.
+The apps share [SharpenUI](https://guides.sharpen.here/development/sharpen-ui) for navigation, forms, dialogs and feedback. The guide pairs live React examples with TypeScript source and an API reference. Download the [Vite starter](https://guides.sharpen.here/development/sharpen-ui-starter.zip) to run the examples or the [package](https://guides.sharpen.here/development/sharpen-ui.tgz) for an existing React app. See [SharpenUI usage](packages/ui/AGENTS.md) for component and accessibility conventions.
 
 Discord messages and confirmations are delivered from a persistent queue. Capacity checks, booking, cancellation, and completion happen in transactions before confirmation. Public posts are updated serially, with persisted retry times for rate limits and failures.
 

@@ -220,6 +220,7 @@ export async function profileRoute(
     "/api/profile",
     "/api/person-phone",
     "/api/sharpening-events",
+    "/api/sharpening-counts",
     "/api/event-roster",
     "/api/profiles",
     "/api/teams",
@@ -656,6 +657,13 @@ export async function profileRoute(
           url.searchParams.get("event") ?? "",
         ),
       );
+    if (url.pathname === "/api/sharpening-counts")
+      return Response.json(
+        await workshop.sharpeningCounts(
+          auth.actor,
+          requestedGuild(request, url) ?? undefined,
+        ),
+      );
     if (url.pathname === "/api/sharpening-events")
       return Response.json({
         operatorId: auth.actor.id,
@@ -682,7 +690,12 @@ export async function profileRoute(
       const page =
         url.searchParams.get("registered") === "1"
           ? await workshop.registeredDirectory(auth.actor, query, offset)
-          : await workshop.profileDirectory(auth.actor, query, offset);
+          : await workshop.profileDirectory(
+              auth.actor,
+              query,
+              offset,
+              url.searchParams.get("number") ?? undefined,
+            );
       if (!page) return jsonError("Operator access required.", 403);
       return Response.json({
         timeZone: await workshop.timeZone(),

@@ -31,6 +31,7 @@ export function recordKindFailure(
     JSON.stringify({
       event: "post_render_failed",
       kind: post.kind,
+      post: post.id,
       error: error instanceof Error ? error.message : String(error),
     }),
   );

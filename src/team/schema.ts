@@ -23,6 +23,7 @@ import {
   KHL_LEGACY_LEAGUE_REF,
 } from "./league/sources/khl/refs";
 import { checkValue, keysOf } from "./rules/values";
+import { timeAwaySchema } from "./time-away";
 
 /** Canonical JSON, so two writings of one value compare equal. */
 const canonical = (value: unknown): string =>
@@ -2081,8 +2082,19 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   {
+    // Every live ticket reads both by game after every answer.
+    name: "team-0071-ticket-indexes",
+    run(sql) {
+      sql.exec(`
+        CREATE INDEX IF NOT EXISTS game_changes_game ON game_changes (game_id, field);
+        CREATE INDEX IF NOT EXISTS sub_asks_game ON sub_asks (game_id);
+      `);
+    },
+  },
+  { name: "team-0072-time-away", run: timeAwaySchema },
+  {
     // The Captain or Alternate who passed on a sub's answer; null is the sub's own.
-    name: "team-0071-sub-answered-by",
+    name: "team-0075-sub-answered-by",
     run(sql) {
       if (
         !sql

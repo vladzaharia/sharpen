@@ -8,7 +8,7 @@ import type { Core } from "../core/module";
 import type { Message } from "../protocol";
 import type { CardGame } from "../team/card";
 import { clubLetters, teamClub } from "./club";
-import { PICTURE_FILE, type PictureClub, type PictureSpec } from "./spec";
+import { type GameSpec, PICTURE_FILE, type PictureClub } from "./spec";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
@@ -49,10 +49,43 @@ function opponent(core: Core, game: CardGame): PictureClub | undefined {
   };
 }
 
-export function gamePicture(
+const clockOf = (game: CardGame) => {
+  const at = Temporal.Instant.fromEpochMilliseconds(
+    game.starts_at * 1000,
+  ).toZonedDateTimeISO(game.time_zone);
+  return `${at.hour % 12 || 12}:${String(at.minute).padStart(2, "0")} ${at.hour < 12 ? "AM" : "PM"}`;
+};
+
+/** Two games on one night, each as the club you would play for. */
+export function clashPicture(
   core: Core,
-  game: CardGame,
-): PictureSpec | undefined {
+  first: CardGame,
+  second: CardGame,
+): GameSpec | undefined {
+  const spec = gamePicture(core, first);
+  const them = teamClub(core, second.team_id);
+  if (!spec || !them) return;
+  const other = clockOf(second);
+  return {
+    face: "clash",
+    alt: `Two games at once: ${spec.data.us.name} at ${spec.data.time} and ${them.name} at ${other}`,
+    data: { ...spec.data, them, other },
+  };
+}
+
+/** The same game, its new time across the face. */
+export function movedPicture(core: Core, game: CardGame): GameSpec | undefined {
+  const spec = gamePicture(core, game);
+  return (
+    spec && {
+      ...spec,
+      face: "moved",
+      alt: `Moved to ${spec.data.time}, ${spec.alt}`,
+    }
+  );
+}
+
+export function gamePicture(core: Core, game: CardGame): GameSpec | undefined {
   const us = teamClub(core, game.team_id);
   if (!us) return;
   const at = Temporal.Instant.fromEpochMilliseconds(
@@ -60,7 +93,7 @@ export function gamePicture(
   ).toZonedDateTimeISO(game.time_zone);
   const day = DAYS[at.dayOfWeek - 1] as string;
   const month = MONTHS[at.month - 1] as string;
-  const time = `${at.hour % 12 || 12}:${String(at.minute).padStart(2, "0")} ${at.hour < 12 ? "AM" : "PM"}`;
+  const time = clockOf(game);
   const them = opponent(core, game);
   const what = KINDS[game.kind] ?? "game";
   const teams = game.opponent
@@ -85,10 +118,33 @@ export function gamePicture(
   };
 }
 
+/** His own ticket: the game as `gamePicture` has it, with his name, number and place. */
+export function yoursPicture(
+  core: Core,
+  game: CardGame,
+  his: { who: string; number?: string; word: string; room?: string },
+): GameSpec | undefined {
+  const spec = gamePicture(core, game);
+  return (
+    spec && {
+      face: "yours",
+      alt: `${his.word}, ${spec.alt}`,
+      data: {
+        ...spec.data,
+        rink: (his.room || spec.data.rink.split(", ").at(-1)) ?? "",
+        who: his.who,
+        ...(his.number && { number: his.number }),
+        word: his.word,
+        kit: game.jersey === "light" ? "light" : "dark",
+      },
+    }
+  );
+}
+
 /** The drawing stands above the card's container. */
 export function withPicture(
   message: Message,
-  spec: PictureSpec | undefined,
+  spec: GameSpec | undefined,
 ): Message {
   if (!spec) return message;
   const gallery = new MediaGalleryBuilder()

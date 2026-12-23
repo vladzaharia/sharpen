@@ -7,7 +7,7 @@ export const WIDTH = 680;
 export const HEIGHT = 408;
 /** Where the stub starts. */
 export const STUB_X = 548;
-const TAN = 0.0875;
+export const TAN = 0.0875;
 export const INK = "#04182e";
 export const SNOW = "#f3f7f8";
 export const WHITE = "#ffffff";
@@ -32,7 +32,7 @@ export const escapeXml = (text: string) =>
           c
         ] as string,
     );
-const f1 = (n: number) => String(Math.round(n * 10) / 10);
+export const f1 = (n: number) => String(Math.round(n * 10) / 10);
 
 /* ---- colour */
 type Triple = [number, number, number];
@@ -43,7 +43,7 @@ const rgb = (hex: string): Triple => {
 };
 const linear = (v: number) =>
   v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-const luminance = (hex: string) => {
+export const luminance = (hex: string) => {
   const [r, g, b] = rgb(hex).map(linear) as Triple;
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
@@ -52,7 +52,7 @@ export const contrast = (a: string, b: string) => {
   const y = luminance(b);
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 };
-const mix = (a: string, b: string, t: number) => {
+export const mix = (a: string, b: string, t: number) => {
   const to = rgb(b);
   return `#${rgb(a)
     .map((v, i) =>
@@ -343,8 +343,8 @@ export function giant(text: string, h: number, w: number, gap = 11) {
 }
 
 /* ---- the ticket */
-type Point = [number, number];
-const polygon = (...points: Point[]) =>
+export type Point = [number, number];
+export const polygon = (...points: Point[]) =>
   `M${points.map(([x, y]) => `${f1(x)} ${f1(y)}`).join("L")}Z`;
 export const area = (color: string, ...points: Point[]) =>
   `<path fill="${color}" d="${polygon(...points)}"/>`;
@@ -359,24 +359,30 @@ export const band = (y0: number, y1: number, color: string) =>
     [0, y1],
   );
 /** The perforation: a bite at each end and small holes between. */
-export function holes() {
-  const r = 15;
-  const n = Math.floor((HEIGHT - 2 * r - 20) / 19);
-  const y0 = HEIGHT / 2 - (n - 1) * 9.5;
-  const bite = (y: number) => `<circle cx="${STUB_X}" cy="${y}" r="${r}"/>`;
+export function holes(x = STUB_X, height = HEIGHT, r = 15) {
+  const n = Math.floor((height - 2 * r - 20) / 19);
+  const y0 = height / 2 - (n - 1) * 9.5;
+  const bite = (y: number) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;
   return (
     bite(0) +
-    bite(HEIGHT) +
+    bite(height) +
     Array.from(
       { length: n },
       (_, i) => `<circle cx="${STUB_X}" cy="${f1(y0 + i * 19)}" r="3.6"/>`,
     ).join("")
   );
 }
-const punch = (id: string, body: string, cut: string) =>
-  `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${WIDTH}" height="${HEIGHT}"><path fill="#fff" d="M0 0H${WIDTH}v${HEIGHT}H0Z"/><g fill="#000">${cut}</g></mask><g mask="url(#${id})">${body}</g>`;
-export const ticket = (body: string, stubbed: string) =>
-  punch("m", body + stubbed, holes());
+export const punch = (
+  id: string,
+  body: string,
+  cut: string,
+  w = WIDTH,
+  h = HEIGHT,
+) =>
+  `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}"><path fill="#fff" d="M0 0H${w}v${h}H0Z"/><g fill="#000">${cut}</g></mask><g mask="url(#${id})">${body}</g>`;
+/** `cut` goes through the paper, like the holes. */
+export const ticket = (body: string, stubbed: string, cut = "") =>
+  punch("m", body + stubbed, holes() + cut);
 
 export type When = {
   day: string;
@@ -386,31 +392,48 @@ export type When = {
   rink: string;
 };
 
+/** A name's words over two lines, as even as they go. */
+function halves(parts: string[]): [string, string] {
+  let best: [string, string] = [parts.join(" "), ""];
+  let length = 1e9;
+  for (let i = 1; i < parts.length; i++) {
+    const cut: [string, string] = [
+      parts.slice(0, i).join(" "),
+      parts.slice(i).join(" "),
+    ];
+    const longer = Math.max(cut[0].length, cut[1].length);
+    if (longer < length) {
+      length = longer;
+      best = cut;
+    }
+  }
+  return best;
+}
+
 /** The stub: day, date and rink, in the same place on every face. A long rink takes two lines. */
-export function stub(game: When, bg: string, fg: string) {
+export function stub(
+  game: Pick<When, "day" | "date" | "rink">,
+  bg: string,
+  fg: string,
+) {
   const c = STUB_X + (WIDTH - STUB_X) / 2 + 2;
   const room = 112;
   const rink = writable(game.rink);
   const centred = { wide: 80, align: "middle" as const, level: true };
   let foot = words(rink, c, 330, 27, room, fg, centred);
   if (rink.includes(" ") && line(rink, 62).w * (27 / cap()) > room) {
-    const parts = rink.split(" ");
-    let best = 1;
-    let length = 1e9;
-    for (let i = 1; i < parts.length; i++) {
-      const m = Math.max(
-        parts.slice(0, i).join(" ").length,
-        parts.slice(i).join(" ").length,
-      );
-      if (m < length) {
-        length = m;
-        best = i;
-      }
-    }
+    // A line too long even when small loses the name's first words, not its last.
+    let parts = rink.split(" ");
+    while (
+      parts.length > 1 &&
+      halves(parts).some((half) => line(half, 62).w * (20 / cap()) > room)
+    )
+      parts = parts.slice(1);
+    const [upper, lower] = halves(parts);
     const two = { ...centred, small: 20 };
     foot =
-      words(parts.slice(0, best).join(" "), c, 324, 23, room, fg, two) +
-      words(parts.slice(best).join(" "), c, 358, 23, room, fg, two);
+      words(upper, c, lower ? 324 : 330, lower ? 23 : 27, room, fg, two) +
+      words(lower, c, 358, 23, room, fg, two);
   }
   return (
     `<path fill="${bg}" d="M${STUB_X} 0H${WIDTH}V${HEIGHT}H${STUB_X}Z"/>` +
@@ -448,4 +471,15 @@ export function sign(club: Club, x: number, y: number, s: number) {
       })
     : puck(color);
   return `<g transform="translate(${f1(x)} ${f1(y)}) scale(${(s / 160).toFixed(4)})">${inner}</g>`;
+}
+
+/** Figures over the whole face, cut across by a strip: what is under it stands a step lower. */
+export function split(text: string, up: string, down: string) {
+  const figures = giant(text, 254, 496);
+  const y = 200;
+  const gap = 68;
+  const top = y - figures.h * 0.528;
+  const half = (id: string, from: number, height: number, color: string) =>
+    `<clipPath id="${id}"><path d="M-20 ${from}H${WIDTH + 40}V${height}H-20Z"/></clipPath><g clip-path="url(#${id})"><path fill="${color}" d="${figures.d}" transform="translate(26 ${f1(top)})"/></g>`;
+  return `<g ${CLIMB}>${half("up", -200, y + 0.4, up)}<g transform="translate(0 ${gap})">${half("down", y - 0.4, 900, down)}</g></g>${band(y, y + gap, WHITE)}`;
 }

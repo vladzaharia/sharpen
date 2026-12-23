@@ -40,7 +40,7 @@ function stride(name, path, options) {
 }
 
 function at(viewport, name, path, options = {}) {
-  const { scenario = "day", mock, edit = {}, side } = options;
+  const { scenario = "day", mock, edit = {}, side, wear } = options;
   const [route, query] = path.split("?");
   return {
     name: `stride ${name}`,
@@ -52,6 +52,11 @@ function at(viewport, name, path, options = {}) {
         viewport,
         serviceWorkers: "block",
       });
+      // A theme chosen in the picker, so these pages are worn on any day of the year.
+      if (wear)
+        await context.addCookies([
+          { name: "sharpen_theme", value: wear, url: origin },
+        ]);
       await context.clock.install({ time: PINNED_NOW * 1000 });
       await context.clock.pauseAt(PINNED_NOW * 1000 + 1000);
       const page = await context.newPage();
@@ -151,6 +156,11 @@ const stridePages = [
   stride("settings", "/settings", { mock: { meFields: {} } }),
   stride("rules", "/rules"),
   stride("blocked people", "/blocked", { edit: blocks }),
+  stride("next, worn Holidays", "", { wear: "holidays" }),
+  stride("my season, worn Holidays", "/profile", {
+    wear: "holidays",
+    mock: { meFields: {} },
+  }),
   // What opens beside Next.
   ...[
     "settings",
@@ -328,6 +338,10 @@ async function grindReads(page) {
       csrf: dashboard.csrf,
     },
     "/api/dashboard": dashboard,
+    "/api/sharpening-counts": {
+      toGo: null,
+      requests: dashboard.requests.length,
+    },
     "/api/labels": {
       csrf: dashboard.csrf,
       timeZone: dashboard.settings.timeZone,

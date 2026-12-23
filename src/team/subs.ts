@@ -5,6 +5,7 @@ import { type Answerer, answersOpen } from "./availability";
 import { teamMembership } from "./league/matching";
 import { clashWith } from "./my-games";
 import { type SubRequests, subPositionAllowed } from "./player-prefs";
+import { awayAt } from "./time-away";
 import { type Seat, suspendedAmong, waitingFor } from "./waitlist";
 
 type Sql = SqlStorage;
@@ -19,6 +20,8 @@ export type Candidate = {
   clash: boolean;
   /** Sub requests are Off: listed, never asked. */
   off: boolean;
+  /** In their own time away: listed, never asked. */
+  out?: true;
   /** Shared only for an open game that starts within the player's window. */
   availableUntil?: number;
   /** Other matching skater vacancies while sharing with any team. */
@@ -396,5 +399,10 @@ export function subCandidates(
       candidate.alsoAt.push(position);
     }
   }
-  return out;
+  const away = awayAt(sql, game.starts_at);
+  return out.map((c) =>
+    away.has(c.personId)
+      ? { ...c, out: true as const, availableUntil: undefined }
+      : c,
+  );
 }

@@ -3,7 +3,7 @@
 // No server: the layers are bundled into an empty page.
 import assert from "node:assert/strict";
 import { build } from "esbuild";
-import { chromium, firefox, webkit } from "playwright";
+import { chromium, firefox, webkit } from "./browsers.mjs";
 
 const STYLES = "https://layers.test/question.css";
 const LAYERS = `import { ConfirmDialog, Modal, Sheet } from "./layers";`;

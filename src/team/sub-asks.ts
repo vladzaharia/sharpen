@@ -14,6 +14,7 @@ import type { quietTimes } from "./posts";
 import { dmBlocked } from "./profile";
 import { usesPositions } from "./smartmatch/method";
 import { opponentMembers, subCandidates, teamSubs } from "./subs";
+import { awayAt } from "./time-away";
 import { ASK_STOP_BEFORE, askStep, QUIET_ASK_BEFORE } from "./timing";
 import { benchCount } from "./waitlist";
 
@@ -188,7 +189,7 @@ function askWindow(
   return { at, until };
 }
 
-/** The Discord account to ask; null passes the person over: no account, DMs blocked, sub requests Off, or already In or Maybe. */
+/** The Discord account to ask; null passes the person over: no account, DMs blocked, sub requests Off, away that day, or already In or Maybe. */
 function askable(
   sql: Sql,
   ask: AskRow,
@@ -217,6 +218,7 @@ function askable(
     cannotContact(sql, ask.started_by, personId)
   )
     return null;
+  if (awayAt(sql, game.starts_at).has(personId)) return null;
   const prefs = playerPrefs(sql, personId);
   if (prefs.subRequests === "off") return null;
   const listed =

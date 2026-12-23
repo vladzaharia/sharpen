@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
 import { grindPaths } from "../../web/routes.ts";
 import { accountTrigger } from "../account-controls.mjs";
+import { chromium } from "../browsers.mjs";
 import { openOfficeGroup } from "../office-navigation.mjs";
 import { chooseTour, mockTours } from "../tours/harness.mjs";
 import { installAdmin, shift, team } from "./admin-mock.mjs";
@@ -170,9 +170,9 @@ const screens = [
     name: "tour-grind-step",
     act: async (p) => {
       await chooseTour(p, "Find a pair");
-      await p.locator('.coach[data-anchor="grind-scan"]').waitFor();
+      await p.locator(".coach").waitFor();
       await button(p, "Next").click();
-      await p.locator('.coach[data-anchor="grind-roster-search"]').waitFor();
+      await p.locator('.coach[data-anchor="grind-up-next"]').waitFor();
     },
   },
   {

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { chromium } from "playwright";
 import { interfaceMarkPath } from "../src/core/app-names.ts";
 import markPaths from "../src/core/mark-paths.json" with { type: "json" };
 import { playerPaths } from "../src/core/player-paths.ts";
@@ -12,6 +11,7 @@ import {
   publicUrl,
 } from "../src/hosts.ts";
 import { openAccount } from "./account-controls.mjs";
+import { chromium } from "./browsers.mjs";
 import { identityPreview } from "./identity-preview.mjs";
 import { applyLocal, localSession } from "./local-accounts.mjs";
 import {
@@ -299,8 +299,11 @@ try {
         .join(""),
       destination,
     );
+    // An app writes its own view into the address once it is up, so the link
+    // is met as it arrives, with the wait in place before the press.
+    const arrived = visit.waitForURL(destination, { waitUntil: "commit" });
     await visit.locator('a[href^="/auth/discord"]').first().click();
-    await visit.waitForURL(destination);
+    await arrived;
     await visit.close();
   }
 
