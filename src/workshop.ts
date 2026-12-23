@@ -8089,14 +8089,6 @@ export class Workshop extends DurableObject<Env> {
       `https://discord.com/channels/${config.guildId}/${config.channelId}`
     );
   }
-  private sessionLink(config: SessionConfig): MessageRows {
-    return this.noticeLink(
-      "Open session",
-      this.postUrl(config) ??
-        `https://discord.com/channels/${config.guildId}/${config.channelId}`,
-      "calendar",
-    );
-  }
   private hollowChange(
     original: string | null,
     hollow: string,

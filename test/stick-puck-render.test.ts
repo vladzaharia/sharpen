@@ -18,7 +18,7 @@ import {
 } from "../src/stick-puck/render";
 import { zonedEpoch } from "../src/stick-puck/time";
 import { type Skating, timesOf } from "../src/stick-puck/times";
-import { type Session, sessionKey } from "../src/stick-puck/types";
+import { type Session } from "../src/stick-puck/types";
 import { messageViolations } from "./message-rules";
 import {
   arenaWeek,

@@ -1,6 +1,5 @@
 /** Next: the nearest thing, dealt one at a time, with its answer. */
 import {
-  ButtonBuilder,
   LabelBuilder,
   ModalBuilder,
   StringSelectMenuBuilder,

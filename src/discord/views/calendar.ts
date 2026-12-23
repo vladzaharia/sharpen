@@ -102,7 +102,7 @@ function standing(context: TeamContext, mine: Seat, game: CardGame) {
 }
 
 /** The other unanswered night of the same day, if this one is unanswered too. */
-function against(context: TeamContext, mine: Seat, game: CardGame) {
+function against(mine: Seat, game: CardGame) {
   if (statusOf(mine, game)) return undefined;
   return mine.games.find(
     (other) =>
@@ -120,7 +120,7 @@ const nights = (context: TeamContext, mine: Seat, another = false) =>
       .slice(0, SKIP_GAMES)
       .map((game) => {
         const seated = !!subSpot(context, mine, game);
-        const other = against(context, mine, game);
+        const other = against(mine, game);
         const clash =
           other &&
           (other.team_id === game.team_id
