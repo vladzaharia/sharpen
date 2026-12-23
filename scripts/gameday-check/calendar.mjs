@@ -339,6 +339,23 @@ export async function run(h, size) {
   assert.equal(await gathering.count(), 0);
   assert.equal(await pick.count(), 1);
   await noOverflow(t, "Filtered Calendar month");
+  assert.deepEqual(
+    await page
+      .locator(".calendar-schedule__month-day > span:first-child")
+      .evaluateAll((days) =>
+        days
+          .filter((day) => {
+            const text = document.createRange();
+            text.selectNodeContents(day);
+            const cell = day.parentElement.getBoundingClientRect();
+            const at = text.getBoundingClientRect();
+            return text.getClientRects().length > 1 || at.right > cell.right;
+          })
+          .map((day) => day.textContent),
+      ),
+    [],
+    "a day's number stands on one line inside its square",
+  );
   await shot(t, "calendar-month");
   // In a month the arrows move one day.
   await strip(game).focus();

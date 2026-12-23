@@ -129,174 +129,172 @@ export function RegisterDialog({
     </div>
   );
   return (
-    <>
-      <Styles href={registerCss} />
-      <Task
-        title={me.registered ? "Edit profile" : "Register"}
-        paint="accent"
-        className={`stride-register ${stale ? "stride-register--stale" : ""}`}
-        onClose={onClose}
-        busy={working}
-        unsaved={
-          name !== saved.name ||
-          number !== saved.number ||
-          team !== (saved.teamId ?? CUSTOM) ||
-          custom !== saved.customTeam ||
-          hollow !== (saved.hollow ?? NONE)
-        }
-        footer={
-          stale ? (
-            <>
-              <p className="stride-register__refused" role="alert">
-                <CircleAlert aria-hidden />
-                <span>Your teams changed. Check your jersey number.</span>
-              </p>
-              <Button
-                key="review"
-                variant="primary"
-                size="big"
-                wide
-                disabled={working}
-                onClick={review}
-              >
-                Review changes
-              </Button>
-            </>
-          ) : (
+    <Task
+      title={me.registered ? "Edit profile" : "Register"}
+      paint="accent"
+      className={`stride-register ${stale ? "stride-register--stale" : ""}`}
+      onClose={onClose}
+      busy={working}
+      unsaved={
+        name !== saved.name ||
+        number !== saved.number ||
+        team !== (saved.teamId ?? CUSTOM) ||
+        custom !== saved.customTeam ||
+        hollow !== (saved.hollow ?? NONE)
+      }
+      footer={
+        stale ? (
+          <>
+            <p className="stride-register__refused" role="alert">
+              <CircleAlert aria-hidden />
+              <span>Your teams changed. Check your jersey number.</span>
+            </p>
             <Button
-              key="save"
-              type="submit"
-              form={FORM}
+              key="review"
               variant="primary"
               size="big"
               wide
-              blocked={noSignal}
               disabled={working}
+              onClick={review}
             >
-              {me.registered ? "Save" : "Register"}
+              Review changes
             </Button>
-          )
-        }
-      >
-        <Form
-          id={FORM}
-          className="stride-register__form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save();
-          }}
-        >
-          <TextField
-            label="Name"
-            ref={nameField}
-            name="name"
-            autoComplete="name"
-            maxLength={80}
-            required
-            pattern=".*\S.*"
-            data-invalid="Enter your name."
+          </>
+        ) : (
+          <Button
+            key="save"
+            type="submit"
+            form={FORM}
+            variant="primary"
+            size="big"
+            wide
+            blocked={noSignal}
             disabled={working}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
+          >
+            {me.registered ? "Save" : "Register"}
+          </Button>
+        )
+      }
+    >
+      <Styles href={registerCss} />
+      <Form
+        id={FORM}
+        className="stride-register__form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <TextField
+          label="Name"
+          ref={nameField}
+          name="name"
+          autoComplete="name"
+          maxLength={80}
+          required
+          pattern=".*\S.*"
+          data-invalid="Enter your name."
+          disabled={working}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        {needsTeam ? (
+          <div className="stride-register__two">
+            {numberInput}
+            <div data-tour="player-team">
+              <SelectField
+                label="Team"
+                options={[
+                  ...saved.teams.map((entry) => ({
+                    value: entry.id,
+                    label: entry.name,
+                  })),
+                  { value: CUSTOM, label: "Other / Independent" },
+                ]}
+                value={selected}
+                disabled={working}
+                onValueChange={setTeam}
+                required
+                empty="Choose"
+              />
+            </div>
+          </div>
+        ) : (
+          <div
+            className="stride-register__teams"
+            data-tour="player-memberships"
+          >
+            {memberships
+              .filter((row) => row.numeral)
+              .map((row) => (
+                <dl key={row.id}>
+                  <dt>{row.name} number</dt>
+                  <dd>
+                    <Crest
+                      team={clubCrest(
+                        teams.find(({ id }) => id === row.id) ?? row,
+                      )}
+                      size={26}
+                      decorative
+                    />
+                    <b>{row.numeral}</b>
+                    <small>Set by your Captain</small>
+                  </dd>
+                </dl>
+              ))}
+            {needsNumber && numberInput}
+          </div>
+        )}
+        {gone && (
+          <p className="field-error" role="alert">
+            <CircleAlert size={15} aria-hidden />
+            Choose a team again.
+          </p>
+        )}
+        {needsTeam && selected === CUSTOM && (
+          <TextField
+            label="Custom team"
+            name="customTeam"
+            maxLength={80}
+            value={custom}
+            disabled={working}
+            onChange={(event) => setCustom(event.target.value)}
           />
-          {needsTeam ? (
-            <div className="stride-register__two">
-              {numberInput}
-              <div data-tour="player-team">
-                <SelectField
-                  label="Team"
-                  options={[
-                    ...saved.teams.map((entry) => ({
-                      value: entry.id,
-                      label: entry.name,
-                    })),
-                    { value: CUSTOM, label: "Other / Independent" },
-                  ]}
-                  value={selected}
-                  disabled={working}
-                  onValueChange={setTeam}
-                  required
-                  empty="Choose"
-                />
-              </div>
-            </div>
-          ) : (
-            <div
-              className="stride-register__teams"
-              data-tour="player-memberships"
-            >
-              {memberships
-                .filter((row) => row.numeral)
-                .map((row) => (
-                  <dl key={row.id}>
-                    <dt>{row.name} number</dt>
-                    <dd>
-                      <Crest
-                        team={clubCrest(
-                          teams.find(({ id }) => id === row.id) ?? row,
-                        )}
-                        size={26}
-                        decorative
-                      />
-                      <b>{row.numeral}</b>
-                      <small>Set by your Captain</small>
-                    </dd>
-                  </dl>
-                ))}
-              {needsNumber && numberInput}
-            </div>
-          )}
-          {gone && (
-            <p className="field-error" role="alert">
-              <CircleAlert size={15} aria-hidden />
-              Choose a team again.
-            </p>
-          )}
-          {needsTeam && selected === CUSTOM && (
-            <TextField
-              label="Custom team"
-              name="customTeam"
-              maxLength={80}
-              value={custom}
+        )}
+        <div>
+          {sharpening && (
+            <SelectField
+              label="Preferred hollow"
+              options={[
+                { value: NONE, label: "No preference" },
+                ...saved.hollows.map((entry) => {
+                  const ring = HOLLOW_CATALOG.find(
+                    (item) => item.id === entry.id,
+                  );
+                  return {
+                    value: entry.id,
+                    label: entry.label,
+                    content: ring ? (
+                      <span className="hollow-value">
+                        <RingImage ring={ring} />
+                        {entry.label}
+                      </span>
+                    ) : undefined,
+                  };
+                }),
+              ]}
+              value={hollow}
               disabled={working}
-              onChange={(event) => setCustom(event.target.value)}
+              onValueChange={setHollow}
             />
           )}
-          <div>
-            {sharpening && (
-              <SelectField
-                label="Preferred hollow"
-                options={[
-                  { value: NONE, label: "No preference" },
-                  ...saved.hollows.map((entry) => {
-                    const ring = HOLLOW_CATALOG.find(
-                      (item) => item.id === entry.id,
-                    );
-                    return {
-                      value: entry.id,
-                      label: entry.label,
-                      content: ring ? (
-                        <span className="hollow-value">
-                          <RingImage ring={ring} />
-                          {entry.label}
-                        </span>
-                      ) : undefined,
-                    };
-                  }),
-                ]}
-                value={hollow}
-                disabled={working}
-                onValueChange={setHollow}
-              />
-            )}
-            <p className="field-hint">
-              Teammates see your name and number.
-              {sharpening ? " Sharpeners see your hollow." : null}
-            </p>
-          </div>
-          {failure && <Notice tone="error">{failure}</Notice>}
-        </Form>
-      </Task>
-    </>
+          <p className="field-hint">
+            Teammates see your name and number.
+            {sharpening ? " Sharpeners see your hollow." : null}
+          </p>
+        </div>
+        {failure && <Notice tone="error">{failure}</Notice>}
+      </Form>
+    </Task>
   );
 }
