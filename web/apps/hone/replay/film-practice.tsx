@@ -17,8 +17,10 @@ import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import type { HoneData } from "../../../../src/team/coaching/view";
 import type { Film } from "../../../../src/team/film-types";
 import { previewDrill } from "../../../../src/training/practice";
+import { fromNet } from "../../../../src/training/scene";
 import { catalogEntry, validSetup } from "../../../../src/training/summary";
 import type { ReplayReturn } from "../data";
+import { validScene } from "../lesson/geometry";
 
 export type ReplayLessons = {
   role: Opportunity["role"];
@@ -136,6 +138,18 @@ export function currentStudy(
   );
 }
 
+/** The play drawn as it should go, for a taught play whose drill has one. The
+ * goalie sees it from the net. */
+export function taughtScene(
+  play: ReplayPlay,
+  lessons?: ReplayLessons,
+  index?: number,
+) {
+  const show = filmPractice(play, lessons, index)?.show;
+  if (!show || !validScene(show)) return;
+  return (show.focus === "G" && fromNet(show)) || show;
+}
+
 export function filmPractice(
   target: Target,
   lessons?: ReplayLessons,
@@ -176,6 +190,7 @@ export function filmPractice(
   if (!drill) return;
   return {
     title: drill.title,
+    show: drill.pair.show,
     ice: chosen,
     focus: exact?.id,
     cue: play ? undefined : (exact?.lesson ?? lesson)?.cue,

@@ -2,9 +2,11 @@ import { ArrowRight, Check } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button, Climb, Poster } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
+import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import { topics } from "../../../../src/team/coaching/topics";
+import type { Scene } from "../../../../src/training/motion";
 import { FilmMoments, momentStills, partAt, useStills } from "../film";
-import { Answer } from "./answer";
+import { Answer, TaughtAnswer } from "./answer";
 import { answerWords } from "./answer-words";
 import type { Asked } from "./asked";
 import { stamps } from "./clock";
@@ -58,10 +60,27 @@ export function Question({
         <Breakdown
           study={study}
           index={desk.plays.indexOf(study.play)}
-          onStep={desk.onStep}
+          onStep={(step) => {
+            asked.turn("film");
+            desk.onStep(step);
+          }}
           back={embedded ? desk.back : undefined}
           {...desk.training}
-          run={desk.watch}
+          run={() => {
+            asked.turn("film");
+            desk.watch();
+          }}
+          side={asked.taught && asked.side}
+          answer={
+            asked.taught && (
+              <Taught
+                key={study.play.start}
+                play={study.play}
+                scene={asked.taught}
+                {...{ desk, asked, slots }}
+              />
+            )
+          }
         />
       ) : moment ? (
         <Ask key={moment.id} {...{ desk, moment, asked, slots, embedded }} />
@@ -75,6 +94,39 @@ export function Question({
         />
       ) : null}
     </section>
+  );
+}
+
+/** A taught play has the same two sides as a clip of the reader's own. */
+function Taught({
+  play,
+  scene,
+  desk,
+  asked,
+  slots,
+}: {
+  play: ReplayPlay;
+  scene: Scene;
+  desk: Desk;
+  asked: Asked;
+  slots: Slots;
+}) {
+  const film = usePlayhead(desk, play);
+  const [stage, setStage] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => setStage(desk.box.current), [desk.box]);
+  return (
+    <TaughtAnswer
+      play={play}
+      scene={scene}
+      film={film}
+      side={asked.side}
+      onSide={asked.turn}
+      stage={stage}
+      controls={asked.play}
+      onPlaying={asked.setDrawing}
+      self={desk.self}
+      {...slots}
+    />
   );
 }
 
@@ -147,6 +199,7 @@ function Ask({
             side={side}
             onSide={turn}
             stage={stage}
+            self={desk.self}
             play={asked.play}
             onPlaying={asked.setDrawing}
             {...slots}

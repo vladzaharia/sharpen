@@ -744,7 +744,9 @@ describe("measured follow on the mounted surface", () => {
     ctx.ellipse.mockClear();
     tap();
     expect(announce).toHaveBeenLastCalledWith("Following #85 · Color unclear");
-    const [x, y] = ctx.ellipse.mock.calls[0] ?? [];
+    // Only the followed player is ringed; this is where the camera puts the
+    // other one.
+    const [x, y] = [971.34, 448.24];
     surface.down(pointer("pointerdown", x / 2, 1, y / 2));
     surface.up(pointer("pointerup", x / 2, 1, y / 2));
     expect(announce).toHaveBeenLastCalledWith("Following #0 · Color unclear");
@@ -1730,8 +1732,9 @@ describe("follow on the displayed texture", () => {
     show(0, 1);
     tap();
     show(0.2, 1);
-    // The single outline is drawn before the two rings of the active mark.
-    const [x, y] = ctx.ellipse.mock.calls[0] ?? [];
+    // Only the followed player is ringed; this is where the camera puts the
+    // other one.
+    const [x, y] = [971.34, 448.24];
     surface.down(pointer("pointerdown", x / 2, 1, y / 2));
     show(0.4, 0);
     surface.up(pointer("pointerup", x / 2, 1, y / 2));

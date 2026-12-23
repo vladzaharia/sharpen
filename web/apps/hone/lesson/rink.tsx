@@ -1,6 +1,14 @@
 import { memo, useMemo } from "react";
 import type { Point, Scene } from "../../../../src/training/motion";
-import { at, layout, type Route, round, trace } from "./geometry";
+import {
+  at,
+  layout,
+  plate,
+  type Route,
+  round,
+  sizeOf,
+  trace,
+} from "./geometry";
 import { Ice } from "./ice";
 import { markerNumber, rinkCue, Skater, side, useJerseys } from "./jersey";
 import { Landmarks } from "./landmarks";
@@ -148,7 +156,7 @@ export function Rink({
   scene: Scene;
   time: number;
   path: boolean;
-  calls: Scene["calls"];
+  calls: boolean;
 }) {
   const drawing = useMemo(() => layout(scene), [scene]);
   const { skaters, puck, places, facing, box } = drawing;
@@ -241,6 +249,7 @@ export function Rink({
               id={id}
               team={side(scene, id)}
               number={markerNumber(scene, id, kit)}
+              size={sizeOf(scene, id)}
               offset={places.get(id)}
               facing={focus === id && facing ? at(facing, time)[0] : undefined}
             />
@@ -256,17 +265,18 @@ export function Rink({
           fill="#040607"
         />
       )}
-      {calls?.map(({ from, corner, text }) => {
-        const length = 20 + text.length * 9;
-        const left = corner.endsWith("left") ? 9 : 490 - length;
-        const top = corner.startsWith("top") ? 10 : 263;
+      {(calls ? drawing.calls : []).map((call) => {
+        const { from, to, corner, place } = call;
+        if (time < from || time > to) return null;
+        const text = rinkCue(call.text, scene, kit);
+        const at = plate(place, text);
         return (
           <g
             key={`${from}-${corner}`}
-            transform={transform([x + unit * left, y + unit * top], unit)}
+            transform={transform([x + unit * at.x, y + unit * at.y], unit)}
           >
-            <rect width={length} height={28} rx={6} fill="#ecf6fa" />
-            <text x={length / 2} y={20} fontSize={17} fill="#101e26">
+            <rect width={at.width} height={at.height} rx={6} fill="#ecf6fa" />
+            <text x={at.width / 2} y={20} fontSize={17} fill="#101e26">
               {text}
             </text>
           </g>

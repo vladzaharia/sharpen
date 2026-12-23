@@ -49,6 +49,8 @@
     left: calc(50% - 1.5px);
     inline-size: 3px;
     background: var(--accent);
+    /* A press on the line reaches the slider it marks. */
+    pointer-events: none;
   }
   .ui-ruler__flag b {
     position: absolute;

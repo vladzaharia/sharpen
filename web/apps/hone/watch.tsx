@@ -139,15 +139,20 @@ export function WatchTraining({ data, staff, send, busy, children }: Props) {
 export function ToWatch({
   create,
   disabled,
+  big,
 }: {
   create: (number?: string) => WatchOffer;
   disabled?: boolean;
+  /** Beside a big start, it is as tall. */
+  big?: boolean;
 }) {
   const wrist = useContext(Wrist);
   if (!wrist) return null;
   return (
     <Button
       className="hp-wrist"
+      size={big ? "big" : undefined}
+      wide={big}
       disabled={disabled || wrist.busy}
       onClick={() => void wrist.send(create(wrist.number))}
     >

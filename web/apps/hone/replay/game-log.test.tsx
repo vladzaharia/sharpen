@@ -544,13 +544,13 @@ describe("Game timeline", () => {
     );
     expect(selected.map((j) => j.shift)).toEqual(Array(6).fill(undefined));
     expect(log.shifts.map((j) => shiftDetail(log, j))).toEqual([
-      "0:05 long · 1 for · 3 moments",
+      "0:05 long · 1 goal for · 3 moments",
       "0:10 long",
     ]);
     // Use the score clock, even when the earlier watch link is outside.
     expect(
       shiftDetail(log, { at: 29, end: 30, shift: 0, name: "Shift 1" }),
-    ).toBe("1 against");
+    ).toBe("1 goal against");
     expect(
       shiftDetail(log, { at: 10, end: 29.25, shift: 0, name: "Shift 1" }),
     ).not.toContain("against");

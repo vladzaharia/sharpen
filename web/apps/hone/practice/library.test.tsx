@@ -1,5 +1,4 @@
-import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   activity,
   drills,
@@ -9,28 +8,12 @@ import {
   smallArea,
 } from "../../../../src/training/practice";
 import { validSetup } from "../../../../src/training/summary";
-import { DrillPreview } from "../lesson/preview";
-import { allDrills, type Filters, Library, search } from "./library";
+import { allDrills, type Filters, search } from "./library";
 import { draftOf } from "./session";
-
-vi.mock("./library.css?url", () => ({ default: "/library.css" }));
-vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 
 const empty = draftOf(null);
 const find = (filters: Partial<Filters>, plan = empty) =>
   search({ ...allDrills, ...filters }, plan, [6, 7, 8, 31]);
-
-function render(filters: Partial<Filters>, plan = empty) {
-  return renderToStaticMarkup(
-    <Library
-      filters={{ ...allDrills, ...filters }}
-      change={() => {}}
-      goalie={filters.goalie}
-      favorites={[]}
-      actions={{ plan, toggle: () => {}, open: () => {}, busy: false }}
-    />,
-  );
-}
 
 describe("Drill library", () => {
   it("finds every valid group and player mix exactly once", () => {
@@ -109,21 +92,5 @@ describe("Drill library", () => {
       expect(ordered).toHaveLength(drills.length);
       expect(ordered).toEqual(ordered.toSorted((a, b) => a - b));
     }
-  });
-
-  it("shows the matching diagram, meters, numeric range and plan action", () => {
-    const x = activity(6, 1, false);
-    const html = render({ query: "Low sweep shot" });
-    expect(html).toContain(renderToStaticMarkup(<DrillPreview x={x} />));
-    expect(html).toContain("1 drill</h2>");
-    expect(html).toContain("Low, 1 of 3");
-    expect(html).toContain("Beginner, 1 of 3");
-    expect(html).toContain("1–2");
-    expect(html).toContain("Add to plan · Low sweep shot");
-    expect(
-      render({ query: "Low sweep shot" }, { ...empty, drills: [6] }),
-    ).toContain("Remove from plan · Low sweep shot");
-    expect(render({ collection: "Saved" })).toContain("No saved drills.");
-    expect(render({ query: "unavailable drill" })).toContain("Clear filters");
   });
 });

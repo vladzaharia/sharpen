@@ -85,6 +85,11 @@
     --on-accent: var(--hone-ink);
     --accent-tint: var(--hone-tint);
   }
+  /* A sheet in this paint ends on its button. */
+  [data-paint="plus"] ~ .layer-footer {
+    --on: var(--hone);
+    --on-ink: var(--hone-ink);
+  }
   [data-paint="plus"]:not([data-quiet]) {
     --plus: var(--hone-ink);
     --plus-tag: transparent;

@@ -1,13 +1,20 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { IcePlan } from "../../../../src/team/coaching/practice-api";
-import { Log, Shared } from "./history";
+import { LogPage } from "../library-log";
+import { Shared } from "./history";
 import { Planner, PlannerStyles } from "./planner";
 import { draftOf, type Editor } from "./session";
 
 vi.mock("./planner.css?url", () => ({ default: "" }));
 vi.mock("./library.css?url", () => ({ default: "/library.css" }));
 vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
+vi.mock("../film/reel.css?url", () => ({ default: "/reel.css" }));
+vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
+vi.mock("../film/still.css?url", () => ({ default: "/still.css" }));
+vi.mock("../film/ruler.css?url", () => ({ default: "/ruler.css" }));
+vi.mock("../film/drills.css?url", () => ({ default: "/drills.css" }));
+vi.mock("../../../shell/side.css?url", () => ({ default: "/side.css" }));
 
 const self = { id: "owner", name: "Pat" };
 const roster = [
@@ -156,9 +163,9 @@ describe("Session history", () => {
       },
     ];
     const html = renderToStaticMarkup(
-      <Log editor={e} open={noop} viewPlan={noop} />,
+      <LogPage editor={e} open={noop} pick={noop} tabs={null} />,
     );
-    expect(html).toContain('sr-only">19</span>');
+    expect(html).toContain("19 min");
     const older = {
       id: "1",
       at: at - 172800,
@@ -169,17 +176,12 @@ describe("Session history", () => {
     };
     e.state.rallyHistory = { revision: 3, ice: [older] };
     const past = renderToStaticMarkup(
-      <Log editor={e} open={noop} viewPlan={noop} />,
+      <LogPage editor={e} open={noop} pick={noop} tabs={null} />,
     );
     expect(past).toContain("Saved in Rally");
-    expect(past).toContain('sr-only">19</span>');
-    expect(past).not.toContain('sr-only">27</span>');
-    expect(past.match(/<summary>/g)).toHaveLength(3);
-    expect(
-      renderToStaticMarkup(
-        <Log editor={{ ...e, staff: true }} open={noop} viewPlan={noop} />,
-      ),
-    ).toBe("");
+    expect(past).toContain("19 min");
+    expect(past).not.toContain("27 min");
+    expect(past.match(/<summary/g)).toHaveLength(3);
     expect(html).toContain("1 goalie + 2 skaters");
     expect(html).toContain("Solo");
     expect(html).toContain("Trio");

@@ -146,10 +146,6 @@
   .hone-answer__rink[data-small] .hone-answer__ice [data-out] {
     stroke-width: 2;
   }
-  .hone-answer__ice [data-dot] {
-    fill: var(--quiet);
-    stroke: none;
-  }
   .hone-answer__ice [data-crease] {
     fill: var(--crease);
   }

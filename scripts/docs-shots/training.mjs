@@ -180,13 +180,14 @@ export async function playerTraining(browser) {
     },
   );
   await skate(["ice-builder", "ice-order"], async (page, shot, tap) => {
+    await tap("Drills");
     await tap("My plan");
     await tap("Pair");
     await chooseMinutes(page, "25");
     await shot("ice-builder");
     await tap("Back");
-    await tap("Give and go");
-    await tap("Edit plan");
+    await tap("Drills");
+    await tap("My plan");
     await tap("Reorder");
     await page
       .getByRole("button", { name: /^Move Pass and cut .* up$/ })
@@ -197,9 +198,10 @@ export async function playerTraining(browser) {
     ["ice-shared", "ice-log"],
     async (page, shot, tap) => {
       await tap("Log");
-      await page.locator(".hp-history summary").first().click();
+      await page.locator(".hone-library__ses").first().click();
       await button(page, "Remove from log").waitFor();
       await shot("ice-log");
+      await tap("Drills");
       await tap("My plan");
       await tap("Shared practice");
       await button(page, "Copy to plan").waitFor();

@@ -1,4 +1,4 @@
-import { Button, ListRow, RowList, Toggle } from "../../../../packages/ui/src";
+import { Button, ListRow, RowList } from "../../../../packages/ui/src";
 import {
   compareTraining,
   sortOptions as sorts,
@@ -23,26 +23,18 @@ import { goaliePace } from "../../../../src/training/summary";
 
 import { DrillStats } from "../lesson";
 import { DrillPreview } from "../lesson/preview";
-import { Catalog, Choice, LibraryStyles } from "./catalog";
+import { LibraryStyles } from "./catalog";
 import type { Draft, DrillChoice, PlanActions } from "./session";
 
-const sizes = ["Any size", "Solo", "Pair", "Trio"] satisfies [
+export const sizes = ["Any size", "Solo", "Pair", "Trio"] satisfies [
   string,
   ...string[],
 ];
-const spaces = [
+export const spaces = [
   "Any space",
   "Small area",
   "Open lane",
   "Net or crease",
-] as const;
-
-const fields = [
-  ["category", "Category", categories],
-  ["size", "Group", sizes],
-  ["space", "Space", spaces],
-  ["intensity", "Intensity", effortLabels],
-  ["level", "Difficulty", levels],
 ] as const;
 
 export type Filters = {
@@ -87,7 +79,7 @@ function relevantCategories(goalie: boolean) {
       ),
   );
 }
-const drillCategories = {
+export const drillCategories = {
   goalie: relevantCategories(true),
   skater: relevantCategories(false),
 };
@@ -219,88 +211,5 @@ export function Choices({
         })}
       </RowList>
     </>
-  );
-}
-
-export function Library({
-  filters,
-  change,
-  actions,
-  favorites,
-  goalie = false,
-}: {
-  goalie?: boolean;
-  filters: Filters;
-  change: (next: Filters) => void;
-  actions: PlanActions;
-  favorites: number[];
-}) {
-  const patch = (update: Partial<Filters>) => change({ ...filters, ...update });
-  const results = search({ ...filters, goalie }, actions.plan, favorites);
-  const { query, category, expanded, collection } = filters;
-  const narrow = fields.filter(
-    ([key]) => filters[key] && filters[key] !== allDrills[key],
-  ).length;
-  return (
-    <Catalog
-      item="drill"
-      total={results.length}
-      query={query}
-      setQuery={(query) => patch({ query })}
-      sort={filters.sort}
-      setSort={(sort) => patch({ sort })}
-      narrow={narrow + Number(collection !== allDrills.collection)}
-      expanded={expanded}
-      toggle={() => patch({ expanded: !expanded })}
-      quick={
-        <div className="hp-quick">
-          <Toggle
-            pressed={category === "Basics"}
-            onPressedChange={(on) =>
-              patch({ category: on ? "Basics" : allDrills.category })
-            }
-          >
-            Basics
-          </Toggle>
-          {["Saved", "In plan"].map((name) => (
-            <Toggle
-              key={name}
-              pressed={collection === name}
-              onPressedChange={(on) =>
-                patch({ collection: on ? name : allDrills.collection })
-              }
-            >
-              {name}
-            </Toggle>
-          ))}
-        </div>
-      }
-      filters={fields.map(([key, label, items]) => (
-        <Choice
-          key={key}
-          label={label}
-          options={
-            key === "category"
-              ? drillCategories[goalie ? "goalie" : "skater"]
-              : items
-          }
-          value={filters[key]}
-          set={(value) => patch({ [key]: value })}
-        />
-      ))}
-      clear={
-        !!(query.trim() || narrow || collection !== allDrills.collection) &&
-        (() => change({ ...allDrills, sort: filters.sort }))
-      }
-      empty={
-        collection === "Saved" && !favorites.length
-          ? "No saved drills."
-          : collection === "In plan" && !actions.plan.drills.length
-            ? "No drills in your plan."
-            : undefined
-      }
-    >
-      <Choices label={category} choices={results} actions={actions} />
-    </Catalog>
   );
 }

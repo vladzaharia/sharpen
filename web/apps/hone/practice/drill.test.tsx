@@ -1,8 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { activity } from "../../../../src/training/practice";
-import { Detail } from "./drill";
-import { draftOf, type Editor, type Skate } from "./session";
+import type { Editor, Skate } from "./session";
 import { TimedSkate } from "./skate";
 
 vi.mock("./drill.css?url", () => ({ default: "/drill.css" }));
@@ -26,20 +24,6 @@ const editor: Editor = {
 };
 const noop = () => {};
 
-function detail(i: number, people: number, goalie: boolean) {
-  return renderToStaticMarkup(
-    <Detail
-      choice={{ i, x: activity(i, people, goalie) }}
-      editor={editor}
-      actions={{ plan: draftOf(null), toggle: noop, open: noop, busy: false }}
-      back={noop}
-      select={noop}
-      start={noop}
-      viewPlan={noop}
-    />,
-  );
-}
-
 function skate(drills: number[], extra: Partial<Skate> = {}) {
   return renderToStaticMarkup(
     <TimedSkate
@@ -56,45 +40,6 @@ function skate(drills: number[], extra: Partial<Skate> = {}) {
     />,
   );
 }
-
-describe("Drill detail", () => {
-  it("keeps the selected setup, gear and safety beside one rink", () => {
-    for (const [i, n, net] of [
-      [0, 2, false],
-      [6, 1, false],
-      [6, 2, true],
-      [31, 3, true],
-      [39, 3, false],
-    ] as const) {
-      const x = activity(i, n, net);
-      const html = detail(i, n, net);
-      expect(html.match(/class="hone-lesson"/g)).toHaveLength(1);
-      expect(html).toContain(x.players);
-      expect(html).toContain(x.gear);
-      expect(html).toContain(x.space[1]);
-      expect(html).toContain(x.fix);
-      expect(html).toContain(x.target);
-      expect(html).toContain("<ol");
-      expect(html).toContain(`${x.minutes} min</span>`);
-      expect(html).toContain("Start drill</button>");
-      expect(html.indexOf("Start drill")).toBeLessThan(
-        html.indexOf('class="hone-lesson"'),
-      );
-      expect(html).toContain("Add to plan");
-      expect(html).toContain("Videos and guides");
-    }
-  });
-
-  it("keeps a saved solo shot separate from the paired catch", () => {
-    const solo = detail(6, 1, false);
-    expect(solo).toContain("Unsave drill");
-    expect(solo).toContain("Compare the full play");
-    expect(solo).toContain("t=54s");
-    expect(solo).not.toContain("t=172s");
-    expect(detail(6, 2, false)).toContain("t=172s");
-    expect(detail(6, 2, true)).not.toContain(">Solo<");
-  });
-});
 
 describe("On-ice timer", () => {
   it("identifies the current drill, its duration and the next setup", () => {

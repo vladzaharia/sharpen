@@ -1,7 +1,15 @@
 import { memo } from "react";
 import type { Point } from "../../../../src/training/motion";
 import type { Activity } from "../../../../src/training/practice";
-import { at, layout, type Route, round, trace, validScene } from "./geometry";
+import {
+  at,
+  layout,
+  type Route,
+  round,
+  sizeOf,
+  trace,
+  validScene,
+} from "./geometry";
 import { Ice } from "./ice";
 import { markerNumber, Skater, side, useJerseys } from "./jersey";
 
@@ -138,7 +146,7 @@ export const DrillPreview = memo(
               <Skater
                 id={id}
                 team={side(scene, id)}
-                tiny={!numbered}
+                size={sizeOf(scene, id) * (numbered ? 1 : 1.15)}
                 number={markerNumber(scene, id, kit)}
                 offset={places.get(id)}
                 facing={active && facing ? at(facing, decision)[0] : undefined}

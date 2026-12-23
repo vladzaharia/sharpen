@@ -67,7 +67,7 @@ export function filmPractice(data, staff) {
       cue: topic.action,
       check: staff
         ? "Was the blade visible before the pass?"
-        : "Did the puck cross before the supporting skater?",
+        : "Did the puck cross before your teammate?",
       ice: { i: topic.drill, count, net: false, detail: `${count}s` },
       away: 9,
       awayFocus: "Keep the knee over the skate as you settle on one foot.",
