@@ -3,7 +3,6 @@ import { assertToastClear } from "../browser-media.mjs";
 
 /** Words a lineup panel never shows: a level, tier, rating, band, seat reason or score. Read from the lineup's own panels, never the page body. */
 const hidden = /\b(levels?|tiers?|ratings?|bands?|reasons?|scores?)\b/i;
-const lineupPanels = ".method-switch, .player-panel";
 
 /** Lineup and Wrap-up. */
 export async function run(h, size) {
@@ -15,8 +14,6 @@ export async function run(h, size) {
     now,
     lineupGame,
     alert,
-    step,
-    row,
     layer,
   } = h;
   // A player's sweater on the ice, by name.
@@ -26,6 +23,24 @@ export async function run(h, size) {
       .getByRole("button", {
         name: new RegExp(`, ${name.split(" ")[0]}, \\d`),
       });
+  const openSetup = async (t) => {
+    await t.page.getByRole("button", { name: "Lineup setup" }).click();
+    const setup = layer(t, "Lineup setup");
+    await setup.waitFor();
+    const method = setup.getByRole("radiogroup", { name: "Lineup method" });
+    const radio = (name) => method.getByRole("radio", { name, exact: true });
+    // A held control is aria-disabled and still takes the press, to say why.
+    const pick = (name) => radio(name).click({ force: true });
+    return { setup, method, radio, pick };
+  };
+  /** The draft the other method made, once the page has it. */
+  const expectRedrawn = async (places, drafted) => {
+    await assert.doesNotReject(async () => {
+      const end = Date.now() + 5000;
+      while (JSON.stringify(await places()) === JSON.stringify(drafted))
+        if (Date.now() > end) throw new Error("draft did not redraw");
+    });
+  };
   // A goalie who dropped out can still stand in net: the strip is the way to another.
   {
     const t = await open(size, (s) => {
@@ -142,7 +157,7 @@ export async function run(h, size) {
     // A move from the player sheet goes out on the revision the apply saved.
     const lineupUrl = t.page.url();
     await sweater(t, "Alex Wu").click();
-    const alex = t.page.getByRole("dialog", { name: "Alex Wu" });
+    const alex = layer(t, "Alex Wu");
     await alex.waitFor();
     const alexUrl = t.page.url();
     assert.match(
@@ -160,8 +175,7 @@ export async function run(h, size) {
     const moved = t.answered((p) => p.action === "roster-move");
     const swap = await t.written(
       () =>
-        t.page
-          .getByRole("dialog", { name: "Alex Wu" })
+        layer(t, "Alex Wu")
           .getByRole("button", { name: /swap with Riley$/ })
           .click(),
       (p) => p.action === "roster-move",
@@ -171,20 +185,24 @@ export async function run(h, size) {
       ["P1L", "P1R", 4],
     );
     await moved;
-    await t.page
-      .getByRole("dialog", { name: "Alex Wu" })
-      .waitFor({ state: "detached" });
+    await layer(t, "Alex Wu").waitFor({ state: "detached" });
     // Two answers in a row: the second waits for the first's version.
     await sweater(t, "Riley Fox").click();
-    const sheet = t.page.getByRole("dialog", { name: "Riley Fox" });
+    const sheet = layer(t, "Riley Fox");
     await sheet.waitFor();
+    // The word takes the press, as under a finger; the radio itself takes none.
+    const reply = (name) =>
+      sheet
+        .getByRole("radiogroup", { name: "Answer" })
+        .getByText(name, { exact: true })
+        .click();
     const out = await t.written(
-      () => sheet.getByRole("radio", { name: "Out", exact: true }).check(),
+      () => reply("Out"),
       (p) => p.action === "availability-for",
     );
     assert.deepEqual([out.status, out.expectedVersion], ["out", null]);
     const back = await t.written(
-      () => sheet.getByRole("radio", { name: "In", exact: true }).check(),
+      () => reply("In"),
       (p) => p.action === "availability-for" && p.status === "in",
     );
     assert.equal(back.expectedVersion, 0);
@@ -196,8 +214,11 @@ export async function run(h, size) {
     );
     // Update goes out after everything before it, on the revision the two answers left (each moves it).
     await t.page.getByText("Saving…").waitFor({ state: "detached" });
+    // What goes out is shown first; Publish sends it.
+    await t.page.getByRole("button", { name: "Update lineup" }).click();
     const update = await t.written(
-      () => t.page.getByRole("button", { name: "Update lineup" }).click(),
+      () =>
+        t.page.getByRole("button", { name: "Publish", exact: true }).click(),
       (p) => p.action === "roster-update",
     );
     assert.equal(update.expectedRevision, 7);
@@ -251,16 +272,13 @@ export async function run(h, size) {
     await t.page.getByRole("button", { name: "Mark, Kim Lee" }).click();
     const here = await t.written(
       () =>
-        t.page
-          .getByRole("dialog", { name: "Kim Lee" })
+        layer(t, "Kim Lee")
           .getByRole("button", { name: "Here", exact: true })
           .click(),
       (p) => p.action === "attendance-mark",
     );
     assert.equal(here.status, "here");
-    await t.page
-      .getByRole("dialog", { name: "Kim Lee" })
-      .waitFor({ state: "detached" });
+    await layer(t, "Kim Lee").waitFor({ state: "detached" });
     if (behind) await t.page.keyboard.press("Escape");
     await t.page.getByRole("button", { name: "MVP", exact: true }).click();
     const picker = t.page.getByRole("group", { name: "MVP" });
@@ -283,7 +301,7 @@ export async function run(h, size) {
     await t.page.getByRole("button", { name: "MVP Kim" }).waitFor();
     await t.context.close();
   }
-  // Lineup method: the control is the Captain's, switching redraws the draft, locks stay, the control never moves.
+  // Lineup method, in the board's setup: the control is the Captain's, switching redraws the draft, locks stay, the control never moves.
   {
     const base = lineupGame();
     const t = await open(size, (s) => {
@@ -299,281 +317,141 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    const control = t.page.getByRole("switch", { name: "Hone" });
-    const line = t.page.locator(".method-switch-line");
-    const HONE = "Learns from previous games and league records.";
-    const TRADITIONAL = "Puts the strongest line first.";
-    const SAVING = "Your last change is still being saved.";
-    await control.waitFor();
-    assert.equal(await control.getAttribute("aria-checked"), "true");
-    assert.equal(await control.getAttribute("aria-description"), HONE);
-    assert.equal(await line.isVisible(), false);
-    assert.equal(
-      await t.page
-        .getByRole("button", { name: "About lineup methods" })
-        .count(),
-      0,
-      "the info button is gone",
-    );
-    assert.deepEqual(
-      await control.locator(".method-switch-side").allTextContents(),
-      ["Hone", "Traditional"],
-    );
-    const honeMark = control.locator("img.method-switch-mark");
-    await honeMark.evaluate((mark) => mark.decode());
-    assert.equal(
-      await honeMark.getAttribute("src"),
-      "/app-icons/gameday/hone-mono.svg",
-    );
-    const honeOpacity = () =>
-      honeMark.evaluate((mark) => getComputedStyle(mark).opacity);
-    assert.equal(await honeOpacity(), "1");
-    const geometry = await t.page.evaluate(() => {
-      const box = (el) => el.getBoundingClientRect();
-      const c = document.querySelector(".method-switch-control");
-      const [a, b] = [...c.querySelectorAll(".method-switch-side")];
-      const marks = [...c.querySelectorAll(".method-switch-mark")].map((m) => [
-        m.getAttribute("aria-hidden"),
-        box(m).width,
-      ]);
-      const parent = c.parentElement.getBoundingClientRect();
-      return {
-        height: box(c).height,
-        width: box(c).width,
-        parent: parent.width,
-        halves: [box(a).width, box(b).width],
-        marks,
-        cursor: getComputedStyle(c).cursor,
-        radius: getComputedStyle(c).borderRadius,
-        sharedRadius: getComputedStyle(c).getPropertyValue("--radius-control"),
-        control: (() => {
-          const probe = c.parentElement.appendChild(
-            document.createElement("i"),
-          );
-          probe.style.cssText = "display:block;height:var(--control-height)";
-          const { height } = box(probe);
-          probe.remove();
-          return height;
-        })(),
-        thumbHeight: box(c.querySelector(".method-switch-thumb")).height,
-      };
-    });
-    assert.equal(geometry.height, geometry.control + 8);
-    assert.equal(
-      parseFloat(geometry.radius),
-      parseFloat(geometry.sharedRadius) + 4,
-    );
-    assert.equal(geometry.thumbHeight, geometry.control);
-    assert.equal(Math.round(geometry.width), Math.round(geometry.parent));
-    assert.ok(
-      Math.abs(geometry.halves[0] - geometry.halves[1]) < 1,
-      "halves differ",
-    );
-    assert.deepEqual(geometry.marks, [
-      ["true", 20],
-      ["true", 18],
-    ]);
-    assert.equal(geometry.cursor, "pointer");
-    const place = async () => ({
-      control: await control.boundingBox(),
-      filters: await t.page
-        .getByRole("group", { name: "Show", exact: true })
-        .boundingBox(),
-    });
-    const before = await place();
-    const thumbLeft = () =>
-      t.page.evaluate(
-        () =>
-          document.querySelector(".method-switch-thumb").getBoundingClientRect()
-            .left,
-      );
-    const thumbHone = await thumbLeft();
+    // Who stands where, read from the board's sweaters, also behind the sheet.
     const places = () =>
-      t.page.evaluate(() =>
-        [...document.querySelectorAll(".player-row")].map((r) => [
-          r.closest(".player-section")?.querySelector("h3")?.textContent,
-          r.querySelector("strong")?.textContent,
-        ]),
-      );
+      t.page
+        .getByRole("region", {
+          name: "Lineup",
+          exact: true,
+          includeHidden: true,
+        })
+        .getByRole("button", { includeHidden: true })
+        .evaluateAll((buttons) =>
+          buttons.map((b) => b.getAttribute("aria-label")).filter(Boolean),
+        );
+    await sweater(t, "Sam Ortiz").waitFor();
     const drafted = await places();
+    const { setup, method, radio, pick } = await openSetup(t);
+    await radio("Hone").waitFor();
+    assert.equal(await radio("Hone").isChecked(), true);
+    assert.equal(await method.getAttribute("aria-disabled"), null);
+    const place = () => method.boundingBox();
+    const before = await place();
     await shot(t, "lineup-method-hone-on");
-    // Keyboard: focus the switch and press Enter.
-    await control.focus();
+    // Keyboard: an arrow reaches the other method, Space takes it.
+    await radio("Hone").focus();
+    await t.page.keyboard.press("ArrowRight");
     const sent = await t.written(
-      () => t.page.keyboard.press("Enter"),
+      () => t.page.keyboard.press("Space"),
       (p) => p.action === "lineup-method",
     );
     assert.deepEqual(
       [sent.method, sent.gameId, sent.teamId],
       ["traditional", "g1", "t1"],
     );
-    await t.page.waitForFunction(
-      () => !document.querySelector(".method-switch[data-queued]"),
-    );
-    await control.and(t.page.locator("[aria-checked=false]")).waitFor();
-    assert.equal(await honeOpacity(), "0.7");
-    assert.equal(await control.getAttribute("aria-description"), TRADITIONAL);
-    assert.equal(await line.isVisible(), false);
-    await t.page.waitForTimeout(400);
-    assert.ok((await thumbLeft()) > thumbHone + 20, "the thumb did not slide");
-    const after = await places();
-    assert.notDeepEqual(
-      after,
-      drafted,
-      `method ${size[0]}: draft did not redraw`,
-    );
-    // A published lineup keeps what was published: the rebuild waits as staged changes, and the control stays usable.
-    await t.page.getByText(/Published .* · \d+ changes?/).waitFor();
-    assert.ok(
-      await t.page.getByRole("button", { name: "Update lineup" }).isEnabled(),
-      "Update lineup is not offered for the staged rebuild",
-    );
-    assert.equal(await control.getAttribute("aria-disabled"), null);
-    const lock = (list) => list.find(([, name]) => name === "Sam Ortiz");
-    assert.deepEqual(lock(after), lock(drafted), "locked player moved");
+    await radio("Traditional").and(t.page.locator(":checked")).waitFor();
+    await method.and(t.page.locator(":not([aria-disabled])")).waitFor();
     assert.deepEqual(await place(), before, `method ${size[0]}: control moved`);
     await noOverflow(t, "lineup method");
     await shot(t, "lineup-method-traditional-on");
+    assert.doesNotMatch((await setup.allInnerTexts()).join(" "), hidden);
     assert.doesNotMatch(
-      (await t.page.locator(lineupPanels).allInnerTexts()).join(" "),
+      await t.page
+        .getByRole("region", {
+          name: "Lineup",
+          exact: true,
+          includeHidden: true,
+        })
+        .innerText(),
       hidden,
     );
-    // Space toggles back; a click toggles again.
-    await control.focus();
+    await expectRedrawn(places, drafted);
+    const after = await places();
+    const lock = (list) => list.find((name) => name.includes(", Sam, "));
+    assert.ok(lock(drafted), "the locked player is not on the board");
+    assert.equal(lock(after), lock(drafted), "locked player moved");
+    // A published lineup keeps what was published: the rebuild waits as staged changes, and the control stays usable.
+    await t.page.getByText(/Published .*, \d+ changes? since/).waitFor();
+    assert.ok(
+      await t.page
+        .getByRole("button", { name: "Update lineup", includeHidden: true })
+        .isEnabled(),
+      "Update lineup is not offered for the staged rebuild",
+    );
     await t.written(
-      () => t.page.keyboard.press("Space"),
+      () => pick("Hone"),
       (p) => p.action === "lineup-method" && p.method === "smart",
     );
-    await t.page.waitForFunction(
-      () => !document.querySelector(".method-switch[data-queued]"),
-    );
-    assert.equal(await control.getAttribute("aria-checked"), "true");
-    assert.equal(await control.getAttribute("aria-description"), HONE);
-    assert.equal(await line.isVisible(), false);
-    // Offline: the choice shows at once, the switch holds still and says why, and the change goes out on reconnect.
+    await method.and(t.page.locator(":not([aria-disabled])")).waitFor();
+    assert.equal(await radio("Hone").isChecked(), true);
+    // Offline: the choice shows at once, the control holds still and says why, and the change goes out on reconnect.
     await t.context.setOffline(true);
-    await control.click({ position: { x: 20, y: 28 } });
-    await t.page.locator(".method-switch[data-queued]").waitFor();
-    assert.equal(await control.getAttribute("aria-checked"), "false");
-    assert.equal(await control.getAttribute("aria-disabled"), "true");
-    assert.equal(
-      await control.getAttribute("aria-describedby"),
-      "method-switch-line",
-    );
-    assert.equal(await line.isVisible(), true);
-    assert.equal(await line.textContent(), SAVING);
-    assert.deepEqual(
-      await control.locator(".method-switch-side").allTextContents(),
-      ["Hone", "Traditional"],
-      "the control was relabelled",
-    );
+    await pick("Traditional");
+    await method.and(t.page.locator("[aria-disabled=true]")).waitFor();
+    assert.equal(await radio("Traditional").isChecked(), true);
     const writes = t.server.methodWrites ?? 0;
-    await control.click({ force: true });
-    await control.focus();
-    await t.page.keyboard.press("Enter");
-    await t.page.keyboard.press("Space");
+    await pick("Hone");
+    await t.page
+      .locator(".toast-title", {
+        hasText: "Your last change is still being saved.",
+      })
+      .waitFor();
     assert.equal(
-      await control.getAttribute("aria-checked"),
-      "false",
-      "a held switch toggled",
+      await radio("Traditional").isChecked(),
+      true,
+      "a held control changed",
     );
-    assert.equal(
-      await t.page.evaluate(() => document.activeElement?.getAttribute("role")),
-      "switch",
-      "a held switch lost focus",
-    );
-    const held = await place();
-    assert.equal(held.control.height, before.control.height);
-    assert.deepEqual(held.filters, before.filters, "filters moved while held");
-    assert.equal(
-      await control.evaluate((el) => getComputedStyle(el).cursor),
-      "not-allowed",
-    );
+    assert.deepEqual(await place(), before, "the control moved while held");
     await shot(t, "lineup-method-pending");
     const resent = await t.written(
       () => t.context.setOffline(false),
       (p) => p.action === "lineup-method",
     );
     assert.equal(resent.method, "traditional");
-    await t.page.waitForFunction(
-      () => !document.querySelector(".method-switch[data-queued]"),
-    );
+    await method.and(t.page.locator(":not([aria-disabled])")).waitFor();
     assert.equal(
       (t.server.methodWrites ?? 0) - writes,
       1,
-      "a held switch wrote another change",
-    );
-    await t.page.waitForFunction(
-      () => !document.querySelector(".method-switch[data-queued]"),
+      "a held control wrote another change",
     );
     // A refused change returns to the saved value and says so.
     t.server.methodRefused = true;
-    await control.click();
+    await pick("Hone");
     await t.page
       .locator(".toast-title", { hasText: "Couldn't change the lineup method" })
       .waitFor();
-    await t.page.waitForFunction(
-      () => !document.querySelector(".method-switch[data-queued]"),
-    );
-    assert.equal(await control.getAttribute("aria-checked"), "false");
-    assert.equal(await control.getAttribute("aria-description"), TRADITIONAL);
-    assert.equal(await line.isVisible(), false);
-    assert.deepEqual((await place()).filters, before.filters);
+    await radio("Traditional").and(t.page.locator(":checked")).waitFor();
+    assert.deepEqual(await place(), before);
     await shot(t, "lineup-method-failed");
     await t.context.close();
   }
-  // A game that is not open to change: the switch is held and says so, whatever is pressed.
+  // A game that is not open to change: the control is held and says why, whatever is pressed.
   for (const overrides of [{ startsAt: now - 600 }, { status: "cancelled" }]) {
     const t = await open(size, (s) => {
       s.games = [lineupGame(overrides)];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    const control = t.page.getByRole("switch", { name: "Hone" });
-    await control.waitFor();
-    const line = t.page.locator(".method-switch-line");
-    assert.equal(await line.isVisible(), true);
-    assert.equal(
-      await control.getAttribute("aria-describedby"),
-      "method-switch-line",
-    );
-    assert.equal(
-      await line.textContent(),
-      "The method can't change for this game.",
-    );
-    assert.equal(await control.getAttribute("aria-disabled"), "true");
-    assert.equal(await control.getAttribute("aria-checked"), "true");
-    await control.click({ force: true });
-    await control.focus();
-    await t.page.keyboard.press("Enter");
+    const { method, radio, pick } = await openSetup(t);
+    await method.waitFor();
+    assert.equal(await method.getAttribute("aria-disabled"), "true");
+    assert.equal(await radio("Hone").isChecked(), true);
+    await pick("Traditional");
+    await t.page
+      .locator(".toast-title", {
+        hasText: "The method can't change for this game.",
+      })
+      .waitFor();
+    await radio("Hone").focus();
+    await t.page.keyboard.press("ArrowRight");
     await t.page.keyboard.press("Space");
-    assert.equal(await control.getAttribute("aria-checked"), "true");
-    assert.equal(t.server.methodWrites ?? 0, 0, "a held switch wrote a change");
+    assert.equal(await radio("Hone").isChecked(), true);
     assert.equal(
-      await control.evaluate((el) => getComputedStyle(el).cursor),
-      "not-allowed",
+      t.server.methodWrites ?? 0,
+      0,
+      "a held control wrote a change",
     );
-    assert.equal((await control.boundingBox()).height, 56);
     await noOverflow(t, "lineup method held");
     if (overrides.startsAt) await shot(t, "lineup-method-started");
-    await t.context.close();
-  }
-  // A team with no league source: the Hone line names only its own games.
-  {
-    const t = await open(size, (s) => {
-      s.games = [lineupGame({ leagueLinked: false })];
-    });
-    await t.page.goto(`${url("/g1")}&tab=lineup`);
-    const control = t.page.getByRole("switch", { name: "Hone" });
-    await control.waitFor();
-    assert.equal(
-      await t.page.locator(".method-switch-line").isVisible(),
-      false,
-    );
-    assert.equal(
-      await control.getAttribute("aria-description"),
-      "Learns from previous games.",
-    );
-    assert.equal(await t.page.getByText(/stronger and newer/).count(), 0);
     await t.context.close();
   }
   // A player's read carries no method: no control, no method name, no hidden value.
@@ -582,12 +460,21 @@ export async function run(h, size) {
       s.games = [lineupGame({ method: undefined })];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await t.page.locator(".player-panel").waitFor();
-    assert.equal(await t.page.getByRole("switch", { name: "Hone" }).count(), 0);
+    await sweater(t, "Sam Ortiz").waitFor();
+    const { setup, method } = await openSetup(t);
+    await setup.getByRole("button", { name: "Waitlist" }).waitFor();
+    assert.equal(await method.count(), 0);
     const text = (await t.page.locator("body").allInnerTexts()).join(" ");
     assert.doesNotMatch(text, /Hone|SmartMatch|Traditional/);
+    assert.doesNotMatch((await setup.allInnerTexts()).join(" "), hidden);
     assert.doesNotMatch(
-      (await t.page.locator(lineupPanels).allInnerTexts()).join(" "),
+      await t.page
+        .getByRole("region", {
+          name: "Lineup",
+          exact: true,
+          includeHidden: true,
+        })
+        .innerText(),
       hidden,
     );
     await noOverflow(t, "lineup without method");

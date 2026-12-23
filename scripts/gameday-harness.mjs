@@ -60,6 +60,8 @@ export async function open(
         match(request.postDataJSON()),
       { timeout: 10_000 },
     );
+    // A press that fails says why, rather than the request it never sent.
+    landed.catch(() => {});
     await trigger();
     return (await landed).postDataJSON();
   };
@@ -939,6 +941,8 @@ export async function open(
         match(request.postDataJSON()),
       { timeout: 10_000 },
     );
+    // A press that fails says why, rather than the request it never sent.
+    landed.catch(() => {});
     await trigger();
     return (await landed).postDataJSON();
   };
@@ -1168,6 +1172,8 @@ export const guide = async (t, name) => {
         !node.closest(".sr-only, [hidden], .sheet-viewport, .modal-viewport") &&
         // A result's halves stand aside for the winner; their board clips them.
         !node.closest(".ui-score-entry__board") &&
+        // A slab's fill leans past its end and the slab clips it. The slab itself is measured.
+        !node.closest(".ui-slab__thumb") &&
         // The sign-in cloth bleeds off both sides, and the page does not scroll.
         !(
           node.closest(".auth-cloth") &&
