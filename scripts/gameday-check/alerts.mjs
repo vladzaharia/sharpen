@@ -27,8 +27,7 @@ const sheet2 = {
 
 /** A failed post and a league change: in the top bar and its sheet, in Home's "Needs you", never for a player. */
 export async function run(h, size) {
-  const { open, shot, noOverflow, url, origin, lineupGame, alert, game } =
-    h;
+  const { open, shot, noOverflow, url, origin, lineupGame, alert, game } = h;
   const height = async (locator) => (await locator.boundingBox()).height;
   const bell = (t) =>
     t.page.getByRole("button", { name: /^Notices, \d+ new$/ });
@@ -87,11 +86,7 @@ export async function run(h, size) {
       .and(t.page.getByRole("button", { name: "Notices, 3 new" }))
       .waitFor({ timeout: 20_000 });
     assert.deepEqual(await seat.boundingBox(), seatBox, "seat moved again");
-    assert.deepEqual(
-      await strip.boundingBox(),
-      alertBox,
-      "placed alert moved",
-    );
+    assert.deepEqual(await strip.boundingBox(), alertBox, "placed alert moved");
     // Nothing of them is in the page flow.
     assert.equal(await t.page.getByText("Post failed").count(), 0);
     await noOverflow(t, "alerts bar");
@@ -103,7 +98,9 @@ export async function run(h, size) {
       await item(t, "Post failed").evaluate((n) => n.dataset.sign === "failed"),
     );
     assert.ok(
-      await item(t, "League result").evaluate((n) => n.dataset.sign !== "failed"),
+      await item(t, "League result").evaluate(
+        (n) => n.dataset.sign !== "failed",
+      ),
     );
     await t.page.getByText("Discord denied access to the channel.").waitFor();
     await t.page.getByText("League Win 4–3 · Ours Loss 3–4").waitFor();
@@ -266,7 +263,9 @@ export async function run(h, size) {
     await panel.getByText("League result differs").waitFor();
     await noOverflow(t, "home alerts");
     await shot(t, "alerts-home");
-    const row = panel.locator(".rally-alerts-sheet__row", { hasText: "Post failed" });
+    const row = panel.locator(".rally-alerts-sheet__row", {
+      hasText: "Post failed",
+    });
     const before = await height(row);
     const retried = await t.written(
       () => row.getByRole("button", { name: "Retry" }).click(),

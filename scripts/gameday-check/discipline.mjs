@@ -163,7 +163,10 @@ export async function run(h, size) {
     await seat(/^Riley Fox/).click();
     await words.getByText(/Riley sits out/).waitFor();
     assert.equal(await appeal.count(), 0);
-    assert.equal(await marks.getByRole("radio", { disabled: false }).count(), 0);
+    assert.equal(
+      await marks.getByRole("radio", { disabled: false }).count(),
+      0,
+    );
     assert.equal(
       await t.page.locator(".badge").count(),
       0,
@@ -176,7 +179,10 @@ export async function run(h, size) {
     assert.equal(await marks.count(), 3);
     const hawks = marks.filter({ hasText: "Hawks" });
     const sent = await t.written(() =>
-      hawks.locator(".ui-slab__option").filter({ hasText: /^Served$/ }).click(),
+      hawks
+        .locator(".ui-slab__option")
+        .filter({ hasText: /^Served$/ })
+        .click(),
     );
     assert.deepEqual(
       {
@@ -228,7 +234,10 @@ export async function run(h, size) {
     const hawks = t.page
       .locator(".rally-suspensions__games li")
       .filter({ hasText: "Hawks" });
-    await hawks.locator(".ui-slab__option").filter({ hasText: /^Served$/ }).click();
+    await hawks
+      .locator(".ui-slab__option")
+      .filter({ hasText: /^Served$/ })
+      .click();
     await t.page
       .getByRole("alert")
       .getByText("The ruling changed. Review it again.")
@@ -383,10 +392,7 @@ export async function run(h, size) {
     await t.page.goto(url("/team/discipline"));
     await t.page.getByText("No teams.").waitFor();
     assert.equal(t.reads, 0, "a player never asks for suspensions");
-    assert.equal(
-      await t.page.locator(".rally-suspensions__games").count(),
-      0,
-    );
+    assert.equal(await t.page.locator(".rally-suspensions__games").count(), 0);
     await t.context.close();
 
     const refused = await open(size);

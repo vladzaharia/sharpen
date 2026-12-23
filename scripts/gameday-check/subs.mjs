@@ -251,10 +251,8 @@ export async function run(h, size) {
     await add.waitFor();
     const { x, width } = await add.boundingBox();
     assert.ok(x >= 0 && x + width <= t.page.viewportSize().width);
-    assert.equal(
-      (await empty.boundingBox()).x,
-      (await heading.boundingBox()).x,
-    );
+    const title = t.page.getByRole("heading", { level: 1 });
+    assert.equal((await empty.boundingBox()).x, (await title.boundingBox()).x);
     await noOverflow(t, "empty subs");
     await shot(t, "subs-empty");
     await add.click();

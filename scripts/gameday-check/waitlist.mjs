@@ -9,9 +9,7 @@ export async function run(h, size) {
     await t.page.getByRole("heading", { name: /^Skaters/ }).waitFor();
   };
   const names = (t) =>
-    t.page
-      .getByRole("list", { name: "Skaters" })
-      .locator(".list-row__name");
+    t.page.getByRole("list", { name: "Skaters" }).locator(".list-row__name");
   const toast = (t, text) => t.page.getByText(text).first().waitFor();
 
   // Up and down reorder; Move in at a full seat asks first; the move shows its answer.
