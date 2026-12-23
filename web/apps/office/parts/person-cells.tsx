@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { TeamCrest } from "../../../office-roster";
 import { Styles } from "../../../shell/styles";
-import css from "./office-parts.css?url";
+import css from "./person.css?url";
 
 export type CellTeam = {
   id: string;
@@ -27,7 +27,7 @@ export function NameCell({
   onOpen(): void;
 }) {
   return (
-    <span className="office-name">
+    <span className="office-person__name">
       <button type="button" tabIndex={-1} onClick={onOpen}>
         {name}
       </button>
@@ -39,9 +39,9 @@ export function NameCell({
 
 /** Crest and name. Only the crest is seen where the table is narrow. */
 export function TeamCell({ teams }: { teams: readonly CellTeam[] }) {
-  if (!teams.length) return <span className="office-none">None</span>;
+  if (!teams.length) return <span className="office-person__none">None</span>;
   return (
-    <span className="office-team">
+    <span className="office-person__team">
       {teams.map((team) => (
         <span key={team.id} title={team.name}>
           <TeamCrest team={team} />
@@ -53,4 +53,4 @@ export function TeamCell({ teams }: { teams: readonly CellTeam[] }) {
 }
 
 export const orNone = (text?: string | null) =>
-  text || <span className="office-none">None</span>;
+  text || <span className="office-person__none">None</span>;

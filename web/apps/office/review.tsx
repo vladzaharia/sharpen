@@ -28,7 +28,6 @@ const matchRow = (match: Match): PaneRow => ({
       .filter(Boolean)
       .join(". "),
     leagueWords(match, { name: match.targetName, number: match.targetNumber }),
-    match.account && match.account !== match.name ? match.account : "",
   ],
   end: match.claim && "Claimed",
 });
@@ -117,7 +116,7 @@ export function ReviewPane({
             Back
           </Button>
           {changed ? (
-            <Button disabled={busy} onClick={refresh}>
+            <Button variant="primary" disabled={busy} onClick={refresh}>
               Refresh
             </Button>
           ) : (
@@ -133,7 +132,7 @@ export function ReviewPane({
       }
     >
       {left.length > 0 && (
-        <div className="office-players-review__left">
+        <div className="office-players__batch-left">
           <span>{counted(left.length, "conflict")} left out</span>
           <Button aria-expanded={showing} onClick={() => setShowing(!showing)}>
             {showing ? "Hide them" : "Show them"}
@@ -141,7 +140,7 @@ export function ReviewPane({
         </div>
       )}
       {showing && left.length > 0 && (
-        <div className="office-players-review__out">
+        <div className="office-players__batch-out">
           <PaneRows label="Left out" rows={left.map(toRow)} />
         </div>
       )}

@@ -53,7 +53,7 @@ function MoreChip({
           key={option.value}
           onClick={() => onChange(option.value === value ? "" : option.value)}
         >
-          <span className="office-players-page__option">
+          <span className="office-players__option">
             {option.label}
             <Count value={option.count} />
             {option.value === value && <Check aria-label="Chosen" size={18} />}
@@ -125,7 +125,7 @@ export function PlayerFilters({
       apply(team, value === status ? "" : value),
     );
   return (
-    <div className="office-players-page__filters" data-tour="players-filters">
+    <div className="office-players__filters" data-tour="players-filters">
       <SearchField
         label="Find a player"
         hideLabel

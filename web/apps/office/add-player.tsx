@@ -103,7 +103,7 @@ export function AddPlayer({
     >
       <Form
         id="add-player"
-        className="office-players-add"
+        className="office-players__add"
         onSubmit={(event) => {
           event.preventDefault();
           send(false);
@@ -115,7 +115,7 @@ export function AddPlayer({
           ) : (
             <SelectField {...choice} empty="Choose a team" required />
           ))}
-        <div className="office-players-add__who" data-same={same || undefined}>
+        <div className="office-players__add-who" data-same={same || undefined}>
           <Field label={PLAYER_NAME_LABEL} error={on("name")}>
             <input
               name="name"

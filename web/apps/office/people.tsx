@@ -113,7 +113,7 @@ export function PeoplePage() {
       fact={data?.total}
       action={
         sharpening && (
-          <div className="office-people-page__do">
+          <div className="office-people__do">
             <Menu
               label="More"
               trigger={
@@ -123,7 +123,7 @@ export function PeoplePage() {
               }
             >
               <MenuItem disabled={!sync.ready} onClick={sync.start}>
-                <span className="office-people-page__sync">
+                <span className="office-people__sync">
                   Sync members
                   {sync.last && <small>{sync.last}</small>}
                 </span>
@@ -136,7 +136,7 @@ export function PeoplePage() {
     >
       <Styles href={css} />
       <PersonCellStyles />
-      <div className="office-people-page">
+      <div className="office-people">
         {sharpening && sync.busy && <InFlight>Syncing members</InFlight>}
         {sharpening && data?.sync?.error && (
           <Failure
@@ -144,7 +144,7 @@ export function PeoplePage() {
             retry={sync.ready ? sync.start : undefined}
           />
         )}
-        <div className="office-people-page__filters" data-tour="office-people">
+        <div className="office-people__filters" data-tour="office-people">
           <SearchField
             label="Search people"
             hideLabel
@@ -238,7 +238,7 @@ function Who({
   const { person, avatar, discord_name, discord_id } = profile;
   const name = person.name || discord_name;
   return (
-    <span className="office-people-page__who">
+    <span className="office-people__who">
       {!avatar && person.number ? (
         <Plate number={person.number} size={32} />
       ) : (
@@ -365,7 +365,7 @@ function PeopleList({
         }))}
       />
       {(offset > 0 || more) && (
-        <nav className="office-people-page__pages" aria-label="People pages">
+        <nav className="office-people__pages" aria-label="People pages">
           <span>
             {offset + 1}–{offset + data.profiles.length} of {data.total}
           </span>

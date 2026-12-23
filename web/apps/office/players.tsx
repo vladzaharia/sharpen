@@ -61,7 +61,7 @@ import {
 import { ReviewPane } from "./review";
 
 const COLUMNS = [
-  { key: "number", label: "No.", sort: true, width: "4.4rem" },
+  { key: "number", label: "No.", sort: true },
   { key: "name", label: "Name", sort: true },
   { key: "team", label: "Team" },
   { key: "plays", label: "Plays" },
@@ -101,12 +101,12 @@ function Frame({
       low
       sign={<Users />}
       fact={fact}
-      action={action && <div className="office-players-page__do">{action}</div>}
+      action={action && <div className="office-players__do">{action}</div>}
       wide
     >
       <Styles href={css} />
       <PersonCellStyles />
-      <div className="office-players-page">{children}</div>
+      <div className="office-players">{children}</div>
     </Place>
   );
 }
@@ -347,7 +347,7 @@ function Players({
       </span>
       {review && (
         <Button
-          className="office-players-page__review"
+          className="office-players__review"
           disabled={filtering || write.isPending}
           onClick={() => show({ kind: "all", review })}
         >
@@ -392,7 +392,7 @@ function Players({
         )
       ) : (
         <div
-          className="office-players-page__table"
+          className="office-players__table"
           data-teams={several || undefined}
           data-tour="office-player-selection"
         >
@@ -423,7 +423,7 @@ function Players({
                       Dismiss
                     </Button>
                     <Button
-                      variant="primary"
+                      variant={pane ? "secondary" : "primary"}
                       disabled={chosen.every(conflicted)}
                       onClick={() => batch("player-link")}
                     >
@@ -439,9 +439,7 @@ function Players({
               return {
                 id: row.key,
                 name,
-                className: row.personId
-                  ? undefined
-                  : "office-players-page__league",
+                className: row.personId ? undefined : "office-players__league",
                 current: row === openRow,
                 cells: [
                   <Plate

@@ -105,8 +105,8 @@ export function ImportPositions({
         </Button>
       }
     >
-      <div className="office-players-import">
-        <div className="office-players-import__file">
+      <div className="office-players__import">
+        <div className="office-players__import-file">
           <span id="positions-file">File</span>
           {source && <b id="positions-name">{source.name}</b>}
           <label className="button" data-disabled={busy || undefined}>
@@ -142,7 +142,7 @@ export function ImportPositions({
         {preview && (
           <>
             <div role="status">
-              <dl className="office-players-import__counts">
+              <dl className="office-players__import-counts">
                 {counts.map((line) => (
                   <div key={line.label}>
                     <dt>{line.label}</dt>

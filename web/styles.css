@@ -513,10 +513,6 @@
     font-size: var(--text-md);
     font-weight: var(--weight-strong);
   }
-  :where(.people-line) .hollow-value > span {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
   .upload-control {
     justify-self: start;
   }
