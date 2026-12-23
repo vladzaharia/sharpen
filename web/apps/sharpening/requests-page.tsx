@@ -1,6 +1,6 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { CircleMinus, Ellipsis, Inbox, Send } from "lucide-react";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import {
   Button,
   Chips,
@@ -35,7 +35,14 @@ import {
   type Wish,
   wishes,
 } from "./stock";
-import { Cut, cutWords, Refusal, StockPlace, wornWords } from "./stock-parts";
+import {
+  Cut,
+  cutWords,
+  Refusal,
+  Stale,
+  StockPlace,
+  wornWords,
+} from "./stock-parts";
 
 const SIGN = <Inbox aria-hidden />;
 const TITLE = "Hollow requests";
@@ -60,6 +67,7 @@ const same = (a: HollowRequest, b: HollowRequest) =>
   a.user_id === b.user_id && a.hollow_id === b.hollow_id;
 
 function Asked({ data }: { data: Dashboard }) {
+  const stale = useContext(Stale);
   const grind = useGrind();
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -192,6 +200,7 @@ function Asked({ data }: { data: Dashboard }) {
         className="grind-rings-page__stock grind-requests-page__under"
         data-beside={beside || undefined}
       >
+        {stale}
         {body}
       </div>
     </Place>

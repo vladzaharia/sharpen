@@ -3,6 +3,7 @@ import { parseLocalTime } from "../src/local-time";
 import {
   fileLines,
   litDays,
+  movedDays,
   type RepeatForm,
   readLines,
   readPlan,
@@ -105,6 +106,18 @@ describe("a new session", () => {
     expect(
       read({ priorityRoleId: "9", publicAt: "2030-02-06T18:00" }).problems,
     ).toEqual({ publicAt: "It opens to everyone before the session starts" });
+  });
+
+  it("says an opening to everyone that has passed", () => {
+    expect(
+      read({ priorityRoleId: "9", publicAt: "2029-12-31T18:00" }).problems,
+    ).toEqual({ publicAt: "That time is past" });
+  });
+
+  it("moves a weekly day, and keeps the days when the new one is chosen", () => {
+    expect(movedDays([2], 2, 4)).toEqual([4]);
+    expect(movedDays([1, 2], 2, 4)).toEqual([1, 4]);
+    expect(movedDays([2, 4], 2, 4)).toEqual([2, 4]);
   });
 
   it("reads a repeat", () => {

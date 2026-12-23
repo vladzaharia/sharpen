@@ -39,13 +39,14 @@ import {
   pairsLeft,
   RingLife,
   reserved,
+  Stale,
   StockPlace,
   Unread,
   wornWords,
 } from "./stock-parts";
 
 const SIGN = <Disc3 aria-hidden />;
-const TITLE = "Rings";
+const TITLE = "Hollows";
 
 export const useGrind = () =>
   useLocation({ select: (location) => isGrindPath(location.pathname) });
@@ -74,7 +75,17 @@ export function StockGate({
   const { data } = query;
   const refused = accessRefused(query.error);
   if (data && !refused && !data.schedulingOnly && moduleOn(data, "sharpening"))
-    return children(data, query.isError);
+    return (
+      <Stale
+        value={
+          query.isError && (
+            <Unread said={unread} retry={() => void query.refetch()} />
+          )
+        }
+      >
+        {children(data, query.isError)}
+      </Stale>
+    );
   return (
     <StockPlace
       id={title}
@@ -117,7 +128,7 @@ export function Rings() {
     <StockGate
       title={TITLE}
       sign={SIGN}
-      unread="Couldn’t load the rings."
+      unread="Couldn’t load the hollows."
       action={
         <div className="grind-rings-page__acts">
           <Button variant="primary" disabled>

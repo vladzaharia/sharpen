@@ -3,6 +3,22 @@ import assert from "node:assert/strict";
 /** The hollow as the pages say it. */
 const cutWords = (ring) => ring.label.replace(/["″](?=$| )/, "″");
 
+/** A refresh that fails keeps what was read, and says so with a way back. */
+export async function checkUnreadRefresh(page, said, kept) {
+  const unread = (route) =>
+    route.fulfill({ status: 503, json: { error: "Unavailable." } });
+  await page.route("**/api/dashboard**", unread);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+  );
+  const notice = page.getByText(said, { exact: true });
+  await notice.waitFor();
+  assert.ok(await kept.isVisible());
+  await page.unroute("**/api/dashboard**", unread);
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await notice.waitFor({ state: "hidden" });
+}
+
 /** Only synthetic dashboard data reaches this surface. No physical equipment is changed. */
 export async function checkGrindStock({
   page,
@@ -32,6 +48,7 @@ export async function checkGrindStock({
   const rows = stock.getByRole("listitem");
   await rows.nth(0).getByText("Empty", { exact: true }).waitFor();
   await rows.nth(1).getByText("Low, 0 pairs").waitFor();
+  await checkUnreadRefresh(page, "Couldn’t load the hollows.", stock);
   const open = (ring) =>
     stock.getByRole("button", { name: new RegExp(cutWords(ring)) }).first();
   const details = by("dialog", cutWords(empty));
@@ -193,6 +210,8 @@ async function checkRequests({ page, dashboard, url, by, writes, action }) {
     page.getByRole("button", {
       name: new RegExp(`^Actions for ${request.name},`),
     });
+  await actions.first().waitFor();
+  await checkUnreadRefresh(page, "Couldn’t load requests.", actions.first());
   await search.fill("skills class");
   await actionsFor(last).waitFor({ state: "hidden" });
   assert.equal(await actions.count(), 1);

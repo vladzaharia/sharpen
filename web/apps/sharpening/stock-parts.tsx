@@ -1,6 +1,7 @@
 import { CircleAlert, Minus, Plus, TriangleAlert } from "lucide-react";
 import {
   type CSSProperties,
+  createContext,
   type ReactElement,
   type ReactNode,
   useContext,
@@ -20,6 +21,9 @@ import { PageHeading } from "../../ui";
 import { Alert } from "./alert";
 import { life, type Ring } from "./stock";
 
+/** Says above a page that its last read did not arrive. */
+export const Stale = createContext<ReactNode>(null);
+
 /** A page under its name on a tab. Outside the frame it has the heading of the old pages. */
 export function StockPlace({
   id,
@@ -36,6 +40,7 @@ export function StockPlace({
   action?: ReactNode;
   children: ReactNode;
 }) {
+  const stale = useContext(Stale);
   if (useContext(FrameContext))
     return (
       <div className="grind-rings-page__place">
@@ -49,6 +54,7 @@ export function StockPlace({
           fact={fact}
           action={action}
         >
+          {stale}
           {children}
         </Place>
       </div>
@@ -56,6 +62,7 @@ export function StockPlace({
   return (
     <>
       <PageHeading title={title}>{action}</PageHeading>
+      {stale}
       {children}
     </>
   );

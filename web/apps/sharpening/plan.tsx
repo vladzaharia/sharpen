@@ -59,6 +59,7 @@ import {
   litDays,
   localDay,
   moved,
+  movedDays,
   type PlanField,
   type RepeatForm,
   readLines,
@@ -280,8 +281,8 @@ function PlanForm({
       setRepeat((old) => {
         if (old.frequency !== "weekly") return old;
         const was = isDay(input.date) ? weekday(input.date) : 0;
-        const rest = old.weekdays.filter((item) => item !== was);
-        return { ...old, weekdays: [...new Set([...rest, weekday(date)])] };
+        const weekdays = movedDays(old.weekdays, was, weekday(date));
+        return { ...old, weekdays };
       });
     update({ date });
   }

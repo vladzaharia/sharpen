@@ -19,7 +19,13 @@ import {
   Upload,
   UserPlus,
 } from "lucide-react";
-import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Band,
   Fault,
@@ -70,6 +76,7 @@ import {
   byMonth,
   changedSession,
   dayWord,
+  laterHeading,
   matching,
   nextSession,
   split,
@@ -92,7 +99,7 @@ import {
   type SessionChange,
 } from "./session-status";
 import css from "./sessions.css?url";
-import { StockPlace } from "./stock-parts";
+import { Stale, StockPlace } from "./stock-parts";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -462,7 +469,7 @@ function Directory({ data }: { data: Dashboard }) {
       >
         {coming.length > 0 && (
           <section>
-            <h2>{next && !term.trim() ? "After that" : "Coming up"}</h2>
+            <h2>{laterHeading(term.trim() ? undefined : next, coming)}</h2>
             <ul>{coming.map((session) => row(session, false))}</ul>
           </section>
         )}
@@ -615,6 +622,7 @@ function Ahead({
   const search = useSearch({ strict: false });
   const kept = scopedSearch(search, guild);
   const heading = useArrival("Sessions", "Sessions");
+  const stale = useContext(Stale);
   useTop("accent");
   const time = next && split12(clock(next.startsAt, zone));
   const left = next ? toGo(next) : 0;
@@ -781,6 +789,7 @@ function Ahead({
         </Band>
       </div>
       <Page wide>
+        {stale}
         <div
           data-beside={beside || undefined}
           className="grind-sessions__under"

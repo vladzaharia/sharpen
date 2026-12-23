@@ -684,6 +684,8 @@ function LabelEditor({
   const undrawn = !dirty && !outdated && preview.error && !preview.isFetching;
 
   function undo() {
+    // Resetting forgets the refusal; the label is still the older one.
+    if (rejected) setChanged(true);
     write.reset();
     setName(label.label);
     setPlayer(profile ?? undefined);

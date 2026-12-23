@@ -71,30 +71,15 @@ function finishSteps(booked: boolean) {
   ];
 }
 
-/** The first pending slot is set by the session, independently of search.
- * A filtered-out player can never become an example for another pair. */
+/** The latest finished work on a session, offered as an example. */
 export function RosterTours({
   event,
   filter,
-  canScan,
-  bench,
 }: {
   event: EventRoster;
   filter: ReturnType<typeof useReservationFilter>;
-  canScan: boolean;
-  bench: boolean;
 }) {
-  const { firstPending, reservations, latestReview } = filter;
-  const empty =
-    !event.reservations.length &&
-    !event.walkups.length &&
-    !event.walkIns.length;
-  const next =
-    bench && canScan && firstPending && reservations.includes(firstPending)
-      ? firstPending
-      : undefined;
-  const subject =
-    next && workSubject(event.id, next.user_id, undefined, next.slot);
+  const { latestReview } = filter;
   const receipt = latestReview && {
     subject: workSubject(
       event.id,
@@ -115,45 +100,9 @@ export function RosterTours({
           : "walk",
       ),
     ],
-    offer: !next && !filter.term && !bench,
+    offer: !filter.term,
   };
-  return (
-    <GrindPlans
-      pair={
-        bench && canScan
-          ? {
-              subject: subject ?? event.id,
-              offer: !filter.term && filter.review === "all",
-              steps: empty
-                ? ["grind-scan", "grind-empty-walk", ...walkSteps]
-                : [
-                    "grind-scan",
-                    "grind-roster-search",
-                    ...(next ? ["grind-open-pair"] : []),
-                  ],
-            }
-          : undefined
-      }
-      hollow={
-        next && {
-          subject,
-          offer: false,
-          steps: [
-            "grind-open-pair",
-            ...hollowSteps(true, true, !!next.hollow_change),
-          ],
-        }
-      }
-      finish={
-        next && {
-          subject,
-          offer: false,
-          steps: ["grind-open-pair", ...finishSteps(true)],
-        }
-      }
-      receipt={receipt}
-    />
-  );
+  return <GrindPlans receipt={receipt} />;
 }
 
 /** A form is always manual. A stale read, correction, confirmation or

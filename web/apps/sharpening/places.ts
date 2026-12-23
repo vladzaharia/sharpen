@@ -59,8 +59,8 @@ export function grindPlaces(
         words: "requests approve decline",
       },
       {
-        ...entry("icon:circle-dot", "Rings", link(grindPaths.hollows)),
-        words: "hollows stock replace life",
+        ...entry("icon:circle-dot", "Hollows", link(grindPaths.hollows)),
+        words: "rings stock replace life",
       },
       {
         ...entry("icon:qr-code", "Labels", link(grindPaths.labels)),
