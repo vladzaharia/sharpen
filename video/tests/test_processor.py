@@ -331,7 +331,14 @@ class HTTPTests(Offline):
             self.assertFalse(result["coverage"]["complete"])
             (clip,) = result["clips"]
             self.assertEqual(clip["reads"][0]["metric"], "touch")
-            self.assertEqual(set(clip), {"id", "angle", "start", "end", "at", "score", "reads"})
+            self.assertEqual(
+                set(clip), {"id", "angle", "start", "end", "at", "score", "reads", "stills"}
+            )
+            code, pack = api.call("GET", "/stills/" + clip["id"])
+            self.assertEqual(code, 200)
+            self.assertEqual(len(pack), sum(entry[3] for entry in clip["stills"]))
+            self.assertEqual(api.call("GET", "/stills/replay")[0], 404)
+            self.assertEqual(api.call("GET", "/stills/unlisted")[0], 404)
             code, media = api.call("GET", "/clip/" + clip["id"])
             self.assertEqual(code, 200)
             self.assertNotIn(b"private-input", media)
@@ -352,6 +359,21 @@ class HTTPTests(Offline):
                 json.loads(probe)["streams"], [{"codec_name": "h264", "codec_type": "video"}]
             )
             self.assertEqual(api.call("GET", "/cache")[0], 404)
+
+    def test_a_failed_still_leaves_the_review_complete(self) -> None:
+        with (
+            self.service() as api,
+            patch("processor.stills.encode", side_effect=RuntimeError("private")),
+        ):
+            self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
+            self.assertEqual(api.run(request()), 202)
+            result = api.finish()
+            self.assertEqual(result["state"], "complete", result)
+            (clip,) = result["clips"]
+            self.assertNotIn("stills", clip)
+            self.assertNotIn("stills", result)
+            self.assertEqual(api.call("GET", "/stills/" + clip["id"])[0], 404)
+            self.assertEqual(api.call("GET", "/clip/" + clip["id"])[0], 200)
 
     def test_only_candidates_get_a_second_count_and_paid_review(self) -> None:
         calls: list[tuple[str, str]] = []

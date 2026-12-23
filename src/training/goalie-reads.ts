@@ -1,5 +1,6 @@
 import { goalieMotion } from "./goalie-motion";
 import type { Pair, Scene, Track } from "./motion";
+import { asTheirs } from "./scene";
 
 // Use the exact practice demonstration so the player can rehearse the
 // decision they paused on. Each comparison keeps a stable lesson key.
@@ -7,13 +8,14 @@ function fromPractice(
   key: string,
   drill: 60 | 62 | 69,
   transfer: string,
+  theirs: string[] = [],
 ): Pair {
   const pair = goalieMotion[`d${drill}` as const];
   return {
     drill,
     transfer,
-    show: { ...pair.show, asset: `${key}-show` },
-    avoid: { ...pair.avoid, asset: `${key}-avoid` },
+    show: { ...asTheirs(pair.show, theirs), asset: `${key}-show` },
+    avoid: { ...asTheirs(pair.avoid, theirs), asset: `${key}-avoid` },
   };
 }
 
@@ -165,11 +167,13 @@ export const goalieReads: Record<string, Pair> = {
     "postSeal",
     62,
     "Check the near skate against the post before calling for the low shot.",
+    ["A"],
   ),
   steer: fromPractice(
     "steer",
     60,
     "Use a slow feed to check the angle of the blade. Watch which side of the gate the puck crosses.",
+    ["A"],
   ),
   goaliePass: fromPractice(
     "goaliePass",

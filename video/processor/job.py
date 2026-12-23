@@ -15,7 +15,7 @@ from livebarn import LiveBarnError
 from reviewer.contract import Record, Scope
 from reviewer.frames import eligible
 
-from . import cache
+from . import cache, stills
 from .citations import annotate
 from .contract import (
     EXTRA,
@@ -211,6 +211,9 @@ def _run(
     if job["upgrade"] and not result["reviewed"]:
         pending = candidates
     cached = cache.pack(root / "packet", work, job, scope, report, pending) if pending else 0
+    pictured = stills.cut(
+        out, clips, offered, moments, replay, sources, pano, job["upgrade"], deadline
+    )
     return {
         "state": "complete",
         "coverage": report,
@@ -224,6 +227,7 @@ def _run(
         "cache": cached > 0,
         **({"cachedClips": cached} if cached else {}),
         **({"replay": replay} if replay else {}),
+        **({"stills": pictured} if pictured else {}),
         **usage.counters(),
     }
 

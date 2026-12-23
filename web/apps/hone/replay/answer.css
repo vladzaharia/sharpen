@@ -1,0 +1,424 @@
+@layer screens {
+  .hone-answer {
+    display: grid;
+    gap: 14px;
+    min-inline-size: 0;
+  }
+  /* Both answers stand in one place, so its height is the taller one's. */
+  .hone-answer__says {
+    display: grid;
+    min-inline-size: 0;
+  }
+  .hone-answer__says > * {
+    grid-area: 1 / 1;
+    display: grid;
+    grid-template-rows: 1fr auto;
+    align-items: end;
+    gap: 10px;
+    min-inline-size: 0;
+  }
+  .hone-answer__says > [data-hidden] {
+    visibility: hidden;
+  }
+  .hone-answer__line {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-block-size: 44px;
+    margin: 0;
+    font-weight: 600;
+    line-height: 1.32;
+    text-wrap: pretty;
+  }
+  .hone-answer__line > svg {
+    flex: none;
+    inline-size: 28px;
+    block-size: 28px;
+    stroke-width: 3.2;
+  }
+  .hone-answer__switch {
+    --slab-height: 50px;
+  }
+
+  /* The picture: the film in grey behind the edge, the drawing before it. */
+  .hone-answer__picture {
+    --swing: 300ms cubic-bezier(0.2, 0.9, 0.2, 1);
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    container-type: size;
+  }
+  .hone-answer__picture[data-held] {
+    --swing: 0s;
+  }
+  .hone-answer__picture::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    backdrop-filter: grayscale(1) contrast(0.95) brightness(0.72);
+  }
+  .hone-answer__sheet {
+    --at: calc(var(--hone-answer-film) * 100cqw);
+    --half: calc(100cqh * var(--tan) / 2);
+    position: absolute;
+    inset: 0;
+    clip-path: polygon(
+      calc(var(--at) + var(--half)) 0,
+      100% 0,
+      100% 100%,
+      calc(var(--at) - var(--half)) 100%
+    );
+    transition: clip-path var(--swing);
+  }
+  .hone-answer__picture[data-bare] > .hone-answer__sheet {
+    clip-path: none;
+  }
+  .hone-answer__sheet > button {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    inline-size: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    --focus: var(--ink);
+    outline-offset: -8px;
+  }
+  .hone-answer__edge {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 0;
+    display: grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 56px;
+    padding: 0;
+    border: 0;
+    translate: calc(var(--hone-answer-film) * 100cqw - 50%) -50%;
+    transition: translate var(--swing);
+    background: var(--film);
+    color: var(--film-ink);
+    clip-path: polygon(
+      calc(5px * var(--lip, 1)) 0,
+      100% 0,
+      calc(100% - 5px * var(--lip, 1)) 100%,
+      0 100%
+    );
+    cursor: ew-resize;
+    touch-action: none;
+    --focus: var(--film-ink);
+    outline-offset: -5px;
+  }
+  .hone-answer__edge > svg {
+    inline-size: 24px;
+    block-size: 24px;
+    stroke-width: 3;
+  }
+
+  /* The paint of the block is the ice. */
+  .hone-answer__rink {
+    --crease: color-mix(in srgb, var(--ink) 16%, var(--block));
+    --beyond: color-mix(in srgb, var(--ink) 22%, var(--block));
+    --quiet: color-mix(in srgb, var(--ink) 36%, var(--block));
+    --tail: color-mix(in srgb, var(--ink) 45%, var(--block));
+    position: absolute;
+    inset: 0;
+    overflow: clip;
+    background: var(--block);
+  }
+  .hone-answer__rink > svg {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+  }
+  .hone-answer__ice {
+    fill: none;
+    stroke: var(--quiet);
+  }
+  .hone-answer__ice [data-out] {
+    fill: var(--beyond);
+    stroke: var(--ink);
+    stroke-width: 4;
+  }
+  .hone-answer__rink[data-small] .hone-answer__ice [data-out] {
+    stroke-width: 2;
+  }
+  .hone-answer__ice [data-dot] {
+    fill: var(--quiet);
+    stroke: none;
+  }
+  .hone-answer__ice [data-crease] {
+    fill: var(--crease);
+  }
+  .hone-answer__ice [data-net] {
+    stroke: var(--ink);
+  }
+  .hone-answer__way {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .hone-answer__way [data-all] {
+    stroke: var(--quiet);
+  }
+  .hone-answer__way [data-way="done"] {
+    stroke: var(--ink);
+  }
+  .hone-answer__way [data-head] {
+    fill: var(--ink);
+  }
+  .hone-answer__way [data-tail] {
+    stroke: var(--tail);
+  }
+  .hone-answer__way [data-tail="theirs"] {
+    stroke-dasharray: 1 9;
+  }
+  .hone-answer__way [data-way="puck"] {
+    stroke: var(--film-ink);
+    stroke-dasharray: 10 8;
+    stroke-linecap: butt;
+  }
+  .hone-answer__man,
+  .hone-answer__puck {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+  }
+  .hone-answer__man {
+    --sweater: calc(var(--man) * var(--scale));
+    inline-size: 0;
+    block-size: 0;
+  }
+  .hone-answer__man > .ui-sweater {
+    position: absolute;
+    inset-block-start: calc(var(--sweater) / -2);
+    inset-inline-start: calc(var(--sweater) / -2);
+  }
+  .hone-answer__man[data-acts] {
+    z-index: 2;
+  }
+  .hone-answer__puck {
+    z-index: 3;
+    inline-size: calc(var(--man) * 0.26);
+    block-size: calc(var(--man) * 0.26);
+    margin: calc(var(--man) * -0.13);
+    border-radius: 50%;
+    background: var(--film);
+    box-shadow: 0 0 0 max(1.5px, calc(var(--man) * 0.05)) var(--film-ink);
+  }
+
+  /* Three steps where the filmstrip was. */
+  .hone-answer__steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    box-sizing: border-box;
+    block-size: max(58px, 3.625rem);
+    padding-block-start: 5px;
+    background: var(--film);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .hone-answer__steps > button {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-inline-size: 0;
+    padding: 0 6px 0 9px;
+    border: 0;
+    overflow: clip;
+    background: var(--block);
+    color: var(--ink);
+    text-align: start;
+    cursor: pointer;
+    --focus: currentColor;
+    outline-offset: -4px;
+  }
+  .hone-answer__steps > button:where(:not([aria-current])) {
+    --shade: color-mix(in srgb, var(--block) 52%, var(--film));
+    background: var(--shade);
+    color: var(--film-ink);
+  }
+  .hone-answer__steps > button::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    block-size: 5px;
+    background: currentColor;
+    transform: scaleX(var(--done, 0));
+    transform-origin: 0 0;
+  }
+  .hone-answer__steps b {
+    font: 900 1.5rem / 1 var(--heading);
+    font-stretch: 70%;
+  }
+  .hone-answer__steps span:not([class]) {
+    min-inline-size: 0;
+    font: 800 min(0.9375rem, 19px) / 1 var(--heading);
+    font-stretch: 76%;
+    text-wrap: balance;
+  }
+  .hone-answer__steps .hone-answer__rink {
+    display: none;
+  }
+
+  /* The row of the drawn play, in the place of the film's. */
+  .hone-answer__row {
+    display: flex;
+    align-items: center;
+    min-block-size: 56px;
+    padding-inline: 4px 8px;
+    background: var(--film);
+    color: var(--film-ink);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    --focus: var(--hone);
+  }
+  .hone-answer__row > button {
+    display: grid;
+    place-items: center;
+    min-inline-size: 48px;
+    block-size: 48px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 800 1.0625rem / 1 var(--heading);
+    cursor: pointer;
+    outline-offset: -4px;
+  }
+  .hone-answer__row > button:disabled {
+    --off: color-mix(in srgb, var(--film-ink) 38%, var(--film));
+    color: var(--off);
+    cursor: default;
+  }
+  .hone-answer__row svg {
+    inline-size: 24px;
+    block-size: 24px;
+    stroke-width: 2.6;
+  }
+  .hone-answer__row > .hone-answer__go {
+    inline-size: 62px;
+    background: var(--hone);
+    color: var(--hone-ink);
+    clip-path: polygon(
+      calc(11px * var(--lip, 1)) 0,
+      100% 0,
+      calc(100% - 11px * var(--lip, 1)) 100%,
+      0 100%
+    );
+    --focus: var(--hone-ink);
+  }
+  .hone-answer__go > svg {
+    fill: currentColor;
+  }
+  .hone-answer__go > .lucide-rotate-ccw {
+    fill: none;
+  }
+  .hone-answer__row > .hone-answer__half {
+    margin-inline-start: auto;
+  }
+  .hone-answer__half[aria-pressed="true"] {
+    background: var(--hone);
+    color: var(--hone-ink);
+  }
+  .hone-answer__names {
+    display: none;
+  }
+
+  @media (min-width: 768px) {
+    .hone-answer__switch {
+      --slab-height: 56px;
+    }
+    .hone-answer__line {
+      font-size: 1.0625rem;
+    }
+    .hone-answer__steps span:not([class]) {
+      font-size: 1.125rem;
+    }
+    .hone-answer__steps[data-pictured] > button > :is(b, span:not([class])) {
+      display: none;
+    }
+    .hone-answer__steps[data-pictured] .hone-answer__rink {
+      display: block;
+      z-index: -1;
+    }
+    .hone-answer__steps[data-pictured]
+      > button:not([aria-current])
+      > .hone-answer__rink {
+      opacity: 0.5;
+    }
+    .hone-answer__names {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 4px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      background: var(--film);
+      color: var(--film-ink);
+      transform: skewY(var(--cut));
+      transform-origin: 0 0;
+    }
+    .hone-answer__names button {
+      inline-size: 100%;
+      min-block-size: 48px;
+      padding: 8px 0;
+      --part: color-mix(in srgb, var(--film-ink) 30%, var(--film));
+      border: 0;
+      border-block-start: 3px solid var(--part);
+      background: none;
+      color: inherit;
+      font: 800 1.1875rem / 1.1 var(--heading);
+      font-stretch: 76%;
+      text-align: start;
+      cursor: pointer;
+      --focus: var(--hone);
+    }
+    .hone-answer__names b {
+      margin-inline-end: 0.3em;
+      font-weight: 500;
+    }
+    .hone-answer__names [data-now] button {
+      border-color: var(--hone);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hone-answer__picture {
+      --swing: 0s;
+    }
+  }
+  @media (forced-colors: active) {
+    .hone-answer__steps > button,
+    .hone-answer__edge,
+    .hone-answer__row > button {
+      border: 1px solid ButtonText;
+    }
+    .hone-answer__steps > button[aria-current] {
+      border-width: 3px;
+    }
+  }
+
+  /* The two pictures lie on each other and one edge crosses between them. */
+  .hone-answer--cut::view-transition {
+    pointer-events: none;
+  }
+  .hone-answer--cut::view-transition-group(root),
+  .hone-answer--cut::view-transition-old(root),
+  .hone-answer--cut::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  .hone-answer--cut::view-transition-new(root) {
+    z-index: 1;
+  }
+  .hone-answer--cut * {
+    view-transition-name: none;
+    transition: none;
+  }
+}

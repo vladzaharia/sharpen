@@ -1,9 +1,17 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { endpoint, post, request } from "../../../client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, endpoint, post, request } from "../../../client";
 import { uploadVideo } from "../upload";
 import { feedsFor } from "./media";
 
 vi.mock("../../../client", () => ({
+  ApiError: class extends Error {
+    constructor(
+      message: string,
+      readonly status: number,
+    ) {
+      super(message);
+    }
+  },
   endpoint: vi.fn(() => new URL("https://upload.invalid")),
   post: vi.fn(),
   request: vi.fn(),
@@ -86,5 +94,95 @@ describe("Upload identity", () => {
       "Upload unavailable.",
     );
     expect(progress).not.toHaveBeenCalledWith(100);
+  });
+});
+
+describe("Goalie clip charge", () => {
+  const goalie = "/api/gameday/hone/goalie";
+  const clip = (number: string) => ({
+    ...options,
+    file,
+    progress: vi.fn(),
+    camera: { staff: true, input: { number } as never },
+  });
+  // The server as it charges: once for each upload that is finished, however often it is asked.
+  const charged = new Set<string>();
+  const ids = new Map<string, string>();
+  let lost = 0;
+  const sent = (action: string) =>
+    vi
+      .mocked(post)
+      .mock.calls.map((call) => call[3] as { action: string; id: string })
+      .filter((body) => body.action === action);
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.useFakeTimers();
+    charged.clear();
+    ids.clear();
+    vi.mocked(post).mockImplementation(async (_path, _guild, _csrf, body) => {
+      const { action, id } = body as { action: string; id: string };
+      if (action === "start") {
+        if (!ids.has(id)) ids.set(id, `upload-${ids.size + 1}`);
+        return { id: ids.get(id), chunk: 2048 };
+      }
+      if (action === "finish") {
+        charged.add(id);
+        if (lost-- > 0) throw new TypeError("Disconnected");
+      }
+      return { ok: true };
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const settled = async (run: Promise<unknown>) => {
+    const end = run.then(
+      () => "done",
+      () => "lost",
+    );
+    await vi.runAllTimersAsync();
+    return end;
+  };
+
+  it("asks again about the same upload when one answer is lost", async () => {
+    lost = 1;
+    const input = clip("30");
+    const sending = vi.fn();
+    expect(await settled(uploadVideo({ ...input, sending }))).toBe("done");
+    expect(sending).toHaveBeenCalledOnce();
+    expect(sent("finish").map((body) => body.id)).toEqual([
+      "upload-1",
+      "upload-1",
+    ]);
+    expect(sent("abort")).toEqual([]);
+    expect(charged.size).toBe(1);
+  });
+
+  it("charges once when the answer is lost and the button is pressed again", async () => {
+    lost = 4;
+    expect(await settled(uploadVideo(clip("31")))).toBe("lost");
+    expect(sent("abort")).toEqual([]);
+    expect(await settled(uploadVideo(clip("31")))).toBe("done");
+    expect(sent("start")).toHaveLength(1);
+    expect(new Set(sent("finish").map((body) => body.id)).size).toBe(1);
+    expect(charged.size).toBe(1);
+    expect(vi.mocked(post).mock.calls.at(-1)?.[0]).toBe(goalie);
+  });
+
+  it("keeps the upload when it is refused while going on after a lost answer", async () => {
+    lost = 4;
+    expect(await settled(uploadVideo(clip("34")))).toBe("lost");
+    vi.mocked(post).mockRejectedValueOnce(new ApiError("Busy", 409));
+    expect(await settled(uploadVideo(clip("34")))).toBe("done");
+    expect(sent("abort")).toEqual([]);
+    expect(sent("start")).toHaveLength(1);
+  });
+
+  it("takes a new id for changed settings", async () => {
+    lost = 4;
+    await settled(uploadVideo(clip("32")));
+    expect(await settled(uploadVideo(clip("33")))).toBe("done");
+    const [first, second] = sent("start");
+    expect(second?.id).not.toBe(first?.id);
   });
 });

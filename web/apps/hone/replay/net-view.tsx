@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button, InFlight, Options } from "../../../../packages/ui/src";
+import { InFlight } from "../../../../packages/ui/src";
 import { decoderOffset } from "./clock";
 import { AngleContext } from "./context";
 import type { DeckState } from "./deck";
@@ -20,27 +20,21 @@ import {
 } from "./paired";
 import type { Window } from "./timeline";
 
-const views = [
-  { id: "rink", name: "Rink view" },
-  { id: "net", name: "Goalie view" },
-  { id: "both", name: "Both angles" },
-];
+export type NetAngle = "rink" | "net" | "both";
 
 // The rink deck owns the clock, including pauses, skips across missing ice
 // and speed changes. Never drive it from a second decoder's timeupdate.
-function NetMovie({
+export function NetMovie({
   cut,
   load,
   state,
   rate,
-  small,
   fail,
 }: {
   cut: NetCut;
   load: LoadNet;
   state: DeckState;
   rate: number;
-  small: boolean;
   fail: () => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -112,10 +106,9 @@ function NetMovie({
   return (
     <>
       <video
-        className="rp-net"
+        className="hone-glass__net"
         ref={video}
         aria-label="Behind the net"
-        data-small={small || undefined}
         muted
         playsInline
         preload="auto"
@@ -126,7 +119,7 @@ function NetMovie({
         hidden={!ready}
       />
       {!ready && (
-        <div className="rp-wait">
+        <div className="hone-glass__wait">
           <InFlight>Loading goalie clip</InFlight>
         </div>
       )}
@@ -141,9 +134,12 @@ export function useNetView(
   rate: number,
   spans: Window[],
   go: (at: number) => void,
+  left?: NetAngle,
 ) {
   const angles = useContext(AngleContext);
-  const [selected, choose] = useState(preferred ? "net" : "rink");
+  const [selected, choose] = useState<NetAngle>(
+    left ?? (preferred ? "net" : "rink"),
+  );
   const [failed, fail] = useState<string>();
   const cuts = useMemo(
     () => playableCuts(angles?.tracks.get(id) ?? [], spans, preferred),
@@ -152,7 +148,7 @@ export function useNetView(
   if (!angles || !cuts.length) return;
   const cut = activeCut(cuts, state.seconds);
   const at = nextCut(cuts, state.seconds);
-  const unavailable = cut && failed === cut.id;
+  const unavailable = !!cut && failed === cut.id;
   const jump = () => {
     fail(undefined);
     if (at !== undefined) go(at);
@@ -169,30 +165,20 @@ export function useNetView(
         load={angles.clip}
         state={state}
         rate={rate}
-        small={selected === "both"}
         fail={() => fail(cut.id)}
       />
     ),
-    controls: (
-      <div className="rp-net-controls">
-        <Options
-          aria-label="Camera angle"
-          options={views}
-          value={cut && !unavailable ? selected : "rink"}
-          onChange={(event) => {
-            const value = event.currentTarget.value;
-            fail(undefined);
-            if (!cut && value !== "rink" && at !== undefined) go(at);
-            choose(value);
-          }}
-        />
-        {unavailable && <span role="status">Goalie clip unavailable</span>}
-        {!preferred && at !== undefined && (
-          <Button variant="quiet" onClick={jump}>
-            {cuts.length > 1 ? "Next goalie clip" : "Go to goalie clip"}
-          </Button>
-        )}
-      </div>
-    ),
+    selected: cut && !unavailable ? selected : ("rink" as const),
+    choose: (value: NetAngle) => {
+      fail(undefined);
+      if (!cut && value !== "rink" && at !== undefined) go(at);
+      choose(value);
+    },
+    /** The clip under the playhead could not be loaded. */
+    unavailable,
+    retry: () => fail(undefined),
+    /** Where the next goalie clip begins. */
+    at: preferred ? undefined : at,
+    jump,
   };
 }

@@ -351,7 +351,7 @@ export function MotionChart({
   return (
     <>
       {styles && <link rel="stylesheet" href={styles} />}
-      <section className="rp-motion" aria-label="Jersey timeline">
+      <section className="hone-motion" aria-label="Jersey timeline">
         <div className="rm-readout">
           <div>
             <strong>{at === undefined ? stamp(now, 1) : clock(at)}</strong>
