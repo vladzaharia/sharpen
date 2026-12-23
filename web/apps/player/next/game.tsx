@@ -12,7 +12,7 @@ import {
   Poster,
   WasNow,
 } from "../../../../packages/ui/src";
-import { RUNNING_LATE, runningLateWords, STILL_IN } from "../../../../src/copy";
+import { RUNNING_LATE, runningLateWords } from "../../../../src/copy";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { useWorkspace } from "../../../workspace";
@@ -96,7 +96,7 @@ export function gameLook(job: GameJob, home: Home): Look {
       paint,
       shut: {
         sign,
-        name: `New time, ${answer === "in" ? STILL_IN.toLowerCase() : "in or out"}?`,
+        name: "New time, in or out?",
         fact: `${day} ${time}`,
       },
       opened: gameLine(game, day),

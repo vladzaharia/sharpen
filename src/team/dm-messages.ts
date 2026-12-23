@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import {
   A_MANAGER,
+  CONFIRM_IN,
   NO_PUBLISHED_SPOT,
   PHONE_AT,
   PHONE_CLEARED,
@@ -542,7 +543,7 @@ export function movedMessage(
     }) as const;
   const choices =
     reask && !answered
-      ? [button("still-in", "Still in"), button("out", "Out")]
+      ? [button("still-in", CONFIRM_IN), button("out", "Out")]
       : mine?.status === "out"
         ? [button("in", "In")]
         : [button("out", "Out")];

@@ -1071,7 +1071,6 @@ export const GAME_STATS = "Game stats";
 export const MY_APPS = "My apps";
 export const NO_SHOW = "No-show";
 export const TIME_CHANGED = "Time changed";
-export const STILL_IN = "Still in";
 /** The yes after a game's time moved, on Next and the game. */
 export const CONFIRM_IN = "Confirm I’m in";
 export const RUNNING_LATE = "Running late";

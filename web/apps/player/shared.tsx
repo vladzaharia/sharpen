@@ -36,6 +36,7 @@ import {
 } from "react";
 import { Facts } from "../../../packages/ui/src";
 import {
+  CONFIRM_IN,
   DUTY_NAMES,
   HOLLOW_CHANGE_PASSES,
   matchupName,
@@ -45,7 +46,6 @@ import {
   OPPONENT_FALLBACK,
   passesPerBlade,
   runningLateWords,
-  STILL_IN,
   TIME_CHANGED,
 } from "../../../src/copy";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
@@ -859,45 +859,6 @@ export function ReplyButton({
   );
 }
 
-/** A button group allows keyboard readers to inspect every option before
- * committing. An arrow key on a radio must never submit and close the sheet. */
-export function ReplyChoices({
-  value,
-  busy,
-  answer,
-  reconfirm,
-}: {
-  value: AnswerStatus | null;
-  busy: boolean;
-  answer: (status: AnswerStatus) => void;
-  reconfirm?: boolean;
-}) {
-  return (
-    <fieldset className="player-pair">
-      <legend className="sr-only">Your answer</legend>
-      {(["in", "maybe", "out"] as const).map((status) => {
-        const keep = reconfirm && value === status && status !== "out";
-        return (
-          <Button
-            key={status}
-            disabled={busy}
-            aria-pressed={reconfirm ? undefined : value === status}
-            data-choice={value === status ? status : undefined}
-            variant={value === status ? "primary" : "secondary"}
-            onClick={() => answer(status)}
-          >
-            {keep
-              ? status === "in"
-                ? STILL_IN
-                : "Still maybe"
-              : ANSWER_WORDS[status]}
-          </Button>
-        );
-      })}
-    </fieldset>
-  );
-}
-
 /* Badges: exceptions and outcomes only. */
 
 export const TimeChangedBadge = () => (
@@ -924,7 +885,7 @@ export function gameStatus(
 
 /* Rows. */
 
-/** The one rule for the action stripe: this game waits on my answer (unanswered, or a changed time awaiting Still in or Out), or this event can be answered and I have not. */
+/** The one rule for the action stripe: this game waits on my answer (unanswered, or a changed time awaiting Confirm I’m in or Out), or this event can be answered and I have not. */
 export function needsAnswer(
   row:
     | Pick<PlayerGameRow, "state" | "mine" | "reconfirm" | "guest">
@@ -1013,7 +974,7 @@ export function Reconfirm({
         disabled={busy !== null}
         onClick={() => void (previous === "in" ? stillIn() : answer("in"))}
       >
-        {previous === "in" ? STILL_IN : "In"}
+        {previous === "in" ? CONFIRM_IN : "In"}
       </Button>
       <Button
         disabled={busy !== null}
