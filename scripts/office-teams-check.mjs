@@ -296,6 +296,8 @@ export async function checkTeamEditors({
       (url) =>
         url.pathname === "/games" && url.searchParams.get("team") === first.id,
     );
+    // The address is there before the games are: leave once they stand.
+    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
     await go();
     await menu(first.name, "Edit team");
     await deleteTeam.click();
