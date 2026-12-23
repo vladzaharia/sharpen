@@ -20,6 +20,7 @@ import {
 } from "../../../../packages/ui/src";
 import {
   ALERT_NOT_SAVED,
+  CHANGED_SHOWING_LATEST,
   DUTY_NO_ONE_IN,
   DUTY_OPEN,
   DUTY_TOLD,
@@ -317,7 +318,9 @@ export function DutyBody({ job, turn }: { job: Duty; turn: Turn }) {
             onClick={() => {
               if (!held) return;
               void duties.skip(held, true).then((outcome) => {
-                if (outcome === "refused" || outcome === "moved") return;
+                if (outcome === "refused") return;
+                if (outcome === "moved")
+                  return toast(CHANGED_SHOWING_LATEST, "neutral");
                 toast(
                   outcome === "queued" ? ALERT_NOT_SAVED : `${name} skipped`,
                   "neutral",
