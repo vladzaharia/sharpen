@@ -1,0 +1,29 @@
+/** What a row of the settings index says, worked out from what the settings read holds. */
+
+import { UNKNOWN_CHANNEL, UNKNOWN_ROLE } from "../../../src/copy";
+
+type Named = readonly { id: string; name: string }[];
+
+const NONE = "None";
+
+const nameIn = (list: Named, id: string) =>
+  list.find((item) => item.id === id)?.name;
+
+/** "@Manager, @Captain, 2 more". */
+export function roleNames(ids: readonly string[], roles: Named) {
+  const names = ids.map((id) => {
+    const name = nameIn(roles, id);
+    return name ? `@${name}` : UNKNOWN_ROLE;
+  });
+  const shown = [...new Set(names.slice(0, 2))];
+  if (ids.length > 2) shown.push(`${ids.length - 2} more`);
+  return shown.join(", ") || NONE;
+}
+
+export function channelNames(ids: readonly string[], channels: Named) {
+  const names = ids.map((id) => {
+    const name = nameIn(channels, id);
+    return name ? `#${name}` : UNKNOWN_CHANNEL;
+  });
+  return [...new Set(names)].join(", ") || NONE;
+}

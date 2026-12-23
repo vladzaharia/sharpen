@@ -15,7 +15,7 @@ import {
   type ModuleId,
   moduleOn,
 } from "../../../src/core/module-registry";
-import { assignments, type SectionId } from "../../../src/core/sections";
+import { assigned, type SectionId } from "../../../src/core/sections";
 import { PACKS } from "../../../src/stick-puck/packs/index";
 import { zoneLabel } from "../../../src/zones";
 import type { ManagerSettings } from "../../client";
@@ -34,6 +34,7 @@ import {
   useModuleSwitch,
 } from "./module-switch";
 import { signOf } from "./places";
+import { channelNames, roleNames } from "./settings-facts";
 
 export type Entry = NavItem & { section: SectionId };
 export type EntryGroup = { heading: string; entries: Entry[] };
@@ -66,7 +67,7 @@ export const moduleOf = (heading: string) =>
 export function settingsDetail(data: ManagerSettings) {
   const { settings } = data;
   const ice = ownOf(data)["ice-times"];
-  const totals = assignments(settings, data.access, data, ice);
+  const set = assigned(settings, data.access, data, ice);
   const area =
     typeof ice?.area === "string" && Object.hasOwn(PACKS, ice.area)
       ? PACKS[ice.area as keyof typeof PACKS]
@@ -76,7 +77,9 @@ export function settingsDetail(data: ManagerSettings) {
       ? `${WEEKDAY_NAMES[ice.postDay]}, ${hourName(ice.postHour)}`
       : undefined;
   return ({ section, part }: Pick<Entry, "section" | "part">) => {
-    if (section === "roles" || section === "channels") return totals[section];
+    if (section === "roles") return roleNames(set.roles, data.roles ?? []);
+    if (section === "channels")
+      return channelNames(set.channels, data.channels);
     if (section === "time") return zoneLabel(settings.timeZone);
     if (section === "ice-times")
       return part === "posts" ? schedule : (area?.name ?? "Choose area");
