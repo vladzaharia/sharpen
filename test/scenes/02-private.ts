@@ -93,6 +93,14 @@ const scenes: Scene[] = [
   },
   {
     page: "02",
+    title: "Under way",
+    ...stored(
+      club("2026-12-17T21:45", game(), answers({ Bo: "in" }), lineup()),
+      next,
+    ),
+  },
+  {
+    page: "02",
     title: "Back after two weeks",
     ...stored(club(wed, season), next),
   },
