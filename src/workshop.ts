@@ -7187,8 +7187,12 @@ export class Workshop extends DurableObject<Env> {
       const wanted = modalValue(i, "number")?.value?.trim() ?? "";
       const kept = before.person.number;
       const hollow = modalValue(i, "preferred_hollow")?.values?.[0];
+      const memberships = this.registrationTeams(actor);
+      // The league decides: what was typed or listed is not the number saved.
+      const league =
+        memberships.length > 0 && memberships.every((t) => t.numeral);
       const holder =
-        wanted && wanted !== kept
+        !league && wanted && wanted !== kept
           ? this.teammateNumbers(actor, teamId).get(wanted)
           : undefined;
       this.profiles.register(
@@ -7199,7 +7203,7 @@ export class Workshop extends DurableObject<Env> {
           team,
           preferredHollow: hollow && hollow !== "none" ? hollow : null,
         },
-        this.registrationTeams(actor),
+        memberships,
         { unnumbered: holder !== undefined },
       );
       if (holder !== undefined)
@@ -7214,16 +7218,24 @@ export class Workshop extends DurableObject<Env> {
           i,
           actor,
           registration[1] ?? "",
-          kept && saved.person.number !== kept
-            ? `Number ${saved.person.number} is yours`
-            : undefined,
+          this.savedNumber(
+            memberships,
+            wanted,
+            saved.person.number,
+            Boolean(kept) && saved.person.number !== kept,
+          ),
         ),
       );
     }
     if (i.type === 3 && custom === "profile:number") {
       const { person, team_name } = this.profiles.read(actor.id);
       const wanted = i.data?.values?.[0] ?? "";
-      const holder = this.teammateNumbers(actor).get(wanted);
+      const memberships = this.registrationTeams(actor);
+      const league =
+        memberships.length > 0 && memberships.every((t) => t.numeral);
+      const holder = league
+        ? undefined
+        : this.teammateNumbers(actor).get(wanted);
       if (holder !== undefined)
         return this.respond(
           i,
@@ -7232,11 +7244,17 @@ export class Workshop extends DurableObject<Env> {
       this.profiles.register(
         actor.id,
         { name: person.name, number: wanted, team: team_name },
-        this.registrationTeams(actor),
+        memberships,
       );
+      const saved = this.profiles.read(actor.id).person.number;
       return this.respond(
         i,
-        this.ownProfile(i, actor, "", `Number ${wanted} is yours`),
+        this.ownProfile(
+          i,
+          actor,
+          "",
+          this.savedNumber(memberships, wanted, saved, true),
+        ),
       );
     }
     if (i.type === 3 && custom === "profile:edit") {
@@ -11263,6 +11281,22 @@ export class Workshop extends DurableObject<Env> {
       this.profileSection(actor),
       done,
     );
+  }
+
+  /** What to say of the number after a save: only the one that was really saved. */
+  private savedNumber(
+    memberships: readonly { name: string; numeral: string }[],
+    wanted: string,
+    saved: string,
+    news: boolean,
+  ) {
+    if (!saved)
+      return `The league has you at ${memberships
+        .map((t) => `${escapeMarkdown(t.name)} ${t.numeral}`)
+        .join(", ")}`;
+    if (wanted && wanted !== saved)
+      return `The league's number stands: ${saved}`;
+    return news ? `Number ${saved} is yours` : undefined;
   }
 
   /** The numbers the others on the person's teams wear, or on the team just chosen. */
