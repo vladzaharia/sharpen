@@ -1095,7 +1095,7 @@ try {
       .waitFor();
     // Both modules ship on: each switch says what stops before it turns off.
     // One row per registered module, in registry order, from the settings read.
-    const moduleRows = page.locator(".settings-switches strong");
+    const moduleRows = page.locator(".office-settings__group[data-module] h2");
     assert.deepEqual(await moduleRows.allTextContents(), [
       "Teams",
       "Sharpening",
@@ -1248,7 +1248,7 @@ try {
     // The Sharpening pages of Settings follow the module: they leave the settings menu.
     const settingsLink = (title) =>
       page
-        .locator("nav.settings-menu")
+        .locator(".office-settings")
         .getByRole("link", { name: title, exact: true });
     for (const title of ["Bookings", "Equipment", "Session posts", "Offers"])
       assert.equal(

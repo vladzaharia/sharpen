@@ -75,6 +75,9 @@ const order = Object.keys(faces);
 const keyOf = ({ to, section, part, view }: NavItem) =>
   section ? `${section}/${part ?? ""}` : view ? `${to}?${view}` : to;
 
+/** The sign of a place, as in Everything. */
+export const signOf = (item: NavItem) => faces[keyOf(item)]?.sign;
+
 /** The office's team list, once it is loaded. */
 export type OfficeFacts = {
   players: boolean;

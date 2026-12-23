@@ -92,7 +92,7 @@ const settings = createRoute({
   getParentRoute: () => root,
   path: "/settings",
   component: lazyRouteComponent(
-    () => import("./settings/page"),
+    () => import("./apps/office/settings"),
     "SettingsOverview",
   ),
 });
@@ -100,7 +100,7 @@ const settingsSection = createRoute({
   getParentRoute: () => root,
   path: "/settings/$section",
   component: lazyRouteComponent(
-    () => import("./settings/page"),
+    () => import("./apps/office/settings"),
     "SettingsSection",
   ),
 });

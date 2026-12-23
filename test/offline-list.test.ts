@@ -50,7 +50,7 @@ const bundle = {
   ...chunk("tools", "web/apps/sharpening/tools.tsx", {
     code: 'fetch("/ring-icons/radius-1.webp")',
   }),
-  ...chunk("settings", "web/settings/page.tsx"),
+  ...chunk("settings", "web/apps/office/settings.tsx"),
   ...chunk("rink-browser", "web/rinks/browser.tsx"),
   ...chunk("rink-page", "web/rinks/public.tsx"),
   ...asset("assets/index.css", "body{}"),

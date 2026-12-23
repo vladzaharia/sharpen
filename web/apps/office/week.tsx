@@ -22,7 +22,6 @@ import { QueryFailure } from "../../dashboard";
 import { syncOverview } from "../../office-home";
 import { accessRefused } from "../../query-client";
 import { useSessionClock } from "../../session-clock";
-import { ModulesSection } from "../../settings/modules";
 import { Place } from "../../shell/place";
 import { Styles } from "../../shell/styles";
 import { Empty, Failure } from "../../ui";
@@ -33,6 +32,7 @@ import { Fixes } from "./fix";
 import { jobCount, officeJobs, weekTitle } from "./jobs";
 import { type Lane, Lanes, weekDays } from "./lanes";
 import { fetchLeague } from "./league-changes";
+import { ModulesSection } from "./module-switch";
 import { Quiet } from "./quiet";
 import css from "./week.css?url";
 

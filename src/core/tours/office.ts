@@ -11,12 +11,14 @@ export const OFFICE_PAGES = {
   "/hollows": ["equipment.tsx", "apps/sharpening/rings.tsx"],
   "/requests": ["apps/sharpening/requests.tsx"],
   "/settings": [
-    "settings/page.tsx",
-    "settings/panel.tsx",
-    "settings/navigation.tsx",
-    "settings/modules.tsx",
+    "apps/office/settings.tsx",
+    "apps/office/settings-index.tsx",
+    "apps/office/module-switch.tsx",
   ],
-  "/settings/$section": ["settings/page.tsx", "settings/panel.tsx"],
+  "/settings/$section": [
+    "apps/office/settings-section.tsx",
+    "apps/office/form.tsx",
+  ],
   "/teams": [
     "apps/office/teams.tsx",
     "apps/office/team-form.tsx",
@@ -32,7 +34,7 @@ export const OFFICE_PAGES = {
   "/players": [
     "apps/office/players.tsx",
     "apps/office/player-filters.tsx",
-    "team/player-sheet.tsx",
+    "apps/office/person.tsx",
   ],
   "/league": ["apps/office/league.tsx"],
 } as const;

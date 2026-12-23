@@ -949,7 +949,9 @@ try {
         .getByRole("switch", { name: "Sharpening", checked: true })
         .waitFor();
       assert.deepEqual(
-        await page.locator(".settings-switches strong").allTextContents(),
+        await page
+          .locator(".office-settings__group[data-module] h2")
+          .allTextContents(),
         ["Teams", "Sharpening", "Ice times"],
       );
       for (const button of await page.getByRole("switch").all())

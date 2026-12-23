@@ -342,10 +342,8 @@ export function OfficeFrame({
             shownPath === "/profiles" ||
             shownPath === "/teams" ||
             shownPath.startsWith("/teams/") ||
-            shownPath === "/settings/roles" ||
-            (shownPath === "/settings/teams" &&
-              (shownSearch.part === "rulebooks" ||
-                shownSearch.part === "messages"))
+            shownPath === "/settings" ||
+            shownPath.startsWith("/settings/")
           }
           listed={pages.length > 0}
         >
