@@ -117,16 +117,18 @@ export const REASONS = {
   // A date or a time that can't be read
   unread: {
     say: (f: { typed: string; kind: "day" | "time"; like: string }) =>
-      `"${escapeMarkdown(cut(f.typed, 24))}" is not a ${f.kind}`,
+      `"${escapeMarkdown(cut(f.typed, 24))}" is not a ${f.kind}${f.kind === "time" ? ". Nothing was saved" : ""}`,
     note: (f: {
       typed: string;
       kind: "day" | "time";
       like: string;
       kept?: string;
     }) =>
-      [`Write it like ${f.like}`, f.kept && escapeMarkdown(f.kept)]
-        .filter(Boolean)
-        .join(". "),
+      f.kind === "time"
+        ? `Write it like ${f.like}. The rest of the form is kept.`
+        : [`Write it like ${f.like}`, f.kept && escapeMarkdown(f.kept)]
+            .filter(Boolean)
+            .join(". "),
     next: ["reopen"],
   },
   no_session: {
