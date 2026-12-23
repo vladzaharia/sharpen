@@ -30,6 +30,7 @@ import { checkLeagueControls } from "./office-league-check.mjs";
 import {
   assertTapTargets,
   closeOfficeMenu,
+  officeBar,
   officeDestinations,
   officeLink,
   openOffice,
@@ -1352,6 +1353,8 @@ try {
                   servers: [
                     {
                       guildId,
+                      name: "Ice Owls",
+                      icon: serverIcon,
                       teams: id === "sharpening" ? [headerTeam] : undefined,
                     },
                   ],
@@ -2839,7 +2842,10 @@ try {
         // The fixture's office read names no teams, so their list stays marked.
         assert.equal(await currentDestination(page), "Teams");
         // The rank menu is offered only on rows of members who are on the team with an account.
-        assert.equal(await page.getByRole("combobox").count(), 1);
+        assert.equal(
+          await page.getByRole("main").getByRole("combobox").count(),
+          1,
+        );
         assert.equal(
           await page
             .getByRole("button", { name: "Change rank: Mia Tran" })
@@ -2970,7 +2976,10 @@ try {
         await method.waitFor();
         assert.equal(await allowHone.count(), 0);
         assert.equal(await plus.count(), 0);
-        assert.equal(await page.getByRole("combobox").count(), 1);
+        assert.equal(
+          await page.getByRole("main").getByRole("combobox").count(),
+          1,
+        );
         assert.equal(
           await page.getByRole("button", { name: /Change rank/ }).count(),
           0,
@@ -4425,13 +4434,17 @@ try {
     teamsManager = true;
     playersNav = false;
     await page.goto(`${origin}/games?guild=${guildId}`);
-    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+    await page
+      .getByRole("heading", { name: "Games", exact: true, level: 1 })
+      .waitFor();
     assert.equal((await officeDestinations(page)).includes("Players"), false);
     playersNav = true;
     // No team has a league source: League is out of the menu, its path opens Teams, and the roster statuses are gone.
     leagueOffered = false;
     await page.goto(`${origin}/games?guild=${guildId}`);
-    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+    await page
+      .getByRole("heading", { name: "Games", exact: true, level: 1 })
+      .waitFor();
     assert.equal(
       (await officeDestinations(page)).includes("League sync"),
       false,
@@ -4495,7 +4508,9 @@ try {
         return groups;
       };
       await page.goto(`${origin}/games?guild=${guildId}`);
-      await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+      await page
+        .getByRole("heading", { name: "Games", exact: true, level: 1 })
+        .waitFor();
       // The phone's bar has its own places; wider, the side list is the whole of it.
       const bar = page.locator(".shell-bar");
       if (await bar.isVisible())
@@ -4605,7 +4620,9 @@ try {
       screenshot,
     });
     await page.goto(`${origin}/games?guild=${guildId}`);
-    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+    await page
+      .getByRole("heading", { name: "Games", exact: true, level: 1 })
+      .waitFor();
     await page
       .getByRole("list", { name: /^[A-Z][a-z]+ \d{4}$/ })
       .first()
@@ -5200,7 +5217,9 @@ try {
         .getByRole("button", { name: "Delete game" })
         .click(),
     );
-    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+    await page
+      .getByRole("heading", { name: "Games", exact: true, level: 1 })
+      .waitFor();
     assert.equal(gameDeleted.action, "game-delete");
     await page.goto(
       `${origin}/teams/${team.id}?guild=${guildId}&part=messages`,
@@ -6366,7 +6385,11 @@ try {
       );
       assert.equal(
         await page
-          .getByRole("navigation", { name: "Dashboard", exact: true })
+          .locator(
+            ["players", "people", "roles", "settings"]
+              .map((path) => `nav a[href*="/${path}"]`)
+              .join(),
+          )
           .count(),
         0,
       );
@@ -6482,18 +6505,18 @@ try {
     await page
       .getByRole("region", { name: "My profile", exact: true })
       .waitFor();
-    const links = page.getByRole("navigation", {
-      name: "Dashboard",
-      exact: true,
-    });
+    const links = officeBar(page);
     assert.equal(
       await links.locator("a[aria-current],button[data-active]").count(),
       0,
       "My profile is outside the staff directory",
     );
+    const gamesMenu = await openOfficeGroup(page, "Games");
+    await gamesMenu.getByRole("link", { name: "Games", exact: true }).waitFor();
     const teamMenu = await openOfficeGroup(page, "Teams");
-    for (const name of ["Games", "Players"])
-      await teamMenu.getByRole("link", { name, exact: true }).waitFor();
+    await teamMenu
+      .getByRole("link", { name: "Players", exact: true })
+      .waitFor();
     await screenshot("manager-navigation");
     await closeOfficeMenu(teamMenu);
     // A manager with no Sharpener role checks a finished league game again, as the dashboard sends it.
@@ -6826,7 +6849,9 @@ try {
     teamsManager = true;
     teamsOn = false;
     await page.goto(`${origin}/games?guild=${guildId}`);
-    await page.getByRole("heading", { name: "Games", exact: true }).waitFor();
+    await page
+      .getByRole("heading", { name: "Games", exact: true, level: 1 })
+      .waitFor();
     await page.getByText("Teams are off", { exact: true }).waitFor();
     await links.waitFor();
     assert.ok(!(await officeDestinations(page)).includes("Games"));
