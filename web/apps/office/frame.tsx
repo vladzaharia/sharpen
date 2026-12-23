@@ -378,9 +378,10 @@ function OfficePage({
   const scope = useWorkspace();
   const wide =
     listed &&
-    (isCurrent("/dashboard", path) ||
-      (path.startsWith("/games/") && moduleOn(scope, "team")) ||
+    ((path.startsWith("/games/") && moduleOn(scope, "team")) ||
       (path.startsWith("/events/") && moduleOn(scope, "sharpening")));
+  // This week draws its own place.
+  if (isCurrent("/dashboard", path)) return children;
   return (
     <OldPage
       title={name}

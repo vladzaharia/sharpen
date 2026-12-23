@@ -64,9 +64,14 @@ import { useScheduleWrite } from "./schedule";
 import { LeagueStyles, SeasonLists } from "./season-list";
 import { Segmented } from "./segmented";
 
-type View = LeagueView & { timeZone: string; csrf: string; guildId: string };
+export type LeagueData = LeagueView & {
+  timeZone: string;
+  csrf: string;
+  guildId: string;
+};
+type View = LeagueData;
 type Team = View["teams"][number];
-type Held = View["held"][number];
+export type Held = View["held"][number];
 
 const leagueKey = (guild: string) => [...workspaceKey(guild), "team-league"];
 export const fetchLeague = (guild: string) => ({
@@ -555,7 +560,7 @@ const ACTIONS: Record<string, [string, string]> = {
   roster_removed: ["Remove from team", "Keep"],
 };
 
-function changeOf(row: Held, zone: string) {
+export function changeOf(row: Held, zone: string) {
   const game = [row.team, row.opponent].filter(Boolean).join(" vs ") || "Game";
   const name = row.kind === "roster_removed" ? row.player || "Player" : game;
   const source = row.source === "rink" ? RINK_SCHEDULE : "League";

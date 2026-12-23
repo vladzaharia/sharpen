@@ -41,8 +41,8 @@ const root = createRootRoute({
 // pages suspend through React after setup or their module gate admits them.
 const nested = (load: () => Promise<ComponentType>) =>
   lazy(async () => ({ default: await load() }));
-const OverviewPage = nested(
-  async () => (await import("./operations")).Overview,
+const OfficeWeekPage = nested(
+  async () => (await import("./apps/office/week")).OfficeWeek,
 );
 const overview = createRoute({
   getParentRoute: () => root,
@@ -50,7 +50,7 @@ const overview = createRoute({
   component: function Landing() {
     return (
       <SetupEntry>
-        <OverviewPage />
+        <OfficeWeekPage />
       </SetupEntry>
     );
   },
@@ -61,7 +61,7 @@ const dashboard = createRoute({
   path: "/dashboard",
   component: () => (
     <SetupEntry>
-      <OverviewPage />
+      <OfficeWeekPage />
     </SetupEntry>
   ),
 });
