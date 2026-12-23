@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 
 /** The numbers that are a guess, together so that a season can correct them. Seconds, unless the name says otherwise. */
 export const SETTLE_MS = 5_000;
+export const SETTLE_MOST_MS = 15_000;
 export const MOVED_AGAIN = 10 * 60;
 export const NIGHT_BEFORE_LEAVING = 30 * 60;
 export const SCORE_MISSING = 45 * 60;
@@ -43,12 +44,12 @@ export const clock = (at: number, timeZone: string) => {
   const { hour, minute } = zoned(at, timeZone);
   return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
 };
-/** "Thu" */
 /** "Wed 23" */
 export const dayDate = (at: number, zone: string) => {
   const [day, date] = dateClock(at, zone).split(", ");
   return `${day} ${date?.split(" ")[1]}`;
 };
+/** "Thu" */
 export const weekday = (at: number, timeZone: string) =>
   DAYS[zoned(at, timeZone).dayOfWeek - 1] as string;
 /** "Thu 9:30 PM" */
@@ -65,7 +66,7 @@ export const sameEvening = (a: number, b: number, timeZone: string) =>
 
 /**
  * When the week ends and the night begins: noon of the game's day, or earlier that day when the lines go out.
- * A game before 3:00 PM begins at 6:00 PM the evening before.
+ * A game before 3:00 PM begins at 6:00 PM the evening before. Lines that go out on an earlier day change nothing.
  */
 export function nightFrom(
   startsAt: number,
@@ -78,7 +79,9 @@ export function nightFrom(
     zoned(startsAt, timeZone).hour < AFTERNOON;
   const on = early ? day.subtract({ days: 1 }) : day;
   const usual = onDay(on, early ? 18 : 12, timeZone);
-  return linesOut === null
-    ? usual
-    : Math.min(usual, Math.max(linesOut, onDay(on, 0, timeZone)));
+  return linesOut !== null &&
+    linesOut >= onDay(on, 0, timeZone) &&
+    linesOut < usual
+    ? linesOut
+    : usual;
 }

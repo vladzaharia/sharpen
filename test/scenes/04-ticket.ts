@@ -21,7 +21,6 @@ const game: TicketGame = {
   time_zone: "America/Los_Angeles",
   rink: "Rink 2",
   jersey: "dark",
-  previous_starts_at: null,
 };
 const practice: TicketGame = {
   ...game,

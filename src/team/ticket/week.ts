@@ -12,19 +12,12 @@ import type { Message } from "../../protocol";
 import { type CardGame, versus } from "../card";
 import type { WhosIn } from "../whos-in";
 import { whoFacts } from "../whos-in-discord";
-import { type TicketState, ticketMoved } from "./state";
+import type { TicketState } from "./state";
 import { dateClock, dayClock } from "./times";
 
 export type TicketGame = Pick<
   CardGame,
-  | "id"
-  | "kind"
-  | "opponent"
-  | "starts_at"
-  | "time_zone"
-  | "rink"
-  | "jersey"
-  | "previous_starts_at"
+  "id" | "kind" | "opponent" | "starts_at" | "time_zone" | "rink" | "jersey"
 >;
 
 /** "Thu 9:30 PM" */
@@ -60,6 +53,8 @@ export function weekTicket({
   face,
   first,
   roles = [],
+  full = state === "full",
+  was,
 }: {
   game: TicketGame;
   state: TicketState;
@@ -71,6 +66,10 @@ export function weekTicket({
   first?: boolean;
   /** The roles the first message rings; an edit never does. */
   roles?: readonly string[];
+  /** Every spot is taken, whatever else the ticket has to say. */
+  full?: boolean;
+  /** When the game was, if the ticket said so before. */
+  was?: number;
 }): Message {
   const practice = game.kind === "practice";
   const rink = game.rink.trim();
@@ -80,22 +79,14 @@ export function weekTicket({
     say: practice
       ? `Practice ${[gameDay(game), rink && name(rink)].filter(Boolean).join(", ")}. In or out?`
       : `${gameWords(game)}. In or out?`,
-    note:
-      state === "full"
-        ? "Every spot is taken. In puts you on the waitlist"
-        : undefined,
+    note: full ? "Every spot is taken. In puts you on the waitlist" : undefined,
     facts: [
       [
         "clock",
         practice ? "On the ice" : "Puck drop",
         dateClock(game.starts_at, game.time_zone),
       ],
-      ticketMoved(state) &&
-        !!game.previous_starts_at && [
-          "game_moved",
-          "Was",
-          dayClock(game.previous_starts_at, game.time_zone),
-        ],
+      !!was && ["game_moved", "Was", dayClock(was, game.time_zone)],
       kitFact(game, !practice),
       ...(lines ?? []),
       ...whoFacts(who, !lines),
