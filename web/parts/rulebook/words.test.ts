@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { markedParts, sentenceOf, titleLines } from "./rulebook-words";
+import { markedParts, sentenceOf, titleLines } from "./words";
 
 test("a title breaks into even lines and keeps every word", () => {
   expect(titleLines("Offside", 13)).toEqual(["Offside"]);

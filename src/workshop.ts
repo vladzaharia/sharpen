@@ -3566,8 +3566,8 @@ export class Workshop extends DurableObject<Env> {
   }
   /** `/api/gameday/rules`: the published rules, for a team the caller may open. */
   async gamedayRules(actor: Actor, team: unknown) {
-    return this.gamedayRead(actor, (caller) =>
-      gamedayRules(this.ctx.storage.sql, caller, team),
+    return this.gamedayRead(actor, (caller, now, zone) =>
+      gamedayRules(this.ctx.storage.sql, caller, team, { now, zone }),
     );
   }
   /** `/api/gameday/discipline`: one team's open suspensions and what its Captain may do about them. */

@@ -1,14 +1,16 @@
 import { ChevronDown, Search, TriangleAlert, X } from "lucide-react";
-import { type ReactNode, type Ref, useId } from "react";
-import { Poster } from "../../../packages/ui/src";
+import { type ComponentType, type ReactNode, type Ref, useId } from "react";
+import { Net, Poster } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { RULEBOOK, RULES_SEARCH } from "../../../src/copy";
+import season from "../../apps/player/season.css?url";
 import { useFrame } from "../../shell/frame";
 import { Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
-import season from "../player/season.css?url";
-import { useFieldTop } from "./field-top";
+import front from "./front.css?url";
+import play from "./play.css?url";
+import styles from "./rulebook.css?url";
 
 export type Seek = {
   ref?: Ref<HTMLInputElement>;
@@ -20,6 +22,7 @@ export type Seek = {
 
 /** The search over every view of the book, the paint under it, and what stands beside it. */
 export function BookFrame({
+  Frame,
   view,
   paint,
   seek,
@@ -32,7 +35,9 @@ export function BookFrame({
   under,
   children,
 }: {
-  view: "book" | "list" | "rule" | "none";
+  /** The page of the app it stands in. */
+  Frame: ComponentType<{ paint: Paint; children: ReactNode }>;
+  view: "book" | "topics" | "list" | "rule" | "none";
   paint: Paint;
   seek?: Seek;
   /** Leads back to the whole book. */
@@ -49,22 +54,26 @@ export function BookFrame({
 }) {
   const { pane } = useFrame();
   const field = useId();
-  useFieldTop(paint);
+  // With no number to show, the topics are the page itself.
+  const side = pane && view !== "topics";
   // The topics already stand beside the book.
   const topics = onTopics && !(pane && view !== "rule");
   return (
-    <>
+    <Frame paint={paint}>
       <Styles href={season} />
+      <Styles href={styles} />
+      <Styles href={front} />
+      <Styles href={play} />
       <div
-        className="stride-season rally-rulebook"
+        className="stride-season parts-rulebook"
         data-view={view}
-        data-full={!beside || undefined}
+        data-full={!beside || (pane && !side) || undefined}
       >
         <div
-          className="stride-season__over rally-rulebook__over"
+          className="stride-season__over parts-rulebook__over"
           {...paintProps(paint)}
         >
-          <search className="rally-rulebook__find">
+          <search className="parts-rulebook__find">
             <Search aria-hidden />
             <input
               ref={seek?.ref}
@@ -110,7 +119,7 @@ export function BookFrame({
             ) : (
               <p>{RULEBOOK}</p>
             )}
-            {pane && back}
+            {back && <span className="parts-rulebook__back">{back}</span>}
             {(topics || !seek) && !(pane && view === "none") && (
               <button
                 type="button"
@@ -129,22 +138,26 @@ export function BookFrame({
             {children}
           </div>
         )}
-        {under && <div className="rally-rulebook__under">{under}</div>}
-        {beside && !pane && (
+        {under && <div className="parts-rulebook__under">{under}</div>}
+        {beside && !side && (
           <div className="stride-season__rest">{beside.body}</div>
         )}
       </div>
-      {beside && pane && (
+      {beside && side && (
         <Touches of={of ?? view} title={beside.title} paint="black">
           <div>{beside.body}</div>
         </Touches>
       )}
-    </>
+    </Frame>
   );
 }
 
-/** The ice of the book's front: a blue line and a circle, seen low. */
-export const Sheet = () => <span className="rally-rulebook__ice" aria-hidden />;
+/** The ice where nothing stands: a blue line and a circle, seen low. */
+export const Sheet = ({ children }: { children?: ReactNode }) => (
+  <div className="parts-rulebook__ice" aria-hidden>
+    {children}
+  </div>
+);
 
 /** Nothing to read here: what is so, large, and the one thing to do. */
 export function Nothing({
@@ -169,9 +182,13 @@ export function Nothing({
           {trouble}
         </div>
       )}
-      {!plain && <Sheet />}
+      {!plain && (
+        <Sheet>
+          <Net>{null}</Net>
+        </Sheet>
+      )}
       <div
-        className="rally-rulebook__nothing"
+        className="parts-rulebook__nothing"
         data-plain={plain || undefined}
         {...paintProps("black")}
       >
