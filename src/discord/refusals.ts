@@ -4,6 +4,7 @@
  * address for each step it names. "back" is the way back to what the press was about, given as `rows`.
  */
 import { escapeMarkdown, messageRows } from "../discord-layout";
+import { DrawnRefusal } from "../errors";
 import type { Message, MessageRows } from "../protocol";
 import {
   type Action,
@@ -32,11 +33,17 @@ export const REASONS = {
     next: "back",
   },
   reserve_late: {
-    say: () => "Too late to reserve. You have no slot",
+    say: (_: { since: string; by: string }) =>
+      "Too late to reserve. You have no slot",
+    note: (f: { since: string; by: string }) =>
+      `Closed since ${f.since}. <@${f.by}> can still take you as a Walk-in`,
     next: "back",
   },
   cancel_late: {
-    say: () => "Too late to cancel. Your slot stands",
+    say: (_: { since: string; slot: string }) =>
+      "Too late to cancel. Your slot stands",
+    note: (f: { since: string; slot: string }) =>
+      `Closed since ${f.since}. Skates in at ${f.slot}`,
     next: "back",
   },
   underway: {
@@ -67,6 +74,13 @@ export const REASONS = {
   },
   server_press: {
     say: () => "That only works in the server. Nothing was saved",
+    next: "back",
+  },
+  book_first: {
+    say: (f: { role: string; from: string }) =>
+      `<@&${f.role}> book first. You have no slot yet`,
+    note: (f: { role: string; from: string }) =>
+      `Everyone can reserve from ${f.from}`,
     next: "back",
   },
   role_only: {
@@ -190,6 +204,20 @@ const first = (words: string) => words.replace(/\.$/, "");
 /** The words of a reason alone, for an error whose way back is known where it is caught. */
 export function says<R extends ReasonId>(reason: R, facts: FactsOf<R>): string {
   return (REASONS[reason] as Reason).say(facts as never);
+}
+/** The same reason, to be thrown: the words with their note and the one step that leads on. */
+export function drawn<R extends ReasonId>(
+  message: string,
+  reason: R,
+  facts: FactsOf<R>,
+  step: Parameters<typeof press>,
+): DrawnRefusal {
+  const { note } = REASONS[reason] as Reason;
+  return new DrawnRefusal(message, {
+    say: says(reason, facts),
+    note: note?.(facts as never),
+    rows: [row([press(...step)])],
+  });
 }
 export function refuse<R extends ReasonId>(
   reason: R,

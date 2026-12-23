@@ -10,7 +10,7 @@ import {
 } from "../../src/stick-puck/types";
 import type { Answer } from "../../src/team/availability";
 import { planGamePosts } from "../../src/team/posts";
-import { admin, guildId, registerPlayer } from "../helpers";
+import { admin, guildId, workshop } from "../helpers";
 import { fakeRinks } from "../stick-puck-fixtures";
 import { type Bench, clock } from "./bench";
 import { CRESTS } from "./crests";
@@ -163,8 +163,11 @@ export const answers =
 export const sharpening =
   ({
     reserved = { Kim: "radius-1_2", Rae: "radius-5_8" },
+    config,
   }: {
     reserved?: Partial<Record<Person, string>>;
+    /** Set before the post goes out: who may book, and when. */
+    config?: Record<string, unknown>;
   } = {}): Add =>
   async (bench) => {
     await bench.command(
@@ -180,6 +183,13 @@ export const sharpening =
       "sharpening",
       "32",
     );
+    if (config)
+      await bench.inServer((_, sql) =>
+        sql.exec(
+          "UPDATE sessions SET config = json_patch(config, ?)",
+          JSON.stringify(config),
+        ),
+      );
     // Two days ahead of the session, at its own hour.
     bench.at("2026-12-15T20:00");
     await bench.alarm();
@@ -194,7 +204,24 @@ export const sharpening =
 export const skates =
   (name: Person, hollow = "radius-1_2"): Add =>
   () =>
-    registerPlayer(PEOPLE[name].id, hollow);
+    workshop().profileMutation(
+      {
+        id: PEOPLE[name].id,
+        name,
+        roles: PEOPLE[name].roles,
+        permissions: "0",
+      },
+      {
+        requestId: crypto.randomUUID(),
+        action: "profile-save",
+        name,
+        number: String(PEOPLE[name].number),
+        team: "Independent",
+        preferredHollow: hollow,
+        currentHollow: hollow,
+        currentHollowConfirmed: true,
+      },
+    );
 
 /** An ice time of the Iceplex: its hour in Los Angeles, the spots left, who of the club goes, and what else the arena lists. */
 export type IceTime = {

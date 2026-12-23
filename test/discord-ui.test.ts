@@ -5,27 +5,27 @@ import { SCHEDULE_REFUSED } from "../src/copy";
 import { refuse } from "../src/discord/refusals";
 import { COMPONENTS_V2 } from "../src/discord-layout";
 import {
-  catalogueMessage,
   managementMessage,
   privateMessage,
-  renderPanel,
   sessionModal,
 } from "../src/discord-ui";
-import { textEmoji, textHollowEmoji } from "../src/emojis";
+import { textEmoji } from "../src/emojis";
 import {
   commonHollowIds,
   HOLLOW_CATALOG,
   type HollowStock,
   INITIAL_HOLLOWS,
 } from "../src/hollows";
-import {
-  renderSession,
-  reservationCard,
-  type SessionConfig,
-} from "../src/model";
+import type { SessionConfig } from "../src/model";
 import type { PictureSpec } from "../src/pictures/spec";
 import type { Interaction, Message } from "../src/protocol";
 import { DEFAULT_SETTINGS } from "../src/settings";
+import { renderSession } from "../src/sharpening/discord-session";
+import {
+  catalogueMessage,
+  renderPanel,
+  slotCard,
+} from "../src/sharpening/discord-slot";
 import {
   action,
   admin,
@@ -38,6 +38,7 @@ import {
   nextId,
   registeredHandle,
   reservations,
+  sentJson,
   userId,
   workshop,
 } from "./helpers";
@@ -54,6 +55,7 @@ const stock: HollowStock[] = HOLLOW_CATALOG.map((h) => ({
   installed_at: 0,
 }));
 
+const PLACE = { zone: "America/Los_Angeles" };
 describe("rich Discord interactions", () => {
   it("promotes an available FIRE equivalent into Common when its radius is unavailable, without duplicates", () => {
     expect(commonHollowIds(stock)).toContain("fire-3_8");
@@ -91,23 +93,19 @@ describe("rich Discord interactions", () => {
     const panel = renderPanel(stock);
     expect(panel.flags).toBe(COMPONENTS_V2);
     expect(privateMessage(panel).data.flags).toBe(COMPONENTS_V2 | 64);
-    const container = panel.components?.[0];
-    if (container?.type !== 17) throw new Error("Expected container");
-    const gallery = container.components.find((c) => c.type === 12);
-    expect(gallery).toBeUndefined();
-    const text = container.components.find((c) => c.type === 10)?.content;
-    expect(text?.split("\n")).toEqual([
-      "## Available hollows",
-      [
-        `${textEmoji("radius_ring")} ${textEmoji("hollow_1_2")} 1/2″`,
-        `${textEmoji("radius_ring")} ${textEmoji("hollow_5_8")} 5/8″`,
-        `${textEmoji("fire_ring")} ${textEmoji("hollow_3_8")} 3/8″ FIRE`,
-        `${textEmoji("fire_ring")} ${textEmoji("hollow_1_2")} 1/2″ FIRE`,
-      ].join(" · "),
-    ]);
+    const said = JSON.stringify(panel);
+    for (const words of [
+      "4 hollows to pick from",
+      "In the middle",
+      "More glide",
+      "FIRE",
+      "hollows:browse",
+      "sharpen:upcoming",
+    ])
+      expect(said).toContain(words);
     expect(JSON.stringify(panel)).not.toContain("/terms");
     expect(JSON.stringify(panel)).not.toContain("/privacy");
-    const titles: string[] = [];
+    const sizes: string[] = [];
     for (const category of [
       "common",
       "radius",
@@ -116,33 +114,23 @@ describe("rich Discord interactions", () => {
       "fire",
     ] as const) {
       const message = catalogueMessage(stock, category);
-      const container = message.components?.[0];
-      if (container?.type !== 17) throw new Error("Expected container");
-      const sections = container.components.filter((c) => c.type === 9);
-      expect(sections.length).toBeLessThanOrEqual(6);
-      for (const section of sections) {
-        expect(JSON.stringify(section)).toContain("Bite");
-        expect(JSON.stringify(section)).toContain("Bite");
-        expect(section.accessory.type).toBe(11);
-        if (section.accessory.type === 11) {
-          expect(section.accessory.media.url).toMatch(
-            /^https:\/\/cdn.shopify.com\//,
-          );
-          const description = section.accessory.description ?? "";
-          titles.push(description);
-          const hollow = HOLLOW_CATALOG.find((h) => h.label === description);
-          expect(section.components[0]?.content).toContain(
-            textHollowEmoji(hollow?.id ?? ""),
-          );
-        }
+      const lines = (message.components ?? []).flatMap((part) =>
+        part.type === 10
+          ? part.content.split("\n").filter((line) => line.includes("**"))
+          : [],
+      );
+      expect(lines.length).toBeLessThanOrEqual(6);
+      for (const line of lines) {
+        expect(line).toMatch(/\*\* \S/);
+        sizes.push(/\*\*(.+)\*\*/.exec(line)?.[1] ?? "");
       }
-      // Container + title + sections (including text and accessory) + row + buttons.
-      const row = container.components.find((c) => c.type === 1);
-      expect(
-        3 + sections.length * 3 + (row?.components.length ?? 0),
-      ).toBeLessThanOrEqual(40);
+      const ids = [...text(message).matchAll(/"custom_id":"([^"]+)"/g)].map(
+        (id) => id[1],
+      );
+      expect(new Set(ids).size).toBe(ids.length);
     }
-    expect(titles.sort()).toEqual(HOLLOW_CATALOG.map((h) => h.label).sort());
+    expect(new Set(sizes).size).toBe(HOLLOW_CATALOG.length);
+    expect(sizes).toHaveLength(HOLLOW_CATALOG.length);
   });
 
   it("puts a private answer where the press was", () => {
@@ -225,18 +213,13 @@ describe("rich Discord interactions", () => {
     );
     const reply = JSON.parse(queued[0]?.response ?? "{}");
     expect(reply.flags).toBe(COMPONENTS_V2);
-    expect(reply.components[0].components[0].components[0].content).toContain(
-      `${textEmoji("radius_ring")} ${textEmoji("hollow_1_2")}`,
-    );
-    expect(reply.components[0].components[0].accessory.type).toBe(11);
-    expect(reply.components[0].components[1].components[0].custom_id).toBe(
-      `sharpen:cancel:${create.id}`,
-    );
+    expect(text(reply)).toContain(`${textEmoji("hollow_1_2")} 1/2″`);
+    expect(text(reply)).toContain(`sharpen:cancel:${create.id}`);
     outbound.mockImplementation(async () => Response.json({ id: nextId() }));
     await due();
     await runDurableObjectAlarm(workshop());
     const bodies = outbound.mock.calls.map(([, options]) =>
-      JSON.parse(String(options?.body)),
+      sentJson(options?.body),
     );
     expect(bodies).toHaveLength(2);
     for (const body of bodies)
@@ -327,6 +310,15 @@ async function reserved() {
   return create.id;
 }
 
+/** The answer to a press whose picture is drawn after the press is acknowledged. */
+const shown = async (input: ReturnType<typeof interaction>) => {
+  await workshop().handle(input);
+  return runInDurableObject(workshop(), (_, state) =>
+    state.storage.sql
+      .exec("SELECT response FROM replies WHERE id = ?", input.id)
+      .toArray(),
+  );
+};
 describe("player flows in Discord", () => {
   beforeEach(() => {
     // Players can view every channel, so session posts in other channels stay reachable.
@@ -344,31 +336,47 @@ describe("player flows in Discord", () => {
   });
   it("escapes link and heading syntax and shows Manage session only to those who can use it", () => {
     const stockAll = stock;
-    const post = text(renderSession(config, [], 1_900_000_000, stockAll));
+    const post = text(
+      renderSession(config, [], 1_900_000_000, PLACE, stockAll),
+    );
     expect(post).not.toContain("[Pay here](");
     expect(post).toContain("\\\\[Pay here\\\\]\\\\(https://evil.example\\\\)");
     expect(post).not.toContain("sharpen:manage");
     expect(post).toContain("sharpen:view:session-1");
     expect(
-      text(renderSession(config, [], 1_900_000_000, stockAll, false)),
+      text(
+        renderSession(config, [], 1_900_000_000, PLACE, stockAll, {
+          manage: false,
+        }),
+      ),
     ).not.toContain("sharpen:manage");
     expect(
-      text(renderSession(config, [], 1_900_000_000, stockAll, true)),
+      text(
+        renderSession(config, [], 1_900_000_000, PLACE, stockAll, {
+          manage: true,
+        }),
+      ),
     ).toContain("sharpen:manage:session-1");
     expect(text(managementMessage(config, []))).not.toContain("[Pay here](");
   });
   it("keeps the post live through the sharpening window and completes it when work ends", () => {
     const booked = [{ slot: 0, user_id: userId, hollow_id: "radius-1_2" }];
     const working = text(
-      renderSession(config, booked, config.startsAt + 60, stock),
+      renderSession(config, booked, config.startsAt + 60, PLACE, stock),
     );
-    expect(working).toContain("In progress");
+    expect(working).toContain("Sharpening has started");
     expect(working).toContain(`<@${userId}>`);
     expect(working).not.toContain("sharpen:reserve");
     const done = text(
-      renderSession(config, booked, config.startsAt + 3 * 60 * 60, stock),
+      renderSession(
+        config,
+        booked,
+        config.startsAt + 3 * 60 * 60,
+        PLACE,
+        stock,
+      ),
     );
-    expect(done).toContain("Session complete");
+    expect(done).toContain("sharpened");
     expect(done).toContain(`<@${userId}>`);
   });
   it("agrees with the public post while sharpening is still open", () => {
@@ -377,8 +385,8 @@ describe("player flows in Discord", () => {
     const manage = text(managementMessage(config, booked, true, now));
     expect(manage).not.toContain("Session complete");
     expect(manage).toContain("1 left to sharpen");
-    expect(text(renderSession(config, booked, now, stock))).toContain(
-      "In progress",
+    expect(text(renderSession(config, booked, now, PLACE, stock))).toContain(
+      "1 pair to go",
     );
     expect(
       text(managementMessage(config, booked, true, config.startsAt + 3 * 3600)),
@@ -457,8 +465,8 @@ describe("player flows in Discord", () => {
   });
   it("lets a player change a reservation from any channel instead of dead-ending, once per delivery", async () => {
     const id = await reserved();
-    const again = await workshop().handle(card(`sharpen:reserve:${id}`));
-    expect(text(again)).toContain("Change hollow");
+    const again = await shown(card(`sharpen:reserve:${id}`));
+    expect(text(again)).toContain(`sharpen:change:${id}`);
     expect(text(again)).toContain(`sharpen:cancel:${id}`);
     const change = submitBook(id, "fire-3_8");
     const pending = await workshop().handle(change);
@@ -496,14 +504,15 @@ describe("player flows in Discord", () => {
       cancellationCloseAt: 1_999_999_999,
     };
     const booking = { slot: 0, user_id: userId, hollow_id: "radius-1_2" };
-    const card = text(reservationCard(closed, booking as never));
+    const card = text(slotCard(closed, booking as never, PLACE));
     expect(card).not.toContain("sharpen:change");
     expect(card).toContain("sharpen:cancel");
     expect(
       text(
-        reservationCard(
+        slotCard(
           { ...closed, bookingCloseAt: 1_999_999_000 },
           booking as never,
+          PLACE,
         ),
       ),
     ).toContain("sharpen:change");
@@ -524,9 +533,9 @@ describe("player flows in Discord", () => {
       input.message = undefined;
       return input;
     };
-    const elsewhere = await workshop().handle(operator("100000000000000999"));
+    const elsewhere = await shown(operator("100000000000000999"));
     expect(text(elsewhere)).not.toContain("sharpen:manage");
-    const home = await workshop().handle(operator(channelId));
+    const home = await shown(operator(channelId));
     expect(text(home)).toContain("sharpen:manage");
   });
   it("updates the confirmation and reserved cards in place and cancels from another channel exactly once", async () => {
@@ -535,7 +544,7 @@ describe("player flows in Discord", () => {
     expect(await workshop().handle(cancel)).toMatchObject({ type: 6 });
     expect(await workshop().handle(cancel)).toMatchObject({ type: 6 });
     expect(await reservations(id)).toHaveLength(0);
-    expect(text(await queued())).toContain("Reservation cancelled");
+    expect(text(await queued())).toContain("slot is cancelled");
     const events = await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.sql
         .exec("SELECT id FROM events WHERE kind = 'cancelled'")
@@ -555,9 +564,7 @@ describe("player flows in Discord", () => {
     expect(text(profile)).toContain("sharpen:upcoming");
     const open = card("profile:reservation");
     open.data = { ...open.data, values: [id] };
-    const opened = await workshop().handle(open);
-    expect(opened).toMatchObject({ type: 7 });
-    expect(text(opened)).toContain("Change hollow");
+    expect(text(await shown(open))).toContain(`sharpen:change:${id}`);
     outbound.mockImplementation(async () => Response.json({ id: nextId() }));
     await due();
     await runDurableObjectAlarm(workshop());
@@ -573,7 +580,7 @@ describe("player flows in Discord", () => {
     const choose = card("sharpen:choose-session");
     choose.message = { id: nextId() };
     choose.data = { ...choose.data, values: [id] };
-    expect(text(await workshop().handle(choose))).toContain("Friday game");
+    expect(text(await shown(choose))).toContain("Friday game");
   });
   it("tells a player privately once when their skates are done", async () => {
     const id = await reserved();
@@ -684,7 +691,7 @@ describe("player flows in Discord", () => {
       action: "inventory",
       ids: [...INITIAL_HOLLOWS, "radius-3_8"],
     });
-    expect(text(await notices())).toContain("Open server");
+    expect(text(await notices())).toContain("Open the server");
     expect(text(await notices())).not.toContain("Reserve slot");
   });
 });

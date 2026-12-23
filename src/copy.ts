@@ -1132,7 +1132,7 @@ export const WAITLIST_CHANGED = "Already changed";
 /** Sharpening refusals Discord and the Player app share. */
 export const NO_RESERVATION = "You don’t have a reservation for this session.";
 export const REQUEST_HOLLOW_INVALID =
-  "Choose a valid hollow and keep the note under 200 characters.";
+  "Choose a valid hollow and keep the note under 300 characters.";
 export const REQUEST_HOLLOW_AVAILABLE =
   "That hollow is already available for booking.";
 /** Your own phone number, as the Discord profile and the Player app's Settings say it. */

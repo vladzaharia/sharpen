@@ -1,6 +1,7 @@
 import { hex } from "../bytes";
 import { COMPONENTS_V2 } from "../discord-layout";
 import type { Message } from "../protocol";
+import type { Pair, Rack, Swap } from "./faces/sharpening";
 
 /** Changes when a face is drawn differently, so kept pictures are drawn again. */
 const ART_VERSION = 1;
@@ -69,7 +70,11 @@ export type GameSpec = {
 };
 /** What a picture shows: plain JSON, never bytes and never an address. */
 export type PictureSpec =
-  GameSpec | { face: "week"; alt: string; data: WeekPicture };
+  | GameSpec
+  | { face: "week"; alt: string; data: WeekPicture }
+  | { face: "rack"; alt: string; data: Rack }
+  | { face: "pair"; alt: string; data: Pair }
+  | { face: "swap"; alt: string; data: Swap };
 
 export async function pictureKey(spec: PictureSpec): Promise<string> {
   const text = JSON.stringify([ART_VERSION, spec.face, spec.data]);

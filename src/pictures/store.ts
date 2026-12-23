@@ -85,18 +85,21 @@ export async function picture(core: Core, spec: PictureSpec, painter: Painter) {
   const whole = kept(await pictureKey(spec));
   if (whole) return whole;
   const logos = new Map<string, LogoImage>();
-  const data: { us: PictureClub; them?: PictureClub } = { ...spec.data };
-  for (const side of ["us", "them"] as const) {
-    const club = data[side];
-    if (!club?.logo) continue;
-    const logo = await readyLogo(core, club.logo);
-    if (logo) logos.set(club.logo.hash, logo);
-    else {
-      const { logo: _, ...plain } = club;
-      data[side] = plain;
+  let drawing = spec;
+  if ("us" in spec.data) {
+    const data: { us: PictureClub; them?: PictureClub } = { ...spec.data };
+    for (const side of ["us", "them"] as const) {
+      const club = data[side];
+      if (!club?.logo) continue;
+      const logo = await readyLogo(core, club.logo);
+      if (logo) logos.set(club.logo.hash, logo);
+      else {
+        const { logo: _, ...plain } = club;
+        data[side] = plain;
+      }
     }
+    drawing = { ...spec, data } as PictureSpec;
   }
-  const drawing = { ...spec, data } as PictureSpec;
   const key = await pictureKey(drawing);
   const plain = kept(key);
   if (plain) return plain;

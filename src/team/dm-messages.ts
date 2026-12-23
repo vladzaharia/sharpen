@@ -13,7 +13,7 @@ import {
   testDmWait,
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
-import { cut, name, press, stubs } from "../discord/parts";
+import { cut, name, press, sentence, stubs } from "../discord/parts";
 import { escapeMarkdown, keepOrder, richMessage } from "../discord-layout";
 import {
   componentEmoji,
@@ -24,6 +24,7 @@ import {
 } from "../emojis";
 import { InputError } from "../errors";
 import type { Message, MessageRows } from "../protocol";
+import { capital, dayAndTime } from "../sharpening/words";
 import type { Answer, AnswerRow } from "./availability";
 import { isLate, leavesEarly } from "./availability";
 import { type CardGame, calledOffWord, gameName, versus } from "./card";
@@ -78,11 +79,13 @@ export const offerGameMessage = (
   game: CardGame,
   cardUrl: string | undefined,
 ): Message =>
-  richMessage(
-    title(game),
-    [`${textEmoji("game")} Game <t:${game.starts_at}:F>`],
-    cardLink(cardUrl),
-  );
+  sentence({
+    say: title(game),
+    note: capital(
+      dayAndTime(game.starts_at, Math.floor(Date.now() / 1000), game.time_zone),
+    ),
+    ...(cardUrl && { buttons: [press("open", cardUrl)] }),
+  });
 
 /** Which DM a press came from: a nudge, the game-day DM (`gd:`), the Answered for you DM (`af:`), the Moved DM of a same-day change (`mv:`) or of a date change that asks again (`mr:`), Lineup changed (`lc:`), the duty handover (`du:`); the id of the game follows. */
 export const DM_KINDS = ["gd", "af", "mv", "mr", "mg", "lc", "du"] as const;

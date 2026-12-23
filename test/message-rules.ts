@@ -18,6 +18,10 @@ const CUSTOM_EMOJI = /<a?:\w+:\d+>/g;
 const GLYPHS = /[\p{Extended_Pictographic}▰▱━●─≈]/u;
 /** Words that keep a capital inside a label: proper nouns and the two roles. */
 const PROPER = new Set([
+  // People of the design's cast, named in the headings the scenes draw.
+  "Kim",
+  "Rae",
+  "Nik",
   "Captain",
   "Captains",
   "Alternate",
@@ -75,6 +79,10 @@ const DATA = [
   /#\d+/g,
   // Days are proper nouns.
   /\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b/g,
+  // A person's name, where a line says who has the skates.
+  /(?<=still with )\p{Lu}[^.\n]*/gu,
+  // A month is a proper noun.
+  /\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\b/g,
   // The schedule and guide can use different official venue and sheet names.
   new RegExp(
     Object.values(PACKS)

@@ -11,9 +11,10 @@ import {
   richMessage,
 } from "../src/discord-layout";
 import { requestsMessage } from "../src/discord-requests";
-import { componentEmoji, textEmoji } from "../src/emojis";
-import { renderSession } from "../src/model";
+import { componentEmoji } from "../src/emojis";
+import type { SessionConfig } from "../src/model";
 import type { Message } from "../src/protocol";
+import { renderSession } from "../src/sharpening/discord-session";
 import { expectRich } from "./discord-expect";
 import {
   admin,
@@ -95,8 +96,8 @@ describe("rich empty states, errors, and request controls", () => {
     const empty = (await registeredHandle(
       interaction({ type: 3, data: { custom_id: "hollows:mine" } }),
     )) as unknown as { data: Message };
-    expectRich(empty.data);
-    expect(JSON.stringify(empty)).toContain("Request a hollow");
+    expect(JSON.stringify(empty)).toContain("No requests yet");
+    expect(JSON.stringify(empty)).toContain("hollows:request");
   });
   it("lets members browse and withdraw only their own requested hollows", async () => {
     const request = (actor: string) =>
@@ -143,7 +144,7 @@ describe("rich empty states, errors, and request controls", () => {
     }));
     const seen: string[] = [];
     for (let page = 0; page < 3; page++) {
-      const message = requestsMessage(requests, true, "radius-3_8", page);
+      const message = requestsMessage(requests, "radius-3_8", page);
       expectRich(message);
       const json = JSON.stringify(message);
       expect(json).not.toContain("more");
@@ -177,6 +178,7 @@ describe("emoji carry meaning", () => {
   it("pins one emoji per action and none for navigation", () => {
     expect(Object.keys(ACTION_EMOJI).sort()).toEqual(
       [
+        "hollows:browse",
         "hollows:catalog",
         "hollows:mine",
         "hollows:remaining",
@@ -192,6 +194,7 @@ describe("emoji carry meaning", () => {
         "profile:history",
         "profile:view",
         "sharpen:cancel",
+        "sharpen:change",
         "sharpen:close",
         "sharpen:confirm-close",
         "sharpen:confirm-drop",
@@ -201,6 +204,7 @@ describe("emoji carry meaning", () => {
         "sharpen:manage",
         "sharpen:new",
         "sharpen:reserve",
+        "sharpen:revise-hollow",
         "sharpen:stats",
         "sharpen:undo",
         "sharpen:upcoming",
@@ -260,7 +264,7 @@ describe("emoji carry meaning", () => {
       "sharpen:stats:hollows": null,
       "sharpen:settings:access": null,
       "sharpen:settings:booking": null,
-      "sharpen:change:s": null,
+      "sharpen:change:s": "hollow_change",
       "hollows:list": null,
       "hollows:manage": null,
       "profile:history:1": "history",
@@ -320,14 +324,12 @@ describe("emoji carry meaning", () => {
       priorityRoleId: null,
       publicAt: null,
     };
-    const title = (message: ReturnType<typeof renderSession>) =>
-      /"## ([^\\"]*)/.exec(JSON.stringify(message))?.[1];
-    expect(title(renderSession(config, [], 1_900_000_000))).toBe(
-      "Cancelled ring request",
-    );
-    expect(
-      title(renderSession({ ...config, cancelled: true }, [], 1_900_000_000)),
-    ).toBe(`${textEmoji("cancel")} Cancelled ring request`);
+    const place = { zone: "America/Los_Angeles" };
+    const said = (config: SessionConfig) =>
+      JSON.stringify(renderSession(config, [], 1_900_000_000, place));
+    expect(said(config)).toContain("Cancelled ring request");
+    expect(said(config)).not.toContain("is cancelled");
+    expect(said({ ...config, cancelled: true })).toContain("is cancelled");
   });
 });
 

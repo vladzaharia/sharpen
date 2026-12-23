@@ -471,7 +471,7 @@ describe("player sharpening actions", () => {
       await refusal(me, {
         action: "request-hollow",
         hollow: missing,
-        note: "x".repeat(201),
+        note: "x".repeat(301),
       }),
     ).toBe(REQUEST_HOLLOW_INVALID);
     expect(

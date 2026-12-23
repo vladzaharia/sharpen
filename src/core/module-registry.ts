@@ -346,6 +346,7 @@ const INTERACTIONS: Record<string, Owner> = {
       "confirm-hollow",
       "revise-hollow",
       "create",
+      "dm",
     ].map((action) => `sharpen:${action}`),
     ...[
       "catalog",

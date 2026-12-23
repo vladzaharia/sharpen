@@ -6,6 +6,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { workEndsAt } from "../src/session-state";
 import { validateSettings } from "../src/settings";
+import { canBook, type PlayerHost } from "../src/sharpening/discord-player";
 import {
   action,
   admin,
@@ -19,11 +20,15 @@ import {
   nextId,
   registeredHandle,
   reservations,
+  sentText,
   userId,
   verifyPosted,
   workshop,
 } from "./helpers";
 import { checkInteraction, expectLogs, outbound } from "./setup";
+
+const hostOf = (instance: unknown) =>
+  (instance as { playerHost(): PlayerHost }).playerHost();
 
 describe("reservations and ring usage", () => {
   it("publishes a completed session at game time, preserving its roster after eviction and repeated alarms", async () => {
@@ -53,14 +58,14 @@ describe("reservations and ring usage", () => {
     await runDurableObjectAlarm(workshop());
     const edits = (text: string) =>
       outbound.mock.calls.filter(([, init]) =>
-        String(init?.body).includes(text),
+        sentText(init?.body).includes(text),
       );
-    expect(edits("In progress")).toHaveLength(1);
-    expect(edits("In progress")[0]?.[1]?.method).toBe("PATCH");
-    expect(String(edits("In progress")[0]?.[1]?.body)).not.toContain(
-      "Reserve slot",
-    );
-    expect(edits("Session complete")).toHaveLength(0);
+    expect(edits("Sharpening has started")).toHaveLength(1);
+    expect(edits("Sharpening has started")[0]?.[1]?.method).toBe("PATCH");
+    expect(
+      sentText(edits("Sharpening has started")[0]?.[1]?.body),
+    ).not.toContain("Reserve slot");
+    expect(edits("No pairs sharpened")).toHaveLength(0);
     const workEnd = (session.startsAt + 3 * 5 * 60 + 30 * 60) * 1000;
     expect(
       await runInDurableObject(workshop(), (_instance, state) =>
@@ -69,7 +74,7 @@ describe("reservations and ring usage", () => {
     ).toBe(workEnd);
     vi.setSystemTime(workEnd);
     await runDurableObjectAlarm(workshop());
-    expect(edits("Session complete")).toHaveLength(1);
+    expect(edits("No pairs sharpened")).toHaveLength(1);
     const expired = await workshop().handle(
       action(create.id, "book", nextId()),
     );
@@ -82,11 +87,7 @@ describe("reservations and ring usage", () => {
         }
       ).config(create.id);
       try {
-        (
-          instance as unknown as {
-            canBook(config: unknown, actor: unknown): void;
-          }
-        ).canBook(config, admin);
+        canBook(hostOf(instance), config, admin);
       } catch (error) {
         return error as Error & { discord?: string };
       }
@@ -102,7 +103,7 @@ describe("reservations and ring usage", () => {
     expect(saved.reservations[0]?.completed_at).toBeNull();
     expect((await workshop().dashboard(admin)).stats.ringUses).toBe(0);
     await runDurableObjectAlarm(workshop());
-    expect(edits("Session complete")).toHaveLength(1);
+    expect(edits("No pairs sharpened")).toHaveLength(1);
   });
   it("restricts bookings to the configured role and still lets a former role holder cancel", async () => {
     const role = nextId();
@@ -126,10 +127,10 @@ describe("reservations and ring usage", () => {
     const refusal = await runInDurableObject(workshop(), (instance) => {
       const internals = instance as unknown as {
         config(id: string): import("../src/model").SessionConfig;
-        canBook(config: unknown, actor: unknown): void;
       };
       try {
-        internals.canBook(
+        canBook(
+          hostOf(instance),
           {
             ...internals.config(create.id),
             bookingRoleId: "",
@@ -376,7 +377,7 @@ describe("durable announcements", () => {
     expect(outbound).toHaveBeenCalledTimes(1);
     const [, init] = outbound.mock.calls[0] ?? [];
     expect(init?.method).toBe("POST");
-    expect(JSON.parse(String(init?.body))).toMatchObject({
+    expect(JSON.parse(sentText(init?.body))).toMatchObject({
       enforce_nonce: true,
     });
   });
@@ -625,7 +626,8 @@ describe("Discord delivery", () => {
     expect(webhooks()).toHaveLength(sent);
   });
   it("deactivates a first post the channel rejects instead of retrying", async () => {
-    expectLogs("post_unavailable");
+    // The picture is left out once before the post is given up.
+    expectLogs("picture_refused", "post_unavailable");
     await registeredHandle(creation());
     await runInDurableObject(workshop(), (_instance, state) => {
       state.storage.sql.exec("DELETE FROM replies");
@@ -638,16 +640,16 @@ describe("Discord delivery", () => {
     );
     await due();
     await runDurableObjectAlarm(workshop());
-    expect(channelPosts()).toHaveLength(1);
+    expect(channelPosts()).toHaveLength(2);
     expect(await rows<{ active: number }>("SELECT active FROM posts")).toEqual([
       { active: 0 },
     ]);
     await due();
     await runDurableObjectAlarm(workshop());
-    expect(channelPosts()).toHaveLength(1);
+    expect(channelPosts()).toHaveLength(2);
   });
   it("tells the requester when the first post is rejected", async () => {
-    expectLogs("post_unavailable");
+    expectLogs("picture_refused", "post_unavailable");
     await registeredHandle(creation());
     await runInDurableObject(workshop(), (_instance, state) =>
       state.storage.sql.exec("DELETE FROM replies"),
@@ -659,8 +661,8 @@ describe("Discord delivery", () => {
     );
     await due();
     await runDurableObjectAlarm(workshop());
-    expect(webhooks()).toHaveLength(2);
-    expect(String(webhooks()[1]?.[1]?.body)).toContain(
+    expect(webhooks()).toHaveLength(3);
+    expect(String(webhooks()[2]?.[1]?.body)).toContain(
       "That channel is closed to Sharpen",
     );
     expect(await rows<{ active: number }>("SELECT active FROM posts")).toEqual([
