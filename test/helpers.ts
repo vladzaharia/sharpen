@@ -189,3 +189,9 @@ export const verifyStored = (stub = workshop()) =>
   runInDurableObject(stub, (_i, state) =>
     recordVerified(state.storage, [...storedChannels(state.storage)]),
   );
+
+// The JSON Discord was sent: a message with a file travels as a form.
+export function sentJson(body: unknown): Record<string, unknown> {
+  const raw = body instanceof FormData ? body.get("payload_json") : body;
+  return JSON.parse(String(raw)) as Record<string, unknown>;
+}

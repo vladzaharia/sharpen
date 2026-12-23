@@ -1,0 +1,107 @@
+// The only file that knows the renderer. The wasm module is started at the
+// first drawing and kept for the life of the isolate.
+import { initWasm, Resvg } from "@resvg/resvg-wasm";
+import wasm from "@resvg/resvg-wasm/index_bg.wasm";
+import type { Club, Logo } from "./draw";
+import { announced } from "./faces/announced";
+import type { PictureClub, PictureSpec } from "./spec";
+
+export const PICTURE_WIDTH = 1020;
+
+let started: Promise<void> | undefined;
+const start = () => {
+  started ??= initWasm(wasm).catch((error: unknown) => {
+    started = undefined;
+    throw error;
+  });
+  return started;
+};
+
+async function raster<T>(
+  svg: string,
+  width: number,
+  read: (image: { asPng(): Uint8Array; pixels: Uint8Array }) => T,
+): Promise<T> {
+  await start();
+  const renderer = new Resvg(svg, {
+    fitTo: { mode: "width", value: width },
+    font: { loadSystemFonts: false },
+  });
+  try {
+    const image = renderer.render();
+    try {
+      return read(image);
+    } finally {
+      image.free();
+    }
+  } finally {
+    renderer.free();
+  }
+}
+
+/** The colours that cover most of a logo; none when nothing of it can be seen. */
+export function logoTones(href: string, w: number, h: number) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><image width="${w}" height="${h}" href="${href}"/></svg>`;
+  return raster(svg, 32, ({ pixels }) => {
+    const found = new Map<number, [number, number, number, number]>();
+    let seen = 0;
+    for (let i = 0; i + 3 < pixels.length; i += 4) {
+      const alpha = pixels[i + 3] as number;
+      if (alpha < 200) continue;
+      // The pixels come premultiplied.
+      const [r, g, b] = [0, 1, 2].map((c) =>
+        Math.min(255, Math.round(((pixels[i + c] as number) * 255) / alpha)),
+      ) as [number, number, number];
+      const bucket = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+      const sum = found.get(bucket) ?? [0, 0, 0, 0];
+      found.set(bucket, [sum[0] + r, sum[1] + g, sum[2] + b, sum[3] + 1]);
+      seen++;
+    }
+    const tones: string[] = [];
+    let covered = 0;
+    for (const [r, g, b, n] of [...found.values()].sort(
+      (a, b) => b[3] - a[3],
+    )) {
+      if (covered >= seen * 0.9 || tones.length === 4) break;
+      covered += n;
+      tones.push(
+        `#${[r, g, b]
+          .map((v) =>
+            Math.round(v / n)
+              .toString(16)
+              .padStart(2, "0"),
+          )
+          .join("")}`,
+      );
+    }
+    return tones;
+  });
+}
+
+const club = (of: PictureClub, logos: Map<string, Logo>): Club => {
+  const logo = of.logo && logos.get(of.logo.hash);
+  return {
+    name: of.name,
+    short: of.short,
+    primary: of.primary ?? logo?.tones[0] ?? "#5b6871",
+    secondary: of.primary ? of.secondary : logo?.tones[1],
+    logo,
+  };
+};
+
+/** `logos` holds the readable logos of the spec's clubs by their hash. */
+export function drawPicture(
+  spec: PictureSpec,
+  logos: Map<string, Logo> = new Map(),
+): Promise<Uint8Array> {
+  const { us, them, ...when } = spec.data;
+  const svg = announced(
+    {
+      ...when,
+      us: club(us, logos),
+      them: them && club(them, logos),
+    },
+    spec.alt,
+  );
+  return raster(svg, PICTURE_WIDTH, (image) => image.asPng());
+}

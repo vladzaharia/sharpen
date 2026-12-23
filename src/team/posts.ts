@@ -1,6 +1,7 @@
 import type { Core, Post, PostKind } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
 import { teamPostChannel } from "../core/slots";
+import { gamePicture, withPicture } from "../pictures/game";
 import type { AllowedMentions } from "../protocol";
 import { DEFAULT_TIMEZONE } from "../zones";
 import {
@@ -300,7 +301,8 @@ export const gameCard: PostKind = {
     if (game.status === "final" || game.status === "forfeit")
       return finalCard(core, game);
     if (game.status !== "scheduled") return null;
-    return cardMessage(core, game, Date.now() / 1000);
+    const card = cardMessage(core, game, Date.now() / 1000, { logo: false });
+    return withPicture(card, gamePicture(core, game));
   },
   phase(core, post) {
     const game = gameOf(core, post);

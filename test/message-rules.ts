@@ -303,7 +303,8 @@ export async function discordRequestMessages(
 
   let body: unknown;
   try {
-    const raw = init?.body ?? (await request?.clone().text());
+    let raw: unknown = init?.body ?? (await request?.clone().text());
+    if (raw instanceof FormData) raw = raw.get("payload_json");
     if (typeof raw === "string") body = JSON.parse(raw);
   } catch {
     // A message endpoint without a JSON body fails validation below.

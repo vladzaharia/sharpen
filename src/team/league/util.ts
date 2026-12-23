@@ -166,7 +166,7 @@ export const LOGO_MIN_SIDE = 16;
 export const LOGO_MAX_SIDE = 1024;
 
 /** Width and height read from the file's own header; null when the header does not hold them. */
-function imageSize(
+export function imageSize(
   bytes: Uint8Array,
 ): { width: number; height: number } | null {
   const b = (i: number) => bytes[i] ?? 0;

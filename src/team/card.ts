@@ -422,7 +422,12 @@ export function calledOffCard(core: Core, game: CardGame): Message {
 }
 
 /** The Who's in card (design 8.5), open before the game and without answer buttons once it starts. */
-export function cardMessage(core: Core, game: CardGame, now: number): Message {
+export function cardMessage(
+  core: Core,
+  game: CardGame,
+  now: number,
+  { logo = true } = {},
+): Message {
   const sql = core.storage.sql;
   const settings = gameSettings(sql, game.team_id);
   const answers = shownAnswers(sql, game.id);
@@ -495,7 +500,7 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
     gameName(game),
     lines,
     [...rows, ...gameExtrasRows(core, now < game.ends_at ? game : game.id)],
-    opponentImage(core, game),
+    logo ? opponentImage(core, game) : [],
     color,
   );
   const roleIds = settings.ping_role
