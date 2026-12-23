@@ -36,10 +36,27 @@ export function useSidePage(to: (search: Search) => Search) {
   return null;
 }
 
+/** Without the team module My profile is a page, so a side that asks for it goes there. */
+function ProfilePlace() {
+  const navigate = useNavigate();
+  useLayoutEffect(() => {
+    void navigate({
+      to: playerPaths.profile,
+      search: (search: Search) => ({ ...search, side: undefined }),
+      replace: true,
+    });
+  }, [navigate]);
+  return null;
+}
+
 /** What opens beside a page of Stride. */
 export function strideSides(team: boolean): Sides {
   return {
-    profile: { title: MY_PROFILE, paint: "steel", Side: profile },
+    profile: {
+      title: MY_PROFILE,
+      paint: "steel",
+      Side: team ? profile : ProfilePlace,
+    },
     ...(team && {
       settings: { title: "Settings", paint: "steel", Side: settings },
       credits: { title: "Credits", paint: "steel", Side: settings },
