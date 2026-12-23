@@ -154,7 +154,8 @@ export async function privateScreen(page, profile) {
 // WebGL or Canvas 2D, and radio state alone cannot detect a blank frame.
 /** @param {Page} page @param {"red"|"green"|"blue"} color */
 export async function frame(page, color) {
-  const surface = page.locator(".hone-replay-surface");
+  // A still picture draws its own film beside the one that plays.
+  const surface = page.locator(".hone-replay-surface:not(.hone-reel__film)");
   await surface.waitFor();
   await page.locator(".hone-glass__wait").waitFor({ state: "hidden" });
   // The header must not stand over what is sampled.
