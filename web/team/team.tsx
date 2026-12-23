@@ -337,7 +337,7 @@ function Team({ data }: { data: Page }) {
                           }
                         />
                       )}
-                      {data.honePlusEnabled && (
+                      {typeof data.honePlusEnabled === "boolean" && (
                         <ExternalLink href={appHref("/docs/hone+/manager")}>
                           Hone+ guide
                         </ExternalLink>
