@@ -26,6 +26,13 @@ import { payload } from "./game.mjs";
 
 const places = (page) => page.getByRole("navigation", { name: "Places" });
 
+/** Safari on a Mac walks to a button only with Option held. */
+const tabKey = (page) =>
+  page.context().browser().browserType().name() === "webkit" &&
+  process.platform === "darwin"
+    ? "Alt+Tab"
+    : "Tab";
+
 /** The number on the plate of the account button is part of its name. */
 const accountName = (page) => accountTrigger(page).getAttribute("aria-label");
 
@@ -199,7 +206,7 @@ async function switchClub(browser, origin, output) {
   await page.screenshot({ path: `${output}/player-switch-server-390.png` });
   const northshore = picker.getByRole("button", { name: /Northshore/ });
   await picker.getByRole("button", { name: /Ice Owls/ }).focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey(page));
   assert.ok(
     await northshore.evaluate((node) => node === document.activeElement),
   );
@@ -780,7 +787,7 @@ export default async function ({ browser, origin, output }) {
       await skip.focus();
       await page.keyboard.press("Enter");
       await page.locator("main h1:focus").waitFor();
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(tabKey(page));
       assert.ok(
         await page.locator("main :focus-visible").count(),
         "Tab after Skip reaches the page, past both bars",
