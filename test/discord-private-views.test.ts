@@ -191,6 +191,26 @@ describe("private views", () => {
   });
 });
 
+describe("a night's heading", () => {
+  it("is at most 60 characters, however long the names are", async () => {
+    const id = await game(2);
+    await inServer((sql) =>
+      sql.exec(
+        "UPDATE games SET opponent = ?, rink = ? WHERE id = ?",
+        "Northshore narwhals from across the water",
+        "Lower mainland community ice centre, rink 2",
+        id,
+      ),
+    );
+    const reply = await press("night", "-", [id]);
+    const heading = /### ([^"]*?)(?=\\n|")/.exec(reply)?.[1] ?? "";
+    const read = heading.replace(/\\+(?=\W)/g, "");
+    expect(read).toContain("In or out?");
+    expect(read).toContain("vs Northshore");
+    expect([...read].length).toBeLessThanOrEqual(60);
+  });
+});
+
 describe("presses that race or come late", () => {
   it("saves one answer when In is pressed twice at once", async () => {
     const id = await game(2);

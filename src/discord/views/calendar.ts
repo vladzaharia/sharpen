@@ -21,7 +21,7 @@ import { publishedSpot } from "../../team/roster";
 import { acceptedSpot } from "../../team/sub-seat";
 import { saveTimeAway, takeTimeAwayBack, tripsOf } from "../../team/time-away";
 import { DEFAULT_TIMEZONE } from "../../zones";
-import { fact, pick, press, row, text, view } from "../parts";
+import { cut, fact, pick, press, row, text, view } from "../parts";
 import { says } from "../refusals";
 import { askFirst, nextView, nightRow, whenAndWear, whoLines } from "./next";
 import {
@@ -306,7 +306,14 @@ function nightView(
   const said = status
     ? `You are ${status === "maybe" ? "a maybe" : status}`
     : "In or out?";
-  const name = `${practice ? "Practice " : ""}${weekday(game)} ${practice ? clock(game) : what(game)}${game.rink ? `, ${escapeMarkdown(game.rink)}` : ""}`;
+  const whom = practice ? "" : `${game.opponent ? " " : ", "}${versus(game)}`;
+  // Cut before escaping, so that the heading fits and no escape is halved.
+  const name = escapeMarkdown(
+    cut(
+      `${practice ? "Practice " : ""}${weekday(game)} ${clock(game)}${whom}${game.rink ? `, ${game.rink}` : ""}`,
+      60 - said.length - ". ".length,
+    ),
+  );
   const answers = (["in", "maybe", "out"] as const)
     .filter((other) => other !== status)
     .map((other) => press(other, idOf(context, `night-${other}`, game.id)));
