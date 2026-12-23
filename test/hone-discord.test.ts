@@ -1,5 +1,5 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { TEAMS_OFF } from "../src/copy";
 import { giveCredits } from "../src/credits/grants";
 import { linkEmoji, messageSize } from "../src/discord-layout";
@@ -3103,6 +3103,40 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     expect((await state()).strength?.active?.sheet?.name).toBe(
       preview.control("Hockey skill").options?.[1]?.label,
     );
+  });
+  const beginWorkout = async () => {
+    await seed();
+    await db((sql) => film(sql));
+    const skater = await click(`${personal}-away:skater`);
+    const workout = await choose(
+      skater,
+      "Open a workout",
+      me,
+      "away-show:steady-start",
+    );
+    return click(workout.id("Start"));
+  };
+  it("counts a set once when its old button is pressed again", async () => {
+    const begin = await beginWorkout();
+    await click(begin.id("Set done"));
+    await click(begin.id("Set done"));
+    expect((await state()).strength?.active?.done).toBe(1);
+  });
+  it("picks a workout up again after a day", async () => {
+    const begin = await beginWorkout();
+    await click(begin.id("Set done"));
+    vi.setSystemTime(Date.now() + 86_400_000);
+    try {
+      await evictDurableObject(workshop());
+      const home = await click(personal);
+      const resume = await click(home.id("Resume workout"));
+      expect(resume.text).toContain("set 2 of 2");
+      const rest = await click(resume.id("Set done"));
+      expect(rest.text).not.toContain("set 2 of 2");
+      expect((await state()).strength?.active?.done).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("checks a set once, resumes after restart and confirms removal and early exit", async () => {
     await seed();
