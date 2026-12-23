@@ -72,6 +72,10 @@
     font-weight: 600;
     text-wrap: pretty;
   }
+  /* The play a drill comes from lines up with the words above it. */
+  .hone-home .list-row.hone-home__from {
+    padding-inline: 0;
+  }
   .hone-home__duo {
     display: flex;
     flex-wrap: wrap;

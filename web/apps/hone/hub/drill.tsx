@@ -15,11 +15,15 @@ import {
   Actions,
   Button,
   Foot,
+  ListRow,
   Poster,
+  RowList,
 } from "../../../../packages/ui/src";
 import type { Activity } from "../../../../src/training/practice";
 import { goaliePace } from "../../../../src/training/summary";
+import { when } from "../data";
 import { DrillReel, DrillRow, DrillRuler, DrillStill } from "../film";
+import { sources } from "../focus/model";
 import type { HomeProps } from "../hub";
 import { validScene } from "../lesson/geometry";
 import { usePlayback } from "../lesson/playback";
@@ -98,6 +102,9 @@ function Body({
         <p className="hone-home__cue">{taught?.cue ?? x.steps[0]}</p>
         {x.selectedGoalie && <p className="hone-home__cue">{goaliePace(i)}</p>}
       </div>
+      {taught?.study && (
+        <From taught={taught} data={data} staff={staff} go={go} />
+      )}
       <div className="hone-home__duo">
         {starts ? (
           <Button
@@ -176,6 +183,58 @@ function Body({
         </Actions>
       </Foot>
     </>
+  );
+}
+
+/** The play or the focus this drill comes from; its progress is behind it. */
+function From({
+  taught: { study, suggested },
+  data,
+  staff,
+  go,
+}: Pick<Props, "data" | "staff" | "go"> & {
+  taught: NonNullable<Selection["coach"]>;
+}) {
+  if (!study) return null;
+  const shared =
+    !suggested &&
+    study.id === data.learning?.team?.id &&
+    (staff || study.id !== data.learning?.personal?.id);
+  const progress =
+    !staff && !suggested && !shared && data.learning?.personal?.practice;
+  const reading = study.samples[0];
+  const source =
+    study.source === "play" || study.source === "highlight"
+      ? `Team · ${sources[study.source]}`
+      : sources[study.source];
+  return (
+    <RowList label="From">
+      <ListRow
+        className="hone-home__from"
+        name={study.title}
+        meta={[
+          suggested ? source : shared ? "Game focus" : "My focus",
+          !staff && reading?.shift && `During shift ${reading.shift}`,
+          progress && (progress.ice || progress.solo || progress.away)
+            ? [
+                progress.ice && `${progress.ice} OnIce`,
+                progress.solo && `${progress.solo} solo`,
+                progress.away && `${progress.away} TrainAway`,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : reading && !shared && when(reading.startsAt),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+        open={
+          <button
+            type="button"
+            onClick={() => go("focus", shared ? "team" : study.id)}
+          />
+        }
+      />
+    </RowList>
   );
 }
 
