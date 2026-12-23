@@ -1,5 +1,5 @@
-import { ROLE_SLOT_COPY, SLOT_COPY } from "../../src/copy";
-import type { InitStep } from "../../src/core/module-registry";
+import { ROLE_SLOT_COPY, SLOT_COPY } from "../../../../src/copy";
+import type { InitStep } from "../../../../src/core/module-registry";
 
 /** What each initialise step does, in the person's words. */
 export const INIT_NAMES: Record<InitStep, string> = {
