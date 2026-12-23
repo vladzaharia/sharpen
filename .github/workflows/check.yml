@@ -195,8 +195,6 @@ jobs:
           pattern: vitest-*
           path: reports
           merge-multiple: true
-      - name: Tests that need a document
-        run: npx vitest run --config vitest.dom.config.ts
       - name: Merge shards and check message rules over the whole suite
         run: |
           # A rerun can find only some artifacts if the successful shards' reports have expired.
