@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from "react";
-import { Button, Climb, Pending, Poster } from "../../../../packages/ui/src";
+import { Button, Climb, Poster } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { ApiError } from "../../../client";
 import { useTop } from "../../../shell/stage";
@@ -22,23 +22,6 @@ export function Standing({
         <Poster lines={lines} cap={0.115} as="h1" />
         {children}
       </section>
-    </div>
-  );
-}
-
-export function Reading() {
-  useTop("black", false);
-  return (
-    <div className="hone-home hone-home--state">
-      <Styles href={css} />
-      <div
-        {...paintProps("black")}
-        className="hone-home__state hone-home__state--reading"
-        // The field under the waiting rows is part of the wait, not a first drawing of the page.
-        aria-busy="true"
-      >
-        <Pending page />
-      </div>
     </div>
   );
 }

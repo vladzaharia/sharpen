@@ -1267,47 +1267,6 @@
   .hone-workouts__tabs[inert] .ui-slab {
     opacity: 0.62;
   }
-  .hone-workouts__ghost,
-  .hone-workouts__ghosts {
-    display: grid;
-    gap: 12px;
-  }
-  .hone-workouts__ghost > i,
-  .hone-workouts__ghosts > i {
-    display: block;
-    border-radius: var(--radius-sm, 6px);
-    background: currentColor;
-    opacity: 0.14;
-  }
-  .hone-workouts__ghost > i {
-    block-size: 56px;
-    inline-size: min(70%, 20rem);
-  }
-  .hone-workouts__ghost > i:first-of-type {
-    block-size: 180px;
-    inline-size: 100%;
-  }
-  .hone-workouts__ghost > i:last-of-type {
-    block-size: var(--control-height);
-    inline-size: 100%;
-  }
-  .hone-workouts__ghosts {
-    padding-block-start: 16px;
-  }
-  .hone-workouts__ghosts > i {
-    block-size: 52px;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .hone-workouts__ghost > i,
-    .hone-workouts__ghosts > i {
-      animation: hone-workouts-ghost 1.4s ease-in-out infinite alternate;
-    }
-    @keyframes hone-workouts-ghost {
-      to {
-        opacity: 0.26;
-      }
-    }
-  }
   /* On the teal the line is a piece of the night, with its own words. */
   .hone-workouts__place .failure__line {
     background: var(--film);

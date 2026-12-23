@@ -15,7 +15,6 @@ import {
   IconButton,
   Menu,
   MenuItem,
-  Pending,
   Table,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
@@ -28,6 +27,7 @@ import { accessRefused } from "../../query-client";
 import { grindPaths, isGrindPath } from "../../routes";
 import { Styles } from "../../shell/styles";
 import { useTourPlan } from "../../tour/context";
+import { Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import lifeStyles from "./ring-life.css?url";
 import { Replaced, type StockTask, useStock } from "./ring-panes";

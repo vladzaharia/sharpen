@@ -285,7 +285,7 @@ function applyLook(look: Look, path = hereWithQuery()) {
     const src = interfaceMark(
       id,
       choice,
-      team === undefined ? startingTeam : (team ?? undefined),
+      team === undefined ? startingTeam(choice) : (team ?? undefined),
     );
     if (marks.get(id) !== src) {
       marks.set(id, src);

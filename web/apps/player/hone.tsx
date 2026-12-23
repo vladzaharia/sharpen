@@ -4,10 +4,11 @@ import { TRAINING } from "../../../src/copy";
 import { levelOf, trainingName } from "../../../src/shell/level";
 import { playerPaths } from "../../routes";
 import { SideLink } from "../../shell/area";
+import { Pending } from "../../ui";
 import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { Hone } from "../hone";
-import { Reading, Standing, Unread } from "../hone/hub/states";
+import { Standing, Unread } from "../hone/hub/states";
 import { meQuery } from "./api";
 import { PlayerPage } from "./app";
 import { preferredTeam } from "./preferred-team";
@@ -49,7 +50,7 @@ export function HonePage() {
           retry={() => void identity.refetch()}
         />
       ) : identity.isPending ? (
-        <Reading />
+        <Pending page />
       ) : active ? (
         <Hone
           team={active.id}
