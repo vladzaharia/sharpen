@@ -5,7 +5,6 @@ import { Clock, Net, Poster, Sweater } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { ruleKey } from "../../../src/mobile/model";
 import type { RuleFacts } from "../../../src/team/rules/facts";
-import { RULE_TOPICS } from "../../../src/team/rules/seed/types";
 import { clock, type Fact } from "./facts";
 import { useRuleTo } from "./lists";
 import { jerseysOf } from "./play";
@@ -227,27 +226,3 @@ export function FactStrip({
     </div>
   );
 }
-
-/** The places of the facts while the book is on its way. */
-export const Waiting = () => (
-  <div className="parts-front__strip" aria-hidden>
-    <div data-waiting>
-      <span />
-      <span />
-      <span />
-      <span />
-    </div>
-  </div>
-);
-
-/** The rows of the topics, not read yet. */
-export const WaitingTopics = () => (
-  <div aria-hidden>
-    <h2 className="parts-rulebook__head">Topics</h2>
-    <ul className="parts-rulebook__ghosts">
-      {RULE_TOPICS.map((topic) => (
-        <li key={topic} />
-      ))}
-    </ul>
-  </div>
-);

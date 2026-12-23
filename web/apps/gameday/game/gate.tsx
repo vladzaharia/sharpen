@@ -1,5 +1,6 @@
 import { ApiError } from "../../../client";
 import { Styles } from "../../../shell/styles";
+import { useTell } from "../../frame";
 import { FailedGate, GateName, LoadingGate, MissingGate } from "../day/gate";
 import dayStyles from "../day.css?url";
 
@@ -15,6 +16,8 @@ export function GameGate({
   online: boolean;
   retry: () => void;
 }) {
+  // Whose game it is is not known yet, so the header names nobody until it is.
+  useTell({ teamLoading: !error });
   return (
     <div className="rally-day">
       <Styles href={dayStyles} />

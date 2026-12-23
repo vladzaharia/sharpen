@@ -50,7 +50,7 @@ import { useFrame } from "../../shell/frame";
 import { Task, Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { dateLabel, dayLabel } from "../../team/format";
-import { Button, ConfirmDialog, Failure, toast } from "../../ui";
+import { Button, ConfirmDialog, Failure, Pending, toast } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { scopedSearch } from "../../workspace";
 import { calendarDay } from "../calendar/dates";
@@ -185,10 +185,8 @@ export function Suspensions({ team, guild }: ViewProps) {
   });
 
   const failed = read.error || (!read.data && read.isPaused);
-  if (failed || !read.data) {
-    const error = failed
-      ? readFailure(read.error, online, "Couldn’t load suspensions.")
-      : null;
+  if (failed) {
+    const error = readFailure(read.error, online, "Couldn’t load suspensions.");
     const status = (read.error as { status?: number } | null)?.status;
     if (status === 401 || status === 403)
       return (
@@ -203,7 +201,6 @@ export function Suspensions({ team, guild }: ViewProps) {
         <p className="rally-suspensions__lede">Suspensions</p>
         <div
           className="rally-suspensions__seats"
-          data-ghost={failed ? undefined : ""}
           style={{ "--n": 2 } as CSSProperties}
           aria-hidden
         >
@@ -225,22 +222,14 @@ export function Suspensions({ team, guild }: ViewProps) {
             data-paint="warning"
             aria-hidden
           />
-          {error ? (
-            <div className="rally-suspensions__fault">
-              <Failure error={error} retry={() => void read.refetch()} />
-            </div>
-          ) : (
-            <p className="rally-suspensions__ghosts" role="status">
-              <span className="sr-only">Loading suspensions</span>
-              <i />
-              <i />
-              <i />
-            </p>
-          )}
+          <div className="rally-suspensions__fault">
+            <Failure error={error} retry={() => void read.refetch()} />
+          </div>
         </div>
       </>,
     );
   }
+  if (!read.data) return <Pending page />;
 
   const { open } = read.data;
   const send = async (payload: DisciplinePayload, row: Suspension) => {

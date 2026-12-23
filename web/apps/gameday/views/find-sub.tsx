@@ -29,7 +29,7 @@ import {
   useSubsRead,
 } from "../sub-queue";
 
-import { type AskMode, AskPage, AskTask } from "./ask-task";
+import { type AskMode, AskPage, AskTask, NO_FACT } from "./ask-task";
 
 export const title = "Find sub";
 
@@ -198,7 +198,12 @@ export function FindSubPanel({
 
   const surface = (children: ReactNode) =>
     onClose ? (
-      <Task title={findWho(kind, position)} paint="trouble" onClose={onClose}>
+      <Task
+        title={findWho(kind, position)}
+        paint="trouble"
+        fact={NO_FACT}
+        onClose={onClose}
+      >
         {lead}
         {children}
       </Task>
@@ -375,7 +380,12 @@ export default function FindSub({ team, guild }: ViewProps) {
   const read = outside ? detail : near.home;
   const close = useToNext(team.id);
   const alone = (children: ReactNode) => (
-    <Task title={findWho(kind, position)} paint="trouble" onClose={close}>
+    <Task
+      title={findWho(kind, position)}
+      paint="trouble"
+      fact={NO_FACT}
+      onClose={close}
+    >
       {children}
     </Task>
   );
