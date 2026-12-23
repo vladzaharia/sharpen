@@ -450,7 +450,8 @@ export function FindIcePage({
                 label="Ice"
                 open={open}
                 onOpen={setChosen}
-                inView={{ ready: true }}
+                // Only what was chosen, not what stands open by itself.
+                inView={{ ready: chosen === open }}
               >
                 {dayBlocks(visible, zone, dayOf(now * 1000), open)}
               </Stack>

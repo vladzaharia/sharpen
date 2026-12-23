@@ -14,7 +14,7 @@ import {
 } from "react";
 import { onResize } from "./climb.js";
 import { feel } from "./feel.js";
-import { intoView, scrollOn } from "./in-view.js";
+import { byHand, intoView, scrollOn } from "./in-view.js";
 import {
   climbOf,
   comeBack,
@@ -429,6 +429,8 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
           .getAnimations({ subtree: true })
           .filter(
             (one) =>
+              // A paused one never finishes either.
+              one.playState === "running" &&
               one.timeline === document.timeline &&
               one.effect?.getComputedTiming().iterations !== Infinity,
           )
@@ -440,7 +442,7 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
       const head = item?.querySelector<HTMLElement>(".ui-strip");
       if (!item || !head) return;
       this.sighted = open;
-      intoView(head, item);
+      if (!byHand) intoView(head, item);
     });
     this.frame = frame;
   }
