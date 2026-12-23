@@ -308,7 +308,8 @@ export function turnOnCounts(core: Core, now: number): TurnOnCounts {
     teams: teams.size,
     posts: posting.length,
     channels: new Set(posting.map((game) => game.channel_id)).size,
-    now: posting.filter((game) => openAt(core.storage.sql, game, zone) <= now).length,
+    now: posting.filter((game) => openAt(core.storage.sql, game, zone) <= now)
+      .length,
   };
 }
 

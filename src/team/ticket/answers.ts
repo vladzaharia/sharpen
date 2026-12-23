@@ -35,6 +35,30 @@ export const waitlisted = (game: Day, place: number, leave: string) =>
     }),
   );
 
+type Choice = { id: string; label: string };
+
+/** In for two games of one evening: keeping either one, or neither, answers Out for the rest in the same press. */
+export const clashView = (
+  day: string,
+  [first, second]: readonly [Choice, Choice],
+  neither: string,
+  otherClub: boolean,
+) =>
+  view({
+    body: [
+      text(`### 2 games on ${day}. Which one do you play?`),
+      ...(otherClub
+        ? [text(fact("answer_out", "", "The other club gets your Out with it"))]
+        : []),
+      row([
+        press("in", first.id, { label: first.label, look: "main" }),
+        press("in", second.id, { label: second.label, look: "main" }),
+        press("out", neither, { label: "Neither" }),
+      ]),
+    ],
+    ways: [press("next", "tm:me:-:my-games")],
+  });
+
 /** Out or Maybe from a player others wait for, or whose place in the lines is out. */
 export const giveUp = (
   waiting: readonly string[],

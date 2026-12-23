@@ -129,8 +129,9 @@ export function press(
       ...(emoji && { emoji }),
     };
   }
-  // "Open the game" says neither word of the manage emoji, so it carries none.
-  const icon = action === "open" ? undefined : actionEmoji(to);
+  // "Open the game" says neither word of the manage emoji, and a button reading Next carries none.
+  const icon =
+    action === "open" || action === "next" ? undefined : actionEmoji(to);
   const emoji = icon && componentEmoji(icon);
   return {
     type: 2,

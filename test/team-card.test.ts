@@ -26,7 +26,11 @@ afterAll(() => restore());
 const DAY = 86400;
 /** 9:00 AM in Los Angeles on the day of this instant, when a card opens. */
 const morning = (at: number) =>
-  zonedEpoch(localDate(at, "America/Los_Angeles"), "09:00:00", "America/Los_Angeles") as number;
+  zonedEpoch(
+    localDate(at, "America/Los_Angeles"),
+    "09:00:00",
+    "America/Los_Angeles",
+  ) as number;
 const member = {
   user: { id: userId, username: "Skater" },
   roles: ["100000000000000031"],
@@ -435,16 +439,16 @@ describe("answers", () => {
       );
     const before = await revision();
     const reply = text(await workshop().handle(click(`tm:game:${id}:in`)));
-    expect(reply).toContain("You're in");
+    expect(reply).toContain("You are in");
     expect(reply).toContain("No positions set");
     expect(reply).toContain('"flags":');
     expect(await answers()).toEqual([{ game_id: id, status: "in" }]);
     expect((await revision())[0]).toBe((before[0] ?? 0) + 1);
     expect(
       text(await workshop().handle(click(`tm:game:${id}:maybe`))),
-    ).toContain("You're a maybe");
+    ).toContain("You are a maybe");
     expect(text(await workshop().handle(click(`tm:game:${id}:out`)))).toContain(
-      "You're out",
+      "You are out",
     );
     expect(await answers()).toEqual([{ game_id: id, status: "out" }]);
   });
@@ -511,9 +515,10 @@ describe("answers", () => {
     const two = await game(nowSeconds() + DAY + 3600);
     await workshop().handle(click(`tm:game:${one}:in`));
     const reply = text(await workshop().handle(click(`tm:game:${two}:in`)));
-    expect(reply).toContain("Same day");
-    expect(reply).toContain(`tm:game:${one}:out-other`);
-    await workshop().handle(click(`tm:game:${one}:out-other`));
+    expect(reply).toContain("Which one do you play?");
+    expect(reply).toContain(`tm:game:${one}:in-other:${two}`);
+    expect(reply).toContain(`tm:game:${two}:out-other:${one}`);
+    await workshop().handle(click(`tm:game:${two}:in-other:${one}`));
     expect(await answers()).toEqual([
       { game_id: one, status: "out" },
       { game_id: two, status: "in" },
@@ -547,9 +552,9 @@ describe("answers", () => {
       },
     } as never);
     const reply = text(await workshop().handle(submit));
-    expect(reply).toContain("You're in");
+    expect(reply).toContain("You are in");
     expect(reply).toContain("Running late");
-    expect(reply).toContain("Note: Parking");
+    expect(reply).toContain("**Your note:** Parking");
     const row = await inServer((_, sql) =>
       sql
         .exec<{ timing: string; note: string }>(

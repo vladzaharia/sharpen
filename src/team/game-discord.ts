@@ -5,21 +5,17 @@ import {
 } from "@discordjs/builders";
 import {
   DUTY_NAMES,
-  GOALIE_WAITLIST,
   LATE_CHOICES,
   lateMinutesWords,
   ON_TIME,
-  ordinal,
   RUNNING_LATE,
   RUNNING_LATE_GAME_DAY,
-  sameDayWords,
   TEST_DM_SENT,
-  WAITLIST,
 } from "../copy";
 import { runMutation } from "../core/ledger";
 import { only, press, row, sentence } from "../discord/parts";
 import { refused, says } from "../discord/refusals";
-import { escapeMarkdown, playerGameLink, richMessage } from "../discord-layout";
+import { escapeMarkdown, richMessage } from "../discord-layout";
 import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { type EmojiName, textEmoji } from "../emojis";
 import { InputError } from "../errors";
@@ -80,7 +76,6 @@ import {
   myGamesId,
   myGamesMessage,
   myGamesReceipt,
-  outOtherLabel,
   skipGames,
   skipModal,
 } from "./my-games";
@@ -89,20 +84,21 @@ import { withOffer } from "./offer-discord";
 import { answerWithOffer, dropOutSpot, type ShownOffer } from "./offer-store";
 import { personOf, playerKind, skaterPositions } from "./positions";
 import { gameTicket, postAgain } from "./posts";
-import { effectiveRank, isOnTeam, type Rank } from "./ranks";
+import { effectiveRank, isOnTeam } from "./ranks";
 import { teamRoom } from "./rink/room";
 import { roomEntry } from "./rink/room-controls";
 import { publishedSpot, readRoster, slotKind } from "./roster";
 import { usesPositions } from "./smartmatch/method";
 import { gameStatsHandler } from "./stats-discord";
 import {
+  clashView,
   giveUp,
   moreView,
   noteForm,
   redrawn,
   waitlisted,
 } from "./ticket/answers";
-import { clock, dayDate } from "./ticket/times";
+import { clock, dayDate, weekday } from "./ticket/times";
 import { gameDay } from "./ticket/week";
 import { seatOf, waitingFor, waitlistPlace } from "./waitlist";
 
@@ -127,102 +123,28 @@ const gameButton = (gameId: string, action: string, label: string) =>
 export const addGameButton = (teamId: string) =>
   gameButton(teamId, "add", "Add game");
 
-/** The private reply after an answer (design 8.6): what was recorded, and the controls that follow from it. */
-export function confirmation(
-  sql: Sql,
-  game: CardGame,
-  personId: string,
-  status: Answer,
-  now: number,
-  rank: (teamId: string) => Rank | null,
-  manage: boolean,
-  guildId?: string,
-) {
-  const place = status === "in" ? waitlistPlace(sql, game.id, personId) : null;
-  const [emoji, answer] = TITLES[status];
-  const title = place
-    ? `${seatOf(sql, personId, game.team_id) === "goalie" ? GOALIE_WAITLIST : WAITLIST} · ${ordinal(place)}`
-    : `${textEmoji(emoji)} ${answer}`;
-  const lines = [`${gameName(game)} · ${WHEN(game)}`];
-  const mine = answerOf(sql, game.id, personId);
-  const recorded = [
-    mine && isLate(mine.timing)
-      ? `${textEmoji("answer_late")} Running late`
-      : "",
-    mine && leavesEarly(mine.timing)
-      ? `${textEmoji("answer_early")} Leaves early`
-      : "",
-  ].filter(Boolean);
-  if (mine?.note) recorded.push(`Note: ${escapeMarkdown(mine.note)}`);
-  if (recorded.length) lines.push(recorded.join(" · "));
-  const roster = status === "in" ? readRoster(sql, game.id) : null;
-  if (
+/** In, but the published lines have no spot for them. */
+function scratched(sql: Sql, gameId: string, personId: string) {
+  const roster = readRoster(sql, gameId);
+  return (
     roster?.state === "published" &&
     roster.slots.some(
       (s) => s.personId === personId && slotKind(s.slot) === "scratch",
     )
-  )
-    lines.push(`${textEmoji("roster_full")} Lineup is full`);
-  const matching = usesPositions(sql, game.team_id);
-  const unranked =
-    matching &&
-    status !== "out" &&
-    playerKind(sql, personId, game.team_id) !== "goalie" &&
-    !skaterPositions(sql, personId, game.team_id).length;
-  if (unranked) lines.push("No positions set");
-  const clash =
-    status === "in" ? clashWith(sql, personId, game, now, rank) : undefined;
-  if (clash)
-    lines.push(sameDayWords(gameName(clash), `<t:${clash.starts_at}:t>`));
-  const note = gameButton(game.id, "note", "Note");
-  const out = gameButton(game.id, "out", "Out");
-  const again = gameButton(game.id, "in", "In");
-  const [positions] = positionsRow().components;
-  // The player's positions follow In and lead when none are saved. Seam: T38c adds the sharpening offer container after an In.
-  const controls: MessageRows[number]["components"] = {
-    in: !matching
-      ? [note, out]
-      : unranked
-        ? [positions, note, out]
-        : [note, out, positions],
-    maybe: unranked ? [positions, again, out, note] : [again, out, note],
-    out: [again, note],
-  }[status] as MessageRows[number]["components"];
-  if (clash)
-    controls.push(
-      gameButton(clash.id, "out-other", outOtherLabel(clash, game)),
-    );
-  // The player who holds a duty for this game can hand it on; the version they were shown rides in the id.
-  const held = status === "in" ? dutiesOf(sql, game.id, personId) : [];
-  const hand: MessageRows[number]["components"] = [];
-  for (const duty of held)
-    hand.push(
-      gameButton(
-        game.id,
-        `cant-do-it:${duty}.${dutyVersion(sql, game.id, duty)}`,
-        held.length > 1
-          ? `Can't do ${DUTY_NAMES[duty].toLowerCase()}`
-          : "Can't do it",
-      ),
-    );
-  if (manage) hand.push(gameButton(game.id, "manage", "Manage game"));
-  // Discord allows five buttons to a row: the answer controls stay together, then duties and Manage.
-  const rows: MessageRows = [{ type: 1, components: controls }];
-  for (let at = 0; at < hand.length; at += 5)
-    rows.push({ type: 1, components: hand.slice(at, at + 5) });
-  const open = playerGameLink(game.id, guildId);
-  // Green is for what was done for the team; leaving is neutral.
-  return privateMessage(
-    richMessage(
-      title,
-      lines,
-      [
-        ...rows,
-        ...(open ? [{ type: 1, components: [open] }] : []),
-      ] as MessageRows,
-      [],
-      status === "out" ? 0x747f8d : undefined,
-    ),
+  );
+}
+
+/** In for this game and, within three hours, another: which one do they play? */
+function clashFor(game: CardGame, other: CardGame) {
+  const of = (kept: CardGame, dropped: CardGame) => ({
+    id: `tm:game:${kept.id}:in-other:${dropped.id}`,
+    label: `${kept.team_id === dropped.team_id ? versus(kept) : kept.team_name}, ${clock(kept.starts_at, kept.time_zone)}`,
+  });
+  return clashView(
+    weekday(game.starts_at, game.time_zone),
+    [of(game, other), of(other, game)] as const,
+    `tm:game:${game.id}:out-other:${other.id}`,
+    game.team_id !== other.team_id,
   );
 }
 
@@ -302,9 +224,14 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
       ? [gameButton(game.id, "manage", "Manage game")]
       : []),
   ];
-  const rows: MessageRows = usesPositions(sql, game.team_id)
-    ? [positionsRow()]
-    : [];
+  const matching = usesPositions(sql, game.team_id);
+  const unranked =
+    matching &&
+    !!mine &&
+    mine.status !== "out" &&
+    playerKind(sql, seat.personId, game.team_id) !== "goalie" &&
+    !skaterPositions(sql, seat.personId, game.team_id).length;
+  const rows: MessageRows = matching ? [positionsRow()] : [];
   for (let at = 0; at < own.length; at += 5)
     rows.push({ type: 1, components: own.slice(at, at + 5) });
   return moreView(
@@ -318,12 +245,21 @@ function moreFor(context: TeamContext, game: CardGame, seat: Standing) {
       place,
     },
     {
-      duties: held.map((duty) => [
-        `duty_${duty}` as EmojiName,
-        duty === "beer"
-          ? "Beer is on you"
-          : `${DUTY_NAMES[duty]} duty is yours`,
-      ]),
+      duties: [
+        ...held.map(
+          (duty) =>
+            [
+              `duty_${duty}` as EmojiName,
+              duty === "beer"
+                ? "Beer is on you"
+                : `${DUTY_NAMES[duty]} duty is yours`,
+            ] as const,
+        ),
+        ...(mine?.status === "in" && scratched(sql, game.id, seat.personId)
+          ? [["roster_full", "Lineup is full"] as const]
+          : []),
+        ...(unranked ? [["positions", "No positions set"] as const] : []),
+      ],
       guide:
         guide && "custom_id" in guide ? String(guide.custom_id) : undefined,
       rows: [...rows, ...gameExtrasRows(core, game)],
@@ -477,6 +413,8 @@ type Change = {
   early?: boolean;
   lateMinutes?: number | null;
   note?: string;
+  /** Another game of the same evening that is answered Out with this press. */
+  andOut?: string;
   /** The player already confirmed leaving a published lineup (Drop out?). */
   confirmed?: boolean;
 };
@@ -518,7 +456,7 @@ function record(context: TeamContext, gameId: string, change: Change) {
     let result: ReturnType<typeof answerWithOffer> | undefined;
     try {
       // The offer is written in this transaction and shown below the answer.
-      const { requires, gameDay, confirmed, ...answer } = change;
+      const { requires, gameDay, confirmed, andOut, ...answer } = change;
       if (
         requires &&
         answerOf(sql, game.id, seat.personId)?.status !== requires
@@ -556,6 +494,12 @@ function record(context: TeamContext, gameId: string, change: Change) {
           : waitingBehind(sql, game, seat.personId);
       if (spot || waiting.length)
         return dropConfirm(context, game, waiting, spot ?? null, change.status);
+      const other = andOut ? check(context, andOut, now) : undefined;
+      if (other && !("error" in other))
+        answerWithOffer(core.storage, other.seat.who, now, {
+          gameId: andOut as string,
+          status: "out",
+        });
       result = answerWithOffer(core.storage, seat.who, now, {
         gameId,
         ...answer,
@@ -625,8 +569,9 @@ function record(context: TeamContext, gameId: string, change: Change) {
         ? waitlistPlace(sql, game.id, seat.personId)
         : null;
     const clash =
-      change.status === "in" &&
-      clashWith(sql, seat.personId, game, now, seat.who.rank);
+      change.status === "in"
+        ? clashWith(sql, seat.personId, game, now, seat.who.rank)
+        : undefined;
     const privately = !!((i.message?.flags ?? 0) & 64);
     if (!offer && !clash) {
       if (place)
@@ -643,22 +588,15 @@ function record(context: TeamContext, gameId: string, change: Change) {
       }
       if (i.type === 5 && privately) return { moreFor: seat.personId };
     }
-    const rank = seat.who.rank(game.team_id);
-    const shown = confirmation(
-      sql,
-      game,
-      seat.personId,
-      change.status,
-      now,
-      seat.who.rank,
-      rank === "captain" || rank === "alternate",
-      context.i.guild_id,
+    const shown = privateMessage(
+      clash
+        ? clashFor(game, find(sql, clash.id) as CardGame)
+        : place
+          ? waitlisted(game, place, `tm:game:${game.id}:out`)
+          : moreFor(context, find(sql, game.id) as CardGame, seat),
+      i,
     );
-    return {
-      ...shown,
-      ...(change.confirmed && privately ? { type: 7 } : {}),
-      data: withOffer(shown.data, context, offer, now),
-    };
+    return { ...shown, data: withOffer(shown.data, context, offer, now) };
   };
   const receipt = runMutation(
     core.storage,
@@ -741,7 +679,13 @@ const onMyGames = (context: TeamContext) =>
 const answerHandler =
   (status: Answer): TeamHandler =>
   (context) =>
-    record(context, gameOf(context), { status });
+    record(context, gameOf(context), {
+      status,
+      // A clash button names the other game, which gets Out with the same press.
+      ...(context.target.arg
+        ? { andOut: context.target.arg, confirmed: true }
+        : {}),
+    });
 
 function openNote(context: TeamContext) {
   const { core, target } = context;
@@ -990,7 +934,8 @@ export const GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   in: answerHandler("in"),
   maybe: answerHandler("maybe"),
   out: answerHandler("out"),
-  // The Out vs another game button of a clash: the same answer for that game.
+  // The buttons of a clash: the answer for this game, and Out for the other one named in the id.
+  "in-other": answerHandler("in"),
   "out-other": answerHandler("out"),
   // Drop Out of the Drop out? panel: the answer it was asked for rides in the id.
   drop: (context) =>
