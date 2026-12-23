@@ -1,5 +1,5 @@
 import { dayLabel } from "../../core/game-clock";
-import { escapeMarkdown } from "../../discord-layout";
+import { escapeLines, escapeMarkdown } from "../../discord-layout";
 import { exerciseIds } from "../../training/away/catalog";
 import { exercise } from "../../training/away/session";
 import { previewDrill } from "../../training/practice";
@@ -180,7 +180,7 @@ export function observationAction(c: Training, action: string) {
     `${label} · ${dayLabel(session.startsAt)}`,
     [
       `**${cue.title}** · ${clock(item.at)}`,
-      escapeMarkdown(item.text),
+      escapeLines(item.text),
       `**Next shift** · ${escapeMarkdown(cue.cue)}`,
       `**OnIce** · ${drill.title} · ${drill.minutes} min · ${drill.players}`,
       escapeMarkdown(plan.check),

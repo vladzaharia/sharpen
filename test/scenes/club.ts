@@ -65,6 +65,8 @@ export const CLUB = {
   ),
 };
 export const TEAM = "ice-owls";
+/** How the scenes' people type every name; a test puts a hostile one here. */
+export const typing = { as: (words: string) => words };
 
 type Add = (bench: Bench) => Promise<unknown>;
 /** The Ice Owls at this hour in Los Angeles: the team, its players and its channels, and then what the scene adds. */
@@ -80,8 +82,9 @@ export const club =
         alternateRoleId: "",
       });
       sql.exec(
-        "INSERT INTO teams (id, name, label_color, channel_id, channel_confirmed_at) VALUES (?, 'Ice Owls', '#7fd6f7', ?, 1)",
+        "INSERT INTO teams (id, name, label_color, channel_id, channel_confirmed_at) VALUES (?, ?, '#7fd6f7', ?, 1)",
         TEAM,
+        typing.as("Ice Owls"),
         CHANNELS["ice-owls"],
       );
       sql.exec(
@@ -95,7 +98,7 @@ export const club =
         sql.exec(
           "INSERT INTO people (id, name, number) VALUES (?, ?, ?)",
           name,
-          name,
+          typing.as(name),
           String(number),
         );
         sql.exec(
@@ -132,8 +135,8 @@ export const game =
         clock(at) + 75 * 60,
         date,
         time,
-        opponent,
-        rink,
+        typing.as(opponent),
+        typing.as(rink),
         jersey,
         kind,
       );
@@ -175,7 +178,11 @@ export const sharpening =
       [
         { name: "date", type: 3, value: "2026-12-17" },
         { name: "time", type: 3, value: "20:00" },
-        { name: "description", type: 3, value: "Ice Owls vs Northshore" },
+        {
+          name: "description",
+          type: 3,
+          value: typing.as("Ice Owls vs Northshore"),
+        },
         { name: "slots", type: 4, value: 5 },
         { name: "post_days_before", type: 4, value: 2 },
       ],
@@ -350,7 +357,8 @@ export const iceTimes =
 export const barnOwls: Add = (bench) =>
   bench.inServer((_, sql) => {
     sql.exec(
-      "INSERT INTO teams (id, name, label_color) VALUES ('barn-owls', 'Barn Owls', '#c9a66b')",
+      "INSERT INTO teams (id, name, label_color) VALUES ('barn-owls', ?, '#c9a66b')",
+      typing.as("Barn Owls"),
     );
     sql.exec(
       "INSERT INTO team_roles (team_id, role_id, confirmed_by, confirmed_at) VALUES ('barn-owls', '100000000000000303', 'test', 0)",
@@ -407,7 +415,7 @@ export const crests: Add = (bench) =>
       sql.exec(
         "INSERT OR IGNORE INTO teams (id, name, label_color, archived_at) VALUES (?, ?, '#7fd6f7', 1)",
         id,
-        name,
+        typing.as(name),
       );
       sql.exec(
         "UPDATE teams SET logo_source = 'upload', upload_image = ? WHERE id = ?",
@@ -417,7 +425,7 @@ export const crests: Add = (bench) =>
       sql.exec(
         "UPDATE games SET opponent_team_id = ? WHERE opponent = ?",
         id,
-        name,
+        typing.as(name),
       );
     }
   });

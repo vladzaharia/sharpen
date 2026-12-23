@@ -123,11 +123,14 @@ const guildId = (context: TeamContext) =>
 /** The head of a game not yet answered, or of one that stands: a practice says where. */
 export const nightName = (game: CardGame) =>
   game.kind === "practice" && game.rink
-    ? `Practice ${weekday(game)} ${clock(game)}, ${game.rink}`
+    ? `Practice ${weekday(game)} ${clock(game)}, ${escapeMarkdown(game.rink)}`
     : full(game);
 /** When it starts, what to wear and where: the facts an unanswered night shows. */
 export function whenAndWear(game: CardGame) {
-  const worn = [jersey(game), game.kind === "practice" ? "" : game.rink]
+  const worn = [
+    jersey(game),
+    game.kind === "practice" ? "" : escapeMarkdown(game.rink),
+  ]
     .filter(Boolean)
     .join(", ");
   return [

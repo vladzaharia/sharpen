@@ -58,17 +58,18 @@ export const cut = (words: string, most = 24) => {
     : words;
 };
 /** A name someone typed, short and without markup. */
-/** A member with no name here is written as a mention, which stays one. */
-export const name = (typed: string) =>
-  /^<@\d+>$/.test(typed) ? typed : escapeMarkdown(cut(typed));
+export const name = (typed: string) => escapeMarkdown(cut(typed));
 export const list = (words: readonly string[], last = "and") =>
   words.length < 2
     ? (words[0] ?? "")
     : `${words.slice(0, -1).join(", ")} ${last} ${words.at(-1)}`;
+/** Names already written, the first `most` of them. */
+export const atMost = (written: readonly string[], most = 20) =>
+  written.length > most
+    ? `${written.slice(0, most).join(", ")} and ${written.length - most} more`
+    : list(written);
 export const names = (people: readonly string[], most = 20) =>
-  people.length > most
-    ? `${people.slice(0, most).map(name).join(", ")} and ${people.length - most} more`
-    : list(people.map(name));
+  atMost(people.map(name), most);
 /** "in 2 days", counted by the reader's own phone. */
 export const left = (at: number) => `<t:${Math.floor(at / 1000)}:R>`;
 /** Without a label only the value stands beside its emoji. */

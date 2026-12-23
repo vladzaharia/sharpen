@@ -1,5 +1,5 @@
 import { counted } from "../../copy";
-import { escapeMarkdown } from "../../discord-layout";
+import { escapeLines, escapeMarkdown } from "../../discord-layout";
 import type { MessageRows } from "../../protocol";
 import {
   another,
@@ -238,10 +238,7 @@ export function routines(c: Training, action: string) {
       }
       return c.page(
         escapeMarkdown(item.name),
-        [
-          escapeMarkdown(item.note ?? ""),
-          ...overview(item, state?.unit ?? "kg"),
-        ],
+        [escapeLines(item.note ?? ""), ...overview(item, state?.unit ?? "kg")],
         [
           row(
             state?.active

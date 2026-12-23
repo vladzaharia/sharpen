@@ -2,7 +2,7 @@ import { ActionRowBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { counted } from "./copy";
 import { dayLabel } from "./core/game-clock";
 import { F, form, jobs, only, press, sentence } from "./discord/parts";
-import { escapeMarkdown, richMessage } from "./discord-layout";
+import { escapeLines, escapeMarkdown, richMessage } from "./discord-layout";
 import { modalValue, privateMessage } from "./discord-ui";
 import { hollowRingEmoji, hollowSize, hollowWords } from "./emojis";
 import {
@@ -42,7 +42,7 @@ export function myRequests(
         const [, ...date] = dayLabel(one.created_at / 1000, zone).split(" ");
         return {
           say: `${hollowFact(one.hollow_id)}${session ? ` for ${escapeMarkdown(session)}` : ""}`,
-          note: [note && escapeMarkdown(note), `Requested ${date.join(" ")}`]
+          note: [note && escapeLines(note), `Requested ${date.join(" ")}`]
             .filter(Boolean)
             .join("\n"),
           button: press("withdraw", `hollows:withdraw:${one.hollow_id}`),
@@ -166,7 +166,7 @@ export function requestsMessage(
           .slice(currentPage * 5, currentPage * 5 + 5)
           .map(
             (r) =>
-              `<@${r.user_id}> · Requested <t:${Math.floor(r.created_at / 1000)}:d>${r.note ? `\n${escapeMarkdown(r.note)}` : ""}`,
+              `<@${r.user_id}> · Requested <t:${Math.floor(r.created_at / 1000)}:d>${r.note ? `\n${escapeLines(r.note)}` : ""}`,
           ),
       ]
     : ["No requests yet."];

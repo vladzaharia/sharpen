@@ -913,7 +913,7 @@ describe("Stale and invalid announcements", () => {
     const saved = await panel(
       submit(people.cap, fresh.custom_id, "*Gate* <@123> @everyone"),
     );
-    expect(saved.text).toContain("\\*Gate\\* \\<@123\\>");
+    expect(saved.text).toContain("\\*Gate\\* \\<@\u200b123\\>");
     expect(await details()).toMatchObject({
       hero: { announcements: [{ text: "*Gate* <@123> @everyone" }] },
     });

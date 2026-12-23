@@ -2,6 +2,7 @@
 
 import { DUTY_NAMES } from "../../copy";
 import type { EmojiName } from "../../emojis";
+import { escapeMarkdown } from "../../markdown";
 import type { TeamContext, TeamHandler } from "../../team/discord-controls";
 import type { Duty } from "../../team/duties";
 import { dutyFact, lineOf } from "../../team/game-discord";
@@ -46,7 +47,7 @@ const dayOf = (at: number, zone: string) =>
 const clock = (at: number, zone: string) =>
   say(at, zone, { hour: "numeric", minute: "2-digit" });
 const versus = (game: Row) =>
-  game.opponent ? `vs ${game.opponent}` : "practice";
+  game.opponent ? `vs ${escapeMarkdown(game.opponent)}` : "practice";
 
 function changes(context: TeamContext, mine: Seat, now: number): Change[] {
   const sql = context.core.storage.sql;
@@ -101,7 +102,9 @@ function changes(context: TeamContext, mine: Seat, now: number): Change[] {
           game.id,
         )
         .toArray()[0]?.at;
-      const beside = line.with.length ? ` with ${line.with.join(" and ")}` : "";
+      const beside = line.with.length
+        ? ` with ${line.with.map(escapeMarkdown).join(" and ")}`
+        : "";
       if (published)
         found.push({
           at: published,
@@ -126,7 +129,7 @@ function changes(context: TeamContext, mine: Seat, now: number): Change[] {
         at: held.set_at,
         emoji: dutyFact(held.duty)[0],
         starts: game,
-        news: `${giver ? `${giver} gave you` : "You were given"} the ${what} for ${dayOf(game.starts_at, zone)}`,
+        news: `${giver ? `${escapeMarkdown(giver)} gave you` : "You were given"} the ${what} for ${dayOf(game.starts_at, zone)}`,
       });
     }
   }

@@ -20,6 +20,7 @@ import { eventRinkGuide, gameSheet, publicRinkPath } from "../core/rink-guides";
 import { refused } from "../discord/refusals";
 import {
   COMPONENTS_V2,
+  escapeLines,
   escapeMarkdown,
   keepOrder,
   messageRows,
@@ -198,7 +199,7 @@ const position = (at: number, count: number) =>
   count > 1 ? ` ${at + 1} of ${count}` : "";
 const noteText = (note: GameAnnouncement) =>
   [
-    escapeMarkdown(note.text),
+    escapeLines(note.text),
     [
       note.by && escapeMarkdown(note.by),
       `${note.version > 1 ? "Edited" : "Posted"} <t:${note.updatedAt}:f>`,
@@ -215,7 +216,7 @@ function eventText(s: View, event: TeamEvent, at: number) {
     `**Team event${position(at, s.events.length)}** · ${escapeMarkdown(event.title)}`,
     `${stamp(event.startsAt, s.zone)} to ${stamp(event.endsAt, s.zone, overnight)}`,
     event.place && escapeMarkdown(event.place),
-    event.note && escapeMarkdown(event.note),
+    event.note && escapeLines(event.note),
   ];
   if (event.game && event.game.linkedStartsAt !== event.game.startsAt) {
     lines.push(

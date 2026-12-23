@@ -5,7 +5,12 @@ import {
 } from "@discordjs/builders";
 import { ruleTopicName } from "../../copy";
 import type { Core } from "../../core/module";
-import { escapeMarkdown, richMessage, webUrl } from "../../discord-layout";
+import {
+  escapeLines,
+  escapeMarkdown,
+  richMessage,
+  webUrl,
+} from "../../discord-layout";
 import { privateMessage } from "../../discord-ui";
 import { textEmoji } from "../../emojis";
 import type { Interaction, MessageRows } from "../../protocol";
@@ -232,7 +237,7 @@ function card(
   back: ButtonBuilder,
   query = "",
 ) {
-  const lines = [escapeMarkdown(entry.body)];
+  const lines = [escapeLines(entry.body)];
   if (entry.league_decides)
     lines.push(`${textEmoji("league_decides")} League decides`);
   const national =

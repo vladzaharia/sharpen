@@ -1,5 +1,5 @@
 import { counted } from "../../copy";
-import { escapeMarkdown } from "../../discord-layout";
+import { escapeLines, escapeMarkdown } from "../../discord-layout";
 import type { MessageRows } from "../../protocol";
 import { exerciseLabel, movementsFor } from "../../training/away/positions";
 
@@ -109,7 +109,7 @@ function editor(c: Training, sheet: Workout, i: number) {
     [
       `Rest ${line.rest}s`,
       line.pair && next ? `Superset with ${movementFor(next.id).title}` : "",
-      escapeMarkdown(line.note ?? ""),
+      escapeLines(line.note ?? ""),
       ...choices.map((s) => `${s.label} · ${s.description}`),
     ],
     rows,

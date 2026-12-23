@@ -1,7 +1,7 @@
 // An arena's week as a player reads it: its times, who from the club goes, and the words both share.
 import { GROUP_NAMES, iceRestriction, KIND_NAMES } from "../copy";
 import type { Core } from "../core/module";
-import { cut, list } from "../discord/parts";
+import { list } from "../discord/parts";
 import { teamClub } from "../pictures/club";
 import type { PictureClub } from "../pictures/spec";
 import { type ArenaWeek, listedSessions } from "./arena-week";
@@ -171,11 +171,15 @@ export function spotsOf(time: IceTime, kind: SessionKind): string {
 export const kindName = (kind: SessionKind) =>
   kind === "drop-in" ? "Drop-in" : KIND_NAMES[kind];
 
-/** The names a message uses, short. Markdown text escapes them; plain text does not. */
-export const called = (ids: readonly string[], skating: Skating) =>
+/** The names a message uses. `write` is `name` for text that reads markup and `cut` for plain text; a member with no name is a mention. */
+export const called = (
+  ids: readonly string[],
+  skating: Skating,
+  write: (typed: string) => string,
+) =>
   ids.map((id) => {
     const known = skating.people.get(id)?.name;
-    return known ? cut(known) : `<@${id}>`;
+    return known ? write(known) : `<@${id}>`;
   });
 /** "Kim, Rae and Tay", and from the fourth on "Kim, Rae and 2 more". */
 export const few = (people: readonly string[]) =>

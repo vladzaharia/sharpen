@@ -13,6 +13,7 @@ import {
   scheduleRinkGuide,
 } from "../core/rink-guides";
 import {
+  atMost,
   type Button,
   type Buttons,
   cut,
@@ -20,7 +21,6 @@ import {
   fact,
   list,
   name,
-  names,
   press,
   ticket,
 } from "../discord/parts";
@@ -293,7 +293,8 @@ function drawn(
 }
 const CHECK = "Check the rink";
 /** A picture's description is plain text. */
-const unescaped = (words: string) => words.replace(/\\([^A-Za-z0-9\s])/g, "$1");
+const unescaped = (words: string) =>
+  words.replace(/\u200b/g, "").replace(/\\([^A-Za-z0-9\s])/g, "$1");
 
 /** The time most of the club goes to, else the next one with a place to skate. */
 const pressed = (live: IceTime[]) =>
@@ -328,7 +329,7 @@ function firstLine(
   if (best) {
     const going = club(best);
     const rest = `${going.length > 1 ? "skate" : "skates"} ${whenAt(best, week.today)}${noGoalie(best) ? ". Goalie?" : ""}`;
-    const who = few(called(going, skating).map(name));
+    const who = few(called(going, skating, name));
     const line = `${who} ${rest}`;
     return {
       say:
@@ -370,7 +371,7 @@ function lines(week: ArenaWeek, live: IceTime[], skating: Skating): string {
     0,
   );
   const people = (ids: string[]) =>
-    names(called(ids, skating), Math.min(20, Math.floor(90 / groups)));
+    atMost(called(ids, skating, name), Math.min(20, Math.floor(90 / groups)));
   const shown = live
     .filter((time) => !full.includes(time))
     .map((time) => {

@@ -18,7 +18,12 @@ import {
   WALK_IN,
 } from "./copy";
 import { refused } from "./discord/refusals";
-import { escapeMarkdown, fitsMessage, richMessage } from "./discord-layout";
+import {
+  escapeLines,
+  escapeMarkdown,
+  fitsMessage,
+  richMessage,
+} from "./discord-layout";
 import {
   componentEmoji,
   hollowRingEmoji,
@@ -370,7 +375,7 @@ export function modalValue(
 /** What a sharpener wrote, on one line and cut to `max`; the form shows all of it. */
 const noteLine = (label: string, note: string, max = 80) => {
   const text = note.replace(/\s+/g, " ");
-  return `${textEmoji("note")} ${label} · ${escapeMarkdown(text.length > max ? `${text.slice(0, max - 1)}…` : text)}`;
+  return `${textEmoji("note")} ${label} · ${escapeLines(text.length > max ? `${text.slice(0, max - 1)}…` : text)}`;
 };
 /** The notes sharpeners left for this pair: from an earlier session, then its own. */
 export const sharpenerNotes = (

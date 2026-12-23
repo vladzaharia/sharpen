@@ -14,7 +14,12 @@ import {
 } from "../copy";
 import { enqueueNotice } from "../core/delivery";
 import { cut, name, press, sentence, stubs } from "../discord/parts";
-import { escapeMarkdown, keepOrder, richMessage } from "../discord-layout";
+import {
+  escapeLines,
+  escapeMarkdown,
+  keepOrder,
+  richMessage,
+} from "../discord-layout";
 import {
   componentEmoji,
   type EmojiName,
@@ -219,7 +224,7 @@ export function nudgeMessage(
         leavesEarly(mine.timing)
           ? `${textEmoji("answer_early")} Leaves early`
           : "",
-        mine.note ? `Note: ${escapeMarkdown(mine.note)}` : "",
+        mine.note ? `Note: ${escapeLines(mine.note)}` : "",
       ].filter(Boolean)
     : [];
   const lines = [

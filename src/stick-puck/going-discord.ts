@@ -122,7 +122,8 @@ const others = (
     called(
       club(time).filter((id) => id !== user),
       skating,
-    ).map(write),
+      write,
+    ),
   );
 const daysOf = (times: IceTime[], today: string) =>
   list([...new Set(times.map((time) => whenOf(time, today)))]);
@@ -361,7 +362,7 @@ function picker(
                 min_values: 0,
                 max_values: open.length,
                 options: open.map((time) => {
-                  const who = others(time, user, skating, (typed) => typed);
+                  const who = others(time, user, skating, cut);
                   const most = club(time).filter((one) => one !== user).length;
                   const note = [
                     upper(spotsOf(time, kind)),

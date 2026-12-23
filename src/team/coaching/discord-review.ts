@@ -1,6 +1,6 @@
 import { counted } from "../../copy";
 import { dayLabel } from "../../core/game-clock";
-import { escapeMarkdown } from "../../discord-layout";
+import { escapeLines, escapeMarkdown } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import type { MessageRows } from "../../protocol";
 import { filmClock, filmFacts } from "../film-facts";
@@ -432,9 +432,7 @@ function review(c: Training, action: string) {
     );
   if (film) {
     const { story, lead } = film;
-    lines.push(
-      `**Team film · ${story.score}** · ${escapeMarkdown(story.text)}`,
-    );
+    lines.push(`**Team film · ${story.score}** · ${escapeLines(story.text)}`);
     if (lead?.card.scene) {
       const { card, jump, shift } = lead;
       lines.push(

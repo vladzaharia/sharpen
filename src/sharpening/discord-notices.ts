@@ -42,7 +42,7 @@ export const cancelledNotice = (
     say: from(
       club,
       slot.by
-        ? `${slot.by} cancelled your ${when}`
+        ? `${escapeMarkdown(slot.by)} cancelled your ${when}`
         : `your ${when} is cancelled`,
     ),
     note: beforeNote(config, place),
@@ -154,7 +154,7 @@ export const notDoneYet = (
     face: pairPicture(pair.hollow, pair.at, zone, "Not done yet"),
     say: from(
       club,
-      `not yet, your skates are still ${pair.by ? `with ${pair.by}` : "being worked on"}`,
+      `not yet, your skates are still ${pair.by ? `with ${escapeMarkdown(pair.by)}` : "being worked on"}`,
     ),
     note: "A message comes when they are done",
     buttons: [press("session", url)],

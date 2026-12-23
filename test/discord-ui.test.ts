@@ -237,7 +237,7 @@ const config: SessionConfig = {
   guildId,
   channelId: "100000000000000003",
   creatorId: userId,
-  description: "[Pay here](https://evil.example)\n# Loud",
+  description: "[Pay here](https://evil.example)\n# loud",
   startsAt: 2_000_000_000,
   capacity: 2,
   priorityRoleId: null,
@@ -340,7 +340,9 @@ describe("player flows in Discord", () => {
       renderSession(config, [], 1_900_000_000, PLACE, stockAll),
     );
     expect(post).not.toContain("[Pay here](");
-    expect(post).toContain("\\\\[Pay here\\\\]\\\\(https://evil.example\\\\)");
+    expect(post).toContain(
+      "\\\\[Pay here\\\\]\\\\(https:\u200b//evil.example\\\\)",
+    );
     expect(post).not.toContain("sharpen:manage");
     expect(post).toContain("sharpen:view:session-1");
     expect(
