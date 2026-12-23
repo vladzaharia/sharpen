@@ -132,7 +132,7 @@ function timeOf(player: string, roster?: EventRoster) {
   if (!roster) return;
   const done = finishedWork(roster).find((item) => item.player === player);
   if (done)
-    return `${done.sharpened ? "done" : "not sharpened"} ${clock(done.at, roster.timeZone)}`;
+    return `${done.sharpened ? "done" : "not sharpened"} ${clock(done.at / 1000, roster.timeZone)}`;
   const booked = roster.reservations.find(({ user_id }) => user_id === player);
   return (
     booked &&
