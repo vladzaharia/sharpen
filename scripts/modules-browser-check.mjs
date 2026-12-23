@@ -1002,10 +1002,9 @@ try {
         ["Sessions"],
       );
       // The bar names it on a phone; beside the page it is in its own group.
-      await (
-        page.viewportSize().width < 768
-          ? officeBar(page).getByRole("link", { name: "Sessions", exact: true })
-          : await officeLink(page, "Sessions")
+      await (page.viewportSize().width < 768
+        ? officeBar(page).getByRole("link", { name: "Sessions", exact: true })
+        : await officeLink(page, "Sessions")
       ).click();
       await organizerOnly(page);
       assert.equal(new URL(page.url()).pathname, "/sessions");
@@ -1192,10 +1191,9 @@ try {
               `${size} ${state}: ${side} crest`,
             );
           assert.equal(
-            await (
-              score
-                ? pane.getByText("Ice Owls 5, Northshore 3", { exact: true })
-                : pane.getByRole("img", { name: /^\d{1,2}:\d\d [AP]M$/ })
+            await (score
+              ? pane.getByText("Ice Owls 5, Northshore 3", { exact: true })
+              : pane.getByRole("img", { name: /^\d{1,2}:\d\d [AP]M$/ })
             ).count(),
             1,
             `${size} ${state}: time or score`,
