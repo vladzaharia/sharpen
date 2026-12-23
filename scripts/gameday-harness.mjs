@@ -1178,6 +1178,12 @@ export const guide = async (t, name) => {
           node.closest(".auth-cloth") &&
           document.documentElement.scrollWidth <= width
         ) &&
+        // A face-off's halves are nudged along the seam, and its picture clips
+        // them. The crest inside is measured.
+        !(
+          node.matches(".ui-face-off__crest") &&
+          document.documentElement.scrollWidth <= width
+        ) &&
         // The jersey of a player card hangs off its side by design, the row of
         // teammates scrolls by itself, and the page scrolls with neither.
         !(
