@@ -40,11 +40,13 @@ export function useArrivals(
       if (!count.current++) return;
       const { direction } = (router.history as ShellHistory).lastMove();
       // What stood while this address loaded gives way: a focus the person holds stays theirs.
-      // So does one outside the page while the address only fills in what it left out.
+      // So does one outside the page while the address only fills in what it left out. The page
+      // itself has it only when what had it is gone, or after a press on nothing.
       const held = document.activeElement;
       if (
         held &&
         held !== document.body &&
+        held !== main.current &&
         (again ||
           (direction === "same" &&
             !main.current?.contains(held) &&
