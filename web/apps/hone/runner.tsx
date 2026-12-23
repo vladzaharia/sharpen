@@ -130,10 +130,17 @@ type Props = {
 
 export function Runner({ gone, ...props }: Props) {
   const { drills, people, goalie, shareId } = props.skate;
+  // Asked at the start only: whoever is under way finishes and logs.
+  const [open] = useState(
+    () =>
+      Boolean(props.kept) ||
+      !shareId ||
+      props.editor.state.shared.some((s) => s.id === shareId),
+  );
   const there =
+    open &&
     drills.length > 0 &&
-    drills.every((i) => validSetup(i, people, goalie)) &&
-    (!shareId || props.editor.state.shared.some((s) => s.id === shareId));
+    drills.every((i) => validSetup(i, people, goalie));
   useEffect(() => {
     if (!there) dropSession();
   }, [there]);

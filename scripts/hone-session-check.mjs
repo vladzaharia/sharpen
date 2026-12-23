@@ -250,10 +250,11 @@ export function checkSharing(capture) {
       },
     );
     assert.equal(status, 200);
+    // The session under way is still there to be finished.
     await page.reload();
-    await title(/^Session ?unavailable$/);
-    assert.equal(await page.getByRole("button", { name: "Pause" }).count(), 0);
-    await capture(t, `${staff ? "rally" : "stride"}-session-gone`);
+    await title(/^Drill 1 of/);
+    await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    await capture(t, `${staff ? "rally" : "stride"}-session-stays`);
     assert.deepEqual(
       traffic.writes.map((w) => w.action === "practice" && w.change.op),
       ["build", "edit", "edit", "share", "copy", "unshare"],
