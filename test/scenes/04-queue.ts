@@ -174,6 +174,7 @@ const ringScene = (title: string, ...acts: Add[]): Scene => ({
   title,
   ...played(benched, acts),
 });
+const stats = press("sharpen:stats:overview");
 const half = one("radius-1_2");
 const low = one("radius-5_8");
 
@@ -255,7 +256,7 @@ export default [
     bench.submit({ uses: "1" }, "Jo"),
   ),
   ringScene("Out of use", one("fire-5_8")),
-  full("Statistics", ...times(14), press("sharpen:stats:overview")),
-  full("By hollow", ...times(14), press("sharpen:stats:hollows")),
-  full("By member", ...times(14), press("sharpen:stats:people")),
+  full("Statistics", ...times(14), all, stats),
+  full("By hollow", ...times(14), all, stats, press("sharpen:stats:hollows")),
+  full("By member", ...times(14), all, stats, press("sharpen:stats:people")),
 ] satisfies Scene[];
