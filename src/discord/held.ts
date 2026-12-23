@@ -68,6 +68,29 @@ function given(parts: ModalComponent[], found: Given = {}): Given {
   return found;
 }
 
+/** The button that opens a held form again, and what was typed in it. */
+export function heldAs(
+  sql: SqlStorage,
+  user: string,
+  customId: string,
+  now: number,
+) {
+  const row = sql
+    .exec<{ id: string; values: string }>(
+      `SELECT id,"values" FROM held_forms WHERE user_id=? AND ${FORM_ID}=? AND until>?`,
+      user,
+      customId,
+      now,
+    )
+    .toArray()[0];
+  return (
+    row && {
+      reopen: `tm:v:-:form:${row.id}`,
+      values: JSON.parse(row.values) as Given,
+    }
+  );
+}
+
 /** The form with everything in it, for its writer alone. */
 export function reopen(sql: SqlStorage, user: string, id: string, now: number) {
   const row = sql

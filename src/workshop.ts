@@ -11477,7 +11477,11 @@ export class Workshop extends DurableObject<Env> {
     };
     if (type === 9 && data)
       remember(this.ctx.storage.sql, actor.id, data, Date.now());
-    else if (interaction.type === 5)
+    // A reply that offers the form again keeps it.
+    else if (
+      interaction.type === 5 &&
+      !JSON.stringify(answer).includes("tm:v:-:form:")
+    )
       forget(this.ctx.storage.sql, actor.id, interaction.data?.custom_id ?? "");
   }
   /** The answer to a press that a rule refused. A field a form got wrong offers the form again, still filled in. */
