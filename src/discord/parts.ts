@@ -90,6 +90,7 @@ export const PRESS: Partial<Record<Action, EmojiName | false>> = {
   leave: false,
   stay: false,
   again: "sync",
+  back: "back",
 };
 const LOOK = { main: 1, plain: 2, yes: 3, danger: 4 } as const;
 /** What every button is called, and how it looks. A word stands here once. */
@@ -151,6 +152,20 @@ export const ACTIONS = {
   days: ["Other days", "plain"],
   week: ["This week's post", "plain"],
   subs: ["Sub requests", "plain"],
+  addplan: ["Add to my plan", "main"],
+  unplan: ["Remove from plan", "plain"],
+  adjust: ["Adjust plan", "plain"],
+  saveit: ["Save it", "plain"],
+  unsave: ["Unsave", "plain"],
+  howto: ["Open it", "plain"],
+  logit: ["Log it", "plain"],
+  search: ["Search", "plain"],
+  searchagain: ["Search again", "main"],
+  saved: ["Saved drills", "plain"],
+  surprise: ["Surprise me", "plain"],
+  library: ["Drill library", "plain"],
+  myplan: ["My plan", "plain"],
+  groupplan: ["Group plan", "plain"],
 } as const satisfies Record<string, readonly [string, keyof typeof LOOK]>;
 export type Action = keyof typeof ACTIONS;
 

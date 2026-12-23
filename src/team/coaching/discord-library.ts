@@ -4,8 +4,19 @@ import {
   TextInputBuilder,
 } from "@discordjs/builders";
 import { counted } from "../../copy";
+import {
+  type Buttons,
+  pick,
+  press,
+  row,
+  text,
+  view,
+} from "../../discord/parts";
+import { answerTo, idOf } from "../../discord/views/private";
+import { escapeMarkdown } from "../../discord-layout";
 import { modalValue } from "../../discord-ui";
-import type { MessageRows } from "../../protocol";
+import { clubLetters, teamClub } from "../../pictures/club";
+import type { PictureSpec } from "../../pictures/spec";
 import {
   type Activity,
   activity,
@@ -28,7 +39,13 @@ import {
   technique,
   validSetup,
 } from "../../training/summary";
-import { check, link, row, select, type Training } from "./discord-controls";
+import {
+  row as actions,
+  check,
+  link,
+  select,
+  type Training,
+} from "./discord-controls";
 
 export const groups = [1, 2, 3].flatMap((people) =>
   [false, true].map((goalie) => ({
@@ -65,7 +82,7 @@ function search(c: Training) {
     .setCustomId(c.id("find", key))
     .addLabelComponents(
       new LabelBuilder()
-        .setLabel("Search")
+        .setLabel("Word")
         .setTextInputComponent(
           new TextInputBuilder()
             .setCustomId("query")
@@ -94,9 +111,9 @@ function search(c: Training) {
           select("level", "Difficulty", options(levels)),
         ),
       new LabelBuilder()
-        .setLabel("Intensity")
+        .setLabel("How tired")
         .setStringSelectMenuComponent(
-          select("effort", "Intensity", options(effortLabels)),
+          select("effort", "How tired", options(effortLabels)),
         ),
     );
   return { type: 9, data: modal.toJSON() };
@@ -112,7 +129,7 @@ export function drillOption(i: number, x: Activity) {
     description: `${x.minutes} min · ${x.players} · ${x.selectedGoalie ? goaliePace(i) : x.category}`,
   };
 }
-function pick(c: Training, i: number, group?: string) {
+function chosen(c: Training, i: number, group?: string) {
   const requested = groups.find((g) => g.value === group);
   if (requested)
     return previewDrill(i, { count: requested.people, net: requested.goalie });
@@ -124,7 +141,7 @@ function pick(c: Training, i: number, group?: string) {
 }
 
 function library(c: Training, action: string) {
-  const { net, key, categoryChoices } = scope(c.arg);
+  const { net, key } = scope(c.arg);
   const field = (id: string) => modalValue(c.context.i, id)?.values?.[0];
   const searching = action === "find";
   const query = searching
@@ -180,50 +197,90 @@ function library(c: Training, action: string) {
         searchRank(a.x, query) - searchRank(b.x, query) ||
         (category === "Basics" ? byBasics(a.i, b.i) : 0),
     );
-  const rows: MessageRows = [
-    c.select(
-      "library",
-      "Filter by skill",
-      categoryChoices.map((o) => ({
-        ...o,
-        default: o.label === category,
-      })),
-      key,
+  const title = saved
+    ? "Saved drills"
+    : net
+      ? "Goalie drills"
+      : "Drill library";
+  if (action === "surprise" && choices.length) {
+    const one =
+      choices[Number(BigInt(c.context.i.id) % BigInt(choices.length))];
+    if (one) return lesson(c, one.i, one.x);
+  }
+  const who = net === undefined ? "" : net ? " for goalies" : " for skaters";
+  // With drills to show, the count is the heading; a saved list keeps its name.
+  const count = `${counted(choices.length, "drill")}${who}`;
+  const body = [
+    text(
+      choices.length
+        ? saved
+          ? `### ${title}\n${count}`
+          : `### ${count}`
+        : `### ${title}\n${saved ? "No saved drills" : "No drills match"}`,
     ),
   ];
-  for (let at = 0; at < choices.length; at += 20) {
-    const part = choices.slice(at, at + 20);
-    rows.push(
-      c.select(
-        "drill",
-        choices.length <= 20
-          ? "Choose a drill"
+  if (choices.length)
+    body.push(
+      text(
+        choices
+          .slice(0, 5)
+          .map(({ x }) => `**${escapeMarkdown(x.title)}**\n${brief(x)}`)
+          .join("\n"),
+      ),
+    );
+  for (let at = 0; at < choices.length; at += 25) {
+    const part = choices.slice(at, at + 25);
+    body.push(
+      pick(
+        c.id("drill", at),
+        choices.length <= 25
+          ? "Open one"
           : `Drills ${at + 1} to ${at + part.length}`,
-        part.map(({ i, x }) => drillOption(i, x)),
-        at,
+        part.map(({ i, x }) => ({
+          label: x.title,
+          value: drillValue(i, x),
+          note: brief(x),
+        })),
       ),
     );
   }
-  rows.push(row(c.button("search", "Search", key), c.plan, c.home));
-  return c.page(
-    saved ? "Saved drills" : net ? "Goalie drills" : "Drill library",
-    [
+  body.push(
+    row(
       choices.length
-        ? counted(choices.length, "drill")
-        : saved
-          ? "No saved drills match"
-          : "No matching drills",
-      [
-        selected?.label,
-        level !== levels[0] ? level : "",
-        effort && effort !== effortLabels[0] ? `${effort} intensity` : "",
-      ]
-        .filter(Boolean)
-        .join(" · "),
-    ],
-    rows,
+        ? [
+            press("search", c.id("search", key)),
+            saved
+              ? press("library", c.id("library", key))
+              : press("saved", c.id("saved", key)),
+            press("surprise", c.id("surprise", key)),
+          ]
+        : [
+            press("searchagain", c.id("search", key)),
+            press("library", c.id("library", key)),
+          ],
+    ),
+  );
+  return answerTo(
+    c.context,
+    view({ body, ways: ways(c, c.id(), !!plan?.drills.length) }),
   );
 }
+
+const ways = (c: Training, back: string, planned: boolean): Buttons => {
+  const first = press("back", back);
+  const next = press("next", idOf(c.context, "next"));
+  return planned
+    ? [first, press(c.staff ? "groupplan" : "myplan", c.id("plan")), next]
+    : [first, next];
+};
+
+/** "6 minutes, 2 players, easy" */
+const brief = (x: Activity) =>
+  [
+    counted(x.minutes, "minute"),
+    x.players,
+    levels[ratingFor(x).difficulty]?.toLowerCase(),
+  ].join(", ");
 
 export function lessonLines(i: number, x: Activity) {
   const rating = ratingFor(x);
@@ -242,38 +299,81 @@ export function lessonLines(i: number, x: Activity) {
 }
 export function lessonLinks(c: Training, i: number, x: Activity) {
   const { video, guide } = technique(i, x.idKey);
-  return row(
+  return actions(
     c.open("Animated lesson", { drill: i, group: groupOf(x) }),
     link("Technique video", video),
     link("Guide", guide),
   );
 }
 
+const PARTS = {
+  how: "How it goes",
+  need: "What you need",
+  watch: "What to watch for",
+  harder: "Make it harder",
+} as const;
+type Chosen = keyof typeof PARTS;
+const isPart = (value: string | undefined): value is Chosen =>
+  !!value && Object.hasOwn(PARTS, value);
+
+function partWords(i: number, x: Activity, part: Chosen) {
+  const rating = ratingFor(x);
+  const { video, guide } = technique(i, x.idKey);
+  const lines = {
+    how: [
+      ...x.steps.map((step, n) => `${n + 1}. ${step}`),
+      x.rotation ?? "",
+      `**Target:** ${x.target}`,
+    ],
+    need: [
+      `**Players:** ${x.players}`,
+      `**Gear:** ${x.gear}`,
+      `**Setup:** ${x.setup}`,
+      x.space[1],
+      `**Time:** ${counted(x.minutes, "minute")}`,
+      `**Difficulty:** ${levels[rating.difficulty]}`,
+      `**How tired:** ${effortLabels[rating.intensity]}`,
+      x.selectedGoalie ? (goaliePace(i) ?? "") : "",
+    ],
+    watch: [x.fix, `[Technique video](${video}) | [Guide](${guide})`],
+    harder: [x.progression ?? ""],
+  }[part];
+  return `**${PARTS[part]}**\n${lines.filter(Boolean).join("\n")}`;
+}
+
+/** The part of the ice the drill is skated on, drawn from its own tracks. */
+const drawn = (c: Training, x: Activity): PictureSpec => {
+  const { view: at, tracks, focus, cones } = x.pair.show;
+  return {
+    face: "drill",
+    alt: `${x.title}: the path on the ice`,
+    data: {
+      view: at,
+      tracks,
+      focus,
+      cones,
+      stub: { day: "Drill", date: String(x.minutes), rink: "minutes" },
+      us: teamClub(c.context.core, c.actor.teamId) ?? {
+        name: c.data.name,
+        short: clubLetters(c.data.name),
+      },
+    },
+  };
+};
+
 export function lesson(
   c: Training,
   i: number,
   x: Activity,
-  back = c.button("library", "Drill library"),
+  back = c.id("library"),
+  part: Chosen = "how",
 ) {
   const saved = c.practice.favorites.includes(i);
   const plan = c.practice.plan;
   const included = plan?.drills.includes(i);
   const value = drillValue(i, x);
   const arg = c.stamp(value);
-  const rows: MessageRows = [];
   const variants = groups.filter((g) => validSetup(i, g.people, g.goalie));
-  if (variants.length > 1)
-    rows.push(
-      c.select(
-        "drill",
-        "Change players",
-        variants.map((g) => ({
-          label: g.label,
-          value: `${i}.${g.value}`,
-          default: g.value === groupOf(x),
-        })),
-      ),
-    );
   const canAdd =
     !plan ||
     (fitsSession(i, plan) &&
@@ -283,30 +383,65 @@ export function lesson(
         (total, id) => total + drillAt(id).minutes,
         4,
       ) <= plan.minutes);
-  rows.push(
-    row(
-      c.button(saved ? "unsave" : "save", saved ? "Unsave" : "Save", arg),
-      included
-        ? c.button("remove", "Remove from plan", arg)
-        : canAdd
-          ? c.button("add", "Add to plan", arg, 1)
-          : c.button("adjust", "Adjust plan"),
-      ...(!c.staff ? [c.button("single", "Log drill", arg)] : []),
-    ),
-    plan?.drills.length ? row(back, c.plan) : row(back),
-    lessonLinks(c, i, x),
+  const choices = [
+    ...(Object.keys(PARTS) as Chosen[])
+      .filter((key) => key !== "harder" || x.progression)
+      .map((key) => ({ label: PARTS[key], value: key as string })),
+    ...(variants.length > 1
+      ? variants.map((g) => ({ label: g.label, value: g.value }))
+      : []),
+  ];
+  return answerTo(
+    c.context,
+    view({
+      picture: drawn(c, x),
+      body: [
+        text(`### ${escapeMarkdown(x.title)}\n${brief(x)}`),
+        text(partWords(i, x, part)),
+        pick(c.id("part", value), "More on this drill", choices, part),
+        row([
+          included
+            ? press("unplan", c.id("remove", arg))
+            : canAdd
+              ? press("addplan", c.id("add", arg))
+              : press("adjust", c.id("adjust")),
+          saved
+            ? press("unsave", c.id("unsave", arg))
+            : press("saveit", c.id("save", arg)),
+          ...((c.staff ? [] : [press("logit", c.id("single", arg))]) as []),
+        ]),
+        row([
+          press(
+            "howto",
+            (
+              c.open("Open it", { drill: i, group: groupOf(x) }) as {
+                url: string;
+              }
+            ).url,
+          ),
+        ]),
+      ],
+      ways: ways(c, back, !!plan?.drills.length),
+    }),
   );
-  return c.page(x.title, lessonLines(i, x), rows);
 }
 
 export function libraryAction(c: Training, action: string) {
   if (action === "search") return search(c);
-  if (["library", "saved", "find"].includes(action)) return library(c, action);
-  if (!["drill", "save", "unsave", "add", "remove"].includes(action)) return;
+  if (["library", "saved", "find", "surprise"].includes(action))
+    return library(c, action);
+  if (!["drill", "part", "save", "unsave", "add", "remove"].includes(action))
+    return;
+  // A part of the shown drill, or the same drill for another group.
+  const other = action === "part" && !isPart(c.value) ? c.value : undefined;
   const raw =
-    action === "drill"
-      ? (c.value ?? c.arg)
-      : c.arg.split(".").slice(1).join(".");
+    action === "part"
+      ? other
+        ? `${c.arg.split(".")[0]}.${other}`
+        : c.arg
+      : action === "drill"
+        ? (c.value ?? c.arg)
+        : c.arg.split(".").slice(1).join(".");
   const [index, group, extra] = raw.split(".");
   check(
     index &&
@@ -315,7 +450,7 @@ export function libraryAction(c: Training, action: string) {
       (group === undefined || groups.some((g) => g.value === group)),
   );
   const i = Number(index);
-  const x = pick(c, i, group);
+  const x = chosen(c, i, group);
   check(x, "Drill unavailable.");
   if (action === "save" || action === "unsave")
     c.change({ op: "favorite", save: action === "save", drill: i });
@@ -343,7 +478,8 @@ export function libraryAction(c: Training, action: string) {
       drills: action === "add" ? [...ids, i] : ids.filter((id) => id !== i),
     });
   }
-  return lesson(c, i, x);
+  const part = action === "part" && isPart(c.value) ? c.value : "how";
+  return lesson(c, i, x, c.id("library"), part);
 }
 
 export function plannedOption(

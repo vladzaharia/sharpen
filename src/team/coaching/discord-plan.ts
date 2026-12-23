@@ -100,12 +100,7 @@ function preset(c: Training, action: string) {
   if (action === "session-drill") {
     const i = drills.find((id) => plannedOption(id, setup).value === c.value);
     check(i !== undefined, "Drill unavailable.");
-    return lesson(
-      c,
-      i,
-      activity(i, people, goalie),
-      c.button("session", "Back to session", index),
-    );
+    return lesson(c, i, activity(i, people, goalie), c.id("session", index));
   }
   const { plan } = c.practice;
   const { teamId, userId, personId, staff } = c.actor;

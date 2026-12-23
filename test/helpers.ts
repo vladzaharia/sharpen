@@ -2,7 +2,8 @@ import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { recordVerified, storedChannels } from "../src/core/slots";
 import { richMessage } from "../src/discord-layout";
-import type { Interaction } from "../src/protocol";
+import { outgoing } from "../src/pictures/spec";
+import type { Interaction, Message } from "../src/protocol";
 import type { Actor } from "../src/settings";
 import type { Workshop } from "../src/workshop";
 import { checkInteraction } from "./setup";
@@ -197,4 +198,19 @@ export const sentText = (body: unknown) =>
 export function sentJson(body: unknown): Record<string, unknown> {
   const raw = body instanceof FormData ? body.get("payload_json") : body;
   return JSON.parse(String(raw)) as Record<string, unknown>;
+}
+
+/** The answer to a press, also where it was queued so that it can carry a picture. */
+export async function shown(response: object): Promise<object> {
+  const { type } = response as { type?: number };
+  if (type !== 5 && type !== 6) return response;
+  const [row] = await runInDurableObject(workshop(), (_, state) =>
+    state.storage.sql
+      .exec<{ response: string }>(
+        "SELECT response FROM replies ORDER BY rowid DESC LIMIT 1",
+      )
+      .toArray(),
+  );
+  const data = outgoing(JSON.parse(row?.response ?? "{}") as Message, false);
+  return { type: 7, data: { ...data, flags: (data.flags ?? 0) | 64 } };
 }

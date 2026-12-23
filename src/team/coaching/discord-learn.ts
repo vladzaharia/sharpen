@@ -133,7 +133,7 @@ function path(c: Training, drill: boolean) {
   if (drill) {
     const step = steps.find(({ option }) => option.value === c.value);
     check(step, "Drill unavailable.");
-    return lesson(c, step.i, step.x, c.button("skill", "Back to skill", p.id));
+    return lesson(c, step.i, step.x, c.id("skill", p.id));
   }
   const moves = steps.map(({ option }) => option);
   const offIce = !c.staff && c.data.hone && c.data.plus && exercise(p.away);
